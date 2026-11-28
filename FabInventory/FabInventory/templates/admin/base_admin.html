@@ -74,6 +74,9 @@
     </a>
     {% if is_admin %}
     <div class="sidebar-section mt-2">Outils</div>
+    <a href="/admin/backup" class="nav-link d-flex align-items-center {% if request.endpoint in ['admin_backup', 'admin_backup_download'] %}active{% endif %}">
+      <i class="bi bi-hdd-stack me-2"></i>Sauvegarde
+    </a>
     <a href="/admin/export-pdf" class="nav-link d-flex align-items-center {% if request.endpoint == 'admin_export_pdf' %}active{% endif %}">
       <i class="bi bi-file-earmark-pdf me-2"></i>Export PDF
     </a>

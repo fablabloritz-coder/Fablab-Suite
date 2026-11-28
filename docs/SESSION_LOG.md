@@ -6,6 +6,135 @@ action imperative.
 
 ---
 
+## 2026-11-28 — FabInventory : compatibilité archive v1 avec manifest.uploads
+
+**Constat**
+- L'archive réelle 500 PC créée avant la suppression de `manifest.uploads`
+  (28 825 213 octets, format 1, clé `uploads` présente) devait être vérifiée
+  avec le nouveau chemin streaming.
+
+**Vérification**
+- Restauration via `/admin/backup/restore` : HTTP 200, 500 masters,
+  10 000 snapshots. La clé `manifest.uploads` est ignorée sans erreur et les
+  entrées `uploads/` restent extraites.
+
+**Test**
+- `test_archive_v1_avec_manifest_uploads_reste_compatible` : archive v1
+  reconstituée avec `manifest.uploads` et `uploads/ancien-fichier.txt`,
+  restauration HTTP 200 et fichier restauré.
+- `python -m unittest tests.test_backup_restore -v` : **10 tests, OK**.
+- `python tests/run_all.py` : **32 modules, 209 tests, exit 0**.
+
+**Commits**
+- Aucun : changements laissés non commités.
+
+**Prochaine action**
+Committer quand demandé, puis traiter la recette Windows ou la suite 9.
+
+## 2026-11-28 — FabInventory : revue sauvegarde/restauration (mémoire et échecs partiels)
+
+**Constat**
+- La génération chargeait la base entière en mémoire avant de construire le
+  ZIP ; la restauration chargeait l'archive, la base et les uploads. Un parc
+  500 PC / 10 000 scans pèse 139 Mo de base.
+- La liste `manifest.uploads` n'était jamais lue ; `format_version` n'était pas
+  vérifié ; un échec de préparation des uploads pouvait laisser un staging.
+- Le staging de restauration doit rester sur le même volume que `uploads/` :
+  `os.rename` échoue entre `/tmp` et `/data` dans Docker.
+
+**Changement**
+- La base est copiée dans un fichier temporaire ; son SHA256 et son ajout au ZIP
+  sont lus en flux. La restauration streame la base vers un fichier temporaire,
+  extrait les uploads dans un staging adjacent à `uploads/`, puis supprime ZIP
+  et base temporaires.
+- `manifest.uploads` retiré ; `format_version` vérifié ; chemins d'archive avec
+  NUL, `:`, chemin absolu, `.` ou `..` refusés.
+- Un échec de remplacement des uploads nettoie le staging, conserve la base
+  restaurée, exécute `init_db()` et l'audit, puis affiche la copie de secours.
+
+**Tests**
+- Nouveau test de chemin traversant et test d'échec partiel du remplacement des
+  uploads (base restaurée, avertissement « disque plein »).
+- `python -m unittest tests.test_backup_restore -v` : **9 tests, OK**.
+- `python tests/run_all.py` : **32 modules, 208 tests, exit 0**.
+- Parc 500 PC / 10 000 scans : sauvegarde 28,8 Mo, pic **66 Mo** ; restauration
+  HTTP 200, 500 masters, 10 000 snapshots, pic **73 Mo**.
+
+**Commits**
+- Aucun : changements laissés non commités.
+
+**Prochaine action**
+Committer quand demandé, puis traiter la recette Windows ou la suite 9.
+
+## 2026-11-28 — FabInventory : restauration au-delà de la limite de 32 Mo
+
+**Constat**
+- Parc 500 PC par défaut (500 masters, 10 000 scans, 400 000 lignes d'index) :
+  base SQLite 139 Mo, archive ZIP **28 825 213 octets (27,5 Mio)**. Elle passe
+  sous la limite globale de 32 Mio (33 554 432 octets), avec ~4,5 Mio de marge.
+- La limite globale `MAX_CONTENT_LENGTH` refusait en 413 toute archive plus
+  grosse, avant même d'atteindre la route de restauration.
+
+**Changement**
+- `BACKUP_MAX_UPLOAD_BYTES = 128 Mo` ; la route `POST /admin/backup/restore`
+  relève `request.max_content_length` pour cette seule requête (Flask 3.1).
+  La limite des imports de scans HTML reste à 32 Mo.
+- La page **Admin → Sauvegarde** indique la limite de 128 Mo.
+
+**Tests**
+- Nouveau test `test_restauration_accepte_une_archive_plus_grosse_que_la_limite_globale` :
+  archive ZIP stockée de 33 Mo, vérifie que `MAX_CONTENT_LENGTH` reste à 32 Mo,
+  que la restauration répond 200 et que le fichier d'upload est restauré.
+- `python -m unittest tests.test_backup_restore -v` : **7 tests, OK**.
+- `python tests/run_all.py` : **32 modules, 206 tests, exit 0**.
+- Restauration réelle de l'archive 500 PC par défaut : HTTP 200, 500 masters,
+  10 000 snapshots.
+
+**Commits**
+- Aucun : changements laissés non commités.
+
+**Prochaine action**
+Committer quand demandé, puis traiter la recette Windows ou la suite 9.
+
+## 2026-11-28 — FabInventory : sauvegarde et restauration complète
+
+**Constat**
+- La suite 14 du classement manquait : aucune archive autonome ne permettait de
+  reprendre l'application sur un serveur neuf.
+- Les scans sont en base SQLite, mais une reprise complète doit aussi couvrir le
+  dossier des uploads et prouver l'intégrité de l'archive avant remplacement.
+
+**Changement**
+- `app.py` : constantes `BACKUP_*`, copie SQLite cohérente via
+  `sqlite3.Connection.backup`, archive ZIP (`fabinventory.db`, `manifest.json`,
+  `uploads/`), empreinte SHA256, compteurs, `PRAGMA integrity_check`, refus d'un
+  schéma plus récent, chemins d'archive contrôlés et taille décompressée bornée.
+- Routes admin `GET /admin/backup`, `GET /admin/backup/download` et
+  `POST /admin/backup/restore` : confirmation obligatoire, copie
+  `fabinventory-before-restore-*.db`, remplacement de la base via
+  `source.backup(db)`, uploads préparés puis échangés avec conservation de
+  l'ancien dossier, `init_db()` pour migrer une base antérieure, audit.
+- `app_meta.last_backup_at` alimente une alerte sur `/sante` après 48 h ;
+  `tools/backup.py` permet une sauvegarde hors ligne pour cron.
+- Page `templates/admin/backup.html`, lien dans la sidebar admin, README et
+  mémoire mis à jour.
+
+**Tests**
+- `python -m unittest tests.test_backup_restore -v` : 6 tests, OK (archive et
+  SHA256, restauration de la base et des scans, archive corrompue refusée,
+  schéma plus récent refusé, droits technicien, alerte santé).
+- `python tests/run_all.py` : **32 modules, 205 tests, exit 0**.
+- `tools/backup.py` exécuté sur une base temporaire : archive
+  `fabinventory.db` + `manifest.json`, format `fabinventory-backup`.
+- Non testé : recette Windows réelle et Docker (indisponibles).
+
+**Commits**
+- Aucun : changements laissés non commités.
+
+**Prochaine action**
+Committer quand demandé, puis traiter la recette Windows ou le chantier suivant
+du classement.
+
 ## 2026-11-27 — FabInventory : bascule des bases existantes sur `admin` / `1234`
 
 **Constat**

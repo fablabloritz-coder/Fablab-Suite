@@ -18,6 +18,8 @@ import base64
 import io
 import csv
 import zipfile
+import shutil
+import tempfile
 from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -2743,6 +2745,161 @@ def admin_reindex_software():
     return redirect(url_for("index"))
 
 
+# ─── SAUVEGARDE : PAGE, TELECHARGEMENT, RESTAURATION (ADMIN) ─────────────────
+
+@app.route("/admin/backup")
+@admin_required
+def admin_backup():
+    db = get_db()
+    return render_template(
+        "admin/backup.html",
+        backup=_backup_status(db),
+        counts=_backup_counts(db),
+        db_size=os.path.getsize(DB_PATH) if os.path.exists(DB_PATH) else 0,
+        upload_count=len(_upload_files()),
+        stale_hours=BACKUP_STALE_HOURS,
+        max_upload_mo=BACKUP_MAX_UPLOAD_BYTES // (1024 * 1024),
+        max_import_mo=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024),
+    )
+
+
+@app.route("/admin/backup/download")
+@admin_required
+def admin_backup_download():
+    db = get_db()
+    try:
+        content, manifest = _build_backup_archive(db)
+    except (OSError, sqlite3.Error) as exc:
+        flash(f"Sauvegarde impossible : {exc}", "error")
+        return redirect(url_for("admin_backup"))
+
+    filename = f"FabInventory-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+    _app_meta_set(db, BACKUP_META_LAST_AT, manifest["created_at"])
+    _app_meta_set(db, BACKUP_META_LAST_NAME, filename)
+    _app_meta_set(db, BACKUP_META_LAST_SIZE, str(len(content)))
+    _audit(
+        db,
+        "backup_download",
+        "sauvegarde",
+        None,
+        filename,
+        f"{len(content)} octets, {manifest['counts']['masters']} master(s)",
+    )
+    db.commit()
+    return app.response_class(
+        content,
+        mimetype="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.route("/admin/backup/restore", methods=["POST"])
+@admin_required
+def admin_backup_restore():
+    # Flask 3.1 permet de relever la limite pour cette seule requete. Le corps
+    # n'est pas encore lu ici : les imports de scans restent limites a 32 Mo.
+    request.max_content_length = BACKUP_MAX_UPLOAD_BYTES
+    if request.form.get("confirm_restore") != "1":
+        flash("Cochez la case de confirmation avant de restaurer.", "error")
+        return redirect(url_for("admin_backup"))
+
+    upload = request.files.get("archive")
+    if not upload or not upload.filename:
+        flash("Selectionnez une archive de sauvegarde.", "error")
+        return redirect(url_for("admin_backup"))
+
+    try:
+        manifest, restored_db_path, staging = _read_backup_archive(upload)
+    except (OSError, ValueError) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_backup"))
+
+    db = get_db()
+    db.commit()
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    safety_db = os.path.join(
+        os.path.dirname(DB_PATH), f"fabinventory-before-restore-{stamp}.db"
+    )
+
+    try:
+        _sqlite_copy_to_path(DB_PATH, safety_db)
+        source = sqlite3.connect(restored_db_path)
+        try:
+            source.backup(db)
+        finally:
+            source.close()
+        db.commit()
+    except (OSError, sqlite3.Error) as exc:
+        db.rollback()
+        shutil.rmtree(staging, ignore_errors=True)
+        try:
+            os.remove(restored_db_path)
+        except OSError:
+            pass
+        flash(
+            f"Restauration interrompue : {exc}. "
+            f"Verifiez la copie de securite {safety_db}.",
+            "error",
+        )
+        return redirect(url_for("admin_backup"))
+
+    try:
+        os.remove(restored_db_path)
+    except OSError:
+        pass
+
+    safety_upload = ""
+    upload_warning = ""
+    safety_upload_path = f"{UPLOAD_FOLDER}.before-restore-{stamp}"
+    try:
+        safety_upload = _swap_uploads(staging, safety_upload_path)
+    except OSError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        upload_warning = (
+            "Base restauree, mais les uploads n'ont pas pu etre remplaces : "
+            f"{exc}. Copie prealable : {safety_db}."
+        )
+        if os.path.isdir(safety_upload_path):
+            safety_upload = safety_upload_path
+            upload_warning += f" Anciens uploads : {safety_upload_path}."
+
+    try:
+        init_db()
+        _invalidate_counts_cache()
+        _audit(
+            db,
+            "backup_restore",
+            "sauvegarde",
+            None,
+            upload.filename,
+            "Schema "
+            f"{manifest.get('schema_version')} restaure ; copie prealable "
+            f"{os.path.basename(safety_db)}",
+        )
+        db.commit()
+    except sqlite3.Error as exc:
+        message = (
+            f"Base restauree, mais finalisation incomplete : {exc}. "
+            f"Copie prealable : {safety_db}."
+        )
+        if safety_upload:
+            message += f" Anciens uploads : {safety_upload}."
+        flash(message, "error")
+        return redirect(url_for("admin_backup"))
+
+    if upload_warning:
+        flash(upload_warning, "warning")
+        return redirect(url_for("admin_backup"))
+
+    message = "Sauvegarde restauree : base et uploads remplaces."
+    message += f" Copie de la base avant restauration : {safety_db}."
+    if safety_upload:
+        message += f" Anciens uploads : {safety_upload}."
+    flash(message, "success")
+    return redirect(url_for("admin_backup"))
+
+
 # ===== PARSER =====
 def parse_inventory_html(html_content):
     """Extract inventory data from HTML file with embedded JSON."""
@@ -3932,6 +4089,291 @@ def _fleet_latest_rows(db):
     """).fetchall()
 
 
+# ─── SAUVEGARDE ET RESTAURATION ──────────────────────────────────────────────
+# Une sauvegarde est une archive autonome : copie coherente de la base SQLite,
+# dossier d'uploads, manifeste et SHA256. La restauration verifie l'archive,
+# conserve une copie de la base courante, puis remplace la base et les uploads.
+
+BACKUP_FORMAT = "fabinventory-backup"
+BACKUP_FORMAT_VERSION = 1
+# La limite globale de 32 Mo protege les imports de scans. Une archive de
+# sauvegarde peut la depasser : la route de restauration releve sa propre
+# limite, sans elargir celle des uploads HTML.
+BACKUP_MAX_UPLOAD_BYTES = 128 * 1024 * 1024
+BACKUP_MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+BACKUP_MAX_FILES = 5000
+BACKUP_STALE_HOURS = 48
+BACKUP_META_LAST_AT = "last_backup_at"
+BACKUP_META_LAST_NAME = "last_backup_filename"
+BACKUP_META_LAST_SIZE = "last_backup_size"
+
+
+def _app_meta_set(db, key, value):
+    db.execute(
+        "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+        (key, str(value)),
+    )
+
+
+def _sqlite_copy_to_path(source_path, target_path):
+    """Copie coherente d'une base SQLite, meme pendant une ecriture."""
+    source = sqlite3.connect(source_path)
+    target = sqlite3.connect(target_path)
+    try:
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+
+
+def _sqlite_consistent_copy():
+    """Copie la base dans un fichier temporaire et retourne son chemin."""
+    fd, path = tempfile.mkstemp(prefix="fabinventory-backup-", suffix=".db")
+    os.close(fd)
+    try:
+        _sqlite_copy_to_path(DB_PATH, path)
+    except Exception:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
+    return path
+
+
+def _backup_counts(db):
+    return {
+        "masters": db.execute("SELECT COUNT(*) AS c FROM masters").fetchone()["c"],
+        "snapshots": db.execute("SELECT COUNT(*) AS c FROM snapshots").fetchone()["c"],
+        "software_flags": db.execute(
+            "SELECT COUNT(*) AS c FROM software_flags"
+        ).fetchone()["c"],
+    }
+
+
+def _upload_files():
+    files = []
+    if not os.path.isdir(UPLOAD_FOLDER):
+        return files
+    for root, _dirs, names in os.walk(UPLOAD_FOLDER):
+        for name in names:
+            path = os.path.join(root, name)
+            relative = os.path.relpath(path, UPLOAD_FOLDER).replace(os.sep, "/")
+            files.append((relative, path))
+    return files
+
+
+def _build_backup_archive(db):
+    """Construit l'archive en memoire et son manifeste."""
+    db_path = _sqlite_consistent_copy()
+    try:
+        uploads = _upload_files()
+        digest = hashlib.sha256()
+        with open(db_path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        manifest = {
+            "format": BACKUP_FORMAT,
+            "format_version": BACKUP_FORMAT_VERSION,
+            "app_version": APP_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "db_sha256": digest.hexdigest(),
+            "counts": _backup_counts(db),
+        }
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.write(db_path, "fabinventory.db")
+            archive.writestr(
+                "manifest.json",
+                json.dumps(manifest, ensure_ascii=False, indent=2),
+            )
+            for relative, path in uploads:
+                archive.write(path, f"uploads/{relative}")
+        return buffer.getvalue(), manifest
+    finally:
+        try:
+            os.remove(db_path)
+        except OSError:
+            pass
+
+
+def _backup_status(db):
+    rows = db.execute(
+        "SELECT key, value FROM app_meta WHERE key IN (?, ?, ?)",
+        (BACKUP_META_LAST_AT, BACKUP_META_LAST_NAME, BACKUP_META_LAST_SIZE),
+    ).fetchall()
+    meta = {row["key"]: row["value"] for row in rows}
+    last_at = str(meta.get(BACKUP_META_LAST_AT) or "")
+    last_dt = None
+    if last_at:
+        try:
+            last_dt = datetime.strptime(last_at, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            last_dt = None
+    age_hours = None
+    if last_dt is not None:
+        age_hours = max(0, int((datetime.now() - last_dt).total_seconds() // 3600))
+    return {
+        "last_at": last_at,
+        "last_filename": str(meta.get(BACKUP_META_LAST_NAME) or ""),
+        "last_size": str(meta.get(BACKUP_META_LAST_SIZE) or ""),
+        "age_hours": age_hours,
+        "stale": age_hours is None or age_hours >= BACKUP_STALE_HOURS,
+        "stale_hours": BACKUP_STALE_HOURS,
+    }
+
+
+def _safe_archive_member(name):
+    normalized = str(name or "").replace("\\", "/")
+    parts = normalized.split("/")
+    if (
+        "\x00" in normalized
+        or ":" in normalized
+        or normalized.startswith("/")
+        or any(part in ("", ".", "..") for part in parts)
+    ):
+        raise ValueError("Archive invalide : chemin non autorise.")
+    return normalized
+
+
+def _read_backup_archive(upload):
+    """Valide l'archive et retourne (manifeste, base temporaire, staging uploads)."""
+    fd, zip_path = tempfile.mkstemp(prefix="fabinventory-archive-", suffix=".zip")
+    os.close(fd)
+    fd, db_path = tempfile.mkstemp(prefix="fabinventory-restore-", suffix=".db")
+    os.close(fd)
+    staging = None
+    try:
+        upload.save(zip_path)
+        try:
+            archive = zipfile.ZipFile(zip_path)
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Le fichier n'est pas une archive ZIP valide.") from exc
+
+        with archive:
+            infos = [info for info in archive.infolist() if not info.is_dir()]
+            if len(infos) > BACKUP_MAX_FILES:
+                raise ValueError("Archive invalide : trop de fichiers.")
+            total_size = sum(info.file_size for info in infos)
+            if total_size > BACKUP_MAX_UNCOMPRESSED_BYTES:
+                raise ValueError(
+                    "Archive invalide : contenu decompresse trop volumineux."
+                )
+            names = {_safe_archive_member(info.filename) for info in infos}
+            if "manifest.json" not in names or "fabinventory.db" not in names:
+                raise ValueError("Archive incomplete : manifeste ou base manquante.")
+
+            try:
+                manifest = json.loads(
+                    archive.read("manifest.json").decode("utf-8")
+                )
+            except (UnicodeDecodeError, json.JSONDecodeError, RuntimeError) as exc:
+                raise ValueError("Manifeste illisible.") from exc
+            if not isinstance(manifest, dict) or manifest.get("format") != BACKUP_FORMAT:
+                raise ValueError("Format de sauvegarde non reconnu.")
+            try:
+                format_version = int(manifest.get("format_version") or 0)
+            except (TypeError, ValueError):
+                format_version = 0
+            if format_version < 1 or format_version > BACKUP_FORMAT_VERSION:
+                raise ValueError(
+                    "Version de format de sauvegarde non prise en charge."
+                )
+            try:
+                schema_version = int(manifest.get("schema_version") or 0)
+            except (TypeError, ValueError):
+                schema_version = 0
+            if schema_version < 1:
+                raise ValueError("Version de schema absente du manifeste.")
+            if schema_version > SCHEMA_VERSION:
+                raise ValueError(
+                    "Cette sauvegarde vient d'une version plus recente "
+                    f"(schema {schema_version}, application {SCHEMA_VERSION}) : "
+                    "mettez d'abord FabInventory a jour."
+                )
+
+            expected_hash = str(manifest.get("db_sha256") or "")
+            if not expected_hash:
+                raise ValueError("Empreinte SHA256 absente du manifeste.")
+            digest = hashlib.sha256()
+            try:
+                with archive.open("fabinventory.db") as source, open(
+                    db_path, "wb"
+                ) as target:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                        target.write(chunk)
+            except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                raise ValueError("Base de l'archive illisible.") from exc
+            if digest.hexdigest() != expected_hash:
+                raise ValueError(
+                    "Empreinte SHA256 de la base incorrecte : archive corrompue."
+                )
+
+        try:
+            connection = sqlite3.connect(db_path)
+            try:
+                check = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                connection.close()
+        except sqlite3.Error as exc:
+            raise ValueError("La base de l'archive est illisible.") from exc
+        if check != "ok":
+            raise ValueError("La base de l'archive est corrompue (integrity_check).")
+
+        # Le staging doit etre sur le meme volume que uploads/ : os.rename
+        # echoue si /tmp et /data sont deux systemes de fichiers distincts.
+        staging_parent = os.path.dirname(os.path.abspath(UPLOAD_FOLDER))
+        os.makedirs(staging_parent, exist_ok=True)
+        staging = tempfile.mkdtemp(
+            prefix=".fabinventory-restore-", dir=staging_parent
+        )
+        with zipfile.ZipFile(zip_path) as archive:
+            for name in names:
+                if not name.startswith("uploads/"):
+                    continue
+                relative = name[len("uploads/") :]
+                target_path = os.path.join(staging, *relative.split("/"))
+                os.makedirs(os.path.dirname(target_path) or staging, exist_ok=True)
+                try:
+                    with archive.open(name) as source, open(
+                        target_path, "wb"
+                    ) as target:
+                        shutil.copyfileobj(source, target, length=1024 * 1024)
+                except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                    raise ValueError(
+                        "Fichier d'upload illisible dans l'archive."
+                    ) from exc
+        return manifest, db_path, staging
+    except Exception:
+        if staging:
+            shutil.rmtree(staging, ignore_errors=True)
+        try:
+            os.remove(db_path)
+        except OSError:
+            pass
+        raise
+    finally:
+        try:
+            os.remove(zip_path)
+        except OSError:
+            pass
+
+
+def _swap_uploads(staging, safety):
+    """Remplace le dossier d'uploads, en conservant l'ancien."""
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+    os.rename(UPLOAD_FOLDER, safety)
+    try:
+        os.rename(staging, UPLOAD_FOLDER)
+    except OSError:
+        if not os.path.isdir(UPLOAD_FOLDER) and os.path.isdir(safety):
+            os.rename(safety, UPLOAD_FOLDER)
+        raise
+    return safety
+
+
 def _build_fleet_health(db, stale_days=30):
     """Agrege le dernier etat de chaque master sans charger tout l'historique."""
     rows = _fleet_latest_rows(db)
@@ -4053,6 +4495,7 @@ def _build_fleet_health(db, stale_days=30):
         "duplicate_mac_count": len(duplicate_macs),
         "disk_free_go": DISK_ALERT_FREE_GO,
         "disk_free_pct": DISK_ALERT_FREE_PCT,
+        "backup": _backup_status(db),
     }
 
 

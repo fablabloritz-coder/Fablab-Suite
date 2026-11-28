@@ -1,5 +1,33 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-11-28 (revue sauvegarde).** La génération passe par une
+> copie SQLite temporaire et un ZIP en mémoire (pic ~66 Mo pour 500 PC / 10 000
+> scans) ; la restauration streame la base vers un fichier temporaire et extrait
+> les uploads dans un staging adjacent à `uploads/` (même volume, indispensable
+> pour `os.rename`), puis supprime les fichiers temporaires. Le manifeste ne
+> contient plus la liste `uploads` inutilisée ; `format_version` est vérifiée ;
+> les noms d'archive avec NUL, `:`, chemin absolu ou `..` sont refusés. Si le
+> remplacement des uploads échoue, la base reste restaurée, `init_db()` et
+> l'audit sont exécutés, et le message indique la copie de secours. Pic mesuré :
+> 66 Mo en sauvegarde, 73 Mo en restauration. Une archive v1 avec
+> `manifest.uploads` reste compatible (test dédié). Suite : 32 modules, 209 tests.
+
+> **Mise à jour 2026-11-28 (sauvegarde).** La sauvegarde complète est
+> disponible dans **Admin → Sauvegarde** (`/admin/backup`). L'archive ZIP
+> contient une copie cohérente de `fabinventory.db` (via
+> `sqlite3.Connection.backup`), `manifest.json` avec SHA256 et compteurs, et le
+> dossier `uploads/`. La restauration vérifie le manifeste, le SHA256,
+> `PRAGMA integrity_check`, les chemins d'archive et refuse un schéma plus
+> récent ; elle copie la base courante dans
+> `fabinventory-before-restore-*.db` avant remplacement, échange les uploads en
+> conservant l'ancien dossier, puis appelle `init_db()` pour migrer une base
+> antérieure. `app_meta.last_backup_at` alimente l'alerte `/sante` après 48 h ;
+> `tools/backup.py [destination.zip]` permet une sauvegarde cron hors ligne.
+> La restauration accepte une archive jusqu'à 128 Mo (limite relevée pour cette
+> seule route) ; les imports de scans restent limités à 32 Mo. Un parc 500 PC /
+> 10 000 scans produit une base de 139 Mo et une archive de 28,8 Mo, restaurée
+> en test. Suite de référence : 32 modules, 209 tests.
+
 > **Mise à jour 2026-11-26 (consolidation).** Le schéma ajoute
 > `snapshots.scan_date_iso`, `snapshots.content_hash` et
 > `masters.pc_name_key` ; les vues `snapshot_keys` et `latest_snapshots`
@@ -142,6 +170,7 @@ FabInventory/
 ├── static/css/style.css        # Custom styles
 ├── tests/                      # Suite de non-regression (run_all.py)
 ├── tools/parc_scale.py         # Parc synthetique 500 PC + mesure des pages
+├── tools/backup.py             # Sauvegarde hors ligne pour cron
 ├── Dockerfile                  # Python 3.11 slim + gunicorn
 ├── docker-compose.yml          # Standalone deployment
 ├── requirements.txt            # flask, gunicorn
@@ -164,6 +193,9 @@ FabInventory/
 | `/admin/trash` | GET | Corbeille : masters et scans restaurables |
 | `/admin/trash/<id>/restore` | POST | Restaure un master ou un scan archive |
 | `/admin/trash/purge` | POST | Supprime définitivement les archives restaurées ou de plus de 90 jours |
+| `/admin/backup` | GET | Téléchargement d'une sauvegarde et restauration guidée (admin) |
+| `/admin/backup/download` | GET | Archive ZIP autonome (base + uploads + manifeste SHA256) |
+| `/admin/backup/restore` | POST | Restaure une archive après vérification et copie de sécurité |
 | `/master/<id>/absences` | GET/POST | Follow-up list for missing software and decisions |
 | `/master/<id>/evolution` | GET | Compare two scans of the same master |
 | `/sante` | GET | Fleet health: stale scans, low disks, warnings, duplicates |

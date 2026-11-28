@@ -1,0 +1,106 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Sauvegarde — Admin FabInventory{% endblock %}
+
+{% block content %}
+<h3 class="fw-bold mb-4"><i class="bi bi-hdd-stack me-2 text-primary"></i>Sauvegarde et restauration</h3>
+
+<div class="alert alert-warning border small">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  <strong>La restauration remplace la base et les uploads.</strong>
+  Une copie de la base courante est conservée à côté du fichier SQLite avant
+  remplacement. Une archive d'un schéma plus récent que l'application est refusée.
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-download me-1 text-success"></i>Télécharger une sauvegarde
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Archive ZIP autonome, à conserver hors du serveur (NAS, disque externe).
+          Elle contient une copie cohérente de la base, le dossier des uploads,
+          un manifeste et l'empreinte SHA256 de la base.
+        </p>
+        <ul class="small text-muted mb-4">
+          <li>{{ counts.masters }} master(s), {{ counts.snapshots }} scan(s)</li>
+          <li>{{ counts.software_flags }} drapeau(x) logiciel</li>
+          <li>{{ upload_count }} fichier(s) dans les uploads</li>
+          <li>Base actuelle : {{ '%.1f'|format(db_size / 1048576) }} Mo</li>
+        </ul>
+        <a href="{{ url_for('admin_backup_download') }}" class="btn btn-success">
+          <i class="bi bi-file-earmark-zip me-1"></i>Télécharger la sauvegarde
+        </a>
+        <div class="small text-muted mt-3">
+          {% if backup.last_at %}
+          Dernière sauvegarde : <strong>{{ backup.last_at }}</strong>
+          {% if backup.last_filename %}<br>{{ backup.last_filename }}{% endif %}
+          {% if backup.last_size %}
+          <br>{{ '%.1f'|format(backup.last_size|int / 1048576) }} Mo
+          {% endif %}
+          {% else %}
+          Aucune sauvegarde enregistrée depuis cette instance.
+          {% endif %}
+        </div>
+        {% if backup.stale %}
+        <div class="alert alert-warning small mt-3 mb-0">
+          <i class="bi bi-clock-history me-1"></i>
+          Dernière sauvegarde absente ou vieille de plus de {{ stale_hours }} h.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card border-danger border-2 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold text-danger">
+        <i class="bi bi-upload me-1"></i>Restaurer une sauvegarde
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          L'archive est vérifiée avant toute écriture : manifeste, SHA256,
+          intégrité SQLite et version de schéma. La base courante est copiée
+          dans un fichier <code>fabinventory-before-restore-*.db</code>.
+          La restauration accepte une archive jusqu'à {{ max_upload_mo }} Mo ;
+          la limite des imports de scans reste à {{ max_import_mo }} Mo.
+        </p>
+        <form method="POST" action="{{ url_for('admin_backup_restore') }}"
+              enctype="multipart/form-data"
+              onsubmit="return confirm('Remplacer la base et les uploads par cette archive ?');">
+          <div class="mb-3">
+            <label class="form-label">Archive de sauvegarde (.zip)</label>
+            <input type="file" name="archive" class="form-control"
+                   accept=".zip,application/zip" required>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="confirm_restore"
+                   value="1" id="confirmRestore" required>
+            <label class="form-check-label small" for="confirmRestore">
+              Je comprends que la base et les uploads actuels seront remplacés.
+            </label>
+          </div>
+          <button type="submit" class="btn btn-outline-danger">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer cette archive
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-info-circle me-1"></i>Procédure de reprise
+  </div>
+  <div class="card-body small text-muted">
+    <ol class="mb-0">
+      <li>Télécharger la dernière sauvegarde et la copier hors du serveur.</li>
+      <li>Sur un serveur neuf, démarrer FabInventory puis ouvrir cette page.</li>
+      <li>Restaurer l'archive, vérifier les masters, les scans et les rapports.</li>
+      <li>Conserver la copie <code>fabinventory-before-restore-*.db</code> jusqu'à validation.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}
