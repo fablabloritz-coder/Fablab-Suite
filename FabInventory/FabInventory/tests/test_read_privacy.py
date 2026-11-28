@@ -1,6 +1,7 @@
 """Tests du lot confidentialité des lectures (suite 9)."""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,8 @@ from tests.support import login_admin, reset_temp_db  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
 SECRET_NOTE = "CLE-LICENCE-SECRETE"
+SECRET_ROADMAP_NOTE = "NOTE-ROADMAP-PRIVEE"
+SECRET_PACK_NOTE = "NOTE-PACK-PRIVEE"
 SECRET_SERIAL = "SERIE-CONFIDENTIELLE"
 SECRET_SERIAL_OLD = "SERIE-ANCIENNE-CONFIDENTIELLE"
 SECRET_IP = "10.42.0.7"
@@ -130,6 +133,26 @@ class ReadPrivacyTests(unittest.TestCase):
                 " license_type, note) VALUES (?, 'Firefox', 1, 1, 'reseau', ?)",
                 (master_id, SECRET_NOTE),
             )
+            prep_id = db.execute(
+                "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
+                "VALUES ('PC-PRIV-PREP', 'pc-priv-prep', 'preparation')"
+            ).lastrowid
+            db.execute(
+                "INSERT INTO roadmap_items "
+                "(master_id, software_name, install_url, note_text, note, "
+                " is_licensed, license_type, is_done, source) "
+                "VALUES (?, 'RoadmapPriv', 'https://example.test/roadmap', ?, ?, "
+                "        1, 'numero_serie_contrat', 0, 'custom')",
+                (prep_id, SECRET_ROADMAP_NOTE, SECRET_ROADMAP_NOTE),
+            )
+            db.execute(
+                "INSERT INTO roadmap_minimal_pack "
+                "(software_name, install_url, note_text, note, is_licensed, "
+                " license_type) "
+                "VALUES ('PackPriv', 'https://example.test/pack', ?, ?, 1, "
+                "        'mot_de_passe')",
+                (SECRET_PACK_NOTE, SECRET_PACK_NOTE),
+            )
             db.execute(
                 "INSERT INTO prof_tokens (email, nom, token, actif) "
                 "VALUES ('prof@example.test', 'Prof Test', ?, 1)",
@@ -149,6 +172,7 @@ class ReadPrivacyTests(unittest.TestCase):
             self.master_id = master_id
             self.snapshot_id = snapshot_id
             self.older_snapshot_id = older_snapshot_id
+            self.prep_id = prep_id
             self.logiciel_id = logiciel_id
 
         self.anonymous = app.test_client()
@@ -196,6 +220,61 @@ class ReadPrivacyTests(unittest.TestCase):
 
         staff_html = self.admin.get(f"/master/{self.master_id}").get_data(as_text=True)
         self.assertIn(SECRET_NOTE, staff_html)
+
+    def test_pages_preparation_reservees_au_staff(self):
+        paths = (
+            f"/master/{self.prep_id}/roadmap",
+            f"/master/{self.prep_id}/roadmap/print",
+            "/roadmap/minimal-pack",
+            "/master/new",
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.anonymous.get(path)
+                self.assertEqual(response.status_code, 302, path)
+                self.assertTrue(
+                    response.headers["Location"].endswith("/admin/login")
+                )
+                self.assertNotIn(SECRET_ROADMAP_NOTE, response.get_data(as_text=True))
+                self.assertNotIn(SECRET_PACK_NOTE, response.get_data(as_text=True))
+
+        admin_roadmap = self.admin.get(
+            f"/master/{self.prep_id}/roadmap"
+        ).get_data(as_text=True)
+        self.assertIn(SECRET_ROADMAP_NOTE, admin_roadmap)
+
+        admin_pack = self.admin.get("/roadmap/minimal-pack").get_data(as_text=True)
+        self.assertIn(SECRET_PACK_NOTE, admin_pack)
+
+        for client, label in ((self.admin, "admin"), (self.technicien, "technicien")):
+            for path in paths:
+                with self.subTest(client=label, path=path):
+                    self.assertEqual(client.get(path).status_code, 200, path)
+
+    def test_license_type_masque_sur_master_public(self):
+        public_html = self.anonymous.get(
+            f"/master/{self.master_id}"
+        ).get_data(as_text=True)
+        staff_html = self.admin.get(
+            f"/master/{self.master_id}"
+        ).get_data(as_text=True)
+
+        def flags_from(html):
+            match = re.search(r"const FLAGS = (\{.*?\});", html, re.S)
+            self.assertIsNotNone(match)
+            return json.loads(match.group(1))
+
+        public_flags = flags_from(public_html)
+        staff_flags = flags_from(staff_html)
+        tech_flags = flags_from(
+            self.technicien.get(f"/master/{self.master_id}").get_data(as_text=True)
+        )
+        self.assertEqual(public_flags["Firefox"]["license_type"], "")
+        self.assertEqual(public_flags["Firefox"]["note"], "")
+        self.assertEqual(staff_flags["Firefox"]["license_type"], "reseau")
+        self.assertEqual(staff_flags["Firefox"]["note"], SECRET_NOTE)
+        self.assertEqual(tech_flags["Firefox"]["license_type"], "reseau")
+        self.assertEqual(tech_flags["Firefox"]["note"], SECRET_NOTE)
 
     def test_evolution_masque_reseau_et_serie_aux_anonymes(self):
         public = self.anonymous.get(

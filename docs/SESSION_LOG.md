@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-11-28 — FabInventory : fermeture des lectures roadmap et pack minimal
+
+**Fonctionnel**
+- `@staff_required` sur `/master/new`, `/master/<id>/roadmap`, son impression
+  et `/roadmap/minimal-pack` : notes et types de licence ne sont plus lisibles
+  par un visiteur anonyme.
+- `software_flags.license_type` est masqué sur `/master/<id>` hors session,
+  comme la note de licence.
+- La liste `/roadmaps` reste publique : elle ne contient que les noms des
+  masters et leur progression, sans notes ni données de licence.
+
+**Tests**
+- `tests/test_read_privacy.py` : 8 tests, dont redirections anonymes et accès
+  admin/technicien aux quatre pages, et contrôle du type de licence masqué.
+- `python tests/run_all.py` : **34 modules, 221 tests, exit 0**.
+
+**Prochaine action**
+- Commiter et pousser ce correctif après validation.
+
+---
+
 ## 2026-11-28 — FabInventory : confidentialité des lectures et limitation des connexions
 
 **Fonctionnel**

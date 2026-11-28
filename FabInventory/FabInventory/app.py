@@ -5295,6 +5295,7 @@ def _confirm_upload(confirm_token):
 
 
 @app.route("/master/new", methods=["GET", "POST"])
+@staff_required
 def master_new():
     db = get_db()
     minimal_pack = db.execute(
@@ -5440,7 +5441,9 @@ def master_detail(master_id):
             # n'est exposee qu'aux comptes admin/technicien connectes.
             "note": row["note"] if session.get("admin_logged_in") else "",
             "is_licensed": row["is_licensed"],
-            "license_type": row["license_type"],
+            # Le type peut reveler la nature du secret (mot de passe,
+            # numero de contrat) : il reste reserve au staff.
+            "license_type": row["license_type"] if session.get("admin_logged_in") else "",
         }
 
     followups = _active_followups(db, master_id)
@@ -5627,6 +5630,7 @@ def master_export(master_id):
     )
 
 @app.route("/master/<int:master_id>/roadmap")
+@staff_required
 def master_roadmap(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -5643,23 +5647,16 @@ def master_roadmap(master_id):
         """,
         (master_id,),
     ).fetchall()
-    minimal_pack = db.execute(
-        """
-        SELECT id, software_name, install_url, note_text, note, is_licensed, license_type
-        FROM roadmap_minimal_pack
-        ORDER BY software_name
-        """
-    ).fetchall()
 
     return render_template(
         "roadmap_master.html",
         master=master,
         roadmap_items=roadmap_items,
-        minimal_pack=minimal_pack,
     )
 
 
 @app.route("/master/<int:master_id>/roadmap/print")
+@staff_required
 def master_roadmap_print(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -6341,6 +6338,7 @@ def roadmap_apply_minimal_pack(master_id):
 
 
 @app.route("/roadmap/minimal-pack")
+@staff_required
 def minimal_pack_page():
     db = get_db()
     minimal_pack = db.execute(
