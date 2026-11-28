@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-11-28 — FabInventory : confidentialité des lectures et limitation des connexions
+
+**Fonctionnel**
+- `/reseau`, `/rapports`, les deux exports de rapports, `/master/<id>/export`
+  et `/snapshot/<id>` sont réservés aux comptes admin et technicien.
+- La note de licence `software_flags.note` est masquée sur la fiche master
+  publique ; le staff continue de la voir.
+- `/master/<id>/evolution` conserve la comparaison logicielle pour les
+  anonymes, mais masque la ligne « Numero serie » et toute la section réseau.
+- `/api/compare` reste une comparaison strictement logicielle.
+- Connexion limitée à 5 échecs par IP sur 15 minutes, avec `Retry-After` et
+  prise en charge optionnelle de `X-Forwarded-For` derrière `TRUSTED_PROXIES`.
+
+**Tests**
+- Nouveaux modules `tests/test_read_privacy.py` et
+  `tests/test_login_rate_limit.py` ; exports CSV et garde-fous adaptés.
+- `python tests/run_all.py` : **34 modules, 219 tests, exit 0**.
+
+**Reste ouvert**
+- Audit lecture seule : `/master/<id>/roadmap`, son impression,
+  `/roadmap/minimal-pack` et `/master/new` exposent encore notes et types de
+  licence aux anonymes ; `/master/<id>` expose encore `license_type`.
+- Le correctif proposé (staff-only pour les pages de préparation + masquage de
+  `license_type`) attend validation.
+
+**Prochaine action**
+Valider et appliquer le correctif roadmap / pack minimal, puis relancer la suite.
+
+---
+
 ## 2026-11-28 — FabInventory : en-têtes HTTP de confidentialité et anti-cadrage
 
 **Fonctionnel**

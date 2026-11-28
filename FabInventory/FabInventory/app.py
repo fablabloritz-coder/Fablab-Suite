@@ -6,6 +6,7 @@ Flask + SQLite - Compatible Fablab-Suite
 import os
 import gzip
 import hashlib
+import ipaddress
 from collections import defaultdict
 import html
 import json
@@ -20,6 +21,7 @@ import csv
 import zipfile
 import shutil
 import tempfile
+import threading
 from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -144,6 +146,32 @@ if os.environ.get("COOKIE_SECURE", "0") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
+
+# Limitation des tentatives de connexion : 5 echecs par IP sur 15 minutes.
+# TRUSTED_PROXIES est une liste d'IP/CIDR de reverse proxies de confiance.
+app.config["LOGIN_MAX_ATTEMPTS"] = 5
+app.config["LOGIN_WINDOW_SECONDS"] = 15 * 60
+app.config["LOGIN_LOCKOUT_SECONDS"] = 15 * 60
+app.config["TRUSTED_PROXIES"] = ()
+
+
+def _parse_trusted_proxies(value):
+    """Convertit TRUSTED_PROXIES en reseaux IP ; ignore les entrees invalides."""
+    networks = []
+    for entry in str(value or "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            app.logger.warning("TRUSTED_PROXIES invalide ignore : %s", entry)
+    return tuple(networks)
+
+
+app.config["TRUSTED_PROXIES"] = _parse_trusted_proxies(
+    os.environ.get("TRUSTED_PROXIES", "")
+)
 
 _COMPRESSIBLE_TYPES = ("text/", "application/json", "application/javascript", "image/svg+xml")
 
@@ -1221,6 +1249,106 @@ def _require_password_change():
     return redirect(url_for("admin_settings"))
 
 
+# ─── LIMITATION DES TENTATIVES DE CONNEXION ─────────────────────────────────
+# Cle : adresse IP du client. Par defaut, l'adresse du pair TCP est utilisee et
+# X-Forwarded-For est ignore. Derriere un reverse proxy, renseigner
+# TRUSTED_PROXIES avec ses IP/CIDR : l'en-tete n'est alors lu que si le pair est
+# un proxy de confiance, et la premiere adresse non fiable en partant de la
+# droite devient la cle. Un client direct ne peut donc pas usurper son IP via
+# un en-tete forge.
+_LOGIN_FAILURES = {}
+_LOGIN_BLOCKED_UNTIL = {}
+_LOGIN_RATE_LOCK = threading.Lock()
+
+
+def _parse_ip(value):
+    try:
+        return ipaddress.ip_address(str(value or "").strip())
+    except ValueError:
+        return None
+
+
+def _trusted_proxy_networks():
+    networks = app.config.get("TRUSTED_PROXIES", ())
+    if isinstance(networks, str):
+        networks = _parse_trusted_proxies(networks)
+    return tuple(networks)
+
+
+def _in_trusted_proxies(address, networks):
+    return any(address in network for network in networks)
+
+
+def _client_ip():
+    peer = _parse_ip(request.remote_addr)
+    peer_key = str(peer) if peer else (request.remote_addr or "unknown")
+    networks = _trusted_proxy_networks()
+    if not peer or not networks or not _in_trusted_proxies(peer, networks):
+        return peer_key
+    forwarded = [
+        address
+        for address in (
+            _parse_ip(part)
+            for part in request.headers.get("X-Forwarded-For", "").split(",")
+        )
+        if address is not None
+    ]
+    for address in reversed(forwarded):
+        if not _in_trusted_proxies(address, networks):
+            return str(address)
+    return str(forwarded[0]) if forwarded else peer_key
+
+
+def _login_retry_after(client_ip):
+    now = time.time()
+    with _LOGIN_RATE_LOCK:
+        until = _LOGIN_BLOCKED_UNTIL.get(client_ip, 0.0)
+        if until > now:
+            return max(1, int(round(until - now)))
+        _LOGIN_BLOCKED_UNTIL.pop(client_ip, None)
+    return 0
+
+
+def _record_login_failure(client_ip):
+    now = time.time()
+    window = int(app.config["LOGIN_WINDOW_SECONDS"])
+    max_attempts = int(app.config["LOGIN_MAX_ATTEMPTS"])
+    lockout = int(app.config["LOGIN_LOCKOUT_SECONDS"])
+    with _LOGIN_RATE_LOCK:
+        failures = [
+            stamp
+            for stamp in _LOGIN_FAILURES.get(client_ip, [])
+            if now - stamp < window
+        ]
+        failures.append(now)
+        if len(failures) >= max_attempts:
+            _LOGIN_FAILURES.pop(client_ip, None)
+            _LOGIN_BLOCKED_UNTIL[client_ip] = now + lockout
+            return lockout
+        _LOGIN_FAILURES[client_ip] = failures
+    return 0
+
+
+def _clear_login_failures(client_ip):
+    with _LOGIN_RATE_LOCK:
+        _LOGIN_FAILURES.pop(client_ip, None)
+        _LOGIN_BLOCKED_UNTIL.pop(client_ip, None)
+
+
+def _login_rate_limit_response(retry_after):
+    minutes = max(1, (retry_after + 59) // 60)
+    suffix = "s" if minutes > 1 else ""
+    message = (
+        "Trop de tentatives de connexion. "
+        f"Réessayez dans {minutes} minute{suffix}."
+    )
+    return (
+        render_template("admin/login.html", error=message),
+        429,
+        {"Retry-After": str(retry_after)},
+    )
+
+
 # ─── HELPERS DEMANDES ─────────────────────────────────────────────────────────
 
 STATUTS_DEMANDE = ['Demandé', 'Validé', 'En cours', 'Installé', 'Refusé']
@@ -1502,6 +1630,10 @@ def admin_login():
         )
     error = None
     if request.method == "POST":
+        client_ip = _client_ip()
+        retry_after = _login_retry_after(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
         db = get_db()
@@ -1513,6 +1645,7 @@ def admin_login():
             and user["is_active"]
             and check_password_hash(user["password_hash"], password)
         ):
+            _clear_login_failures(client_ip)
             # Seul le rôle exact `admin` garde tous les droits : un rôle vide,
             # inconnu ou mal saisi retombe sur technicien (moindre privilège).
             role = ROLE_ADMIN if user["role"] == ROLE_ADMIN else ROLE_TECHNICIEN
@@ -1532,6 +1665,9 @@ def admin_login():
             return redirect(
                 url_for('admin_dashboard' if role == ROLE_ADMIN else 'index')
             )
+        retry_after = _record_login_failure(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
         error = "Identifiants incorrects."
     return render_template("admin/login.html", error=error)
 
@@ -4560,12 +4696,14 @@ def fleet_health():
 
 
 @app.route("/reseau")
+@staff_required
 def network_registry():
     db = get_db()
     return render_template("network_registry.html", health=_build_fleet_health(db))
 
 
 @app.route("/rapports")
+@staff_required
 def parc_reports():
     db = get_db()
     versions = _parc_version_rows(db)
@@ -4581,6 +4719,7 @@ def parc_reports():
 
 
 @app.route("/rapports/export/licences.csv")
+@staff_required
 def parc_reports_licences_csv():
     db = get_db()
     data = [
@@ -4609,6 +4748,7 @@ def parc_reports_licences_csv():
 
 
 @app.route("/rapports/export/importants.csv")
+@staff_required
 def parc_reports_importants_csv():
     db = get_db()
     data = []
@@ -5296,7 +5436,9 @@ def master_detail(master_id):
     for row in db.execute("SELECT * FROM software_flags WHERE master_id = ?", (master_id,)).fetchall():
         flags[row["software_name"]] = {
             "important": row["is_important"],
-            "note": row["note"],
+            # La note peut contenir une cle ou un numero de contrat : elle
+            # n'est exposee qu'aux comptes admin/technicien connectes.
+            "note": row["note"] if session.get("admin_logged_in") else "",
             "is_licensed": row["is_licensed"],
             "license_type": row["license_type"],
         }
@@ -5388,8 +5530,19 @@ def master_evolution(master_id):
         to_snapshot = snapshots[0] if snapshots else None
 
     changes = None
+    show_network = bool(session.get("admin_logged_in"))
     if from_snapshot is not None and to_snapshot is not None:
         changes = _build_inventory_changes(from_snapshot, to_snapshot)
+        if not show_network:
+            # La comparaison logicielle reste publique, mais un visiteur
+            # anonyme ne doit voir ni le numero de serie ni les coordonnees
+            # reseau (IP, MAC, passerelle, DNS).
+            changes["system"] = [
+                row
+                for row in changes["system"]
+                if row.get("label") != "Numero serie"
+            ]
+            changes["network"] = []
 
     return render_template(
         "master_evolution.html",
@@ -5400,10 +5553,12 @@ def master_evolution(master_id):
         old_meta=_snapshot_meta(from_snapshot),
         new_meta=_snapshot_meta(to_snapshot),
         changes=changes,
+        show_network=show_network,
     )
 
 
 @app.route("/master/<int:master_id>/export")
+@staff_required
 def master_export(master_id):
     """Export master software list as CSV with categories"""
     db = get_db()
@@ -6297,6 +6452,7 @@ def minimal_pack_delete_item(item_id):
 
 
 @app.route("/snapshot/<int:snap_id>")
+@staff_required
 def snapshot_detail(snap_id):
     db = get_db()
     snap = db.execute("SELECT s.*, m.pc_name, m.label FROM snapshots s JOIN masters m ON s.master_id = m.id WHERE s.id = ?", (snap_id,)).fetchone()

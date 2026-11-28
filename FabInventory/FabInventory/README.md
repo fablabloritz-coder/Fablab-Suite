@@ -270,6 +270,20 @@ mesure sur chaque PR touchant l'application, avant fusion.
 | `UPLOAD_FOLDER` | `/data/uploads` | Dossier d'upload |
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
 | `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
+| `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
+
+### Limitation des tentatives de connexion
+
+Au cinquième échec depuis la même adresse IP en 15 minutes, la réponse est
+`429` avec `Retry-After` et les tentatives suivantes sont bloquées pendant
+15 minutes. Un succès remet le compteur à zéro.
+
+Par défaut, l'adresse utilisée est celle du pair TCP et `X-Forwarded-For` est
+ignoré. Derrière un reverse proxy, renseigner `TRUSTED_PROXIES` avec l'IP ou le
+CIDR du proxy (par exemple `TRUSTED_PROXIES=172.18.0.2/32`) : l'en-tête n'est lu
+que si le pair appartient à cette liste, et la première adresse non fiable en
+partant de la droite devient la clé. Ne pas mettre tout le LAN dans cette
+liste, sinon un client peut usurper son adresse.
 
 ---
 

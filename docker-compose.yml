@@ -166,6 +166,7 @@ services:
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]

@@ -1,5 +1,18 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-11-28 (confidentialité des lectures et limitation des connexions).**
+> `staff_required` protège `/reseau`, `/rapports`, les deux exports de rapports,
+> `/master/<id>/export` et `/snapshot/<id>`. La note de licence
+> `software_flags.note` est vide hors session ; `/master/<id>/evolution` masque
+> le numéro de série et la section réseau aux anonymes tout en conservant la
+> comparaison logicielle. `/api/compare` ne renvoie que les différences de
+> logiciels. La connexion est limitée à 5 échecs par IP sur 15 minutes
+> (`Retry-After`) ; `TRUSTED_PROXIES` encadre la lecture de `X-Forwarded-For`.
+> Suite de référence : 34 modules, 219 tests. Audit restant : les pages
+> roadmap/pack minimal et `software_flags.license_type` sur la fiche master
+> exposent encore des données aux anonymes ; correctif proposé en attente de
+> validation.
+
 > **Mise à jour 2026-11-28 (en-têtes HTTP).** Un hook `after_request`
 > `_add_security_headers` ajoute `Referrer-Policy: same-origin` et
 > `Content-Security-Policy: frame-ancestors 'none'` à toutes les réponses.

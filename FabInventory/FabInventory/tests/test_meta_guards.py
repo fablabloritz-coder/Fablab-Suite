@@ -16,7 +16,7 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 from tests import run_all  # noqa: E402
-from tests.support import reset_temp_db, simuler_base_ancienne  # noqa: E402
+from tests.support import login_admin, reset_temp_db, simuler_base_ancienne  # noqa: E402
 from app import APP_VERSION, app, get_db, init_db  # noqa: E402
 
 
@@ -127,6 +127,7 @@ class MetaGuardTests(unittest.TestCase):
             ).lastrowid
             db.commit()
 
+        login_admin(self.client)
         response = self.client.get(f"/master/{master_id}/export")
         self.assertEqual(response.status_code, 200)
         disposition = response.headers["Content-Disposition"]
