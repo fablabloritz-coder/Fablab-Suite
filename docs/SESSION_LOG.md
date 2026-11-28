@@ -135,6 +135,110 @@ Committer quand demandé, puis traiter la recette Windows ou la suite 9.
 Committer quand demandé, puis traiter la recette Windows ou le chantier suivant
 du classement.
 
+## 2026-11-28 — FabInventory : licence absente non bloquante (test de non-régression)
+
+**Constat**
+- Le cycle de vie des licences est abandonné : `is_licensed` et `license_type`
+  restent facultatifs et une information absente ne doit bloquer aucun parcours.
+- Les tests existants couvraient séparément l'import/mise à jour sans licence
+  (`test_import_identity`) et les rapports/CSV avec un type absent
+  (`test_parc_reports`), mais aucun test ne verrouillait les quatre parcours
+  ensemble.
+
+**Vérification du code**
+- `/upload` et `/master/<id>/update` ne lisent jamais `software_flags` ni
+  `license_type` : la licence n'entre pas dans la décision d'importer ou de
+  mettre à jour.
+- `/api/flag` accepte un `license_type` vide et un `is_licensed` à 1 : marquer
+  un logiciel sous licence sans préciser le type reste possible.
+- `/rapports` compte un type vide comme information manquante ; l'export
+  `licences.csv` écrit `information_manquante=oui` et un type vide, sans erreur.
+- Aucun changement applicatif nécessaire : le comportement était déjà non
+  bloquant.
+
+**Changement**
+- Nouveau module `tests/test_licence_optional.py` (2 tests) :
+  - import d'un scan sans aucun drapeau de licence, puis mise à jour ciblée,
+    avec vérification des snapshots et de l'absence de drapeau créé ;
+  - `/rapports` et les deux exports CSV sans licence, puis avec
+    `is_licensed=1` et `license_type` absent via `/api/flag` (badge « Sans
+    information », `information_manquante=oui`, type vide).
+
+**Tests**
+- `python -m unittest tests.test_licence_optional -v` : 2 tests, OK.
+- `python tests/run_all.py` : **31 modules, 199 tests, exit 0** (1 skip
+  PowerShell attendu).
+
+**Commits**
+- Aucun : test et documentation laissés non commités.
+
+**Prochaine action**
+Committer le test et les docs quand demandé, puis reprendre le classement
+(recette Windows, puis sauvegarde et restauration complète).
+
+## 2026-11-28 — FabInventory : lisibilité Licence/Type licence et grilles d'ajout
+
+**Constat**
+- Deux colonnes d'édition étaient écrasées par le layout auto des tableaux :
+  Licence tombait à ~50 px (« N » seul) et Type licence restait à 170 px, trop
+  court pour « Numero serie / contrat » (149 px de texte + 44 px de
+  padding/chevron Bootstrap).
+- Dans le formulaire d'ajout roadmap, le select Type était en `col-md-2`
+  (~148 px utiles) et Licence en `col-md-1` ; le `min-width` de Licence
+  débordait de sa colonne (pack minimal inclus).
+- La colonne Actions se comprimait à 120-138 px à 992/768 px : « Mettre a jour »
+  passait sur 2-3 lignes.
+
+**Changement**
+- Tableaux master, roadmap et pack minimal : colonne Licence à 110 px, Type
+  licence à 210 px ; selects en `min-width` 6 rem (Licence) et 13 rem (Type).
+- Formulaires d'ajout roadmap et pack minimal : rééquilibrage responsive
+  (`col-12` / `col-6` / `col-md-*` / `col-lg-*`, sommes de 12 par ligne, aucune
+  largeur fixe sur les cellules) ; Licence en `col-6 col-md-4 col-lg-2`, Type en
+  `col-12 col-md-6 col-lg-3` (roadmap) ou `col-6 col-md-4 col-lg-3` (pack
+  minimal), bouton en pleine largeur sur mobile.
+- Tableaux roadmap/minimal : `th Actions` passe de `width:200px` à
+  `min-width:200px` pour empêcher la compression ; le select Type garde 13 rem.
+
+**Vérification navigateur** (base de test : 2 masters, 2 logiciels, 2 lignes de
+roadmap, 2 entrées de pack minimal, avec « Numero serie / contrat »)
+- À 1366, 992 et 768 px : libellé du select Type 149 px pour 162 px disponibles,
+  Licence 96 px, aucun débordement horizontal de page, aucune colonne de
+  formulaire hors de sa ligne.
+- Tableaux : pas de défilement à 1366 px ; défilement interne
+  `.table-responsive` à 992/768 px (attendu).
+- Actions : cellule 200 px et bouton « Mettre a jour » sur une ligne
+  (110 × 29 px) aux trois largeurs.
+- Captures : `artifacts/visual/{master,roadmap,minimal}-card-{1366,992,768}.png`
+  (panneau « Nouveautés » fermé avant capture).
+
+**Tests**
+- `python tests/run_all.py` : **30 modules, 197 tests, exit 0** après chaque lot
+  (venv recréé après réinitialisation du sandbox).
+
+**Commits**
+- `756837d` FabInventory : colonne Licence lisible (Non/Oui non tronques)
+- `b8520a1` FabInventory : colonne Type licence lisible et grilles d'ajout
+  reequilibrees
+- En attente : `min-width:200px` sur la colonne Actions (roadmap, pack minimal).
+
+**Pushed branches**
+- `main` : `453fab2..756837d` puis `756837d..b8520a1` ; CI « Tests FabInventory »
+  et « Tests racine » vertes sur `b8520a1`.
+
+**Risques / limites**
+- Les tableaux restent larges à 992/768 px : le défilement horizontal est
+  interne, pas de débordement de page.
+- À 992 px (lg), le bouton « Ajouter » du formulaire roadmap occupe seul la
+  ligne suivante ; comportement de grille valide, identique à l'existant avant
+  rééquilibrage.
+- Vérification faite sur une base de test semée en SQL, pas sur le parc réel ;
+  aucun test automatisé de rendu.
+
+**Prochaine action**
+Committer et pousser le `min-width` de la colonne Actions, puis reprendre la
+suite 9 (confidentialité des lectures, en-têtes, limitation de débit).
+
 ## 2026-11-27 — FabInventory : bascule des bases existantes sur `admin` / `1234`
 
 **Constat**

@@ -28,6 +28,25 @@
 > 10 000 scans produit une base de 139 Mo et une archive de 28,8 Mo, restaurée
 > en test. Suite de référence : 32 modules, 209 tests.
 
+> **Mise à jour 2026-11-28 (licences).** Le cycle de vie des licences est
+> abandonné ; `is_licensed` et `license_type` restent facultatifs. Vérifié dans
+> le code : `/upload` et `/master/<id>/update` ne lisent jamais les drapeaux de
+> licence, `/api/flag` accepte un `license_type` vide, `/rapports` affiche
+> « Sans information » et les exports CSV marquent `information_manquante=oui`
+> sans bloquer. Le module `tests/test_licence_optional.py` verrouille les quatre
+> parcours (import, mise à jour, rapports, exports). Suite : 31 modules,
+> 199 tests.
+
+> **Mise à jour 2026-11-28 (UI).** Les tableaux master, roadmap et pack minimal
+> réservent 110 px à la colonne Licence et 210 px à Type licence (`min-width`
+> 6 rem / 13 rem sur les selects) ; la colonne Actions est en `min-width:200px`
+> pour que « Mettre a jour » reste sur une ligne. Les formulaires d'ajout
+> roadmap et pack minimal sont rééquilibrés en `col-12` / `col-6` / `col-md-*` /
+> `col-lg-*` (aucune largeur fixe, sommes de 12 par ligne). Vérifié dans
+> Chromium à 1366, 992 et 768 px : libellés entiers, aucun débordement de page
+> ni de grille, tableaux en défilement interne sous 1366. Suite : 30 modules,
+> 197 tests.
+
 > **Mise à jour 2026-11-26 (consolidation).** Le schéma ajoute
 > `snapshots.scan_date_iso`, `snapshots.content_hash` et
 > `masters.pc_name_key` ; les vues `snapshot_keys` et `latest_snapshots`
@@ -110,6 +129,8 @@ software_flags
 ├── software_name (TEXT)
 ├── is_important (INTEGER 0/1)
 ├── note (TEXT)
+├── is_licensed (INTEGER 0/1, défaut 0, facultatif)
+├── license_type (TEXT, défaut '', facultatif)
 └── UNIQUE(master_id, software_name)
 
 software_index (couverture au dernier scan)
@@ -232,6 +253,9 @@ If the PowerShell script changes, ensure the `inventoryData` JSON block structur
 - Sorting: click column headers, toggles asc/desc
 - Filtering: search box + "importants uniquement" toggle
 - Notes: inline text inputs, saved on change via `/api/flag`
+- Licence/Type licence : colonnes de 110/210 px, selects `min-width` 6 rem /
+  13 rem ; colonne Actions `min-width:200px` ; formulaires d'ajout en grille
+  responsive sans largeur fixe (vérifié à 1366, 992 et 768 px)
 
 ### Compare page (compare.html)
 
