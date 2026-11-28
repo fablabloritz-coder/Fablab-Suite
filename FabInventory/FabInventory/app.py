@@ -175,6 +175,17 @@ def _compress_text_response(response):
         response.headers.add("Vary", "Accept-Encoding")
     return response
 
+
+@app.after_request
+def _add_security_headers(response):
+    """Pose les en-tetes de confidentialite et anti-cadrage sur chaque reponse."""
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault(
+        "Content-Security-Policy", "frame-ancestors 'none'"
+    )
+    return response
+
+
 DB_PATH = os.environ.get("DB_PATH", "/data/fabinventory.db")
 UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", "/data/uploads")
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)

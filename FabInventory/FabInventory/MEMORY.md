@@ -1,5 +1,16 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-11-28 (en-têtes HTTP).** Un hook `after_request`
+> `_add_security_headers` ajoute `Referrer-Policy: same-origin` et
+> `Content-Security-Policy: frame-ancestors 'none'` à toutes les réponses.
+> `X-Frame-Options: DENY` n'est pas conservé : CSP couvre le cadrage des
+> navigateurs supportés par Bootstrap 5 et évite un second en-tête redondant.
+> Les after_request s'exécutent dans l'ordre inverse d'enregistrement : les
+> en-têtes passent après CORS et le log, avant la compression gzip. Le test
+> `tests/test_security_xss.py` couvre une réponse 200 (`/`) et une erreur 403
+> (`/prof/token-inconnu`), avec `Accept-Encoding: gzip`. Suite : 32 modules,
+> 210 tests.
+
 > **Mise à jour 2026-11-28 (revue sauvegarde).** La génération passe par une
 > copie SQLite temporaire et un ZIP en mémoire (pic ~66 Mo pour 500 PC / 10 000
 > scans) ; la restauration streame la base vers un fichier temporaire et extrait

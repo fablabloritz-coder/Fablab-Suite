@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-11-28 — FabInventory : en-têtes HTTP de confidentialité et anti-cadrage
+
+**Fonctionnel**
+- Hook `_add_security_headers` : `Referrer-Policy: same-origin` et
+  `Content-Security-Policy: frame-ancestors 'none'` sur toutes les réponses.
+- `X-Frame-Options: DENY` non retenu : redondant avec CSP pour les navigateurs
+  visés par Bootstrap 5, et un seul mécanisme de cadrage à maintenir.
+
+**Revue**
+- Ordre vérifié : enregistrement `_compress_text_response`,
+  `_add_security_headers`, CORS, log ; exécution inverse, donc en-têtes posés
+  après CORS/log et avant compression. Réponse `/` gzip et erreur 403
+  conservent les deux en-têtes.
+- Test resserré sur `/` (200) et `/prof/token-inconnu` (403), avec
+  `Accept-Encoding: gzip` ; les routes `/reseau` et `/admin/login` retirées du
+  test pour ne pas coupler ce lot aux prochains travaux de lecture.
+
+**Tests**
+- `tests/test_security_xss.py` ciblé : 1 test, OK.
+- `python tests/run_all.py` : **32 modules, 210 tests, exit 0**.
+
+**Commit**
+- En-têtes HTTP et test associé, avec mise à jour MEMORY / SESSION_LOG.
+
+**Prochaine action**
+Poursuivre la suite 9 sur la confidentialité des lectures.
+
+---
+
 ## 2026-11-28 — FabInventory : compatibilité archive v1 avec manifest.uploads
 
 **Constat**

@@ -42,6 +42,29 @@ class SecurityXssTests(unittest.TestCase):
             reset_temp_db(init_db)
         login_admin(self.client)
 
+    def test_les_reponses_portent_les_en_tetes_de_securite(self):
+        anonymous = app.test_client()
+        # Une reponse normale et une reponse d'erreur suffisent : le hook
+        # s'applique globalement, quel que soit le statut.
+        for path, expected_status in (
+            ("/", 200),
+            ("/prof/token-inconnu", 403),
+        ):
+            with self.subTest(path=path):
+                # Accept-Encoding vérifie aussi que la compression ne perd pas
+                # les en-têtes ajoutés par l'autre after_request.
+                response = anonymous.get(
+                    path, headers={"Accept-Encoding": "gzip"}
+                )
+                self.assertEqual(response.status_code, expected_status)
+                self.assertEqual(
+                    response.headers.get("Referrer-Policy"), "same-origin"
+                )
+                self.assertIn(
+                    "frame-ancestors 'none'",
+                    response.headers.get("Content-Security-Policy", ""),
+                )
+
     def test_les_pages_admin_exigent_une_session(self):
         anonymous = app.test_client()
         for path in ("/admin/", "/admin/masters", "/admin/settings"):
