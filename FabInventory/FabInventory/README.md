@@ -292,6 +292,19 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.2.0 — 2026-11-29
+
+#### Authentification unifiée, rôles et sécurité du parc
+
+- Compte `admin` / `1234` avec changement de mot de passe imposé à la première connexion (ou `ADMIN_PASSWORD`), limitation des tentatives de connexion par IP et cookie `fabsuite_fabinventory_session` signé par une clé propre à l'application.
+- Rôles `admin` et `technicien` : le technicien garde l'inventaire, les imports, scans, roadmap, pack minimal, flags, absences, rapports, corbeille et restauration ; le catalogue, les paramètres, les professeurs, les demandes, le journal et la purge définitive restent réservés à l'admin. Page `/admin/comptes` pour créer, réinitialiser ou désactiver un technicien.
+- Lectures sensibles réservées au staff : `/sante`, `/reseau`, rapports, roadmap et pack minimal ; notes libres, URLs internes, données réseau/série et type de licence masqués aux anonymes. Ajout de `Referrer-Policy` et de la CSP `frame-ancestors`.
+- Import d'identité fiabilisé (série, fabricant, domaine) avec aperçu et rapport de fusion ; couverture logicielle normalisée et alias ; rapports parc, versions et licences avec exports CSV ; badge de script ancien et SHA256 ; budget SQL pour 500 PC.
+- Sauvegarde/restauration ZIP avec contrôle d'intégrité et copie de sécurité, outil `tools/backup.py` et alerte après 48 h ; journal d'audit filtrable avec export CSV et rétention ; corbeille restaurable et purge.
+- Migrations versionnées idempotentes (`schema_version`) avec reprise d'une base 2.1.4 sans rejeu ; licence facultative, colonnes Type/Licence lisibles et formulaires rééquilibrés.
+
+---
+
 ### v2.1.4 — 2026-11-15
 
 #### Manifeste conforme au contrat FabSuite

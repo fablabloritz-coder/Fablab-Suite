@@ -540,6 +540,17 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.10.0 — 2026-11-29
+
+#### Authentification unifiée et affichage public préservé
+
+- Compte administrateur commun `admin` / `1234` avec changement de mot de passe imposé et pages d'administration standard.
+- L'affichage TV et l'écran 2 restent publics ; seuls les écrans de configuration et les écritures d'administration demandent une session.
+- Cookie `fabsuite_fabboard_session` signé par une clé propre à FabBoard.
+- Le scénario e2e couvre l'ajout d'une slide sur l'écran 2.
+
+---
+
 ### v3.9.1 — 2026-11-26
 
 #### Missions : masquer celles qui dépendent d'un service

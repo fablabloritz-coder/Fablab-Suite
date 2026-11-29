@@ -586,6 +586,17 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.15.0 — 2026-11-29
+
+#### Authentification unifiée et suite e2e
+
+- Compte administrateur commun `admin` / `1234` avec changement de mot de passe imposé, pages `/admin/login`, `/admin/logout` et `/admin/password`.
+- La saisie des consommations, les consultations et le dashboard restent publics ; la configuration et les écritures d'administration sont protégées.
+- Cookie `fabsuite_fabtrack_session` signé par une clé propre à Fabtrack.
+- Le scénario e2e couvre aussi la saisie d'une consommation depuis le formulaire principal.
+
+---
+
 ### v2.14.0 — 2026-11-25
 
 #### Missions — catalogue de services externes et marqueur de dépendance

@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.8.0",
+      "date": "2026-11-29",
+      "title": "Authentification unifiée et suite e2e",
+      "notes": [
+        "Compte administrateur commun `admin` / `1234`, changement de mot de passe imposé à la première connexion, pages `/admin/login`, `/admin/logout` et `/admin/password`.",
+        "Le dashboard, les profils et la consultation restent publics ; seules les écritures de configuration et les pages d'administration demandent une session.",
+        "Cookie `fabsuite_fabhome_session` signé par une clé propre à l'application : un cookie d'une autre application est refusé.",
+        "Suite Playwright de cinq scénarios, un par application, exécutée en CI sur push et pull request."
+      ]
+    },
+    {
       "version": "1.7.4",
       "date": "2026-11-15",
       "title": "Cache et compression HTTP",

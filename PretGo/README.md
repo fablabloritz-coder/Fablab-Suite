@@ -478,6 +478,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.12.0 — 2026-11-29
+
+#### Authentification unifiée, ancienne connexion retirée
+
+- Compte administrateur commun `admin` / `1234` avec changement de mot de passe imposé et pages d'administration standard.
+- L'ancien stockage `parametres.admin_password`, les écrans de connexion/initialisation/réinitialisation et le code de récupération sont retirés ; le hash Werkzeug existant est repris à la migration.
+- La création de prêt et le retour restent publics ; les écrans d'administration sont protégés.
+- Cookie `fabsuite_pretgo_session` signé par une clé propre à PretGo ; le scénario e2e couvre la création d'un prêt via l'autocomplétion et le modal d'engagement.
+
+---
+
 ### v1.11.4 — 2026-11-26
 
 #### Retour : état du matériel constaté

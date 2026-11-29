@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.10.0",
+      "date": "2026-11-29",
+      "title": "Authentification unifiée et affichage public préservé",
+      "notes": [
+        "Compte administrateur commun `admin` / `1234` avec changement de mot de passe imposé et pages d'administration standard.",
+        "L'affichage TV et l'écran 2 restent publics ; seuls les écrans de configuration et les écritures d'administration demandent une session.",
+        "Cookie `fabsuite_fabboard_session` signé par une clé propre à FabBoard.",
+        "Le scénario e2e couvre l'ajout d'une slide sur l'écran 2."
+      ]
+    },
+    {
       "version": "3.9.1",
       "date": "2026-11-26",
       "title": "Missions : masquer celles qui dépendent d'un service",

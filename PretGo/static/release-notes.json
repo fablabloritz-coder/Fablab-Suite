@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.12.0",
+      "date": "2026-11-29",
+      "title": "Authentification unifiée, ancienne connexion retirée",
+      "notes": [
+        "Compte administrateur commun `admin` / `1234` avec changement de mot de passe imposé et pages d'administration standard.",
+        "L'ancien stockage `parametres.admin_password`, les écrans de connexion/initialisation/réinitialisation et le code de récupération sont retirés ; le hash Werkzeug existant est repris à la migration.",
+        "La création de prêt et le retour restent publics ; les écrans d'administration sont protégés.",
+        "Cookie `fabsuite_pretgo_session` signé par une clé propre à PretGo ; le scénario e2e couvre la création d'un prêt via l'autocomplétion et le modal d'engagement."
+      ]
+    },
+    {
       "version": "1.11.4",
       "date": "2026-11-26",
       "title": "Retour : état du matériel constaté",

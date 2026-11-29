@@ -172,7 +172,7 @@ Server maintenance:
 
 ## 15) Current baseline snapshot
 App versions:
-- Fabtrack 2.14.0 | FabBoard 3.9.1 | PretGo 1.11.4 | FabHome 1.7.4 | FabInventory 2.1.4
+- Fabtrack 2.15.0 | FabBoard 3.10.0 | PretGo 1.12.0 | FabHome 1.8.0 | FabInventory 2.2.0
 
 Recent commits (latest first):
 - `4e2a066` CI : rendre FabInventory obligatoire sur les pull requests (#14)

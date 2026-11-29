@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-11-29 — Préparation du lot de release authentification/e2e
+
+**Fonctionnel**
+- Versions : FabHome 1.8.0, Fabtrack 2.15.0, PretGo 1.12.0, FabBoard 3.10.0,
+  FabInventory 2.2.0.
+- Notes manuelles pour les cinq applications ; FabInventory 2.2.0 regroupe
+  aussi les 23 commits de parc et de sécurité depuis 2.1.4.
+- Changelogs README synchronisés ; `MEMORY.md` mis à jour.
+
+**Vérifications**
+- `release_notes_gen --check`, `changelog_gen --check` et
+  `release_publish --check` verts sur les cinq applications.
+- Racine 304 tests (hors `test_release_versions.py`, réservé à `Version
+  consistency` après les tags) ; FabHome 32, FabBoard 102, PretGo 78,
+  FabInventory 35 modules ; exit 0.
+- E2E local non exécuté : Chromium ne démarre pas dans la VM
+  (`libglib-2.0.so.0` absent, pas de sudo). La CI `e2e.yml` couvre les cinq
+  scénarios.
+
+**Publication**
+- PR préparée sans tag ni release ; ordre prévu : Fabtrack → FabBoard →
+  PretGo → FabHome → FabInventory.
+
+**Prochaine action**
+- Attendre les trois checks requis, puis fusionner pour déclencher
+  `auto-release`.
+
+---
+
 ## 2026-11-29 — Audit de cohérence et outillage projet
 
 **Fonctionnel**

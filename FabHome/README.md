@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.8.0 — 2026-11-29
+
+#### Authentification unifiée et suite e2e
+
+- Compte administrateur commun `admin` / `1234`, changement de mot de passe imposé à la première connexion, pages `/admin/login`, `/admin/logout` et `/admin/password`.
+- Le dashboard, les profils et la consultation restent publics ; seules les écritures de configuration et les pages d'administration demandent une session.
+- Cookie `fabsuite_fabhome_session` signé par une clé propre à l'application : un cookie d'une autre application est refusé.
+- Suite Playwright de cinq scénarios, un par application, exécutée en CI sur push et pull request.
+
+---
+
 ### v1.7.4 — 2026-11-15
 
 #### Cache et compression HTTP
