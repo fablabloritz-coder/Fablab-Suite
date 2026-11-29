@@ -57,12 +57,14 @@ if APP == "fabhome":
     import models
 
     # Une app FabSuite locale suffit pour tester le launchpad et ses statuts.
+    # Le launchpad exclut volontairement FabHome de ses propres raccourcis :
+    # utiliser app_id="fabhome" rendrait la tuile invisible.
     models.init_db()
     models.create_suite_app(
         f"http://127.0.0.1:{PORT}",
         {
-            "app": "fabhome",
-            "name": "FabHome",
+            "app": "e2e",
+            "name": "E2E",
             "version": "e2e",
             "status": "running",
             "description": "Hub E2E",
