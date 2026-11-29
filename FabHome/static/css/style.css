@@ -1674,9 +1674,9 @@ body.edit-mode .group-card {
 }
 
 .launchpad-update-check {
-    border: 1px solid var(--fh-card-border);
-    background: transparent;
-    color: var(--fh-text-muted);
+    border: 1px solid color-mix(in srgb, var(--fh-card-border) 70%, var(--fh-text-muted) 30%);
+    background: color-mix(in srgb, var(--fh-card-bg) 65%, transparent);
+    color: var(--fh-text);
     cursor: pointer;
 }
 
@@ -1740,9 +1740,10 @@ body.edit-mode .group-card {
     align-items: flex-start;
     gap: 0.35rem;
     margin: -0.35rem 0 0;
-    color: var(--fh-text-muted);
-    font-size: 0.68rem;
+    color: var(--fh-text);
+    font-size: 0.7rem;
     line-height: 1.35;
+    opacity: 0.78;
 }
 
 .launchpad-update-note i {
@@ -2116,17 +2117,14 @@ body.edit-mode .group-card {
     }
 
     .launchpad-app-update {
-        width: 8px;
-        height: 8px;
-        padding: 0;
-        border: 0;
-        background: none;
-        font-size: 0;
+        padding: 0.08rem 0.32rem;
+        font-size: 0.5rem;
+        letter-spacing: 0;
     }
 
     .launchpad-app-update::before {
-        width: 8px;
-        height: 8px;
+        width: 5px;
+        height: 5px;
     }
 
     .launchpad-app-name {
