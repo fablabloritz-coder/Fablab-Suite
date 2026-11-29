@@ -4694,6 +4694,7 @@ def index():
 
 
 @app.route("/sante")
+@staff_required
 def fleet_health():
     db = get_db()
     return render_template("health.html", health=_build_fleet_health(db))

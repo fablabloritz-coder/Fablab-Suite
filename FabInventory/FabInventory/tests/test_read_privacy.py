@@ -201,6 +201,7 @@ class ReadPrivacyTests(unittest.TestCase):
 
     def _protected_paths(self):
         return (
+            "/sante",
             "/reseau",
             "/rapports",
             "/rapports/export/licences.csv",
