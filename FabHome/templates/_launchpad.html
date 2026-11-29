@@ -35,12 +35,17 @@
             <a class="launchpad-update-gui"
                href="{{ url_for('api_suite.api_suite_gui_launcher') }}"
                download="FabSuite-GUI-Update.cmd"
+               aria-label="Télécharger le lanceur du GUI, dernière version"
                title="Télécharge le lanceur officiel, puis ouvre-le pour démarrer la dernière version du GUI">
-                <i class="bi bi-window" aria-hidden="true"></i>
-                <span>Lancer le GUI</span>
+                <i class="bi bi-download" aria-hidden="true"></i>
+                <span>Télécharger le lanceur GUI</span>
             </a>
         </div>
     </div>
+    <p class="launchpad-update-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>Le navigateur ne peut pas démarrer le GUI à distance : télécharge le lanceur, puis ouvre-le sur ton PC. Il récupère la dernière version, sans utiliser le cache.</span>
+    </p>
 
     {% if launchpad_apps %}
     <ul class="launchpad-apps">

@@ -221,6 +221,9 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-launchpad-check-updates', html)
         self.assertIn('data-launchpad-update-badge', html)
         self.assertIn('/api/suite/updates/gui', html)
+        self.assertIn('Télécharger le lanceur GUI', html)
+        self.assertIn(
+            'Le navigateur ne peut pas démarrer le GUI à distance', html)
         self.assertIn('En ligne', html)
         self.assertNotIn('gw-fabsuite', html)
         positions = [html.index(name) for name in (

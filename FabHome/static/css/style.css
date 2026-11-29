@@ -1735,6 +1735,21 @@ body.edit-mode .group-card {
     color: var(--fh-text-muted);
 }
 
+.launchpad-update-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    margin: -0.35rem 0 0;
+    color: var(--fh-text-muted);
+    font-size: 0.68rem;
+    line-height: 1.35;
+}
+
+.launchpad-update-note i {
+    flex: 0 0 auto;
+    margin-top: 0.05rem;
+}
+
 .launchpad-refresh {
     display: inline-flex;
     align-items: center;
@@ -2047,6 +2062,10 @@ body.edit-mode .group-card {
     .launchpad-update-check,
     .launchpad-update-gui {
         flex: 1 1 0;
+    }
+
+    .launchpad-update-note {
+        margin-top: 0;
     }
 
     .launchpad-apps {
