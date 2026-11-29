@@ -225,6 +225,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-launchpad-copy-command', html)
         self.assertIn('Copier pour CMD', html)
         self.assertIn('data-launchpad-favicon', html)
+        self.assertIn('<i class="bi bi-activity"></i>', html)
         self.assertIn('data-launchpad-update-badge', html)
         self.assertIn('/api/suite/updates/gui', html)
         self.assertIn('Télécharger le lanceur GUI', html)
@@ -242,22 +243,42 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
 
     def test_favicon_candidates_reads_declared_icon(self):
-        import routes.api_suite as api_suite
+        import routes.favicon as favicon
 
         payload = (
             b'<link rel="icon" href="/static/img/favicon.png" sizes="32x32">'
             b'<link rel="apple-touch-icon" href="https://cdn.test/icon.png">'
         )
         response = MagicMock()
+        response.__enter__.return_value.geturl.return_value = 'http://fabboard.test/'
         response.__enter__.return_value.read.return_value = payload
-        with patch.object(api_suite, 'urlopen', return_value=response):
-            urls = api_suite._favicon_candidates(
-                'http://fabboard.test', api_suite._favicon_context())
+        with patch.object(favicon, 'urlopen', return_value=response):
+            urls = favicon.favicon_urls('http://fabboard.test')
 
         self.assertEqual(urls, [
             'https://cdn.test/icon.png',
             'http://fabboard.test/static/img/favicon.png',
+            'http://fabboard.test/favicon.ico',
+            'http://fabboard.test/apple-touch-icon.png',
         ])
+
+    def test_favicon_candidates_reject_non_http_urls(self):
+        import routes.favicon as favicon
+
+        payload = (
+            b'<link rel="icon" href="file:///etc/passwd">'
+            b'<link rel="icon" href="data:image/png;base64,AAAA">'
+        )
+        response = MagicMock()
+        response.__enter__.return_value.geturl.return_value = 'http://fabboard.test/'
+        response.__enter__.return_value.read.return_value = payload
+        with patch.object(favicon, 'urlopen', return_value=response):
+            urls = favicon.favicon_urls(
+                'http://fabboard.test', include_fallbacks=False)
+
+        self.assertEqual(urls, [])
+        self.assertEqual(favicon.favicon_urls('file:///etc/passwd'), [])
+        self.assertIsNone(favicon.fetch_image('file:///etc/passwd'))
 
     def test_app_favicon_is_proxied_and_cached(self):
         import routes.api_suite as api_suite

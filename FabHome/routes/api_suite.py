@@ -8,12 +8,12 @@ import ssl
 import threading
 import time
 from datetime import datetime, timezone
-from urllib.parse import urljoin
 from urllib.request import urlopen, Request
 
 from flask import Blueprint, Response, jsonify, request
 
 import models
+from routes import favicon
 
 bp = Blueprint('api_suite', __name__)
 logger = logging.getLogger(__name__)
@@ -35,15 +35,6 @@ APP_RELEASE_PREFIXES = {
 
 FAVICON_CACHE_SECONDS = 3600
 FAVICON_FAILURE_SECONDS = 300
-FAVICON_MAX_BYTES = 512 * 1024
-FAVICON_CONTENT_TYPES = {
-    'image/png',
-    'image/jpeg',
-    'image/gif',
-    'image/webp',
-    'image/x-icon',
-    'image/vnd.microsoft.icon',
-}
 _favicon_cache = {}
 _favicon_cache_lock = threading.Lock()
 
@@ -186,70 +177,15 @@ def gui_launcher_command():
     )
 
 
-def _favicon_context():
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-def _favicon_candidates(base_url, ctx):
-    """URLs d’icônes déclarées dans la page d’accueil de l’app."""
-    base = base_url.rstrip('/')
-    request = Request(base + '/', headers={'User-Agent': 'FabHome-favicon'})
-    with urlopen(request, timeout=3, context=ctx) as response:
-        page = response.read(256 * 1024).decode('utf-8', errors='ignore')
-
-    candidates = []
-    for tag in re.findall(r'<link\s+[^>]*?>', page, re.IGNORECASE | re.DOTALL):
-        rel_match = re.search(r'rel=["\']([^"\']*)["\']', tag, re.IGNORECASE)
-        href_match = re.search(r'href=["\']([^"\']*)["\']', tag, re.IGNORECASE)
-        if not rel_match or not href_match:
-            continue
-        rel = rel_match.group(1).lower()
-        href = href_match.group(1).strip()
-        if ('icon' not in rel and 'apple-touch' not in rel) or not href:
-            continue
-        if href.startswith('data:'):
-            continue
-        size = 0
-        sizes_match = re.search(r'sizes=["\'](\d+)x\d+["\']', tag, re.IGNORECASE)
-        if sizes_match:
-            size = int(sizes_match.group(1))
-        elif 'apple-touch' in rel:
-            size = 180
-        candidates.append((size, urljoin(base + '/', href)))
-
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return [url for _, url in candidates]
-
-
-def _favicon_image(url, ctx):
-    request = Request(url, headers={'User-Agent': 'FabHome-favicon'})
-    with urlopen(request, timeout=3, context=ctx) as response:
-        data = response.read(FAVICON_MAX_BYTES + 1)
-        if not data or len(data) > FAVICON_MAX_BYTES:
-            return None
-        content_type = (response.headers.get('Content-Type') or '')
-        content_type = content_type.split(';', 1)[0].strip().lower()
-        if content_type not in FAVICON_CONTENT_TYPES:
-            return None
-        return data, content_type
-
-
 def _load_app_favicon(base_url):
-    """Télécharge le favicon configuré par une app, ou None."""
-    base = base_url.rstrip('/')
-    ctx = _favicon_context()
-    urls = []
+    """Télécharge le premier favicon raster disponible d'une app."""
     try:
-        urls.extend(_favicon_candidates(base, ctx))
+        urls = favicon.favicon_urls(base_url)
     except Exception:
-        pass
-    urls.extend((base + '/favicon.ico', base + '/apple-touch-icon.png'))
-    for url in dict.fromkeys(urls):
+        return None
+    for url in urls:
         try:
-            image = _favicon_image(url, ctx)
+            image = favicon.fetch_image(url)
         except Exception:
             continue
         if image:
