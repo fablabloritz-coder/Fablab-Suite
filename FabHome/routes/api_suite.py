@@ -7,6 +7,7 @@ import re
 import ssl
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
 from urllib.request import urlopen, Request
@@ -115,7 +116,7 @@ def _fetch_github_releases():
         'Accept': 'application/vnd.github+json',
         'User-Agent': 'FabHome-update-check',
     })
-    with urlopen(req, timeout=8) as response:
+    with urlopen(req, timeout=5) as response:
         return json.loads(response.read().decode('utf-8'))
 
 
@@ -425,19 +426,39 @@ def api_suite_delete(app_id):
 
 @bp.route('/api/suite/apps/refresh', methods=['POST'])
 def api_suite_refresh_all():
-    """Rafraîchit les manifests de toutes les apps."""
-    apps = models.get_suite_apps()
-    results = []
-    for a in apps:
-        if not a['enabled']:
-            continue
+    """Rafraîchit les manifests des apps, hors FabHome et sans blocage."""
+    apps = [
+        app for app in models.get_suite_apps()
+        if app.get('enabled')
+        and (app.get('app_id') or '').strip() != models.LAUNCHPAD_SELF_APP_ID
+        and (app.get('url') or '').strip()
+    ]
+
+    def refresh(app):
         try:
-            manifest = _fetch_manifest(a['url'])
-            models.update_suite_app_manifest(a['id'], manifest)
-            results.append({'id': a['id'], 'app': a['app_id'], 'status': 'ok'})
-        except Exception as e:
-            models.update_suite_app_status(a['id'], 'unreachable', str(e))
-            results.append({'id': a['id'], 'app': a['app_id'], 'status': 'error', 'error': str(e)})
+            return app, _fetch_manifest(app['url']), None
+        except Exception as exc:
+            return app, None, str(exc)
+
+    results = []
+    if apps:
+        # Les apps sont interrogées en parallèle : une app lente ne doit pas
+        # retarder les autres ni bloquer la vérification des versions.
+        with ThreadPoolExecutor(max_workers=min(4, len(apps))) as pool:
+            for app, manifest, error in pool.map(refresh, apps):
+                if error is None:
+                    models.update_suite_app_manifest(app['id'], manifest)
+                    results.append(
+                        {'id': app['id'], 'app': app['app_id'], 'status': 'ok'})
+                else:
+                    models.update_suite_app_status(
+                        app['id'], 'unreachable', error)
+                    results.append({
+                        'id': app['id'],
+                        'app': app['app_id'],
+                        'status': 'error',
+                        'error': error,
+                    })
     return jsonify(results)
 
 

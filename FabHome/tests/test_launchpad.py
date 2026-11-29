@@ -652,6 +652,29 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         finally:
             self.models.update_suite_app_manifest(fabtrack['id'], original)
 
+    def test_manifest_refresh_skips_fabhome_self_app(self):
+        import routes.api_suite as api_suite
+
+        self_app = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == self.models.LAUNCHPAD_SELF_APP_ID)
+        called = []
+
+        def fake_manifest(url):
+            called.append(url)
+            return next(
+                item for item in self.MANIFESTS
+                if url.rstrip('/').endswith(item['app'] + '.test'))
+
+        with patch.object(
+            api_suite, '_fetch_manifest', side_effect=fake_manifest
+        ):
+            response = self.client.post('/api/suite/apps/refresh')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(called)
+        self.assertNotIn(self_app['url'], called)
+
     def test_invalid_home_mode_falls_back_to_grid(self):
         self.models.update_setting('home_mode', 'autre', 1)
         html = self._html()

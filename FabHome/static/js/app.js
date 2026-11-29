@@ -9,8 +9,11 @@
         d.textContent = str;
         return d.innerHTML;
     }
-    function api(method, url, body) {
-        var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+    function api(method, url, body, options) {
+        var opts = Object.assign({
+            method: method,
+            headers: { 'Content-Type': 'application/json' }
+        }, options || {});
         if (body) opts.body = JSON.stringify(body);
         return fetch(url, opts).then(function (r) {
             if (!r.ok) return r.json().catch(function () { return {}; })
@@ -2252,17 +2255,58 @@
 
         function refreshLaunchpadUpdates(refresh) {
             var statusGeneration = launchpadStatusGeneration;
+            var finished = false;
+            var watchdog = setTimeout(function () {
+                if (finished) return;
+                finished = true;
+                setLaunchpadUpdateState(
+                    'unknown',
+                    'Vérification impossible',
+                    'Délai dépassé : GitHub ou une app ne répond pas.'
+                );
+                markLaunchpadBadgesUnknown();
+                renderLaunchpadReleaseNotes([]);
+                launchpadUpdateButton.disabled = false;
+            }, 15000);
+
+            function finishCheck() {
+                if (finished) return;
+                finished = true;
+                clearTimeout(watchdog);
+                launchpadUpdateButton.disabled = false;
+            }
+
             launchpadUpdateButton.disabled = true;
             launchpadUpdateState.textContent = 'Vérification des mises à jour…';
             launchpadUpdateDetail.textContent = 'Synchronisation des versions installées';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
-            var synced = api('POST', '/api/suite/apps/refresh').catch(function () {
+
+            // Le rafraîchissement des manifestes est borné : une app qui ne
+            // répond pas ne doit pas laisser la vérification en attente.
+            var controller = window.AbortController ? new AbortController() : null;
+            var syncTimer = null;
+            var syncDeadline = new Promise(function (resolve) {
+                syncTimer = setTimeout(function () {
+                    if (controller) controller.abort();
+                    resolve();
+                }, 4000);
+            });
+            var synced = api(
+                'POST',
+                '/api/suite/apps/refresh',
+                null,
+                controller ? { signal: controller.signal } : undefined
+            ).catch(function () {
                 // La vérification GitHub reste utile si un manifeste ne répond pas.
                 return null;
             });
+            var syncReady = Promise.race([synced, syncDeadline]).then(function () {
+                clearTimeout(syncTimer);
+            });
+
             return Promise.allSettled([
-                synced.then(function () { return api('GET', url); }),
-                synced.then(function () { return api('GET', '/api/suite/apps'); })
+                syncReady.then(function () { return api('GET', url); }),
+                syncReady.then(function () { return api('GET', '/api/suite/apps'); })
             ]).then(function (results) {
                 var updatesResult = results[0];
                 var appsResult = results[1];
@@ -2298,9 +2342,7 @@
                     markLaunchpadBadgesUnknown();
                     renderLaunchpadReleaseNotes([]);
                 }
-            }).then(function () {
-                launchpadUpdateButton.disabled = false;
-            });
+            }).finally(finishCheck);
         }
 
         launchpadUpdateButton.addEventListener('click', function () {
