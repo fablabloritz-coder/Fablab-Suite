@@ -207,6 +207,315 @@ function refreshModeUI() {
     // desactives apres un passage par le mode Local.
     btn.disabled = isLocal || !actionsEnabled;
   });
+  if (isLocal || !sshConnected) resetMaintenanceDisplay();
+}
+
+/* ─── Espace & maintenance (lecture seule) ─── */
+
+const MAINTENANCE_DOCKER_LABELS = {
+  Images: "Images",
+  Containers: "Conteneurs",
+  "Local Volumes": "Volumes locaux",
+  "Build Cache": "Cache de build",
+};
+
+let maintenanceTab = "apps";
+let maintenanceLogRequest = 0;
+
+function formatMaintenanceBytes(octets) {
+  const valeur = Number(octets) || 0;
+  if (valeur <= 0) return "0 o";
+  const unites = ["o", "Kio", "Mio", "Gio", "Tio"];
+  let index = 0;
+  let reste = valeur;
+  while (reste >= 1024 && index < unites.length - 1) {
+    reste /= 1024;
+    index += 1;
+  }
+  return index === 0 ? `${Math.round(reste)} o` : `${reste.toFixed(1)} ${unites[index]}`;
+}
+
+function maintenanceSet(id, texte) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = texte;
+}
+
+const MAINTENANCE_STAT_PAIRS = [
+  ["maintenanceDiskValue", "maintenanceDiskDetail"],
+  ["maintenanceDockerValue", "maintenanceDockerDetail"],
+  ["maintenanceBackupValue", "maintenanceBackupDetail"],
+  ["maintenanceJournalValue", "maintenanceJournalDetail"],
+];
+
+function maintenanceUnavailable(valueId, detailId, message) {
+  maintenanceSet(valueId, "Indisponible");
+  maintenanceSet(detailId, message);
+}
+
+function maintenanceTableMessage(tbodyId, message) {
+  const tbody = document.getElementById(tbodyId);
+  if (!tbody) return;
+  tbody.innerHTML =
+    `<tr><td colspan="4" class="text-muted">${esc(message)}</td></tr>`;
+}
+
+function resetMaintenanceStats() {
+  for (const [valueId, detailId] of MAINTENANCE_STAT_PAIRS) {
+    maintenanceSet(valueId, "—");
+    maintenanceSet(detailId, "Non lu");
+  }
+}
+
+function resetMaintenanceDisplay() {
+  if (!document.getElementById("maintenanceDiskValue")) return;
+  resetMaintenanceStats();
+  maintenanceSet("maintenanceLastRead", "Non lu — clique sur Rafraîchir.");
+  maintenanceSet("maintenanceDockerMode", "docker system df");
+  maintenanceTableMessage("maintenanceDockerRows", "Non lu.");
+  maintenanceSet("maintenanceStoppedCount", "—");
+  maintenanceTableMessage("maintenanceStoppedRows", "Non lu.");
+  maintenanceSet("maintenanceSnapshotBadge", "—");
+  document.getElementById("maintenanceSnapshotBody").textContent = "Non lu.";
+  document.getElementById("maintenanceLogText").textContent = "Non lu.";
+  maintenanceSet("maintenanceLogSource", "Applications · Timers");
+  maintenanceSet(
+    "maintenanceLogFoot",
+    "Applications : docker logs --tail 60 · Timers : journalctl -n 60"
+  );
+}
+
+function maintenanceBadge(el, texte, classe) {
+  if (!el) return;
+  el.textContent = texte;
+  el.className = "badge " + classe;
+}
+
+function formatMaintenanceAge(jours) {
+  if (jours === null || jours === undefined) return "âge inconnu";
+  const nombre = Number(jours);
+  if (!Number.isFinite(nombre)) return "âge inconnu";
+  if (nombre >= 1) return `il y a ${Math.floor(nombre)} j`;
+  const heures = Math.floor(nombre * 24);
+  return heures >= 1 ? `il y a ${heures} h` : "il y a moins d'une heure";
+}
+
+function renderMaintenance(data) {
+  if (!data || data.error) {
+    const erreur = (data && data.error) ? data.error : "Lecture impossible.";
+    maintenanceSet("maintenanceLastRead", "Lecture impossible.");
+    for (const [valueId, detailId] of MAINTENANCE_STAT_PAIRS) {
+      maintenanceUnavailable(valueId, detailId, erreur);
+    }
+    maintenanceTableMessage("maintenanceDockerRows", erreur);
+    maintenanceTableMessage("maintenanceStoppedRows", erreur);
+    maintenanceSet("maintenanceStoppedCount", "—");
+    maintenanceSet("maintenanceDockerMode", "indisponible");
+    maintenanceBadge(
+      document.getElementById("maintenanceSnapshotBadge"), "—", "maintenance-count"
+    );
+    document.getElementById("maintenanceSnapshotBody").textContent = erreur;
+    return;
+  }
+
+  const lu = data.read_at ? new Date(data.read_at) : new Date();
+  maintenanceSet(
+    "maintenanceLastRead",
+    "Lu à " + (Number.isNaN(lu.getTime()) ? "l'instant" : lu.toLocaleTimeString())
+  );
+
+  const disque = data.disk || {};
+  if (disque.error) {
+    maintenanceUnavailable(
+      "maintenanceDiskValue",
+      "maintenanceDiskDetail",
+      "Disque indisponible : " + disque.error
+    );
+  } else {
+    const total = Number(disque.total_bytes) || 0;
+    const libre = Number(disque.free_bytes) || 0;
+    const utilise = Math.max(0, total - libre);
+    const pourcentage = total ? Math.round((utilise / total) * 100) : 0;
+    maintenanceSet("maintenanceDiskValue", `${pourcentage} %`);
+    maintenanceSet(
+      "maintenanceDiskDetail",
+      `${formatMaintenanceBytes(libre)} libres sur ${formatMaintenanceBytes(total)}${disque.mount ? " · " + disque.mount : ""}`
+    );
+  }
+
+  const docker = data.docker || {};
+  if (docker.error) {
+    const erreurDocker = "Docker indisponible : " + docker.error;
+    maintenanceUnavailable(
+      "maintenanceDockerValue", "maintenanceDockerDetail", erreurDocker
+    );
+    maintenanceSet("maintenanceDockerMode", "indisponible");
+    maintenanceTableMessage("maintenanceDockerRows", erreurDocker);
+  } else {
+    maintenanceSet("maintenanceDockerValue", docker.total_label || "0 o");
+    const mode = docker.mode === "compatibilite" ? "mode compatibilité" : "JSON";
+    const detailDocker = (docker.rows || [])
+      .map(row => {
+        const libelle = MAINTENANCE_DOCKER_LABELS[row.type] || row.type || "?";
+        return `${libelle} ${row.size || "—"}`;
+      })
+      .join(" · ");
+    maintenanceSet("maintenanceDockerDetail", detailDocker || "Aucune donnée");
+    maintenanceSet("maintenanceDockerMode", mode);
+    const lignes = (docker.rows || []).map(row => {
+      const libelle = MAINTENANCE_DOCKER_LABELS[row.type] || row.type || "?";
+      return `<tr><td>${esc(libelle)}</td><td>${esc(row.count || "—")}</td><td>${esc(row.size || "—")}</td><td>${esc(row.reclaimable || "—")}</td></tr>`;
+    });
+    if (lignes.length) {
+      document.getElementById("maintenanceDockerRows").innerHTML = lignes.join("");
+    } else {
+      maintenanceTableMessage("maintenanceDockerRows", "Aucune donnée Docker.");
+    }
+  }
+
+  const conteneurs = data.containers || {};
+  maintenanceSet("maintenanceStoppedCount", conteneurs.error ? "—" : String(conteneurs.count || 0));
+  if (conteneurs.error) {
+    maintenanceTableMessage(
+      "maintenanceStoppedRows",
+      "Conteneurs indisponibles : " + conteneurs.error
+    );
+  } else {
+    const lignes = (conteneurs.rows || []).map(row =>
+      `<tr><td>${esc(row.name || "?")}</td><td>${esc(row.status || row.state || "?")}</td><td>${esc(row.image || "?")}</td><td>${esc(row.size || "—")}</td></tr>`
+    );
+    if (lignes.length) {
+      document.getElementById("maintenanceStoppedRows").innerHTML = lignes.join("");
+    } else {
+      maintenanceTableMessage("maintenanceStoppedRows", "Aucun conteneur arrêté.");
+    }
+  }
+
+  const backup = data.backup || {};
+  if (backup.error) {
+    const erreurBackup = "Sauvegardes indisponibles : " + backup.error;
+    maintenanceUnavailable(
+      "maintenanceBackupValue", "maintenanceBackupDetail", erreurBackup
+    );
+    maintenanceBadge(document.getElementById("maintenanceSnapshotBadge"), "—", "maintenance-count");
+    document.getElementById("maintenanceSnapshotBody").textContent = erreurBackup;
+  } else {
+    maintenanceSet("maintenanceBackupValue", `${backup.snapshots || 0} snapshot(s)`);
+    maintenanceSet(
+      "maintenanceBackupDetail",
+      backup.last
+        ? `${backup.volume || "volume inconnu"} · dernier ${formatMaintenanceAge(backup.age_days)}`
+        : "Aucun snapshot valide"
+    );
+    const badge = document.getElementById("maintenanceSnapshotBadge");
+    if (!backup.last) {
+      maintenanceBadge(badge, "AUCUN", "maintenance-count");
+      document.getElementById("maintenanceSnapshotBody").textContent = "Aucun snapshot valide.";
+    } else {
+      const ok = String(backup.status || "").toLowerCase() === "ok";
+      maintenanceBadge(badge, ok ? "VALIDE" : "ATTENTION", ok ? "maintenance-ok" : "maintenance-warn");
+      const age = formatMaintenanceAge(backup.age_days);
+      document.getElementById("maintenanceSnapshotBody").innerHTML =
+        `<div class="maintenance-snapshot-name">${esc(backup.last_name || "snapshot")}</div>` +
+        `<div class="maintenance-snapshot-meta">${esc(age)}${backup.last_size ? " · " + esc(backup.last_size) : ""}</div>` +
+        `<div class="maintenance-path">${esc(backup.last)}</div>` +
+        `<div class="maintenance-snapshot-meta">Copie hors-site : ${esc(backup.offsite || "non configurée")}</div>` +
+        `<div class="maintenance-snapshot-meta">${esc(backup.valid || 0)} valide(s) · ${esc(backup.invalid || 0)} invalide(s)${backup.stale ? " · " + esc(backup.stale) + " périmé(s)" : ""}</div>`;
+    }
+  }
+
+  const journal = data.journal || {};
+  const erreurJournal = journal.error || (!journal.size ? "aucune donnée." : "");
+  if (erreurJournal) {
+    maintenanceUnavailable(
+      "maintenanceJournalValue",
+      "maintenanceJournalDetail",
+      "Journal inaccessible : " + erreurJournal
+    );
+  } else {
+    maintenanceSet("maintenanceJournalValue", journal.size);
+    maintenanceSet("maintenanceJournalDetail", "Journal systemd · 60 lignes Docker");
+  }
+}
+
+function setMaintenanceTab(tab) {
+  maintenanceTab = tab === "timers" ? "timers" : "apps";
+  document.querySelectorAll("[data-maintenance-tab]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.maintenanceTab === maintenanceTab);
+  });
+  const select = document.getElementById("maintenanceLogApp");
+  if (select) select.style.display = maintenanceTab === "apps" ? "" : "none";
+  maintenanceSet(
+    "maintenanceLogFoot",
+    maintenanceTab === "apps"
+      ? "Applications : docker logs --tail 60 · Timers : journalctl -n 60"
+      : "Timers : journalctl -n 60 (backup + verify) · Applications : docker logs"
+  );
+}
+
+async function loadMaintenanceLogs(tab = maintenanceTab) {
+  setMaintenanceTab(tab);
+  const pre = document.getElementById("maintenanceLogText");
+  if (!pre) return;
+  if (currentMode === "local" || !sshConnected) {
+    pre.textContent = "Non connecté : logs indisponibles.";
+    return;
+  }
+  const request = ++maintenanceLogRequest;
+  pre.textContent = "Lecture des logs...";
+  const app = document.getElementById("maintenanceLogApp").value;
+  let data;
+  try {
+    data = await eel.maintenance_logs(app, maintenanceTab)();
+  } catch (e) {
+    if (request === maintenanceLogRequest) pre.textContent = "Logs indisponibles : " + e;
+    return;
+  }
+  if (request !== maintenanceLogRequest) return;
+  if (currentMode === "local" || !sshConnected) return;
+  if (data && data.error) {
+    pre.textContent = "Logs indisponibles : " + data.error;
+    return;
+  }
+  pre.textContent = (data && data.text) || "Aucun log récent.";
+  if (maintenanceTab === "apps") {
+    maintenanceSet("maintenanceLogSource", `Applications · ${app}`);
+  } else {
+    maintenanceSet("maintenanceLogSource", "Timers · backup + verify");
+  }
+}
+
+async function refreshMaintenance() {
+  if (currentMode === "local" || !sshConnected) {
+    resetMaintenanceDisplay();
+    return;
+  }
+  const bouton = document.getElementById("maintenanceRefresh");
+  const libelle = bouton ? bouton.textContent : "";
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Lecture...";
+  }
+  try {
+    const data = await eel.maintenance_status()();
+    if (currentMode === "local" || !sshConnected) return;
+    renderMaintenance(data);
+    if (!data || !data.error) {
+      try {
+        await loadMaintenanceLogs(maintenanceTab);
+      } catch (e) {
+        // Une erreur de logs ne doit pas effacer les metriques deja rendues.
+        maintenanceSet("maintenanceLogText", "Logs indisponibles : " + e);
+      }
+    }
+  } catch (e) {
+    renderMaintenance({ error: "Lecture impossible : " + e });
+  } finally {
+    if (bouton) {
+      bouton.textContent = libelle;
+      bouton.disabled = false;
+    }
+    refreshModeUI();
+  }
 }
 
 /* ─── Sync form → Python state ─── */
@@ -921,6 +1230,23 @@ document.addEventListener("DOMContentLoaded", () => {
     eel.clear_output();
   });
   document.getElementById("btnUnlock").addEventListener("click", () => eel.manual_unlock_ui());
+
+  // Espace & maintenance : rafraichissement manuel uniquement.
+  const maintenanceRefresh = document.getElementById("maintenanceRefresh");
+  if (maintenanceRefresh) {
+    maintenanceRefresh.addEventListener("click", () => refreshMaintenance());
+  }
+  document.querySelectorAll("[data-maintenance-tab]").forEach(btn => {
+    btn.addEventListener("click", () => loadMaintenanceLogs(btn.dataset.maintenanceTab));
+  });
+  const maintenanceApp = document.getElementById("maintenanceLogApp");
+  if (maintenanceApp) {
+    maintenanceApp.addEventListener("change", () => {
+      if (maintenanceTab === "apps") loadMaintenanceLogs("apps");
+    });
+  }
+  resetMaintenanceDisplay();
+  setMaintenanceTab("apps");
 
   // Initial UI state
   refreshModeUI();
