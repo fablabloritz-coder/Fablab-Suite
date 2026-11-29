@@ -42,6 +42,7 @@ class Lot0RegressionTests(unittest.TestCase):
             reset_temp_db(init_db)
         with self.client.session_transaction() as session:
             session["admin_logged_in"] = True
+            session["admin_role"] = "admin"
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
 

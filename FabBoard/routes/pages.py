@@ -5,6 +5,8 @@ Pages HTML : dashboard, slides, paramètres, médias, test-api
 
 from flask import Blueprint, render_template, abort
 
+from fabsuite_core.auth import admin_required
+
 bp = Blueprint('pages', __name__)
 
 
@@ -27,24 +29,28 @@ def dashboard_ecran(ecran):
 
 
 @bp.route('/slides')
+@admin_required
 def slides():
     """Page de configuration des slides (Phase 1.5)."""
     return render_template('slides.html', page='slides')
 
 
 @bp.route('/test-api')
+@admin_required
 def test_api():
     """Page de test des API."""
     return render_template('test_api.html')
 
 
 @bp.route('/parametres')
+@admin_required
 def parametres():
     """Page de configuration."""
     return render_template('parametres.html', page='parametres')
 
 
 @bp.route('/medias')
+@admin_required
 def medias():
     """Page de gestion des médias (images et vidéos)."""
     return render_template('medias.html', page='medias')

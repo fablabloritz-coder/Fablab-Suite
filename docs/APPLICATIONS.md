@@ -65,6 +65,20 @@ Cas d'usage:
 - afficher missions en cours
 - diffuser informations synthétiques sur écran
 
+## Compte administrateur commun
+
+Les cinq applications partagent le même contrat d'administration :
+
+- compte de base `admin` / `1234` ;
+- changement du mot de passe imposé à la première connexion ;
+- un cookie et une clé de signature par application (`fabsuite_<app>_session`, sous-clé HMAC du secret partagé), donc aucune connexion croisée entre deux ports, même avec un `FLASK_SECRET_KEY` commun ;
+- pages `/admin/login`, `/admin/logout` et `/admin/password` ;
+- l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
+
+FabHome, Fabtrack, PretGo et FabBoard utilisent la copie commune `fabsuite_core/auth.py`. FabInventory garde ses comptes en base (admin et techniciens) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration.
+
+Récupération : supprimer `data/admin_auth.json` dans l'application concernée (FabInventory : commande de réinitialisation de son README).
+
 ## Communication inter-apps
 
 Principe:

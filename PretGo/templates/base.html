@@ -172,13 +172,13 @@
                             <li><a class="dropdown-item" href="{{ url_for('admin.admin_rentree') }}">
                                 <i class="bi bi-calendar2-event"></i> Rentrée scolaire</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item text-danger" href="{{ url_for('admin.admin_logout') }}">
+                            <li><a class="dropdown-item text-danger" href="{{ url_for('fabsuite_admin.logout') }}">
                                 <i class="bi bi-box-arrow-right"></i> Déconnexion</a></li>
                         </ul>
                     </li>
                     {% else %}
                     <li class="nav-item">
-                        <a class="nav-link btn-nav btn-nav-admin" href="{{ url_for('admin.admin_login') }}">
+                        <a class="nav-link btn-nav btn-nav-admin" href="{{ url_for('fabsuite_admin.login') }}">
                             <i class="bi bi-shield-lock-fill"></i> Admin
                         </a>
                     </li>

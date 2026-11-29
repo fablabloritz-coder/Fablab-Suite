@@ -1,0 +1,329 @@
+"""Support commun des tests de fumée navigateur FabSuite."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from apps import AppSpec
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVER = Path(__file__).with_name("server.py")
+ARTIFACTS = ROOT / "artifacts" / "e2e"
+LOGIN_PATH = "/admin/login"
+FORCED_MARKER = "Première connexion"
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class AppServer:
+    """Une application lancée sur un port libre, avec un dossier temporaire."""
+
+    def __init__(self, spec: AppSpec):
+        self.spec = spec
+        self.port = free_port()
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self.data_dir = Path(
+            tempfile.mkdtemp(prefix=f"fabsuite-e2e-{spec.key}-")
+        )
+        self.log_path = self.data_dir / "server.log"
+        self.proc: subprocess.Popen | None = None
+        self._log = None
+
+    def start(self) -> None:
+        env = os.environ.copy()
+        # Le préfixe de bibliothèques du navigateur ne doit pas contaminer
+        # les processus Flask, qui utilisent les bibliothèques du système.
+        env.pop("LD_LIBRARY_PATH", None)
+        env["PYTHONUNBUFFERED"] = "1"
+        self._log = open(self.log_path, "wb")
+        self.proc = subprocess.Popen(
+            [
+                sys.executable,
+                str(SERVER),
+                self.spec.key,
+                str(self.port),
+                str(self.data_dir),
+            ],
+            cwd=str(ROOT / self.spec.cwd),
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+        try:
+            self._wait_ready()
+        except Exception:
+            self.stop(cleanup=True)
+            raise
+
+    def _wait_ready(self) -> None:
+        deadline = time.time() + 45
+        url = self.base_url + LOGIN_PATH
+        last_error = None
+        while time.time() < deadline:
+            if self.proc is not None and self.proc.poll() is not None:
+                raise RuntimeError(
+                    f"{self.spec.key} s'est arrêté au démarrage "
+                    f"(code {self.proc.returncode}).\n{self.log_tail()}"
+                )
+            try:
+                with urllib.request.urlopen(url, timeout=1):
+                    return
+            except urllib.error.HTTPError:
+                # Une réponse HTTP, même 404/500, prouve que le serveur écoute.
+                return
+            except Exception as exc:
+                last_error = exc
+                time.sleep(0.3)
+        raise RuntimeError(
+            f"{self.spec.key} ne répond pas sur {url} après 45 s "
+            f"({last_error}).\n{self.log_tail()}"
+        )
+
+    def log_tail(self) -> str:
+        try:
+            content = self.log_path.read_text(
+                encoding="utf-8", errors="replace"
+            )
+        except OSError:
+            return "(journal indisponible)"
+        return "\n".join(content.splitlines()[-60:])
+
+    def stop(self, cleanup: bool = True) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=5)
+        if self._log is not None:
+            self._log.close()
+            self._log = None
+        if cleanup:
+            shutil.rmtree(self.data_dir, ignore_errors=True)
+
+
+class SmokeRun:
+    """Un scénario de fumée : serveur, navigateur et captures d'échec."""
+
+    def __init__(self, spec: AppSpec, browser):
+        self.spec = spec
+        self.browser = browser
+        self.server = AppServer(spec)
+        self.context = None
+        self.page = None
+        self.console: list[str] = []
+        self.failed = False
+
+    @property
+    def base(self) -> str:
+        return self.server.base_url
+
+    def __enter__(self):
+        self.server.start()
+        try:
+            self.context = self.browser.new_context(
+                viewport=self.spec.viewport,
+                locale="fr-FR",
+            )
+            self.page = self.context.new_page()
+            self.page.set_default_timeout(15000)
+            self.page.set_default_navigation_timeout(20000)
+            self.page.on(
+                "console",
+                lambda msg: self.console.append(
+                    f"[{msg.type}] {msg.text}"
+                ),
+            )
+            self.page.on(
+                "pageerror",
+                lambda exc: self.console.append(f"[pageerror] {exc}"),
+            )
+        except Exception:
+            self.server.stop(cleanup=True)
+            raise
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            self.failed = True
+        try:
+            if self.context is not None:
+                self.context.close()
+        finally:
+            self.server.stop(cleanup=not self.failed)
+        return False
+
+    @contextmanager
+    def step(self, name: str):
+        print(f"[e2e] {self.spec.key} — {name}")
+        try:
+            yield
+        except Exception:
+            self.failed = True
+            self.capture(name)
+            raise
+
+    def capture(self, name: str) -> None:
+        ARTIFACTS.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        prefix = ARTIFACTS / f"{self.spec.key}-{name}-{stamp}"
+        if self.page is not None:
+            try:
+                self.page.screenshot(
+                    path=str(prefix) + ".png", full_page=True
+                )
+            except Exception as exc:
+                self.console.append(f"[capture] screenshot impossible : {exc}")
+            try:
+                Path(str(prefix) + ".html").write_text(
+                    self.page.content(), encoding="utf-8"
+                )
+            except Exception:
+                pass
+        details = [
+            f"app: {self.spec.key}",
+            f"étape: {name}",
+            f"url: {self.page.url if self.page else '?'}",
+            "",
+            "Console:",
+            *self.console[-80:],
+            "",
+            "Serveur:",
+            self.server.log_tail(),
+        ]
+        Path(str(prefix) + ".txt").write_text(
+            "\n".join(details), encoding="utf-8"
+        )
+        print(f"[e2e] échec capturé : {prefix}.png")
+
+    def dismiss_updates(self) -> None:
+        """Ferme le modal des notes de version qui masque les contrôles."""
+        if self.page.locator("#updatesModal").count() == 0:
+            return
+        try:
+            self.page.wait_for_selector(
+                "#updatesModal.show", timeout=2500
+            )
+        except PlaywrightTimeoutError:
+            return
+        # Laisser la transition d'ouverture se terminer : un hide() pendant
+        # l'animation est ignore par Bootstrap.
+        self.page.wait_for_timeout(500)
+        self.page.locator("#updatesModal .btn-close").click()
+        self.page.wait_for_selector("#updatesModal", state="hidden")
+
+    def anonymous(self) -> None:
+        with self.step("parcours-anonyme"):
+            for path, marker in self.spec.public_pages:
+                response = self.page.goto(
+                    self.base + path, wait_until="domcontentloaded"
+                )
+                status = response.status if response else "?"
+                assert response is not None and response.ok, (
+                    f"{path} : HTTP {status}"
+                )
+                if marker:
+                    assert marker in self.page.content(), (
+                        f"{path} : marqueur {marker!r} absent"
+                    )
+
+    def protected_action(self) -> None:
+        with self.step("action-admin-refusee"):
+            kwargs = {"method": "POST", "max_redirects": 0}
+            if self.spec.protected_body == "csrf":
+                self.page.goto(
+                    self.base + LOGIN_PATH,
+                    wait_until="domcontentloaded",
+                )
+                token = self.page.input_value(
+                    'input[name="_csrf_token"]'
+                )
+                kwargs["form"] = dict(
+                    self.spec.protected_payload, _csrf_token=token
+                )
+            elif self.spec.protected_body == "json":
+                kwargs["data"] = json.dumps(self.spec.protected_payload)
+                kwargs["headers"] = {"Content-Type": "application/json"}
+            else:
+                kwargs["form"] = self.spec.protected_payload
+
+            response = self.context.request.fetch(
+                self.base + self.spec.protected_path, **kwargs
+            )
+            location = response.headers.get("location", "")
+            refused = response.status in (401, 403) or (
+                response.status in (301, 302, 303, 307, 308)
+                and "/admin/login" in location
+            )
+            assert refused, (
+                f"{self.spec.protected_path} : HTTP {response.status} "
+                f"Location={location!r} — l'action admin n'est pas protégée"
+            )
+
+    def login_and_change_password(self, new_password: str) -> None:
+        with self.step("connexion-admin"):
+            self.page.goto(
+                self.base + LOGIN_PATH,
+                wait_until="domcontentloaded",
+            )
+            self.page.fill('input[name="username"]', "admin")
+            self.page.fill('input[name="password"]', "1234")
+            self.page.locator(
+                'form:has(input[name="password"]) button[type="submit"]'
+            ).click(no_wait_after=True)
+            self.page.wait_for_function(
+                "path => window.location.pathname === path",
+                arg=self.spec.forced_path,
+            )
+            self.page.wait_for_load_state("domcontentloaded")
+            assert FORCED_MARKER in self.page.content(), (
+                "l'écran de changement de mot de passe imposé ne s'affiche pas"
+            )
+
+        with self.step("changement-mot-de-passe-impose"):
+            for field, value in zip(
+                self.spec.change_fields,
+                ("1234", new_password, new_password),
+            ):
+                self.page.fill(f'input[name="{field}"]', value)
+            self.page.locator(
+                'form:has(input[name="new_password"]) button[type="submit"]'
+            ).click(no_wait_after=True)
+            self.page.wait_for_function(
+                "path => window.location.pathname === path",
+                arg=self.spec.after_change_path,
+            )
+
+        with self.step("admin-accessible"):
+            response = self.page.goto(
+                self.base + self.spec.admin_path,
+                wait_until="domcontentloaded",
+            )
+            status = response.status if response else "?"
+            assert response is not None and response.ok, (
+                f"{self.spec.admin_path} : HTTP {status}"
+            )
+            if self.spec.admin_marker:
+                assert self.spec.admin_marker in self.page.content(), (
+                    f"{self.spec.admin_path} : marqueur "
+                    f"{self.spec.admin_marker!r} absent"
+                )

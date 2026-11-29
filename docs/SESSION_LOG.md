@@ -6,6 +6,67 @@ action imperative.
 
 ---
 
+## 2026-11-29 — Suite : compte administrateur commun
+
+**Fonctionnel**
+- Nouveau module `fabsuite_core/auth.py`, copie identique dans FabHome,
+  Fabtrack, PretGo et FabBoard : compte `admin` / `1234`, changement de mot de
+  passe imposé à la première connexion, pages `/admin/login`,
+  `/admin/logout` et `/admin/password`.
+- Cookie et clé de signature propres à chaque application : le cookie
+  `fabsuite_<app>_session` est signé par une sous-clé HMAC du secret partagé.
+  Un cookie PretGo copié sous le nom FabInventory est rejeté, même avec un
+  `FLASK_SECRET_KEY` commun.
+- FabHome, Fabtrack et FabBoard protègent uniquement leurs écritures de
+  configuration et leurs pages d'administration ; la saisie, la consultation
+  et l'affichage TV restent libres.
+- PretGo abandonne son stockage `parametres.admin_password` au profit du
+  module commun, avec reprise du hash werkzeug existant. FabInventory garde
+  ses comptes en base mais applique un contrôle de rôle fail-closed.
+- Récupération documentée : suppression de `data/admin_auth.json`.
+
+**Tests**
+- `tests/test_auth_fabsuite.py` : compte de base, hachage, changement imposé,
+  cookie isolé, 401 JSON, reprise d'un ancien hash.
+- `SessionIsolationTests` (FabHome) et `tests/test_session_isolation.py`
+  (FabInventory) : clés dérivées différentes, cookie PretGo rejoué → refusé,
+  cookie FabInventory valide → accepté.
+- Non-régression « usage sans connexion » : FabHome (`test_api`), Fabtrack,
+  FabBoard et PretGo (`tests/test_public_usage.py`) vérifient que la saisie,
+  le dashboard et les prêts restent publics, et que la configuration reste
+  protégée.
+- Authentification resserrée : module commun réduit à son contrat utile,
+  ancienne authentification PretGo retirée (templates, réglages
+  `admin_password` / `password_changed`, code de récupération et branches de
+  sauvegarde/restauration associées).
+- Tests FabHome/FabBoard/Fabtrack ajustés pour ouvrir une session admin sur
+  les surfaces protégées ; FabInventory : rôle explicite dans les fixtures et
+  test « session sans rôle = technicien ».
+- Suite de fumée navigateur `tests/e2e/` (Playwright, 5 scénarios) : parcours
+  anonyme, action admin refusée, connexion `admin` / `1234`, changement de mot
+  de passe imposé et accès admin, avec base temporaire par app et captures
+  dans `artifacts/e2e/` en cas d'échec. **5 tests OK, exit 0.**
+- Suite e2e resserrée : specs réduites aux différences réelles, initialisations
+  d'app redondantes retirées du lanceur, README complété avec l'installation
+  des dépendances des cinq apps. Revalidation : **5 tests OK, exit 0**.
+- Workflow `.github/workflows/e2e.yml` : cinq scénarios sur push `main` et pull
+  request, Python 3.11, dépendances des apps, installation de Chromium avec
+  `--with-deps`, export `e2e-captures-<n>` en cas d'échec.
+- Parcours métier e2e : saisie Fabtrack via le formulaire, création d'un prêt
+  PretGo via l'autocomplétion et le modal d'engagement, ajout d'un slide
+  FabBoard sur l'écran 2. Données minimales dans la base temporaire et
+  fermeture du modal « nouveautés » avant interaction. **5 tests OK, exit 0.**
+
+**Déploiement**
+- La clé de signature change : les sessions ouvertes sont invalidées une fois,
+  chaque utilisateur se reconnecte (aucune donnée métier n'est touchée).
+
+**Prochaine action**
+- Ajouter si besoin des parcours métier équivalents à FabHome et FabInventory ;
+  la CI Playwright couvre déjà les cinq apps sur push/PR.
+
+---
+
 ## 2026-11-29 — FabInventory : /sante réservé au staff
 
 **Fonctionnel**

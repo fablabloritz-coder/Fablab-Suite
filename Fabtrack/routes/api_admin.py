@@ -3,6 +3,7 @@
 from flask import Blueprint, request, jsonify, send_file, send_from_directory
 from models import get_db, init_db, reset_db, generate_demo_data, DATA_DIR, get_setup_status, apply_starter_pack, get_base_material_pack_dir
 from models import get_school_year, set_school_year
+from fabsuite_core.auth import admin_required
 from werkzeug.utils import secure_filename
 from datetime import datetime
 import json, os, shutil, glob, logging
@@ -167,6 +168,7 @@ def api_image_library_list():
 
 
 @bp.route('/api/image-library/upload', methods=['POST'])
+@admin_required
 def api_image_library_upload():
     if 'file' not in request.files:
         return jsonify({'success': False, 'error': 'Aucun fichier'}), 400
@@ -205,6 +207,7 @@ def api_image_library_upload():
 
 
 @bp.route('/api/image-library/<int:image_id>', methods=['DELETE'])
+@admin_required
 def api_image_library_delete(image_id):
     db = get_db()
     try:
@@ -299,6 +302,7 @@ def api_school_year_get():
 
 
 @bp.route('/api/settings/school-year', methods=['PUT'])
+@admin_required
 def api_school_year_put():
     """Configure l'année scolaire de date à date (dates vides → valeurs par défaut)."""
     data = request.get_json(silent=True) or {}
@@ -357,6 +361,7 @@ def api_get_custom_fields():
         db.close()
 
 @bp.route('/api/custom-fields', methods=['POST'])
+@admin_required
 def api_add_custom_field():
     data = request.get_json(); db = get_db()
     try:
@@ -373,6 +378,7 @@ def api_add_custom_field():
         db.close()
 
 @bp.route('/api/custom-fields/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_custom_field(id):
     data = request.get_json(); db = get_db()
     try:
@@ -387,6 +393,7 @@ def api_update_custom_field(id):
         db.close()
 
 @bp.route('/api/custom-fields/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_custom_field(id):
     db = get_db()
     try:
@@ -429,6 +436,7 @@ def api_save_custom_values(entity_type, entity_id):
 # ── Démonstration & Réinitialisation ──
 
 @bp.route('/api/demo/generate', methods=['POST'])
+@admin_required
 def api_generate_demo():
     """Génère des données de démonstration complètes : fournisseurs, articles stock, missions, etc."""
     try:
@@ -452,6 +460,7 @@ def api_generate_demo():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/reset', methods=['POST'])
+@admin_required
 def api_reset():
     """Réinitialise la base. Requiert confirmation='REINITIALISER'."""
     data = request.get_json()
@@ -467,11 +476,13 @@ def api_reset():
 # ── Sauvegarde / Restauration (.fabtrack) ──
 
 @bp.route('/api/backup/settings', methods=['GET'])
+@admin_required
 def api_backup_settings_get():
     cfg = _load_backup_config()
     return jsonify(cfg)
 
 @bp.route('/api/backup/settings', methods=['PUT'])
+@admin_required
 def api_backup_settings_put():
     data = request.get_json()
     cfg = _load_backup_config()
@@ -502,6 +513,7 @@ def api_backup_settings_put():
     return jsonify({'success': True, **cfg})
 
 @bp.route('/api/backup/create', methods=['POST'])
+@admin_required
 def api_backup_create():
     try:
         fname = _create_backup('manuel')
@@ -515,6 +527,7 @@ def api_backup_create():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/backup/list')
+@admin_required
 def api_backup_list():
     folder = _get_backup_folder()
     backups = []
@@ -530,6 +543,7 @@ def api_backup_list():
     return jsonify(backups)
 
 @bp.route('/api/backup/export/<filename>')
+@admin_required
 def api_backup_export(filename):
     safe = secure_filename(filename)
     if not safe.endswith('.fabtrack'):
@@ -542,6 +556,7 @@ def api_backup_export(filename):
                      mimetype='application/octet-stream')
 
 @bp.route('/api/backup/export-current')
+@admin_required
 def api_backup_export_current():
     from models import DB_PATH
     if not os.path.exists(DB_PATH):
@@ -552,6 +567,7 @@ def api_backup_export_current():
                      mimetype='application/octet-stream')
 
 @bp.route('/api/backup/import', methods=['POST'])
+@admin_required
 def api_backup_import():
     if 'file' not in request.files:
         return jsonify({'success': False, 'error': 'Aucun fichier fourni'}), 400
@@ -594,6 +610,7 @@ def api_backup_import():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/backup/delete/<filename>', methods=['DELETE'])
+@admin_required
 def api_backup_delete(filename):
     safe = secure_filename(filename)
     if not safe.endswith('.fabtrack'):
@@ -606,6 +623,7 @@ def api_backup_delete(filename):
     return jsonify({'success': True})
 
 @bp.route('/api/backup/validate-path', methods=['POST'])
+@admin_required
 def api_backup_validate_path():
     data = request.get_json()
     path = data.get('path', '').strip()

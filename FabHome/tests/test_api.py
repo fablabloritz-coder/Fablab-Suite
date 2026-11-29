@@ -30,7 +30,13 @@ class FabHomeApiTests(unittest.TestCase):
         import app as app_module
 
         app_module.app.config["TESTING"] = True
+        cls.app = app_module.app
         cls.client = app_module.app.test_client()
+        # Les ecritures de configuration sont reservees a l'administration.
+        with cls.client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
 
     def test_accueil_repond(self):
         reponse = self.client.get("/")
@@ -68,6 +74,27 @@ class FabHomeApiTests(unittest.TestCase):
     def test_suppression_du_profil_par_defaut_refusee(self):
         reponse = self.client.delete("/api/profiles/1")
         self.assertEqual(reponse.status_code, 400)
+
+    # ── Usage courant sans connexion ──────────────────────────────
+    # L'administration ne doit jamais bloquer la consultation du dashboard.
+    def test_dashboard_accessible_sans_connexion(self):
+        client = self.app.test_client()
+        reponse = client.get("/")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("FabHome", reponse.get_data(as_text=True))
+
+    def test_lectures_et_changement_de_profil_sans_connexion(self):
+        client = self.app.test_client()
+        self.assertEqual(client.get("/api/profiles").status_code, 200)
+
+        changement = client.post("/api/profiles/switch", json={"profile_id": 1})
+        self.assertEqual(changement.status_code, 200)
+        self.assertTrue(changement.get_json()["ok"])
+
+    def test_ecriture_de_configuration_refusee_sans_connexion(self):
+        client = self.app.test_client()
+        reponse = client.post("/api/profiles", json={"name": "Sans compte"})
+        self.assertEqual(reponse.status_code, 401)
 
     def test_sante_de_l_application(self):
         reponse = self.client.get("/api/health")

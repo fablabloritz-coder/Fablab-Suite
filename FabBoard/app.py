@@ -4,8 +4,9 @@ Tableau de bord TV pour Fablab
 Architecture blueprints + fabsuite_core
 """
 
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, session
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
+from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from sync_worker import start_sync_worker, stop_sync_worker
@@ -66,6 +67,37 @@ app.secret_key = load_secret_key(data_dir=DATA_DIR)
 # Enregistrer les blueprints
 from routes import register_blueprints
 register_blueprints(app)
+
+# ── Administration : compte unique admin / 1234, cookie propre a FabBoard ──
+init_admin_auth(
+    app,
+    data_dir=DATA_DIR,
+    app_name='fabboard',
+    brand='FabBoard',
+    login_redirect='/',
+)
+
+
+@app.before_request
+def _require_admin_for_api_writes():
+    """Les ecritures d'API configurent l'affichage : connexion requise.
+
+    Le dashboard TV et ses widgets sont en lecture seule (GET) : ils restent
+    accessibles sans compte, comme prevu par le mode cle en main.
+    """
+    if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        return None
+    if not request.path.startswith('/api/'):
+        return None
+    if request.path.startswith('/api/fabsuite/'):
+        return None
+    # Rendu des widgets : le dashboard TV l'appelle en POST mais ne fait que
+    # lire des donnees. Il doit rester public pour l'affichage.
+    if request.path.startswith('/api/widgets/') and request.path.endswith('/render'):
+        return None
+    if not session.get('admin_logged_in'):
+        return jsonify(error='Authentification administrateur requise'), 401
+    return None
 
 # Démarrer le sync worker au démarrage de l'app
 try:

@@ -38,6 +38,7 @@ class ParcScaleTests(unittest.TestCase):
         cls.client = app.test_client()
         with cls.client.session_transaction() as session:
             session["admin_logged_in"] = True
+            session["admin_role"] = "admin"
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
         with app.app_context():

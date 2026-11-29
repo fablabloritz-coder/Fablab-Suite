@@ -41,6 +41,10 @@ class FabHomeFabSuiteContractTests(unittest.TestCase):
         app_module.app.config['TESTING'] = True
         cls.client = app_module.app.test_client()
         cls._models = fabhome_models
+        with cls.client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
 
     @classmethod
     def tearDownClass(cls):

@@ -8,9 +8,13 @@ Puis ouvrir http://localhost:5000
 """
 
 from flask import Flask, request, session, g, abort, render_template
-from database import init_db, get_db, DATA_DIR, PRETGO_SCHEMA_VERSION
+from database import (
+    init_db, get_db, get_setting, purge_legacy_admin_settings,
+    DATA_DIR, PRETGO_SCHEMA_VERSION,
+)
 from utils import (get_app_db, register_filters, register_context_processors,
                    register_alertes_cache_invalidation, check_and_run_backup)
+from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
@@ -155,6 +159,38 @@ register_filters(app)
 register_context_processors(app)
 register_alertes_cache_invalidation(app)
 register_blueprints(app)
+
+# ── Administration : compte commun admin / 1234, cookie propre a PretGo ──
+# Une installation existante garde son mot de passe (hash werkzeug repris).
+# Les anciennes bases SHA-256, non verifiables par le module commun, repartent
+# sur le mot de passe par defaut avec changement impose.
+_AUTH_MIGRATION_MARKER = os.path.join(DATA_DIR, '.admin_auth_legacy_imported')
+_legacy_hash = None
+_legacy_must_change = None
+if not os.path.exists(_AUTH_MIGRATION_MARKER):
+    _legacy_hash = get_setting('admin_password')
+    _legacy_must_change = get_setting('password_changed', '0') != '1'
+
+init_admin_auth(
+    app,
+    data_dir=DATA_DIR,
+    app_name='pretgo',
+    brand='PretGo',
+    login_redirect='/',
+    legacy_hash=_legacy_hash,
+    legacy_must_change=_legacy_must_change,
+)
+
+# Le marqueur evite de reimporter l'ancien hash apres une reinitialisation
+# volontaire (suppression de data/admin_auth.json).
+try:
+    with open(_AUTH_MIGRATION_MARKER, 'a', encoding='utf-8'):
+        pass
+except OSError:
+    pass
+
+# Les réglages de l'ancienne authentification ne servent plus.
+purge_legacy_admin_settings()
 
 # ── Démarrer le scheduler des rappels email automatiques ──
 email_scheduler.start(app)

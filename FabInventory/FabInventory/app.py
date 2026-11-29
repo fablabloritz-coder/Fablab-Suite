@@ -6,6 +6,7 @@ Flask + SQLite - Compatible Fablab-Suite
 import os
 import gzip
 import hashlib
+import hmac
 import ipaddress
 from collections import defaultdict
 import html
@@ -140,6 +141,9 @@ def _is_strong_secret_key(value):
 
 
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # 32 MB max upload
+# Cookie propre a FabInventory : sans nom distinct, un login PretGo ouvrait
+# aussi la session FabInventory (meme cookie Flask sur le meme hote).
+app.config["SESSION_COOKIE_NAME"] = "fabsuite_fabinventory_session"
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 if os.environ.get("COOKIE_SECURE", "0") == "1":
@@ -1027,7 +1031,24 @@ def _load_secret_key():
         conn.close()
 
 
-app.secret_key = _load_secret_key()
+# Clé de signature de session propre à FabInventory. Même dérivation que
+# `fabsuite_core.auth` : les applications peuvent partager
+# FLASK_SECRET_KEY, un cookie PretGo rejoué sous le nom FabInventory est
+# rejeté pour signature invalide. La clé dérivée reste stable d'un démarrage
+# à l'autre puisque la clé de base l'est aussi.
+SESSION_SECRET_CONTEXT = "fabsuite-session"
+
+
+def _derive_session_secret(base_secret, app_name="fabinventory"):
+    """Sous-clé de session propre à l'application."""
+    material = f"{SESSION_SECRET_CONTEXT}:{app_name}".encode("utf-8")
+    return hmac.new(
+        str(base_secret).encode("utf-8"), material, hashlib.sha256
+    ).hexdigest()
+
+
+_BASE_SECRET_KEY = _load_secret_key()
+app.secret_key = _derive_session_secret(_BASE_SECRET_KEY, "fabinventory")
 
 
 # ─── RÔLES ET DÉCORATEUR AUTH ADMIN ──────────────────────────────────────────
@@ -1041,8 +1062,16 @@ ROLE_TECHNICIEN = "technicien"
 
 
 def _current_role():
-    """Rôle de la session ; une session ouverte avant le rôle vaut admin."""
-    return session.get("admin_role") or ROLE_ADMIN
+    """Rôle de la session, fail-closed : inconnu ou absent = technicien.
+
+    Une session sans rôle (ancienne session, cookie forgé) ne doit jamais
+    ouvrir les écrans administrateur. Le rôle exact `admin` seul les ouvre.
+    """
+    if not session.get("admin_logged_in"):
+        return None
+    if session.get("admin_role") == ROLE_ADMIN:
+        return ROLE_ADMIN
+    return ROLE_TECHNICIEN
 
 
 def roles_required(*roles):

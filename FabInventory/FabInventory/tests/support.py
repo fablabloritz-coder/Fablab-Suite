@@ -8,17 +8,17 @@ import os
 
 
 def login_admin(client):
-    """Ouvre une session connectee dans le client de test.
+    """Ouvre une session administrateur dans le client de test.
 
-    Les ecritures exigent une session admin. Ce raccourci ne pose pas de role :
-    l'application traite une session sans role comme administrateur, par
-    compatibilite avec les sessions ouvertes avant la migration 7. Les tests du
-    role technicien passent par une vraie connexion (`test_admin_roles.py`).
+    Le role est explicite : l'application est fail-closed et une session sans
+    role ou avec un role inconnu retombe sur technicien. Les tests du role
+    technicien passent par une vraie connexion (`test_admin_roles.py`).
     """
     with client.session_transaction() as session:
         session["admin_logged_in"] = True
         session["admin_username"] = "admin"
         session["admin_user_id"] = 1
+        session["admin_role"] = "admin"
 
 
 def reset_temp_db(init_db):

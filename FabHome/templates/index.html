@@ -380,10 +380,17 @@
 
 
 
-    <!-- FAB toggle -->
+    <!-- FAB toggle : l'edition est une action d'administration -->
+    {% if is_admin %}
     <button class="fab edit-toggle" id="editToggle" title="Mode édition">
         <i class="bi bi-pencil" id="editToggleIcon"></i>
     </button>
+    {% else %}
+    <a class="fab edit-toggle" href="{{ url_for('fabsuite_admin.login', next=url_for('pages.admin')) }}"
+       title="Connexion administrateur" style="text-decoration:none">
+        <i class="bi bi-shield-lock"></i>
+    </a>
+    {% endif %}
 </div>
 
 <!-- ═══════════════════════════════════════════════════════

@@ -240,6 +240,7 @@ class V3CategoryIntegrationTests(unittest.TestCase):
 
         with self.client.session_transaction() as session:
             session['admin_logged_in'] = True
+            session['admin_role'] = 'admin'
             session['admin_username'] = 'admin'
             session['admin_user_id'] = 1
         response = self.client.post("/admin/reindex-software", follow_redirects=False)

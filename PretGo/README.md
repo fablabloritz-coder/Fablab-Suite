@@ -71,9 +71,9 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 
 
 ### Administration
-- **Première connexion guidée** : mot de passe par défaut `1234`, personnalisation obligatoire au premier lancement
-- Code de récupération **unique par installation**, généré lors de la personnalisation du mot de passe
-- Accès protégé par mot de passe (hachage sécurisé scrypt/pbkdf2)
+- **Première connexion guidée** : identifiant `admin`, mot de passe par défaut `1234`, personnalisation obligatoire au premier lancement
+- Compte commun à la suite, stocké haché dans `data/admin_auth.json` (scrypt/pbkdf2)
+- Cookie de session propre à PretGo : aucune connexion croisée avec les autres applications
 - Réglages : durée par défaut, heure de fin de journée, nom de l'établissement, taille des étiquettes
 - **Personnalisation du bip sonore** lors des scans webcam : choix du volume et du type de bip (sine, carré, triangle, dent de scie), test instantané, réglages persistants sur toutes les pages
 - Réinitialisation de la base de données
@@ -109,7 +109,7 @@ docker compose up -d --build
 ```
 
 L'application est accessible à **http://localhost:5000** (ou le port configuré dans `.env`).
-Connectez-vous avec le mot de passe par défaut **`1234`** puis personnalisez-le.
+Pour l'administration, connectez-vous avec l'identifiant **`admin`** et le mot de passe par défaut **`1234`**, puis personnalisez le mot de passe.
 
 ---
 
@@ -148,7 +148,7 @@ docker compose up -d --build
 
 - Application : `http://localhost:5000`
 - Données persistées sur le disque hôte (bind mounts) :
-    - `./docker-data/data` (SQLite, sauvegardes, clé secrète, code de récupération, documents)
+    - `./docker-data/data` (SQLite, sauvegardes, clé secrète, documents)
     - `./docker-data/uploads/materiel` (images matériel)
 
 Arrêt :
@@ -291,7 +291,6 @@ docker compose up -d --build
 - Données critiques à conserver :
     - `docker-data/data/gestion_prets.db`
     - `docker-data/data/secret_key.txt`
-    - `docker-data/data/code_recuperation.txt`
     - `docker-data/data/documents/`
     - `docker-data/data/sauvegardes/` (sauvegardes auto/manuelles côté app)
     - `docker-data/uploads/materiel/`
@@ -332,7 +331,7 @@ Pour déployer toute la suite en une commande, un `docker-compose.yml` unifié e
 ├── lancer.bat              # Lance l'app avec le Python embarqué
 ├── python/                 # Python portable (créé par installer.bat)
 ├── data/
-│   └── code_recuperation.txt   # Code de récupération admin (généré à la personnalisation)
+│   └── admin_auth.json         # Compte administrateur (mot de passe haché)
 ├── static/
 │   ├── css/
 │   │   └── style.css       # Styles personnalisés
@@ -360,12 +359,11 @@ Au premier lancement, l'application crée automatiquement :
 
 ### Accès administrateur
 
-1. **Première connexion** : connectez-vous avec le mot de passe par défaut **`1234`**
+1. **Première connexion** : identifiant **`admin`**, mot de passe **`1234`**
 2. L'application vous demande immédiatement de **personnaliser votre mot de passe**
-3. Un **code de récupération unique** est alors généré et sauvegardé dans `data/code_recuperation.txt`
-4. **Conservez ce code** — il est le seul moyen de réinitialiser votre mot de passe en cas d'oubli
+3. Le compte est stocké haché dans `data/admin_auth.json`, avec un cookie de session propre à PretGo
 
-> ⚠️ Le code de récupération est régénéré à chaque changement de mot de passe. Pensez à noter le nouveau code.
+**Mot de passe oublié** : supprimez `data/admin_auth.json` puis redémarrez l'application. Le compte revient à `admin` / `1234` et le changement sera de nouveau imposé. Ce fichier est local à l'installation : aucune donnée métier n'est perdue.
 
 
 ### Réglages disponibles
@@ -404,7 +402,7 @@ Au premier lancement, l'application crée automatiquement :
 
 ## 🔒 Sécurité
 
-- **Première connexion sécurisée** : mot de passe par défaut `1234` avec personnalisation obligatoire. Le code de récupération n'est généré qu'après cette étape, garantissant un code **unique par installation**.
+- **Première connexion sécurisée** : compte `admin` / `1234` avec changement de mot de passe obligatoire ; mot de passe stocké haché dans `data/admin_auth.json`.
 - **Mots de passe** hachés avec scrypt/pbkdf2 (via werkzeug). Migration automatique depuis l'ancien format SHA-256.
 - **En-têtes de sécurité** : Content-Security-Policy (CSP) stricte, X-Content-Type-Options, X-Frame-Options.
 - **Protection CSRF** : tokens de sécurité sur tous les formulaires, exemptions limitées aux API JSON.

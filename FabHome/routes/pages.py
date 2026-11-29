@@ -6,6 +6,7 @@ import os
 from flask import Blueprint, render_template, request, redirect, url_for, send_from_directory, session
 
 import models
+from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 
 bp = Blueprint('pages', __name__)
@@ -15,6 +16,9 @@ UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
 
 @bp.route('/')
 def index():
+    # Le mode edition modifie la configuration : il demande une connexion.
+    if request.args.get('edit') and not session.get('admin_logged_in'):
+        return redirect(url_for('fabsuite_admin.login', next=url_for('pages.admin')))
     profile_id = get_current_profile_id()
     settings = models.get_settings(profile_id)
     pages = models.get_pages(profile_id)
@@ -51,6 +55,7 @@ def index():
 
 
 @bp.route('/admin')
+@admin_required
 def admin():
     return redirect(url_for('pages.index', edit=1))
 

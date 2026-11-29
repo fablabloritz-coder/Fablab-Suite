@@ -3,7 +3,8 @@ PretGo — Fonctions utilitaires partagées entre les blueprints.
 """
 
 from flask import g, redirect, url_for, flash, session, request, Response
-from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR, RECOVERY_CODE_PATH
+from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR
+from fabsuite_core.auth import admin_required
 from reservations_logic import get_reservation_risks
 from datetime import datetime, timedelta
 from functools import wraps
@@ -1468,15 +1469,9 @@ def sauver_valeurs_champs(entite_id, entite_type, form_data):
 #  DÉCORATEUR ADMIN
 # ============================================================
 
-def admin_required(f):
-    """Décorateur pour protéger les routes administrateur."""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not session.get('admin_logged_in'):
-            flash('Accès réservé à l\'administrateur. Veuillez vous connecter.', 'warning')
-            return redirect(url_for('admin.admin_login', next=request.url))
-        return f(*args, **kwargs)
-    return decorated_function
+# `admin_required` vient de fabsuite_core.auth (importé en tête de module) :
+# redirection vers /admin/login pour les pages, 401 JSON pour les API, et
+# refus de toute session non connectée (fail-closed).
 
 
 # ============================================================
@@ -1823,9 +1818,6 @@ def effectuer_backup(chemin_dest=None):
                         fpath = os.path.join(DOCUMENTS_DIR, f)
                         if os.path.isfile(fpath):
                             zf.write(fpath, f'documents/{f}')
-                # Code de récupération
-                if os.path.exists(RECOVERY_CODE_PATH):
-                    zf.write(RECOVERY_CODE_PATH, 'code_recuperation.txt')
 
             # Rotation : supprimer les anciens fichiers auto
             _rotation_backups(dest_dir)

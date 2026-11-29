@@ -278,6 +278,7 @@ def _client(app):
     client = app.test_client()
     with client.session_transaction() as session:
         session["admin_logged_in"] = True
+        session["admin_role"] = "admin"
         session["admin_username"] = "admin"
         session["admin_user_id"] = 1
     return client

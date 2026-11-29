@@ -1,0 +1,53 @@
+"""Tests de fumée navigateur des cinq applications FabSuite.
+
+Chaque application démarre sur un port libre avec une base temporaire, puis le
+scénario vérifie le parcours anonyme, le refus d'une action admin, la connexion
+`admin` / `1234`, le changement de mot de passe imposé et l'accès admin. Les
+applications concernées terminent par un parcours métier : saisie Fabtrack,
+prêt PretGo ou ajout d'un slide FabBoard.
+"""
+
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+from apps import SPECS
+from business import BUSINESS_FLOWS
+from support import SmokeRun
+
+
+class SmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._playwright = sync_playwright().start()
+        cls.browser = cls._playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls._playwright.stop()
+
+    def _run(self, key: str) -> None:
+        new_password = f"E2e-{key}-2026!"
+        with SmokeRun(SPECS[key], self.browser) as run:
+            run.anonymous()
+            run.protected_action()
+            run.login_and_change_password(new_password)
+            business = BUSINESS_FLOWS.get(key)
+            if business is not None:
+                business(run)
+
+    def test_fabhome(self):
+        self._run("fabhome")
+
+    def test_fabtrack(self):
+        self._run("fabtrack")
+
+    def test_pretgo(self):
+        self._run("pretgo")
+
+    def test_fabboard(self):
+        self._run("fabboard")
+
+    def test_fabinventory(self):
+        self._run("fabinventory")

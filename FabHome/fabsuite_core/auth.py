@@ -1,0 +1,587 @@
+"""fabsuite_core.auth — compte administrateur commun à la suite FabLab.
+
+Chaque application embarque une copie identique de ce module. Il fournit le
+même contrat d'administration partout :
+
+- un compte de base ``admin`` / ``1234`` créé au premier démarrage ;
+- le changement de ce mot de passe imposé à la première connexion ;
+- un cookie de session et une clé de signature propres à l'application ;
+- le décorateur ``admin_required`` pour les pages et API d'administration.
+
+L'administration ne bloque jamais l'usage courant : seules les pages et les
+actions d'administration demandent une connexion.
+
+Le mot de passe est stocké haché (werkzeug) dans ``<data_dir>/admin_auth.json``
+avec des droits restreints. Supprimer ce fichier remet le compte à
+``admin`` / ``1234`` : c'est la procédure de récupération documentée.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import tempfile
+import threading
+import time
+from functools import wraps
+from urllib.parse import urlsplit
+
+from flask import (
+    Blueprint,
+    current_app,
+    jsonify,
+    redirect,
+    render_template_string,
+    request,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+
+DEFAULT_ADMIN_USERNAME = "admin"
+DEFAULT_ADMIN_PASSWORD = "1234"
+MIN_PASSWORD_LENGTH = 6
+AUTH_FILENAME = "admin_auth.json"
+SESSION_SECRET_CONTEXT = "fabsuite-session"
+
+# Limitation des tentatives de connexion : 5 échecs par IP et par minute.
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 60
+
+_STORE_LOCK = threading.RLock()
+_FAILED_LOGINS = {}
+_FAILED_LOCK = threading.Lock()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  STOCKAGE DU COMPTE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _is_werkzeug_hash(value):
+    """Vrai pour un hash que ``check_password_hash`` sait vérifier."""
+    return isinstance(value, str) and value.startswith(
+        ("scrypt:", "pbkdf2:", "argon2:")
+    )
+
+
+class AdminAuth:
+    """Compte administrateur unique, persisté dans un fichier JSON local."""
+
+    def __init__(self, data_dir):
+        self.data_dir = data_dir or "."
+        self.path = os.path.join(self.data_dir, AUTH_FILENAME)
+
+    # ── Lecture / écriture ──────────────────────────────────────────────────
+
+    def _read(self):
+        """Charge le compte ; retourne ``None`` si le fichier n'existe pas."""
+        try:
+            with open(self.path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except FileNotFoundError:
+            return None
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"Fichier d'authentification illisible : {self.path}. "
+                "Supprimez-le pour revenir au compte admin / 1234."
+            ) from exc
+        if not isinstance(data, dict) or not data.get("password_hash"):
+            raise RuntimeError(
+                f"Fichier d'authentification invalide : {self.path}. "
+                "Supprimez-le pour revenir au compte admin / 1234."
+            )
+        return data
+
+    def _load(self):
+        """Charge le compte et recrée le fichier s'il a été supprimé à chaud."""
+        data = self._read()
+        if data is None:
+            self.ensure_account()
+            data = self._read()
+        return data
+
+    def _write(self, data):
+        """Écrit le compte de façon atomique, en lecture seule pour les autres."""
+        os.makedirs(self.data_dir, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=".admin_auth-", suffix=".tmp", dir=self.data_dir
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.chmod(tmp_path, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp_path, self.path)
+        except BaseException:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+            raise
+
+    # ── Initialisation ──────────────────────────────────────────────────────
+
+    def ensure_account(self, legacy_hash=None, legacy_must_change=None):
+        """Crée le compte de base s'il manque.
+
+        ``legacy_hash`` permet de reprendre un mot de passe existant lors de la
+        migration d'une application : un hash werkzeug est conservé,
+        un ancien format non vérifiable retombe sur le mot de passe par défaut
+        avec changement imposé.
+        """
+        with _STORE_LOCK:
+            if self._read() is not None:
+                return
+            initial_hash = legacy_hash if _is_werkzeug_hash(legacy_hash) else None
+            must_change = True
+            if initial_hash and legacy_must_change is not None:
+                must_change = bool(legacy_must_change)
+            self._write(
+                {
+                    "username": DEFAULT_ADMIN_USERNAME,
+                    "password_hash": initial_hash
+                    or generate_password_hash(DEFAULT_ADMIN_PASSWORD),
+                    "must_change_password": must_change,
+                }
+            )
+
+    # ── Contrat public ──────────────────────────────────────────────────────
+
+    def must_change_password(self):
+        return bool(self._load().get("must_change_password", False))
+
+    def verify(self, username, password):
+        """Vérifie un couple identifiant / mot de passe."""
+        data = self._load()
+        if not data:
+            return False
+        expected = str(data.get("username") or DEFAULT_ADMIN_USERNAME)
+        if (username or "").strip().lower() != expected.lower():
+            return False
+        try:
+            return check_password_hash(data["password_hash"], password or "")
+        except (ValueError, TypeError):
+            return False
+
+    def change_password(self, current_password, new_password):
+        """Change le mot de passe. Retourne ``(ok, message)``."""
+        with _STORE_LOCK:
+            data = self._load()
+            try:
+                valid_current = check_password_hash(
+                    data["password_hash"], current_password or ""
+                )
+            except (ValueError, TypeError):
+                valid_current = False
+            if not valid_current:
+                return False, "Le mot de passe actuel est incorrect."
+            if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
+                return False, (
+                    f"Le nouveau mot de passe doit faire au moins "
+                    f"{MIN_PASSWORD_LENGTH} caractères."
+                )
+            if new_password == DEFAULT_ADMIN_PASSWORD:
+                return False, "Choisissez un mot de passe différent de 1234."
+            if new_password == current_password:
+                return False, "Le nouveau mot de passe doit être différent de l'actuel."
+            data["password_hash"] = generate_password_hash(new_password)
+            data["must_change_password"] = False
+            self._write(data)
+            return True, "Mot de passe modifié."
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SESSION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _derive_app_secret(base_secret, app_name):
+    """Dérive une clé de signature propre à l'application.
+
+    Les applications peuvent partager ``FLASK_SECRET_KEY`` : chacune signe
+    toutefois ses cookies avec une sous-clé différente. Un cookie PretGo
+    copié sous le nom FabInventory est alors rejeté pour signature invalide,
+    avant même la lecture des données de session.
+    """
+    material = f"{SESSION_SECRET_CONTEXT}:{app_name}".encode("utf-8")
+    return hmac.new(
+        str(base_secret).encode("utf-8"), material, hashlib.sha256
+    ).hexdigest()
+
+
+def _is_logged_in():
+    return bool(session.get("admin_logged_in"))
+
+
+def _store():
+    store = current_app.extensions.get("fabsuite_auth")
+    if store is None:
+        raise RuntimeError(
+            "Authentification FabSuite non initialisée : appeler init_admin_auth()."
+        )
+    return store
+
+
+def change_current_password(current_password, new_password):
+    """Change le mot de passe du compte connecté. Retourne ``(ok, message)``."""
+    return _store().change_password(current_password, new_password)
+
+
+def _safe_next(value):
+    """N'accepte qu'un chemin interne, jamais une redirection externe."""
+    candidate = (value or "").strip()
+    # Un antislash peut être normalisé en « // » par certains navigateurs :
+    # on refuse tout chemin qui en contient.
+    if "\\" in candidate:
+        return None
+    if not candidate.startswith("/") or candidate.startswith("//"):
+        return None
+    parsed = urlsplit(candidate)
+    if parsed.scheme or parsed.netloc:
+        return None
+    return candidate
+
+
+def _requested_next():
+    if request.method == "GET" and request.query_string:
+        return request.full_path.rstrip("?")
+    return request.path
+
+
+def _wants_json():
+    if request.path.startswith("/api/"):
+        return True
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return True
+    accept = request.headers.get("Accept", "")
+    return "application/json" in accept and "text/html" not in accept
+
+
+def admin_required(view):
+    """Protège une page ou une API d'administration.
+
+    Une page renvoie vers la connexion ; une API répond 401 en JSON.
+    """
+    @wraps(view)
+    def decorated(*args, **kwargs):
+        if not _is_logged_in():
+            if _wants_json():
+                return jsonify(error="Authentification administrateur requise"), 401
+            return redirect(
+                url_for("fabsuite_admin.login", next=_requested_next())
+            )
+        return view(*args, **kwargs)
+
+    return decorated
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  LIMITATION DES TENTATIVES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _client_ip():
+    return request.remote_addr or "0.0.0.0"
+
+
+def _login_limited(ip):
+    now = time.monotonic()
+    with _FAILED_LOCK:
+        hits = [
+            stamp
+            for stamp in _FAILED_LOGINS.get(ip, [])
+            if now - stamp < LOGIN_WINDOW_SECONDS
+        ]
+        if hits:
+            _FAILED_LOGINS[ip] = hits
+        else:
+            _FAILED_LOGINS.pop(ip, None)
+        return len(hits) >= LOGIN_MAX_FAILURES
+
+
+def _record_login_failure(ip):
+    with _FAILED_LOCK:
+        _FAILED_LOGINS.setdefault(ip, []).append(time.monotonic())
+
+
+def _clear_login_failures(ip):
+    with _FAILED_LOCK:
+        _FAILED_LOGINS.pop(ip, None)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  PAGES HTML (autonomes, même rendu dans toutes les applications)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_BASE_STYLE = """
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+padding:24px;background:#0f172a;background-image:radial-gradient(circle at 20% 10%,#1e3a8a55,transparent 45%),radial-gradient(circle at 85% 90%,#0f766e44,transparent 40%);
+font-family:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;color:#0f172a}
+.card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:32px 28px;
+box-shadow:0 24px 60px -20px #0009}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0d9488);
+color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:.5px}
+h1{font-size:20px;margin:0}
+.sub{font-size:13px;color:#64748b;margin:2px 0 0}
+label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#334155}
+input{width:100%;padding:12px 14px;border:1px solid #d5dbe5;border-radius:10px;font-size:15px;
+background:#f8fafc;transition:border-color .15s,box-shadow .15s}
+input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px #2563eb22;background:#fff}
+.field{margin-bottom:16px}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:#2563eb;color:#fff;
+font-size:15px;font-weight:600;cursor:pointer;transition:background .15s}
+button:hover{background:#1d4ed8}
+.alert{border-radius:10px;padding:11px 13px;font-size:13px;margin-bottom:16px;line-height:1.45}
+.error{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.back{display:block;text-align:center;margin-top:20px;font-size:13px;color:#64748b;text-decoration:none}
+.back:hover{color:#2563eb}
+.note{text-align:center;font-size:12px;color:#94a3b8;margin:18px 0 0;line-height:1.5}
+.hint{font-size:12px;color:#64748b;margin:6px 0 0}
+.logout{display:block;text-align:center;margin-top:14px;font-size:13px;color:#b91c1c;text-decoration:none}
+"""
+
+_LOGIN_TEMPLATE = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administration — {{ brand }}</title><style>{{ style }}</style></head>
+<body><main class="card">
+  <div class="brand"><div class="logo">FL</div>
+    <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
+    et mot de passe <strong>{{ default_password }}</strong>. Le changement de mot de passe
+    sera demandé juste après.</div>{% endif %}
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
+    <div class="field"><label for="username">Identifiant</label>
+      <input id="username" name="username" value="{{ username }}" autocomplete="username"
+             autocapitalize="none" spellcheck="false" required autofocus></div>
+    <div class="field"><label for="password">Mot de passe</label>
+      <input id="password" type="password" name="password" autocomplete="current-password" required></div>
+    <button type="submit">Se connecter</button>
+  </form>
+  <a class="back" href="{{ back_url }}">← Retour à l'application</a>
+  <p class="note">L'administration sert à configurer {{ brand }}.<br>Son usage courant reste accessible sans connexion.</p>
+</main></body></html>
+"""
+
+_PASSWORD_TEMPLATE = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mot de passe — {{ brand }}</title><style>{{ style }}</style></head>
+<body><main class="card">
+  <div class="brand"><div class="logo">FL</div>
+    <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
+  {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
+    votre propre mot de passe. Le compte restera <strong>{{ username }}</strong>.</div>{% endif %}
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
+    <div class="field"><label for="current">Mot de passe actuel</label>
+      <input id="current" type="password" name="current_password" autocomplete="current-password" required autofocus></div>
+    <div class="field"><label for="new">Nouveau mot de passe</label>
+      <input id="new" type="password" name="new_password" autocomplete="new-password"
+             minlength="{{ min_length }}" required>
+      <p class="hint">Au moins {{ min_length }} caractères, différent de 1234.</p></div>
+    <div class="field"><label for="confirm">Confirmer le nouveau mot de passe</label>
+      <input id="confirm" type="password" name="confirm_password" autocomplete="new-password"
+             minlength="{{ min_length }}" required></div>
+    <button type="submit">Enregistrer</button>
+  </form>
+  <a class="logout" href="{{ logout_url }}">Se déconnecter</a>
+</main></body></html>
+"""
+
+
+def _csrf_value():
+    """Token CSRF partagé avec les applications qui en utilisent un (PretGo)."""
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_hex(32)
+        session["_csrf_token"] = token
+    return token
+
+
+def _render_login(brand, back_url, next_url, error=None):
+    return render_template_string(
+        _LOGIN_TEMPLATE,
+        style=_BASE_STYLE,
+        brand=brand,
+        action=url_for("fabsuite_admin.login"),
+        back_url=back_url,
+        next=next_url,
+        error=error,
+        hint=_store().must_change_password(),
+        default_user=DEFAULT_ADMIN_USERNAME,
+        default_password=DEFAULT_ADMIN_PASSWORD,
+        username=DEFAULT_ADMIN_USERNAME,
+        csrf=_csrf_value(),
+    )
+
+
+def _render_password(brand, next_url, error=None):
+    forced = bool(session.get("must_change_password")) or _store().must_change_password()
+    return render_template_string(
+        _PASSWORD_TEMPLATE,
+        style=_BASE_STYLE,
+        brand=brand,
+        title="Première connexion" if forced else "Mot de passe administrateur",
+        forced=forced,
+        username=DEFAULT_ADMIN_USERNAME,
+        action=url_for("fabsuite_admin.password"),
+        logout_url=url_for("fabsuite_admin.logout"),
+        next=next_url,
+        error=error,
+        min_length=MIN_PASSWORD_LENGTH,
+        csrf=_csrf_value(),
+    )
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  BLUEPRINT
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _build_blueprint(brand, login_redirect):
+    bp = Blueprint("fabsuite_admin", __name__, url_prefix="/admin")
+
+    @bp.route("/login", methods=["GET", "POST"])
+    def login():
+        next_url = _safe_next(request.values.get("next")) or login_redirect
+
+        if _is_logged_in():
+            if session.get("must_change_password"):
+                return redirect(
+                    url_for("fabsuite_admin.password", next=next_url)
+                )
+            return redirect(next_url)
+
+        error = None
+        if request.method == "POST":
+            ip = _client_ip()
+            if _login_limited(ip):
+                error = "Trop de tentatives. Réessayez dans une minute."
+            else:
+                username = request.form.get("username", "")
+                password = request.form.get("password", "")
+                if _store().verify(username, password):
+                    _clear_login_failures(ip)
+                    session.clear()
+                    session["admin_logged_in"] = True
+                    session["must_change_password"] = (
+                        _store().must_change_password()
+                    )
+                    if session["must_change_password"]:
+                        return redirect(
+                            url_for("fabsuite_admin.password", next=next_url)
+                        )
+                    return redirect(next_url)
+                _record_login_failure(ip)
+                error = "Identifiant ou mot de passe incorrect."
+        return _render_login(brand, login_redirect, next_url, error)
+
+    @bp.route("/logout")
+    def logout():
+        session.clear()
+        return redirect(login_redirect)
+
+    @bp.route("/password", methods=["GET", "POST"])
+    def password():
+        if not _is_logged_in():
+            return redirect(
+                url_for("fabsuite_admin.login", next=_requested_next())
+            )
+
+        next_url = _safe_next(request.values.get("next")) or login_redirect
+        error = None
+
+        if request.method == "POST":
+            current_password = request.form.get("current_password", "")
+            new_password = request.form.get("new_password", "")
+            confirm = request.form.get("confirm_password", "")
+            if new_password != confirm:
+                error = "Les deux mots de passe ne correspondent pas."
+            else:
+                ok, message = _store().change_password(
+                    current_password, new_password
+                )
+                if ok:
+                    session.pop("must_change_password", None)
+                    return redirect(next_url)
+                error = message
+
+        return _render_password(brand, next_url, error=error)
+
+    return bp
+
+
+def _enforce_password_change():
+    """Tant que le mot de passe par défaut est en place, seul son changement répond."""
+    if not session.get("must_change_password"):
+        return None
+    allowed = {
+        "fabsuite_admin.login",
+        "fabsuite_admin.password",
+        "fabsuite_admin.logout",
+        "static",
+    }
+    if request.endpoint in allowed:
+        return None
+    if _wants_json():
+        return jsonify(
+            error="Changement de mot de passe administrateur requis",
+            password_change_url=url_for("fabsuite_admin.password"),
+        ), 403
+    return redirect(
+        url_for("fabsuite_admin.password", next=_requested_next())
+    )
+
+
+def init_admin_auth(
+    app,
+    *,
+    data_dir,
+    app_name,
+    brand=None,
+    login_redirect="/",
+    legacy_hash=None,
+    legacy_must_change=None,
+):
+    """Installe le compte administrateur commun sur une application Flask.
+
+    ``legacy_hash`` / ``legacy_must_change`` servent uniquement à reprendre un
+    mot de passe existant lors d'une migration (PretGo).
+    """
+    store = AdminAuth(data_dir)
+    store.ensure_account(
+        legacy_hash=legacy_hash, legacy_must_change=legacy_must_change
+    )
+
+    if app.secret_key:
+        app.secret_key = _derive_app_secret(app.secret_key, app_name)
+    app.config["SESSION_COOKIE_NAME"] = f"fabsuite_{app_name}_session"
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_PATH"] = "/"
+    if os.environ.get("COOKIE_SECURE", "0") == "1":
+        app.config["SESSION_COOKIE_SECURE"] = True
+
+    app.extensions["fabsuite_auth"] = store
+    app.register_blueprint(_build_blueprint(brand or app_name, login_redirect))
+
+    @app.context_processor
+    def _inject_admin_context():
+        return {"is_admin": _is_logged_in()}
+
+    app.before_request(_enforce_password_change)

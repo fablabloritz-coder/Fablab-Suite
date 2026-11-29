@@ -1,7 +1,8 @@
 """PretGo — Blueprint : admin"""
 from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, send_file, session, url_for, current_app
-from database import init_db, reset_db, get_setting, set_setting, hash_password, verify_password, generate_recovery_code, DATA_DIR, DOCUMENTS_DIR, BACKUP_DIR
-from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, calcul_depassement_heures, rate_limiter, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
+from database import init_db, reset_db, get_setting, set_setting, DATA_DIR, DOCUMENTS_DIR, BACKUP_DIR
+from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, calcul_depassement_heures, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
+from fabsuite_core.auth import change_current_password
 from datetime import datetime, timedelta
 import csv
 import io
@@ -118,128 +119,6 @@ def admin_test_zebra_url():
         'error': 'Aucun endpoint API Zebra probable détecté automatiquement.',
         'results': results
     }), 404
-
-@bp.route('/admin/login', methods=['GET', 'POST'])
-def admin_login():
-    if session.get('admin_logged_in'):
-        return redirect(url_for('admin.admin_dashboard'))
-
-    if request.method == 'POST':
-        action = request.form.get('action', 'login')
-
-        if action == 'login':
-            # Rate limiting : max 5 tentatives / 60 s
-            client_ip = request.remote_addr or '0.0.0.0'
-            if rate_limiter.is_limited(client_ip, max_hits=5, window=60):
-                flash('Trop de tentatives. Réessayez dans une minute.', 'danger')
-                return render_template('admin_login.html',
-                                       password_changed=get_setting('password_changed', '0'))
-            password = request.form.get('password', '')
-            stored_hash = get_setting('admin_password')
-            if stored_hash and verify_password(password, stored_hash):
-                # Migration automatique : rehacher avec l'algorithme sécurisé
-                if not stored_hash.startswith(('scrypt:', 'pbkdf2:')):
-                    set_setting('admin_password', hash_password(password))
-                # Régénérer la session pour éviter le session fixation
-                session.clear()
-                session['admin_logged_in'] = True
-                _audit.info('LOGIN admin depuis %s', request.remote_addr)
-
-                # Première connexion ? Forcer le changement de mot de passe
-                if get_setting('password_changed', '0') == '0':
-                    flash('Bienvenue ! Veuillez personnaliser votre mot de passe administrateur.', 'info')
-                    return redirect(url_for('admin.admin_setup_password'))
-
-                flash('Connexion administrateur réussie.', 'success')
-                next_url = request.args.get('next') or url_for('admin.admin_dashboard')
-                if not next_url.startswith('/') or next_url.startswith('//'):
-                    next_url = url_for('admin.admin_dashboard')
-                return redirect(next_url)
-            else:
-                flash('Mot de passe incorrect.', 'danger')
-
-        elif action == 'recovery':
-            code = request.form.get('recovery_code', '').strip().upper()
-            stored_hash = get_setting('recovery_code_hash')
-            if stored_hash and verify_password(code, stored_hash):
-                # Code valide → permettre de définir un nouveau mot de passe
-                session['recovery_validated'] = True
-                flash('Code de récupération valide. Définissez votre nouveau mot de passe.', 'success')
-                return redirect(url_for('admin.admin_reset_password'))
-            else:
-                flash('Code de récupération incorrect.', 'danger')
-
-    return render_template('admin_login.html',
-                           password_changed=get_setting('password_changed', '0'))
-
-
-
-@bp.route('/admin/reset-password', methods=['GET', 'POST'])
-def admin_reset_password():
-    if not session.get('recovery_validated'):
-        flash('Accès non autorisé.', 'danger')
-        return redirect(url_for('admin.admin_login'))
-
-    if request.method == 'POST':
-        nouveau = request.form.get('nouveau_mdp', '')
-        confirm = request.form.get('confirm_mdp', '')
-        if len(nouveau) < 4:
-            flash('Le nouveau mot de passe doit faire au moins 4 caractères.', 'danger')
-        elif nouveau != confirm:
-            flash('Les deux mots de passe ne correspondent pas.', 'danger')
-        else:
-            set_setting('admin_password', hash_password(nouveau))
-            # Régénérer un nouveau code de récupération
-            new_code = generate_recovery_code()
-            set_setting('recovery_code_hash', hash_password(new_code))
-            session.pop('recovery_validated', None)
-            _audit.info('PASSWORD_RESET via recovery depuis %s', request.remote_addr)
-            flash('Mot de passe réinitialisé. Un nouveau code de récupération a été généré dans le dossier data/.', 'success')
-            return redirect(url_for('admin.admin_login'))
-
-    return render_template('admin_reset_password.html')
-
-
-
-@bp.route('/admin/setup-password', methods=['GET', 'POST'])
-@admin_required
-def admin_setup_password():
-    """Page de première personnalisation du mot de passe (après connexion avec le MDP par défaut)."""
-    # Si le mot de passe a déjà été changé, pas besoin d'être ici
-    if get_setting('password_changed', '0') == '1':
-        return redirect(url_for('admin.admin_dashboard'))
-
-    if request.method == 'POST':
-        nouveau = request.form.get('nouveau_mdp', '')
-        confirm = request.form.get('confirm_mdp', '')
-
-        if len(nouveau) < 4:
-            flash('Le mot de passe doit faire au moins 4 caractères.', 'danger')
-        elif nouveau != confirm:
-            flash('Les deux mots de passe ne correspondent pas.', 'danger')
-        else:
-            # Enregistrer le nouveau mot de passe
-            set_setting('admin_password', hash_password(nouveau))
-            set_setting('password_changed', '1')
-            # Générer le code de récupération unique pour cette installation
-            new_code = generate_recovery_code()
-            set_setting('recovery_code_hash', hash_password(new_code))
-            _audit.info('PASSWORD_CHANGED (setup) depuis %s', request.remote_addr)
-            flash('Mot de passe personnalisé avec succès ! Votre code de récupération unique a été généré dans le dossier data/.', 'success')
-            return redirect(url_for('admin.admin_dashboard'))
-
-    return render_template('admin_setup_password.html')
-
-
-
-@bp.route('/admin/logout')
-def admin_logout():
-    session.pop('admin_logged_in', None)
-    _audit.info('LOGOUT admin depuis %s', request.remote_addr)
-    flash('Déconnexion administrateur.', 'info')
-    return redirect(url_for('core.index'))
-
-
 
 @bp.route('/admin')
 @admin_required
@@ -361,19 +240,15 @@ def admin_reglages():
             nouveau = request.form.get('nouveau_mdp', '')
             confirm = request.form.get('confirm_mdp', '')
 
-            stored_hash = get_setting('admin_password')
-            if not verify_password(ancien, stored_hash):
-                flash('L\'ancien mot de passe est incorrect.', 'danger')
-            elif len(nouveau) < 4:
-                flash('Le nouveau mot de passe doit faire au moins 4 caractères.', 'danger')
-            elif nouveau != confirm:
+            if nouveau != confirm:
                 flash('Les deux mots de passe ne correspondent pas.', 'danger')
             else:
-                set_setting('admin_password', hash_password(nouveau))
-                # Régénérer le code de récupération à chaque changement de MDP
-                new_code = generate_recovery_code()
-                set_setting('recovery_code_hash', hash_password(new_code))
-                flash('Mot de passe modifié. Un nouveau code de récupération a été généré dans data/.', 'success')
+                ok, message = change_current_password(ancien, nouveau)
+                if ok:
+                    session.pop('must_change_password', None)
+                    flash('Mot de passe modifié.', 'success')
+                else:
+                    flash(message, 'danger')
 
         elif action == 'impression':
             set_setting('impression_zebra_active', '1' if request.form.get('impression_zebra_active') else '0')
@@ -1444,16 +1319,13 @@ def admin_restaurer():
                     if fname:
                         with zf.open(name) as src, open(os.path.join(DOCUMENTS_DIR, fname), 'wb') as dst:
                             dst.write(src.read())
-                elif name == 'code_recuperation.txt':
-                    zf.extract(name, DATA_DIR)
-
         os.remove(temp_path)
         # Réinitialiser les migrations (s'assurer que les nouvelles colonnes existent)
         init_db()
         _audit.info('RESTORE_DB depuis %s', request.remote_addr)
-        session.pop('admin_logged_in', None)
+        session.clear()
         flash('Base restaurée avec succès ! Veuillez vous reconnecter.', 'success')
-        return redirect(url_for('admin.admin_login'))
+        return redirect(url_for('fabsuite_admin.login'))
 
     except Exception as e:
         flash(f'Erreur lors de la restauration : {str(e)}', 'danger')

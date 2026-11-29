@@ -21,6 +21,11 @@ class ImageLibraryApiTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         app_module._db_initialized = True
         cls.client = app_module.app.test_client()
+        # La bibliotheque d'images est une surface d'administration.
+        with cls.client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
 
     @classmethod
     def tearDownClass(cls):

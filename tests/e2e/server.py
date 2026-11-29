@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Lance une application FabSuite avec un dossier de données jetable.
+
+Ce script est exécuté dans le dossier de l'application, par la suite e2e.
+Il ne sert jamais une installation réelle : la base, les uploads et le compte
+admin sont créés dans le dossier temporaire fourni par le test.
+"""
+
+import os
+import shutil
+import sys
+
+APP = sys.argv[1]
+PORT = int(sys.argv[2])
+DATA_DIR = os.path.abspath(sys.argv[3])
+
+os.makedirs(DATA_DIR, exist_ok=True)
+sys.path.insert(0, os.getcwd())
+
+# Ne jamais hériter des chemins ou secrets d'une instance réelle.
+for key in (
+    "ADMIN_PASSWORD",
+    "COOKIE_SECURE",
+    "DB_PATH",
+    "FABBOARD_PORT",
+    "FABHOME_APP_PORT",
+    "FABHOME_DATA",
+    "FABHOME_DB",
+    "FABHOME_SECRET",
+    "PORT",
+    "UPLOAD_FOLDER",
+):
+    os.environ.pop(key, None)
+
+BASE_SECRET = (
+    "e2e-fabsuite-0123456789abcdefghijklmnopqrstuvwxyz-"
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
+os.environ["FLASK_SECRET_KEY"] = BASE_SECRET
+
+
+def _run(app_module):
+    print(f"[e2e] {APP} prêt sur http://127.0.0.1:{PORT}", flush=True)
+    app_module.app.run(
+        host="127.0.0.1",
+        port=PORT,
+        debug=False,
+        use_reloader=False,
+        threaded=True,
+    )
+
+
+if APP == "fabhome":
+    os.environ["FABHOME_DATA"] = DATA_DIR
+    os.environ["FABHOME_DB"] = os.path.join(DATA_DIR, "fabhome.db")
+    os.environ["FABHOME_SECRET"] = BASE_SECRET
+    import app as app_module
+
+    _run(app_module)
+
+elif APP == "fabtrack":
+    import models
+
+    models.DATA_DIR = DATA_DIR
+    models.DB_PATH = os.path.join(DATA_DIR, "fabtrack.db")
+    # Fabtrack initialise au premier accès : on prépare ici la base vide pour
+    # que la saisie soit utilisable sans passer par /setup.
+    models.init_db()
+    models.apply_starter_pack("empty")
+    # Données minimales du parcours métier e2e : sans elles, le formulaire
+    # n'aurait ni préparateur ni type d'activité à sélectionner.
+    db = models.get_db()
+    try:
+        db.execute(
+            "INSERT INTO preparateurs (nom, actif) VALUES (?, 1)",
+            ("E2E Préparateur",),
+        )
+        db.execute(
+            "INSERT INTO types_activite (nom, actif) VALUES (?, 1)",
+            ("E2E Type",),
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    import app as app_module
+
+    _run(app_module)
+
+elif APP == "pretgo":
+    import database
+
+    database.DATA_DIR = DATA_DIR
+    database.DATABASE_PATH = os.path.join(DATA_DIR, "gestion_prets.db")
+    import app as app_module
+
+    # Une personne suffit pour le parcours de création de prêt.
+    conn = database.get_db()
+    try:
+        conn.execute(
+            "INSERT INTO personnes (nom, prenom, categorie) "
+            "VALUES (?, ?, ?)",
+            ("E2E", "Prêt", "enseignant"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    _run(app_module)
+
+elif APP == "fabboard":
+    # FabBoard calcule son DATA_DIR depuis son propre dossier : on copie
+    # l'application pour que le compte admin et la clé secrète restent dans
+    # le dossier temporaire.
+    source = os.getcwd()
+    work = os.path.join(DATA_DIR, "app")
+    shutil.copytree(
+        source,
+        work,
+        ignore=shutil.ignore_patterns(
+            "data", "docker-data", ".venv", "venv",
+            "__pycache__", "*.pyc", "tests"
+        ),
+    )
+    os.chdir(work)
+    sys.path.insert(0, work)
+
+    import models
+
+    models.DB_PATH = os.path.join(DATA_DIR, "fabboard.db")
+
+    import sync_worker
+
+    sync_worker.start_sync_worker = lambda *args, **kwargs: None
+    sync_worker.stop_sync_worker = lambda *args, **kwargs: None
+
+    import app as app_module
+
+    _run(app_module)
+
+elif APP == "fabinventory":
+    os.environ["DB_PATH"] = os.path.join(DATA_DIR, "fabinventory.db")
+    os.environ["UPLOAD_FOLDER"] = os.path.join(DATA_DIR, "uploads")
+    os.environ["SECRET_KEY"] = BASE_SECRET
+    os.makedirs(os.environ["UPLOAD_FOLDER"], exist_ok=True)
+
+    import app as app_module
+
+    _run(app_module)
+
+else:
+    raise SystemExit(f"Application inconnue : {APP}")

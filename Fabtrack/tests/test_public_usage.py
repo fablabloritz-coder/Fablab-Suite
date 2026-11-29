@@ -1,0 +1,100 @@
+"""Non-régression : la saisie Fabtrack reste utilisable sans connexion.
+
+L'administration ne doit protéger que la configuration. La page de saisie, la
+saisie d'une consommation et les lectures de référence restent ouvertes ; seul
+l'espace Paramètres demande une connexion.
+"""
+import os
+import shutil
+import tempfile
+import unittest
+
+import app as app_module
+import models
+
+
+class PublicUsageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._orig_data_dir = models.DATA_DIR
+        cls._orig_db_path = models.DB_PATH
+        cls._tmpdir = tempfile.mkdtemp(prefix="fabtrack-public-usage-")
+
+        models.DATA_DIR = cls._tmpdir
+        models.DB_PATH = os.path.join(cls._tmpdir, "fabtrack_test.db")
+        models.init_db()
+        # Éviter la redirection vers /setup : on teste la saisie, pas le
+        # premier démarrage.
+        models.apply_starter_pack("empty")
+
+        app_module.app.config.update(TESTING=True)
+        app_module._db_initialized = True
+        cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        models.DATA_DIR = cls._orig_data_dir
+        models.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        db = models.get_db()
+        try:
+            db.execute("DELETE FROM consommation_referents")
+            db.execute("DELETE FROM consommations")
+            db.execute("DELETE FROM materiaux")
+            db.execute("DELETE FROM machines")
+            db.execute("DELETE FROM preparateurs")
+            db.execute("DELETE FROM types_activite")
+            db.execute(
+                "INSERT INTO preparateurs (nom, actif) VALUES ('Prep Public', 1)"
+            )
+            db.execute(
+                "INSERT INTO types_activite (nom, actif) VALUES ('Type Public', 1)"
+            )
+            db.commit()
+            self.prep_id = db.execute(
+                "SELECT id FROM preparateurs WHERE nom='Prep Public'"
+            ).fetchone()["id"]
+            self.type_id = db.execute(
+                "SELECT id FROM types_activite WHERE nom='Type Public'"
+            ).fetchone()["id"]
+        finally:
+            db.close()
+        self.client = self.app.test_client()
+
+    def _count_consommations(self):
+        db = models.get_db()
+        try:
+            return db.execute(
+                "SELECT COUNT(*) AS total FROM consommations"
+            ).fetchone()["total"]
+        finally:
+            db.close()
+
+    def test_page_de_saisie_accessible_sans_connexion(self):
+        reponse = self.client.get("/")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("Saisie", reponse.get_data(as_text=True))
+
+    def test_saisie_consommation_sans_connexion(self):
+        payload = {
+            "date_saisie": "2026-11-14 09:15",
+            "preparateur_id": self.prep_id,
+            "type_activite_id": self.type_id,
+            "quantite": 1,
+            "projet_nom": "Projet public",
+        }
+        reponse = self.client.post("/api/consommations", json=payload)
+        self.assertEqual(reponse.status_code, 201, reponse.data)
+        self.assertTrue(reponse.get_json()["success"])
+        self.assertEqual(self._count_consommations(), 1)
+
+    def test_parametres_proteges_sans_connexion(self):
+        reponse = self.client.get("/parametres")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn("/admin/login", reponse.headers["Location"])
+
+
+if __name__ == "__main__":
+    unittest.main()

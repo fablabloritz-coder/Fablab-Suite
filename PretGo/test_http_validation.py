@@ -120,9 +120,11 @@ def test_admin_login(s: Session):
     print("\n[TEST 0] Connexion admin")
     # D'abord GET pour obtenir le token CSRF
     s.get("/admin/login")
-    code, body = s.post("/admin/login", {"password": "1234"})
-    chk(code == 200, "Login admin", f"code={code}")
-    return code == 200
+    code, body = s.post(
+        "/admin/login", {"username": "admin", "password": "1234"}
+    )
+    chk(code in (200, 302), "Login admin", f"code={code}")
+    return code in (200, 302)
 
 
 def test_pages_accessibles(s: Session):

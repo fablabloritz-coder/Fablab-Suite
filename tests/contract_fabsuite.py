@@ -81,6 +81,15 @@ class FabsuiteCoreCopiesTests(unittest.TestCase):
                 self.assertIn(route, manifest_source)
 
 
+class AdminAuthWiringTests(unittest.TestCase):
+    def test_chaque_application_initiale_le_compte_admin_commun(self):
+        for app in APPS:
+            with self.subTest(app=app):
+                source = (ROOT / app / "app.py").read_text(encoding="utf-8")
+                self.assertIn("init_admin_auth(", source)
+                self.assertIn(f"app_name='{app.lower()}'", source)
+
+
 class ManifestDeclarationTests(unittest.TestCase):
     def test_cles_obligatoires_du_manifeste(self):
         for app in APPS:

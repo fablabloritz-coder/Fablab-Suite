@@ -36,6 +36,7 @@ class LatestSnapshotTests(unittest.TestCase):
             session["admin_logged_in"] = True
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
+            session["admin_role"] = "admin"
 
     def _seed_two_scans(self):
         """Le scan le plus recent est insere en premier, le plus ancien en dernier."""

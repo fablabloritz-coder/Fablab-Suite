@@ -5,6 +5,7 @@ Suivi de consommation pour Fablab (Loritz)
 
 from flask import Flask, render_template, request, jsonify
 from models import get_db, init_db, DATA_DIR, FABTRACK_SCHEMA_VERSION
+from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
@@ -49,6 +50,15 @@ app.secret_key = load_secret_key(DATA_DIR)
 
 # ── Enregistrement des blueprints ──
 register_blueprints(app)
+
+# ── Administration : compte unique admin / 1234, cookie propre a Fabtrack ──
+init_admin_auth(
+    app,
+    data_dir=DATA_DIR,
+    app_name='fabtrack',
+    brand='Fabtrack',
+    login_redirect='/',
+)
 
 
 # ── Init DB au premier request ──

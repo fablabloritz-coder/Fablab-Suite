@@ -318,6 +318,35 @@ done
 Ces contrôles sont rejoués à chaque push par `.github/workflows/version-consistency.yml` (checkout
 complet, sinon les tags seraient absents).
 
+## Compte administrateur (commun aux applications)
+
+Chaque application possède **un compte d'administration**, avec les mêmes identifiants au départ :
+
+| Identifiant | Mot de passe |
+|---|---|
+| `admin` | `1234` |
+
+- La **première connexion impose le changement** du mot de passe (6 caractères minimum, différent de `1234`). L'identifiant reste `admin`.
+- L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
+- Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
+- Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard. FabInventory conserve ses comptes (admin/technicien) mais applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+
+### Mot de passe administrateur oublié
+
+Le compte est local à l'installation. Pour revenir au mot de passe de base, supprimer le fichier d'authentification de l'application puis redémarrer :
+
+```bash
+rm FabHome/data/admin_auth.json      # FabHome
+rm Fabtrack/data/admin_auth.json     # Fabtrack
+rm PretGo/data/admin_auth.json       # PretGo
+rm FabBoard/data/admin_auth.json     # FabBoard
+```
+
+En Docker, le fichier se trouve dans le volume de données de l'application : `Fabtrack/docker-data/data/`, `PretGo/docker-data/data/`, `FabBoard/docker-data/data/` (ou les chemins `*_DATA_PATH` du `.env`). FabHome utilise le même dossier `FabHome/data` en local et en Docker.
+
+FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`. Pour les autres applications, le changement de mot de passe reste disponible depuis leur page d'administration.
+
 ## Tests et intégration continue
 
 ### Tests unitaires
@@ -373,11 +402,35 @@ Réglages par application, utiles pour lancer une application seule :
 | FabHome | 3000 | `PORT` ou `FABHOME_APP_PORT` |
 | FabInventory | 5590 | `PORT` ; `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut (chemin de conteneur) et sont redirigés vers un dossier temporaire pendant le test |
 
+### Tests de fumée navigateur (Playwright)
+
+Cinq scénarios, un par application : parcours anonyme, refus d'une action admin, connexion
+`admin` / `1234`, changement de mot de passe imposé et accès à l'administration. Fabtrack,
+PretGo et FabBoard enchaînent aussi un parcours métier : saisie d'une consommation, création
+d'un prêt et ajout d'une slide sur l'écran 2. Chaque app démarre sur un port libre avec une
+base temporaire ; aucune donnée réelle n'est utilisée.
+Les dépendances des cinq applications doivent être installées dans le même environnement
+(voir la commande d'installation détaillée dans `tests/e2e/README.md`).
+
+```bash
+.venv/bin/pip install -r tests/e2e/requirements.txt
+.venv/bin/playwright install chromium
+.venv/bin/python tests/e2e/run_smoke.py
+```
+
+Les captures, le HTML et les journaux d'échec vont dans `artifacts/e2e/`. Détails et
+prérequis Linux : `tests/e2e/README.md`.
+
+Le workflow [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) rejoue ces scénarios
+sur chaque push sur `main` et chaque pull request. En cas d'échec, les captures sont
+publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
+
 ### Workflows GitHub Actions
 
 | Workflow | Déclencheur | Rôle |
 |---|---|---|
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
+| `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard, avec dépendances des apps, installation de Chromium et export des captures d'échec dans `e2e-captures-<n>` |
 | `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis commite les liens `url` des notes |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
 

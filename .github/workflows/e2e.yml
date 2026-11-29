@@ -1,0 +1,69 @@
+name: Tests e2e navigateur
+
+# Suite Playwright des cinq applications sur chaque push et pull request.
+# Chaque scénario démarre l'app avec une base temporaire, vérifie le parcours
+# anonyme, le refus d'une action admin, la connexion admin / 1234, le changement
+# de mot de passe imposé et l'accès à l'administration. Fabtrack, PretGo et
+# FabBoard terminent par un parcours métier (saisie, prêt, ajout de slide).
+#
+# Les captures d'échec (PNG, HTML, console, fin du journal serveur) sont
+# publiées dans un artefact pour pouvoir diagnostiquer une PR sans relancer le
+# navigateur en local.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deux pushes rapprochés enchaînent deux exécutions : seule la dernière compte.
+concurrency:
+  group: e2e-navigateur-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Cinq scénarios Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Dépendances des applications et de Playwright
+        run: |
+          python3 -m pip install --disable-pip-version-check \
+            -r FabHome/requirements.txt \
+            -r Fabtrack/requirements.txt \
+            -r PretGo/requirements.txt \
+            -r FabBoard/requirements.txt \
+            -r FabInventory/FabInventory/requirements.txt \
+            -r tests/e2e/requirements.txt
+
+      - name: Installation de Chromium et de ses bibliothèques
+        # --with-deps installe les paquets système (libnss3, libglib, etc.) ;
+        # le runner Ubuntu dispose de sudo pour cette étape.
+        run: python3 -m playwright install --with-deps chromium
+
+      - name: Tests de fumée des cinq applications
+        # Le lanceur renvoie 1 dès qu'un scénario échoue : pas de pipe qui
+        # masquerait le code de sortie.
+        run: python3 tests/e2e/run_smoke.py
+
+      - name: Captures et journaux d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-captures-${{ github.run_attempt }}
+          path: artifacts/e2e/
+          if-no-files-found: ignore
+          retention-days: 7

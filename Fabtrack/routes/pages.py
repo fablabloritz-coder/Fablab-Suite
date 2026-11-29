@@ -2,6 +2,7 @@
 
 from flask import Blueprint, render_template, redirect, url_for
 from models import get_historique_seuils_affiche, get_setup_status
+from fabsuite_core.auth import admin_required
 
 bp = Blueprint('pages', __name__)
 
@@ -42,6 +43,7 @@ def statistiques():
 
 
 @bp.route('/parametres')
+@admin_required
 def parametres():
     redirect_response = _redirect_if_setup_needed()
     if redirect_response:

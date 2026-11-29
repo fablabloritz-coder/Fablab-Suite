@@ -315,12 +315,9 @@ class CompteurRappelsTests(unittest.TestCase):
     def test_init_db_cree_la_table_d_archive(self):
         chemin_initial = database.DATABASE_PATH
         dossier_initial = database.DATA_DIR
-        code_initial = database.RECOVERY_CODE_PATH
         with tempfile.TemporaryDirectory() as dossier:
             database.DATABASE_PATH = os.path.join(dossier, 'test.db')
             database.DATA_DIR = dossier
-            database.RECOVERY_CODE_PATH = os.path.join(
-                dossier, 'code_recuperation.txt')
             try:
                 database.init_db()
                 conn = database.get_db()
@@ -332,7 +329,6 @@ class CompteurRappelsTests(unittest.TestCase):
             finally:
                 database.DATABASE_PATH = chemin_initial
                 database.DATA_DIR = dossier_initial
-                database.RECOVERY_CODE_PATH = code_initial
 
         self.assertEqual(
             colonnes,

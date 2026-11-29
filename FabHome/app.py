@@ -4,8 +4,9 @@ import os
 import gzip
 import logging
 
-from flask import Flask, request, jsonify, redirect, url_for
+from flask import Flask, request, jsonify, redirect, url_for, session
 
+from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import register_blueprints
@@ -74,6 +75,40 @@ finally:
 # ============================================================
 
 register_blueprints(app)
+
+# ============================================================
+#  ADMINISTRATION
+#  Compte unique admin / 1234, changement de mot de passe impose a la
+#  premiere connexion. Le cookie est propre a FabHome.
+# ============================================================
+
+init_admin_auth(
+    app,
+    data_dir=DATA_DIR,
+    app_name='fabhome',
+    brand='FabHome',
+    login_redirect='/',
+)
+
+# Seules les ecritures d'administration exigent une connexion. La consultation
+# du tableau de bord et le changement de profil restent libres : l'admin ne
+# doit pas empecher l'usage courant.
+_ADMIN_EXEMPT_API_WRITES = {'/api/profiles/switch'}
+
+
+@app.before_request
+def _require_admin_for_api_writes():
+    if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        return None
+    if not request.path.startswith('/api/'):
+        return None
+    if request.path in _ADMIN_EXEMPT_API_WRITES:
+        return None
+    if request.path.startswith('/api/fabsuite/'):
+        return None
+    if not session.get('admin_logged_in'):
+        return jsonify(error='Authentification administrateur requise'), 401
+    return None
 
 # ============================================================
 #  CORS pour /api/suite/* (en plus de /api/fabsuite/* géré par fabsuite_core)

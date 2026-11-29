@@ -348,12 +348,14 @@ class AdminRolesTests(unittest.TestCase):
         )
         self.assertIsNotNone(self._master_id("PC-ADMIN"))
 
-    def test_session_sans_role_reste_administrateur(self):
+    def test_session_sans_role_reste_technicien(self):
+        """Fail-closed : un role absent ne doit jamais ouvrir l'administration."""
         with self.client.session_transaction() as session:
             session["admin_logged_in"] = True
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
-        self.assertEqual(self.client.get("/admin/logiciels").status_code, 200)
+            session.pop("admin_role", None)
+        self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
 
     # ── anonyme ──────────────────────────────────────────────────────────────
 

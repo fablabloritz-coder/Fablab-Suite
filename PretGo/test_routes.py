@@ -107,7 +107,7 @@ get('/api/images-materiel', expect=(200, 404), label='API images matériel')
 #  3. CONNEXION ADMIN
 # ═══════════════════════════════════════════════════════
 print('[3] Connexion admin...')
-post('/admin/login', {'password': 'admin'}, label='Admin login')
+post('/admin/login', {'username': 'admin', 'password': '1234'}, label='Admin login')
 _force_admin_session()
 
 # ═══════════════════════════════════════════════════════
@@ -578,7 +578,7 @@ with app.app_context():
 #  18. ADMIN : RESET PASSWORD PAGE
 # ═══════════════════════════════════════════════════════
 print('[18] Pages reset/setup password...')
-get('/admin/reset-password', label='Page reset password')
+get('/admin/password', label='Page mot de passe admin')
 
 # ═══════════════════════════════════════════════════════
 #  19. ASSISTANT RENTRÉE SCOLAIRE

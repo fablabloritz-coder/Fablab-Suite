@@ -1,0 +1,60 @@
+# Tests de fumée navigateur
+
+Cinq scénarios Playwright, un par application. Chaque test démarre l'app sur un
+port libre avec un dossier de données temporaire, puis vérifie :
+
+1. les pages publiques (parcours anonyme) ;
+2. le refus d'une action d'administration sans session ;
+3. la connexion `admin` / `1234` ;
+4. le changement de mot de passe imposé à la première connexion ;
+5. l'accès à l'espace d'administration avec le nouveau mot de passe.
+
+Pour Fabtrack, PretGo et FabBoard, le scénario se poursuit par un parcours
+métier : saisie d'une consommation, création d'un prêt et ajout d'une slide
+sur l'écran 2. Les données minimales (préparateur, type d'activité, personne)
+sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
+défaut.
+
+Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
+HTML et les journaux sont écrits dans `artifacts/e2e/`.
+
+## Installation
+
+La suite démarre les cinq applications avec le Python du `.venv` : elles doivent
+avoir leurs dépendances installées, pas seulement Playwright.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r FabHome/requirements.txt -r Fabtrack/requirements.txt \
+  -r PretGo/requirements.txt -r FabBoard/requirements.txt \
+  -r FabInventory/FabInventory/requirements.txt
+.venv/bin/pip install -r tests/e2e/requirements.txt
+.venv/bin/playwright install chromium
+```
+
+Sous Linux, si les bibliothèques graphiques manquent (`libglib-2.0.so.0`,
+`libnss3.so`, etc.), installer les dépendances système une fois :
+
+```bash
+.venv/bin/playwright install-deps chromium   # nécessite sudo/root
+```
+
+## Lancement
+
+```bash
+.venv/bin/python tests/e2e/run_smoke.py
+```
+
+Le code de sortie vaut `0` si les cinq scénarios passent, `1` sinon.
+
+## CI
+
+Le workflow `.github/workflows/e2e.yml` exécute ces scénarios sur chaque push
+sur `main` et chaque pull request. En cas d'échec, `artifacts/e2e/` est publié
+dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
+
+## Portée
+
+Ces tests complètent les suites Flask et le smoke test HTTP ; ils ne testent
+ni l'imprimante Zebra, ni le scanner de codes-barres, ni les données réelles du
+FabLab.

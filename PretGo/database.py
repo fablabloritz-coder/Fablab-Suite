@@ -5,16 +5,11 @@ Toutes les données sont stockées localement dans le dossier 'data/'.
 
 import sqlite3
 import os
-import hashlib
-import secrets
-import string
-from werkzeug.security import generate_password_hash, check_password_hash
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-RECOVERY_CODE_PATH = os.path.join(DATA_DIR, 'code_recuperation.txt')
 PRETGO_SCHEMA_VERSION = 2026112601
 
 
@@ -31,35 +26,30 @@ def get_db():
     return conn
 
 
-def hash_password(password):
-    """Hasher un mot de passe avec werkzeug (scrypt/pbkdf2)."""
-    return generate_password_hash(password)
+LEGACY_ADMIN_SETTINGS = (
+    'admin_password', 'password_changed', 'recovery_code_hash',
+)
 
 
-def verify_password(password, stored_hash):
-    """Vérifie un mot de passe contre un hash stocké. Supporte l'ancien format SHA-256."""
-    if stored_hash and stored_hash.startswith(('scrypt:', 'pbkdf2:')):
-        return check_password_hash(stored_hash, password)
-    # Rétrocompatibilité avec l'ancien hachage SHA-256
-    return stored_hash == hashlib.sha256(password.encode('utf-8')).hexdigest()
+def purge_legacy_admin_settings():
+    """Supprime les réglages de l'ancienne authentification PretGo.
 
-
-def generate_recovery_code():
-    """Générer un code de récupération aléatoire et le sauvegarder."""
-    alphabet = string.ascii_uppercase + string.digits
-    code = '-'.join(''.join(secrets.choice(alphabet) for _ in range(4)) for _ in range(4))
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(RECOVERY_CODE_PATH, 'w', encoding='utf-8') as f:
-        f.write("╔══════════════════════════════════════════════════╗\n")
-        f.write("║     CODE DE RÉCUPÉRATION ADMINISTRATEUR         ║\n")
-        f.write("╠══════════════════════════════════════════════════╣\n")
-        f.write(f"║  Code : {code}                     ║\n")
-        f.write("╠══════════════════════════════════════════════════╣\n")
-        f.write("║  Conservez ce fichier en lieu sûr !              ║\n")
-        f.write("║  Il permet de réinitialiser le mot de passe      ║\n")
-        f.write("║  administrateur en cas d'oubli.                  ║\n")
-        f.write("╚══════════════════════════════════════════════════╝\n")
-    return code
+    Appelée après la reprise éventuelle du mot de passe par le module commun.
+    Idempotente : sur une installation neuve, il n'y a rien à supprimer.
+    """
+    conn = get_db()
+    try:
+        conn.execute(
+            'DELETE FROM parametres WHERE cle IN (?, ?, ?)',
+            LEGACY_ADMIN_SETTINGS,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        os.remove(os.path.join(DATA_DIR, 'code_recuperation.txt'))
+    except OSError:
+        pass
 
 
 TABLE_ARCHIVE_RAPPELS = 'rappels_email_log_archive'
@@ -467,8 +457,6 @@ def init_db():
     parametres_defaut = {
         'duree_alerte_defaut': '7',
         'duree_alerte_unite': 'jours',
-        'admin_password': hash_password('1234'),
-        'password_changed': '0',
         # ── Impression d'étiquettes ──
         'impression_zebra_active': '0',
         'impression_zebra_methode': 'serial',
@@ -556,31 +544,6 @@ def init_db():
         except sqlite3.IntegrityError:
             pass
 
-    # ── Migration : anciennes installations ──
-    # Si password_changed n'existait pas avant (vient d'être inséré), c'est une
-    # ancienne installation. On remet le mot de passe par défaut pour forcer la
-    # personnalisation au prochain lancement.
-    row = cursor.execute(
-        "SELECT valeur FROM parametres WHERE cle = 'password_changed'"
-    ).fetchone()
-    if row and row[0] == '0':
-        # Vérifier si l'ancien mot de passe est différent de '1234'
-        # (= installation existante qui avait un autre mot de passe)
-        old_hash = cursor.execute(
-            "SELECT valeur FROM parametres WHERE cle = 'admin_password'"
-        ).fetchone()
-        if old_hash and not verify_password('1234', old_hash[0]):
-            cursor.execute(
-                "UPDATE parametres SET valeur = ? WHERE cle = 'admin_password'",
-                (hash_password('1234'),)
-            )
-            # Supprimer l'ancien code de récupération (sera régénéré)
-            cursor.execute(
-                "DELETE FROM parametres WHERE cle = 'recovery_code_hash'"
-            )
-            if os.path.exists(RECOVERY_CODE_PATH):
-                os.remove(RECOVERY_CODE_PATH)
-
     # ── Reprise douce : alléger l'historique des rappels ──
     # Les anciennes bases peuvent contenir plusieurs lignes `blocked` pour un
     # même épisode de plafond atteint ; on ne garde que la première. Les
@@ -604,9 +567,6 @@ def init_db():
     conn.commit()
     conn.close()
 
-    # Note : le code de récupération sera généré lors de la première
-    # personnalisation du mot de passe par l'utilisateur.
-
 
 def reset_db():
     """Réinitialiser complètement la base de données (supprime tout).
@@ -614,9 +574,6 @@ def reset_db():
     # Préserver le dossier documents
     if os.path.exists(DATABASE_PATH):
         os.remove(DATABASE_PATH)
-    # Supprimer aussi le code de récupération pour en régénérer un nouveau
-    if os.path.exists(RECOVERY_CODE_PATH):
-        os.remove(RECOVERY_CODE_PATH)
     init_db()
 
 
