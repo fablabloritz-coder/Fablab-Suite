@@ -3,7 +3,8 @@
 Chaque application démarre sur un port libre avec une base temporaire, puis le
 scénario vérifie le parcours anonyme, le refus d'une action admin, la connexion
 `admin` / `1234`, le changement de mot de passe imposé et l'accès admin. Les
-applications concernées terminent par un parcours métier : saisie Fabtrack,
+applications concernées terminent par un parcours métier : bascule
+FabHome grille/launchpad avec rafraîchissement des statuts, saisie Fabtrack,
 prêt PretGo ou ajout d'un slide FabBoard.
 """
 

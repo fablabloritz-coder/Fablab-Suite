@@ -842,6 +842,7 @@
             var f = e.target;
             var settingsBody = {
                 title: f.elements.title.value,
+                home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
                 theme: f.elements.theme.value,
                 background_url: f.elements.background_url.value,
                 search_provider: f.elements.search_provider.value,
@@ -2039,10 +2040,26 @@
             unreachable: { label: 'Hors ligne', tone: 'offline' }
         };
         var launchpadRefreshing = false;
+        var launchpadUpdatedAt = '';
+        var launchpadRefreshButton = qs('[data-launchpad-refresh]');
+        var launchpadUpdated = qs('[data-launchpad-updated]');
+
+        function setLaunchpadUpdated(text, stale) {
+            if (!launchpadUpdated) return;
+            launchpadUpdated.textContent = text;
+            launchpadUpdated.classList.toggle('is-stale', !!stale);
+        }
+
+        function setLaunchpadRefreshing(refreshing) {
+            if (!launchpadRefreshButton) return;
+            launchpadRefreshButton.disabled = refreshing;
+            launchpadRefreshButton.classList.toggle('is-spinning', refreshing);
+        }
 
         function refreshLaunchpadStatuses() {
             if (launchpadRefreshing) return;
             launchpadRefreshing = true;
+            setLaunchpadRefreshing(true);
             api('GET', '/api/suite/apps').then(function (apps) {
                 apps.forEach(function (app) {
                     var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
@@ -2061,13 +2078,28 @@
                     }).length;
                     summary.textContent = online + '/' + enabled.length + ' en ligne';
                 }
+                launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
             }).catch(function () {
                 // Conserver le dernier statut connu si le réseau échoue.
+                setLaunchpadUpdated(
+                    launchpadUpdatedAt
+                        ? 'Statuts indisponibles · dernière mise à jour à ' + launchpadUpdatedAt
+                        : 'Statuts indisponibles',
+                    true
+                );
             }).then(function () {
                 launchpadRefreshing = false;
+                setLaunchpadRefreshing(false);
             });
         }
 
+        if (launchpadRefreshButton) {
+            launchpadRefreshButton.addEventListener('click', refreshLaunchpadStatuses);
+        }
         setInterval(refreshLaunchpadStatuses, 120000);
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'visible') {

@@ -177,6 +177,35 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertNotIn('homepage--launchpad', html)
         self.assertNotIn('launchpad-apps', html)
 
+    def test_templates_compile(self):
+        with self.app.app_context():
+            for name in self.app.jinja_env.list_templates():
+                self.app.jinja_env.get_template(name)
+
+    def test_home_mode_selector_renders(self):
+        html = self._html()
+        self.assertIn('name="home_mode"', html)
+        self.assertIn('value="grid" selected', html)
+        self.assertIn('value="launchpad"', html)
+
+    def test_home_mode_can_be_changed_from_settings(self):
+        with self.app.test_client() as client:
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+            response = client.put('/api/settings', json={'home_mode': 'launchpad'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('homepage--launchpad', self._html())
+
+        with self.app.test_client() as client:
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+            invalid = client.put('/api/settings', json={'home_mode': 'autre'})
+        self.assertEqual(invalid.status_code, 400)
+
     def test_launchpad_mode_renders_native_apps(self):
         self.models.update_setting('home_mode', 'launchpad', 1)
         html = self._html()
@@ -184,6 +213,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('class="launchpad-apps"', html)
         self.assertIn('data-suite-app-id=', html)
         self.assertIn('class="launchpad-summary"', html)
+        self.assertIn('data-launchpad-refresh', html)
+        self.assertIn('data-launchpad-updated', html)
         self.assertIn('launchpad-app-status-label', html)
         self.assertIn('En ligne', html)
         self.assertNotIn('gw-fabsuite', html)

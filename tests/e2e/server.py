@@ -54,6 +54,23 @@ if APP == "fabhome":
     os.environ["FABHOME_DATA"] = DATA_DIR
     os.environ["FABHOME_DB"] = os.path.join(DATA_DIR, "fabhome.db")
     os.environ["FABHOME_SECRET"] = BASE_SECRET
+    import models
+
+    # Une app FabSuite locale suffit pour tester le launchpad et ses statuts.
+    models.init_db()
+    models.create_suite_app(
+        f"http://127.0.0.1:{PORT}",
+        {
+            "app": "fabhome",
+            "name": "FabHome",
+            "version": "e2e",
+            "status": "running",
+            "description": "Hub E2E",
+            "icon": "bi-house-heart",
+            "color": "#fd7e14",
+        },
+    )
+
     import app as app_module
 
     _run(app_module)

@@ -780,6 +780,14 @@
                                        value="{{ settings.get('title', '') }}">
                             </div>
                             <div class="mb-3">
+                                <label class="form-label">Accueil</label>
+                                <select class="form-select" name="home_mode">
+                                    <option value="grid" {% if settings.get('home_mode', 'grid') != 'launchpad' %}selected{% endif %}>Grille de liens</option>
+                                    <option value="launchpad" {% if settings.get('home_mode') == 'launchpad' %}selected{% endif %}>Launchpad FabSuite</option>
+                                </select>
+                                <div class="form-text">Le launchpad met en avant les applications FabSuite et leur statut.</div>
+                            </div>
+                            <div class="mb-3">
                                 <label class="form-label">Thème</label>
                                 <select class="form-select" name="theme">
                                     <option value="dark" {% if settings.get('theme')=='dark' %}selected{% endif %}>🌙 Sombre</option>

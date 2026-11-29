@@ -4,7 +4,16 @@
             <p class="launchpad-eyebrow">Applications FabSuite</p>
             <h2 class="launchpad-title" id="launchpad-title">Ta FabSuite.</h2>
         </div>
-        <p class="launchpad-summary" aria-live="polite">{{ launchpad_online }}/{{ launchpad_apps|length }} en ligne</p>
+        <div class="launchpad-status-panel">
+            <div class="launchpad-status-tools">
+                <p class="launchpad-summary" aria-live="polite">{{ launchpad_online }}/{{ launchpad_apps|length }} en ligne</p>
+                <button type="button" class="launchpad-refresh" data-launchpad-refresh
+                        aria-label="Rafraîchir les statuts" title="Rafraîchir les statuts">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                </button>
+            </div>
+            <p class="launchpad-updated" data-launchpad-updated aria-live="polite">Statuts à l’instant</p>
+        </div>
     </header>
 
     {% if launchpad_apps %}
