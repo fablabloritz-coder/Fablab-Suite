@@ -2114,6 +2114,50 @@
         var launchpadUpdateState = qs('[data-launchpad-update-state]');
         var launchpadUpdateDetail = qs('[data-launchpad-update-detail]');
         var launchpadUpdateButton = qs('[data-launchpad-check-updates]');
+        var launchpadCopyButton = qs('[data-launchpad-copy-command]');
+        var launchpadCopyTimer = null;
+
+        function setLaunchpadCopyFeedback(copied) {
+            var label = qs('[data-launchpad-copy-label]', launchpadCopyButton);
+            label.textContent = copied ? 'Commande copiée' : 'Copie impossible';
+            launchpadCopyButton.classList.toggle('is-copied', copied);
+            clearTimeout(launchpadCopyTimer);
+            launchpadCopyTimer = setTimeout(function () {
+                label.textContent = 'Copier pour CMD';
+                launchpadCopyButton.classList.remove('is-copied');
+            }, 2000);
+        }
+
+        function copyLaunchpadCommand() {
+            var command = launchpadCopyButton.dataset.copyCommand;
+            if (!command) return;
+
+            function legacyCopy() {
+                var area = document.createElement('textarea');
+                area.value = command;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                var copied = false;
+                try {
+                    copied = document.execCommand('copy');
+                } catch (err) {
+                    copied = false;
+                }
+                document.body.removeChild(area);
+                setLaunchpadCopyFeedback(copied);
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+                navigator.clipboard.writeText(command).then(function () {
+                    setLaunchpadCopyFeedback(true);
+                }).catch(legacyCopy);
+            } else {
+                legacyCopy();
+            }
+        }
 
         function setLaunchpadUpdateState(status, label, detail) {
             launchpadUpdateBar.className = 'launchpad-update-bar is-' + status;
@@ -2176,6 +2220,7 @@
         launchpadUpdateButton.addEventListener('click', function () {
             refreshLaunchpadUpdates(true);
         });
+        launchpadCopyButton.addEventListener('click', copyLaunchpadCommand);
         refreshLaunchpadUpdates(false);
     }
 

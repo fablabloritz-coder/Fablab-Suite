@@ -163,6 +163,14 @@ def _reset_updates_cache():
         _updates_cache['expires_at'] = 0.0
 
 
+def gui_launcher_command():
+    """Commande PowerShell copiable dans un CMD."""
+    return (
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
+    )
+
+
 def _fetch_manifest(base_url):
     """Récupère le manifest FabSuite d'une app distante."""
     url = base_url.rstrip('/') + '/api/fabsuite/manifest'
@@ -274,9 +282,7 @@ def api_suite_gui_download():
     script = (
         '@echo off\r\n'
         'title FabSuite - GUI (derniere version)\r\n'
-        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
-        '\r\n'
+        f'{gui_launcher_command()}\r\n'
         'if errorlevel 1 pause\r\n'
     )
     response = Response(script, content_type='application/octet-stream')

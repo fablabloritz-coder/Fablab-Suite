@@ -1658,6 +1658,7 @@ body.edit-mode .group-card {
 }
 
 .launchpad-update-check,
+.launchpad-update-copy,
 .launchpad-update-gui {
     display: inline-flex;
     align-items: center;
@@ -1673,19 +1674,22 @@ body.edit-mode .group-card {
     transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
-.launchpad-update-check {
+.launchpad-update-check,
+.launchpad-update-copy {
     border: 1px solid color-mix(in srgb, var(--fh-card-border) 70%, var(--fh-text-muted) 30%);
     background: color-mix(in srgb, var(--fh-card-bg) 65%, transparent);
     color: var(--fh-text);
     cursor: pointer;
 }
 
-.launchpad-update-check:hover:not(:disabled) {
+.launchpad-update-check:hover:not(:disabled),
+.launchpad-update-copy:hover {
     border-color: var(--fh-accent);
     color: var(--fh-accent);
 }
 
 .launchpad-update-check:focus-visible,
+.launchpad-update-copy:focus-visible,
 .launchpad-update-gui:focus-visible {
     outline: 2px solid var(--fh-accent);
     outline-offset: 2px;
@@ -1694,6 +1698,11 @@ body.edit-mode .group-card {
 .launchpad-update-check:disabled {
     cursor: wait;
     opacity: 0.65;
+}
+
+.launchpad-update-copy.is-copied {
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #34D399;
 }
 
 .launchpad-update-gui {
@@ -2029,6 +2038,7 @@ body.edit-mode .group-card {
     }
 
     .launchpad-update-check,
+    .launchpad-update-copy,
     .launchpad-update-gui {
         flex: 1 1 0;
     }

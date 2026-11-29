@@ -1,6 +1,8 @@
 """Tests FabHome : launchpad FabSuite et flag home_mode."""
 
+import html
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -220,6 +222,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('launchpad-app-status-label', html)
         self.assertIn('data-launchpad-update-bar', html)
         self.assertIn('data-launchpad-check-updates', html)
+        self.assertIn('data-launchpad-copy-command', html)
+        self.assertIn('Copier pour CMD', html)
         self.assertIn('data-launchpad-update-badge', html)
         self.assertIn('/api/suite/updates/gui', html)
         self.assertIn('Télécharger le lanceur GUI', html)
@@ -235,6 +239,18 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         positions = [html.index(name) for name in (
             'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
+
+    def test_copy_command_matches_gui_launcher(self):
+        import routes.api_suite as api_suite
+
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        match = re.search(
+            r'data-copy-command="([^"]*)"', self._html())
+        self.assertIsNotNone(match)
+        self.assertEqual(
+            html.unescape(match.group(1)),
+            api_suite.gui_launcher_command(),
+        )
 
     def _releases(self, overrides=None):
         versions = {
@@ -346,6 +362,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             response.headers.get('Content-Disposition', ''),
         )
         script = response.get_data(as_text=True)
+        self.assertIn(api_suite.gui_launcher_command(), script)
         self.assertIn('run_fabsuite_ssh.ps1', script)
         self.assertIn('-Update', script)
         self.assertIn(
