@@ -2545,8 +2545,12 @@ def prof_catalogue(token):
     result = []
     for log in logiciels:
         l = dict(log)
+        # Seules les colonnes utilisees par le portail sont serialisees :
+        # url_download et commentaires restent reserves a l'administration.
         l['versions'] = [dict(v) for v in db.execute(
-            "SELECT * FROM logiciel_versions WHERE logiciel_id=? ORDER BY id DESC", (l['id'],)
+            "SELECT id, numero_version, type_licence, gratuit_education "
+            "FROM logiciel_versions WHERE logiciel_id=? ORDER BY id DESC",
+            (l['id'],)
         ).fetchall()]
         l['plugins'] = [dict(p) for p in db.execute(
             "SELECT * FROM logiciel_plugins WHERE logiciel_id=? ORDER BY nom", (l['id'],)
@@ -5409,6 +5413,12 @@ def master_detail(master_id):
     if not master:
         flash("Master inventorie introuvable", "error")
         return redirect(url_for("index"))
+
+    # La note libre peut contenir un mot de passe ou un code d'acces :
+    # elle reste reservee au staff, comme les notes de licence.
+    if not session.get("admin_logged_in"):
+        master = dict(master)
+        master["notes"] = ""
 
     snapshots = db.execute(
         """

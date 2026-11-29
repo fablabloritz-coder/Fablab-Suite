@@ -25,6 +25,9 @@ from app import app, get_db, init_db  # noqa: E402
 SECRET_NOTE = "CLE-LICENCE-SECRETE"
 SECRET_ROADMAP_NOTE = "NOTE-ROADMAP-PRIVEE"
 SECRET_PACK_NOTE = "NOTE-PACK-PRIVEE"
+SECRET_MASTER_NOTE = "NOTE-MASTER-CONFIDENTIELLE"
+SECRET_PROF_URL = "https://example.test/install?token=SECRET-PROF"
+SECRET_PROF_COMMENT = "COMMENTAIRE-PROF-PRIVE"
 SECRET_SERIAL = "SERIE-CONFIDENTIELLE"
 SECRET_SERIAL_OLD = "SERIE-ANCIENNE-CONFIDENTIELLE"
 SECRET_IP = "10.42.0.7"
@@ -45,8 +48,9 @@ class ReadPrivacyTests(unittest.TestCase):
             reset_temp_db(init_db)
             db = get_db()
             master_id = db.execute(
-                "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
-                "VALUES ('PC-PRIV', 'pc-priv', 'inventory')"
+                "INSERT INTO masters (pc_name, pc_name_key, notes, workflow_type) "
+                "VALUES ('PC-PRIV', 'pc-priv', ?, 'inventory')",
+                (SECRET_MASTER_NOTE,),
             ).lastrowid
             software = [
                 {
@@ -163,6 +167,13 @@ class ReadPrivacyTests(unittest.TestCase):
                 (PROF_SOFTWARE,),
             ).lastrowid
             db.execute(
+                "INSERT INTO logiciel_versions "
+                "(logiciel_id, numero_version, type_licence, gratuit_education, "
+                " url_download, commentaires) "
+                "VALUES (?, '9.9', 'Gratuit', 1, ?, ?)",
+                (logiciel_id, SECRET_PROF_URL, SECRET_PROF_COMMENT),
+            )
+            db.execute(
                 "INSERT INTO admin_users "
                 "(username, password_hash, role, is_active) "
                 "VALUES ('tech-privacy', ?, 'technicien', 1)",
@@ -220,6 +231,20 @@ class ReadPrivacyTests(unittest.TestCase):
 
         staff_html = self.admin.get(f"/master/{self.master_id}").get_data(as_text=True)
         self.assertIn(SECRET_NOTE, staff_html)
+
+    def test_notes_generales_masquees_sur_master_public(self):
+        public_html = self.anonymous.get(
+            f"/master/{self.master_id}"
+        ).get_data(as_text=True)
+        self.assertIn("PC-PRIV", public_html)
+        self.assertNotIn(SECRET_MASTER_NOTE, public_html)
+
+        for client, label in ((self.admin, "admin"), (self.technicien, "technicien")):
+            with self.subTest(client=label):
+                self.assertIn(
+                    SECRET_MASTER_NOTE,
+                    client.get(f"/master/{self.master_id}").get_data(as_text=True),
+                )
 
     def test_pages_preparation_reservees_au_staff(self):
         paths = (
@@ -333,6 +358,13 @@ class ReadPrivacyTests(unittest.TestCase):
             SECRET_MAC_OLD,
         ):
             self.assertNotIn(secret, body)
+
+    def test_portail_prof_ne_serialise_pas_url_ni_commentaires(self):
+        html = self.anonymous.get(f"/prof/{PROF_TOKEN}").get_data(as_text=True)
+        self.assertIn(PROF_SOFTWARE, html)
+        self.assertIn("9.9", html)
+        self.assertNotIn(SECRET_PROF_URL, html)
+        self.assertNotIn(SECRET_PROF_COMMENT, html)
 
     def test_portail_prof_accessible_sans_session_admin(self):
         response = self.anonymous.get(f"/prof/{PROF_TOKEN}")
