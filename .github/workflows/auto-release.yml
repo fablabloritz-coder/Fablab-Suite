@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
+  actions: write
 
 concurrency:
   group: auto-release
@@ -92,7 +94,9 @@ jobs:
           done
           echo "$publiees release(s) publiee(s)"
 
-      - name: Committer les liens de release
+      - name: Proposer les liens de release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # release_publish.py ecrit le lien de chaque version qu'il vient de
@@ -102,10 +106,23 @@ jobs:
             exit 0
           fi
 
+          branche="auto-release/liens-${GITHUB_RUN_ID}"
+          git checkout -b "$branche"
           git add -A -- '*/static/release-notes.json'
           # Sujet en "Docs:" : le generateur de notes ignore ces commits, donc
           # ce retour d'ecriture ne laisse pas de note en attente.
           git commit -m "Docs: lier les notes de version aux releases publiees"
-          # Explicitement vers main : le checkout d'Actions peut ne pas avoir de
-          # branche locale de meme nom que sa branche de suivi.
-          git push origin HEAD:main
+          git push origin "$branche"
+
+          # La protection de main exige une pull request : le push direct est
+          # refuse, meme pour l'auto-release. On propose donc les liens dans une
+          # PR. Une PR creee avec GITHUB_TOKEN ne declenche pas les workflows
+          # `pull_request` : on lance explicitement l'e2e sur la branche.
+          if gh pr create --base main --head "$branche" \
+            --title "Docs: lier les notes de version aux releases publiees" \
+            --body "Mise a jour automatique des liens de release apres Auto release."; then
+            gh workflow run e2e.yml --ref "$branche" || \
+              echo "::warning::E2E non lancee sur $branche ; relancer le workflow manuellement."
+          else
+            echo "::warning::PR non creee ; branche $branche poussee, ouvrir la PR manuellement."
+          fi
