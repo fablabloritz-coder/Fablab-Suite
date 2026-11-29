@@ -598,6 +598,29 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             self.models.update_setting('home_mode', 'grid', 1)
             self.models.delete_grid_widget(wid)
 
+    def test_manifest_refresh_keeps_registered_app_id(self):
+        app_id = self.models.create_suite_app(
+            'http://custom.test',
+            {
+                'app': 'custom',
+                'name': 'Custom',
+                'version': '1.0.0',
+                'status': 'running',
+            },
+        )
+        try:
+            self.models.update_suite_app_manifest(app_id, {
+                'app': 'fabhome',
+                'name': 'Custom',
+                'version': '1.2.3',
+                'status': 'running',
+            })
+            app = self.models.get_suite_app(app_id)
+            self.assertEqual(app['app_id'], 'custom')
+            self.assertEqual(app['version'], '1.2.3')
+        finally:
+            self.models.delete_suite_app(app_id)
+
     def test_manifest_refresh_updates_installed_version(self):
         import routes.api_suite as api_suite
 

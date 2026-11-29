@@ -891,12 +891,11 @@ def update_suite_app_manifest(app_id, manifest):
     conn = get_db()
     conn.execute(
         'UPDATE suite_apps SET '
-        'app_id=?, name=?, version=?, suite_version=?, description=?, icon=?, color=?, '
+        'name=?, version=?, suite_version=?, description=?, icon=?, color=?, '
         'status=?, capabilities=?, widgets_json=?, notifications_endpoint=?, '
         'last_seen=datetime("now","localtime"), last_error="" '
         'WHERE id=?',
-        (manifest.get('app', ''),
-         manifest.get('name', ''),
+        (manifest.get('name', ''),
          manifest.get('version', ''),
          manifest.get('suite_version', ''),
          manifest.get('description', ''),
