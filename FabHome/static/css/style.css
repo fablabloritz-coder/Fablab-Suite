@@ -1603,15 +1603,15 @@ body.edit-mode .group-card {
 }
 
 .launchpad-update-bar {
+    --update-tone: var(--fh-text-muted);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem 1rem;
     padding: 0.6rem 0.75rem;
-    border: 1px solid var(--fh-card-border);
+    border: 1px solid color-mix(in srgb, var(--update-tone) 38%, transparent);
     border-radius: 14px;
     background: color-mix(in srgb, var(--fh-card-bg) 78%, transparent);
-    transition: border-color 0.15s, background 0.15s;
 }
 
 .launchpad-update-main {
@@ -1629,8 +1629,8 @@ body.edit-mode .group-card {
     height: 34px;
     flex: 0 0 34px;
     border-radius: 10px;
-    background: color-mix(in srgb, var(--fh-accent) 14%, transparent);
-    color: var(--fh-accent);
+    background: color-mix(in srgb, var(--update-tone) 15%, transparent);
+    color: var(--update-tone);
     font-size: 1rem;
 }
 
@@ -1696,10 +1696,6 @@ body.edit-mode .group-card {
     opacity: 0.65;
 }
 
-.launchpad-update-check.is-spinning i {
-    animation: launchpad-spin 0.8s linear infinite;
-}
-
 .launchpad-update-gui {
     border: 1px solid var(--fh-accent);
     background: var(--fh-accent);
@@ -1709,30 +1705,14 @@ body.edit-mode .group-card {
 .launchpad-update-gui:hover {
     background: color-mix(in srgb, var(--fh-accent) 82%, #fff 18%);
     border-color: color-mix(in srgb, var(--fh-accent) 82%, #fff 18%);
-    color: #101018;
 }
 
 .launchpad-update-bar.is-up_to_date {
-    border-color: rgba(52, 211, 153, 0.35);
-}
-
-.launchpad-update-bar.is-up_to_date .launchpad-update-icon {
-    background: rgba(52, 211, 153, 0.14);
-    color: #34D399;
+    --update-tone: #34D399;
 }
 
 .launchpad-update-bar.is-update_available {
-    border-color: rgba(251, 191, 36, 0.4);
-}
-
-.launchpad-update-bar.is-update_available .launchpad-update-icon {
-    background: rgba(251, 191, 36, 0.15);
-    color: #FBBF24;
-}
-
-.launchpad-update-bar.is-unknown .launchpad-update-icon {
-    background: color-mix(in srgb, var(--fh-text-muted) 14%, transparent);
-    color: var(--fh-text-muted);
+    --update-tone: #FBBF24;
 }
 
 .launchpad-update-note {
@@ -1871,13 +1851,15 @@ body.edit-mode .group-card {
 }
 
 .launchpad-app-update {
+    --badge-tone: var(--fh-text-muted);
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
     padding: 0.2rem 0.45rem;
-    border: 1px solid var(--fh-card-border);
+    border: 1px solid color-mix(in srgb, var(--badge-tone) 35%, transparent);
     border-radius: 999px;
-    color: var(--fh-text-muted);
+    background: color-mix(in srgb, var(--badge-tone) 9%, transparent);
+    color: var(--badge-tone);
     font-size: 0.6rem;
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -1900,21 +1882,11 @@ body.edit-mode .group-card {
 }
 
 .launchpad-app-update.is-up_to_date {
-    border-color: rgba(52, 211, 153, 0.3);
-    background: rgba(52, 211, 153, 0.08);
-    color: #34D399;
+    --badge-tone: #34D399;
 }
 
 .launchpad-app-update.is-update_available {
-    border-color: rgba(251, 191, 36, 0.38);
-    background: rgba(251, 191, 36, 0.1);
-    color: #FBBF24;
-}
-
-.launchpad-app-update.is-unknown {
-    border-color: var(--fh-card-border);
-    background: transparent;
-    color: var(--fh-text-muted);
+    --badge-tone: #FBBF24;
 }
 
 .launchpad-app-icon {
@@ -2056,10 +2028,6 @@ body.edit-mode .group-card {
         gap: 0.55rem;
     }
 
-    .launchpad-update-actions {
-        justify-content: stretch;
-    }
-
     .launchpad-update-check,
     .launchpad-update-gui {
         flex: 1 1 0;
@@ -2122,11 +2090,6 @@ body.edit-mode .group-card {
         letter-spacing: 0;
     }
 
-    .launchpad-app-update::before {
-        width: 5px;
-        height: 5px;
-    }
-
     .launchpad-app-name {
         grid-area: name;
         align-self: end;
@@ -2170,8 +2133,7 @@ body.edit-mode .group-card {
         transform: none;
     }
 
-    .launchpad-refresh.is-spinning i,
-    .launchpad-update-check.is-spinning i {
+    .launchpad-refresh.is-spinning i {
         animation: none;
     }
 }

@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 # Dépôt public utilisé pour comparer les versions installées aux releases.
 GITHUB_REPOSITORY = (os.environ.get('FABSUITE_GITHUB_REPO')
                      or 'fablabloritz-coder/Fablab-Suite').strip().strip('/')
-GITHUB_GUI_SCRIPT = 'run_fabsuite_ssh.ps1'
-GITHUB_GUI_BRANCH = 'main'
+GITHUB_GUI_URL = ('https://raw.githubusercontent.com/'
+                  f'{GITHUB_REPOSITORY}/main/run_fabsuite_ssh.ps1')
 GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
 UPDATES_CACHE_SECONDS = 300
 
@@ -35,7 +35,7 @@ APP_RELEASE_PREFIXES = {
 
 # Le cache ne porte que sur les dernières versions publiées : les versions
 # installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
-_updates_cache = {'expires_at': 0.0, 'versions': None}
+_updates_cache = {'expires_at': 0.0, 'versions': None, 'checked_at': ''}
 _updates_cache_lock = threading.Lock()
 
 
@@ -79,21 +79,23 @@ def _fetch_github_releases():
 
 
 def _github_latest_versions(refresh=False):
-    """Dernières versions GitHub, avec un cache court pour éviter le quota."""
+    """Dernières versions GitHub et heure réelle du dernier appel."""
     now = time.monotonic()
     with _updates_cache_lock:
         cached = _updates_cache['versions']
         if not refresh and cached is not None and now < _updates_cache['expires_at']:
-            return cached
+            return cached, _updates_cache['checked_at']
 
     versions = _latest_versions_from_releases(_fetch_github_releases())
+    checked_at = datetime.now(timezone.utc).isoformat()
     with _updates_cache_lock:
         _updates_cache['versions'] = versions
+        _updates_cache['checked_at'] = checked_at
         _updates_cache['expires_at'] = time.monotonic() + UPDATES_CACHE_SECONDS
-    return versions
+    return versions, checked_at
 
 
-def _build_updates_payload(apps, latest_versions=None, error=None):
+def _build_updates_payload(apps, latest_versions=None, checked_at='', error=None):
     """État de mise à jour de la suite et de chaque app enregistrée."""
     latest_versions = latest_versions or {}
     items = []
@@ -122,7 +124,6 @@ def _build_updates_payload(apps, latest_versions=None, error=None):
         items.append({
             'id': app.get('id'),
             'app_id': app_id,
-            'name': (app.get('name') or app_id).strip(),
             'installed': installed,
             'latest': latest,
             'status': status,
@@ -149,9 +150,7 @@ def _build_updates_payload(apps, latest_versions=None, error=None):
     return {
         'status': suite_status,
         'label': label,
-        'updates': updates,
-        'checked_at': datetime.now(timezone.utc).isoformat(),
-        'repository': GITHUB_REPOSITORY,
+        'checked_at': checked_at or '',
         'error': error or '',
         'apps': items,
     }
@@ -161,6 +160,7 @@ def _reset_updates_cache():
     """Vide le cache (tests et diagnostic)."""
     with _updates_cache_lock:
         _updates_cache['versions'] = None
+        _updates_cache['checked_at'] = ''
         _updates_cache['expires_at'] = 0.0
 
 
@@ -251,31 +251,30 @@ def api_suite_updates():
     refresh = request.args.get('refresh') == '1'
     error = None
     versions = {}
+    checked_at = ''
     try:
-        versions = _github_latest_versions(refresh=refresh)
+        versions, checked_at = _github_latest_versions(refresh=refresh)
     except Exception as exc:
         logger.warning("Vérification des mises à jour GitHub impossible: %s", exc)
         error = 'GitHub est momentanément inaccessible.'
 
-    response = jsonify(_build_updates_payload(apps, versions, error=error))
+    payload = _build_updates_payload(
+        apps, versions, checked_at=checked_at, error=error)
+    response = jsonify(payload)
     response.headers['Cache-Control'] = 'no-store'
     return response
 
 
 @bp.route('/api/suite/updates/gui')
-def api_suite_gui_launcher():
+def api_suite_gui_download():
     """Télécharge le lanceur Windows du GUI, forcé sur la dernière version."""
-    raw_url = (f'https://raw.githubusercontent.com/{GITHUB_REPOSITORY}/'
-               f'{GITHUB_GUI_BRANCH}/{GITHUB_GUI_SCRIPT}')
     script = (
         '@echo off\r\n'
-        'setlocal\r\n'
         'title FabSuite - GUI (derniere version)\r\n'
         'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{raw_url}\'))) -Update"'
+        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
         '\r\n'
         'if errorlevel 1 pause\r\n'
-        'endlocal\r\n'
     )
     response = Response(script, content_type='application/octet-stream')
     response.headers['Content-Disposition'] = (

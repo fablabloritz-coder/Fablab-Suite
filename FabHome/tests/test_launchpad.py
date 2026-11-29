@@ -263,7 +263,6 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertEqual(payload['status'], 'update_available')
-        self.assertEqual(payload['updates'], 2)
         self.assertEqual(payload['label'], '2 mises à jour disponibles')
         apps = {app['app_id']: app for app in payload['apps']}
         self.assertEqual(apps['fabtrack']['latest'], '2.15.0')
@@ -285,10 +284,24 @@ class FabHomeLaunchpadTests(unittest.TestCase):
 
         payload = response.get_json()
         self.assertEqual(payload['status'], 'up_to_date')
-        self.assertEqual(payload['updates'], 0)
         self.assertEqual(payload['label'], 'Suite à jour')
         self.assertTrue(all(
             app['status'] == 'up_to_date' for app in payload['apps']))
+
+    def test_update_cache_keeps_the_github_check_time(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=self._releases()
+        ) as fetch:
+            first = self.client.get('/api/suite/updates?refresh=1').get_json()
+            second = self.client.get('/api/suite/updates').get_json()
+
+        self.assertEqual(fetch.call_count, 1)
+        self.assertTrue(first['checked_at'])
+        self.assertEqual(first['checked_at'], second['checked_at'])
 
     def test_updates_network_failure_is_reported_without_http_error(self):
         import routes.api_suite as api_suite
@@ -317,7 +330,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         )
         self.assertEqual(api_suite._version_key('v1.7.4'), (1, 7, 4))
 
-    def test_gui_launcher_forces_latest_version(self):
+    def test_gui_download_forces_latest_version(self):
         import routes.api_suite as api_suite
 
         response = self.client.get('/api/suite/updates/gui')
