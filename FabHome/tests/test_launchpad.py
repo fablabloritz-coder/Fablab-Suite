@@ -330,20 +330,109 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             api_suite.gui_launcher_command(),
         )
 
-    def _releases(self, overrides=None):
+    def _releases(self, overrides=None, bodies=None, html_urls=None):
         versions = {
             manifest['app']: manifest['version']
             for manifest in self.MANIFESTS
         }
         versions.update(overrides or {})
-        return [
-            {
+        releases = []
+        for app, version in versions.items():
+            release = {
                 'tag_name': f"{app}-v{version}",
                 'draft': False,
                 'prerelease': False,
             }
-            for app, version in versions.items()
-        ]
+            if bodies and app in bodies:
+                release['body'] = bodies[app]
+            if html_urls and app in html_urls:
+                release['html_url'] = html_urls[app]
+            releases.append(release)
+        return releases
+
+    def test_release_url_uses_github_html_url(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        html_url = (
+            'https://github.com/fablabloritz-coder/Fablab-Suite/'
+            'releases/tag/fabtrack-v2.15.0?source=github'
+        )
+        releases = self._releases(
+            {'fabtrack': '2.15.0'}, html_urls={'fabtrack': html_url})
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=releases
+        ) as fetch:
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        self.assertEqual(apps['fabtrack']['release_url'], html_url)
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_unknown_release_metadata_is_empty(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=[]
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        self.assertEqual(apps['fabtrack']['release_url'], '')
+        self.assertEqual(apps['fabtrack']['release_excerpt'], '')
+
+    def test_launchpad_release_panel_is_hidden_without_updates(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        panel = re.search(
+            r'<section class="launchpad-releases".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(panel)
+        panel_html = panel.group(0)
+        self.assertIn('data-launchpad-release-notes hidden', panel_html)
+        self.assertNotIn('data-copy-command', panel_html)
+        self.assertEqual(len(re.findall(r'data-copy-command=', html)), 1)
+
+    def test_release_links_and_excerpt_are_safe(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        body = (
+            '<p>' + ('Alerte de stock. ' * 24)
+            + '</p><script>alert(1)</script>'
+        )
+        releases = self._releases(
+            {'fabtrack': '2.15.0'}, bodies={'fabtrack': body})
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=releases
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        excerpt = apps['fabtrack']['release_excerpt']
+        self.assertLessEqual(len(excerpt), 240)
+        self.assertTrue(excerpt.endswith('…'))
+        self.assertNotRegex(excerpt, r'<[^>]+>')
+        self.assertNotIn('alert(1)', excerpt)
+
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        panel = re.search(
+            r'<section class="launchpad-releases".*?</section>',
+            self._html(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(panel)
+        panel_html = panel.group(0)
+        self.assertIn('target="_blank"', panel_html)
+        self.assertIn('rel="noopener noreferrer"', panel_html)
 
     def test_updates_are_compared_to_github_releases(self):
         import routes.api_suite as api_suite

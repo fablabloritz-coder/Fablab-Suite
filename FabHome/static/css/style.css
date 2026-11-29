@@ -1740,6 +1740,92 @@ body.edit-mode .group-card {
     margin-top: 0.05rem;
 }
 
+.launchpad-releases {
+    padding: 0.75rem;
+    border: 1px solid var(--fh-card-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--fh-card-bg) 72%, transparent);
+}
+
+.launchpad-releases[hidden] {
+    display: none;
+}
+
+.launchpad-releases-title {
+    margin: 0 0 0.55rem;
+    color: var(--fh-text);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.launchpad-release-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.launchpad-release-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--fh-card-border);
+}
+
+.launchpad-release-item:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.launchpad-release-text {
+    min-width: 0;
+}
+
+.launchpad-release-heading {
+    margin: 0 0 0.2rem;
+    color: var(--fh-text);
+    font-size: 0.74rem;
+    line-height: 1.3;
+}
+
+.launchpad-release-heading span {
+    margin-left: 0.35rem;
+    color: var(--fh-text-muted);
+    font-weight: 500;
+}
+
+.launchpad-release-excerpt {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--fh-text-muted);
+    font-size: 0.72rem;
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.launchpad-release-link {
+    flex: 0 0 auto;
+    color: var(--fh-accent);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.launchpad-release-link:hover {
+    text-decoration: underline;
+}
+
+.launchpad-release-link:focus-visible {
+    outline: 2px solid var(--fh-accent);
+    outline-offset: 2px;
+}
+
 .launchpad-refresh {
     display: inline-flex;
     align-items: center;
@@ -2060,6 +2146,11 @@ body.edit-mode .group-card {
 
     .launchpad-update-note {
         margin-top: 0;
+    }
+
+    .launchpad-release-item {
+        flex-direction: column;
+        gap: 0.25rem;
     }
 
     .launchpad-apps {

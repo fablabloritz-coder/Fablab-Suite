@@ -52,6 +52,28 @@
         <span>Le navigateur ne peut pas démarrer le GUI à distance : télécharge le lanceur ou copie la commande, puis exécute-la sur ton PC. Elle récupère la dernière version, sans cache.</span>
     </p>
 
+    <section class="launchpad-releases" data-launchpad-release-notes hidden
+             aria-labelledby="launchpad-releases-title">
+        <h3 class="launchpad-releases-title" id="launchpad-releases-title">
+            Mises à jour disponibles
+        </h3>
+        <ul class="launchpad-release-list" data-launchpad-release-list></ul>
+        <template data-launchpad-release-template>
+            <li class="launchpad-release-item">
+                <div class="launchpad-release-text">
+                    <p class="launchpad-release-heading">
+                        <strong data-launchpad-release-app></strong>
+                        <span data-launchpad-release-version></span>
+                    </p>
+                    <p class="launchpad-release-excerpt"
+                       data-launchpad-release-excerpt>Résumé indisponible</p>
+                </div>
+                <a class="launchpad-release-link" data-launchpad-release-link
+                   target="_blank" rel="noopener noreferrer">Lire la release</a>
+            </li>
+        </template>
+    </section>
+
     {% if launchpad_apps %}
     <ul class="launchpad-apps">
         {% for app in launchpad_apps %}

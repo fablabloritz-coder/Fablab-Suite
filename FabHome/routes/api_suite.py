@@ -8,6 +8,7 @@ import ssl
 import threading
 import time
 from datetime import datetime, timezone
+from html import unescape
 from urllib.request import urlopen, Request
 
 from flask import Blueprint, Response, jsonify, request
@@ -38,9 +39,9 @@ FAVICON_FAILURE_SECONDS = 300
 _favicon_cache = {}
 _favicon_cache_lock = threading.Lock()
 
-# Le cache ne porte que sur les dernières versions publiées : les versions
+# Le cache ne porte que sur les dernières releases publiées : les versions
 # installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
-_updates_cache = {'expires_at': 0.0, 'versions': None, 'checked_at': ''}
+_updates_cache = {'expires_at': 0.0, 'releases': None, 'checked_at': ''}
 _updates_cache_lock = threading.Lock()
 
 
@@ -52,8 +53,39 @@ def _version_key(value):
     return tuple(int(part) for part in match.group(1).split('.'))
 
 
-def _latest_versions_from_releases(releases):
-    """Version stable la plus récente de chaque app dans les releases GitHub."""
+def _release_excerpt(body, limit=240):
+    """Extrait texte court et nettoyé du corps Markdown/HTML d'une release."""
+    text = str(body or '')
+    text = re.sub(
+        r'<(script|style)\b[^>]*>.*?</\1\s*>',
+        ' ',
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    text = re.sub(r'<!--.*?-->', ' ', text, flags=re.DOTALL)
+    text = unescape(text)
+    text = re.sub(r'<[^>]+>', ' ', text)
+    text = re.sub(r'!\[([^\]]*)\]\([^)]+\)', r'\1', text)
+    text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+    text = re.sub(r'^\s{0,3}#{1,6}\s*', '', text, flags=re.MULTILINE)
+    text = re.sub(r'^\s*(?:[-*+]|\d+\.)\s+', '', text, flags=re.MULTILINE)
+    text = re.sub(r'^\s*>\s?', '', text, flags=re.MULTILINE)
+    text = re.sub(r'`{1,3}|~{2}|\*{1,3}|_{1,3}', '', text)
+    text = ''.join(
+        char for char in text
+        if char in '\n\t' or ord(char) >= 32
+    )
+    text = ' '.join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rstrip()
+    if ' ' in cut:
+        cut = cut.rsplit(' ', 1)[0].rstrip()
+    return (cut or text[:limit - 1].rstrip()) + '…'
+
+
+def _latest_releases_from_releases(releases):
+    """Dernière release stable de chaque app, avec URL et extrait."""
     latest = {}
     for release in releases or []:
         if release.get('draft') or release.get('prerelease'):
@@ -66,8 +98,12 @@ def _latest_versions_from_releases(releases):
             if not version or not _version_key(version):
                 continue
             current = latest.get(app_id)
-            if current is None or _version_key(version) > _version_key(current):
-                latest[app_id] = version
+            if current is None or _version_key(version) > _version_key(current['version']):
+                latest[app_id] = {
+                    'version': version,
+                    'release_url': str(release.get('html_url') or '').strip(),
+                    'release_excerpt': _release_excerpt(release.get('body')),
+                }
     return latest
 
 
@@ -83,26 +119,26 @@ def _fetch_github_releases():
         return json.loads(response.read().decode('utf-8'))
 
 
-def _github_latest_versions(refresh=False):
-    """Dernières versions GitHub et heure réelle du dernier appel."""
+def _github_latest_releases(refresh=False):
+    """Dernières releases GitHub et heure réelle du dernier appel."""
     now = time.monotonic()
     with _updates_cache_lock:
-        cached = _updates_cache['versions']
+        cached = _updates_cache['releases']
         if not refresh and cached is not None and now < _updates_cache['expires_at']:
             return cached, _updates_cache['checked_at']
 
-    versions = _latest_versions_from_releases(_fetch_github_releases())
+    releases = _latest_releases_from_releases(_fetch_github_releases())
     checked_at = datetime.now(timezone.utc).isoformat()
     with _updates_cache_lock:
-        _updates_cache['versions'] = versions
+        _updates_cache['releases'] = releases
         _updates_cache['checked_at'] = checked_at
         _updates_cache['expires_at'] = time.monotonic() + UPDATES_CACHE_SECONDS
-    return versions, checked_at
+    return releases, checked_at
 
 
-def _build_updates_payload(apps, latest_versions=None, checked_at='', error=None):
+def _build_updates_payload(apps, latest_releases=None, checked_at='', error=None):
     """État de mise à jour de la suite et de chaque app enregistrée."""
-    latest_versions = latest_versions or {}
+    latest_releases = latest_releases or {}
     items = []
     updates = 0
     unknown = 0
@@ -110,7 +146,8 @@ def _build_updates_payload(apps, latest_versions=None, checked_at='', error=None
     for app in apps:
         app_id = str(app.get('app_id') or '').strip().lower()
         installed = str(app.get('version') or '').strip()
-        latest = str(latest_versions.get(app_id) or '').strip()
+        release = latest_releases.get(app_id) or {}
+        latest = str(release.get('version') or '').strip()
         installed_key = _version_key(installed)
         latest_key = _version_key(latest)
 
@@ -129,10 +166,13 @@ def _build_updates_payload(apps, latest_versions=None, checked_at='', error=None
         items.append({
             'id': app.get('id'),
             'app_id': app_id,
+            'name': app.get('name') or app_id,
             'installed': installed,
             'latest': latest,
             'status': status,
             'label': label,
+            'release_url': str(release.get('release_url') or '').strip(),
+            'release_excerpt': str(release.get('release_excerpt') or '').strip(),
         })
 
     if error:
@@ -164,7 +204,7 @@ def _build_updates_payload(apps, latest_versions=None, checked_at='', error=None
 def _reset_updates_cache():
     """Vide le cache (tests et diagnostic)."""
     with _updates_cache_lock:
-        _updates_cache['versions'] = None
+        _updates_cache['releases'] = None
         _updates_cache['checked_at'] = ''
         _updates_cache['expires_at'] = 0.0
 
@@ -308,16 +348,16 @@ def api_suite_updates():
 
     refresh = request.args.get('refresh') == '1'
     error = None
-    versions = {}
+    releases = {}
     checked_at = ''
     try:
-        versions, checked_at = _github_latest_versions(refresh=refresh)
+        releases, checked_at = _github_latest_releases(refresh=refresh)
     except Exception as exc:
         logger.warning("Vérification des mises à jour GitHub impossible: %s", exc)
         error = 'GitHub est momentanément inaccessible.'
 
     payload = _build_updates_payload(
-        apps, versions, checked_at=checked_at, error=error)
+        apps, releases, checked_at=checked_at, error=error)
     response = jsonify(payload)
     response.headers['Cache-Control'] = 'no-store'
     return response

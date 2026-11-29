@@ -2116,6 +2116,9 @@
         var launchpadUpdateButton = qs('[data-launchpad-check-updates]');
         var launchpadCopyButton = qs('[data-launchpad-copy-command]');
         var launchpadCopyTimer = null;
+        var launchpadReleasePanel = qs('[data-launchpad-release-notes]');
+        var launchpadReleaseList = qs('[data-launchpad-release-list]');
+        var launchpadReleaseTemplate = qs('[data-launchpad-release-template]');
 
         function setLaunchpadCopyFeedback(copied) {
             var label = qs('[data-launchpad-copy-label]', launchpadCopyButton);
@@ -2206,6 +2209,33 @@
             });
         }
 
+        function renderLaunchpadReleaseNotes(apps) {
+            if (!launchpadReleasePanel || !launchpadReleaseList || !launchpadReleaseTemplate) return;
+            launchpadReleaseList.replaceChildren();
+            var updates = (apps || []).filter(function (item) {
+                return item.status === 'update_available' && item.latest;
+            });
+            if (!updates.length) {
+                launchpadReleasePanel.hidden = true;
+                return;
+            }
+            updates.forEach(function (item) {
+                var node = launchpadReleaseTemplate.content.cloneNode(true);
+                qs('[data-launchpad-release-app]', node).textContent = item.name || item.app_id;
+                qs('[data-launchpad-release-version]', node).textContent = 'v' + item.latest;
+                var excerpt = qs('[data-launchpad-release-excerpt]', node);
+                if (item.release_excerpt) excerpt.textContent = item.release_excerpt;
+                var link = qs('[data-launchpad-release-link]', node);
+                if (item.release_url) {
+                    link.href = item.release_url;
+                } else {
+                    link.hidden = true;
+                }
+                launchpadReleaseList.appendChild(node);
+            });
+            launchpadReleasePanel.hidden = false;
+        }
+
         function markLaunchpadBadgesUnknown() {
             qsa('[data-launchpad-update-badge]').forEach(function (badge) {
                 setLaunchpadBadge(badge, 'unknown', 'Inconnu', 'Vérification GitHub indisponible');
@@ -2228,9 +2258,11 @@
                 }
                 setLaunchpadUpdateState(data.status, data.label, detail || 'Comparaison avec GitHub');
                 renderLaunchpadUpdateBadges(data.apps);
+                renderLaunchpadReleaseNotes(data.apps);
             }).catch(function () {
                 setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
                 markLaunchpadBadgesUnknown();
+                renderLaunchpadReleaseNotes([]);
             }).then(function () {
                 launchpadUpdateButton.disabled = false;
             });
