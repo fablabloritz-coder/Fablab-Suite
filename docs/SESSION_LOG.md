@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-11-29 — FabInventory : /sante réservé au staff
+
+**Fonctionnel**
+- `@staff_required` sur `fleet_health` : `/sante` n'est plus accessible aux
+  visiteurs anonymes ; admin et techniciens conservent l'accès.
+- L'action « Créer une sauvegarde » reste conditionnée par `is_admin` dans
+  `health.html` ; aucun changement de navigation.
+- `/sante` ajouté à `_protected_paths()` dans `tests/test_read_privacy.py`.
+
+**Tests**
+- `tests.test_read_privacy` : 10 tests, exit 0 (anonyme 302 vers la connexion,
+  admin/technicien 200).
+- `python tests/run_all.py` : **34 modules, 223 tests, exit 0**.
+
+**Commit**
+- `7080f23` FabInventory : réserver /sante au staff.
+
+**Prochaine action**
+- Vérifier en recette navigateur qu'un technicien voit `/sante` et qu'un
+  visiteur anonyme est renvoyé vers la connexion.
+
+---
+
 ## 2026-11-29 — FabInventory : confidentialité A+B et routage des skills
 
 **Fonctionnel**

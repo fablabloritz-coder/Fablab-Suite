@@ -242,6 +242,9 @@ Recent privacy/workflow updates (2026-11-29):
 - `AGENTS.md` (`c2c20dc`) : section « Skills FabLab Suite » et routage
   `fabsuite-context`, `fabsuite-tests`, `fabsuite-release`,
   `fabinventory-access-review`, `fabsuite-backup-ops`.
+- `/sante` (`7080f23`) : `@staff_required` sur `fleet_health` ; `/sante`
+  ajouté à `_protected_paths()`. Anonyme redirigé, admin/technicien 200 ;
+  suite complète 34 modules / 223 tests, exit 0.
 
 Session log: `docs/SESSION_LOG.md` (newest entry first).
 
