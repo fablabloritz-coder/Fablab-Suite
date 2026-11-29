@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -99,6 +100,24 @@ class FabHomeApiTests(unittest.TestCase):
     def test_sante_de_l_application(self):
         reponse = self.client.get("/api/health")
         self.assertEqual(reponse.status_code, 200)
+
+    def test_favicon_rejette_les_urls_non_http(self):
+        reponse = self.client.get("/api/favicon?url=file:///etc/passwd")
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_favicon_retourne_l_icone_declaree(self):
+        payload = b'<link rel="icon" href="/static/favicon.png" sizes="32x32">'
+        response = MagicMock()
+        response.__enter__.return_value.geturl.return_value = 'https://example.test/'
+        response.__enter__.return_value.read.return_value = payload
+        with patch('routes.favicon.urlopen', return_value=response):
+            reponse = self.client.get('/api/favicon?url=https://example.test')
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(
+            reponse.get_json()['icon'],
+            'https://example.test/static/favicon.png',
+        )
 
     def test_manifeste_fabsuite(self):
         reponse = self.client.get("/api/fabsuite/manifest")

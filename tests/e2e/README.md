@@ -9,11 +9,13 @@ port libre avec un dossier de données temporaire, puis vérifie :
 4. le changement de mot de passe imposé à la première connexion ;
 5. l'accès à l'espace d'administration avec le nouveau mot de passe.
 
-Pour Fabtrack, PretGo et FabBoard, le scénario se poursuit par un parcours
-métier : saisie d'une consommation, création d'un prêt et ajout d'une slide
-sur l'écran 2. Les données minimales (préparateur, type d'activité, personne)
-sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
-défaut.
+Pour FabHome, le scénario bascule l'accueil entre la grille et le launchpad
+via les réglages, puis vérifie le rafraîchissement des statuts : succès du
+réseau, échec réseau et conservation de l'heure du dernier succès. Pour
+Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
+d'une consommation, création d'un prêt et ajout d'une slide sur l'écran 2.
+Les données minimales (préparateur, type d'activité, personne) sont créées
+dans la même base temporaire ; FabBoard utilise ses gabarits par défaut.
 
 Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
 HTML et les journaux sont écrits dans `artifacts/e2e/`.

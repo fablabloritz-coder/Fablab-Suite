@@ -1,0 +1,569 @@
+"""Tests FabHome : launchpad FabSuite et flag home_mode."""
+
+import html
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+
+class FabHomeLaunchpadTests(unittest.TestCase):
+    MANIFESTS = [
+        {
+            'app': 'fabhome',
+            'name': 'FabHome',
+            'version': '1.7.4',
+            'description': 'Hub de la suite',
+            'icon': 'bi-house-heart',
+            'color': '#38BDF8',
+            'status': 'running',
+        },
+        {
+            'app': 'fabtrack',
+            'name': 'Fabtrack',
+            'version': '2.14.0',
+            'description': 'Machines et production',
+            'icon': 'bi-activity',
+            'color': '#F59E0B',
+            'status': 'degraded',
+        },
+        {
+            'app': 'pretgo',
+            'name': 'PretGo',
+            'version': '1.11.4',
+            'description': 'Prêts de matériel',
+            'icon': 'bi-calendar-check',
+            'color': '#F472B6',
+            'status': 'running',
+        },
+        {
+            'app': 'fabboard',
+            'name': 'FabBoard',
+            'version': '3.9.1',
+            'description': 'Affichage atelier',
+            'icon': 'bi-display',
+            'color': '#A78BFA',
+            'status': 'running',
+        },
+        {
+            'app': 'fabinventory',
+            'name': 'FabInventory',
+            'version': '2.1.4',
+            'description': 'Inventaire IT',
+            'icon': 'bi-database',
+            'color': '#34D399',
+            'status': 'running',
+        },
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='fabhome-launchpad-')
+        cls._old_db = os.environ.get('FABHOME_DB')
+        cls._old_data = os.environ.get('FABHOME_DATA')
+        os.environ['FABHOME_DB'] = os.path.join(cls._tmpdir, 'fabhome_launchpad.db')
+        os.environ['FABHOME_DATA'] = cls._tmpdir
+
+        import models as fabhome_models
+        fabhome_models.DB_PATH = os.environ['FABHOME_DB']
+        fabhome_models.init_db()
+        cls.models = fabhome_models
+
+        import app as app_module
+        app_module.app.config['TESTING'] = True
+        cls.app = app_module.app
+        cls.client = app_module.app.test_client()
+
+        # Créer dans le désordre pour vérifier que l'ordre ne vient pas de la BD.
+        for manifest in reversed(cls.MANIFESTS):
+            cls.models.create_suite_app(
+                f"http://{manifest['app']}.test", manifest)
+
+    @classmethod
+    def tearDownClass(cls):
+        for app in cls.models.get_launchpad_apps():
+            cls.models.delete_suite_app(app['id'])
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+        for key, value in (('FABHOME_DB', cls._old_db),
+                           ('FABHOME_DATA', cls._old_data)):
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def tearDown(self):
+        self.models.update_setting('home_mode', 'grid', 1)
+
+    def _html(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        return response.get_data(as_text=True)
+
+    def test_launchpad_apps_are_ordered_by_product(self):
+        apps = self.models.get_launchpad_apps()
+        self.assertEqual(
+            [app['app_id'] for app in apps],
+            [
+                app_id for app_id in self.models.LAUNCHPAD_APP_ORDER
+                if app_id != self.models.LAUNCHPAD_SELF_APP_ID
+            ],
+        )
+        self.assertEqual(
+            sum(1 for app in apps if app['status'] == 'running'),
+            3,
+        )
+
+    def test_launchpad_status_is_normalized(self):
+        apps = {app['app_id']: app for app in self.models.get_launchpad_apps()}
+        self.assertEqual(apps['fabtrack']['status_label'], 'Attention')
+        self.assertEqual(apps['fabtrack']['status_tone'], 'warning')
+
+    def test_disabled_app_is_excluded(self):
+        app = next(
+            app for app in self.models.get_launchpad_apps()
+            if app['app_id'] == 'fabboard'
+        )
+        conn = self.models.get_db()
+        try:
+            conn.execute('UPDATE suite_apps SET enabled=0 WHERE id=?', (app['id'],))
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            apps = self.models.get_launchpad_apps()
+            self.assertEqual(
+                [item['app_id'] for item in apps],
+                ['fabtrack', 'pretgo', 'fabinventory'],
+            )
+        finally:
+            conn = self.models.get_db()
+            conn.execute('UPDATE suite_apps SET enabled=1 WHERE id=?', (app['id'],))
+            conn.commit()
+            conn.close()
+
+    def test_missing_manifest_fields_have_fallbacks(self):
+        app_id = self.models.create_suite_app(
+            'http://custom.test',
+            {
+                'app': 'custom',
+                'name': '',
+                'version': '',
+                'description': '',
+                'icon': '',
+                'color': '',
+                'status': 'inconnu',
+            },
+        )
+        try:
+            app = next(
+                item for item in self.models.get_launchpad_apps()
+                if item['id'] == app_id
+            )
+            self.assertEqual(app['name'], 'custom')
+            self.assertEqual(app['version'], '—')
+            self.assertEqual(app['icon'], 'bi-app')
+            self.assertEqual(app['color'], '#6c757d')
+            self.assertEqual(app['status_label'], 'Inconnu')
+            self.assertEqual(app['status_tone'], 'neutral')
+        finally:
+            self.models.delete_suite_app(app_id)
+
+    def test_grid_is_the_default_home_mode(self):
+        html = self._html()
+        self.assertIn('<div class="homepage"', html)
+        self.assertNotIn('homepage--launchpad', html)
+        self.assertNotIn('launchpad-apps', html)
+
+    def test_templates_compile(self):
+        with self.app.app_context():
+            for name in self.app.jinja_env.list_templates():
+                self.app.jinja_env.get_template(name)
+
+    def test_home_mode_selector_renders(self):
+        html = self._html()
+        self.assertIn('name="home_mode"', html)
+        self.assertIn('value="grid" selected', html)
+        self.assertIn('value="launchpad"', html)
+
+    def test_home_mode_can_be_changed_from_settings(self):
+        with self.app.test_client() as client:
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+            response = client.put('/api/settings', json={'home_mode': 'launchpad'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('homepage--launchpad', self._html())
+
+        with self.app.test_client() as client:
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+            invalid = client.put('/api/settings', json={'home_mode': 'autre'})
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_launchpad_mode_renders_native_apps(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('class="homepage homepage--launchpad"', html)
+        self.assertIn('class="launchpad-apps"', html)
+        self.assertIn('data-suite-app-id=', html)
+        self.assertIn('class="launchpad-summary"', html)
+        self.assertIn('data-launchpad-refresh', html)
+        self.assertIn('data-launchpad-updated', html)
+        self.assertIn('launchpad-app-status-label', html)
+        self.assertIn('data-launchpad-update-bar', html)
+        self.assertIn('data-launchpad-check-updates', html)
+        self.assertIn('data-launchpad-copy-command', html)
+        self.assertIn('Copier pour CMD', html)
+        self.assertIn('data-launchpad-favicon', html)
+        self.assertIn('<i class="bi bi-activity"></i>', html)
+        self.assertIn('data-launchpad-update-badge', html)
+        self.assertIn('/api/suite/updates/gui', html)
+        self.assertIn('Télécharger le lanceur GUI', html)
+        self.assertIn(
+            'Le navigateur ne peut pas démarrer le GUI à distance', html)
+        self.assertIn('En ligne', html)
+        self.assertNotIn('gw-fabsuite', html)
+        fabhome_id = next(
+            app['id'] for app in self.models.get_suite_apps()
+            if app['app_id'] == self.models.LAUNCHPAD_SELF_APP_ID
+        )
+        self.assertNotIn(f'data-suite-app-id="{fabhome_id}"', html)
+        positions = [html.index(name) for name in (
+            'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_favicon_candidates_reads_declared_icon(self):
+        import routes.favicon as favicon
+
+        payload = (
+            b'<link rel="icon" href="/static/img/favicon.png" sizes="32x32">'
+            b'<link rel="apple-touch-icon" href="https://cdn.test/icon.png">'
+        )
+        response = MagicMock()
+        response.__enter__.return_value.geturl.return_value = 'http://fabboard.test/'
+        response.__enter__.return_value.read.return_value = payload
+        with patch.object(favicon, 'urlopen', return_value=response):
+            urls = favicon.favicon_urls('http://fabboard.test')
+
+        self.assertEqual(urls, [
+            'https://cdn.test/icon.png',
+            'http://fabboard.test/static/img/favicon.png',
+            'http://fabboard.test/favicon.ico',
+            'http://fabboard.test/apple-touch-icon.png',
+        ])
+
+    def test_favicon_candidates_reject_non_http_urls(self):
+        import routes.favicon as favicon
+
+        payload = (
+            b'<link rel="icon" href="file:///etc/passwd">'
+            b'<link rel="icon" href="data:image/png;base64,AAAA">'
+        )
+        response = MagicMock()
+        response.__enter__.return_value.geturl.return_value = 'http://fabboard.test/'
+        response.__enter__.return_value.read.return_value = payload
+        with patch.object(favicon, 'urlopen', return_value=response):
+            urls = favicon.favicon_urls(
+                'http://fabboard.test', include_fallbacks=False)
+
+        self.assertEqual(urls, [])
+        self.assertEqual(favicon.favicon_urls('file:///etc/passwd'), [])
+        self.assertIsNone(favicon.fetch_image('file:///etc/passwd'))
+
+    def test_app_favicon_is_proxied_and_cached(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_favicon_cache()
+        self.addCleanup(api_suite._reset_favicon_cache)
+        app = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == 'fabboard'
+        )
+        image = (b'\x89PNG\r\n\x1a\nfavicon', 'image/png')
+        with patch.object(
+            api_suite, '_load_app_favicon', return_value=image
+        ) as load:
+            first = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+            second = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.mimetype, 'image/png')
+        self.assertEqual(first.data, image[0])
+        self.assertEqual(first.headers['Cache-Control'], 'private, max-age=3600')
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(load.call_count, 1)
+
+    def test_app_favicon_returns_404_without_icon(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_favicon_cache()
+        self.addCleanup(api_suite._reset_favicon_cache)
+        app = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == 'fabtrack'
+        )
+        with patch.object(api_suite, '_load_app_favicon', return_value=None):
+            response = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.headers['Cache-Control'], 'private, max-age=300')
+
+    def test_copy_command_matches_gui_launcher(self):
+        import routes.api_suite as api_suite
+
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        match = re.search(
+            r'data-copy-command="([^"]*)"', self._html())
+        self.assertIsNotNone(match)
+        self.assertEqual(
+            html.unescape(match.group(1)),
+            api_suite.gui_launcher_command(),
+        )
+
+    def _releases(self, overrides=None, bodies=None, html_urls=None):
+        versions = {
+            manifest['app']: manifest['version']
+            for manifest in self.MANIFESTS
+        }
+        versions.update(overrides or {})
+        releases = []
+        for app, version in versions.items():
+            release = {
+                'tag_name': f"{app}-v{version}",
+                'draft': False,
+                'prerelease': False,
+            }
+            if bodies and app in bodies:
+                release['body'] = bodies[app]
+            if html_urls and app in html_urls:
+                release['html_url'] = html_urls[app]
+            releases.append(release)
+        return releases
+
+    def test_release_url_uses_github_html_url(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        html_url = (
+            'https://github.com/fablabloritz-coder/Fablab-Suite/'
+            'releases/tag/fabtrack-v2.15.0?source=github'
+        )
+        releases = self._releases(
+            {'fabtrack': '2.15.0'}, html_urls={'fabtrack': html_url})
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=releases
+        ) as fetch:
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        self.assertEqual(apps['fabtrack']['release_url'], html_url)
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_unknown_release_metadata_is_empty(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=[]
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        self.assertEqual(apps['fabtrack']['release_url'], '')
+        self.assertEqual(apps['fabtrack']['release_excerpt'], '')
+
+    def test_launchpad_release_panel_is_hidden_without_updates(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        panel = re.search(
+            r'<section class="launchpad-releases".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(panel)
+        panel_html = panel.group(0)
+        self.assertIn('data-launchpad-release-notes hidden', panel_html)
+        self.assertNotIn('data-copy-command', panel_html)
+        self.assertEqual(len(re.findall(r'data-copy-command=', html)), 1)
+
+    def test_release_links_and_excerpt_are_safe(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        body = (
+            '<p>' + ('Alerte de stock. ' * 24)
+            + '</p><script>alert(1)</script>'
+        )
+        releases = self._releases(
+            {'fabtrack': '2.15.0'}, bodies={'fabtrack': body})
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=releases
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        apps = {app['app_id']: app for app in response.get_json()['apps']}
+        excerpt = apps['fabtrack']['release_excerpt']
+        self.assertLessEqual(len(excerpt), 240)
+        self.assertTrue(excerpt.endswith('…'))
+        self.assertNotRegex(excerpt, r'<[^>]+>')
+        self.assertNotIn('alert(1)', excerpt)
+
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        panel = re.search(
+            r'<section class="launchpad-releases".*?</section>',
+            self._html(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(panel)
+        panel_html = panel.group(0)
+        self.assertIn('target="_blank"', panel_html)
+        self.assertIn('rel="noopener noreferrer"', panel_html)
+
+    def test_updates_are_compared_to_github_releases(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        releases = self._releases({'fabtrack': '2.15.0', 'pretgo': '1.12.0'})
+        # L'API GitHub ne trie pas les releases par version : la plus haute
+        # version publiée doit gagner, pas la première rencontrée.
+        releases = [
+            {'tag_name': 'fabtrack-v2.9.4', 'draft': False, 'prerelease': False},
+        ] + releases
+
+        with patch.object(api_suite, '_fetch_github_releases', return_value=releases):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'update_available')
+        self.assertEqual(payload['label'], '2 mises à jour disponibles')
+        apps = {app['app_id']: app for app in payload['apps']}
+        self.assertEqual(apps['fabtrack']['latest'], '2.15.0')
+        self.assertEqual(apps['fabtrack']['status'], 'update_available')
+        self.assertEqual(apps['pretgo']['status'], 'update_available')
+        self.assertNotIn('fabhome', apps)
+        self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
+
+    def test_updates_report_suite_up_to_date(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=self._releases()
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'up_to_date')
+        self.assertEqual(payload['label'], 'Suite à jour')
+        self.assertTrue(all(
+            app['status'] == 'up_to_date' for app in payload['apps']))
+
+    def test_update_cache_keeps_the_github_check_time(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=self._releases()
+        ) as fetch:
+            first = self.client.get('/api/suite/updates?refresh=1').get_json()
+            second = self.client.get('/api/suite/updates').get_json()
+
+        self.assertEqual(fetch.call_count, 1)
+        self.assertTrue(first['checked_at'])
+        self.assertEqual(first['checked_at'], second['checked_at'])
+
+    def test_updates_network_failure_is_reported_without_http_error(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', side_effect=OSError('offline')
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'unknown')
+        self.assertEqual(payload['label'], 'Vérification impossible')
+        self.assertTrue(payload['error'])
+        self.assertTrue(all(
+            app['status'] == 'unknown' for app in payload['apps']))
+
+    def test_version_key_compares_numbers_not_strings(self):
+        import routes.api_suite as api_suite
+
+        self.assertGreater(
+            api_suite._version_key('2.14.0'),
+            api_suite._version_key('2.9.4'),
+        )
+        self.assertEqual(api_suite._version_key('v1.7.4'), (1, 7, 4))
+
+    def test_gui_download_forces_latest_version(self):
+        import routes.api_suite as api_suite
+
+        response = self.client.get('/api/suite/updates/gui')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'application/octet-stream')
+        self.assertIn(
+            'filename="FabSuite-GUI-Update.cmd"',
+            response.headers.get('Content-Disposition', ''),
+        )
+        script = response.get_data(as_text=True)
+        self.assertIn(api_suite.gui_launcher_command(), script)
+        self.assertIn('run_fabsuite_ssh.ps1', script)
+        self.assertIn('-Update', script)
+        self.assertIn(
+            f'raw.githubusercontent.com/{api_suite.GITHUB_REPOSITORY}/main/',
+            script,
+        )
+        self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
+
+    def test_fabsuite_widget_is_no_longer_offered(self):
+        html = self._html()
+        self.assertNotIn('<option value="fabsuite"', html)
+        self.assertNotIn('widgetConfigFabsuite', html)
+
+    def test_legacy_fabsuite_widget_still_renders_and_updates(self):
+        wid = self.models.create_grid_widget(1, 'fabsuite', grid_row=0, grid_col=0)
+        try:
+            self.assertIn('gw-fabsuite', self._html())
+            with self.app.test_client() as client:
+                with client.session_transaction() as session:
+                    session['admin_logged_in'] = True
+                    session['admin_username'] = 'admin'
+                    session['admin_role'] = 'admin'
+                response = client.put(
+                    f'/api/grid-widgets/{wid}', json={'type': 'fabsuite'})
+            self.assertEqual(response.status_code, 200)
+        finally:
+            self.models.delete_grid_widget(wid)
+
+    def test_invalid_home_mode_falls_back_to_grid(self):
+        self.models.update_setting('home_mode', 'autre', 1)
+        html = self._html()
+        self.assertIn('<div class="homepage"', html)
+        self.assertNotIn('homepage--launchpad', html)
+
+
+if __name__ == '__main__':
+    unittest.main()

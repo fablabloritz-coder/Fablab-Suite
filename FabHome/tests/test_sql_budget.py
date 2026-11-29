@@ -5,9 +5,9 @@ trace callback de SQLite. Une page dont le coût dépend du nombre de groupes, d
 liens, de profils ou d'applications signale un N+1 : son budget est donc fixé,
 avec une marge, juste au-dessus de la valeur mesurée.
 
-Repères actuels : l'accueil exécute 37 requêtes, `/api/suite/apps` en exécute 4,
-et ces valeurs ne bougent pas quand on ajoute des groupes, des liens, des
-profils ou des services.
+Repères actuels : l'accueil en grille exécute 37 requêtes, le launchpad 41,
+`/api/suite/apps` en exécute 4, et ces valeurs ne bougent pas quand on ajoute
+des groupes, des liens, des profils ou des services.
 """
 import os
 import shutil
@@ -30,6 +30,7 @@ import app as app_module  # noqa: E402
 
 BUDGETS = {
     '/': 50,
+    '/launchpad': 45,
     '/api/suite/apps': 8,
 }
 
@@ -85,6 +86,15 @@ class SqlQueryBudgetTests(unittest.TestCase):
     def test_accueil_respecte_son_budget(self):
         requetes = self._compter_requetes('/')
         self.assertLessEqual(requetes, BUDGETS['/'], f"{requetes} requêtes SQL pour /")
+
+    def test_accueil_launchpad_respecte_son_budget(self):
+        models.update_setting('home_mode', 'launchpad', 1)
+        try:
+            requetes = self._compter_requetes('/')
+        finally:
+            models.update_setting('home_mode', 'grid', 1)
+        self.assertLessEqual(requetes, BUDGETS['/launchpad'],
+                             f"{requetes} requêtes SQL pour / en launchpad")
 
     def test_liste_des_applications_respecte_son_budget(self):
         requetes = self._compter_requetes('/api/suite/apps')

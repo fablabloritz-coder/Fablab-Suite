@@ -669,7 +669,13 @@
     function openGridWidgetModal(widgetId) {
         if (!gridWidgetModal) {
             var gwm = qs('#gridWidgetModal');
-            if (gwm && typeof bootstrap !== 'undefined') gridWidgetModal = new bootstrap.Modal(gwm);
+            if (gwm && typeof bootstrap !== 'undefined') {
+                gridWidgetModal = new bootstrap.Modal(gwm);
+                gwm.addEventListener('hide.bs.modal', function () {
+                    var legacy = qs('#gridWidgetType option[value="fabsuite"]');
+                    if (legacy) legacy.remove();
+                });
+            }
         }
         if (!gridWidgetModal) return;
         
@@ -683,6 +689,12 @@
             // Load existing data
             var existing = (PAGE_DATA.grid_widgets || []).find(function(w) { return w.id === widgetId; });
             if (existing) {
+                if (existing.type === 'fabsuite' && !typeSelect.querySelector('option[value="fabsuite"]')) {
+                    var legacyOption = document.createElement('option');
+                    legacyOption.value = 'fabsuite';
+                    legacyOption.textContent = '🔗 FabLab Suite (existant)';
+                    typeSelect.appendChild(legacyOption);
+                }
                 typeSelect.value = existing.type;
                 typeSelect.dispatchEvent(new Event('change'));
                 if (existing.type === 'note' && form.elements.note_text) form.elements.note_text.value = (existing.config || {}).text || '';
@@ -758,8 +770,6 @@
             if (svcCfg) svcCfg.style.display = type === 'service' ? '' : 'none';
             var shortcutCfg = qs('#widgetConfigShortcut');
             if (shortcutCfg) shortcutCfg.style.display = type === 'shortcut' ? '' : 'none';
-            var suiteCfg = qs('#widgetConfigFabsuite');
-            if (suiteCfg) suiteCfg.style.display = type === 'fabsuite' ? '' : 'none';
         });
     }
     
@@ -832,6 +842,7 @@
             var f = e.target;
             var settingsBody = {
                 title: f.elements.title.value,
+                home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
                 theme: f.elements.theme.value,
                 background_url: f.elements.background_url.value,
                 search_provider: f.elements.search_provider.value,
@@ -2018,6 +2029,251 @@
     if (qsa('.gw-fabsuite').length) {
         loadSuiteDashboard();
         setInterval(loadSuiteDashboard, 120000); // 2 min
+    }
+
+    // ── Launchpad status refresh (P0.5) ──
+    if (qs('.launchpad')) {
+        var launchpadStatusMap = {
+            running: { label: 'En ligne', tone: 'success' },
+            degraded: { label: 'Attention', tone: 'warning' },
+            maintenance: { label: 'Maintenance', tone: 'info' },
+            unreachable: { label: 'Hors ligne', tone: 'offline' }
+        };
+        var launchpadRefreshing = false;
+        var launchpadUpdatedAt = '';
+        var launchpadRefreshButton = qs('[data-launchpad-refresh]');
+        var launchpadUpdated = qs('[data-launchpad-updated]');
+
+        function setLaunchpadUpdated(text, stale) {
+            if (!launchpadUpdated) return;
+            launchpadUpdated.textContent = text;
+            launchpadUpdated.classList.toggle('is-stale', !!stale);
+        }
+
+        function setLaunchpadRefreshing(refreshing) {
+            if (!launchpadRefreshButton) return;
+            launchpadRefreshButton.disabled = refreshing;
+            launchpadRefreshButton.classList.toggle('is-spinning', refreshing);
+        }
+
+        function refreshLaunchpadStatuses() {
+            if (launchpadRefreshing) return;
+            launchpadRefreshing = true;
+            setLaunchpadRefreshing(true);
+            api('GET', '/api/suite/apps').then(function (apps) {
+                apps.forEach(function (app) {
+                    var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+                    if (!tile) return;
+                    var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
+                        || { label: 'Inconnu', tone: 'neutral' };
+                    tile.className = 'launchpad-app launchpad-status-' + meta.tone;
+                    var label = qs('.launchpad-app-status-label', tile);
+                    if (label) label.textContent = meta.label;
+                });
+                var summary = qs('.launchpad-summary');
+                if (summary) {
+                    var enabled = apps.filter(function (app) { return app.enabled; });
+                    var online = enabled.filter(function (app) {
+                        return app.status === 'running';
+                    }).length;
+                    summary.textContent = online + '/' + enabled.length + ' en ligne';
+                }
+                launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
+            }).catch(function () {
+                // Conserver le dernier statut connu si le réseau échoue.
+                setLaunchpadUpdated(
+                    launchpadUpdatedAt
+                        ? 'Statuts indisponibles · dernière mise à jour à ' + launchpadUpdatedAt
+                        : 'Statuts indisponibles',
+                    true
+                );
+            }).then(function () {
+                launchpadRefreshing = false;
+                setLaunchpadRefreshing(false);
+            });
+        }
+
+        if (launchpadRefreshButton) {
+            launchpadRefreshButton.addEventListener('click', refreshLaunchpadStatuses);
+        }
+        setInterval(refreshLaunchpadStatuses, 120000);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') {
+                refreshLaunchpadStatuses();
+            }
+        });
+    }
+
+    // ── Launchpad : versions disponibles sur GitHub ──
+    var launchpadUpdateBar = qs('[data-launchpad-update-bar]');
+    if (launchpadUpdateBar) {
+        var launchpadUpdateState = qs('[data-launchpad-update-state]');
+        var launchpadUpdateDetail = qs('[data-launchpad-update-detail]');
+        var launchpadUpdateButton = qs('[data-launchpad-check-updates]');
+        var launchpadCopyButton = qs('[data-launchpad-copy-command]');
+        var launchpadCopyTimer = null;
+        var launchpadReleasePanel = qs('[data-launchpad-release-notes]');
+        var launchpadReleaseList = qs('[data-launchpad-release-list]');
+        var launchpadReleaseTemplate = qs('[data-launchpad-release-template]');
+
+        function setLaunchpadCopyFeedback(copied) {
+            var label = qs('[data-launchpad-copy-label]', launchpadCopyButton);
+            label.textContent = copied ? 'Commande copiée' : 'Copie impossible';
+            launchpadCopyButton.classList.toggle('is-copied', copied);
+            clearTimeout(launchpadCopyTimer);
+            launchpadCopyTimer = setTimeout(function () {
+                label.textContent = 'Copier pour CMD';
+                launchpadCopyButton.classList.remove('is-copied');
+            }, 2000);
+        }
+
+        function copyLaunchpadCommand() {
+            var command = launchpadCopyButton.dataset.copyCommand;
+            if (!command) return;
+
+            function legacyCopy() {
+                var area = document.createElement('textarea');
+                area.value = command;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                var copied = false;
+                try {
+                    copied = document.execCommand('copy');
+                } catch (err) {
+                    copied = false;
+                }
+                document.body.removeChild(area);
+                setLaunchpadCopyFeedback(copied);
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+                navigator.clipboard.writeText(command).then(function () {
+                    setLaunchpadCopyFeedback(true);
+                }).catch(legacyCopy);
+            } else {
+                legacyCopy();
+            }
+        }
+
+        function initLaunchpadFavicons() {
+            qsa('[data-launchpad-favicon]').forEach(function (img) {
+                var icon = img.parentNode;
+                function showFavicon() {
+                    icon.classList.add('has-favicon');
+                }
+                function removeFavicon() {
+                    img.remove();
+                }
+                if (img.complete) {
+                    if (img.naturalWidth) showFavicon();
+                    else removeFavicon();
+                } else {
+                    img.addEventListener('load', showFavicon);
+                    img.addEventListener('error', removeFavicon);
+                }
+            });
+        }
+
+        function setLaunchpadUpdateState(status, label, detail) {
+            launchpadUpdateBar.className = 'launchpad-update-bar is-' + status;
+            launchpadUpdateState.textContent = label;
+            launchpadUpdateDetail.textContent = detail;
+        }
+
+        function setLaunchpadBadge(badge, status, label, title) {
+            badge.className = 'launchpad-app-update is-' + status;
+            badge.textContent = label;
+            badge.hidden = false;
+            badge.title = title;
+        }
+
+        function renderLaunchpadUpdateBadges(apps) {
+            (apps || []).forEach(function (item) {
+                var tile = qs('.launchpad-app[data-suite-app-id="' + item.id + '"]');
+                if (!tile) return;
+                setLaunchpadBadge(
+                    qs('[data-launchpad-update-badge]', tile),
+                    item.status,
+                    item.label,
+                    item.installed && item.latest
+                        ? 'Installé : v' + item.installed + ' · Dernière : v' + item.latest
+                        : 'Version inconnue'
+                );
+            });
+        }
+
+        function renderLaunchpadReleaseNotes(apps) {
+            if (!launchpadReleasePanel || !launchpadReleaseList || !launchpadReleaseTemplate) return;
+            launchpadReleaseList.replaceChildren();
+            var updates = (apps || []).filter(function (item) {
+                return item.status === 'update_available' && item.latest;
+            });
+            if (!updates.length) {
+                launchpadReleasePanel.hidden = true;
+                return;
+            }
+            updates.forEach(function (item) {
+                var node = launchpadReleaseTemplate.content.cloneNode(true);
+                qs('[data-launchpad-release-app]', node).textContent = item.name || item.app_id;
+                qs('[data-launchpad-release-version]', node).textContent = 'v' + item.latest;
+                var excerpt = qs('[data-launchpad-release-excerpt]', node);
+                if (item.release_excerpt) excerpt.textContent = item.release_excerpt;
+                var link = qs('[data-launchpad-release-link]', node);
+                if (item.release_url) {
+                    link.href = item.release_url;
+                } else {
+                    link.hidden = true;
+                }
+                launchpadReleaseList.appendChild(node);
+            });
+            launchpadReleasePanel.hidden = false;
+        }
+
+        function markLaunchpadBadgesUnknown() {
+            qsa('[data-launchpad-update-badge]').forEach(function (badge) {
+                setLaunchpadBadge(badge, 'unknown', 'Inconnu', 'Vérification GitHub indisponible');
+            });
+        }
+
+        function refreshLaunchpadUpdates(refresh) {
+            launchpadUpdateButton.disabled = true;
+            launchpadUpdateState.textContent = 'Vérification des mises à jour…';
+            launchpadUpdateDetail.textContent = 'Comparaison avec GitHub';
+            var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
+            api('GET', url).then(function (data) {
+                var detail = data.error;
+                var checkedAt = data.checked_at ? new Date(data.checked_at) : null;
+                if (!detail && checkedAt && !isNaN(checkedAt.getTime())) {
+                    detail = 'Dernière vérification à ' + checkedAt.toLocaleTimeString('fr-FR', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                }
+                setLaunchpadUpdateState(data.status, data.label, detail || 'Comparaison avec GitHub');
+                renderLaunchpadUpdateBadges(data.apps);
+                renderLaunchpadReleaseNotes(data.apps);
+            }).catch(function () {
+                setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
+                markLaunchpadBadgesUnknown();
+                renderLaunchpadReleaseNotes([]);
+            }).then(function () {
+                launchpadUpdateButton.disabled = false;
+            });
+        }
+
+        launchpadUpdateButton.addEventListener('click', function () {
+            refreshLaunchpadUpdates(true);
+        });
+        launchpadCopyButton.addEventListener('click', copyLaunchpadCommand);
+        initLaunchpadFavicons();
+        refreshLaunchpadUpdates(false);
     }
 
     initSuiteNotificationPanel();

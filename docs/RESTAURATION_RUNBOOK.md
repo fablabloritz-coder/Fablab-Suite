@@ -59,3 +59,31 @@ Si l'application ne demarre pas ou si les donnees sont incoherentes :
 - Verifier qu'un nouveau backup planifie reussit apres la reprise.
 - Mettre a jour le journal d'incident avec le snapshot utilise, la duree et
   les ecarts constates.
+
+## 7. Cleanup Docker prudent
+
+`cleanup-safe` sert uniquement a retirer les conteneurs FabSuite nommes avant
+une remise a zero. Il ne remplace pas une sauvegarde manuelle et ne nettoie ni
+les volumes, ni les donnees, ni les images, ni les reseaux.
+
+1. Depuis le GUI, cliquer « Cleanup Docker » et lire la confirmation : elle
+   indique le snapshot verifie et la liste exacte des conteneurs.
+2. En CLI, lancer explicitement :
+
+   ```bash
+   ./fabsuite-ubuntu.sh cleanup-safe --confirm
+   ```
+
+   Sans `--confirm`, le helper refuse l'action.
+3. Le helper cree d'abord un snapshot complet avec `suite_backup.py` et verifie
+   `snapshot.ok` ainsi que l'integrite SQLite. La rotation de sauvegarde est
+   desactivee pour ce snapshot : les snapshots existants et les copies
+   hors-site sont conserves. Si le snapshot echoue, le helper s'arrete sans
+   supprimer aucun conteneur.
+4. Il supprime ensuite uniquement `fabhome`, `fabtrack`, `pretgo`, `fabboard`
+   et `fabinventory`. Aucun conteneur n'est selectionne par port, aucun
+   processus n'est tue par port, et aucune image, volume, donnee ou reseau
+   n'est supprime.
+5. Si un port reste occupe par un processus etranger, l'identifier et l'arreter
+   manuellement ; ne pas contourner le helper avec un `kill` global.
+6. Relancer `install` ou `update` pour redemarrer la suite.

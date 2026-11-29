@@ -2,15 +2,260 @@
 
 import json
 import logging
+import os
+import re
 import ssl
+import threading
+import time
+from datetime import datetime, timezone
+from html import unescape
 from urllib.request import urlopen, Request
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 import models
+from routes import favicon
 
 bp = Blueprint('api_suite', __name__)
 logger = logging.getLogger(__name__)
+
+# Dépôt public utilisé pour comparer les versions installées aux releases.
+GITHUB_REPOSITORY = (os.environ.get('FABSUITE_GITHUB_REPO')
+                     or 'fablabloritz-coder/Fablab-Suite').strip().strip('/')
+GITHUB_GUI_URL = ('https://raw.githubusercontent.com/'
+                  f'{GITHUB_REPOSITORY}/main/run_fabsuite_ssh.ps1')
+GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
+UPDATES_CACHE_SECONDS = 300
+
+APP_RELEASE_PREFIXES = {
+    'fabtrack': 'fabtrack-v',
+    'pretgo': 'pretgo-v',
+    'fabboard': 'fabboard-v',
+    'fabinventory': 'fabinventory-v',
+}
+
+FAVICON_CACHE_SECONDS = 3600
+FAVICON_FAILURE_SECONDS = 300
+_favicon_cache = {}
+_favicon_cache_lock = threading.Lock()
+
+# Le cache ne porte que sur les dernières releases publiées : les versions
+# installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
+_updates_cache = {'expires_at': 0.0, 'releases': None, 'checked_at': ''}
+_updates_cache_lock = threading.Lock()
+
+
+def _version_key(value):
+    """Clé numérique pour comparer ``1.10.0`` et ``1.9.9`` sans packaging."""
+    match = re.match(r'^\s*v?(\d+(?:\.\d+)*)', str(value or ''))
+    if not match:
+        return ()
+    return tuple(int(part) for part in match.group(1).split('.'))
+
+
+def _release_excerpt(body, limit=240):
+    """Extrait texte court et nettoyé du corps Markdown/HTML d'une release."""
+    text = str(body or '')
+    text = re.sub(
+        r'<(script|style)\b[^>]*>.*?</\1\s*>',
+        ' ',
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    text = re.sub(r'<!--.*?-->', ' ', text, flags=re.DOTALL)
+    text = unescape(text)
+    text = re.sub(r'<[^>]+>', ' ', text)
+    text = re.sub(r'!\[([^\]]*)\]\([^)]+\)', r'\1', text)
+    text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+    text = re.sub(r'^\s{0,3}#{1,6}\s*', '', text, flags=re.MULTILINE)
+    text = re.sub(r'^\s*(?:[-*+]|\d+\.)\s+', '', text, flags=re.MULTILINE)
+    text = re.sub(r'^\s*>\s?', '', text, flags=re.MULTILINE)
+    text = re.sub(r'`{1,3}|~{2}|\*{1,3}|_{1,3}', '', text)
+    text = ''.join(
+        char for char in text
+        if char in '\n\t' or ord(char) >= 32
+    )
+    text = ' '.join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rstrip()
+    if ' ' in cut:
+        cut = cut.rsplit(' ', 1)[0].rstrip()
+    return (cut or text[:limit - 1].rstrip()) + '…'
+
+
+def _latest_releases_from_releases(releases):
+    """Dernière release stable de chaque app, avec URL et extrait."""
+    latest = {}
+    for release in releases or []:
+        if release.get('draft') or release.get('prerelease'):
+            continue
+        tag = str(release.get('tag_name') or '').strip()
+        for app_id, prefix in APP_RELEASE_PREFIXES.items():
+            if not tag.startswith(prefix):
+                continue
+            version = tag[len(prefix):].strip()
+            if not version or not _version_key(version):
+                continue
+            current = latest.get(app_id)
+            if current is None or _version_key(version) > _version_key(current['version']):
+                latest[app_id] = {
+                    'version': version,
+                    'release_url': str(release.get('html_url') or '').strip(),
+                    'release_excerpt': _release_excerpt(release.get('body')),
+                }
+    return latest
+
+
+def _fetch_github_releases():
+    """Liste des releases du dépôt, sans authentification (dépôt public)."""
+    url = (f'https://api.github.com/repos/{GITHUB_REPOSITORY}/releases'
+           '?per_page=100')
+    req = Request(url, headers={
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'FabHome-update-check',
+    })
+    with urlopen(req, timeout=8) as response:
+        return json.loads(response.read().decode('utf-8'))
+
+
+def _github_latest_releases(refresh=False):
+    """Dernières releases GitHub et heure réelle du dernier appel."""
+    now = time.monotonic()
+    with _updates_cache_lock:
+        cached = _updates_cache['releases']
+        if not refresh and cached is not None and now < _updates_cache['expires_at']:
+            return cached, _updates_cache['checked_at']
+
+    releases = _latest_releases_from_releases(_fetch_github_releases())
+    checked_at = datetime.now(timezone.utc).isoformat()
+    with _updates_cache_lock:
+        _updates_cache['releases'] = releases
+        _updates_cache['checked_at'] = checked_at
+        _updates_cache['expires_at'] = time.monotonic() + UPDATES_CACHE_SECONDS
+    return releases, checked_at
+
+
+def _build_updates_payload(apps, latest_releases=None, checked_at='', error=None):
+    """État de mise à jour de la suite et de chaque app enregistrée."""
+    latest_releases = latest_releases or {}
+    items = []
+    updates = 0
+    unknown = 0
+
+    for app in apps:
+        app_id = str(app.get('app_id') or '').strip().lower()
+        installed = str(app.get('version') or '').strip()
+        release = latest_releases.get(app_id) or {}
+        latest = str(release.get('version') or '').strip()
+        installed_key = _version_key(installed)
+        latest_key = _version_key(latest)
+
+        if error or not installed_key or not latest_key:
+            status = 'unknown'
+            label = 'Inconnu'
+            unknown += 1
+        elif latest_key > installed_key:
+            status = 'update_available'
+            label = f"Mise à jour v{latest}"
+            updates += 1
+        else:
+            status = 'up_to_date'
+            label = 'À jour'
+
+        items.append({
+            'id': app.get('id'),
+            'app_id': app_id,
+            'name': app.get('name') or app_id,
+            'installed': installed,
+            'latest': latest,
+            'status': status,
+            'label': label,
+            'release_url': str(release.get('release_url') or '').strip(),
+            'release_excerpt': str(release.get('release_excerpt') or '').strip(),
+        })
+
+    if error:
+        suite_status = 'unknown'
+        label = 'Vérification impossible'
+    elif not items:
+        suite_status = 'unknown'
+        label = 'Aucune application enregistrée'
+    elif updates:
+        suite_status = 'update_available'
+        label = (f'{updates} mise à jour disponible' if updates == 1
+                 else f'{updates} mises à jour disponibles')
+    elif unknown:
+        suite_status = 'unknown'
+        label = 'Vérification partielle'
+    else:
+        suite_status = 'up_to_date'
+        label = 'Suite à jour'
+
+    return {
+        'status': suite_status,
+        'label': label,
+        'checked_at': checked_at or '',
+        'error': error or '',
+        'apps': items,
+    }
+
+
+def _reset_updates_cache():
+    """Vide le cache (tests et diagnostic)."""
+    with _updates_cache_lock:
+        _updates_cache['releases'] = None
+        _updates_cache['checked_at'] = ''
+        _updates_cache['expires_at'] = 0.0
+
+
+def gui_launcher_command():
+    """Commande PowerShell copiable dans un CMD."""
+    return (
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
+    )
+
+
+def _load_app_favicon(base_url):
+    """Télécharge le premier favicon raster disponible d'une app."""
+    try:
+        urls = favicon.favicon_urls(base_url)
+    except Exception:
+        return None
+    for url in urls:
+        try:
+            image = favicon.fetch_image(url)
+        except Exception:
+            continue
+        if image:
+            return image
+    return None
+
+
+def _get_app_favicon(base_url):
+    """Favicon d’une app, avec cache court pour ne pas ralentir le launchpad."""
+    key = base_url.rstrip('/')
+    now = time.monotonic()
+    with _favicon_cache_lock:
+        cached = _favicon_cache.get(key)
+        if cached and now < cached['expires_at']:
+            return cached['image']
+
+    image = _load_app_favicon(key)
+    ttl = FAVICON_CACHE_SECONDS if image else FAVICON_FAILURE_SECONDS
+    with _favicon_cache_lock:
+        _favicon_cache[key] = {
+            'image': image,
+            'expires_at': time.monotonic() + ttl,
+        }
+    return image
+
+
+def _reset_favicon_cache():
+    """Vide le cache des favicons (tests et diagnostic)."""
+    with _favicon_cache_lock:
+        _favicon_cache.clear()
 
 
 def _fetch_manifest(base_url):
@@ -85,6 +330,71 @@ def _check_health_endpoint(base_url, endpoint):
 def api_suite_list():
     """Liste toutes les apps FabLab Suite enregistrées."""
     return jsonify(models.get_suite_apps())
+
+
+@bp.route('/api/suite/updates')
+def api_suite_updates():
+    """Compare les apps installées aux dernières releases GitHub."""
+    apps = [
+        app for app in models.get_suite_apps()
+        if app.get('enabled')
+        and (app.get('app_id') or '').strip() != models.LAUNCHPAD_SELF_APP_ID
+    ]
+    rank = {app_id: index for index, app_id in enumerate(models.LAUNCHPAD_APP_ORDER)}
+    apps.sort(key=lambda app: (
+        rank.get((app.get('app_id') or '').strip(), len(rank)),
+        (app.get('name') or '').lower(),
+    ))
+
+    refresh = request.args.get('refresh') == '1'
+    error = None
+    releases = {}
+    checked_at = ''
+    try:
+        releases, checked_at = _github_latest_releases(refresh=refresh)
+    except Exception as exc:
+        logger.warning("Vérification des mises à jour GitHub impossible: %s", exc)
+        error = 'GitHub est momentanément inaccessible.'
+
+    payload = _build_updates_payload(
+        apps, releases, checked_at=checked_at, error=error)
+    response = jsonify(payload)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/api/suite/apps/<int:app_id>/favicon')
+def api_suite_app_favicon(app_id):
+    """Sert le favicon d’une app de la suite, sans mélange HTTP/HTTPS."""
+    app = models.get_suite_app(app_id)
+    if not app or not app.get('enabled') or not app.get('url'):
+        return Response(status=404, headers={'Cache-Control': 'private, max-age=60'})
+    image = _get_app_favicon(app['url'])
+    if not image:
+        return Response(status=404, headers={'Cache-Control': 'private, max-age=300'})
+    data, content_type = image
+    response = Response(data, content_type=content_type)
+    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@bp.route('/api/suite/updates/gui')
+def api_suite_gui_download():
+    """Télécharge le lanceur Windows du GUI, forcé sur la dernière version."""
+    script = (
+        '@echo off\r\n'
+        'title FabSuite - GUI (derniere version)\r\n'
+        f'{gui_launcher_command()}\r\n'
+        'if errorlevel 1 pause\r\n'
+    )
+    response = Response(script, content_type='application/octet-stream')
+    response.headers['Content-Disposition'] = (
+        f'attachment; filename="{GITHUB_GUI_FILENAME}"'
+    )
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @bp.route('/api/suite/apps', methods=['POST'])

@@ -1,0 +1,120 @@
+<section class="launchpad" aria-labelledby="launchpad-title">
+    <header class="launchpad-header">
+        <div>
+            <p class="launchpad-eyebrow">Applications FabSuite</p>
+            <h2 class="launchpad-title" id="launchpad-title">Ta FabSuite.</h2>
+        </div>
+        <div class="launchpad-status-panel">
+            <div class="launchpad-status-tools">
+                <p class="launchpad-summary" aria-live="polite">{{ launchpad_online }}/{{ launchpad_apps|length }} en ligne</p>
+                <button type="button" class="launchpad-refresh" data-launchpad-refresh
+                        aria-label="Rafraîchir les statuts" title="Rafraîchir les statuts">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                </button>
+            </div>
+            <p class="launchpad-updated" data-launchpad-updated aria-live="polite">Statuts à l’instant</p>
+        </div>
+    </header>
+
+    <div class="launchpad-update-bar is-unknown" data-launchpad-update-bar>
+        <div class="launchpad-update-main">
+            <span class="launchpad-update-icon" aria-hidden="true">
+                <i class="bi bi-cloud-arrow-down"></i>
+            </span>
+            <div>
+                <p class="launchpad-update-state" data-launchpad-update-state aria-live="polite">Vérification des mises à jour…</p>
+                <p class="launchpad-update-detail" data-launchpad-update-detail>Comparaison avec GitHub</p>
+            </div>
+        </div>
+        <div class="launchpad-update-actions">
+            <button type="button" class="launchpad-update-check" data-launchpad-check-updates
+                    title="Vérifier les dernières versions sur GitHub">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                <span>Vérifier</span>
+            </button>
+            <button type="button" class="launchpad-update-copy" data-launchpad-copy-command
+                    data-copy-command="{{ suite_gui_command }}"
+                    title="Copier la commande PowerShell à coller dans un CMD">
+                <i class="bi bi-clipboard" aria-hidden="true"></i>
+                <span data-launchpad-copy-label aria-live="polite">Copier pour CMD</span>
+            </button>
+            <a class="launchpad-update-gui"
+               href="{{ url_for('api_suite.api_suite_gui_download') }}"
+               aria-label="Télécharger le lanceur du GUI, dernière version"
+               title="Télécharge le lanceur officiel, puis ouvre-le pour démarrer la dernière version du GUI">
+               <i class="bi bi-download" aria-hidden="true"></i>
+                <span>Télécharger le lanceur GUI</span>
+            </a>
+        </div>
+    </div>
+    <p class="launchpad-update-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>Le navigateur ne peut pas démarrer le GUI à distance : télécharge le lanceur ou copie la commande, puis exécute-la sur ton PC. Elle récupère la dernière version, sans cache.</span>
+    </p>
+
+    <section class="launchpad-releases" data-launchpad-release-notes hidden
+             aria-labelledby="launchpad-releases-title">
+        <h3 class="launchpad-releases-title" id="launchpad-releases-title">
+            Mises à jour disponibles
+        </h3>
+        <ul class="launchpad-release-list" data-launchpad-release-list></ul>
+        <template data-launchpad-release-template>
+            <li class="launchpad-release-item">
+                <div class="launchpad-release-text">
+                    <p class="launchpad-release-heading">
+                        <strong data-launchpad-release-app></strong>
+                        <span data-launchpad-release-version></span>
+                    </p>
+                    <p class="launchpad-release-excerpt"
+                       data-launchpad-release-excerpt>Résumé indisponible</p>
+                </div>
+                <a class="launchpad-release-link" data-launchpad-release-link
+                   target="_blank" rel="noopener noreferrer">Lire la release</a>
+            </li>
+        </template>
+    </section>
+
+    {% if launchpad_apps %}
+    <ul class="launchpad-apps">
+        {% for app in launchpad_apps %}
+        <li class="launchpad-app-item">
+            <a class="launchpad-app launchpad-status-{{ app.status_tone }}"
+               href="{{ app.browser_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-suite-app-id="{{ app.id }}"
+               style="--launchpad-app-color: {{ app.color }};">
+                <div class="launchpad-app-top">
+                    <span class="launchpad-app-icon" aria-hidden="true">
+                        <i class="bi {{ app.icon }}"></i>
+                        <img class="launchpad-app-favicon" data-launchpad-favicon
+                             src="{{ url_for('api_suite.api_suite_app_favicon', app_id=app.id) }}"
+                             alt="" decoding="async">
+                    </span>
+                    <span class="launchpad-app-badges">
+                        <span class="launchpad-app-status">
+                            <span class="launchpad-app-dot" aria-hidden="true"></span>
+                            <span class="launchpad-app-status-label">{{ app.status_label }}</span>
+                        </span>
+                        <span class="launchpad-app-update" data-launchpad-update-badge hidden></span>
+                    </span>
+                </div>
+                <h3 class="launchpad-app-name">{{ app.name }}</h3>
+                {% if app.description %}
+                <p class="launchpad-app-description">{{ app.description }}</p>
+                {% endif %}
+                <div class="launchpad-app-footer">
+                    <span class="launchpad-app-version">{{ app.version }}</span>
+                    <span class="launchpad-app-open">
+                        <span class="launchpad-app-open-label">Ouvrir</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="launchpad-empty">Aucune autre app FabSuite enregistrée.</p>
+    {% endif %}
+</section>

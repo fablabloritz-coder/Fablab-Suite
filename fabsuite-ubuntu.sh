@@ -10,6 +10,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/fabsuite-ubuntu.env"
 ACTION=""
+CLEANUP_CONFIRM=""
 LOG_APP=""
 RESTORE_SNAPSHOT=""
 RESTORE_DEST=""
@@ -29,7 +30,7 @@ FabLab Suite - Ubuntu helper (monorepo + compose individuel par app)
 Usage:
   ./fabsuite-ubuntu.sh prepare-host
   ./fabsuite-ubuntu.sh audit
-  ./fabsuite-ubuntu.sh cleanup-safe
+  ./fabsuite-ubuntu.sh cleanup-safe --confirm
   ./fabsuite-ubuntu.sh repair-env [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh check-data-safety [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh backup [--env-file /path/to/fabsuite-ubuntu.env]
@@ -64,7 +65,7 @@ Usage:
 Examples:
   ./fabsuite-ubuntu.sh prepare-host
   ./fabsuite-ubuntu.sh audit
-  ./fabsuite-ubuntu.sh cleanup-safe
+  ./fabsuite-ubuntu.sh cleanup-safe --confirm
   ./fabsuite-ubuntu.sh repair-env
   ./fabsuite-ubuntu.sh check-data-safety
   ./fabsuite-ubuntu.sh backup
@@ -83,6 +84,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     prepare-host|audit|cleanup-safe|repair-env|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
+      shift
+      ;;
+    --confirm)
+      CLEANUP_CONFIRM="1"
       shift
       ;;
     --env-file)
@@ -463,85 +468,47 @@ PY
 }
 
 run_cleanup_safe() {
+  if [[ "${CLEANUP_CONFIRM:-}" != "1" ]]; then
+    echo "[cleanup-safe] ERROR: confirmation explicite requise."
+    echo "[cleanup-safe] Relance avec: ./fabsuite-ubuntu.sh cleanup-safe --confirm"
+    return 2
+  fi
+
   require_docker_compose
 
   local containers=(fabhome fabtrack pretgo fabboard fabinventory)
-  # Use configured ports if env already loaded, otherwise fall back to defaults.
-  local cleanup_ports=("${FABHOME_PORT:-3001}" "${FABTRACK_PORT:-5555}" "${PRETGO_PORT:-5000}" "${FABBOARD_PORT:-5580}" "${FABINVENTORY_PORT:-5590}")
-  local ts backup_dir mounts_file
-  ts="$(date +%F-%H%M%S)"
-  backup_dir="$HOME/backup-fabsuite/$ts"
-  mounts_file="$backup_dir/bind-paths.txt"
+  local removed=0
+  local c
 
-  mkdir -p "$backup_dir"
+  echo "[cleanup-safe] Snapshot vérifié obligatoire avant toute suppression..."
+  # Desactiver la rotation : le cleanup ne doit supprimer que les conteneurs
+  # nommes, jamais d'anciens snapshots ni de copies hors-site.
+  if ! (
+    export FABSUITE_BACKUP_RETENTION_COUNT=0
+    export FABSUITE_BACKUP_RETENTION_DAYS=0
+    run_suite_backup
+  ); then
+    echo "[cleanup-safe] ERROR: snapshot invalide ou impossible; aucune suppression effectuée."
+    return 2
+  fi
 
-  echo "[cleanup-safe] Collecting bind mounts..."
+  echo "[cleanup-safe] Suppression limitée aux conteneurs FabSuite nommés..."
   for c in "${containers[@]}"; do
-    if docker inspect "$c" >/dev/null 2>&1; then
-      # Try Go template first; fall back to JSON extraction if template parsing fails.
-      docker inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}
-{{end}}{{end}}' "$c" 2>/dev/null \
-        || docker inspect "$c" 2>/dev/null | python3 -c "
-import sys,json
-for m in json.load(sys.stdin)[0].get('Mounts',[]):
-  if m.get('Type')=='bind': print(m.get('Source',''))
-" 2>/dev/null || true
+    if ! docker inspect "$c" >/dev/null 2>&1; then
+      echo "[cleanup-safe] Absent: $c"
+      continue
     fi
-  done | sort -u > "$mounts_file"
-
-  echo "[cleanup-safe] Backing up bind folders to $backup_dir ..."
-  while IFS= read -r p; do
-    [[ -n "$p" ]] || continue
-    local name
-    name="$(echo "$p" | sed 's#/#_#g' | sed 's#^_##')"
-    run_privileged tar -czf "$backup_dir/${name}.tgz" "$p" 2>/dev/null || true
-  done < "$mounts_file"
-
-  echo "[cleanup-safe] Removing FabSuite containers..."
-  for c in "${containers[@]}"; do
-    docker rm -f "$c" 2>/dev/null || true
-  done
-
-  # Also remove any running container that publishes on a FabSuite port
-  # (catches old deploys with different container names / project prefixes).
-  for port in "${cleanup_ports[@]}"; do
-    local by_port
-    by_port="$(docker ps -q --filter "publish=$port" 2>/dev/null || true)"
-    if [[ -n "$by_port" ]]; then
-      local cname
-      cname="$(docker ps --format '{{.Names}}' --filter "publish=$port" 2>/dev/null | tr '\n' ' ' || true)"
-      echo "[cleanup-safe] Stopping container(s) on port $port: $cname"
-      docker rm -f $by_port 2>/dev/null || true
+    echo "[cleanup-safe] Suppression: $c"
+    if ! docker rm -f "$c" >/dev/null; then
+      echo "[cleanup-safe] ERROR: suppression impossible: $c"
+      return 1
     fi
+    removed=$((removed + 1))
   done
-
-  # Kill any remaining process on FabSuite ports (docker-proxy orphans, Flask, systemd, etc.)
-  # Collects PIDs from ALL matching lines so both IPv4 and IPv6 listeners are killed.
-  for port in "${cleanup_ports[@]}"; do
-    if ss -ltn 2>/dev/null | grep -qE ":${port}\b"; then
-      local all_lines pids
-      all_lines="$(run_privileged ss -ltnp 2>/dev/null | grep -E ":${port}\b" || true)"
-      local pids
-      pids="$(echo "$all_lines" | grep -oE 'pid=[0-9]+' | grep -oE '[0-9]+' | sort -u || true)"
-      if [[ -n "$pids" ]]; then
-        echo "[cleanup-safe] Killing processes on port $port (PIDs: $pids)"
-        for pid in $pids; do
-          run_privileged kill "$pid" 2>/dev/null || true
-        done
-      elif command -v fuser >/dev/null 2>&1; then
-        echo "[cleanup-safe] fuser -k ${port}/tcp"
-        run_privileged fuser -k "${port}/tcp" 2>/dev/null || true
-      fi
-    fi
-  done
-
-  echo "[cleanup-safe] Pruning docker artifacts..."
-  docker image prune -f || true
-  docker builder prune -f || true
-  docker network prune -f || true
 
   echo
-  echo "Cleanup complete. Backup folder: $backup_dir"
+  echo "[cleanup-safe] Terminé: ${removed} conteneur(s) supprimé(s)."
+  echo "[cleanup-safe] Aucun volume, aucune donnée, aucune image et aucun réseau n'ont été supprimés."
 }
 
 run_prepare_host() {
@@ -1066,6 +1033,37 @@ load_env() {
     echo "WARNING: GIT_REPO_URL uses a placeholder owner value."
     echo "Edit $ENV_FILE and set your real GitHub repo URL before install/update."
   fi
+}
+
+# Chargement strictement passif pour les commandes de lecture (report,
+# snapshots, logs). Contrairement a load_env, cette fonction ne cree pas
+# l'env, ne le normalise pas et n'ecrit aucune valeur : un panneau de
+# maintenance ne doit jamais modifier le serveur pour l'afficher.
+load_env_readonly() {
+  if [[ ! -f "$ENV_FILE" ]]; then
+    echo "ERROR: env file not found: $ENV_FILE" >&2
+    echo "Read-only: fichier non cree. Lance install ou repair-env d'abord." >&2
+    exit 1
+  fi
+
+  set -a
+  # shellcheck disable=SC1090
+  source <(sed 's/\r$//' "$ENV_FILE")
+  set +a
+
+  GIT_REPO_URL="${GIT_REPO_URL:-${DEFAULT_MONOREPO_URL}}"
+  GIT_BRANCH="${GIT_BRANCH:-main}"
+  INSTALL_DIR="${INSTALL_DIR:-$HOME/fablab-suite}"
+  APPS="${APPS:-FabHome Fabtrack PretGo FabBoard FabInventory}"
+  APPS="$(ensure_app_in_list "$APPS" "FabInventory")"
+  FABHOME_DATA_PATH="${FABHOME_DATA_PATH:-./data}"
+  FABHOME_ICONS_PATH="${FABHOME_ICONS_PATH:-./icons}"
+  TZ="${TZ:-Europe/Paris}"
+  FABHOME_PORT="${FABHOME_PORT:-3001}"
+  FABTRACK_PORT="${FABTRACK_PORT:-5555}"
+  PRETGO_PORT="${PRETGO_PORT:-5000}"
+  FABBOARD_PORT="${FABBOARD_PORT:-5580}"
+  FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
 }
 
 run_repair_env() {
@@ -2233,18 +2231,10 @@ check_port_free() {
   # Is the port occupied?
   if ss -ltn 2>/dev/null | grep -qE ":${port}\b"; then
     echo "ERROR: [$app] port $port is already in use."
-    # Check if a Docker container (any name) is holding this port.
-    local docker_cname
-    docker_cname="$(docker ps --format '{{.Names}}' --filter "publish=$port" 2>/dev/null | head -1 || true)"
-    if [[ -n "$docker_cname" ]]; then
-      echo "  -> Docker container '$docker_cname' is using port $port"
-      echo "  Fix: run cleanup-safe (removes all FabSuite ports), or: docker rm -f $docker_cname"
-    else
-      local pid_info
-      pid_info="$(run_privileged ss -ltnp 2>/dev/null | grep -E ":${port}\b" | head -1 || true)"
-      [[ -n "$pid_info" ]] && echo "  -> $pid_info"
-      echo "  Fix: run cleanup-safe to kill all FabSuite processes, or stop port $port manually"
-    fi
+    local pid_info
+    pid_info="$(run_privileged ss -ltnp 2>/dev/null | grep -E ":${port}\b" | head -1 || true)"
+    [[ -n "$pid_info" ]] && echo "  -> $pid_info"
+    echo "  Fix: stop the process on port $port manually, or run cleanup-safe --confirm for named FabSuite containers"
     return 1
   fi
   return 0
@@ -2671,11 +2661,20 @@ run_logs() {
   done
 }
 
-# prepare-host, audit, cleanup-safe and repair-env do not require pre-loading env.
-if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "cleanup-safe" && "$ACTION" != "repair-env" ]]; then
-  # Initialize env file only for commands that actually run actions.
-  create_env_from_example
-  load_env
+# prepare-host, audit and repair-env do not require pre-loading env.
+# cleanup-safe en a besoin : son snapshot vérifié résout les chemins de données.
+if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "repair-env" ]]; then
+  case "$ACTION" in
+    report|snapshots|logs)
+      # Commandes de lecture : aucun env cree, normalise ou reecrit.
+      load_env_readonly
+      ;;
+    *)
+      # Initialize env file only for commands that actually run actions.
+      create_env_from_example
+      load_env
+      ;;
+  esac
 fi
 
 case "$ACTION" in

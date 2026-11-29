@@ -3,6 +3,7 @@
 import json
 import importlib
 import os
+import re
 import socket
 import shlex
 import subprocess
@@ -52,11 +53,24 @@ HELPER_TIMEOUTS = {
     "install": 900,
     "update": 900,
     "backup": 900,
+    "cleanup-safe": 900,
     "restore": 900,
     "repair-env": 300,
     "check-data-safety": 300,
 }
 HELPER_TIMEOUT_DEFAUT = 180
+
+# Panneau « Espace & maintenance » : noms de conteneurs fixes (aucune entree
+# utilisateur n'atteint la commande Docker) et profondeur de lecture.
+MAINTENANCE_APPS = {
+    "FabHome": "fabhome",
+    "Fabtrack": "fabtrack",
+    "PretGo": "pretgo",
+    "FabBoard": "fabboard",
+    "FabInventory": "fabinventory",
+}
+MAINTENANCE_LOG_LINES = 60
+MAINTENANCE_TIMEOUT = 30
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
@@ -301,6 +315,14 @@ class FabSuiteBackend:
         @eel.expose
         def remote_disk_space(path=""):
             return self.remote_disk_space(path)
+
+        @eel.expose
+        def maintenance_status():
+            return self.maintenance_status()
+
+        @eel.expose
+        def maintenance_logs(app="Fabtrack", tab="apps"):
+            return self.maintenance_logs(app, tab)
 
         @eel.expose
         def verify_timer_status():
@@ -1482,7 +1504,7 @@ fi
         destination non inscriptible d'un disque plein.
         """
         remote_dir = self._ensure_remote_helper_ready()
-        if action in ("backup", "restore"):
+        if action in ("backup", "restore", "cleanup-safe"):
             self._require_helper_files(remote_dir)
         if timeout_sec is None:
             timeout_sec = HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT)
@@ -1810,12 +1832,52 @@ exit 0
         label = "Audit local" if self._is_local_mode() else "Audit serveur"
         self._run_async(label, self._audit_worker)
 
+    def _cleanup_safe_worker(self):
+        self._log(
+            "Cleanup prudent: snapshot vérifié puis suppression des conteneurs nommés..."
+        )
+        code, sortie = self._run_helper_action_capture(
+            "cleanup-safe",
+            extra_args=["--confirm"],
+            timeout_sec=HELPER_TIMEOUTS["cleanup-safe"],
+        )
+        if code == 0:
+            self._show_alert(
+                "Cleanup terminé",
+                "Un snapshot vérifié a été créé avant la suppression. "
+                "Seuls les conteneurs FabSuite nommés ont été supprimés ; "
+                "aucune donnée, aucun volume, aucune image et aucun réseau "
+                "n'ont été touchés.",
+            )
+            return
+
+        detail = self._helper_error_detail(sortie, "[cleanup-safe] ERROR:")
+        if code == 2:
+            suite = (
+                "Aucune suppression n'a été effectuée : le snapshot n'est pas "
+                "valide. Consulte le journal [cleanup-safe]."
+            )
+        else:
+            suite = (
+                "Le cleanup s'est arrêté ; certains conteneurs ont pu être "
+                "supprimés. Consulte le journal [cleanup-safe]."
+            )
+        self._show_alert(
+            "Cleanup interrompu",
+            (
+                f"{detail}\n\n"
+                if detail
+                else f"Le cleanup a échoué (code {code}).\n\n"
+            )
+            + suite,
+        )
+        raise RuntimeError(f"cleanup-safe échoué (code {code})")
+
     def action_cleanup_safe(self):
         if self._is_local_mode():
             self._show_ssh_only_info("Cleanup Docker prudent")
             return
-        # Confirmation handled in JS
-        self._run_async("Cleanup prudent", lambda: self._run_helper_action("cleanup-safe"))
+        self._run_async("Cleanup prudent", self._cleanup_safe_worker)
 
     def action_prepare_host(self):
         if self._is_local_mode():
@@ -2836,6 +2898,415 @@ exit 0
             "total_bytes": int(morceaux[1]) * 1024,
             "free_bytes": int(morceaux[3]) * 1024,
             "mount": morceaux[5],
+        }
+
+    # ─── Espace & maintenance (lecture seule) ───
+
+    @staticmethod
+    def _parse_size_bytes(value):
+        """Convertit une taille Docker (`1.2GB`, `0B`) en octets."""
+        if value is None:
+            return 0
+        texte = str(value).strip().replace(",", ".")
+        correspondance = re.search(
+            r"([0-9]+(?:\.[0-9]+)?)\s*([KMGTPE]?i?B)", texte, re.IGNORECASE
+        )
+        if not correspondance:
+            return 0
+        nombre = float(correspondance.group(1))
+        unite = correspondance.group(2).upper()
+        exposants = {
+            "B": 0,
+            "KB": 1,
+            "KIB": 1,
+            "MB": 2,
+            "MIB": 2,
+            "GB": 3,
+            "GIB": 3,
+            "TB": 4,
+            "TIB": 4,
+            "PB": 5,
+            "PIB": 5,
+            "EB": 6,
+            "EIB": 6,
+        }
+        return int(nombre * (1024 ** exposants.get(unite, 0)))
+
+    @staticmethod
+    def _format_bytes(nombre):
+        """Affichage compact et stable des octets, sans dependance externe."""
+        try:
+            valeur = float(nombre)
+        except (TypeError, ValueError):
+            valeur = 0
+        if valeur <= 0:
+            return "0 o"
+        unites = ("o", "Kio", "Mio", "Gio", "Tio", "Pio")
+        index = 0
+        while valeur >= 1024 and index < len(unites) - 1:
+            valeur /= 1024
+            index += 1
+        if index == 0:
+            return f"{int(valeur)} o"
+        return f"{valeur:.1f} {unites[index]}"
+
+    @staticmethod
+    def _parse_docker_system_df_plain(sortie):
+        """Fallback pour les Docker qui refusent `system df --format`.
+
+        La sortie classique a quatre colonnes par ligne : TOTAL, ACTIVE,
+        SIZE, RECLAIMABLE. On ne devine jamais une ligne inconnue : elle est
+        ignoree et l'appelant affichera le texte brut si rien n'est reconnu.
+        """
+        rows = []
+        for ligne in sortie.splitlines():
+            propre = ligne.strip()
+            for libelle in ("Images", "Containers", "Local Volumes", "Build Cache"):
+                if not propre.startswith(libelle):
+                    continue
+                morceaux = propre[len(libelle):].split()
+                if len(morceaux) >= 4:
+                    rows.append(
+                        {
+                            "type": libelle,
+                            "count": morceaux[0],
+                            "active": morceaux[1],
+                            "size": morceaux[2],
+                            "reclaimable": morceaux[3],
+                        }
+                    )
+                break
+        return rows
+
+    def _maintenance_docker_df(self):
+        """Occupation Docker via JSON, puis fallback texte si necessaire."""
+        code, sortie = self._exec_remote_capture(
+            "docker system df --format '{{json .}}'", timeout_sec=MAINTENANCE_TIMEOUT
+        )
+        rows = []
+        mode = ""
+        if code == 0:
+            for ligne in sortie.splitlines():
+                ligne = ligne.strip()
+                if not ligne.startswith("{"):
+                    continue
+                try:
+                    element = json.loads(ligne)
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(element, dict) or not element.get("Type"):
+                    continue
+                rows.append(
+                    {
+                        "type": str(element.get("Type", "")),
+                        "count": str(element.get("TotalCount", "")),
+                        "active": str(element.get("Active", "")),
+                        "size": str(element.get("Size", "")),
+                        "reclaimable": str(element.get("Reclaimable", "")),
+                    }
+                )
+            if rows:
+                mode = "json"
+
+        if not rows:
+            code_plain, sortie_plain = self._exec_remote_capture(
+                "docker system df", timeout_sec=MAINTENANCE_TIMEOUT
+            )
+            if code_plain == 0:
+                rows = self._parse_docker_system_df_plain(sortie_plain)
+                if rows:
+                    mode = "compatibilite"
+            if not rows:
+                detail = (sortie_plain or sortie or "").strip()
+                return {
+                    "error": detail or f"docker system df a echoue (code {code_plain or code}).",
+                    "mode": "indisponible",
+                    "rows": [],
+                    "total_bytes": 0,
+                    "total_label": "0 o",
+                }
+
+        total = sum(self._parse_size_bytes(row.get("size", "")) for row in rows)
+        return {
+            "mode": mode,
+            "rows": rows,
+            "total_bytes": total,
+            "total_label": self._format_bytes(total),
+        }
+
+    def _maintenance_stopped_containers(self):
+        def erreur(message):
+            return {"error": message, "rows": [], "count": 0}
+
+        commande = (
+            "docker ps -a --filter status=exited --filter status=dead "
+            "--filter status=created --size --format '{{json .}}'"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=MAINTENANCE_TIMEOUT
+        )
+        if code != 0:
+            return erreur((sortie or "docker ps a echoue").strip())
+
+        # Une sortie vide est un vrai etat vide. Une sortie non vide sans
+        # ligne JSON est au contraire une erreur de lecture (Docker ancien) :
+        # ne pas l'afficher comme « aucun conteneur arrete ».
+        if not sortie.strip():
+            return {"rows": [], "count": 0}
+        lignes_json = [
+            ligne.strip()
+            for ligne in sortie.splitlines()
+            if ligne.strip().startswith("{")
+        ]
+        if not lignes_json:
+            return erreur("Reponse docker ps illisible (JSON attendu).")
+
+        rows = []
+        for ligne in lignes_json:
+            try:
+                element = json.loads(ligne)
+            except (TypeError, ValueError):
+                return erreur("Reponse docker ps illisible (JSON invalide).")
+            if not isinstance(element, dict):
+                return erreur("Reponse docker ps illisible (objet JSON attendu).")
+            rows.append(
+                {
+                    "name": str(element.get("Names", "")),
+                    "state": str(element.get("State", "")),
+                    "status": str(element.get("Status", "")),
+                    "image": str(element.get("Image", "")),
+                    "size": str(element.get("Size", "")),
+                }
+            )
+        return {"rows": rows, "count": len(rows)}
+
+    def _maintenance_disk(self, chemin):
+        """Espace disque sans `_ensure_remote_helper_ready` (aucun upload)."""
+        if (
+            not chemin
+            or not chemin.startswith("/")
+            or any(caractere in chemin for caractere in "\n\r\x00")
+            or ".." in Path(chemin).parts
+        ):
+            return {"error": "Chemin invalide pour l'espace disque."}
+        commande = (
+            f"p={shlex.quote(chemin)}; "
+            'while [ ! -e "$p" ] && [ "$p" != / ]; do p=$(dirname -- "$p"); done; '
+            'df -Pk -- "$p"'
+        )
+        try:
+            sortie = self._exec_remote_simple(commande)
+        except Exception as exc:
+            return {"error": f"Impossible de lire l'espace disque: {exc}"}
+        lignes = [ligne for ligne in sortie.splitlines() if ligne.strip()]
+        if len(lignes) < 2:
+            return {"error": "Reponse df illisible (sortie vide)."}
+        morceaux = lignes[-1].split(None, 5)
+        if len(morceaux) != 6 or not morceaux[1].isdigit() or not morceaux[3].isdigit():
+            return {"error": "Reponse df illisible (colonnes inattendues)."}
+        return {
+            "path": chemin,
+            "device": morceaux[0],
+            "total_bytes": int(morceaux[1]) * 1024,
+            "free_bytes": int(morceaux[3]) * 1024,
+            "mount": morceaux[5],
+        }
+
+    @staticmethod
+    def _parse_backup_report(sortie):
+        """Lit uniquement les lignes publiees par `suite_backup.py report`."""
+        etat = {
+            "snapshots": 0,
+            "valid": 0,
+            "invalid": 0,
+            "last": "",
+            "last_name": "",
+            "last_size": "",
+            "age_days": None,
+            "volume": "",
+            "offsite": "",
+            "stale": "",
+            "status": "",
+        }
+        vu = False
+        for ligne in sortie.splitlines():
+            if not ligne.startswith("[report] "):
+                continue
+            vu = True
+            cle, _, valeur = ligne[len("[report] "):].partition(":")
+            cle = cle.strip()
+            valeur = valeur.strip()
+            if cle == "snapshots":
+                correspondance = re.search(
+                    r"(\d+)\s*\((\d+)\s+valide\(s\),\s*(\d+)\s+invalide\(s\)\)",
+                    valeur,
+                )
+                if correspondance:
+                    etat["snapshots"] = int(correspondance.group(1))
+                    etat["valid"] = int(correspondance.group(2))
+                    etat["invalid"] = int(correspondance.group(3))
+            elif cle == "dernier valide":
+                if valeur and valeur.lower() != "aucun":
+                    etat["last"] = valeur
+                    etat["last_name"] = Path(valeur).name
+            elif cle == "age":
+                correspondance = re.search(r"([0-9]+(?:\.[0-9]+)?)", valeur)
+                if correspondance:
+                    etat["age_days"] = float(correspondance.group(1))
+            elif cle == "volume":
+                etat["volume"] = valeur
+            elif cle == "copie hors-site":
+                etat["offsite"] = valeur
+            elif cle == "perime":
+                correspondance = re.search(r"(\d+)", valeur)
+                etat["stale"] = correspondance.group(1) if correspondance else valeur
+            elif cle == "statut":
+                etat["status"] = valeur
+        return etat if vu else None
+
+    def _maintenance_backup(self, remote_dir):
+        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        controle = (
+            f"if [ ! -f {shlex.quote(helper)} ]; then echo __ERR__helper_absent; exit 2; fi; "
+            f"if ! grep -q '^load_env_readonly()' {shlex.quote(helper)}; then "
+            "echo __ERR__helper_ancien; exit 3; fi; "
+            f"if ! grep -q 'Commandes de lecture : aucun env cree' {shlex.quote(helper)}; then "
+            "echo __ERR__helper_ancien; exit 4; fi"
+        )
+        code, sortie = self._exec_remote_capture(controle, timeout_sec=15)
+        if code != 0:
+            if "__ERR__helper_absent" in sortie:
+                return {"error": "Helper absent sur le serveur : lance Installer/Mettre a jour."}
+            if "__ERR__helper_ancien" in sortie:
+                return {
+                    "error": "Helper trop ancien pour une lecture passive : lance Mettre a jour."
+                }
+            return {"error": (sortie or "Controle du helper impossible.").strip()}
+
+        commande = (
+            f"cd {shlex.quote(remote_dir)} && "
+            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=60
+        )
+        etat = self._parse_backup_report(sortie)
+        if etat is None:
+            return {
+                "error": (sortie or f"Rapport de sauvegarde illisible (code {code}).").strip()
+            }
+        if code != 0 and not etat.get("snapshots"):
+            return {"error": (sortie or f"Rapport de sauvegarde en echec (code {code}).").strip()}
+
+        if etat.get("last"):
+            code_du, sortie_du = self._exec_remote_capture(
+                f"du -sh -- {shlex.quote(etat['last'])}", timeout_sec=15
+            )
+            if code_du == 0 and sortie_du.strip():
+                etat["last_size"] = sortie_du.split()[0]
+        return etat
+
+    def _maintenance_journal(self):
+        code, sortie = self._exec_remote_capture(
+            "journalctl --disk-usage", timeout_sec=20
+        )
+        if code != 0:
+            return {"error": (sortie or "journalctl --disk-usage a echoue").strip()}
+        if not sortie.strip():
+            return {"error": "journalctl n'a retourne aucune donnee."}
+        correspondance = re.search(
+            r"([0-9]+(?:\.[0-9]+)?\s*[KMGTP]?i?B?)", sortie, re.IGNORECASE
+        )
+        if not correspondance:
+            return {
+                "error": "Reponse journalctl illisible: " + sortie.strip()
+            }
+        return {"size": correspondance.group(1)}
+
+    def maintenance_status(self):
+        """Etat passif de l'espace serveur : aucune action, aucun upload."""
+        if self._is_local_mode():
+            return {
+                "error": "Espace & maintenance est disponible uniquement en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de preparer la lecture: {exc}"}
+
+        resultat = {
+            "read_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "remote_dir": remote_dir,
+        }
+        blocs = (
+            ("disk", lambda: self._maintenance_disk(remote_dir)),
+            ("docker", self._maintenance_docker_df),
+            ("containers", self._maintenance_stopped_containers),
+            ("backup", lambda: self._maintenance_backup(remote_dir)),
+            ("journal", self._maintenance_journal),
+        )
+        for cle, lecture in blocs:
+            try:
+                resultat[cle] = lecture()
+            except ConnexionSSHPerdue as exc:
+                return {"error": f"Connexion perdue : {exc.detail}"}
+            except NonConnecte as exc:
+                return {"error": str(exc)}
+            except Exception as exc:
+                resultat[cle] = {"error": str(exc)}
+        return resultat
+
+    def maintenance_logs(self, app="Fabtrack", tab="apps"):
+        """Dernieres lignes Applications/Timers, sans aucune commande d'ecriture."""
+        if self._is_local_mode():
+            return {"error": "Les logs sont disponibles uniquement en mode Serveur SSH."}
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+
+        if tab == "timers":
+            commande = (
+                f"journalctl --no-pager -n {MAINTENANCE_LOG_LINES} "
+                "-u fabsuite-backup.service -u fabsuite-verify.service"
+            )
+            code, sortie = self._exec_remote_capture(commande, timeout_sec=30)
+            if code != 0:
+                return {
+                    "error": (sortie or "journalctl a echoue").strip(),
+                    "tab": "timers",
+                    "text": "",
+                }
+            return {"tab": "timers", "source": "journalctl", "text": sortie}
+
+        app_demande = (app or "").strip()
+        conteneur = MAINTENANCE_APPS.get(app_demande, MAINTENANCE_APPS["Fabtrack"])
+        commande = (
+            f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "
+            + shlex.quote(conteneur)
+        )
+        code, sortie = self._exec_remote_capture(commande, timeout_sec=30)
+        if code != 0:
+            return {
+                "error": (sortie or f"Logs indisponibles pour {app_demande}.").strip(),
+                "tab": "apps",
+                "app": app_demande,
+                "container": conteneur,
+                "text": "",
+            }
+        return {
+            "tab": "apps",
+            "app": app_demande,
+            "container": conteneur,
+            "source": "docker logs",
+            "text": sortie,
         }
 
 

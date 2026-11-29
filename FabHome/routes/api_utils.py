@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 import ssl
 import time
 from datetime import datetime, timedelta
@@ -12,7 +11,7 @@ from urllib.request import urlopen, Request
 from flask import Blueprint, jsonify, request, session
 
 import models
-from routes import get_current_profile_id
+from routes import favicon, get_current_profile_id
 
 try:
     import caldav
@@ -148,105 +147,41 @@ def api_favicon():
     url = request.args.get('url', '').strip()
     if not url:
         return jsonify(error='URL manquante'), 400
+
+    parsed = favicon.normalize_url(url)
+    if not parsed:
+        return jsonify(error='Domaine invalide'), 400
+
     try:
-        parsed = urlparse(url if '://' in url else 'https://' + url)
-        domain = parsed.hostname
-        if not domain:
-            return jsonify(error='Domaine invalide'), 400
+        declared = favicon.favicon_urls(
+            url, include_fallbacks=False, timeout=5)
+    except Exception:
+        declared = []
+    if declared:
+        return jsonify(icon=declared[0])
 
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
-        base = f"{parsed.scheme}://{domain}"
-
-        # 1. Parser la page HTML pour trouver la meilleure icône
+    # Les fallbacks standards sont testés avant le service Google.
+    base = f'{parsed.scheme}://{parsed.netloc}'
+    ctx = favicon.ssl_context()
+    for path in favicon.STANDARD_PATHS:
+        candidate = base + path
         try:
-            page_url = url if '://' in url else 'https://' + url
-            req = Request(page_url)
-            for k, v in headers.items():
-                req.add_header(k, v)
-            response = urlopen(req, timeout=5, context=ctx)
-            html = response.read(100000).decode('utf-8', errors='ignore')
-
-            best_icon = None
-            best_size = 0
-
-            link_tags = re.findall(r'<link\s+[^>]*?>', html, re.IGNORECASE | re.DOTALL)
-            for tag in link_tags:
-                rel_match = re.search(r'rel=["\']([^"\']*)["\']', tag, re.IGNORECASE)
-                if not rel_match:
+            req = Request(candidate, headers={'User-Agent': favicon.USER_AGENT})
+            with urlopen(req, timeout=3, context=ctx) as response:
+                if response.getcode() != 200 or not favicon.is_http_url(response.geturl()):
                     continue
-                rel_val = rel_match.group(1).lower()
-                if 'icon' not in rel_val and 'apple-touch' not in rel_val:
+                content_type = response.headers.get('Content-Type', '').lower()
+                if path == '/favicon.ico' and not (
+                    'image' in content_type
+                    or 'octet' in content_type
+                    or not content_type
+                ):
                     continue
-                href_match = re.search(r'href=["\']([^"\']*)["\']', tag, re.IGNORECASE)
-                if not href_match:
-                    continue
-                href = href_match.group(1).strip()
-                if not href or href.startswith('data:'):
-                    continue
-
-                size = 0
-                sizes_match = re.search(r'sizes=["\'](\d+)x\d+["\']', tag, re.IGNORECASE)
-                if sizes_match:
-                    size = int(sizes_match.group(1))
-                elif 'apple-touch' in rel_val:
-                    size = 180
-                elif href.endswith('.svg'):
-                    size = 512
-
-                if href.startswith('http'):
-                    full_url = href
-                elif href.startswith('//'):
-                    full_url = f"{parsed.scheme}:{href}"
-                elif href.startswith('/'):
-                    full_url = f"{base}{href}"
-                else:
-                    full_url = f"{base}/{href}"
-
-                if size > best_size or best_icon is None:
-                    best_icon = full_url
-                    best_size = size
-
-            if best_icon:
-                return jsonify(icon=best_icon)
-
+                return jsonify(icon=candidate)
         except Exception:
-            pass
+            continue
 
-        # 2. Essayer /favicon.ico direct
-        try:
-            favicon_url = f"{base}/favicon.ico"
-            req = Request(favicon_url)
-            for k, v in headers.items():
-                req.add_header(k, v)
-            response = urlopen(req, timeout=3, context=ctx)
-            if response.getcode() == 200:
-                ct = response.headers.get('Content-Type', '')
-                if 'image' in ct or 'octet' in ct or ct == '':
-                    return jsonify(icon=favicon_url)
-        except Exception:
-            pass
-
-        # 3. Essayer /apple-touch-icon.png
-        try:
-            apple_url = f"{base}/apple-touch-icon.png"
-            req = Request(apple_url)
-            for k, v in headers.items():
-                req.add_header(k, v)
-            response = urlopen(req, timeout=3, context=ctx)
-            if response.getcode() == 200:
-                return jsonify(icon=apple_url)
-        except Exception:
-            pass
-
-        # 4. Fallback: Google favicon service
-        return jsonify(icon=f'https://www.google.com/s2/favicons?domain={domain}&sz=64')
-
-    except Exception as e:
-        logger.debug(f"Erreur récupération favicon: {e}")
-        return jsonify(error='Erreur'), 400
+    return jsonify(icon=f'https://www.google.com/s2/favicons?domain={parsed.hostname}&sz=64')
 
 
 # Santé serveur
