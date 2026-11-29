@@ -669,7 +669,13 @@
     function openGridWidgetModal(widgetId) {
         if (!gridWidgetModal) {
             var gwm = qs('#gridWidgetModal');
-            if (gwm && typeof bootstrap !== 'undefined') gridWidgetModal = new bootstrap.Modal(gwm);
+            if (gwm && typeof bootstrap !== 'undefined') {
+                gridWidgetModal = new bootstrap.Modal(gwm);
+                gwm.addEventListener('hide.bs.modal', function () {
+                    var legacy = qs('#gridWidgetType option[value="fabsuite"]');
+                    if (legacy) legacy.remove();
+                });
+            }
         }
         if (!gridWidgetModal) return;
         
@@ -683,6 +689,12 @@
             // Load existing data
             var existing = (PAGE_DATA.grid_widgets || []).find(function(w) { return w.id === widgetId; });
             if (existing) {
+                if (existing.type === 'fabsuite' && !typeSelect.querySelector('option[value="fabsuite"]')) {
+                    var legacyOption = document.createElement('option');
+                    legacyOption.value = 'fabsuite';
+                    legacyOption.textContent = '🔗 FabLab Suite (existant)';
+                    typeSelect.appendChild(legacyOption);
+                }
                 typeSelect.value = existing.type;
                 typeSelect.dispatchEvent(new Event('change'));
                 if (existing.type === 'note' && form.elements.note_text) form.elements.note_text.value = (existing.config || {}).text || '';
@@ -758,8 +770,6 @@
             if (svcCfg) svcCfg.style.display = type === 'service' ? '' : 'none';
             var shortcutCfg = qs('#widgetConfigShortcut');
             if (shortcutCfg) shortcutCfg.style.display = type === 'shortcut' ? '' : 'none';
-            var suiteCfg = qs('#widgetConfigFabsuite');
-            if (suiteCfg) suiteCfg.style.display = type === 'fabsuite' ? '' : 'none';
         });
     }
     
@@ -2018,6 +2028,52 @@
     if (qsa('.gw-fabsuite').length) {
         loadSuiteDashboard();
         setInterval(loadSuiteDashboard, 120000); // 2 min
+    }
+
+    // ── Launchpad status refresh (P0.5) ──
+    if (qs('.launchpad')) {
+        var launchpadStatusMap = {
+            running: { label: 'En ligne', tone: 'success' },
+            degraded: { label: 'Attention', tone: 'warning' },
+            maintenance: { label: 'Maintenance', tone: 'info' },
+            unreachable: { label: 'Hors ligne', tone: 'offline' }
+        };
+        var launchpadRefreshing = false;
+
+        function refreshLaunchpadStatuses() {
+            if (launchpadRefreshing) return;
+            launchpadRefreshing = true;
+            api('GET', '/api/suite/apps').then(function (apps) {
+                apps.forEach(function (app) {
+                    var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+                    if (!tile) return;
+                    var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
+                        || { label: 'Inconnu', tone: 'neutral' };
+                    tile.className = 'launchpad-app launchpad-status-' + meta.tone;
+                    var label = qs('.launchpad-app-status-label', tile);
+                    if (label) label.textContent = meta.label;
+                });
+                var summary = qs('.launchpad-summary');
+                if (summary) {
+                    var enabled = apps.filter(function (app) { return app.enabled; });
+                    var online = enabled.filter(function (app) {
+                        return app.status === 'running';
+                    }).length;
+                    summary.textContent = online + '/' + enabled.length + ' en ligne';
+                }
+            }).catch(function () {
+                // Conserver le dernier statut connu si le réseau échoue.
+            }).then(function () {
+                launchpadRefreshing = false;
+            });
+        }
+
+        setInterval(refreshLaunchpadStatuses, 120000);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') {
+                refreshLaunchpadStatuses();
+            }
+        });
     }
 
     initSuiteNotificationPanel();

@@ -104,8 +104,12 @@
     {% endif %}
 </header>
 
-<div class="homepage"
+<div class="homepage{% if home_mode == 'launchpad' %} homepage--launchpad{% endif %}"
      {% if settings.background_url %}style="background-image: url('{{ settings.background_url }}');"{% endif %}>
+
+    {% if home_mode == 'launchpad' %}
+        {% include '_launchpad.html' %}
+    {% endif %}
 
     <!-- ═══ ONGLETS PAGES ═══ -->
     {% if pages|length > 0 %}
@@ -604,16 +608,7 @@
                             <option value="camera">📷 Caméra</option>
                             <option value="service">🔌 Service</option>
                             <option value="shortcut">🖇️ Icône lien</option>
-                            <option value="fabsuite">🔗 FabLab Suite</option>
                         </select>
-                    </div>
-
-                    <div class="mb-3" id="widgetConfigFabsuite" style="display: none;">
-                        <div class="alert alert-info small mb-0">
-                            <i class="bi bi-info-circle me-1"></i>
-                            Ce widget affiche toutes vos applications FabLab Suite enregistrées avec leur statut en temps réel.
-                            Ajoutez des apps dans <strong>Réglages › FabLab Suite</strong>.
-                        </div>
                     </div>
 
                     <div class="mb-3" id="widgetConfigNote" style="display: none;">
@@ -1011,10 +1006,6 @@
                                 <i class="bi bi-arrow-clockwise"></i> Rafraîchir toutes les apps
                             </button>
                             {% endif %}
-                            <div class="alert alert-info mt-3 small">
-                                <i class="bi bi-info-circle"></i>
-                                Ajoutez un widget <strong>FabLab Suite</strong> sur votre dashboard pour voir les informations en temps réel.
-                            </div>
                         </div>
                         <div class="tab-pane fade" id="stFabBoard">
                             <p class="text-muted mb-3">Configuration de FabBoard — le tableau de bord TV pour l'affichage des informations en temps réel.</p>

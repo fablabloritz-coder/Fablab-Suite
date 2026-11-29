@@ -1,0 +1,47 @@
+<section class="launchpad" aria-labelledby="launchpad-title">
+    <header class="launchpad-header">
+        <div>
+            <p class="launchpad-eyebrow">Applications FabSuite</p>
+            <h2 class="launchpad-title" id="launchpad-title">Ta FabSuite.</h2>
+        </div>
+        <p class="launchpad-summary" aria-live="polite">{{ launchpad_online }}/{{ launchpad_apps|length }} en ligne</p>
+    </header>
+
+    {% if launchpad_apps %}
+    <ul class="launchpad-apps">
+        {% for app in launchpad_apps %}
+        <li class="launchpad-app-item">
+            <a class="launchpad-app launchpad-status-{{ app.status_tone }}"
+               href="{{ app.browser_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-suite-app-id="{{ app.id }}"
+               style="--launchpad-app-color: {{ app.color }};">
+                <div class="launchpad-app-top">
+                    <span class="launchpad-app-icon" aria-hidden="true">
+                        <i class="bi {{ app.icon }}"></i>
+                    </span>
+                    <span class="launchpad-app-status">
+                        <span class="launchpad-app-dot" aria-hidden="true"></span>
+                        <span class="launchpad-app-status-label">{{ app.status_label }}</span>
+                    </span>
+                </div>
+                <h3 class="launchpad-app-name">{{ app.name }}</h3>
+                {% if app.description %}
+                <p class="launchpad-app-description">{{ app.description }}</p>
+                {% endif %}
+                <div class="launchpad-app-footer">
+                    <span class="launchpad-app-version">{{ app.version }}</span>
+                    <span class="launchpad-app-open">
+                        <span class="launchpad-app-open-label">Ouvrir</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="launchpad-empty">Aucune app FabSuite enregistrée.</p>
+    {% endif %}
+</section>
