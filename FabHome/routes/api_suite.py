@@ -26,7 +26,6 @@ GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
 UPDATES_CACHE_SECONDS = 300
 
 APP_RELEASE_PREFIXES = {
-    'fabhome': 'fabhome-v',
     'fabtrack': 'fabtrack-v',
     'pretgo': 'pretgo-v',
     'fabboard': 'fabboard-v',
@@ -241,7 +240,11 @@ def api_suite_list():
 @bp.route('/api/suite/updates')
 def api_suite_updates():
     """Compare les apps installées aux dernières releases GitHub."""
-    apps = [app for app in models.get_suite_apps() if app.get('enabled')]
+    apps = [
+        app for app in models.get_suite_apps()
+        if app.get('enabled')
+        and (app.get('app_id') or '').strip() != models.LAUNCHPAD_SELF_APP_ID
+    ]
     rank = {app_id: index for index, app_id in enumerate(models.LAUNCHPAD_APP_ORDER)}
     apps.sort(key=lambda app: (
         rank.get((app.get('app_id') or '').strip(), len(rank)),

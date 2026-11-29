@@ -108,19 +108,20 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         apps = self.models.get_launchpad_apps()
         self.assertEqual(
             [app['app_id'] for app in apps],
-            list(self.models.LAUNCHPAD_APP_ORDER),
+            [
+                app_id for app_id in self.models.LAUNCHPAD_APP_ORDER
+                if app_id != self.models.LAUNCHPAD_SELF_APP_ID
+            ],
         )
         self.assertEqual(
             sum(1 for app in apps if app['status'] == 'running'),
-            4,
+            3,
         )
 
     def test_launchpad_status_is_normalized(self):
         apps = {app['app_id']: app for app in self.models.get_launchpad_apps()}
         self.assertEqual(apps['fabtrack']['status_label'], 'Attention')
         self.assertEqual(apps['fabtrack']['status_tone'], 'warning')
-        self.assertEqual(apps['fabhome']['status_label'], 'En ligne')
-        self.assertEqual(apps['fabhome']['status_tone'], 'success')
 
     def test_disabled_app_is_excluded(self):
         app = next(
@@ -137,7 +138,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             apps = self.models.get_launchpad_apps()
             self.assertEqual(
                 [item['app_id'] for item in apps],
-                ['fabhome', 'fabtrack', 'pretgo', 'fabinventory'],
+                ['fabtrack', 'pretgo', 'fabinventory'],
             )
         finally:
             conn = self.models.get_db()
@@ -226,8 +227,13 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             'Le navigateur ne peut pas démarrer le GUI à distance', html)
         self.assertIn('En ligne', html)
         self.assertNotIn('gw-fabsuite', html)
+        fabhome_id = next(
+            app['id'] for app in self.models.get_suite_apps()
+            if app['app_id'] == self.models.LAUNCHPAD_SELF_APP_ID
+        )
+        self.assertNotIn(f'data-suite-app-id="{fabhome_id}"', html)
         positions = [html.index(name) for name in (
-            'FabHome', 'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
+            'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
 
     def _releases(self, overrides=None):
@@ -268,8 +274,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(apps['fabtrack']['latest'], '2.15.0')
         self.assertEqual(apps['fabtrack']['status'], 'update_available')
         self.assertEqual(apps['pretgo']['status'], 'update_available')
-        self.assertEqual(apps['fabhome']['status'], 'up_to_date')
-        self.assertEqual(apps['fabhome']['label'], 'À jour')
+        self.assertNotIn('fabhome', apps)
         self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
 
     def test_updates_report_suite_up_to_date(self):

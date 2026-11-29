@@ -773,8 +773,9 @@ def _browser_url(url):
     return url
 
 
+LAUNCHPAD_SELF_APP_ID = 'fabhome'
 LAUNCHPAD_APP_ORDER = (
-    'fabhome',
+    LAUNCHPAD_SELF_APP_ID,
     'fabtrack',
     'pretgo',
     'fabboard',
@@ -827,8 +828,12 @@ def _launchpad_app_view(app):
 
 
 def get_launchpad_apps():
-    """Apps activées, les cinq apps FabSuite d’abord."""
-    apps = [app for app in get_suite_apps() if app.get('enabled')]
+    """Apps activées à afficher, sans FabHome qui est déjà la page courante."""
+    apps = [
+        app for app in get_suite_apps()
+        if app.get('enabled')
+        and (app.get('app_id') or '').strip() != LAUNCHPAD_SELF_APP_ID
+    ]
     rank = {app_id: index for index, app_id in enumerate(LAUNCHPAD_APP_ORDER)}
     apps.sort(key=lambda app: (
         rank.get((app.get('app_id') or '').strip(), len(rank)),
