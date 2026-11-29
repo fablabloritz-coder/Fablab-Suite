@@ -1,4 +1,4 @@
-"""Test du délai de la vérification des versions du launchpad."""
+"""Test des fins de la vérification des versions du launchpad."""
 
 import json
 import shutil
@@ -33,15 +33,22 @@ class LaunchpadUpdateTimeoutTest(unittest.TestCase):
             )
         cls.payload = json.loads(process.stdout)
 
-    def test_update_check_does_not_wait_for_a_hung_manifest_refresh(self):
+    def test_update_check_finishes_on_timeout_and_render_error(self):
+        timeout = self.payload["timeout"]
         # Le client doit attendre plus que le timeout serveur de 5 s.
-        self.assertGreaterEqual(self.payload["elapsedMs"], 5500)
-        self.assertLess(self.payload["elapsedMs"], 8000)
+        self.assertGreaterEqual(timeout["elapsedMs"], 5500)
+        self.assertLess(timeout["elapsedMs"], 8000)
         self.assertEqual(
-            self.payload["initialLabel"], "Vérification des mises à jour…")
-        self.assertTrue(self.payload["pendingDisabled"])
-        self.assertEqual(self.payload["state"]["label"], "Suite à jour")
-        self.assertFalse(self.payload["buttonDisabled"])
+            timeout["initialLabel"], "Vérification des mises à jour…")
+        self.assertTrue(timeout["pendingDisabled"])
+        self.assertEqual(timeout["state"]["label"], "Suite à jour")
+        self.assertFalse(timeout["buttonDisabled"])
+
+        render_error = self.payload["renderError"]
+        self.assertEqual(render_error["state"]["status"], "unknown")
+        self.assertEqual(
+            render_error["state"]["label"], "Vérification impossible")
+        self.assertFalse(render_error["buttonDisabled"])
 
 
 if __name__ == "__main__":

@@ -9,11 +9,8 @@
         d.textContent = str;
         return d.innerHTML;
     }
-    function api(method, url, body, options) {
-        var opts = Object.assign({
-            method: method,
-            headers: { 'Content-Type': 'application/json' }
-        }, options || {});
+    function api(method, url, body) {
+        var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
         if (body) opts.body = JSON.stringify(body);
         return fetch(url, opts).then(function (r) {
             if (!r.ok) return r.json().catch(function () { return {}; })
@@ -2255,26 +2252,24 @@
 
         function refreshLaunchpadUpdates(refresh) {
             var statusGeneration = launchpadStatusGeneration;
-            var finished = false;
-            var watchdog = setTimeout(function () {
-                if (finished) return;
-                finished = true;
-                setLaunchpadUpdateState(
-                    'unknown',
-                    'Vérification impossible',
-                    'Délai dépassé : GitHub ou une app ne répond pas.'
-                );
-                markLaunchpadBadgesUnknown();
-                renderLaunchpadReleaseNotes([]);
-                launchpadUpdateButton.disabled = false;
-            }, 15000);
 
-            function finishCheck() {
-                if (finished) return;
-                finished = true;
-                clearTimeout(watchdog);
+            function showCheckFailure(detail) {
                 launchpadUpdateButton.disabled = false;
+                try {
+                    setLaunchpadUpdateState(
+                        'unknown', 'Vérification impossible', detail);
+                    markLaunchpadBadgesUnknown();
+                    renderLaunchpadReleaseNotes([]);
+                } catch (error) {
+                    launchpadUpdateState.textContent = 'Vérification impossible';
+                    launchpadUpdateDetail.textContent = detail;
+                }
             }
+
+            var watchdog = setTimeout(function () {
+                showCheckFailure(
+                    'Délai dépassé : GitHub ou une app ne répond pas.');
+            }, 15000);
 
             launchpadUpdateButton.disabled = true;
             launchpadUpdateState.textContent = 'Vérification des mises à jour…';
@@ -2283,26 +2278,17 @@
 
             // 6 s : marge au-dessus du timeout serveur de 5 s pour laisser
             // un manifeste lent finir avant de lire les versions.
-            var controller = window.AbortController ? new AbortController() : null;
             var syncTimer = null;
-            var syncDeadline = new Promise(function (resolve) {
-                syncTimer = setTimeout(function () {
-                    if (controller) controller.abort();
-                    resolve();
-                }, 6000);
+            var syncTimeout = new Promise(function (resolve) {
+                syncTimer = setTimeout(resolve, 6000);
             });
-            var synced = api(
-                'POST',
-                '/api/suite/apps/refresh',
-                null,
-                controller ? { signal: controller.signal } : undefined
-            ).catch(function () {
+            var synced = Promise.resolve().then(function () {
+                return api('POST', '/api/suite/apps/refresh');
+            }).catch(function () {
                 // La vérification GitHub reste utile si un manifeste ne répond pas.
                 return null;
             });
-            var syncReady = Promise.race([synced, syncDeadline]).then(function () {
-                clearTimeout(syncTimer);
-            });
+            var syncReady = Promise.race([synced, syncTimeout]);
 
             return Promise.allSettled([
                 syncReady.then(function () { return api('GET', url); }),
@@ -2338,11 +2324,15 @@
                     renderLaunchpadUpdateBadges(data.apps);
                     renderLaunchpadReleaseNotes(data.apps);
                 } else {
-                    setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
-                    markLaunchpadBadgesUnknown();
-                    renderLaunchpadReleaseNotes([]);
+                    showCheckFailure('GitHub est momentanément inaccessible.');
                 }
-            }).finally(finishCheck);
+            }).catch(function () {
+                showCheckFailure('Erreur pendant la vérification.');
+            }).finally(function () {
+                clearTimeout(syncTimer);
+                clearTimeout(watchdog);
+                launchpadUpdateButton.disabled = false;
+            });
         }
 
         launchpadUpdateButton.addEventListener('click', function () {

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Vérifie le délai de la vérification des versions du launchpad.
+ * Vérifie les fins de la vérification des versions du launchpad.
  *
- * Le POST de rafraîchissement des manifestes reste volontairement sans
- * réponse : la vérification doit quand même interroger les mises à jour et
- * réactiver le bouton après son délai borné.
+ * Scénario 1 : le POST de rafraîchissement ne répond jamais ; la vérification
+ * doit se replier après le délai borné et réactiver le bouton.
+ * Scénario 2 : le rendu des badges lève ; le texte doit passer à
+ * « Vérification impossible » et le bouton être réactivé.
  */
 "use strict";
 
@@ -31,76 +32,79 @@ function extractFunction(code, name) {
   throw new Error(`fonction non terminee : ${name}`);
 }
 
-function AbortControllerStub() {
-  this.aborted = false;
-  this.signal = {};
-}
-
-AbortControllerStub.prototype.abort = function () {
-  this.aborted = true;
-};
-
 const functionSource = extractFunction(source, "refreshLaunchpadUpdates");
-const rendered = { last: null };
-const button = { disabled: false };
-const updateState = { textContent: "" };
-const updateDetail = { textContent: "" };
 
-const context = {
-  console,
-  setTimeout,
-  clearTimeout,
-  Promise,
-  Date,
-  AbortController: AbortControllerStub,
-  window: { AbortController: AbortControllerStub },
-  launchpadUpdateButton: button,
-  launchpadUpdateState: updateState,
-  launchpadUpdateDetail: updateDetail,
-  launchpadStatusGeneration: 0,
-  launchpadUpdatedAt: "",
-  api: function (method, url) {
-    if (method === "POST") return new Promise(function () {});
-    if (url.indexOf("/api/suite/updates") === 0) {
-      return Promise.resolve({
-        status: "up_to_date",
-        label: "Suite à jour",
-        checked_at: new Date().toISOString(),
-        error: "",
-        apps: [],
-      });
-    }
-    if (url === "/api/suite/apps") return Promise.resolve([]);
-    return Promise.reject(new Error(`appel inattendu : ${method} ${url}`));
-  },
-  applyLaunchpadApps: function () {},
-  setLaunchpadUpdated: function () {},
-  setLaunchpadUpdateState: function (status, label, detail) {
-    rendered.last = { status, label, detail };
-  },
-  renderLaunchpadUpdateBadges: function () {},
-  renderLaunchpadReleaseNotes: function () {},
-  markLaunchpadBadgesUnknown: function () {},
-};
+function runScenario(renderError) {
+  const rendered = { last: null };
+  const button = { disabled: false };
+  const updateState = { textContent: "" };
+  const updateDetail = { textContent: "" };
 
-const refreshLaunchpadUpdates = vm.runInNewContext(
-  `(function () { ${functionSource} return refreshLaunchpadUpdates; })()`,
-  context,
-);
+  const context = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Date,
+    launchpadUpdateButton: button,
+    launchpadUpdateState: updateState,
+    launchpadUpdateDetail: updateDetail,
+    launchpadStatusGeneration: 0,
+    launchpadUpdatedAt: "",
+    api: function (method, url) {
+      if (method === "POST") {
+        return renderError ? Promise.resolve([]) : new Promise(function () {});
+      }
+      if (url.indexOf("/api/suite/updates") === 0) {
+        return Promise.resolve({
+          status: "up_to_date",
+          label: "Suite à jour",
+          checked_at: new Date().toISOString(),
+          error: "",
+          apps: [],
+        });
+      }
+      if (url === "/api/suite/apps") return Promise.resolve([]);
+      return Promise.reject(new Error(`appel inattendu : ${method} ${url}`));
+    },
+    applyLaunchpadApps: function () {},
+    setLaunchpadUpdated: function () {},
+    setLaunchpadUpdateState: function (status, label, detail) {
+      rendered.last = { status, label, detail };
+    },
+    renderLaunchpadUpdateBadges: function () {
+      if (renderError) throw new Error("erreur de rendu simulée");
+    },
+    renderLaunchpadReleaseNotes: function () {},
+    markLaunchpadBadgesUnknown: function () {},
+  };
 
-const started = Date.now();
-const pending = refreshLaunchpadUpdates(false);
-const initialLabel = updateState.textContent;
-const pendingDisabled = button.disabled;
+  const refreshLaunchpadUpdates = vm.runInNewContext(
+    `(function () { ${functionSource} return refreshLaunchpadUpdates; })()`,
+    context,
+  );
 
-pending.then(
-  function () {
-    console.log(JSON.stringify({
+  const started = Date.now();
+  const pending = refreshLaunchpadUpdates(false);
+  const initialLabel = updateState.textContent;
+  const pendingDisabled = button.disabled;
+
+  return pending.then(function () {
+    return {
       elapsedMs: Date.now() - started,
       initialLabel,
       pendingDisabled,
       state: rendered.last,
       buttonDisabled: button.disabled,
+    };
+  });
+}
+
+Promise.all([runScenario(false), runScenario(true)]).then(
+  function (results) {
+    console.log(JSON.stringify({
+      timeout: results[0],
+      renderError: results[1],
     }));
   },
   function (error) {
