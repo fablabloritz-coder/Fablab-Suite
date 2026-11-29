@@ -54,6 +54,15 @@ class LaunchpadReleaseDomTest(unittest.TestCase):
         self.assertTrue(no_url["linkHidden"])
         self.assertEqual(no_url["linkHref"], "")
 
+    def test_app_tile_refreshes_status_version_and_summary(self):
+        apps = self.payload["apps"]
+        self.assertEqual(apps["className"], "launchpad-app launchpad-status-success")
+        self.assertEqual(apps["label"], "En ligne")
+        self.assertEqual(apps["version"], "v2.1.4")
+        self.assertEqual(apps["summary"], "1/1 en ligne")
+        self.assertTrue(apps["updated"].startswith("Mis à jour à "))
+        self.assertFalse(apps["stale"])
+
 
 if __name__ == "__main__":
     unittest.main()

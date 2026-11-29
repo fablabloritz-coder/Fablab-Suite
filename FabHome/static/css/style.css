@@ -1539,6 +1539,28 @@ body.edit-mode .group-card {
     flex: 0 0 auto;
 }
 
+.launchpad-section-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 95vw;
+    margin: 0.25rem 0 0.5rem;
+    flex: 0 0 auto;
+    color: var(--fh-text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.launchpad-section-head::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--fh-card-border);
+}
+
 .launchpad-header {
     display: flex;
     align-items: flex-end;
@@ -1878,7 +1900,7 @@ body.edit-mode .group-card {
 
 .launchpad-apps {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 1rem;
     min-width: 0;
     margin: 0;
@@ -1906,10 +1928,24 @@ body.edit-mode .group-card {
         color-mix(in srgb, var(--launchpad-app-color) 14%, transparent),
         transparent 68%
     );
+    position: relative;
     color: var(--fh-text);
     text-decoration: none;
     overflow: hidden;
     transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.launchpad-app-link {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+}
+
+.launchpad-app > *:not(.launchpad-app-link) {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
 }
 
 .launchpad-app:hover {
@@ -1926,7 +1962,7 @@ body.edit-mode .group-card {
     transform: translateY(-2px);
 }
 
-.launchpad-app:focus-visible {
+.launchpad-app:focus-within {
     outline: 2px solid var(--launchpad-app-color);
     outline-offset: 3px;
 }
@@ -2084,6 +2120,29 @@ body.edit-mode .group-card {
     gap: 0.25rem;
     color: var(--launchpad-app-color);
     font-weight: 600;
+}
+
+.launchpad-app-footer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.launchpad-app-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--fh-text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+.launchpad-app-settings:hover {
+    color: var(--launchpad-app-color);
+    text-decoration: underline;
 }
 
 .launchpad-app .bi-arrow-right {

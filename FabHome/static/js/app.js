@@ -2040,6 +2040,7 @@
             unreachable: { label: 'Hors ligne', tone: 'offline' }
         };
         var launchpadRefreshing = false;
+        var launchpadStatusGeneration = 0;
         var launchpadUpdatedAt = '';
         var launchpadRefreshButton = qs('[data-launchpad-refresh]');
         var launchpadUpdated = qs('[data-launchpad-updated]');
@@ -2056,33 +2057,40 @@
             launchpadRefreshButton.classList.toggle('is-spinning', refreshing);
         }
 
+        function applyLaunchpadApps(apps) {
+            (apps || []).forEach(function (app) {
+                var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+                if (!tile) return;
+                var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
+                    || { label: 'Inconnu', tone: 'neutral' };
+                tile.className = 'launchpad-app launchpad-status-' + meta.tone;
+                var label = qs('.launchpad-app-status-label', tile);
+                if (label) label.textContent = meta.label;
+                var version = qs('[data-launchpad-version]', tile);
+                if (version) version.textContent = app.version ? 'v' + app.version : '—';
+            });
+            var summary = qs('.launchpad-summary');
+            if (summary) {
+                var enabled = (apps || []).filter(function (app) { return app.enabled; });
+                var online = enabled.filter(function (app) {
+                    return app.status === 'running';
+                }).length;
+                summary.textContent = online + '/' + enabled.length + ' en ligne';
+            }
+            launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
+        }
+
         function refreshLaunchpadStatuses() {
             if (launchpadRefreshing) return;
             launchpadRefreshing = true;
+            launchpadStatusGeneration += 1;
             setLaunchpadRefreshing(true);
             api('GET', '/api/suite/apps').then(function (apps) {
-                apps.forEach(function (app) {
-                    var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
-                    if (!tile) return;
-                    var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
-                        || { label: 'Inconnu', tone: 'neutral' };
-                    tile.className = 'launchpad-app launchpad-status-' + meta.tone;
-                    var label = qs('.launchpad-app-status-label', tile);
-                    if (label) label.textContent = meta.label;
-                });
-                var summary = qs('.launchpad-summary');
-                if (summary) {
-                    var enabled = apps.filter(function (app) { return app.enabled; });
-                    var online = enabled.filter(function (app) {
-                        return app.status === 'running';
-                    }).length;
-                    summary.textContent = online + '/' + enabled.length + ' en ligne';
-                }
-                launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-                setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
+                applyLaunchpadApps(apps);
             }).catch(function () {
                 // Conserver le dernier statut connu si le réseau échoue.
                 setLaunchpadUpdated(
@@ -2243,26 +2251,53 @@
         }
 
         function refreshLaunchpadUpdates(refresh) {
+            var statusGeneration = launchpadStatusGeneration;
             launchpadUpdateButton.disabled = true;
             launchpadUpdateState.textContent = 'Vérification des mises à jour…';
-            launchpadUpdateDetail.textContent = 'Comparaison avec GitHub';
+            launchpadUpdateDetail.textContent = 'Synchronisation des versions installées';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
-            api('GET', url).then(function (data) {
-                var detail = data.error;
-                var checkedAt = data.checked_at ? new Date(data.checked_at) : null;
-                if (!detail && checkedAt && !isNaN(checkedAt.getTime())) {
-                    detail = 'Dernière vérification à ' + checkedAt.toLocaleTimeString('fr-FR', {
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    });
+            var synced = api('POST', '/api/suite/apps/refresh').catch(function () {
+                // La vérification GitHub reste utile si un manifeste ne répond pas.
+                return null;
+            });
+            return Promise.allSettled([
+                synced.then(function () { return api('GET', url); }),
+                synced.then(function () { return api('GET', '/api/suite/apps'); })
+            ]).then(function (results) {
+                var updatesResult = results[0];
+                var appsResult = results[1];
+                // Un rafraîchissement de statuts lancé entre-temps est prioritaire.
+                if (statusGeneration === launchpadStatusGeneration) {
+                    if (appsResult.status === 'fulfilled') {
+                        applyLaunchpadApps(appsResult.value);
+                    } else {
+                        // Conserver les derniers statuts et signaler l'échec réseau.
+                        setLaunchpadUpdated(
+                            launchpadUpdatedAt
+                                ? 'Statuts indisponibles · dernière mise à jour à ' + launchpadUpdatedAt
+                                : 'Statuts indisponibles',
+                            true
+                        );
+                    }
                 }
-                setLaunchpadUpdateState(data.status, data.label, detail || 'Comparaison avec GitHub');
-                renderLaunchpadUpdateBadges(data.apps);
-                renderLaunchpadReleaseNotes(data.apps);
-            }).catch(function () {
-                setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
-                markLaunchpadBadgesUnknown();
-                renderLaunchpadReleaseNotes([]);
+                if (updatesResult.status === 'fulfilled') {
+                    var data = updatesResult.value;
+                    var detail = data.error;
+                    var checkedAt = data.checked_at ? new Date(data.checked_at) : null;
+                    if (!detail && checkedAt && !isNaN(checkedAt.getTime())) {
+                        detail = 'Dernière vérification à ' + checkedAt.toLocaleTimeString('fr-FR', {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        });
+                    }
+                    setLaunchpadUpdateState(data.status, data.label, detail || 'Comparaison avec GitHub');
+                    renderLaunchpadUpdateBadges(data.apps);
+                    renderLaunchpadReleaseNotes(data.apps);
+                } else {
+                    setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
+                    markLaunchpadBadgesUnknown();
+                    renderLaunchpadReleaseNotes([]);
+                }
             }).then(function () {
                 launchpadUpdateButton.disabled = false;
             });
