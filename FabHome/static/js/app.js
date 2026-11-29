@@ -2108,6 +2108,79 @@
         });
     }
 
+    // ── Launchpad : versions disponibles sur GitHub ──
+    if (qs('[data-launchpad-update-bar]')) {
+        var launchpadUpdateBar = qs('[data-launchpad-update-bar]');
+        var launchpadUpdateState = qs('[data-launchpad-update-state]');
+        var launchpadUpdateDetail = qs('[data-launchpad-update-detail]');
+        var launchpadUpdateButton = qs('[data-launchpad-check-updates]');
+        var launchpadChecking = false;
+
+        function setLaunchpadUpdateChecking(checking) {
+            launchpadChecking = checking;
+            if (!launchpadUpdateButton) return;
+            launchpadUpdateButton.disabled = checking;
+            launchpadUpdateButton.classList.toggle('is-spinning', checking);
+        }
+
+        function setLaunchpadUpdateState(status, label, detail) {
+            launchpadUpdateBar.className = 'launchpad-update-bar is-' + (status || 'unknown');
+            if (launchpadUpdateState) launchpadUpdateState.textContent = label;
+            if (launchpadUpdateDetail) launchpadUpdateDetail.textContent = detail;
+        }
+
+        function renderLaunchpadUpdateBadges(apps) {
+            (apps || []).forEach(function (item) {
+                var tile = qs('.launchpad-app[data-suite-app-id="' + item.id + '"]');
+                if (!tile) return;
+                var badge = qs('[data-launchpad-update-badge]', tile);
+                if (!badge) return;
+                var status = item.status || 'unknown';
+                badge.className = 'launchpad-app-update is-' + status;
+                badge.textContent = item.label || 'Inconnu';
+                badge.hidden = false;
+                badge.title = item.installed && item.latest
+                    ? 'Installé : v' + item.installed + ' · Dernière : v' + item.latest
+                    : 'Version installée ou dernière version inconnue';
+            });
+        }
+
+        function refreshLaunchpadUpdates(force) {
+            if (launchpadChecking) return;
+            setLaunchpadUpdateChecking(true);
+            if (launchpadUpdateState) launchpadUpdateState.textContent = 'Vérification des mises à jour…';
+            if (launchpadUpdateDetail) launchpadUpdateDetail.textContent = 'Comparaison avec GitHub';
+            var url = '/api/suite/updates' + (force ? '?refresh=1' : '');
+            api('GET', url).then(function (data) {
+                var detail = data.error || 'Comparaison avec GitHub';
+                var checkedAt = new Date(data.checked_at);
+                if (!isNaN(checkedAt.getTime())) {
+                    detail = data.error || ('Dernière vérification à ' + checkedAt.toLocaleTimeString('fr-FR', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    }));
+                }
+                setLaunchpadUpdateState(data.status, data.label || 'État inconnu', detail);
+                renderLaunchpadUpdateBadges(data.apps);
+            }).catch(function () {
+                setLaunchpadUpdateState(
+                    'unknown',
+                    'Vérification impossible',
+                    'GitHub est momentanément inaccessible.'
+                );
+            }).then(function () {
+                setLaunchpadUpdateChecking(false);
+            });
+        }
+
+        if (launchpadUpdateButton) {
+            launchpadUpdateButton.addEventListener('click', function () {
+                refreshLaunchpadUpdates(true);
+            });
+        }
+        refreshLaunchpadUpdates(false);
+    }
+
     initSuiteNotificationPanel();
 
     /* ══════════════════════════════════════

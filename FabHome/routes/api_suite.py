@@ -2,15 +2,166 @@
 
 import json
 import logging
+import os
+import re
 import ssl
+import threading
+import time
+from datetime import datetime, timezone
 from urllib.request import urlopen, Request
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 import models
 
 bp = Blueprint('api_suite', __name__)
 logger = logging.getLogger(__name__)
+
+# Dépôt public utilisé pour comparer les versions installées aux releases.
+GITHUB_REPOSITORY = (os.environ.get('FABSUITE_GITHUB_REPO')
+                     or 'fablabloritz-coder/Fablab-Suite').strip().strip('/')
+GITHUB_GUI_SCRIPT = 'run_fabsuite_ssh.ps1'
+GITHUB_GUI_BRANCH = 'main'
+GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
+UPDATES_CACHE_SECONDS = 300
+
+APP_RELEASE_PREFIXES = {
+    'fabhome': 'fabhome-v',
+    'fabtrack': 'fabtrack-v',
+    'pretgo': 'pretgo-v',
+    'fabboard': 'fabboard-v',
+    'fabinventory': 'fabinventory-v',
+}
+
+# Le cache ne porte que sur les dernières versions publiées : les versions
+# installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
+_updates_cache = {'expires_at': 0.0, 'versions': None}
+_updates_cache_lock = threading.Lock()
+
+
+def _version_key(value):
+    """Clé numérique pour comparer ``1.10.0`` et ``1.9.9`` sans packaging."""
+    match = re.match(r'^\s*v?(\d+(?:\.\d+)*)', str(value or ''))
+    if not match:
+        return ()
+    return tuple(int(part) for part in match.group(1).split('.'))
+
+
+def _latest_versions_from_releases(releases):
+    """Version stable la plus récente de chaque app dans les releases GitHub."""
+    latest = {}
+    for release in releases or []:
+        if release.get('draft') or release.get('prerelease'):
+            continue
+        tag = str(release.get('tag_name') or '').strip()
+        for app_id, prefix in APP_RELEASE_PREFIXES.items():
+            if not tag.startswith(prefix):
+                continue
+            version = tag[len(prefix):].strip()
+            if not version or not _version_key(version):
+                continue
+            current = latest.get(app_id)
+            if current is None or _version_key(version) > _version_key(current):
+                latest[app_id] = version
+    return latest
+
+
+def _fetch_github_releases():
+    """Liste des releases du dépôt, sans authentification (dépôt public)."""
+    url = (f'https://api.github.com/repos/{GITHUB_REPOSITORY}/releases'
+           '?per_page=100')
+    req = Request(url, headers={
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'FabHome-update-check',
+    })
+    with urlopen(req, timeout=8) as response:
+        return json.loads(response.read().decode('utf-8'))
+
+
+def _github_latest_versions(refresh=False):
+    """Dernières versions GitHub, avec un cache court pour éviter le quota."""
+    now = time.monotonic()
+    with _updates_cache_lock:
+        cached = _updates_cache['versions']
+        if not refresh and cached is not None and now < _updates_cache['expires_at']:
+            return cached
+
+    versions = _latest_versions_from_releases(_fetch_github_releases())
+    with _updates_cache_lock:
+        _updates_cache['versions'] = versions
+        _updates_cache['expires_at'] = time.monotonic() + UPDATES_CACHE_SECONDS
+    return versions
+
+
+def _build_updates_payload(apps, latest_versions=None, error=None):
+    """État de mise à jour de la suite et de chaque app enregistrée."""
+    latest_versions = latest_versions or {}
+    items = []
+    updates = 0
+    unknown = 0
+
+    for app in apps:
+        app_id = str(app.get('app_id') or '').strip().lower()
+        installed = str(app.get('version') or '').strip()
+        latest = str(latest_versions.get(app_id) or '').strip()
+        installed_key = _version_key(installed)
+        latest_key = _version_key(latest)
+
+        if error or not installed_key or not latest_key:
+            status = 'unknown'
+            label = 'Inconnu'
+            unknown += 1
+        elif latest_key > installed_key:
+            status = 'update_available'
+            label = f"Mise à jour v{latest}"
+            updates += 1
+        else:
+            status = 'up_to_date'
+            label = 'À jour'
+
+        items.append({
+            'id': app.get('id'),
+            'app_id': app_id,
+            'name': (app.get('name') or app_id).strip(),
+            'installed': installed,
+            'latest': latest,
+            'status': status,
+            'label': label,
+        })
+
+    if error:
+        suite_status = 'unknown'
+        label = 'Vérification impossible'
+    elif not items:
+        suite_status = 'unknown'
+        label = 'Aucune application enregistrée'
+    elif updates:
+        suite_status = 'update_available'
+        label = (f'{updates} mise à jour disponible' if updates == 1
+                 else f'{updates} mises à jour disponibles')
+    elif unknown:
+        suite_status = 'unknown'
+        label = 'Vérification partielle'
+    else:
+        suite_status = 'up_to_date'
+        label = 'Suite à jour'
+
+    return {
+        'status': suite_status,
+        'label': label,
+        'updates': updates,
+        'checked_at': datetime.now(timezone.utc).isoformat(),
+        'repository': GITHUB_REPOSITORY,
+        'error': error or '',
+        'apps': items,
+    }
+
+
+def _reset_updates_cache():
+    """Vide le cache (tests et diagnostic)."""
+    with _updates_cache_lock:
+        _updates_cache['versions'] = None
+        _updates_cache['expires_at'] = 0.0
 
 
 def _fetch_manifest(base_url):
@@ -85,6 +236,54 @@ def _check_health_endpoint(base_url, endpoint):
 def api_suite_list():
     """Liste toutes les apps FabLab Suite enregistrées."""
     return jsonify(models.get_suite_apps())
+
+
+@bp.route('/api/suite/updates')
+def api_suite_updates():
+    """Compare les apps installées aux dernières releases GitHub."""
+    apps = [app for app in models.get_suite_apps() if app.get('enabled')]
+    rank = {app_id: index for index, app_id in enumerate(models.LAUNCHPAD_APP_ORDER)}
+    apps.sort(key=lambda app: (
+        rank.get((app.get('app_id') or '').strip(), len(rank)),
+        (app.get('name') or '').lower(),
+    ))
+
+    refresh = request.args.get('refresh') == '1'
+    error = None
+    versions = {}
+    try:
+        versions = _github_latest_versions(refresh=refresh)
+    except Exception as exc:
+        logger.warning("Vérification des mises à jour GitHub impossible: %s", exc)
+        error = 'GitHub est momentanément inaccessible.'
+
+    response = jsonify(_build_updates_payload(apps, versions, error=error))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/api/suite/updates/gui')
+def api_suite_gui_launcher():
+    """Télécharge le lanceur Windows du GUI, forcé sur la dernière version."""
+    raw_url = (f'https://raw.githubusercontent.com/{GITHUB_REPOSITORY}/'
+               f'{GITHUB_GUI_BRANCH}/{GITHUB_GUI_SCRIPT}')
+    script = (
+        '@echo off\r\n'
+        'setlocal\r\n'
+        'title FabSuite - GUI (derniere version)\r\n'
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{raw_url}\'))) -Update"'
+        '\r\n'
+        'if errorlevel 1 pause\r\n'
+        'endlocal\r\n'
+    )
+    response = Response(script, content_type='application/octet-stream')
+    response.headers['Content-Disposition'] = (
+        f'attachment; filename="{GITHUB_GUI_FILENAME}"'
+    )
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @bp.route('/api/suite/apps', methods=['POST'])

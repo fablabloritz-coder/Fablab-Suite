@@ -16,6 +16,32 @@
         </div>
     </header>
 
+    <div class="launchpad-update-bar is-unknown" data-launchpad-update-bar>
+        <div class="launchpad-update-main">
+            <span class="launchpad-update-icon" aria-hidden="true">
+                <i class="bi bi-cloud-arrow-down"></i>
+            </span>
+            <div>
+                <p class="launchpad-update-state" data-launchpad-update-state aria-live="polite">Vérification des mises à jour…</p>
+                <p class="launchpad-update-detail" data-launchpad-update-detail>Comparaison avec GitHub</p>
+            </div>
+        </div>
+        <div class="launchpad-update-actions">
+            <button type="button" class="launchpad-update-check" data-launchpad-check-updates
+                    title="Vérifier les dernières versions sur GitHub">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                <span>Vérifier</span>
+            </button>
+            <a class="launchpad-update-gui"
+               href="{{ url_for('api_suite.api_suite_gui_launcher') }}"
+               download="FabSuite-GUI-Update.cmd"
+               title="Télécharge le lanceur officiel, puis ouvre-le pour démarrer la dernière version du GUI">
+                <i class="bi bi-window" aria-hidden="true"></i>
+                <span>Lancer le GUI</span>
+            </a>
+        </div>
+    </div>
+
     {% if launchpad_apps %}
     <ul class="launchpad-apps">
         {% for app in launchpad_apps %}
@@ -30,9 +56,12 @@
                     <span class="launchpad-app-icon" aria-hidden="true">
                         <i class="bi {{ app.icon }}"></i>
                     </span>
-                    <span class="launchpad-app-status">
-                        <span class="launchpad-app-dot" aria-hidden="true"></span>
-                        <span class="launchpad-app-status-label">{{ app.status_label }}</span>
+                    <span class="launchpad-app-badges">
+                        <span class="launchpad-app-status">
+                            <span class="launchpad-app-dot" aria-hidden="true"></span>
+                            <span class="launchpad-app-status-label">{{ app.status_label }}</span>
+                        </span>
+                        <span class="launchpad-app-update" data-launchpad-update-badge hidden></span>
                     </span>
                 </div>
                 <h3 class="launchpad-app-name">{{ app.name }}</h3>

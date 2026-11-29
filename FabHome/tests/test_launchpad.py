@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -216,11 +217,121 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-launchpad-refresh', html)
         self.assertIn('data-launchpad-updated', html)
         self.assertIn('launchpad-app-status-label', html)
+        self.assertIn('data-launchpad-update-bar', html)
+        self.assertIn('data-launchpad-check-updates', html)
+        self.assertIn('data-launchpad-update-badge', html)
+        self.assertIn('/api/suite/updates/gui', html)
         self.assertIn('En ligne', html)
         self.assertNotIn('gw-fabsuite', html)
         positions = [html.index(name) for name in (
             'FabHome', 'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
+
+    def _releases(self, overrides=None):
+        versions = {
+            manifest['app']: manifest['version']
+            for manifest in self.MANIFESTS
+        }
+        versions.update(overrides or {})
+        return [
+            {
+                'tag_name': f"{app}-v{version}",
+                'draft': False,
+                'prerelease': False,
+            }
+            for app, version in versions.items()
+        ]
+
+    def test_updates_are_compared_to_github_releases(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        releases = self._releases({'fabtrack': '2.15.0', 'pretgo': '1.12.0'})
+        # L'API GitHub ne trie pas les releases par version : la plus haute
+        # version publiée doit gagner, pas la première rencontrée.
+        releases = [
+            {'tag_name': 'fabtrack-v2.9.4', 'draft': False, 'prerelease': False},
+        ] + releases
+
+        with patch.object(api_suite, '_fetch_github_releases', return_value=releases):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'update_available')
+        self.assertEqual(payload['updates'], 2)
+        self.assertEqual(payload['label'], '2 mises à jour disponibles')
+        apps = {app['app_id']: app for app in payload['apps']}
+        self.assertEqual(apps['fabtrack']['latest'], '2.15.0')
+        self.assertEqual(apps['fabtrack']['status'], 'update_available')
+        self.assertEqual(apps['pretgo']['status'], 'update_available')
+        self.assertEqual(apps['fabhome']['status'], 'up_to_date')
+        self.assertEqual(apps['fabhome']['label'], 'À jour')
+        self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
+
+    def test_updates_report_suite_up_to_date(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=self._releases()
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'up_to_date')
+        self.assertEqual(payload['updates'], 0)
+        self.assertEqual(payload['label'], 'Suite à jour')
+        self.assertTrue(all(
+            app['status'] == 'up_to_date' for app in payload['apps']))
+
+    def test_updates_network_failure_is_reported_without_http_error(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases', side_effect=OSError('offline')
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload['status'], 'unknown')
+        self.assertEqual(payload['label'], 'Vérification impossible')
+        self.assertTrue(payload['error'])
+        self.assertTrue(all(
+            app['status'] == 'unknown' for app in payload['apps']))
+
+    def test_version_key_compares_numbers_not_strings(self):
+        import routes.api_suite as api_suite
+
+        self.assertGreater(
+            api_suite._version_key('2.14.0'),
+            api_suite._version_key('2.9.4'),
+        )
+        self.assertEqual(api_suite._version_key('v1.7.4'), (1, 7, 4))
+
+    def test_gui_launcher_forces_latest_version(self):
+        import routes.api_suite as api_suite
+
+        response = self.client.get('/api/suite/updates/gui')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'application/octet-stream')
+        self.assertIn(
+            'filename="FabSuite-GUI-Update.cmd"',
+            response.headers.get('Content-Disposition', ''),
+        )
+        script = response.get_data(as_text=True)
+        self.assertIn('run_fabsuite_ssh.ps1', script)
+        self.assertIn('-Update', script)
+        self.assertIn(
+            f'raw.githubusercontent.com/{api_suite.GITHUB_REPOSITORY}/main/',
+            script,
+        )
+        self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
 
     def test_fabsuite_widget_is_no_longer_offered(self):
         html = self._html()
