@@ -65,6 +65,9 @@
                 <div class="launchpad-app-top">
                     <span class="launchpad-app-icon" aria-hidden="true">
                         <i class="bi {{ app.icon }}"></i>
+                        <img class="launchpad-app-favicon" data-launchpad-favicon
+                             src="{{ url_for('api_suite.api_suite_app_favicon', app_id=app.id) }}"
+                             alt="" decoding="async">
                     </span>
                     <span class="launchpad-app-badges">
                         <span class="launchpad-app-status">

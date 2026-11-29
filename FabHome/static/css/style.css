@@ -1899,12 +1899,14 @@ body.edit-mode .group-card {
 }
 
 .launchpad-app-icon {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 48px;
     height: 48px;
     flex: 0 0 48px;
+    overflow: hidden;
     border: 1px solid color-mix(
         in srgb,
         var(--launchpad-app-color) 40%,
@@ -1918,6 +1920,19 @@ body.edit-mode .group-card {
     );
     color: var(--launchpad-app-color);
     font-size: 1.3rem;
+}
+
+.launchpad-app-icon.has-favicon i {
+    display: none;
+}
+
+.launchpad-app-favicon {
+    position: absolute;
+    inset: 5px;
+    width: calc(100% - 10px);
+    height: calc(100% - 10px);
+    border-radius: 8px;
+    object-fit: contain;
 }
 
 .launchpad-app-status {

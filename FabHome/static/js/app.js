@@ -2159,6 +2159,25 @@
             }
         }
 
+        function initLaunchpadFavicons() {
+            qsa('[data-launchpad-favicon]').forEach(function (img) {
+                var icon = img.parentNode;
+                function showFavicon() {
+                    icon.classList.add('has-favicon');
+                }
+                function removeFavicon() {
+                    img.remove();
+                }
+                if (img.complete) {
+                    if (img.naturalWidth) showFavicon();
+                    else removeFavicon();
+                } else {
+                    img.addEventListener('load', showFavicon);
+                    img.addEventListener('error', removeFavicon);
+                }
+            });
+        }
+
         function setLaunchpadUpdateState(status, label, detail) {
             launchpadUpdateBar.className = 'launchpad-update-bar is-' + status;
             launchpadUpdateState.textContent = label;
@@ -2221,6 +2240,7 @@
             refreshLaunchpadUpdates(true);
         });
         launchpadCopyButton.addEventListener('click', copyLaunchpadCommand);
+        initLaunchpadFavicons();
         refreshLaunchpadUpdates(false);
     }
 

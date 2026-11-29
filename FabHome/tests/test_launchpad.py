@@ -7,7 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -224,6 +224,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-launchpad-check-updates', html)
         self.assertIn('data-launchpad-copy-command', html)
         self.assertIn('Copier pour CMD', html)
+        self.assertIn('data-launchpad-favicon', html)
         self.assertIn('data-launchpad-update-badge', html)
         self.assertIn('/api/suite/updates/gui', html)
         self.assertIn('Télécharger le lanceur GUI', html)
@@ -239,6 +240,62 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         positions = [html.index(name) for name in (
             'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
+
+    def test_favicon_candidates_reads_declared_icon(self):
+        import routes.api_suite as api_suite
+
+        payload = (
+            b'<link rel="icon" href="/static/img/favicon.png" sizes="32x32">'
+            b'<link rel="apple-touch-icon" href="https://cdn.test/icon.png">'
+        )
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = payload
+        with patch.object(api_suite, 'urlopen', return_value=response):
+            urls = api_suite._favicon_candidates(
+                'http://fabboard.test', api_suite._favicon_context())
+
+        self.assertEqual(urls, [
+            'https://cdn.test/icon.png',
+            'http://fabboard.test/static/img/favicon.png',
+        ])
+
+    def test_app_favicon_is_proxied_and_cached(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_favicon_cache()
+        self.addCleanup(api_suite._reset_favicon_cache)
+        app = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == 'fabboard'
+        )
+        image = (b'\x89PNG\r\n\x1a\nfavicon', 'image/png')
+        with patch.object(
+            api_suite, '_load_app_favicon', return_value=image
+        ) as load:
+            first = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+            second = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.mimetype, 'image/png')
+        self.assertEqual(first.data, image[0])
+        self.assertEqual(first.headers['Cache-Control'], 'private, max-age=3600')
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(load.call_count, 1)
+
+    def test_app_favicon_returns_404_without_icon(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_favicon_cache()
+        self.addCleanup(api_suite._reset_favicon_cache)
+        app = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == 'fabtrack'
+        )
+        with patch.object(api_suite, '_load_app_favicon', return_value=None):
+            response = self.client.get(f'/api/suite/apps/{app["id"]}/favicon')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.headers['Cache-Control'], 'private, max-age=300')
 
     def test_copy_command_matches_gui_launcher(self):
         import routes.api_suite as api_suite

@@ -8,6 +8,7 @@ import ssl
 import threading
 import time
 from datetime import datetime, timezone
+from urllib.parse import urljoin
 from urllib.request import urlopen, Request
 
 from flask import Blueprint, Response, jsonify, request
@@ -31,6 +32,20 @@ APP_RELEASE_PREFIXES = {
     'fabboard': 'fabboard-v',
     'fabinventory': 'fabinventory-v',
 }
+
+FAVICON_CACHE_SECONDS = 3600
+FAVICON_FAILURE_SECONDS = 300
+FAVICON_MAX_BYTES = 512 * 1024
+FAVICON_CONTENT_TYPES = {
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+    'image/x-icon',
+    'image/vnd.microsoft.icon',
+}
+_favicon_cache = {}
+_favicon_cache_lock = threading.Lock()
 
 # Le cache ne porte que sur les dernières versions publiées : les versions
 # installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
@@ -171,6 +186,102 @@ def gui_launcher_command():
     )
 
 
+def _favicon_context():
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _favicon_candidates(base_url, ctx):
+    """URLs d’icônes déclarées dans la page d’accueil de l’app."""
+    base = base_url.rstrip('/')
+    request = Request(base + '/', headers={'User-Agent': 'FabHome-favicon'})
+    with urlopen(request, timeout=3, context=ctx) as response:
+        page = response.read(256 * 1024).decode('utf-8', errors='ignore')
+
+    candidates = []
+    for tag in re.findall(r'<link\s+[^>]*?>', page, re.IGNORECASE | re.DOTALL):
+        rel_match = re.search(r'rel=["\']([^"\']*)["\']', tag, re.IGNORECASE)
+        href_match = re.search(r'href=["\']([^"\']*)["\']', tag, re.IGNORECASE)
+        if not rel_match or not href_match:
+            continue
+        rel = rel_match.group(1).lower()
+        href = href_match.group(1).strip()
+        if ('icon' not in rel and 'apple-touch' not in rel) or not href:
+            continue
+        if href.startswith('data:'):
+            continue
+        size = 0
+        sizes_match = re.search(r'sizes=["\'](\d+)x\d+["\']', tag, re.IGNORECASE)
+        if sizes_match:
+            size = int(sizes_match.group(1))
+        elif 'apple-touch' in rel:
+            size = 180
+        candidates.append((size, urljoin(base + '/', href)))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [url for _, url in candidates]
+
+
+def _favicon_image(url, ctx):
+    request = Request(url, headers={'User-Agent': 'FabHome-favicon'})
+    with urlopen(request, timeout=3, context=ctx) as response:
+        data = response.read(FAVICON_MAX_BYTES + 1)
+        if not data or len(data) > FAVICON_MAX_BYTES:
+            return None
+        content_type = (response.headers.get('Content-Type') or '')
+        content_type = content_type.split(';', 1)[0].strip().lower()
+        if content_type not in FAVICON_CONTENT_TYPES:
+            return None
+        return data, content_type
+
+
+def _load_app_favicon(base_url):
+    """Télécharge le favicon configuré par une app, ou None."""
+    base = base_url.rstrip('/')
+    ctx = _favicon_context()
+    urls = []
+    try:
+        urls.extend(_favicon_candidates(base, ctx))
+    except Exception:
+        pass
+    urls.extend((base + '/favicon.ico', base + '/apple-touch-icon.png'))
+    for url in dict.fromkeys(urls):
+        try:
+            image = _favicon_image(url, ctx)
+        except Exception:
+            continue
+        if image:
+            return image
+    return None
+
+
+def _get_app_favicon(base_url):
+    """Favicon d’une app, avec cache court pour ne pas ralentir le launchpad."""
+    key = base_url.rstrip('/')
+    now = time.monotonic()
+    with _favicon_cache_lock:
+        cached = _favicon_cache.get(key)
+        if cached and now < cached['expires_at']:
+            return cached['image']
+
+    image = _load_app_favicon(key)
+    ttl = FAVICON_CACHE_SECONDS if image else FAVICON_FAILURE_SECONDS
+    with _favicon_cache_lock:
+        _favicon_cache[key] = {
+            'image': image,
+            'expires_at': time.monotonic() + ttl,
+        }
+    return image
+
+
+def _reset_favicon_cache():
+    """Vide le cache des favicons (tests et diagnostic)."""
+    with _favicon_cache_lock:
+        _favicon_cache.clear()
+
+
 def _fetch_manifest(base_url):
     """Récupère le manifest FabSuite d'une app distante."""
     url = base_url.rstrip('/') + '/api/fabsuite/manifest'
@@ -273,6 +384,22 @@ def api_suite_updates():
         apps, versions, checked_at=checked_at, error=error)
     response = jsonify(payload)
     response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/api/suite/apps/<int:app_id>/favicon')
+def api_suite_app_favicon(app_id):
+    """Sert le favicon d’une app de la suite, sans mélange HTTP/HTTPS."""
+    app = models.get_suite_app(app_id)
+    if not app or not app.get('enabled') or not app.get('url'):
+        return Response(status=404, headers={'Cache-Control': 'private, max-age=60'})
+    image = _get_app_favicon(app['url'])
+    if not image:
+        return Response(status=404, headers={'Cache-Control': 'private, max-age=300'})
+    data, content_type = image
+    response = Response(data, content_type=content_type)
+    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
 
