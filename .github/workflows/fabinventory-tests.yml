@@ -10,6 +10,10 @@ name: Tests FabInventory
 # reponse.
 #
 # Aucun secret n'est necessaire : les tests creent leur base temporaire.
+#
+# `unittest FabInventory` est un check requis de `main`. Le workflow ne filtre
+# donc pas les pull request par chemins : un check absent bloquerait toutes les
+# PR. Le push sur `main` reste filtre aux changements de l'application.
 on:
   push:
     branches: [main]
@@ -17,9 +21,6 @@ on:
       - "FabInventory/FabInventory/**"
       - ".github/workflows/fabinventory-tests.yml"
   pull_request:
-    paths:
-      - "FabInventory/FabInventory/**"
-      - ".github/workflows/fabinventory-tests.yml"
   workflow_dispatch:
 
 permissions:
