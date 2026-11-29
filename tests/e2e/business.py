@@ -21,6 +21,11 @@ def _marker(prefix: str) -> str:
     return f"{prefix} {stamp}"
 
 
+def _text(locator) -> str:
+    """Texte DOM brut, sans transformation CSS (`text-transform`)."""
+    return (locator.text_content() or "").strip()
+
+
 def fabhome(run: "SmokeRun") -> None:
     """Basculer l'accueil et vérifier le rafraîchissement des statuts."""
     with run.step("launchpad"):
@@ -41,7 +46,7 @@ def fabhome(run: "SmokeRun") -> None:
         tile = page.locator(".launchpad-app")
         assert tile.count() == 1, "la tuile FabSuite n'a pas été rendue"
         app_id = int(tile.get_attribute("data-suite-app-id"))
-        assert tile.locator(".launchpad-app-status-label").inner_text() == (
+        assert _text(tile.locator(".launchpad-app-status-label")) == (
             "En ligne"
         ), "le statut initial de la tuile est incorrect"
 
@@ -69,13 +74,13 @@ def fabhome(run: "SmokeRun") -> None:
             "() => !document.querySelector("
             "'[data-launchpad-refresh]').disabled"
         )
-        updated = page.locator("[data-launchpad-updated]").inner_text()
+        updated = _text(page.locator("[data-launchpad-updated]"))
         prefix = "Mis à jour à "
         assert updated.startswith(prefix), (
             f"heure de rafraîchissement absente : {updated!r}"
         )
         success_time = updated[len(prefix):]
-        assert page.locator(".launchpad-summary").inner_text() == (
+        assert _text(page.locator(".launchpad-summary")) == (
             "0/1 en ligne"
         ), "le résumé n'a pas suivi le statut rafraîchi"
 
@@ -100,10 +105,10 @@ def fabhome(run: "SmokeRun") -> None:
         assert page.locator("[data-launchpad-updated]").evaluate(
             "el => el.classList.contains('is-stale')"
         ), "l'état d'erreur n'est pas signalé"
-        assert tile.locator(".launchpad-app-status-label").inner_text() == (
+        assert _text(tile.locator(".launchpad-app-status-label")) == (
             "Hors ligne"
         ), "le dernier statut connu a été perdu"
-        assert page.locator(".launchpad-summary").inner_text() == (
+        assert _text(page.locator(".launchpad-summary")) == (
             "0/1 en ligne"
         ), "le dernier résumé connu a été perdu"
         page.unroute("**/api/suite/apps")
