@@ -16,6 +16,23 @@ Eviter la perte de contexte dans les sessions longues et reduire les regressions
 
 Les prompts complets sont dans le dossier `agents/`.
 
+## Skills FabLab Suite
+
+Avant d'agir, charger le skill correspondant :
+
+| Déclencheur | Skill |
+|---|---|
+| Toute tâche dans le monorepo | `fabsuite-context` |
+| Tests, ajout ou débogage de tests | `fabsuite-tests` |
+| Version, notes, changelog, tag, release | `fabsuite-release` |
+| Route, API, export ou champ sensible FabInventory | `fabinventory-access-review` |
+| Sauvegarde, restauration, timers, déploiement | `fabsuite-backup-ops` |
+
+Règle : si plusieurs s'appliquent, commencer par `fabsuite-context`,
+puis le skill spécialisé. Ne pas modifier le code avant de l'avoir lu.
+Ce routage s'applique à chaque étape du flux rapide ; il complète les règles
+ci-dessous sans les remplacer.
+
 ## Regles d execution
 
 1. Toujours commencer par Context Keeper.
