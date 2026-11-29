@@ -2281,15 +2281,15 @@
             launchpadUpdateDetail.textContent = 'Synchronisation des versions installées';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
 
-            // Le rafraîchissement des manifestes est borné : une app qui ne
-            // répond pas ne doit pas laisser la vérification en attente.
+            // 6 s : marge au-dessus du timeout serveur de 5 s pour laisser
+            // un manifeste lent finir avant de lire les versions.
             var controller = window.AbortController ? new AbortController() : null;
             var syncTimer = null;
             var syncDeadline = new Promise(function (resolve) {
                 syncTimer = setTimeout(function () {
                     if (controller) controller.abort();
                     resolve();
-                }, 4000);
+                }, 6000);
             });
             var synced = api(
                 'POST',

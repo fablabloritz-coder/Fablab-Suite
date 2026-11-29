@@ -34,7 +34,9 @@ class LaunchpadUpdateTimeoutTest(unittest.TestCase):
         cls.payload = json.loads(process.stdout)
 
     def test_update_check_does_not_wait_for_a_hung_manifest_refresh(self):
-        self.assertLess(self.payload["elapsedMs"], 6000)
+        # Le client doit attendre plus que le timeout serveur de 5 s.
+        self.assertGreaterEqual(self.payload["elapsedMs"], 5500)
+        self.assertLess(self.payload["elapsedMs"], 8000)
         self.assertEqual(
             self.payload["initialLabel"], "Vérification des mises à jour…")
         self.assertTrue(self.payload["pendingDisabled"])
