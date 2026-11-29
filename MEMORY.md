@@ -234,6 +234,15 @@ Workflow guardrails now in place:
 - Version gates: `release_notes_gen.py --check` + `changelog_gen.py` in CI
 - Chained CI after tag creation (`Version consistency on: workflow_run`)
 
+Recent privacy/workflow updates (2026-11-29):
+- FabInventory A+B (`01db2f0`) : `masters.notes` masquée aux anonymes ;
+  `url_download` et `commentaires` retirés du JSON du portail professeur.
+  `tests/test_read_privacy.py` : 10 tests ; suite complète 34 modules / 223
+  tests, exit 0.
+- `AGENTS.md` (`c2c20dc`) : section « Skills FabLab Suite » et routage
+  `fabsuite-context`, `fabsuite-tests`, `fabsuite-release`,
+  `fabinventory-access-review`, `fabsuite-backup-ops`.
+
 Session log: `docs/SESSION_LOG.md` (newest entry first).
 
 ## 16) If you are a new AI entering this repo

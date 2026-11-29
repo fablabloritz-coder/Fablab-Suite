@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-11-29 — FabInventory : confidentialité A+B et routage des skills
+
+**Fonctionnel**
+- Fiche master anonyme : `masters.notes` est vidée côté route ; la note libre
+  peut contenir un mot de passe ou un code d'accès.
+- Portail professeur : `url_download` et `commentaires` ne sont plus sérialisés
+  dans le JSON ; seules les colonnes utiles au portail sont lues.
+- `AGENTS.md` : section « Skills FabLab Suite » avec le routage
+  `fabsuite-context`, `fabsuite-tests`, `fabsuite-release`,
+  `fabinventory-access-review` et `fabsuite-backup-ops`.
+
+**Tests**
+- `tests.test_read_privacy` : 10 tests, dont note générale absente en anonyme
+  et présente admin/technicien, et absence de l'URL/commentaire dans le HTML
+  du portail professeur.
+- `python tests/run_all.py` : **34 modules, 223 tests, exit 0**.
+
+**Commits**
+- `01db2f0` FabInventory : masquer les notes générales et les URLs internes du
+  portail prof.
+- `c2c20dc` AGENTS : ajouter le routage des skills FabLab Suite.
+
+**Prochaine action**
+- Committer et pousser ces mises à jour documentaires sur `main`.
+
+---
+
 ## 2026-11-28 — FabInventory : fermeture des lectures roadmap et pack minimal
 
 **Fonctionnel**
