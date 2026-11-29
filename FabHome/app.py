@@ -93,7 +93,12 @@ init_admin_auth(
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne
 # doit pas empecher l'usage courant.
-_ADMIN_EXEMPT_API_WRITES = {'/api/profiles/switch'}
+_ADMIN_EXEMPT_API_WRITES = {
+    '/api/profiles/switch',
+    # Relit les manifestes des apps (versions/statuts) : rafraîchissement
+    # du launchpad, sans modification d'un réglage utilisateur.
+    '/api/suite/apps/refresh',
+}
 
 
 @app.before_request

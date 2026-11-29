@@ -811,6 +811,10 @@ def _launchpad_app_view(app):
     status_label, status_tone = LAUNCHPAD_STATUS_META.get(
         status, LAUNCHPAD_UNKNOWN_STATUS)
     url = (app.get('url') or '').strip()
+    browser_url = app.get('browser_url') or _browser_url(url)
+    settings_url = ''
+    if app_id == 'fabboard' and browser_url:
+        settings_url = browser_url.rstrip('/') + '/parametres'
 
     return {
         'id': app.get('id'),
@@ -820,7 +824,8 @@ def _launchpad_app_view(app):
         'description': (app.get('description') or '').strip(),
         'icon': (app.get('icon') or '').strip() or 'bi-app',
         'color': (app.get('color') or '').strip() or '#6c757d',
-        'browser_url': app.get('browser_url') or _browser_url(url),
+        'browser_url': browser_url,
+        'settings_url': settings_url,
         'status': status,
         'status_label': status_label,
         'status_tone': status_tone,
