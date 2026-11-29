@@ -6,6 +6,49 @@ action imperative.
 
 ---
 
+## 2026-11-29 — Audit de cohérence et outillage projet
+
+**Fonctionnel**
+- `auto-release` lance désormais les trois checks requis sur sa branche de
+  liens (`e2e.yml`, `tests.yml`, `fabinventory-tests.yml`) : une PR créée avec
+  `GITHUB_TOKEN` ne déclenche pas les workflows `pull_request` et restait sinon
+  bloquée.
+- `auto-release` ajoute explicitement
+  `FabInventory/FabInventory/static/release-notes.json` : le motif
+  `*/static/release-notes.json` ne couvre pas le projet imbriqué.
+- Documentation alignée sur les cinq applications : README racine (liste,
+  structure, accès local, table des workflows, check requis),
+  `docs/APPLICATIONS.md`, `INSTALL_UBUNTU.md`, README FabInventory.
+- README des apps : bannière monorepo, table de suite avec FabInventory et
+  liens vers les dossiers du dépôt canonique ; suppression des références à
+  `fabsuite-spec`.
+- Versions de référence corrigées dans `MEMORY.md` (FabBoard 3.9.1, PretGo
+  1.11.4) et docstring FabHome sans numéro de version.
+
+**Documentation / outillage**
+- Ajout de `LICENSE` (MIT), `CONTRIBUTING.md`, `SECURITY.md`, `.editorconfig`
+  et `.github/pull_request_template.md`.
+- Quick start racine : génération explicite de `FLASK_SECRET_KEY`, nécessaire
+  au service FabInventory ; commentaire `.env.example` corrigé.
+
+**Vérifications**
+- Baseline avant audit : racine exit 0, Fabtrack 105, FabBoard 102, PretGo 78,
+  FabHome 32, FabInventory 35 modules / 228 tests, exit 0.
+- YAML des workflows parsé ; `git diff --check` OK ; `py_compile` FabHome OK.
+
+**Risques / non couverts**
+- `Version consistency` reste rouge tant que la note
+  « Unifier l'authentification et ajouter la suite e2e » est en attente sur les
+  cinq apps : la résoudre exige une release, non publiée dans cet audit.
+- Docker Compose non exécuté dans cette VM ; le quick start et les healthchecks
+  n'ont pas été revalidés en conteneur.
+
+**Prochaine action**
+- Ouvrir la PR d'audit, attendre les trois checks requis, puis décider du lot de
+  release qui résoudra la note en attente.
+
+---
+
 ## 2026-11-29 — Suite : compte administrateur commun
 
 **Fonctionnel**

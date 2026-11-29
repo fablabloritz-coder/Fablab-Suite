@@ -19,6 +19,8 @@
 
 ---
 
+> **Monorepo** : FabTrack est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
+
 ## 📋 Présentation
 
 **FabTrack** est une application web locale de suivi et d'analyse des consommations de matériaux et de l'utilisation des machines d'un Fablab. Elle remplace un suivi par tableur par une interface moderne, rapide et entièrement autonome — **aucune dépendance cloud**.
@@ -242,12 +244,13 @@ Fabtrack fait partie de la FabLab Suite :
 
 | Application | Description | Port |
 |---|---|---|
-| **[FabHome](https://github.com/fablabloritz-coder/FabHome)** | Hub central — portail et dashboard | 3001 |
-| **[PretGo](https://github.com/fablabloritz-coder/PretGo)** | Gestion de prêts de matériel | 5000 |
+| **[FabHome](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabHome)** | Hub central — portail et dashboard | 3001 |
+| **[PretGo](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/PretGo)** | Gestion de prêts de matériel | 5000 |
 | **Fabtrack** | Suivi des consommations machines | 5555 |
-| **[FabBoard](https://github.com/fablabloritz-coder/FabBoard)** | Dashboard TV temps réel | 5580 |
+| **[FabBoard](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabBoard)** | Dashboard TV temps réel | 5580 |
+| **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Pour déployer toute la suite en une commande, un `docker-compose.yml` unifié est disponible à la racine du dépôt parent [fabsuite-spec](https://github.com/fablabloritz-coder/fabsuite-spec).
+Pour déployer toute la suite en une commande, utilisez le `docker-compose.yml` de la racine du monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 

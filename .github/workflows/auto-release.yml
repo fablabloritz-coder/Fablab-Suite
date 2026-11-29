@@ -108,7 +108,9 @@ jobs:
 
           branche="auto-release/liens-${GITHUB_RUN_ID}"
           git checkout -b "$branche"
-          git add -A -- '*/static/release-notes.json'
+          # FabInventory est imbrique : le motif a un niveau ne couvre pas
+          # FabInventory/FabInventory/static/release-notes.json.
+          git add -A -- '*/static/release-notes.json' 'FabInventory/FabInventory/static/release-notes.json'
           # Sujet en "Docs:" : le generateur de notes ignore ces commits, donc
           # ce retour d'ecriture ne laisse pas de note en attente.
           git commit -m "Docs: lier les notes de version aux releases publiees"
@@ -117,12 +119,15 @@ jobs:
           # La protection de main exige une pull request : le push direct est
           # refuse, meme pour l'auto-release. On propose donc les liens dans une
           # PR. Une PR creee avec GITHUB_TOKEN ne declenche pas les workflows
-          # `pull_request` : on lance explicitement l'e2e sur la branche.
+          # `pull_request` : on lance explicitement les trois checks requis
+          # (e2e, tests racine, tests FabInventory) sur la branche.
           if gh pr create --base main --head "$branche" \
             --title "Docs: lier les notes de version aux releases publiees" \
             --body "Mise a jour automatique des liens de release apres Auto release."; then
-            gh workflow run e2e.yml --ref "$branche" || \
-              echo "::warning::E2E non lancee sur $branche ; relancer le workflow manuellement."
+            for workflow in e2e.yml tests.yml fabinventory-tests.yml; do
+              gh workflow run "$workflow" --ref "$branche" || \
+                echo "::warning::workflow $workflow non lance sur $branche ; le relancer manuellement."
+            done
           else
             echo "::warning::PR non creee ; branche $branche poussee, ouvrir la PR manuellement."
           fi

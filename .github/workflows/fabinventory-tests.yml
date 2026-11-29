@@ -4,8 +4,8 @@ name: Tests FabInventory
 #
 # `Version consistency` ne lance les suites applicatives qu'apres `Auto
 # release`, donc apres fusion sur `main` : une regression pouvait atteindre la
-# branche principale sans controle. Ce workflow rejoue les suites locales des
-# qu'une PR touche l'application, ainsi qu'un parc synthetique de 500 PC pour
+# branche principale sans controle. Ce workflow rejoue les suites locales de
+# l'application sur chaque PR, ainsi qu'un parc synthetique de 500 PC pour
 # verifier que les pages critiques gardent leur budget SQL et leur temps de
 # reponse.
 #

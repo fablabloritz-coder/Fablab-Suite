@@ -172,16 +172,14 @@ Server maintenance:
 
 ## 15) Current baseline snapshot
 App versions:
-- Fabtrack 2.14.0 | FabBoard 3.8.1 | PretGo 1.11.2 | FabHome 1.7.4 | FabInventory 2.1.4
+- Fabtrack 2.14.0 | FabBoard 3.9.1 | PretGo 1.11.4 | FabHome 1.7.4 | FabInventory 2.1.4
 
 Recent commits (latest first):
-- FabBoard 3.8.1 : mode portrait plein ecran (conteneur en 100%), CSS/JS du
-  dashboard versionnes en query string pour eviter le cache d'un kiosque
-- FabBoard 3.8.0 : widget « dependances externes » (missions Fabtrack liees a un
-  autre service, groupees par service, filtrables, echeance + etape)
-- FabBoard 3.7.0 : double ecran (`/ecran/2`, affectation des slides par ecran)
-  et orientation par ecran (paysage / portrait / portrait inverse)
-- PretGo 1.11.2 : reprise douce qui supprime les lignes de blocage
+- `4e2a066` CI : rendre FabInventory obligatoire sur les pull requests (#14)
+- `5da83b8` CI : adapter l'auto-release à la protection de main
+- `b5cdf4d` FabSuite : unifier l'authentification et ajouter la suite e2e
+- `de59046` Docs : consigner /sante réservé au staff
+- `7080f23` FabInventory : réserver /sante au staff
   redondantes d'un meme episode au demarrage (une seule conservee)
 - PretGo 1.11.1 : historique des rappels lisible (rangs X/limite, lignes
   bloquees « — », dates et en-tetes sur une ligne)

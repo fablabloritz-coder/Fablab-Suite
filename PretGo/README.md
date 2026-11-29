@@ -10,6 +10,8 @@ Application web de gestion de prêt de matériel pour **établissements scolaire
 
 ---
 
+> **Monorepo** : PretGo est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
+
 ## 🎯 À quoi ça sert ?
 
 Vous gérez le matériel informatique d'un établissement scolaire (collège, lycée…) et vous avez besoin de :
@@ -302,12 +304,13 @@ PretGo fait partie de la FabLab Suite :
 
 | Application | Description | Port |
 |---|---|---|
-| **[FabHome](https://github.com/fablabloritz-coder/FabHome)** | Hub central — portail et dashboard | 3001 |
+| **[FabHome](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabHome)** | Hub central — portail et dashboard | 3001 |
 | **PretGo** | Gestion de prêts de matériel | 5000 |
-| **[Fabtrack](https://github.com/fablabloritz-coder/Fabtrack)** | Suivi des consommations machines | 5555 |
-| **[FabBoard](https://github.com/fablabloritz-coder/FabBoard)** | Dashboard TV temps réel | 5580 |
+| **[Fabtrack](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/Fabtrack)** | Suivi des consommations machines | 5555 |
+| **[FabBoard](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabBoard)** | Dashboard TV temps réel | 5580 |
+| **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Pour déployer toute la suite en une commande, un `docker-compose.yml` unifié est disponible à la racine du dépôt parent [fabsuite-spec](https://github.com/fablabloritz-coder/fabsuite-spec).
+Pour déployer toute la suite en une commande, utilisez le `docker-compose.yml` de la racine du monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 
