@@ -186,6 +186,30 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             for name in self.app.jinja_env.list_templates():
                 self.app.jinja_env.get_template(name)
 
+    def test_static_assets_are_versioned(self):
+        html = self._html()
+        self.assertRegex(html, r'/static/css/style\.css\?v=[0-9a-f]{12}')
+        self.assertRegex(html, r'/static/js/app\.js\?v=[0-9a-f]{12}')
+
+    def test_static_asset_version_changes_with_content(self):
+        import app as app_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            asset = os.path.join(tmp, 'theme.css')
+            with open(asset, 'w', encoding='utf-8') as handle:
+                handle.write('body { color: red; }')
+            old_folder = app_module.app.static_folder
+            app_module.app.static_folder = tmp
+            try:
+                with app_module.app.test_request_context():
+                    first = app_module.static_asset('theme.css')
+                    with open(asset, 'w', encoding='utf-8') as handle:
+                        handle.write('body { color: blue; }')
+                    second = app_module.static_asset('theme.css')
+            finally:
+                app_module.app.static_folder = old_folder
+        self.assertNotEqual(first, second)
+
     def test_home_mode_selector_renders(self):
         html = self._html()
         self.assertIn('name="home_mode"', html)

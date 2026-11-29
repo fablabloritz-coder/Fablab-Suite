@@ -1246,5 +1246,5 @@ const PAGE_DATA = {
     suiteApps: {{ suite_apps_json | safe }}
 };
 </script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ static_asset('js/app.js') }}"></script>
 {% endblock %}
