@@ -5,6 +5,8 @@
 
 **Dashboard TV temps réel pour Fablab** — Affiche statistiques, calendrier, météo et état des machines sur un écran dédié via un système de slides configurables.
 
+> **Monorepo** : FabBoard est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
+
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.1-green?logo=flask&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-local-lightgrey?logo=sqlite&logoColor=white)
@@ -21,12 +23,13 @@ FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour 
 
 | Application | Description | Port |
 |---|---|---|
-| **[FabHome](https://github.com/fablabloritz-coder/FabHome)** | Hub central — portail et dashboard | 3001 |
-| **[PretGo](https://github.com/fablabloritz-coder/PretGo)** | Gestion de prêts de matériel | 5000 |
-| **[Fabtrack](https://github.com/fablabloritz-coder/Fabtrack)** | Suivi des consommations machines | 5555 |
+| **[FabHome](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabHome)** | Hub central — portail et dashboard | 3001 |
+| **[PretGo](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/PretGo)** | Gestion de prêts de matériel | 5000 |
+| **[Fabtrack](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/Fabtrack)** | Suivi des consommations machines | 5555 |
 | **FabBoard** | Dashboard TV temps réel | 5580 |
+| **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Les applications sont **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et aux sources CalDAV configurées.
+Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et aux sources CalDAV configurées. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 

@@ -240,7 +240,7 @@ FabInventory/
 ## Tests et mesures
 
 ```bash
-python3 tests/run_all.py        # 30 modules, 194 tests, un processus par module
+python3 tests/run_all.py        # 35 modules, 228 tests, un processus par module
 python3 tools/parc_scale.py --db /tmp/parc-500.db --force --benchmark
 ```
 
@@ -252,7 +252,8 @@ master ou par snapshot (N+1). Le jeu n'est jamais committé : il est généré �
 demande.
 
 La CI `.github/workflows/fabinventory-tests.yml` rejoue les suites et cette
-mesure sur chaque PR touchant l'application, avant fusion.
+mesure sur chaque PR, avant fusion. Le check `unittest FabInventory` est requis
+sur `main`.
 
 ## Stack technique
 

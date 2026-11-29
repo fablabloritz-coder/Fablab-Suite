@@ -3,6 +3,8 @@
 Page d'accueil web auto-hébergée avec **interface d'administration graphique**.
 Remplace avantageusement Homepage (gethomepage.dev) sans avoir à toucher du YAML : tout se configure depuis le navigateur.
 
+> **Monorepo** : FabHome est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
+
 ## Fonctionnalités
 
 - **Groupes de liens** organisés en grille responsive

@@ -65,13 +65,29 @@ Cas d'usage:
 - afficher missions en cours
 - diffuser informations synthétiques sur écran
 
+## FabInventory (inventaire IT)
+
+Rôle:
+- centraliser les inventaires logiciels des masters
+- suivre les versions, licences, absences et l'évolution du parc
+- produire les rapports et exports d'audit
+
+Pour qui:
+- équipe informatique du FabLab
+- administrateurs et techniciens
+
+Cas d'usage:
+- importer un scan de master et comparer deux scans
+- préparer un pack logiciel et suivre les absences
+- consulter les rapports parc et les exports CSV
+
 ## Compte administrateur commun
 
 Les cinq applications partagent le même contrat d'administration :
 
 - compte de base `admin` / `1234` ;
 - changement du mot de passe imposé à la première connexion ;
-- un cookie et une clé de signature par application (`fabsuite_<app>_session`, sous-clé HMAC du secret partagé), donc aucune connexion croisée entre deux ports, même avec un `FLASK_SECRET_KEY` commun ;
+- un cookie et une clé de signature par application (`fabsuite_<app>_session`, sous-clé HMAC de la clé de base de l'application), donc aucune connexion croisée entre deux ports ; FabHome lit `FABHOME_SECRET`, les autres applications lisent `FLASK_SECRET_KEY` (FabInventory : `SECRET_KEY`) ;
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
 - l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
 
@@ -96,6 +112,7 @@ Endpoints FabSuite standard:
 - Fabtrack: 5555
 - PretGo: 5000
 - FabBoard: 5580
+- FabInventory: 5590
 
 ## Pourquoi ce découpage en apps
 

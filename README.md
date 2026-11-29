@@ -7,6 +7,7 @@ Ce monorepo regroupe :
 - Fabtrack : machines, consommations, stock, missions
 - PretGo : gestion des prêts de matériel
 - FabBoard : affichage TV / dashboard visuel
+- FabInventory : inventaire IT des masters
 - Outils d'installation : `fabsuite-ubuntu.sh` + `fabsuite_ssh_gui.py`
 
 ## Objectif
@@ -26,12 +27,14 @@ Structure principale :
 - `Fabtrack/`
 - `PretGo/`
 - `FabBoard/`
+- `FabInventory/FabInventory/` (projet imbriqué)
 - `docker-compose.yml` (lancement global local)
 - `.env.example` (variables de base)
 - `fabsuite-ubuntu.sh` (installation et maintenance serveur)
 - `fabsuite-ubuntu.env.example` (config serveur)
 - `fabsuite_ssh_gui.py` (assistant SSH graphique — interface Eel/Bootstrap)
 - `web/` (interface HTML/CSS/JS du GUI)
+- `LICENSE` (MIT), `CONTRIBUTING.md`, `SECURITY.md`
 - `INSTALL_UBUNTU.md` (guide serveur pas à pas)
 - `docs/APPLICATIONS.md` (détail métier par application)
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
@@ -168,6 +171,8 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 
 ```bash
 cp .env.example .env
+# FabInventory refuse de démarrer sans clé non vide.
+export FLASK_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 docker compose up -d --build
 ```
 
@@ -176,6 +181,7 @@ Accès local :
 - Fabtrack : `http://localhost:5555`
 - PretGo : `http://localhost:5000`
 - FabBoard : `http://localhost:5580`
+- FabInventory : `http://localhost:5590`
 
 ### Installation serveur Ubuntu manuelle
 
@@ -429,15 +435,22 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 
 | Workflow | Déclencheur | Rôle |
 |---|---|---|
+| `tests.yml` | push sur `main`, pull request, manuel | Tests racine, check requis `unittest (racine)` |
+| `fabinventory-tests.yml` | push sur `main` (FabInventory), pull request, manuel | Suites FabInventory, compilation des templates et parc 500 PC ; check requis `unittest FabInventory` |
+| `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard ; check requis `Cinq scénarios Playwright` |
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
-| `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard, avec dépendances des apps, installation de Chromium et export des captures d'échec dans `e2e-captures-<n>` |
-| `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis commite les liens `url` des notes |
+| `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; lance les trois checks requis sur cette branche |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
 
 Les workflows sont **enchaînés** : `auto-release` crée les tags, puis `version-consistency`
 contrôle que chaque version publiée a bien le sien. Le contrôle n'est donc plus lancé sur le push
 lui-même — c'est ce qui provoquait des rouges sur une release publiée quelques secondes après le
 début du contrôle, et obligeait à repousser un commit vide pour relancer la CI.
+
+La protection de `main` exige une PR, `unittest (racine)`, `unittest FabInventory` et
+`Cinq scénarios Playwright`, avec `strict: true`. Une PR créée par le `GITHUB_TOKEN` ne déclenche
+pas les workflows `pull_request` : `auto-release` lance explicitement ces trois workflows sur la
+branche des liens de release.
 
 `github-release` couvre le cas d'un tag poussé à la main, `auto-release` celui d'un push sans tag.
 Une application dont les notes sont en attente est ignorée par `auto-release` ; si elle n'a encore
@@ -854,3 +867,9 @@ Le repo est préparé pour une publication propre :
 - valeurs serveur spécifiques retirées du code d'installation
 - variables sensibles externalisées (`.env`, `fabsuite-ubuntu.env`)
 - fichiers locaux/outils de debug exclus via `.gitignore`
+
+## Contribution, sécurité et licence
+
+- Guide de contribution et commandes de test : `CONTRIBUTING.md`
+- Signalement privé d'une vulnérabilité : `SECURITY.md`
+- Licence MIT : voir `LICENSE`

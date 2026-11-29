@@ -7,6 +7,7 @@ Applications incluses:
 - Fabtrack (machines, stats, stock, missions)
 - PretGo (emprunts)
 - FabBoard (dashboard TV)
+- FabInventory (inventaire IT des masters)
 
 ## 1) Préparer le serveur Ubuntu
 
@@ -42,8 +43,8 @@ Paramètres importants:
 - `GIT_REPO_URL` : URL Git du monorepo (ex: `https://github.com/fablabloritz-coder/Fablab-Suite.git`)
 - `GIT_BRANCH` : branche à déployer (`main` par défaut)
 - `INSTALL_DIR` : dossier cible sur le serveur (`$HOME/fablab-suite` conseillé)
-- Ports (`FABHOME_PORT`, `FABTRACK_PORT`, `PRETGO_PORT`, `FABBOARD_PORT`)
-- URLs inter-apps (`FABTRACK_URL`, `PRETGO_URL`, `FABBOARD_URL`) : laissez vide pour utiliser automatiquement `host.docker.internal:<port>`
+- Ports (`FABHOME_PORT`, `FABTRACK_PORT`, `PRETGO_PORT`, `FABBOARD_PORT`, `FABINVENTORY_PORT`)
+- URLs inter-apps (`FABTRACK_URL`, `PRETGO_URL`, `FABBOARD_URL`, `FABINVENTORY_URL`) : laissez vide pour utiliser automatiquement `host.docker.internal:<port>`
 
 Important:
 - Le mode legacy (un repo Git par app) n'est plus utilisé pour `install`/`update`.
@@ -60,7 +61,7 @@ Ce que fait la commande:
 1. Clone (ou met à jour) le monorepo.
 2. Génère `FLASK_SECRET_KEY` si vide.
 3. Démarre chaque app avec son propre `docker-compose.yml`.
-4. Auto-enregistre Fabtrack/PretGo/FabBoard dans FabHome.
+4. Auto-enregistre Fabtrack/PretGo/FabBoard/FabInventory dans FabHome.
 
 ## 4) Commandes de maintenance
 
@@ -157,6 +158,7 @@ Depuis votre PC:
 - `http://SERVER_IP:5555` -> Fabtrack
 - `http://SERVER_IP:5000` -> PretGo
 - `http://SERVER_IP:5580` -> FabBoard
+- `http://SERVER_IP:5590` -> FabInventory
 
 ## 6) Installation assistée via interface graphique (optionnel)
 
