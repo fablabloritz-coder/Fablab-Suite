@@ -2,9 +2,9 @@
 
 Chaque fonction part d'une base temporaire vierge préparée par ``server.py`` :
 FabHome bascule l'accueil, vérifie le rafraîchissement des statuts, réinitialise
-une disposition Bento réduite puis déplace une carte et un widget autonome par
-glisser-déposer, réordonne les liens d'une carte et pose un groupe non placé
-depuis la palette,
+une disposition Bento réduite puis déplace une carte, un widget autonome et un
+groupe non placé de la palette par glisser-déposer, et réordonne les liens
+d'une carte,
 Fabtrack y crée un préparateur et un type d'activité, PretGo une personne.
 FabBoard utilise ses gabarits par défaut.
 """
@@ -54,28 +54,28 @@ def _fabhome_group(api, base: str, name: str, icon: str, col_span: int,
     return response.json()["id"]
 
 
-def _drag_card(page, card, row: int, col: int) -> None:
-    """Glisser une carte sur la case libre ``(row, col)`` de la grille.
-
-    La carte n'est rendue draggable qu'au mousedown sur sa poignée : la
-    séquence souris est donc manuelle, puis la navigation qui suit le drop
-    de la carte est attendue (l'API répond avant de recharger la page).
-    """
-    handle = card.locator(".drag-handle")
+def _empty_cell(page, row: int, col: int):
+    """Case vide unique de la grille en ``(row, col)``."""
     cell = page.locator(
         "#gridBoard .grid-cell-empty"
         f'[data-row="{row}"][data-col="{col}"]'
     )
     assert cell.count() == 1, f"la case ({row}, {col}) n'est pas libre"
-    # Les commandes de la carte ne s'affichent qu'au survol.
-    card.hover()
-    handle.wait_for(state="visible")
-    handle_box = handle.bounding_box()
+    return cell
+
+
+def _drag_to_cell(page, source, cell) -> None:
+    """Glisser ``source`` sur ``cell``, puis attendre le rechargement du drop.
+
+    La séquence souris est manuelle ; ``source`` doit déjà être draggable
+    (poignée révélée au survol pour une carte de la grille).
+    """
+    source_box = source.bounding_box()
     cell_box = cell.bounding_box()
-    assert handle_box and cell_box, "poignée ou case vide sans géométrie"
+    assert source_box and cell_box, "source ou case vide sans géométrie"
     page.mouse.move(
-        handle_box["x"] + handle_box["width"] / 2,
-        handle_box["y"] + handle_box["height"] / 2,
+        source_box["x"] + source_box["width"] / 2,
+        source_box["y"] + source_box["height"] / 2,
     )
     page.mouse.down()
     page.mouse.move(
@@ -85,6 +85,16 @@ def _drag_card(page, card, row: int, col: int) -> None:
     )
     with page.expect_navigation(wait_until="load", timeout=20000):
         page.mouse.up()
+
+
+def _drag_card(page, card, row: int, col: int) -> None:
+    """Glisser la carte ``card`` sur la case libre ``(row, col)``."""
+    cell = _empty_cell(page, row, col)
+    # Les commandes de la carte, dont la poignée, ne s'affichent qu'au survol.
+    card.hover()
+    handle = card.locator(".drag-handle")
+    handle.wait_for(state="visible")
+    _drag_to_cell(page, handle, cell)
 
 
 def _drag_group(page, group_id: int, row: int, col: int) -> None:
@@ -149,29 +159,6 @@ def _drag_link(page, card, link_id: int, target_id: int, where: str) -> None:
         "réordonnancement des liens : HTTP "
         f"{response_info.value.status} {response_info.value.text()}"
     )
-
-
-def _drag_palette(page, block, cell) -> None:
-    """Poser un bloc non placé de la palette sur la case libre ``cell``.
-
-    Le bloc est draggable en mode édition ; le drop sur la grille enregistre
-    la position puis recharge la page.
-    """
-    block_box = block.bounding_box()
-    cell_box = cell.bounding_box()
-    assert block_box and cell_box, "bloc de palette ou case vide sans géométrie"
-    page.mouse.move(
-        block_box["x"] + block_box["width"] / 2,
-        block_box["y"] + block_box["height"] / 2,
-    )
-    page.mouse.down()
-    page.mouse.move(
-        cell_box["x"] + cell_box["width"] / 2,
-        cell_box["y"] + cell_box["height"] / 2,
-        steps=12,
-    )
-    with page.expect_navigation(wait_until="load", timeout=20000):
-        page.mouse.up()
 
 
 def fabhome(run: "SmokeRun") -> None:
@@ -479,23 +466,9 @@ def fabhome(run: "SmokeRun") -> None:
         base = run.base
 
         # Groupe non placé : il n'apparaît que dans la palette latérale.
-        response = api.post(
-            base + "/api/groups",
-            data=json.dumps({
-                "name": "Palette E2E",
-                "icon": "bi-box-seam",
-                "col_span": 1,
-                "row_span": 1,
-                "grid_row": -1,
-                "grid_col": 0,
-            }),
-            headers={"Content-Type": "application/json"},
+        palette_id = _fabhome_group(
+            api, base, "Palette E2E", "bi-box-seam", 1, -1, 0
         )
-        assert response.status == 201, (
-            f"création du groupe non placé : HTTP {response.status} "
-            f"{response.text()}"
-        )
-        palette_id = response.json()["id"]
 
         page.goto(base + "/?edit=1", wait_until="load")
         run.dismiss_updates()
@@ -511,11 +484,8 @@ def fabhome(run: "SmokeRun") -> None:
         )
 
         # Le widget E2E occupe (2, 0) après son retour : (2, 1) reste libre.
-        cell = page.locator(
-            '#gridBoard .grid-cell-empty[data-row="2"][data-col="1"]'
-        )
-        assert cell.count() == 1, "la case (2, 1) n'est pas libre"
-        _drag_palette(page, block, cell)
+        # Le drop enregistre la position puis recharge la page.
+        _drag_to_cell(page, block, _empty_cell(page, 2, 1))
         run.dismiss_updates()
 
         card_selector = (
@@ -549,8 +519,11 @@ def fabhome(run: "SmokeRun") -> None:
         assert page.locator(card_selector).count() == 0, (
             "le groupe est encore sur la grille après le retrait"
         )
-        assert page.locator(block_selector).count() == 1, (
+        assert block.count() == 1, (
             "le groupe n'est pas revenu dans la palette"
+        )
+        assert _text(block.locator("span").last) == "Palette E2E", (
+            "le groupe revenu dans la palette a changé de nom"
         )
         assert page.locator("#unplacedSection").is_visible(), (
             "la section « Non placés » est masquée après le retrait"
@@ -591,20 +564,23 @@ def fabhome(run: "SmokeRun") -> None:
                 "wraps => wraps.map(w => parseInt(w.dataset.linkId, 10))"
             )
 
-        assert _link_order() == link_ids, (
-            f"l'ordre initial des liens est inattendu : {_link_order()}"
+        order = _link_order()
+        assert order == link_ids, (
+            f"l'ordre initial des liens est inattendu : {order}"
         )
 
         # Premier lien renvoyé en fin de liste, puis contrôle après
         # rechargement : l'ordre est relu depuis la base.
         _drag_link(page, card, link_ids[0], link_ids[2], "after")
-        assert _link_order() == [link_ids[1], link_ids[2], link_ids[0]], (
-            f"le glisser-déposer n'a pas réordonné les liens : {_link_order()}"
+        order = _link_order()
+        assert order == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le glisser-déposer n'a pas réordonné les liens : {order}"
         )
         page.reload(wait_until="load")
         run.dismiss_updates()
-        assert _link_order() == [link_ids[1], link_ids[2], link_ids[0]], (
-            f"le nouvel ordre n'a pas été enregistré : {_link_order()}"
+        order = _link_order()
+        assert order == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le nouvel ordre n'a pas été enregistré : {order}"
         )
         pairs = card.locator(".link-wrap").evaluate_all(
             "wraps => wraps.map(w => ["
@@ -619,8 +595,9 @@ def fabhome(run: "SmokeRun") -> None:
         _drag_link(page, card, link_ids[0], link_ids[1], "before")
         page.reload(wait_until="load")
         run.dismiss_updates()
-        assert _link_order() == link_ids, (
-            f"l'ordre d'origine n'est pas revenu : {_link_order()}"
+        order = _link_order()
+        assert order == link_ids, (
+            f"l'ordre d'origine n'est pas revenu : {order}"
         )
 
 
