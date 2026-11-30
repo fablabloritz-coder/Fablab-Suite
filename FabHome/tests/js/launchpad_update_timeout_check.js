@@ -2,8 +2,8 @@
 /**
  * Vérifie les fins de la vérification des versions du launchpad.
  *
- * Scénario 1 : le POST de rafraîchissement ne répond jamais ; la vérification
- * doit se replier après le délai borné et réactiver le bouton.
+ * Scénario 1 : au clic, le POST de rafraîchissement ne répond jamais ; la
+ * vérification doit se replier après le délai borné et réactiver le bouton.
  * Scénario 2 : le rendu des badges lève ; le texte doit passer à
  * « Vérification impossible » et le bouton être réactivé.
  */
@@ -51,6 +51,9 @@ function runScenario(renderError) {
     launchpadUpdateDetail: updateDetail,
     launchpadStatusGeneration: 0,
     launchpadUpdatedAt: "",
+    launchpadUpdatesPending: false,
+    launchpadActiveCheck: null,
+    setLaunchpadUpdateBusy: function (busy) { button.disabled = busy; },
     api: function (method, url) {
       if (method === "POST") {
         return renderError ? Promise.resolve([]) : new Promise(function () {});
@@ -85,7 +88,7 @@ function runScenario(renderError) {
   );
 
   const started = Date.now();
-  const pending = refreshLaunchpadUpdates(false);
+  const pending = refreshLaunchpadUpdates(true);
   const initialLabel = updateState.textContent;
   const pendingDisabled = button.disabled;
 

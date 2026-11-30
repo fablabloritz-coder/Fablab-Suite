@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.8.0 — 2026-11-30
+
+#### Accueil Bento et launchpad fiabilisés
+
+- Accueil : la disposition Bento est persistée (6/3/3 + 6/6), les badges de largeur sont visibles en édition et le rendu se rapproche de la maquette.
+- Launchpad : l'ancien widget FabSuite masqué ne bloque plus les cases de la grille ; sa place se libère quand une autre carte la réclame, sans jamais superposer deux cartes.
+- Bouton Vérifier : la vérification automatique au chargement ne désactive plus le bouton et ne relit plus les manifestes ; un clic l'occupe le temps du contrôle puis le libère, même si l'affichage échoue.
+
+---
+
 ### v1.7.4 — 2026-11-15
 
 #### Cache et compression HTTP

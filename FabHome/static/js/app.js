@@ -116,29 +116,14 @@
     var highlight = qs('#gridHighlight');
     var gridCols = parseInt(PAGE_DATA.settings.grid_cols) || 16;
     var gridRows = parseInt(PAGE_DATA.settings.grid_rows) || 9;
+    /* Une unité stockée en base (1..4) vaut 3 colonnes visuelles Bento sur 12.
+       Les calculs de placement restent sur gridCols, seul l'affichage est multiplié.
+       La valeur vient du template (bento_unit) pour ne pas diverger. */
+    var gridVisualUnits = parseInt(PAGE_DATA.bentoUnit, 10) || 3;
     var occupiedMap = {};
     /**
-     * Calcule la taille d'une cellule carrée en mesurant les dimensions
-     * RÉELLES de gridBoard après layout CSS (flex:1 + height:100% = exact).
-     * Plus d'approximation 88%vh — on lit offsetHeight directement.
-     */
-    function updateSquareCells() {
-        if (!gridBoard) return;
-        var gapPx = parseFloat(getComputedStyle(gridBoard).columnGap) || 16;
-        /* Colonnes : largeur réelle de la grille */
-        var byWidth  = Math.floor((gridBoard.offsetWidth  - (gridCols - 1) * gapPx) / gridCols);
-        /* Lignes : hauteur réelle de la grille (mesurée après layout, exacte) */
-        var byHeight = Math.floor((gridBoard.offsetHeight - (gridRows - 1) * gapPx) / gridRows);
-        var cellSize = Math.min(byWidth, byHeight);
-        if (cellSize > 0) {
-            gridBoard.style.setProperty('--grid-cell-size', cellSize + 'px');
-            document.documentElement.style.setProperty('--grid-cell-size', cellSize + 'px');
-            requestAnimationFrame(clampAllListWidgets);
-        }
-    }
-    /**
      * Masque les items de liste qui déborderaient de leur conteneur.
-     * Appelée après chaque updateSquareCells() via requestAnimationFrame.
+     * Appelée après un redimensionnement de la grille.
      */
     function clampListWidget(listEl, itemSel) {
         if (!listEl) return;
@@ -182,13 +167,17 @@
             clampListWidget(el, '.calendar-event');
         });
     }
+    /* Les widgets à liste ajustent leurs items à leur hauteur réelle. */
+    function refreshWidgetClamps() {
+        requestAnimationFrame(clampAllListWidgets);
+    }
     if (gridBoard) {
         if (typeof ResizeObserver !== 'undefined') {
-            new ResizeObserver(updateSquareCells).observe(gridBoard);
+            new ResizeObserver(refreshWidgetClamps).observe(gridBoard);
         } else {
-            window.addEventListener('resize', updateSquareCells);
+            window.addEventListener('resize', refreshWidgetClamps);
         }
-        updateSquareCells();
+        refreshWidgetClamps();
     }
     function buildOccupiedMap() {
         occupiedMap = {};
@@ -202,6 +191,10 @@
         });
         (PAGE_DATA.grid_widgets || []).forEach(function (w) {
             if (w.grid_row < 0) return;
+            /* Un widget non rendu (ancien widget FabSuite masqué par le
+               launchpad) ne doit pas garder ses cases : elles resteraient
+               sans case vide, donc inutilisables au glisser-déposer. */
+            if (!qs('#gridBoard .grid-widget-card[data-grid-widget-id="' + w.id + '"]')) return;
             for (var r = w.grid_row; r < w.grid_row + (w.row_span || 1); r++) {
                 for (var c = w.grid_col; c < w.grid_col + (w.col_span || 1); c++) {
                     occupiedMap[r + ',' + c] = 'w_' + w.id;
@@ -224,9 +217,22 @@
         var rect = gridBoard.getBoundingClientRect();
         if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
         var cellW = rect.width / gridCols;
-        var cellH = rect.height / gridRows;
         var col = Math.floor((x - rect.left) / cellW);
-        var row = Math.floor((y - rect.top) / cellH);
+        /* Les lignes Bento prennent la hauteur de leur contenu : on lit les
+           hauteurs réelles au lieu de diviser la grille en parts égales. */
+        var style = getComputedStyle(gridBoard);
+        var rowGap = parseFloat(style.rowGap) || 0;
+        var rowSizes = style.gridTemplateRows.split(' ').map(parseFloat)
+            .filter(function (v) { return !isNaN(v); });
+        var row = 0;
+        if (rowSizes.length) {
+            var top = rect.top;
+            row = rowSizes.length - 1;
+            for (var i = 0; i < rowSizes.length; i++) {
+                if (y < top + rowSizes[i]) { row = i; break; }
+                top += rowSizes[i] + rowGap;
+            }
+        }
         return {
             row: Math.max(0, Math.min(gridRows - 1, row)),
             col: Math.max(0, Math.min(gridCols - 1, col))
@@ -245,7 +251,7 @@
                 if (!occupiedMap[r + ',' + c]) {
                     var cell = document.createElement('div');
                     cell.className = 'grid-cell-empty';
-                    cell.style.gridColumn = (c + 1) + ' / span 1';
+                    cell.style.gridColumn = (c * gridVisualUnits + 1) + ' / span ' + gridVisualUnits;
                     cell.style.gridRow = (r + 1) + ' / span 1';
                     cell.dataset.row = r;
                     cell.dataset.col = c;
@@ -1394,7 +1400,8 @@
             if (!cell || !highlight) return;
             var excludeId = draggingGroupId ? ('g_' + draggingGroupId) : ('w_' + draggingGridWidgetId);
             var ok = canPlace(cell.row, cell.col, draggingColSpan, draggingRowSpan, excludeId);
-            highlight.style.gridColumn = (cell.col + 1) + ' / span ' + draggingColSpan;
+            highlight.style.gridColumn = (cell.col * gridVisualUnits + 1)
+                + ' / span ' + (draggingColSpan * gridVisualUnits);
             highlight.style.gridRow = (cell.row + 1) + ' / span ' + draggingRowSpan;
             highlight.classList.add('visible');
             highlight.classList.toggle('invalid', !ok);
@@ -1496,6 +1503,118 @@
             draggedLink = null;
         }
     });
+    /* ═════════════════════════════════════
+       DISPOSITION BENTO (ordre et largeurs par défaut)
+       ══════════════════════════════════════ */
+    /**
+     * Replanifie les cartes placées en disposition Bento : les groupes
+     * existants gardent leur ordre visuel et reprennent 6/3/3 puis 6/6
+     * (unités stockées 2/1/1 puis 2/2) ; les widgets autonomes suivent
+     * par paires de 6/6. Les hauteurs (row_span) sont conservées.
+     */
+    function bentoResetPlan() {
+        function byPosition(a, b) {
+            return (a.grid_row - b.grid_row) || (a.grid_col - b.grid_col) || (a.id - b.id);
+        }
+        var groups = (PAGE_DATA.groups || [])
+            .filter(function (g) { return g.grid_row >= 0; }).sort(byPosition);
+        var widgets = (PAGE_DATA.grid_widgets || [])
+            .filter(function (w) { return w.grid_row >= 0; }).sort(byPosition);
+        var plan = [];
+        var row = 0, col = 0, rowHeight = 1;
+
+        function place(kind, item, colSpan, rowSpan) {
+            if (col + colSpan > gridCols) {
+                row += rowHeight;
+                col = 0;
+                rowHeight = 1;
+            }
+            plan.push({
+                kind: kind,
+                item: item,
+                col_span: colSpan,
+                row_span: rowSpan,
+                grid_row: row,
+                grid_col: col
+            });
+            col += colSpan;
+            rowHeight = Math.max(rowHeight, rowSpan);
+            if (col >= gridCols) {
+                row += rowHeight;
+                col = 0;
+                rowHeight = 1;
+            }
+        }
+
+        var groupWidths = [2, 1, 1];
+        groups.forEach(function (g, index) {
+            place('group', g, groupWidths[index] || 2, g.row_span || 1);
+        });
+        if (col !== 0) {
+            row += rowHeight;
+            col = 0;
+            rowHeight = 1;
+        }
+        widgets.forEach(function (w) {
+            place('widget', w, 2, w.row_span || 1);
+        });
+        return plan;
+    }
+
+    function bentoResetUrl(entry) {
+        return (entry.kind === 'group' ? '/api/groups/' : '/api/grid-widgets/') + entry.item.id;
+    }
+
+    /**
+     * Le PUT d'un groupe exige name et icon : on ne renvoie que ces deux
+     * champs et la géométrie, pour ne pas écraser icône, couleur de fond ou
+     * tailles de texte choisies par l'utilisateur.
+     */
+    function bentoResetBody(entry) {
+        var body = {
+            col_span: entry.col_span,
+            row_span: entry.row_span,
+            grid_row: entry.grid_row,
+            grid_col: entry.grid_col
+        };
+        if (entry.kind === 'group') {
+            body.name = entry.item.name;
+            body.icon = entry.item.icon || 'bi-folder';
+        }
+        return body;
+    }
+
+    function resetBentoLayout() {
+        var plan = bentoResetPlan();
+        if (!plan.length) {
+            showToast('Aucune carte placée à réinitialiser', 'error');
+            return;
+        }
+        if (plan.some(function (entry) { return entry.grid_row + entry.row_span > gridRows; })) {
+            showToast('Grille trop courte pour la disposition Bento : augmentez le nombre de lignes', 'error');
+            return;
+        }
+        if (!confirm('Réinitialiser la disposition Bento (6/3/3 puis 6/6) ?')) return;
+        /* On libère d'abord toutes les cartes pour éviter les collisions
+           pendant la replanification, puis on les replace une à une. */
+        var chain = Promise.resolve();
+        plan.forEach(function (entry) {
+            chain = chain.then(function () {
+                return api('POST', bentoResetUrl(entry) + '/move', { grid_row: -1, grid_col: 0 });
+            });
+        });
+        plan.forEach(function (entry) {
+            chain = chain.then(function () {
+                return api('PUT', bentoResetUrl(entry), bentoResetBody(entry));
+            });
+        });
+        chain.then(function () {
+            showToast('Disposition Bento réinitialisée', 'success');
+            window.setTimeout(function () { location.href = editUrl(); }, 400);
+        }).catch(function (err) {
+            showToast('Réinitialisation impossible : ' + err.message, 'error');
+        });
+    }
     /* ══════════════════════════════════════
        DELEGATION D'EVENEMENTS (data-action)
        ══════════════════════════════════════ */
@@ -1508,6 +1627,9 @@
             case 'new-group':
                 pendingPosition = null;
                 openGroupModal(null);
+                break;
+            case 'reset-bento-layout':
+                resetBentoLayout();
                 break;
             case 'edit-group':
                 openGroupModal(id);
@@ -2032,56 +2154,60 @@
     }
 
     // ── Launchpad status refresh (P0.5) ──
+    /* Statuts et mises a jour sont deux blocs voisins : ces declarations
+       restent au niveau de l'IIFE pour etre visibles des deux (en mode
+       strict, une declaration dans un bloc n'existe pas dans le suivant). */
+    var launchpadStatusMap = {
+        running: { label: 'En ligne', tone: 'success' },
+        degraded: { label: 'Attention', tone: 'warning' },
+        maintenance: { label: 'Maintenance', tone: 'info' },
+        unreachable: { label: 'Hors ligne', tone: 'offline' }
+    };
+    var launchpadUpdatedAt = '';
+    var launchpadUpdated = qs('[data-launchpad-updated]');
+
+    function setLaunchpadUpdated(text, stale) {
+        if (!launchpadUpdated) return;
+        launchpadUpdated.textContent = text;
+        launchpadUpdated.classList.toggle('is-stale', !!stale);
+    }
+
+    function applyLaunchpadApps(apps) {
+        (apps || []).forEach(function (app) {
+            var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+            if (!tile) return;
+            var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
+                || { label: 'Inconnu', tone: 'neutral' };
+            tile.className = 'launchpad-app launchpad-status-' + meta.tone;
+            var label = qs('.launchpad-app-status-label', tile);
+            if (label) label.textContent = meta.label;
+            var version = qs('[data-launchpad-version]', tile);
+            if (version) version.textContent = app.version ? 'v' + app.version : '—';
+        });
+        var summary = qs('.launchpad-summary');
+        if (summary) {
+            var enabled = (apps || []).filter(function (app) { return app.enabled; });
+            var online = enabled.filter(function (app) {
+                return app.status === 'running';
+            }).length;
+            summary.textContent = online + '/' + enabled.length + ' en ligne';
+        }
+        launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+        setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
+    }
+
     if (qs('.launchpad')) {
-        var launchpadStatusMap = {
-            running: { label: 'En ligne', tone: 'success' },
-            degraded: { label: 'Attention', tone: 'warning' },
-            maintenance: { label: 'Maintenance', tone: 'info' },
-            unreachable: { label: 'Hors ligne', tone: 'offline' }
-        };
         var launchpadRefreshing = false;
         var launchpadStatusGeneration = 0;
-        var launchpadUpdatedAt = '';
         var launchpadRefreshButton = qs('[data-launchpad-refresh]');
-        var launchpadUpdated = qs('[data-launchpad-updated]');
-
-        function setLaunchpadUpdated(text, stale) {
-            if (!launchpadUpdated) return;
-            launchpadUpdated.textContent = text;
-            launchpadUpdated.classList.toggle('is-stale', !!stale);
-        }
 
         function setLaunchpadRefreshing(refreshing) {
             if (!launchpadRefreshButton) return;
             launchpadRefreshButton.disabled = refreshing;
             launchpadRefreshButton.classList.toggle('is-spinning', refreshing);
-        }
-
-        function applyLaunchpadApps(apps) {
-            (apps || []).forEach(function (app) {
-                var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
-                if (!tile) return;
-                var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
-                    || { label: 'Inconnu', tone: 'neutral' };
-                tile.className = 'launchpad-app launchpad-status-' + meta.tone;
-                var label = qs('.launchpad-app-status-label', tile);
-                if (label) label.textContent = meta.label;
-                var version = qs('[data-launchpad-version]', tile);
-                if (version) version.textContent = app.version ? 'v' + app.version : '—';
-            });
-            var summary = qs('.launchpad-summary');
-            if (summary) {
-                var enabled = (apps || []).filter(function (app) { return app.enabled; });
-                var online = enabled.filter(function (app) {
-                    return app.status === 'running';
-                }).length;
-                summary.textContent = online + '/' + enabled.length + ' en ligne';
-            }
-            launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
-                hour: '2-digit',
-                minute: '2-digit'
-            });
-            setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
         }
 
         function refreshLaunchpadStatuses() {
@@ -2250,50 +2376,85 @@
             });
         }
 
+        var launchpadUpdatesPending = false;
+        var launchpadActiveCheck = null;
+
+        function setLaunchpadUpdateBusy(busy) {
+            launchpadUpdateButton.disabled = busy;
+            launchpadUpdateButton.classList.toggle('is-spinning', busy);
+        }
+
         function refreshLaunchpadUpdates(refresh) {
+            if (launchpadUpdatesPending) return Promise.resolve();
+            launchpadUpdatesPending = true;
             var statusGeneration = launchpadStatusGeneration;
+            var check = {};
+            launchpadActiveCheck = check;
+
+            function isCurrentCheck() {
+                return launchpadActiveCheck === check;
+            }
+
+            function releaseCheck() {
+                if (!isCurrentCheck()) return;
+                launchpadActiveCheck = null;
+                launchpadUpdatesPending = false;
+                setLaunchpadUpdateBusy(false);
+            }
 
             function showCheckFailure(detail) {
-                launchpadUpdateButton.disabled = false;
+                if (!isCurrentCheck()) return;
+                setLaunchpadUpdateBusy(false);
                 try {
                     setLaunchpadUpdateState(
                         'unknown', 'Vérification impossible', detail);
                     markLaunchpadBadgesUnknown();
                     renderLaunchpadReleaseNotes([]);
                 } catch (error) {
+                    console.error('Erreur de rendu des mises à jour:', error);
                     launchpadUpdateState.textContent = 'Vérification impossible';
                     launchpadUpdateDetail.textContent = detail;
                 }
             }
 
+            /* Une app lente ne doit pas laisser la vérification sans fin. */
             var watchdog = setTimeout(function () {
                 showCheckFailure(
                     'Délai dépassé : GitHub ou une app ne répond pas.');
+                releaseCheck();
             }, 15000);
 
-            launchpadUpdateButton.disabled = true;
+            /* Seule une vérification demandée occupe le bouton : la lecture
+               automatique au chargement le laisse cliquable. */
+            setLaunchpadUpdateBusy(refresh);
             launchpadUpdateState.textContent = 'Vérification des mises à jour…';
-            launchpadUpdateDetail.textContent = 'Synchronisation des versions installées';
+            launchpadUpdateDetail.textContent = refresh
+                ? 'Synchronisation des versions installées'
+                : 'Comparaison avec GitHub';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
 
-            // 6 s : marge au-dessus du timeout serveur de 5 s pour laisser
-            // un manifeste lent finir avant de lire les versions.
+            /* 6 s : marge au-dessus du timeout serveur de 5 s pour laisser
+               un manifeste lent finir avant de lire les versions. */
             var syncTimer = null;
-            var syncTimeout = new Promise(function (resolve) {
-                syncTimer = setTimeout(resolve, 6000);
-            });
-            var synced = Promise.resolve().then(function () {
-                return api('POST', '/api/suite/apps/refresh');
-            }).catch(function () {
-                // La vérification GitHub reste utile si un manifeste ne répond pas.
-                return null;
-            });
-            var syncReady = Promise.race([synced, syncTimeout]);
+            var synced = refresh
+                ? Promise.resolve().then(function () {
+                    return api('POST', '/api/suite/apps/refresh');
+                }).catch(function () {
+                    // La vérification GitHub reste utile si un manifeste ne répond pas.
+                    return null;
+                })
+                : Promise.resolve(null);
+            var syncReady = refresh
+                ? Promise.race([synced, new Promise(function (resolve) {
+                    syncTimer = setTimeout(resolve, 6000);
+                })])
+                : synced;
 
             return Promise.allSettled([
                 syncReady.then(function () { return api('GET', url); }),
                 syncReady.then(function () { return api('GET', '/api/suite/apps'); })
             ]).then(function (results) {
+                if (!isCurrentCheck()) return;
                 var updatesResult = results[0];
                 var appsResult = results[1];
                 // Un rafraîchissement de statuts lancé entre-temps est prioritaire.
@@ -2326,12 +2487,13 @@
                 } else {
                     showCheckFailure('GitHub est momentanément inaccessible.');
                 }
-            }).catch(function () {
+            }).catch(function (err) {
+                console.error('Erreur de rendu des mises à jour:', err);
                 showCheckFailure('Erreur pendant la vérification.');
-            }).finally(function () {
+            }).then(function () {
                 clearTimeout(syncTimer);
                 clearTimeout(watchdog);
-                launchpadUpdateButton.disabled = false;
+                releaseCheck();
             });
         }
 
