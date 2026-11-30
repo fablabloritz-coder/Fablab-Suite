@@ -14,10 +14,9 @@ logger = logging.getLogger(__name__)
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 
-def _launchpad_hides_suite_widgets():
+def _launchpad_mode():
     """Le launchpad remplace l'ancien widget FabSuite : sa carte n'est pas rendue."""
-    settings = models.get_settings(get_current_profile_id())
-    return settings.get('home_mode', 'grid') == 'launchpad'
+    return models.get_settings(get_current_profile_id()).get('home_mode') == 'launchpad'
 
 
 def _check_grid_collision(page_id, grid_row, grid_col, col_span, row_span,
@@ -56,7 +55,7 @@ def _check_grid_collision(page_id, grid_row, grid_col, col_span, row_span,
             blocked.append(w)
     if (blocked
             and all(w.get('type') == 'fabsuite' for w in blocked)
-            and _launchpad_hides_suite_widgets()):
+            and _launchpad_mode()):
         for w in blocked:
             models.move_grid_widget(w['id'], -1, 0)
         return False
