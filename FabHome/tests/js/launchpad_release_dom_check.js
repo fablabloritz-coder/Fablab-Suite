@@ -143,4 +143,55 @@ const noUrl = {
   linkHref: noUrlLink.href,
 };
 
-process.stdout.write(JSON.stringify({ visible, hidden, noUrl }) + "\n");
+/* ── applyLaunchpadApps : statut, version et résumé rafraîchis ── */
+const applySource = extractFunction(source, "applyLaunchpadApps");
+const applyRenderer = vm.runInNewContext(
+  `(function (qs, launchpadStatusMap, setLaunchpadUpdated) {
+    let launchpadUpdatedAt = "";
+    ${applySource}
+    return applyLaunchpadApps;
+  })`,
+  {},
+);
+
+const tileLabel = { textContent: "" };
+const tileVersion = { textContent: "v0.0.0" };
+const tile = {
+  className: "launchpad-app launchpad-status-neutral",
+  querySelector(selector) {
+    if (selector === ".launchpad-app-status-label") return tileLabel;
+    if (selector === "[data-launchpad-version]") return tileVersion;
+    return null;
+  },
+};
+const summary = { textContent: "" };
+let updatedText = "";
+let updatedStale = null;
+function launchpadQuery(selector, context) {
+  if (context === tile) return tile.querySelector(selector);
+  if (selector === '.launchpad-app[data-suite-app-id="5"]') return tile;
+  if (selector === ".launchpad-summary") return summary;
+  return null;
+}
+const apply = applyRenderer(
+  launchpadQuery,
+  {
+    running: { label: "En ligne", tone: "success" },
+    unreachable: { label: "Hors ligne", tone: "offline" },
+  },
+  (text, stale) => {
+    updatedText = text;
+    updatedStale = stale;
+  },
+);
+apply([{ id: 5, status: "running", version: "2.1.4", enabled: true }]);
+const apps = {
+  className: tile.className,
+  label: tileLabel.textContent,
+  version: tileVersion.textContent,
+  summary: summary.textContent,
+  updated: updatedText,
+  stale: updatedStale,
+};
+
+process.stdout.write(JSON.stringify({ visible, hidden, noUrl, apps }) + "\n");

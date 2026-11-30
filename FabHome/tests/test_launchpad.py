@@ -186,6 +186,30 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             for name in self.app.jinja_env.list_templates():
                 self.app.jinja_env.get_template(name)
 
+    def test_static_assets_are_versioned(self):
+        html = self._html()
+        self.assertRegex(html, r'/static/css/style\.css\?v=[0-9a-f]{12}')
+        self.assertRegex(html, r'/static/js/app\.js\?v=[0-9a-f]{12}')
+
+    def test_static_asset_version_changes_with_content(self):
+        import app as app_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            asset = os.path.join(tmp, 'theme.css')
+            with open(asset, 'w', encoding='utf-8') as handle:
+                handle.write('body { color: red; }')
+            old_folder = app_module.app.static_folder
+            app_module.app.static_folder = tmp
+            try:
+                with app_module.app.test_request_context():
+                    first = app_module.static_asset('theme.css')
+                    with open(asset, 'w', encoding='utf-8') as handle:
+                        handle.write('body { color: blue; }')
+                    second = app_module.static_asset('theme.css')
+            finally:
+                app_module.app.static_folder = old_folder
+        self.assertNotEqual(first, second)
+
     def test_home_mode_selector_renders(self):
         html = self._html()
         self.assertIn('name="home_mode"', html)
@@ -232,6 +256,10 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn(
             'Le navigateur ne peut pas démarrer le GUI à distance', html)
         self.assertIn('En ligne', html)
+        self.assertIn('data-launchpad-version', html)
+        self.assertEqual(html.count('launchpad-app-settings'), 1)
+        self.assertIn('http://fabboard.test/parametres', html)
+        self.assertIn('Paramètres', html)
         self.assertNotIn('gw-fabsuite', html)
         fabhome_id = next(
             app['id'] for app in self.models.get_suite_apps()
@@ -557,6 +585,72 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
         finally:
             self.models.delete_grid_widget(wid)
+
+    def test_launchpad_hides_legacy_suite_widget_and_single_page_tab(self):
+        wid = self.models.create_grid_widget(1, 'fabsuite', grid_row=0, grid_col=0)
+        try:
+            self.models.update_setting('home_mode', 'launchpad', 1)
+            html = self._html()
+            self.assertNotIn('gw-fabsuite', html)
+            self.assertNotIn('class="page-tabs"', html)
+            self.assertIn('launchpad-section-head', html)
+        finally:
+            self.models.update_setting('home_mode', 'grid', 1)
+            self.models.delete_grid_widget(wid)
+
+    def test_manifest_refresh_keeps_registered_app_id(self):
+        app_id = self.models.create_suite_app(
+            'http://custom.test',
+            {
+                'app': 'custom',
+                'name': 'Custom',
+                'version': '1.0.0',
+                'status': 'running',
+            },
+        )
+        try:
+            self.models.update_suite_app_manifest(app_id, {
+                'app': 'fabhome',
+                'name': 'Custom',
+                'version': '1.2.3',
+                'status': 'running',
+            })
+            app = self.models.get_suite_app(app_id)
+            self.assertEqual(app['app_id'], 'custom')
+            self.assertEqual(app['version'], '1.2.3')
+        finally:
+            self.models.delete_suite_app(app_id)
+
+    def test_manifest_refresh_updates_installed_version(self):
+        import routes.api_suite as api_suite
+
+        original = next(
+            manifest for manifest in self.MANIFESTS
+            if manifest['app'] == 'fabtrack')
+        fabtrack = next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == 'fabtrack')
+
+        def fake_manifest(url):
+            manifest = dict(next(
+                item for item in self.MANIFESTS
+                if url.rstrip('/').endswith(item['app'] + '.test')))
+            if manifest['app'] == 'fabtrack':
+                manifest['version'] = '9.9.9'
+            return manifest
+
+        try:
+            with patch.object(
+                api_suite, '_fetch_manifest', side_effect=fake_manifest
+            ):
+                response = self.client.post('/api/suite/apps/refresh')
+            self.assertEqual(response.status_code, 200)
+            refreshed = next(
+                app for app in self.models.get_suite_apps()
+                if app['app_id'] == 'fabtrack')
+            self.assertEqual(refreshed['version'], '9.9.9')
+        finally:
+            self.models.update_suite_app_manifest(fabtrack['id'], original)
 
     def test_invalid_home_mode_falls_back_to_grid(self):
         self.models.update_setting('home_mode', 'autre', 1)
