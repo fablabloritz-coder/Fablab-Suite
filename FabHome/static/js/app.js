@@ -2372,16 +2372,33 @@
             });
         }
 
+        var launchpadUpdatesPending = false;
+
+        function setLaunchpadUpdateBusy(busy) {
+            launchpadUpdateButton.disabled = busy;
+            launchpadUpdateButton.classList.toggle('is-spinning', busy);
+        }
+
         function refreshLaunchpadUpdates(refresh) {
+            if (launchpadUpdatesPending) return Promise.resolve();
+            launchpadUpdatesPending = true;
             var statusGeneration = launchpadStatusGeneration;
-            launchpadUpdateButton.disabled = true;
+            /* Seule une vérification demandée occupe le bouton : la lecture
+               automatique au chargement le laisse cliquable. */
+            setLaunchpadUpdateBusy(refresh);
             launchpadUpdateState.textContent = 'Vérification des mises à jour…';
-            launchpadUpdateDetail.textContent = 'Synchronisation des versions installées';
+            launchpadUpdateDetail.textContent = refresh
+                ? 'Synchronisation des versions installées'
+                : 'Comparaison avec GitHub';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
-            var synced = api('POST', '/api/suite/apps/refresh').catch(function () {
-                // La vérification GitHub reste utile si un manifeste ne répond pas.
-                return null;
-            });
+            /* Sans clic, on relit l'état connu : la relecture des manifestes
+               est la partie lente et n'a pas à bloquer l'affichage. */
+            var synced = refresh
+                ? api('POST', '/api/suite/apps/refresh').catch(function () {
+                    // La vérification GitHub reste utile si un manifeste ne répond pas.
+                    return null;
+                })
+                : Promise.resolve(null);
             return Promise.allSettled([
                 synced.then(function () { return api('GET', url); }),
                 synced.then(function () { return api('GET', '/api/suite/apps'); })
@@ -2420,8 +2437,16 @@
                     markLaunchpadBadgesUnknown();
                     renderLaunchpadReleaseNotes([]);
                 }
+            }).catch(function () {
+                /* Un rendu en échec ne doit pas laisser la vérification sans
+                   fin : le bouton redeviendrait impossible à cliquer. */
+                setLaunchpadUpdateState(
+                    'unknown', 'Vérification impossible',
+                    'Affichage des versions en erreur.');
+                markLaunchpadBadgesUnknown();
             }).then(function () {
-                launchpadUpdateButton.disabled = false;
+                launchpadUpdatesPending = false;
+                setLaunchpadUpdateBusy(false);
             });
         }
 
