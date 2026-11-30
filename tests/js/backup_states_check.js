@@ -26,48 +26,13 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { createFakeDom } = require("./fake_dom");
 
 const appPath = process.argv[2] || path.resolve(__dirname, "../../web/js/app.js");
 const appSource = fs.readFileSync(appPath, "utf8");
 
 const IDS = ["verifyTimerState", "backupTimerState", "notifyState"];
 const LABELS = ["verifyTimerInstallLabel", "backupTimerInstallLabel"];
-
-// Le code teste n'ecrit que `textContent`/`className` sur ces lignes ; les
-// modales utilisent en plus `classList` et des ecouteurs d'evenements.
-const elements = new Map();
-function getElement(id) {
-  if (!elements.has(id)) {
-    const ecouteurs = {};
-    elements.set(id, {
-      id,
-      textContent: "",
-      innerHTML: "",
-      className: "",
-      value: "",
-      selectedOptions: [],
-      appendChild() {},
-      classList: { add() {}, remove() {} },
-      addEventListener(type, fonction) {
-        (ecouteurs[type] = ecouteurs[type] || []).push(fonction);
-      },
-      removeEventListener(type, fonction) {
-        ecouteurs[type] = (ecouteurs[type] || []).filter((f) => f !== fonction);
-      },
-      declencher(type) {
-        (ecouteurs[type] || []).slice().forEach((fonction) => fonction({ type }));
-        // Comme le DOM : `onclick`/`oninput` sont appeles en plus des ecouteurs.
-        if (
-          (type === "click" || type === "input") &&
-          typeof this["on" + type] === "function"
-        ) {
-          this["on" + type]({ type });
-        }
-      },
-    });
-  }
-  return elements.get(id);
-}
 
 // Modales Bootstrap simulees : une instance par element et un evenement
 // `hidden.bs.modal` emis a la fermeture, comme le fait Bootstrap.
@@ -97,6 +62,11 @@ const bootstrap = {
 const N_BOUTONS_SSH = 7;
 const boutonsSsh = Array.from({ length: N_BOUTONS_SSH }, () => ({ disabled: false }));
 
+const { getElement, document, window, windowHandlers } = createFakeDom({
+  sshButtons: boutonsSsh,
+  modals: modalesOuvertes,
+});
+
 // Horloge simulee : duree affichee sans attendre, avec un intervalle unique
 // capture pour avancer le temps a la main.
 // Les compteurs detectent un intervalle oublie (demarrages != arrets), pas
@@ -111,25 +81,6 @@ const setIntervalSimule = (fonction) => {
 const clearIntervalSimule = () => {
   if (horloge.callback !== null) horloge.arrets += 1;
   horloge.callback = null;
-};
-
-// Evenements `window` (avertissement avant fermeture) captures pour le test.
-const windowHandlers = {};
-const window = {
-  addEventListener(type, fonction) {
-    windowHandlers[type] = fonction;
-  },
-};
-
-const document = {
-  getElementById: getElement,
-  createElement: () => ({ value: "", textContent: "" }),
-  querySelectorAll: (selecteur) => {
-    if (selecteur === ".ssh-btn") return boutonsSsh;
-    if (selecteur === ".modal.show") return Array.from(modalesOuvertes);
-    return [];
-  },
-  addEventListener() {},
 };
 
 // Reponse type des trois actions de lecture du helper : "pleine", pour que le

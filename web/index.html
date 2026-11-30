@@ -129,7 +129,7 @@
             <div class="row g-2">
               <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_upload_files" data-help="Copie fabsuite-ubuntu.sh et fichiers associes sur le serveur.">&#x2191; Upload fichiers</button></div>
               <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_audit" data-help="Conteneurs Docker, projets compose et diagnostics inter-apps.">&#x2699; Audit serveur</button></div>
-              <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Executer cleanup-safe ? Les conteneurs FabSuite seront supprimes (backup bind mounts inclus)." data-help="Sauvegarde bind mounts puis supprime conteneurs FabSuite.">&#x2672; Cleanup Docker</button></div>
+              <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Exécuter cleanup-safe ? Un snapshot vérifié sera créé. Seuls les conteneurs FabSuite nommés (fabhome, fabtrack, pretgo, fabboard, fabinventory) seront supprimés. Aucun volume, aucune donnée, aucune image et aucun réseau ne sera supprimé. Continuer ?" data-help="Crée un snapshot vérifié puis supprime uniquement les conteneurs FabSuite nommés.">&#x2672; Cleanup Docker</button></div>
               <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_prepare_host" data-help="Installe Docker + Docker Compose + Git sur le serveur Ubuntu.">&#x229B; Pr&eacute;parer h&ocirc;te</button></div>
             </div>
           </div>
@@ -159,6 +159,74 @@
               <div class="col-auto"><label class="col-form-label col-form-label-sm">App :</label></div>
               <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" value="Fabtrack" style="width:120px"></div>
               <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: Fabtrack ou FabInventory).">Afficher</button></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Espace & maintenance (lecture seule) -->
+        <div class="card card-dark mb-2" id="maintenanceCard">
+          <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+            <small>&#x25A6; Espace &amp; maintenance</small>
+            <span class="badge maintenance-badge">LECTURE SEULE</span>
+            <span class="small text-muted ms-auto" id="maintenanceLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+            <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="maintenanceRefresh" data-help="Lit les tailles Docker, le disque, le dernier snapshot valide et les journaux. Aucune action de suppression ou d'arret n'est lancee.">Rafra&icirc;chir</button>
+          </div>
+          <div class="card-body py-2 px-2">
+            <div class="row g-2" id="maintenanceStats">
+              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Disque</div><div class="maintenance-stat-value" id="maintenanceDiskValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDiskDetail">Non lu</div></div></div>
+              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Docker</div><div class="maintenance-stat-value" id="maintenanceDockerValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDockerDetail">Non lu</div></div></div>
+              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Sauvegardes</div><div class="maintenance-stat-value" id="maintenanceBackupValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceBackupDetail">Non lu</div></div></div>
+              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Journal systemd</div><div class="maintenance-stat-value" id="maintenanceJournalValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceJournalDetail">Non lu</div></div></div>
+            </div>
+
+            <div class="row g-2 mt-1">
+              <div class="col-lg-7">
+                <div class="maintenance-section">
+                  <div class="maintenance-section-head"><span>Docker &mdash; occupation</span><span class="maintenance-source" id="maintenanceDockerMode">docker system df</span></div>
+                  <table class="table table-sm maintenance-table mb-0">
+                    <thead><tr><th>Type</th><th>Nombre</th><th>Taille</th><th>R&eacute;cup&eacute;rable</th></tr></thead>
+                    <tbody id="maintenanceDockerRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                  </table>
+                  <div class="maintenance-note">Aucun prune, nettoyage ou red&eacute;marrage dans ce panneau.</div>
+                </div>
+
+                <div class="maintenance-section mt-2">
+                  <div class="maintenance-section-head"><span>Conteneurs arr&ecirc;t&eacute;s</span><span class="badge maintenance-count" id="maintenanceStoppedCount">&mdash;</span></div>
+                  <table class="table table-sm maintenance-table mb-0">
+                    <thead><tr><th>Nom</th><th>&Eacute;tat</th><th>Image</th><th>Taille</th></tr></thead>
+                    <tbody id="maintenanceStoppedRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                  </table>
+                  <div class="maintenance-note">Lecture seule : aucun bouton D&eacute;marrer, Arr&ecirc;ter ou Supprimer.</div>
+                </div>
+              </div>
+
+              <div class="col-lg-5">
+                <div class="maintenance-section">
+                  <div class="maintenance-section-head"><span>Dernier snapshot valide</span><span class="badge maintenance-count" id="maintenanceSnapshotBadge">&mdash;</span></div>
+                  <div class="maintenance-snapshot" id="maintenanceSnapshotBody">Non lu.</div>
+                </div>
+
+                <div class="maintenance-section mt-2">
+                  <div class="maintenance-section-head"><span>Journaux r&eacute;cents</span><span class="maintenance-source" id="maintenanceLogSource">Applications &middot; Timers</span></div>
+                  <div class="maintenance-tabs">
+                    <button class="maintenance-tab active ssh-btn" type="button" data-maintenance-tab="apps">Applications</button>
+                    <button class="maintenance-tab ssh-btn" type="button" data-maintenance-tab="timers">Timers</button>
+                    <select class="form-select form-select-sm ms-auto ssh-btn" id="maintenanceLogApp" style="width:135px" aria-label="Application pour les logs">
+                      <option value="FabHome">FabHome</option>
+                      <option value="Fabtrack" selected>Fabtrack</option>
+                      <option value="PretGo">PretGo</option>
+                      <option value="FabBoard">FabBoard</option>
+                      <option value="FabInventory">FabInventory</option>
+                    </select>
+                  </div>
+                  <pre class="maintenance-log" id="maintenanceLogText">Non lu.</pre>
+                  <div class="maintenance-note" id="maintenanceLogFoot">Applications : docker logs --tail &middot; Timers : journalctl -n 60</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="maintenance-footer">
+              Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
             </div>
           </div>
         </div>

@@ -60,3 +60,6 @@ jobs:
           set -euo pipefail
           modules=$(cd tests && ls test_*.py | grep -vx 'test_release_versions.py' | sed 's/\.py$//' | sort)
           PYTHONPATH="$PWD/tests" python3 -m unittest $modules -v
+
+      - name: Verification syntaxique du JavaScript FabHome
+        run: node --check FabHome/static/js/app.js

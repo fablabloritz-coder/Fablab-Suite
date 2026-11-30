@@ -14,9 +14,20 @@ logger = logging.getLogger(__name__)
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 
+def _launchpad_mode():
+    """Le launchpad remplace l'ancien widget FabSuite : sa carte n'est pas rendue."""
+    return models.get_settings(get_current_profile_id()).get('home_mode') == 'launchpad'
+
+
 def _check_grid_collision(page_id, grid_row, grid_col, col_span, row_span,
                            exclude_group_id=None, exclude_widget_id=None):
-    """Vérifie si un emplacement grille est libre. Renvoie True si collision."""
+    """Vérifie si un emplacement grille est libre. Renvoie True si collision.
+
+    En mode launchpad, l'ancien widget FabSuite n'est pas rendu : ses cases ne
+    sont donc réservées à personne. Le widget repasse « non placé » quand une
+    autre carte les réclame, pour éviter que les deux cartes se superposent au
+    retour en mode grille.
+    """
     if grid_row < 0:
         return False
     groups = models.get_groups(page_id=page_id)
@@ -31,6 +42,7 @@ def _check_grid_collision(page_id, grid_row, grid_col, col_span, row_span,
         if (grid_col < gc + gs and grid_col + col_span > gc and
                 grid_row < gr + rs and grid_row + row_span > gr):
             return True
+    blocked = []
     for w in widgets:
         if exclude_widget_id and w['id'] == exclude_widget_id:
             continue
@@ -40,8 +52,14 @@ def _check_grid_collision(page_id, grid_row, grid_col, col_span, row_span,
         ws, wrs = w.get('col_span', 1), w.get('row_span', 1)
         if (grid_col < wc + ws and grid_col + col_span > wc and
                 grid_row < wr + wrs and grid_row + row_span > wr):
-            return True
-    return False
+            blocked.append(w)
+    if (blocked
+            and all(w.get('type') == 'fabsuite' for w in blocked)
+            and _launchpad_mode()):
+        for w in blocked:
+            models.move_grid_widget(w['id'], -1, 0)
+        return False
+    return bool(blocked)
 
 
 def _clamp_span(value):

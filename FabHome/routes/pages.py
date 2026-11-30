@@ -8,6 +8,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, send_f
 import models
 from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
+from routes.api_suite import gui_launcher_command
 
 bp = Blueprint('pages', __name__)
 
@@ -36,6 +37,15 @@ def index():
     current_profile = models.get_profile(profile_id)
     grid_widgets = models.get_grid_widgets(page_id)
     suite_apps = models.get_suite_apps()
+    home_mode = settings.get('home_mode', 'grid')
+    if home_mode not in ('launchpad', 'grid'):
+        home_mode = 'grid'
+    launchpad_apps = []
+    launchpad_online = 0
+    if home_mode == 'launchpad':
+        launchpad_apps = models.get_launchpad_apps()
+        launchpad_online = sum(
+            1 for app in launchpad_apps if app['status'] == 'running')
 
     return render_template('index.html',
                            settings=settings, groups=groups, widgets=widgets,
@@ -45,6 +55,10 @@ def index():
                            current_profile=current_profile,
                            grid_widgets=grid_widgets,
                            suite_apps=suite_apps,
+                           launchpad_apps=launchpad_apps,
+                           launchpad_online=launchpad_online,
+                           home_mode=home_mode,
+                           suite_gui_command=gui_launcher_command(),
                            groups_json=json.dumps(groups),
                            widgets_json=json.dumps(widgets),
                            pages_json=json.dumps(pages),

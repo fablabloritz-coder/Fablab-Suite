@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>FabHome · Bento fluide — prototype</title>
+<style>
+:root {
+  --bg: #070a12;
+  --panel-strong: rgba(18, 27, 47, .94);
+  --line: rgba(148, 163, 184, .13);
+  --line-strong: rgba(148, 163, 184, .24);
+  --text: #e9eef8;
+  --muted: #92a0b8;
+  --faint: #64748b;
+  --accent: #ff7a45;
+  --green: #4ade80;
+  --radius: 20px;
+  --gap: 16px;
+  --shadow: 0 22px 70px rgba(0, 0, 0, .28);
+  --font: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: var(--text);
+  font-family: var(--font);
+  background:
+    radial-gradient(1100px 680px at 8% -12%, rgba(255, 122, 69, .14), transparent 62%),
+    radial-gradient(950px 600px at 102% 8%, rgba(56, 189, 248, .10), transparent 58%),
+    radial-gradient(900px 700px at 52% 112%, rgba(45, 212, 191, .07), transparent 62%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 32%, transparent 28%, rgba(0, 0, 0, .22) 100%);
+}
+a { color: inherit; }
+button { font-family: inherit; }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.icon-sm { width: 14px; height: 14px; }
+.grip-dots { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+
+/* ── Chrome ───────────────────────────────────────────── */
+.topbar {
+  width: min(1440px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 18px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, .08);
+}
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.brand-mark {
+  width: 32px; height: 32px; border-radius: 10px;
+  display: grid; place-items: center;
+  color: #261006; font-weight: 850; font-size: 15px;
+  background: linear-gradient(135deg, #ffb36b, var(--accent) 55%, #ff4d8d);
+  box-shadow: 0 8px 22px rgba(255, 122, 69, .25);
+}
+.brand-name { font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.brand-name .brand-tag {
+  margin-left: 6px; padding: 3px 6px; border: 1px solid var(--line);
+  border-radius: 999px; color: var(--faint); font-size: 8px;
+  font-weight: 600; text-transform: uppercase; letter-spacing: .12em;
+  vertical-align: 2px;
+}
+.topnav { display: flex; align-items: center; gap: 3px; margin-left: 12px; }
+.topnav-item {
+  padding: 7px 10px; border-radius: 8px; text-decoration: none;
+  color: var(--muted); font-size: 11px; transition: color .15s, background .15s;
+}
+.topnav-item:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.topnav-item.is-active { color: var(--text); background: rgba(255, 255, 255, .06); }
+.topbar-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 10.5px; }
+.status-pill, .top-weather { white-space: nowrap; }
+.topbar-meta .sep { width: 1px; height: 14px; background: var(--line); }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; color: #a9f0be; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(74, 222, 128, .65); flex-shrink: 0; }
+.top-weather { display: inline-flex; align-items: center; gap: 5px; }
+.top-date { color: var(--faint); }
+
+/* ── Page / suite ─────────────────────────────────────── */
+.page { width: min(1440px, calc(100% - 48px)); margin: 0 auto; padding: 26px 0 46px; }
+.eyebrow { color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.suite-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.suite-heading h1 {
+  margin: 7px 0 0; font-size: clamp(2rem, 4vw, 3.25rem); line-height: .92;
+  letter-spacing: -.065em; font-weight: 780;
+}
+.suite-heading h1 .dot { color: var(--accent); }
+.suite-lede { margin: 0 0 5px; max-width: 260px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: right; }
+.suite-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
+.suite-app {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 12px 13px; border: 1px solid var(--line); border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .052), rgba(255, 255, 255, .014));
+  text-decoration: none; transition: transform .18s, border-color .18s, background .18s;
+}
+.suite-app:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--app) 42%, var(--line));
+  background: linear-gradient(145deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02));
+}
+.app-icon {
+  width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  color: var(--app); background: color-mix(in srgb, var(--app) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app) 22%, transparent);
+}
+.app-icon .icon { width: 16px; height: 16px; }
+.app-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.app-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-version { color: var(--faint); font-size: 9.5px; }
+.app-state { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: #a9f0be; font-size: 9px; white-space: nowrap; }
+.app-state .status-dot { width: 5px; height: 5px; }
+
+/* ── Board ────────────────────────────────────────────── */
+.board { margin-top: 38px; }
+.board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.board-heading h2 { margin: 7px 0 5px; font-size: clamp(1.45rem, 2.4vw, 2rem); letter-spacing: -.045em; font-weight: 680; }
+.board-heading p { margin: 0; color: var(--muted); font-size: 11.5px; }
+.board-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.segmented { display: inline-flex; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, .028); }
+.seg-btn {
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  padding: 7px 12px; border-radius: 999px; font-size: 10.5px; transition: background .15s, color .15s;
+}
+.seg-btn:hover { color: var(--text); }
+.seg-btn.is-active { color: var(--text); background: rgba(255, 255, 255, .085); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
+.btn-ghost, .btn-primary {
+  min-height: 31px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 10px; border-radius: 9px; cursor: pointer; font-size: 10.5px;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.btn-ghost { border: 1px solid var(--line); background: transparent; color: var(--muted); }
+.btn-ghost:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255, 255, 255, .04); }
+.btn-primary { border: 1px solid rgba(255, 122, 69, .4); background: rgba(255, 122, 69, .12); color: #ffc4a8; }
+.btn-primary:hover { background: rgba(255, 122, 69, .2); transform: translateY(-1px); }
+
+.edit-only { display: none; }
+body.edit-mode .edit-only { display: inline-flex; }
+body.edit-mode .edit-hint { display: flex; }
+.edit-hint {
+  display: none; align-items: center; gap: 9px; margin-top: 14px; padding: 10px 12px;
+  border: 1px dashed rgba(255, 122, 69, .28); border-radius: 11px;
+  background: rgba(255, 122, 69, .05); color: #d9b8a8; font-size: 10.5px;
+}
+.edit-hint .icon { color: var(--accent); }
+.edit-hint strong { color: #ffd4c1; font-weight: 650; }
+.hint-badge { margin-left: auto; padding: 3px 7px; border-radius: 999px; background: rgba(255, 122, 69, .12); color: #ffb596; font-size: 9px; letter-spacing: .08em; }
+.hint-mobile { display: none; }
+
+/* La grille n'apparaît qu'en édition, derrière les cartes. */
+.bento { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: var(--gap); margin-top: 16px; }
+.bento::before {
+  content: ""; position: absolute; inset: -8px; z-index: 0; pointer-events: none;
+  border-radius: 24px; opacity: 0; transition: opacity .2s;
+  background-image: linear-gradient(to right, rgba(148, 163, 184, .12) 1px, transparent 1px);
+  background-size: calc((100% + var(--gap)) / 12) 100%;
+}
+body.edit-mode .bento::before { opacity: .5; }
+.bento-card {
+  position: relative; z-index: 1; grid-column: span var(--span, 6); min-width: 0;
+  display: flex; flex-direction: column; align-self: start;
+  padding: 17px 17px 15px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(155deg, rgba(255, 255, 255, .064), rgba(255, 255, 255, .018));
+  box-shadow: var(--shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  transition: border-color .18s, box-shadow .18s, transform .18s, opacity .18s;
+}
+.bento-card:hover { border-color: rgba(255, 255, 255, .19); box-shadow: 0 28px 80px rgba(0, 0, 0, .36); }
+.bento-card::after {
+  content: ""; position: absolute; left: 22px; right: 22px; top: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: .5; pointer-events: none;
+}
+body.edit-mode .bento-card { border-style: dashed; border-color: rgba(255, 255, 255, .24); }
+body.edit-mode .bento-card:hover { border-color: var(--accent); }
+body.edit-mode .link-item { pointer-events: none; }
+.bento-card.dragging { opacity: .38; transform: scale(.99); }
+.bento-card.drop-target { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; min-width: 0; }
+.card-drag { cursor: default; user-select: none; }
+body.edit-mode .card-drag { cursor: grab; }
+body.edit-mode .card-drag:active { cursor: grabbing; }
+.card-icon {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; display: grid; place-items: center;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 21%, transparent);
+}
+.card-icon .icon { width: 18px; height: 18px; }
+.card-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.card-kicker { color: var(--faint); font-size: 7.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+.card-title h3 { margin: 0; font-size: 14px; font-weight: 640; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-count { margin-left: auto; padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--faint); font-size: 9px; white-space: nowrap; }
+.card-count.live { color: #a9f0be; border-color: rgba(74, 222, 128, .16); background: rgba(74, 222, 128, .06); }
+.drag-grip { display: inline-flex; color: var(--faint); opacity: .22; margin-left: 2px; transition: opacity .15s; }
+body.edit-mode .drag-grip { opacity: .9; }
+
+/* ── Liens ────────────────────────────────────────────── */
+.link-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 2px 8px; }
+.link-item {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  padding: 8px 7px; border-radius: 11px; text-decoration: none;
+  transition: background .15s;
+}
+.link-item:hover { background: rgba(255, 255, 255, .055); }
+.link-icon {
+  width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center;
+  color: var(--icon, var(--accent)); background: color-mix(in srgb, var(--icon, var(--accent)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--icon, var(--accent)) 17%, transparent);
+}
+.link-icon .icon { width: 14px; height: 14px; }
+.link-copy { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.link-item .status-dot { margin-left: auto; }
+.link-name { color: var(--text); font-size: 11.5px; font-weight: 540; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-desc { color: var(--faint); font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-arrow { margin-left: auto; color: var(--faint); opacity: 0; transition: opacity .15s, transform .15s; }
+.link-item:hover .link-arrow { opacity: .8; transform: translate(1px, -1px); }
+.status-dot.warn { background: #fbbf24; box-shadow: 0 0 9px rgba(251, 191, 36, .45); }
+.add-link {
+  align-self: flex-start; margin-top: 9px; padding: 7px 9px; border: 1px dashed var(--line);
+  border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.add-link:hover { color: var(--accent); border-color: rgba(255, 122, 69, .4); background: rgba(255, 122, 69, .04); }
+
+/* ── Widgets ──────────────────────────────────────────── */
+.widget-card { padding: 17px; }
+.today-body { display: flex; flex-direction: column; gap: 3px; }
+.today-clock { font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 790; line-height: .88; letter-spacing: -.07em; }
+.today-date { color: var(--muted); font-size: 11px; }
+.today-date::first-letter { text-transform: uppercase; }
+.today-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.today-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, .16); background: rgba(45, 212, 191, .07);
+  color: #b9f6e9; font-size: 10px;
+}
+.today-chip.green { color: #c4f7d1; border-color: rgba(74, 222, 128, .16); background: rgba(74, 222, 128, .07); }
+.today-note { display: flex; gap: 9px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; line-height: 1.5; }
+.note-line { width: 2px; flex-shrink: 0; border-radius: 2px; background: linear-gradient(var(--accent), transparent); }
+.suite-status-list { display: flex; flex-direction: column; gap: 1px; }
+.suite-status-row { display: flex; align-items: center; gap: 9px; padding: 7px 6px; border-radius: 9px; font-size: 11px; transition: background .15s; }
+.suite-status-row:hover { background: rgba(255, 255, 255, .04); }
+.mini-app { width: 23px; height: 23px; flex-shrink: 0; border-radius: 7px; display: grid; place-items: center; color: var(--muted); background: rgba(255, 255, 255, .055); border: 1px solid var(--line); font-size: 8px; font-weight: 750; letter-spacing: .03em; }
+.suite-status-row .status-dot { margin-left: auto; }
+.mini-version { width: 50px; color: var(--faint); font-size: 9px; text-align: right; }
+.suite-status-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9.5px; }
+.suite-status-foot .status-dot { display: inline-block; margin-right: 4px; vertical-align: 1px; }
+
+/* ── Contrôles d'édition ──────────────────────────────── */
+.width-badge {
+  position: absolute; top: -11px; right: 16px; z-index: 4; display: none;
+  padding: 3px 7px; border: 1px solid rgba(255, 122, 69, .3); border-radius: 999px;
+  background: var(--panel-strong); color: #ffb596; font-size: 8.5px; letter-spacing: .06em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+}
+body.edit-mode .width-badge { display: inline-flex; }
+.resize-handle {
+  position: absolute; top: 50%; right: -7px; z-index: 5; display: none;
+  width: 8px; height: 42px; padding: 0; transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px;
+  background: rgba(148, 163, 184, .32); cursor: ew-resize; touch-action: none;
+  transition: background .15s, border-color .15s;
+}
+.resize-handle:hover, .resize-handle:active { background: var(--accent); border-color: #ffc4a8; }
+body.edit-mode .resize-handle { display: block; }
+
+/* ── Pied de page ─────────────────────────────────────── */
+.prototype-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 24px; color: var(--faint); font-size: 9.5px; }
+.prototype-pill { padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 8px; letter-spacing: .1em; }
+.prototype-note a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.prototype-note a:hover { color: var(--accent); }
+.toast {
+  position: fixed; left: 50%; bottom: 26px; z-index: 100; transform: translate(-50%, 14px);
+  max-width: calc(100% - 32px); padding: 9px 14px; border: 1px solid var(--line-strong);
+  border-radius: 999px; background: rgba(18, 27, 47, .96); color: var(--text);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .35); font-size: 10.5px; opacity: 0;
+  pointer-events: none; transition: opacity .18s, transform .18s;
+}
+.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Responsive ───────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .topnav { display: none; }
+  .board-head { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .suite-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bento::before { background-size: calc((100% + var(--gap)) / 6) 100%; }
+  .width-badge { font-size: 0; }
+  .width-badge::after { font-size: 8.5px; }
+  .bento-card[data-span="3"] .width-badge::after,
+  .bento-card[data-span="4"] .width-badge::after { content: "3/6"; }
+  .bento-card[data-span="6"] .width-badge::after,
+  .bento-card[data-span="8"] .width-badge::after,
+  .bento-card[data-span="12"] .width-badge::after { content: "6/6"; }
+  .bento-card[data-span="3"], .bento-card[data-span="4"] { grid-column: span 3; }
+  .bento-card[data-span="6"], .bento-card[data-span="8"], .bento-card[data-span="12"] { grid-column: span 6; }
+}
+@media (max-width: 720px) {
+  .topbar, .page { width: calc(100% - 28px); }
+  .topbar { padding: 14px 0 12px; gap: 10px; }
+  .topbar-meta { gap: 8px; }
+  .top-date, .topbar-meta .sep { display: none; }
+  .page { padding-top: 20px; }
+  .suite-heading { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .suite-lede { text-align: left; }
+  .suite-app { padding: 10px; gap: 8px; }
+  .app-state { display: none; }
+  .board { margin-top: 30px; }
+  .board-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .segmented { grid-column: 1 / -1; width: 100%; }
+  .segmented, .btn-ghost, .btn-primary { flex: initial; }
+  .seg-btn { flex: 1; }
+  .btn-ghost, .btn-primary { width: 100%; }
+  .hint-resize { display: none; }
+  .hint-mobile { display: inline; }
+  .bento { grid-template-columns: 1fr; gap: 12px; }
+  .bento-card[data-span] { grid-column: 1 / -1; }
+  .bento::before { display: none; }
+  body.edit-mode .resize-handle { display: none; }
+  body.edit-mode .width-badge { display: none; }
+  .edit-hint { align-items: flex-start; line-height: 1.5; }
+  .hint-badge { display: none; }
+  .today-clock { font-size: 3.2rem; }
+}
+@media (max-width: 380px) {
+  .top-weather { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M9 6.5l8.5 5.5L9 17.5z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/></symbol>
+  <symbol id="i-game" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4M15 11h.01M18 13h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9.5 12l1.7 1.7L15 9.4"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 13l-7 7-9-9V4h7z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v18H6.5A2.5 2.5 0 004 18.5z"/><path d="M4 18.5A2.5 2.5 0 016.5 16H20"/></symbol>
+  <symbol id="i-school" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c0 1.5 2.2 3 5 3s5-1.5 5-3v-5"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M8 13h.01M16 13h.01M9 16h6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 01-.5-8 5.5 5.5 0 0110.6 1.5A3.5 3.5 0 0117 18z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 101.5-5M3 4v5h5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><g class="grip-dots"><circle cx="9" cy="7" r="1.3"/><circle cx="15" cy="7" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="17" r="1.3"/><circle cx="15" cy="17" r="1.3"/></g></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="brand" href="#" aria-label="FabHome">
+    <span class="brand-mark">F</span>
+    <span class="brand-name">FabHome <span class="brand-tag">Prototype</span></span>
+  </a>
+  <nav class="topnav" aria-label="Navigation">
+    <a class="topnav-item is-active" href="#">Principal</a>
+    <a class="topnav-item" href="#">Applications</a>
+    <a class="topnav-item" href="#">Réglages</a>
+  </nav>
+  <div class="topbar-meta">
+    <span class="status-pill"><span class="status-dot"></span>4/4 en ligne</span>
+    <span class="sep"></span>
+    <span class="top-date" id="topDate"></span>
+    <span class="top-weather"><svg class="icon icon-sm"><use href="#i-cloud"></use></svg>3 °C · Nancy</span>
+  </div>
+</header>
+
+<main class="page">
+  <section class="suite-section" aria-labelledby="suiteTitle">
+    <div class="suite-heading">
+      <div>
+        <div class="eyebrow">Applications FabSuite</div>
+        <h1 id="suiteTitle">Ta FabSuite<span class="dot">.</span></h1>
+      </div>
+      <p class="suite-lede">Le pouls du FabLab, en un regard. Les apps restent au-dessus, ton espace commence en dessous.</p>
+    </div>
+    <div class="suite-row">
+      <a class="suite-app" href="#" style="--app:#ff8a4c">
+        <span class="app-icon"><svg class="icon"><use href="#i-cube"></use></svg></span>
+        <span class="app-copy"><span class="app-name">Fabtrack</span><span class="app-version">v2.14.0</span></span>
+        <span class="app-state"><span class="status-dot"></span>En ligne</span>
+      </a>
+      <a class="suite-app" href="#" style="--app:#f472b6">
+        <span class="app-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
+        <span class="app-copy"><span class="app-name">PretGo</span><span class="app-version">v1.11.4</span></span>
+        <span class="app-state"><span class="status-dot"></span>En ligne</span>
+      </a>
+      <a class="suite-app" href="#" style="--app:#60a5fa">
+        <span class="app-icon"><svg class="icon"><use href="#i-grid"></use></svg></span>
+        <span class="app-copy"><span class="app-name">FabBoard</span><span class="app-version">v3.9.1</span></span>
+        <span class="app-state"><span class="status-dot"></span>En ligne</span>
+      </a>
+      <a class="suite-app" href="#" style="--app:#2dd4bf">
+        <span class="app-icon"><svg class="icon"><use href="#i-server"></use></svg></span>
+        <span class="app-copy"><span class="app-name">FabInventory</span><span class="app-version">v2.1.4</span></span>
+        <span class="app-state"><span class="status-dot"></span>En ligne</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="board" aria-labelledby="boardTitle">
+    <div class="board-head">
+      <div class="board-heading">
+        <div class="eyebrow">Mon tableau de bord</div>
+        <h2 id="boardTitle">Ton espace, ta journée.</h2>
+        <p>Compose ton quotidien. Les cartes s’adaptent à leur contenu, pas l’inverse.</p>
+      </div>
+      <div class="board-controls">
+        <div class="segmented" role="group" aria-label="Mode d’affichage">
+          <button class="seg-btn is-active" type="button" data-mode="view">Quotidien</button>
+          <button class="seg-btn" type="button" data-mode="edit">Éditer</button>
+        </div>
+        <button class="btn-ghost edit-only" type="button" id="resetBtn"><svg class="icon icon-sm"><use href="#i-reset"></use></svg>Réinitialiser</button>
+        <button class="btn-primary edit-only" type="button" data-action="new-group"><svg class="icon icon-sm"><use href="#i-plus"></use></svg>Nouveau groupe</button>
+      </div>
+    </div>
+
+    <div class="edit-hint">
+      <svg class="icon icon-sm"><use href="#i-sparkles"></use></svg>
+      <span><strong>Mode édition.</strong> Glisse une carte par son en-tête. <span class="hint-resize">Étire le bord droit pour ajuster sa largeur.</span><span class="hint-mobile">Pleine largeur sur mobile.</span></span>
+      <span class="hint-badge">6 / 3 / 3</span>
+    </div>
+
+    <div class="bento" id="bento">
+      <article class="bento-card" data-id="liens" data-span="6" style="--span:6; --accent:#ff7a45">
+        <header class="card-head card-drag">
+          <span class="card-icon"><svg class="icon"><use href="#i-link"></use></svg></span>
+          <span class="card-title"><span class="card-kicker">Groupe</span><h3>Liens</h3></span>
+          <span class="card-count">7</span>
+          <span class="drag-grip" aria-hidden="true"><svg class="icon grip-dots"><use href="#i-grip"></use></svg></span>
+        </header>
+        <div class="link-grid">
+          <a class="link-item" href="https://music.youtube.com" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#ff4d4d"><svg class="icon"><use href="#i-play"></use></svg></span>
+            <span class="link-copy"><span class="link-name">YouTube Music</span><span class="link-desc">Playlists du lab</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="https://suno.com" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#fbbf24"><svg class="icon"><use href="#i-spark"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Suno</span><span class="link-desc">IA de musique</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="https://steamdb.info" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#60a5fa"><svg class="icon"><use href="#i-game"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Steam DB</span><span class="link-desc">Jeux & sorties</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="#" >
+            <span class="link-icon" style="--icon:#a78bfa"><svg class="icon"><use href="#i-shield"></use></svg></span>
+            <span class="link-copy"><span class="link-name">ChromeVET</span><span class="link-desc">Recovery tool</span></span>
+            <span class="status-dot warn"></span>
+          </a>
+          <a class="link-item" href="https://www.leboncoin.fr" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#f97316"><svg class="icon"><use href="#i-tag"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Leboncoin</span><span class="link-desc">Occasions</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="#">
+            <span class="link-icon" style="--icon:#2dd4bf"><svg class="icon"><use href="#i-book"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Les Recettes de Daniel</span><span class="link-desc">Cuisine</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="#">
+            <span class="link-icon" style="--icon:#f472b6"><svg class="icon"><use href="#i-school"></use></svg></span>
+            <span class="link-copy"><span class="link-name">ENSAP</span><span class="link-desc">École</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+        </div>
+        <button class="add-link edit-only" type="button" data-action="new-link"><svg class="icon icon-sm"><use href="#i-plus"></use></svg>Ajouter un lien</button>
+        <span class="width-badge">6/12</span>
+        <button class="resize-handle" type="button" aria-label="Redimensionner la carte"></button>
+      </article>
+
+      <article class="bento-card" data-id="github" data-span="3" style="--span:3; --accent:#a78bfa">
+        <header class="card-head card-drag">
+          <span class="card-icon"><svg class="icon"><use href="#i-code"></use></svg></span>
+          <span class="card-title"><span class="card-kicker">Groupe</span><h3>GitHub</h3></span>
+          <span class="card-count">4</span>
+          <span class="drag-grip" aria-hidden="true"><svg class="icon grip-dots"><use href="#i-grip"></use></svg></span>
+        </header>
+        <div class="link-grid">
+          <a class="link-item" href="https://github.com" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#cbd5e1"><svg class="icon"><use href="#i-code"></use></svg></span>
+            <span class="link-copy"><span class="link-name">GitHub</span><span class="link-desc">Code & issues</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="#">
+            <span class="link-icon" style="--icon:#4ade80"><svg class="icon"><use href="#i-wallet"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Budget</span><span class="link-desc">Suivi du lab</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="https://github.com/fablabloritz-coder/Fablab-Suite" target="_blank" rel="noopener">
+            <span class="link-icon" style="--icon:#ff7a45"><svg class="icon"><use href="#i-layers"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Fablab Suite</span><span class="link-desc">Monorepo</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+          <a class="link-item" href="#">
+            <span class="link-icon" style="--icon:#38bdf8"><svg class="icon"><use href="#i-cube"></use></svg></span>
+            <span class="link-copy"><span class="link-name">MLI-3D</span><span class="link-desc">Impression 3D</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+        </div>
+        <button class="add-link edit-only" type="button" data-action="new-link"><svg class="icon icon-sm"><use href="#i-plus"></use></svg>Ajouter un lien</button>
+        <span class="width-badge">3/12</span>
+        <button class="resize-handle" type="button" aria-label="Redimensionner la carte"></button>
+      </article>
+
+      <article class="bento-card" data-id="infomaniak" data-span="3" style="--span:3; --accent:#38bdf8">
+        <header class="card-head card-drag">
+          <span class="card-icon"><svg class="icon"><use href="#i-cloud"></use></svg></span>
+          <span class="card-title"><span class="card-kicker">Groupe</span><h3>Infomaniak</h3></span>
+          <span class="card-count">1</span>
+          <span class="drag-grip" aria-hidden="true"><svg class="icon grip-dots"><use href="#i-grip"></use></svg></span>
+        </header>
+        <div class="link-grid">
+          <a class="link-item" href="#">
+            <span class="link-icon" style="--icon:#38bdf8"><svg class="icon"><use href="#i-bot"></use></svg></span>
+            <span class="link-copy"><span class="link-name">Euria (IA)</span><span class="link-desc">Assistant</span></span>
+            <span class="link-arrow"><svg class="icon icon-sm"><use href="#i-arrow"></use></svg></span>
+          </a>
+        </div>
+        <button class="add-link edit-only" type="button" data-action="new-link"><svg class="icon icon-sm"><use href="#i-plus"></use></svg>Ajouter un lien</button>
+        <span class="width-badge">3/12</span>
+        <button class="resize-handle" type="button" aria-label="Redimensionner la carte"></button>
+      </article>
+
+      <article class="bento-card widget-card" data-id="today" data-span="6" style="--span:6; --accent:#2dd4bf">
+        <header class="card-head card-drag">
+          <span class="card-icon"><svg class="icon"><use href="#i-sun"></use></svg></span>
+          <span class="card-title"><span class="card-kicker">Widget</span><h3>Aujourd’hui</h3></span>
+          <span class="card-count live">Live</span>
+          <span class="drag-grip" aria-hidden="true"><svg class="icon grip-dots"><use href="#i-grip"></use></svg></span>
+        </header>
+        <div class="today-body">
+          <div class="today-clock" id="todayClock">--:--</div>
+          <div class="today-date" id="todayDate">—</div>
+          <div class="today-meta">
+            <span class="today-chip"><svg class="icon icon-sm"><use href="#i-cloud"></use></svg>3 °C · Nancy</span>
+            <span class="today-chip green"><span class="status-dot"></span>4/4 apps en ligne</span>
+          </div>
+          <div class="today-note">
+            <span class="note-line"></span>
+            <span>« Le meilleur moyen de prédire l’avenir, c’est de le fabriquer. »</span>
+          </div>
+        </div>
+        <span class="width-badge">6/12</span>
+        <button class="resize-handle" type="button" aria-label="Redimensionner la carte"></button>
+      </article>
+
+      <article class="bento-card widget-card" data-id="status" data-span="6" style="--span:6; --accent:#4ade80">
+        <header class="card-head card-drag">
+          <span class="card-icon"><svg class="icon"><use href="#i-activity"></use></svg></span>
+          <span class="card-title"><span class="card-kicker">Widget</span><h3>Statut suite</h3></span>
+          <span class="card-count live">4/4</span>
+          <span class="drag-grip" aria-hidden="true"><svg class="icon grip-dots"><use href="#i-grip"></use></svg></span>
+        </header>
+        <div class="suite-status-list">
+          <div class="suite-status-row"><span class="mini-app">FT</span><span>Fabtrack</span><span class="status-dot"></span><span class="mini-version">v2.14.0</span></div>
+          <div class="suite-status-row"><span class="mini-app">PG</span><span>PretGo</span><span class="status-dot"></span><span class="mini-version">v1.11.4</span></div>
+          <div class="suite-status-row"><span class="mini-app">FB</span><span>FabBoard</span><span class="status-dot"></span><span class="mini-version">v3.9.1</span></div>
+          <div class="suite-status-row"><span class="mini-app">FI</span><span>FabInventory</span><span class="status-dot"></span><span class="mini-version">v2.1.4</span></div>
+        </div>
+        <div class="suite-status-foot">
+          <span><span class="status-dot"></span>4/4 en ligne</span>
+          <span>Vérifié à l’instant</span>
+        </div>
+        <span class="width-badge">6/12</span>
+        <button class="resize-handle" type="button" aria-label="Redimensionner la carte"></button>
+      </article>
+    </div>
+
+    <div class="prototype-note">
+      <span class="prototype-pill">Prototype statique</span>
+      <span>Aucune donnée réelle · disposition enregistrée dans ce navigateur · <a href="#" data-action="reset">réinitialiser</a></span>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (selector, root) { return (root || document).querySelector(selector); };
+  var $$ = function (selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); };
+  var board = $("#bento");
+  var cards = $$(".bento-card", board);
+  var modeButtons = $$(".seg-btn");
+  var clock = $("#todayClock");
+  var date = $("#todayDate");
+  var topDate = $("#topDate");
+  var toast = $("#toast");
+  var spans = [3, 4, 6, 8, 12];
+  var storageKey = "fabhome.bento.layout.v1";
+  var cardById = Object.create(null);
+  var initial = cards.map(function (card) {
+    cardById[card.dataset.id] = card;
+    return { card: card, span: Number(card.dataset.span) || 6 };
+  });
+  var editMode = false;
+  var dragCard = null;
+  var resizeState = null;
+  var toastTimer;
+
+  var timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  var dateFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  function tick() {
+    var now = new Date();
+    clock.textContent = timeFmt.format(now);
+    date.textContent = dateFmt.format(now);
+    topDate.textContent = dateFmt.format(now);
+  }
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toast.classList.remove("is-visible");
+    }, 2200);
+  }
+
+  function setMode(edit) {
+    editMode = !!edit;
+    document.body.classList.toggle("edit-mode", editMode);
+    modeButtons.forEach(function (button) {
+      var active = (button.dataset.mode === "edit") === editMode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    cards.forEach(function (card) {
+      $(".card-drag", card).draggable = editMode;
+    });
+    if (editMode) showToast("Mode édition activé.");
+    else endDrag();
+  }
+
+  function setSpan(card, span) {
+    var target = Number(span) || 6;
+    var next = spans.reduce(function (best, value) {
+      return Math.abs(value - target) < Math.abs(best - target) ? value : best;
+    }, spans[0]);
+    if (card.dataset.span === String(next)) return;
+    card.dataset.span = String(next);
+    card.style.setProperty("--span", String(next));
+    $(".width-badge", card).textContent = next + "/12";
+  }
+
+  function readStoredLayout() {
+    var data;
+    try {
+      data = JSON.parse(window.localStorage.getItem(storageKey));
+    } catch (error) {
+      return null;
+    }
+    if (!Array.isArray(data) || data.length !== cards.length) return null;
+    var seen = Object.create(null);
+    if (!data.every(function (item) {
+      if (!item || typeof item.id !== "string") return false;
+      if (!cardById[item.id] || seen[item.id] || spans.indexOf(item.span) === -1) return false;
+      seen[item.id] = true;
+      return true;
+    })) return null;
+    return data;
+  }
+
+  function restoreLayout() {
+    var data = readStoredLayout();
+    if (!data) return;
+    data.forEach(function (item) {
+      var card = cardById[item.id];
+      board.appendChild(card);
+      setSpan(card, item.span);
+    });
+  }
+
+  function saveLayout() {
+    var data = $$(".bento-card", board).map(function (card) {
+      return { id: card.dataset.id, span: Number(card.dataset.span) || 6 };
+    });
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(data));
+    } catch (error) {
+      // Storage can be unavailable or full; the prototype still works in memory.
+    }
+  }
+
+  function clearDropTargets() {
+    $$(".drop-target", board).forEach(function (element) { element.classList.remove("drop-target"); });
+  }
+
+  function endDrag() {
+    if (dragCard) dragCard.classList.remove("dragging");
+    dragCard = null;
+    clearDropTargets();
+  }
+
+  function resetLayout() {
+    endDrag();
+    initial.forEach(function (item) {
+      board.appendChild(item.card);
+      setSpan(item.card, item.span);
+    });
+    saveLayout();
+    showToast("Disposition initiale restaurée.");
+  }
+
+  function onResizeStart(event) {
+    if (!editMode || resizeState || event.button !== 0) return;
+    var handle = event.currentTarget;
+    var card = handle.closest(".bento-card");
+    if (!card) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    var boardRect = board.getBoundingClientRect();
+    var gap = parseFloat(window.getComputedStyle(board).columnGap) || 16;
+    var columns = window.getComputedStyle(board).gridTemplateColumns.split(" ").length;
+    var baseSpan = Number(card.dataset.span) || 6;
+    resizeState = {
+      card: card,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startSpan: columns === 6 ? (baseSpan >= 6 ? 6 : 3) : baseSpan,
+      columns: columns,
+      step: (boardRect.width - gap * (columns - 1)) / columns + gap
+    };
+    if (handle.setPointerCapture) handle.setPointerCapture(event.pointerId);
+    window.addEventListener("pointermove", onResizeMove);
+    window.addEventListener("pointerup", onResizeEnd, { once: true });
+    window.addEventListener("pointercancel", onResizeEnd, { once: true });
+  }
+
+  function onResizeMove(event) {
+    if (!resizeState || event.pointerId !== resizeState.pointerId) return;
+    var state = resizeState;
+    var visibleSpan = state.startSpan + Math.round((event.clientX - state.startX) / state.step);
+    setSpan(state.card, state.columns === 6 ? (visibleSpan >= 6 ? 6 : 3) : visibleSpan);
+  }
+
+  function onResizeEnd(event) {
+    if (!resizeState || (event && event.pointerId !== resizeState.pointerId)) return;
+    resizeState = null;
+    window.removeEventListener("pointermove", onResizeMove);
+    window.removeEventListener("pointerup", onResizeEnd);
+    window.removeEventListener("pointercancel", onResizeEnd);
+    saveLayout();
+  }
+
+  modeButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      setMode(button.dataset.mode === "edit");
+    });
+  });
+
+  $("#resetBtn").addEventListener("click", resetLayout);
+
+  document.addEventListener("click", function (event) {
+    var action = event.target.closest("[data-action]");
+    if (!action) return;
+    if (action.dataset.action === "reset") {
+      event.preventDefault();
+      resetLayout();
+    } else if (action.dataset.action === "new-group" || action.dataset.action === "new-link") {
+      event.preventDefault();
+      showToast("Prototype statique : l’ajout sera branché après validation.");
+    }
+  });
+
+  cards.forEach(function (card) {
+    card.addEventListener("dragstart", function (event) {
+      if (!editMode || !event.target.closest(".card-drag")) {
+        event.preventDefault();
+        return;
+      }
+      dragCard = card;
+      card.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", card.dataset.id);
+    });
+
+    card.addEventListener("dragend", endDrag);
+    $(".resize-handle", card).addEventListener("pointerdown", onResizeStart);
+  });
+
+  board.addEventListener("dragover", function (event) {
+    if (!dragCard) return;
+    var target = event.target.closest(".bento-card");
+    if (!target || target === dragCard) {
+      clearDropTargets();
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (!target.classList.contains("drop-target")) {
+      clearDropTargets();
+      target.classList.add("drop-target");
+    }
+  });
+
+  board.addEventListener("drop", function (event) {
+    if (!dragCard) return;
+    var target = event.target.closest(".bento-card");
+    if (!target || target === dragCard) return;
+    event.preventDefault();
+    var rect = target.getBoundingClientRect();
+    var before = event.clientX < rect.left + rect.width / 2;
+    var alreadyThere = before ? dragCard.nextElementSibling === target : target.nextElementSibling === dragCard;
+    if (!alreadyThere) {
+      board.insertBefore(dragCard, before ? target : target.nextSibling);
+      saveLayout();
+      showToast("Ordre mis à jour.");
+    }
+    endDrag();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && editMode) setMode(false);
+  });
+
+  restoreLayout();
+  tick();
+  window.setInterval(tick, 30000);
+}());
+</script>
+</body>
+</html>

@@ -57,6 +57,69 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("suite-2026-11-19-120000", restauration)
         self.assertIn("--dest /home/fablab/staging", restauration)
 
+    def test_cleanup_safe_worker_transmet_la_confirmation_et_alerte(self):
+        appels = []
+
+        def capturer(action, **kwargs):
+            appels.append((action, kwargs))
+            return 0, ""
+
+        self.backend._run_helper_action_capture = capturer
+
+        self.backend._cleanup_safe_worker()
+
+        self.assertEqual(appels[0][0], "cleanup-safe")
+        self.assertEqual(appels[0][1]["extra_args"], ["--confirm"])
+        self.assertEqual(
+            appels[0][1]["timeout_sec"],
+            fabsuite_ssh_gui.HELPER_TIMEOUTS["cleanup-safe"],
+        )
+        self.assertEqual(self.alertes[0][0], "Cleanup terminé")
+        self.assertIn("snapshot vérifié", self.alertes[0][1])
+        self.assertIn("conteneurs FabSuite nommés", self.alertes[0][1])
+
+    def test_cleanup_safe_worker_reprend_l_erreur_du_helper(self):
+        self.backend._run_helper_action_capture = lambda action, **kwargs: (
+            2,
+            "[cleanup-safe] ERROR: snapshot invalide ou impossible; "
+            "aucune suppression effectuée.\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._cleanup_safe_worker()
+
+        self.assertEqual(self.alertes[0][0], "Cleanup interrompu")
+        message = self.alertes[0][1]
+        self.assertIn("snapshot invalide ou impossible", message)
+        self.assertIn("Aucune suppression", message)
+        self.assertIn("journal [cleanup-safe]", message)
+
+    def test_action_cleanup_safe_programme_le_worker(self):
+        self.backend._is_local_mode = lambda: False
+        appels = []
+        self.backend._run_async = lambda label, target: appels.append((label, target))
+
+        self.backend.action_cleanup_safe()
+
+        self.assertEqual(appels[0][0], "Cleanup prudent")
+        self.assertEqual(appels[0][1], self.backend._cleanup_safe_worker)
+
+    def test_cleanup_safe_confirmation_ihm_explicite(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        ligne = next(
+            ligne for ligne in html.splitlines() if 'action_cleanup_safe' in ligne
+        ).lower()
+
+        for attendu in (
+            "snapshot vérifié",
+            "conteneurs fabsuite nommés",
+            "aucun volume",
+            "aucune donnée",
+            "aucune image",
+        ):
+            self.assertIn(attendu, ligne)
+        self.assertNotIn("bind mounts inclus", ligne)
+
     def test_list_snapshots_filtre_les_invalides(self):
         self.backend._is_local_mode = lambda: False
         self.backend._require_connection = lambda: None
@@ -132,6 +195,19 @@ class GuiBackupRestoreTest(unittest.TestCase):
         code = self.backend._run_helper_action("backup")
 
         self.assertEqual(code, 0)
+
+    def test_cleanup_safe_refuse_si_le_helper_est_incomplet(self):
+        """Le cleanup exige le module de sauvegarde avant de lancer le helper."""
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_simple = lambda commande: "missing\n"
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._run_helper_action_capture(
+                "cleanup-safe", extra_args=["--confirm"]
+            )
+
+        self.assertIn("Helper indisponible", str(contexte.exception))
+        self.assertIn("suite_backup.py", str(contexte.exception))
 
     def test_restore_verifie_aussi_le_helper(self):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"

@@ -478,6 +478,15 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.12.0 — 2026-11-30
+
+#### Authentification unifiée et suite e2e
+
+- Authentification unifiée : PretGo adopte le module de session commun à la suite et abandonne ses anciens écrans de connexion et de réinitialisation.
+- Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push.
+
+---
+
 ### v1.11.4 — 2026-11-26
 
 #### Retour : état du matériel constaté

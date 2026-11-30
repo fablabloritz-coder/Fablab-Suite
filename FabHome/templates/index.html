@@ -1,4 +1,8 @@
 {% extends "base.html" %}
+{# Bento : chaque unité de grille stockée en base (1..4) vaut 3 colonnes sur 12.
+   Défini hors du bloc pour être aussi lisible par PAGE_DATA (bloc scripts). #}
+{% set bento_unit = 3 %}
+{% set bento_cols = (settings.get('grid_cols', '4')|int) * bento_unit %}
 
 {% block content %}
 <!-- ═══ HEADER SYSTÈME ═══ -->
@@ -104,11 +108,18 @@
     {% endif %}
 </header>
 
-<div class="homepage"
+<div class="homepage{% if home_mode == 'launchpad' %} homepage--launchpad{% endif %}"
      {% if settings.background_url %}style="background-image: url('{{ settings.background_url }}');"{% endif %}>
 
+    {% if home_mode == 'launchpad' %}
+        {% include '_launchpad.html' %}
+        {% if groups or grid_widgets %}
+        <h2 class="launchpad-section-head"><span>Mon tableau de bord</span></h2>
+        {% endif %}
+    {% endif %}
+
     <!-- ═══ ONGLETS PAGES ═══ -->
-    {% if pages|length > 0 %}
+    {% if pages|length > 0 and not (home_mode == 'launchpad' and pages|length == 1) %}
     <div class="page-tabs" id="pageTabs">
         {% for page in pages %}
         <a href="/?page={{ page.id }}"
@@ -129,13 +140,14 @@
 
         <!-- GRILLE DE GROUPES -->
         <div class="grid-board" id="gridBoard"
-             style="--grid-cols: {{ settings.get('grid_cols', '4') }}; --grid-rows: {{ settings.get('grid_rows', '3') }};">
+             style="--bento-cols: {{ bento_cols }};">
 
             {% for group in groups if group.grid_row >= 0 %}
             <div class="group-card size-icon-{{ group.icon_size or 'medium' }} size-text-{{ group.text_size or 'medium' }}"
                  data-group-id="{{ group.id }}"
                  draggable="false"
-                style="grid-column: {{ group.grid_col + 1 }} / span {{ group.col_span }}; grid-row: {{ group.grid_row + 1 }} / span {{ group.row_span }};{% if group.background_color %} --fh-group-bg-fallback: {{ group.background_color }}99; --fh-group-bg: color-mix(in srgb, {{ group.background_color }} 45%, var(--fh-card-bg));{% endif %}">
+                style="grid-column: {{ group.grid_col * bento_unit + 1 }} / span {{ (group.col_span or 1) * bento_unit }}; grid-row: {{ group.grid_row + 1 }} / span {{ group.row_span }};{% if group.background_color %} --fh-group-bg-fallback: {{ group.background_color }}99; --fh-group-bg: color-mix(in srgb, {{ group.background_color }} 45%, var(--fh-card-bg));{% endif %}">
+                <span class="bento-width-badge edit-only">{{ (group.col_span or 1) * bento_unit }}/{{ bento_cols }}</span>
 
                 <div class="edit-overlay group-overlay">
                     <button class="ov-btn drag-handle" title="Déplacer"><i class="bi bi-grip-vertical"></i></button>
@@ -155,7 +167,11 @@
                     {% else %}
                     <i class="bi {{ group.icon }}"></i>
                     {% endif %}
-                    <span>{{ group.name }}</span>
+                    <span class="group-title">
+                        <span class="group-kicker">Groupe</span>
+                        <span class="group-name">{{ group.name }}</span>
+                    </span>
+                    <span class="group-count">{{ group.links|length }}</span>
                 </div>
 
                 <div class="group-links" data-group-id="{{ group.id }}">
@@ -171,7 +187,7 @@
                                 <i class="bi {{ link.icon }}"></i>
                                 {% endif %}
                             </div>
-                            <div class="link-info">
+                            <div class="link-copy">
                                 <div class="link-name">{{ link.name }}</div>
                                 {% if link.description %}
                                 <div class="link-desc">{{ link.description }}</div>
@@ -198,10 +214,11 @@
             </div>
             {% endfor %}
 
-            {% for gw in grid_widgets if gw.grid_row >= 0 %}
+            {% for gw in grid_widgets if gw.grid_row >= 0 and not (home_mode == 'launchpad' and gw.type == 'fabsuite') %}
             <div class="grid-widget-card size-icon-{{ gw.icon_size }} size-text-{{ gw.text_size }}"
                  data-grid-widget-id="{{ gw.id }}" data-widget-type="{{ gw.type }}"
-                style="grid-column: {{ gw.grid_col + 1 }} / span {{ gw.col_span }}; grid-row: {{ gw.grid_row + 1 }} / span {{ gw.row_span }};{% if gw.background_color %} --fh-widget-bg-fallback: {{ gw.background_color }}99; --fh-widget-bg: color-mix(in srgb, {{ gw.background_color }} 45%, var(--fh-card-bg));{% endif %}">
+                style="grid-column: {{ gw.grid_col * bento_unit + 1 }} / span {{ (gw.col_span or 1) * bento_unit }}; grid-row: {{ gw.grid_row + 1 }} / span {{ gw.row_span }};{% if gw.background_color %} --fh-widget-bg-fallback: {{ gw.background_color }}99; --fh-widget-bg: color-mix(in srgb, {{ gw.background_color }} 45%, var(--fh-card-bg));{% endif %}">
+                <span class="bento-width-badge edit-only">{{ (gw.col_span or 1) * bento_unit }}/{{ bento_cols }}</span>
 
                 <div class="edit-overlay group-overlay">
                     <button class="ov-btn drag-handle" title="Déplacer"><i class="bi bi-grip-vertical"></i></button>
@@ -338,6 +355,10 @@
             <div class="palette-section">
                 <button class="btn-palette" data-action="new-group">
                     <i class="bi bi-plus-lg"></i> Nouveau groupe
+                </button>
+                <button class="btn-palette btn-palette-muted mt-1" data-action="reset-bento-layout"
+                        title="Revenir à la disposition Bento 6/3/3 puis 6/6">
+                    <i class="bi bi-arrow-counterclockwise"></i> Réinitialiser Bento
                 </button>
             </div>
 
@@ -604,16 +625,7 @@
                             <option value="camera">📷 Caméra</option>
                             <option value="service">🔌 Service</option>
                             <option value="shortcut">🖇️ Icône lien</option>
-                            <option value="fabsuite">🔗 FabLab Suite</option>
                         </select>
-                    </div>
-
-                    <div class="mb-3" id="widgetConfigFabsuite" style="display: none;">
-                        <div class="alert alert-info small mb-0">
-                            <i class="bi bi-info-circle me-1"></i>
-                            Ce widget affiche toutes vos applications FabLab Suite enregistrées avec leur statut en temps réel.
-                            Ajoutez des apps dans <strong>Réglages › FabLab Suite</strong>.
-                        </div>
                     </div>
 
                     <div class="mb-3" id="widgetConfigNote" style="display: none;">
@@ -783,6 +795,14 @@
                                 <label class="form-label">Titre de la page</label>
                                 <input type="text" class="form-control" name="title"
                                        value="{{ settings.get('title', '') }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Accueil</label>
+                                <select class="form-select" name="home_mode">
+                                    <option value="grid" {% if settings.get('home_mode', 'grid') != 'launchpad' %}selected{% endif %}>Grille de liens</option>
+                                    <option value="launchpad" {% if settings.get('home_mode') == 'launchpad' %}selected{% endif %}>Launchpad FabSuite</option>
+                                </select>
+                                <div class="form-text">Le launchpad met en avant les applications FabSuite et leur statut.</div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Thème</label>
@@ -1011,10 +1031,6 @@
                                 <i class="bi bi-arrow-clockwise"></i> Rafraîchir toutes les apps
                             </button>
                             {% endif %}
-                            <div class="alert alert-info mt-3 small">
-                                <i class="bi bi-info-circle"></i>
-                                Ajoutez un widget <strong>FabLab Suite</strong> sur votre dashboard pour voir les informations en temps réel.
-                            </div>
                         </div>
                         <div class="tab-pane fade" id="stFabBoard">
                             <p class="text-muted mb-3">Configuration de FabBoard — le tableau de bord TV pour l'affichage des informations en temps réel.</p>
@@ -1232,6 +1248,7 @@
 {% block extra_js %}
 <script>
 const PAGE_DATA = {
+    bentoUnit: {{ bento_unit }},
     settings: {{ settings | tojson }},
     groups: {{ groups_json | safe }},
     widgets: {{ widgets_json | safe }},
@@ -1244,5 +1261,5 @@ const PAGE_DATA = {
     suiteApps: {{ suite_apps_json | safe }}
 };
 </script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ static_asset('js/app.js') }}"></script>
 {% endblock %}

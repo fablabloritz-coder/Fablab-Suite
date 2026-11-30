@@ -1324,6 +1324,153 @@ class HelperWiringTest(unittest.TestCase):
             subprocess.run(["bash", "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True)
 
 
+class CleanupSafeHardeningTest(unittest.TestCase):
+    """Le cleanup ne supprime que les conteneurs nommes, apres un snapshot verifie."""
+
+    @staticmethod
+    def _fonction():
+        script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+        debut = script.index("run_cleanup_safe() {")
+        fin = script.index("\nrun_prepare_host() {", debut)
+        return script[debut:fin], script
+
+    def test_structure_durcie_et_portee_limitee(self):
+        fonction, script = self._fonction()
+
+        self.assertIn("CLEANUP_CONFIRM", fonction)
+        self.assertIn("run_suite_backup", fonction)
+        self.assertIn("FABSUITE_BACKUP_RETENTION_COUNT=0", fonction)
+        self.assertIn("FABSUITE_BACKUP_RETENTION_DAYS=0", fonction)
+        self.assertLess(
+            fonction.index("run_suite_backup"),
+            fonction.index('docker rm -f "$c"'),
+            "le snapshot doit etre valide avant toute suppression",
+        )
+        for nom in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"):
+            self.assertIn(nom, fonction)
+        for interdit in (
+            "publish=$port",
+            "docker ps -q",
+            "ss -ltnp",
+            "fuser -k",
+            "run_privileged kill",
+            "docker image prune",
+            "docker builder prune",
+            "docker network prune",
+        ):
+            self.assertNotIn(interdit, fonction)
+
+        self.assertIn("cleanup-safe --confirm", script)
+        self.assertIn("--confirm)", script)
+
+    def test_check_port_free_ne_supprime_pas_par_port(self):
+        _, script = self._fonction()
+        debut = script.index("check_port_free() {")
+        fin = script.index("\nstart_app() {", debut)
+        corps = script[debut:fin]
+
+        self.assertNotIn("publish=$port", corps)
+        self.assertNotIn("docker rm -f $docker_cname", corps)
+        self.assertIn("cleanup-safe --confirm", corps)
+
+    def test_refuse_sans_confirmation_et_ne_lance_pas_le_backup(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        fonction, _ = self._fonction()
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Path(tmp) / "backup.log"
+            commande = f'''
+set +e
+CLEANUP_CONFIRM=
+run_suite_backup() {{ echo backup >> {shlex.quote(str(journal))}; return 0; }}
+require_docker_compose() {{ :; }}
+docker() {{ echo docker >> {shlex.quote(str(journal))}; return 0; }}
+{fonction}
+run_cleanup_safe
+echo CODE:$?
+'''
+            resultat = subprocess.run(
+                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+            )
+            backup_appele = journal.exists()
+
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("confirmation explicite requise", resultat.stdout)
+        self.assertIn("CODE:2", resultat.stdout)
+        self.assertFalse(backup_appele)
+
+    def test_snapshot_invalide_bloque_toute_suppression(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        fonction, _ = self._fonction()
+        with tempfile.TemporaryDirectory() as tmp:
+            backup_log = Path(tmp) / "backup.log"
+            docker_log = Path(tmp) / "docker.log"
+            commande = f'''
+set +e
+CLEANUP_CONFIRM=1
+run_suite_backup() {{ echo backup >> {shlex.quote(str(backup_log))}; return 2; }}
+require_docker_compose() {{ :; }}
+docker() {{ echo "$*" >> {shlex.quote(str(docker_log))}; return 0; }}
+{fonction}
+run_cleanup_safe
+echo CODE:$?
+'''
+            resultat = subprocess.run(
+                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+            )
+            backup_appele = backup_log.exists()
+            docker_appele = docker_log.exists()
+
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("snapshot invalide ou impossible", resultat.stdout)
+        self.assertIn("CODE:2", resultat.stdout)
+        self.assertTrue(backup_appele)
+        self.assertFalse(docker_appele)
+
+    def test_succes_supprime_uniquement_les_cinq_conteneurs_nommes(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        fonction, _ = self._fonction()
+        with tempfile.TemporaryDirectory() as tmp:
+            docker_log = Path(tmp) / "docker.log"
+            commande = f'''
+set +e
+CLEANUP_CONFIRM=1
+run_suite_backup() {{ echo "retention=${{FABSUITE_BACKUP_RETENTION_COUNT:-unset}}/${{FABSUITE_BACKUP_RETENTION_DAYS:-unset}}"; return 0; }}
+require_docker_compose() {{ :; }}
+docker() {{
+  if [ "$1" = "inspect" ]; then return 0; fi
+  if [ "$1" = "rm" ]; then echo "$3" >> {shlex.quote(str(docker_log))}; return 0; fi
+  return 1
+}}
+{fonction}
+run_cleanup_safe
+echo CODE:$?
+'''
+            resultat = subprocess.run(
+                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+            )
+            supprimes = (
+                docker_log.read_text(encoding="utf-8").splitlines()
+                if docker_log.exists()
+                else []
+            )
+
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("CODE:0", resultat.stdout)
+        self.assertIn("retention=0/0", resultat.stdout)
+        self.assertEqual(
+            supprimes,
+            ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"],
+        )
+        self.assertIn("5 conteneur(s) supprimé(s)", resultat.stdout)
+        self.assertIn("Aucun volume", resultat.stdout)
+
+
 class HelperLegacyModuleCompatTest(unittest.TestCase):
     """Un module installe avant `list`/`volumes` doit inviter a lancer update."""
 

@@ -80,13 +80,15 @@ def api_update_settings():
         data = request.get_json()
         if not data:
             return jsonify(error='Données manquantes'), 400
+        if 'home_mode' in data and str(data.get('home_mode')) not in ('grid', 'launchpad'):
+            return jsonify(error='home_mode invalide'), 400
         profile_id = get_current_profile_id()
         allowed = {'title', 'theme', 'background_url',
                    'search_provider', 'grid_cols', 'grid_rows',
                    'caldav_url', 'caldav_username', 'caldav_password', 'camera_urls',
                    'refresh_interval',
                    'custom_accent', 'custom_bg', 'custom_card_bg', 'custom_text',
-                   'fabboard_url', 'fabboard_default_widget'}
+                   'fabboard_url', 'fabboard_default_widget', 'home_mode'}
         for k, v in data.items():
             if k in allowed:
                 models.update_setting(k, str(v)[:500], profile_id)

@@ -3,8 +3,10 @@ name: Tests e2e navigateur
 # Suite Playwright des cinq applications sur chaque push et pull request.
 # Chaque scénario démarre l'app avec une base temporaire, vérifie le parcours
 # anonyme, le refus d'une action admin, la connexion admin / 1234, le changement
-# de mot de passe imposé et l'accès à l'administration. Fabtrack, PretGo et
-# FabBoard terminent par un parcours métier (saisie, prêt, ajout de slide).
+# de mot de passe imposé et l'accès à l'administration. FabHome termine par la
+# bascule grille/launchpad et le rafraîchissement des statuts (succès, échec
+# réseau, heure conservée). Fabtrack, PretGo et FabBoard terminent par un
+# parcours métier (saisie, prêt, ajout de slide).
 #
 # Les captures d'échec (PNG, HTML, console, fin du journal serveur) sont
 # publiées dans un artefact pour pouvoir diagnostiquer une PR sans relancer le
