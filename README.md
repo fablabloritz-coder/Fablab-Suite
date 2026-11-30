@@ -91,7 +91,7 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 **① Préparation**
 1. Upload fichiers — envoie les scripts d'installation sur le serveur
 2. Audit serveur — diagnostique Docker, projets, inter-apps
-3. Cleanup Docker — sauvegarde puis nettoie les conteneurs FabSuite
+3. Cleanup Docker — snapshot vérifié puis suppression des seuls conteneurs FabSuite nommés
 4. Préparer hôte — installe Docker + Compose + Git sur Ubuntu
 
 **② Déploiement**

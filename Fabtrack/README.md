@@ -586,6 +586,15 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.15.0 — 2026-11-30
+
+#### Authentification unifiée et suite e2e
+
+- Authentification unifiée : les applications de la suite partagent la même implémentation de session et les mêmes écrans de connexion, l'ancien système de connexion PretGo étant retiré.
+- Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push.
+
+---
+
 ### v2.14.0 — 2026-11-25
 
 #### Missions — catalogue de services externes et marqueur de dépendance

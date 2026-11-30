@@ -1,12 +1,17 @@
 """Parcours métier des applications, après le scénario d'authentification.
 
 Chaque fonction part d'une base temporaire vierge préparée par ``server.py`` :
+FabHome bascule l'accueil, vérifie le rafraîchissement des statuts, réinitialise
+une disposition Bento réduite puis déplace une carte, un widget autonome et un
+groupe non placé de la palette par glisser-déposer, et réordonne les liens
+d'une carte,
 Fabtrack y crée un préparateur et un type d'activité, PretGo une personne.
 FabBoard utilise ses gabarits par défaut.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
@@ -17,6 +22,583 @@ if TYPE_CHECKING:
 def _marker(prefix: str) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     return f"{prefix} {stamp}"
+
+
+def _text(locator) -> str:
+    """Texte DOM brut, sans transformation CSS (`text-transform`)."""
+    return (locator.text_content() or "").strip()
+
+
+def _fabhome_group(api, base: str, name: str, icon: str, col_span: int,
+                   grid_row: int, grid_col: int, color: str = "") -> int:
+    """Crée un groupe placé sur la grille et renvoie son identifiant."""
+    payload = {
+        "name": name,
+        "icon": icon,
+        "col_span": col_span,
+        "row_span": 1,
+        "grid_row": grid_row,
+        "grid_col": grid_col,
+    }
+    if color:
+        payload["background_color"] = color
+    response = api.post(
+        base + "/api/groups",
+        data=json.dumps(payload),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status == 201, (
+        f"création du groupe {name!r} : HTTP {response.status} "
+        f"{response.text()}"
+    )
+    return response.json()["id"]
+
+
+def _empty_cell(page, row: int, col: int):
+    """Case vide unique de la grille en ``(row, col)``."""
+    cell = page.locator(
+        "#gridBoard .grid-cell-empty"
+        f'[data-row="{row}"][data-col="{col}"]'
+    )
+    assert cell.count() == 1, f"la case ({row}, {col}) n'est pas libre"
+    return cell
+
+
+def _drag_to_cell(page, source, cell) -> None:
+    """Glisser ``source`` sur ``cell``, puis attendre le rechargement du drop.
+
+    La séquence souris est manuelle ; ``source`` doit déjà être draggable
+    (poignée révélée au survol pour une carte de la grille).
+    """
+    source_box = source.bounding_box()
+    cell_box = cell.bounding_box()
+    assert source_box and cell_box, "source ou case vide sans géométrie"
+    page.mouse.move(
+        source_box["x"] + source_box["width"] / 2,
+        source_box["y"] + source_box["height"] / 2,
+    )
+    page.mouse.down()
+    page.mouse.move(
+        cell_box["x"] + cell_box["width"] / 2,
+        cell_box["y"] + cell_box["height"] / 2,
+        steps=12,
+    )
+    with page.expect_navigation(wait_until="load", timeout=20000):
+        page.mouse.up()
+
+
+def _drag_card(page, card, row: int, col: int) -> None:
+    """Glisser la carte ``card`` sur la case libre ``(row, col)``."""
+    cell = _empty_cell(page, row, col)
+    # Les commandes de la carte, dont la poignée, ne s'affichent qu'au survol.
+    card.hover()
+    handle = card.locator(".drag-handle")
+    handle.wait_for(state="visible")
+    _drag_to_cell(page, handle, cell)
+
+
+def _drag_group(page, group_id: int, row: int, col: int) -> None:
+    """Glisser le groupe rendu sur la case libre ``(row, col)``."""
+    card = page.locator(
+        f'#gridBoard .group-card[data-group-id="{group_id}"]'
+    )
+    assert card.count() == 1, f"la carte {group_id} n'est pas rendue"
+    _drag_card(page, card, row, col)
+
+
+def _drag_widget(page, widget_id: int, row: int, col: int) -> None:
+    """Glisser le widget autonome rendu sur la case libre ``(row, col)``."""
+    card = page.locator(
+        '#gridBoard .grid-widget-card'
+        f'[data-grid-widget-id="{widget_id}"]'
+    )
+    assert card.count() == 1, f"le widget {widget_id} n'est pas rendu"
+    _drag_card(page, card, row, col)
+
+
+def _drag_link(page, card, link_id: int, target_id: int, where: str) -> None:
+    """Glisser un lien de la carte au-dessus ou au-dessous d'un autre lien.
+
+    Le lien est rendu draggable en mode édition ; ``document`` réordonne le
+    DOM pendant le survol puis enregistre l'ordre au ``dragend``, sans
+    recharger : la réponse de l'API est attendue avant de relire la page.
+    ``where`` vaut ``before`` (au-dessus du lien cible) ou ``after``.
+    """
+    link = card.locator(f'.link-wrap[data-link-id="{link_id}"]')
+    target = card.locator(f'.link-wrap[data-link-id="{target_id}"]')
+    assert link.count() == 1, f"le lien {link_id} n'est pas rendu"
+    assert target.count() == 1, f"le lien cible {target_id} n'est pas rendu"
+    # Les commandes du lien ne s'affichent qu'au survol de celui-ci.
+    link.hover()
+    handle = link.locator('.link-drag-handle')
+    handle.wait_for(state="visible")
+    handle_box = handle.bounding_box()
+    target_box = target.bounding_box()
+    assert handle_box and target_box, "poignée ou lien cible sans géométrie"
+    target_y = (
+        target_box["y"] + 2
+        if where == "before"
+        else target_box["y"] + target_box["height"] - 2
+    )
+    page.mouse.move(
+        handle_box["x"] + handle_box["width"] / 2,
+        handle_box["y"] + handle_box["height"] / 2,
+    )
+    page.mouse.down()
+    page.mouse.move(
+        target_box["x"] + target_box["width"] / 2,
+        target_y,
+        steps=12,
+    )
+    with page.expect_response(
+        lambda response: response.url.endswith("/api/links/reorder"),
+        timeout=20000,
+    ) as response_info:
+        page.mouse.up()
+    assert response_info.value.status == 200, (
+        "réordonnancement des liens : HTTP "
+        f"{response_info.value.status} {response_info.value.text()}"
+    )
+
+
+def fabhome(run: "SmokeRun") -> None:
+    """Basculer l'accueil, vérifier les statuts, le Bento et son glisser-déposer."""
+    with run.step("launchpad"):
+        page = run.page
+        page.goto(run.base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+
+        page.click('[data-action="open-settings"]')
+        page.wait_for_selector("#settingsModal.show")
+        page.select_option(
+            '#settingsForm select[name="home_mode"]', "launchpad"
+        )
+        page.click('#settingsForm button[type="submit"]')
+        page.wait_for_function(
+            "() => Boolean(document.querySelector('.launchpad'))"
+        )
+        run.dismiss_updates()
+        tile = page.locator(".launchpad-app")
+        assert tile.count() == 1, "la tuile FabSuite n'a pas été rendue"
+        app_id = int(tile.get_attribute("data-suite-app-id"))
+        assert _text(tile.locator(".launchpad-app-status-label")) == (
+            "En ligne"
+        ), "le statut initial de la tuile est incorrect"
+
+        # Succès : le statut de la tuile et le résumé changent, l'heure est
+        # mémorisée pour l'échec suivant.
+        page.route(
+            "**/api/suite/apps",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    [{"id": app_id, "enabled": 1, "status": "unreachable"}]
+                ),
+            ),
+        )
+        page.click("[data-launchpad-refresh]")
+        page.wait_for_function(
+            r"""id => document.querySelector(
+                `.launchpad-app[data-suite-app-id="${id}"] `
+                + '.launchpad-app-status-label'
+            )?.textContent.trim() === 'Hors ligne'""",
+            arg=app_id,
+        )
+        page.wait_for_function(
+            "() => !document.querySelector("
+            "'[data-launchpad-refresh]').disabled"
+        )
+        updated = _text(page.locator("[data-launchpad-updated]"))
+        prefix = "Mis à jour à "
+        assert updated.startswith(prefix), (
+            f"heure de rafraîchissement absente : {updated!r}"
+        )
+        success_time = updated[len(prefix):]
+        assert _text(page.locator(".launchpad-summary")) == (
+            "0/1 en ligne"
+        ), "le résumé n'a pas suivi le statut rafraîchi"
+
+        # Échec réseau : le statut et le résumé restent ceux du dernier succès,
+        # et l'heure affichée reste celle du succès.
+        page.unroute("**/api/suite/apps")
+        page.route(
+            "**/api/suite/apps",
+            lambda route: route.abort(),
+        )
+        page.click("[data-launchpad-refresh]")
+        page.wait_for_function(
+            "time => (document.querySelector("
+            "'[data-launchpad-updated]')?.textContent || "
+            "'').includes('dernière mise à jour à ' + time)",
+            arg=success_time,
+        )
+        page.wait_for_function(
+            "() => !document.querySelector("
+            "'[data-launchpad-refresh]').disabled"
+        )
+        assert page.locator("[data-launchpad-updated]").evaluate(
+            "el => el.classList.contains('is-stale')"
+        ), "l'état d'erreur n'est pas signalé"
+        assert _text(tile.locator(".launchpad-app-status-label")) == (
+            "Hors ligne"
+        ), "le dernier statut connu a été perdu"
+        assert _text(page.locator(".launchpad-summary")) == (
+            "0/1 en ligne"
+        ), "le dernier résumé connu a été perdu"
+        page.unroute("**/api/suite/apps")
+
+        run.dismiss_updates()
+        page.click('[data-action="open-settings"]')
+        page.wait_for_selector("#settingsModal.show")
+        page.select_option(
+            '#settingsForm select[name="home_mode"]', "grid"
+        )
+        page.click('#settingsForm button[type="submit"]')
+        page.wait_for_function(
+            "() => !document.querySelector('.launchpad')"
+        )
+
+    with run.step("reset-bento"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        groups = [
+            ("Atelier E2E", "bi-tools", 2, 0, 0, "#ff8800"),
+            ("Impression E2E", "\U0001f5a8\ufe0f", 1, 0, 2, ""),
+            ("Laser E2E", "bi-lightning-charge", 1, 0, 3, ""),
+            ("Ressources E2E", "bi-collection", 2, 1, 0, ""),
+            ("Communauté E2E", "bi-people", 2, 1, 2, ""),
+        ]
+        ids = [_fabhome_group(api, base, *group) for group in groups]
+        first_id = ids[0]
+
+        # Réduire la première carte 6/12 → 3/12, comme le fait l'éditeur.
+        # Le PUT n'envoie ni couleur ni taille : elles doivent survivre.
+        reduced = {
+            "name": "Atelier E2E",
+            "icon": "bi-tools",
+            "col_span": 1,
+            "row_span": 1,
+            "grid_row": 0,
+            "grid_col": 0,
+        }
+        response = api.put(
+            base + f"/api/groups/{first_id}",
+            data=json.dumps(reduced),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.ok, (
+            f"réduction de la carte : HTTP {response.status} {response.text()}"
+        )
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+
+        card_selector = '#gridBoard .group-card[data-group-id="{}"]'
+        first = page.locator(card_selector.format(first_id))
+        assert first.count() == 1, "la carte réduite n'est pas rendue"
+        start_style = first.get_attribute("style") or ""
+        assert "grid-column: 1 / span 3" in start_style, (
+            f"la carte ne démarre pas réduite en 3/12 : {start_style!r}"
+        )
+        assert _text(first.locator(".bento-width-badge")) == "3/12", (
+            "le badge de largeur ne reflète pas la carte réduite"
+        )
+
+        # Le bouton demande confirmation puis recharge la page une fois les
+        # cartes replacées ; attendre la navigation évite de tester l'ancien DOM.
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_navigation(wait_until="load", timeout=20000):
+            page.click('[data-action="reset-bento-layout"]')
+        run.dismiss_updates()
+
+        expected = {
+            ids[0]: "grid-column: 1 / span 6; grid-row: 1 / span 1;",
+            ids[1]: "grid-column: 7 / span 3; grid-row: 1 / span 1;",
+            ids[2]: "grid-column: 10 / span 3; grid-row: 1 / span 1;",
+            ids[3]: "grid-column: 1 / span 6; grid-row: 2 / span 1;",
+            ids[4]: "grid-column: 7 / span 6; grid-row: 2 / span 1;",
+        }
+        for gid, style in expected.items():
+            card = page.locator(card_selector.format(gid))
+            assert card.count() == 1, f"la carte {gid} a disparu après le reset"
+            actual = card.get_attribute("style") or ""
+            assert style in actual, (
+                f"carte {gid} : attendu {style!r}, obtenu {actual!r}"
+            )
+
+        # Nom, icône (classe Bootstrap ou emoji) et couleur de fond conservés.
+        names = {
+            ids[0]: "Atelier E2E",
+            ids[1]: "Impression E2E",
+            ids[2]: "Laser E2E",
+            ids[3]: "Ressources E2E",
+            ids[4]: "Communauté E2E",
+        }
+        for gid, name in names.items():
+            card = page.locator(card_selector.format(gid))
+            assert _text(card.locator(".group-name")) == name, (
+                f"le nom de la carte {gid} a changé"
+            )
+            assert card.locator(".bento-width-badge").inner_text() in (
+                "6/12", "3/12"
+            ), f"badge de largeur absent sur la carte {gid}"
+        assert page.locator(
+            card_selector.format(first_id) + " i.bi-tools"
+        ).count() == 1, "l'icône Bootstrap de la carte a changé"
+        assert _text(page.locator(
+            card_selector.format(ids[1]) + " .group-icon-emoji"
+        )) == "\U0001f5a8\ufe0f", "l'icône emoji de la carte a changé"
+        first_style = page.locator(
+            card_selector.format(first_id)
+        ).get_attribute("style") or ""
+        assert "#ff8800" in first_style, (
+            f"la couleur de fond a été perdue : {first_style!r}"
+        )
+
+    with run.step("drag-bento"):
+        page = run.page
+        atelier_id = ids[0]
+        selector = '#gridBoard .group-card[data-group-id="{}"]'.format(
+            atelier_id
+        )
+
+        page.goto(run.base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        start_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 6; grid-row: 1 / span 1;" in start_style, (
+            f"la carte ne démarre pas en haut à gauche : {start_style!r}"
+        )
+
+        # Glisser la carte sur la troisième ligne, encore vide, puis vérifier
+        # que le rechargement relit la nouvelle position depuis la base.
+        _drag_group(page, atelier_id, 2, 0)
+        run.dismiss_updates()
+        moved = page.locator(selector)
+        assert moved.count() == 1, "la carte déplacée n'est pas rendue"
+        moved_style = moved.get_attribute("style") or ""
+        assert "grid-column: 1 / span 6; grid-row: 3 / span 1;" in moved_style, (
+            f"le déplacement n'a pas été enregistré : {moved_style!r}"
+        )
+        assert _text(moved.locator(".group-name")) == "Atelier E2E", (
+            "le nom de la carte a changé après le déplacement"
+        )
+        assert _text(moved.locator(".bento-width-badge")) == "6/12", (
+            "le badge de largeur a changé après le déplacement"
+        )
+        assert "#ff8800" in moved_style, (
+            f"la couleur de fond a été perdue au déplacement : {moved_style!r}"
+        )
+
+        # Remettre la carte à sa place pour laisser la disposition d'origine.
+        _drag_group(page, atelier_id, 0, 0)
+        run.dismiss_updates()
+        restored_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 6; grid-row: 1 / span 1;" in restored_style, (
+            f"la disposition d'origine n'est pas revenue : {restored_style!r}"
+        )
+
+    with run.step("drag-widget"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Widget autonome seul sur la troisième ligne, laissée libre par le
+        # retour de la carte Atelier : ses autres cases servent de cible.
+        response = api.post(
+            base + "/api/grid-widgets",
+            data=json.dumps({
+                "type": "note",
+                "config": {"text": "Widget E2E"},
+                "col_span": 1,
+                "row_span": 1,
+                "grid_row": 2,
+                "grid_col": 0,
+            }),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 201, (
+            f"création du widget : HTTP {response.status} {response.text()}"
+        )
+        widget_id = response.json()["id"]
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        selector = (
+            '#gridBoard .grid-widget-card'
+            f'[data-grid-widget-id="{widget_id}"]'
+        )
+        start_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 3; grid-row: 3 / span 1;" in start_style, (
+            f"le widget ne démarre pas en troisième ligne : {start_style!r}"
+        )
+
+        # Deux cases plus loin sur la même ligne, puis contrôler que le
+        # rechargement relit la position enregistrée.
+        _drag_widget(page, widget_id, 2, 2)
+        run.dismiss_updates()
+        moved = page.locator(selector)
+        assert moved.count() == 1, "le widget déplacé n'est pas rendu"
+        moved_style = moved.get_attribute("style") or ""
+        assert "grid-column: 7 / span 3; grid-row: 3 / span 1;" in moved_style, (
+            f"le déplacement du widget n'a pas été enregistré : {moved_style!r}"
+        )
+        assert _text(moved.locator(".gw-note-content")) == "Widget E2E", (
+            "le contenu du widget a changé après le déplacement"
+        )
+        assert _text(moved.locator(".bento-width-badge")) == "3/12", (
+            "le badge de largeur du widget a changé après le déplacement"
+        )
+
+        # Remettre le widget à sa place pour laisser la disposition d'origine.
+        _drag_widget(page, widget_id, 2, 0)
+        run.dismiss_updates()
+        restored_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 3; grid-row: 3 / span 1;" in restored_style, (
+            f"le widget n'est pas revenu à sa place : {restored_style!r}"
+        )
+
+    with run.step("drag-palette"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Groupe non placé : il n'apparaît que dans la palette latérale.
+        palette_id = _fabhome_group(
+            api, base, "Palette E2E", "bi-box-seam", 1, -1, 0
+        )
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        block_selector = (
+            f'#unplacedList .palette-block[data-group-id="{palette_id}"]'
+        )
+        block = page.locator(block_selector)
+        assert block.count() == 1, (
+            "le groupe non placé n'est pas rendu dans la palette"
+        )
+        assert page.locator("#unplacedSection").is_visible(), (
+            "la section « Non placés » est masquée"
+        )
+
+        # Le widget E2E occupe (2, 0) après son retour : (2, 1) reste libre.
+        # Le drop enregistre la position puis recharge la page.
+        _drag_to_cell(page, block, _empty_cell(page, 2, 1))
+        run.dismiss_updates()
+
+        card_selector = (
+            f'#gridBoard .group-card[data-group-id="{palette_id}"]'
+        )
+        card = page.locator(card_selector)
+        assert card.count() == 1, "le groupe posé n'est pas rendu sur la grille"
+        placed_style = card.get_attribute("style") or ""
+        assert "grid-column: 4 / span 3; grid-row: 3 / span 1;" in placed_style, (
+            f"le groupe n'est pas posé en (2, 1) : {placed_style!r}"
+        )
+        assert _text(card.locator(".group-name")) == "Palette E2E", (
+            "le nom du groupe a changé après la pose"
+        )
+        assert _text(card.locator(".bento-width-badge")) == "3/12", (
+            "le badge de largeur est absent après la pose"
+        )
+        assert page.locator(block_selector).count() == 0, (
+            "le groupe reste aussi dans la palette"
+        )
+
+        # Retour à l'état d'origine : le retrait de la grille remet le groupe
+        # dans la palette, seule destination possible pour un bloc non placé.
+        card.hover()
+        unplace = card.locator('[data-action="unplace-group"]')
+        unplace.wait_for(state="visible")
+        with page.expect_navigation(wait_until="load", timeout=20000):
+            unplace.click()
+        run.dismiss_updates()
+
+        assert page.locator(card_selector).count() == 0, (
+            "le groupe est encore sur la grille après le retrait"
+        )
+        assert block.count() == 1, (
+            "le groupe n'est pas revenu dans la palette"
+        )
+        assert _text(block.locator("span").last) == "Palette E2E", (
+            "le groupe revenu dans la palette a changé de nom"
+        )
+        assert page.locator("#unplacedSection").is_visible(), (
+            "la section « Non placés » est masquée après le retrait"
+        )
+
+    with run.step("drag-link"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        names = ["Lien A E2E", "Lien B E2E", "Lien C E2E"]
+        link_ids = []
+        for index, name in enumerate(names):
+            response = api.post(
+                base + "/api/links",
+                data=json.dumps({
+                    "name": name,
+                    "url": f"https://example.org/e2e/{index}",
+                    "group_id": ids[0],
+                }),
+                headers={"Content-Type": "application/json"},
+            )
+            assert response.status == 201, (
+                f"création du lien {name!r} : HTTP {response.status} "
+                f"{response.text()}"
+            )
+            link_ids.append(response.json()["id"])
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        card = page.locator(
+            '#gridBoard .group-card[data-group-id="{}"]'.format(ids[0])
+        )
+        assert card.count() == 1, "la carte des liens n'est pas rendue"
+
+        def _link_order() -> list[int]:
+            return card.locator(".link-wrap").evaluate_all(
+                "wraps => wraps.map(w => parseInt(w.dataset.linkId, 10))"
+            )
+
+        order = _link_order()
+        assert order == link_ids, (
+            f"l'ordre initial des liens est inattendu : {order}"
+        )
+
+        # Premier lien renvoyé en fin de liste, puis contrôle après
+        # rechargement : l'ordre est relu depuis la base.
+        _drag_link(page, card, link_ids[0], link_ids[2], "after")
+        order = _link_order()
+        assert order == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le glisser-déposer n'a pas réordonné les liens : {order}"
+        )
+        page.reload(wait_until="load")
+        run.dismiss_updates()
+        order = _link_order()
+        assert order == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le nouvel ordre n'a pas été enregistré : {order}"
+        )
+        pairs = card.locator(".link-wrap").evaluate_all(
+            "wraps => wraps.map(w => ["
+            "parseInt(w.dataset.linkId, 10), "
+            "w.querySelector('.link-name').textContent.trim()])"
+        )
+        assert dict(pairs) == dict(zip(link_ids, names)), (
+            f"les liens ont été altérés par le déplacement : {pairs!r}"
+        )
+
+        # Remettre le premier lien en tête pour revenir à l'ordre d'origine.
+        _drag_link(page, card, link_ids[0], link_ids[1], "before")
+        page.reload(wait_until="load")
+        run.dismiss_updates()
+        order = _link_order()
+        assert order == link_ids, (
+            f"l'ordre d'origine n'est pas revenu : {order}"
+        )
 
 
 def fabtrack(run: "SmokeRun") -> None:
@@ -126,6 +708,7 @@ def fabboard(run: "SmokeRun") -> None:
 
 
 BUSINESS_FLOWS = {
+    "fabhome": fabhome,
     "fabtrack": fabtrack,
     "pretgo": pretgo,
     "fabboard": fabboard,

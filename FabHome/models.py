@@ -262,6 +262,7 @@ def init_db():
     for k, v in {
         'title': "Ma Page d'Accueil",
         'theme': 'dark',
+        'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',
         'grid_cols': '4',
@@ -329,6 +330,7 @@ def create_profile(name, icon='👤', color='#6c757d'):
     for k, v in {
         'title': "Ma Page d'Accueil",
         'theme': 'dark',
+        'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',
         'grid_cols': '4',
@@ -771,6 +773,24 @@ def _browser_url(url):
     return url
 
 
+LAUNCHPAD_SELF_APP_ID = 'fabhome'
+LAUNCHPAD_APP_ORDER = (
+    LAUNCHPAD_SELF_APP_ID,
+    'fabtrack',
+    'pretgo',
+    'fabboard',
+    'fabinventory',
+)
+
+LAUNCHPAD_STATUS_META = {
+    'running': ('En ligne', 'success'),
+    'degraded': ('Attention', 'warning'),
+    'maintenance': ('Maintenance', 'info'),
+    'unreachable': ('Hors ligne', 'offline'),
+}
+LAUNCHPAD_UNKNOWN_STATUS = ('Inconnu', 'neutral')
+
+
 def get_suite_apps():
     conn = get_db()
     rows = [dict(r) for r in conn.execute(
@@ -781,6 +801,50 @@ def get_suite_apps():
         r['widgets_json'] = json.loads(r['widgets_json'])
         r['browser_url'] = _browser_url(r['url'])
     return rows
+
+
+def _launchpad_app_view(app):
+    """Champs d’affichage, avec repli si le manifeste est incomplet."""
+    app_id = (app.get('app_id') or '').strip()
+    version = (app.get('version') or '').strip()
+    status = (app.get('status') or '').strip().lower()
+    status_label, status_tone = LAUNCHPAD_STATUS_META.get(
+        status, LAUNCHPAD_UNKNOWN_STATUS)
+    url = (app.get('url') or '').strip()
+    browser_url = app.get('browser_url') or _browser_url(url)
+    settings_url = ''
+    if app_id == 'fabboard' and browser_url:
+        settings_url = browser_url.rstrip('/') + '/parametres'
+
+    return {
+        'id': app.get('id'),
+        'app_id': app_id,
+        'name': (app.get('name') or '').strip() or app_id,
+        'version': f'v{version}' if version else '—',
+        'description': (app.get('description') or '').strip(),
+        'icon': (app.get('icon') or '').strip() or 'bi-app',
+        'color': (app.get('color') or '').strip() or '#6c757d',
+        'browser_url': browser_url,
+        'settings_url': settings_url,
+        'status': status,
+        'status_label': status_label,
+        'status_tone': status_tone,
+    }
+
+
+def get_launchpad_apps():
+    """Apps activées à afficher, sans FabHome qui est déjà la page courante."""
+    apps = [
+        app for app in get_suite_apps()
+        if app.get('enabled')
+        and (app.get('app_id') or '').strip() != LAUNCHPAD_SELF_APP_ID
+    ]
+    rank = {app_id: index for index, app_id in enumerate(LAUNCHPAD_APP_ORDER)}
+    apps.sort(key=lambda app: (
+        rank.get((app.get('app_id') or '').strip(), len(rank)),
+        (app.get('name') or '').lower(),
+    ))
+    return [_launchpad_app_view(app) for app in apps]
 
 
 def get_suite_app(app_id):
@@ -827,12 +891,11 @@ def update_suite_app_manifest(app_id, manifest):
     conn = get_db()
     conn.execute(
         'UPDATE suite_apps SET '
-        'app_id=?, name=?, version=?, suite_version=?, description=?, icon=?, color=?, '
+        'name=?, version=?, suite_version=?, description=?, icon=?, color=?, '
         'status=?, capabilities=?, widgets_json=?, notifications_endpoint=?, '
         'last_seen=datetime("now","localtime"), last_error="" '
         'WHERE id=?',
-        (manifest.get('app', ''),
-         manifest.get('name', ''),
+        (manifest.get('name', ''),
          manifest.get('version', ''),
          manifest.get('suite_version', ''),
          manifest.get('description', ''),

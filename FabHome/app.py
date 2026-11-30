@@ -2,6 +2,7 @@
 
 import os
 import gzip
+import hashlib
 import logging
 
 from flask import Flask, request, jsonify, redirect, url_for, session
@@ -20,6 +21,25 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
+
+
+def static_asset(filename):
+    """URL versionnée d'un asset local, basée sur le contenu du fichier.
+
+    L'empreinte change avec le fichier : après une mise à jour, le navigateur
+    demande la nouvelle URL dès le premier rechargement au lieu de réutiliser
+    le CSS/JS gardé en cache.
+    """
+    path = os.path.join(app.static_folder, filename)
+    try:
+        with open(path, 'rb') as handle:
+            version = hashlib.sha256(handle.read()).hexdigest()[:12]
+    except OSError:
+        return url_for('static', filename=filename)
+    return url_for('static', filename=filename, v=version)
+
+
+app.jinja_env.globals['static_asset'] = static_asset
 
 _COMPRESSIBLE_TYPES = ('text/', 'application/json', 'application/javascript', 'image/svg+xml')
 
@@ -93,7 +113,12 @@ init_admin_auth(
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne
 # doit pas empecher l'usage courant.
-_ADMIN_EXEMPT_API_WRITES = {'/api/profiles/switch'}
+_ADMIN_EXEMPT_API_WRITES = {
+    '/api/profiles/switch',
+    # Relit les manifestes des apps (versions/statuts) : rafraîchissement
+    # du launchpad, sans modification d'un réglage utilisateur.
+    '/api/suite/apps/refresh',
+}
 
 
 @app.before_request
