@@ -7,7 +7,8 @@
       "notes": [
         "Authentification unifiée : PretGo adopte le module de session commun à la suite et abandonne ses anciens écrans de connexion et de réinitialisation.",
         "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.12.0"
     },
     {
       "version": "1.11.4",

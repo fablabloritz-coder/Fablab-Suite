@@ -7,7 +7,8 @@
       "notes": [
         "Authentification unifiée : les applications de la suite partagent la même implémentation de session et les mêmes écrans de connexion, l'ancien système de connexion PretGo étant retiré.",
         "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.10.0"
     },
     {
       "version": "3.9.1",
