@@ -1795,6 +1795,10 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     opacity: 0.65;
 }
 
+.launchpad-update-check.is-spinning i {
+    animation: launchpad-spin 0.8s linear infinite;
+}
+
 .launchpad-update-copy.is-copied {
     border-color: rgba(52, 211, 153, 0.45);
     color: #34D399;
@@ -2377,7 +2381,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         transform: none;
     }
 
-    .launchpad-refresh.is-spinning i {
+    .launchpad-refresh.is-spinning i,
+    .launchpad-update-check.is-spinning i {
         animation: none;
     }
 }
