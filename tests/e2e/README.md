@@ -11,8 +11,10 @@ port libre avec un dossier de données temporaire, puis vérifie :
 
 Pour FabHome, le scénario bascule l'accueil entre la grille et le launchpad
 via les réglages, puis vérifie le rafraîchissement des statuts : succès du
-réseau, échec réseau et conservation de l'heure du dernier succès. Pour
-Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
+réseau, échec réseau et conservation de l'heure du dernier succès. Il réduit
+ensuite une carte Bento, clique sur « Réinitialiser Bento » et vérifie le
+retour en 6/3/3 + 6/6 ainsi que la conservation des noms, icônes et couleurs.
+Pour Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
 d'une consommation, création d'un prêt et ajout d'une slide sur l'écran 2.
 Les données minimales (préparateur, type d'activité, personne) sont créées
 dans la même base temporaire ; FabBoard utilise ses gabarits par défaut.
