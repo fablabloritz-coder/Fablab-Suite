@@ -11,6 +11,7 @@ RUN addgroup --system app && adduser --system --ingroup app app \
     && apt-get update && apt-get install -y --no-install-recommends gosu \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=fabsuite constraints.txt /constraints.txt
 COPY requirements.txt /app/requirements.txt
 RUN pip install -r /app/requirements.txt
 

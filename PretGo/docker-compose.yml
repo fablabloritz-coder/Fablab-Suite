@@ -1,6 +1,9 @@
 services:
   pretgo:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
     container_name: pretgo
     ports:
       - "${PRETGO_PORT:-5000}:5000"

@@ -1,6 +1,9 @@
 services:
   fabtrack:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
     container_name: fabtrack
     ports:
       - "${FABTRACK_PORT:-5555}:5555"

@@ -1,0 +1,5 @@
+# Versions partagees par les cinq applications de la FabLab Suite.
+# Chaque requirements.txt l'inclut avec -c ; les Dockerfiles le copient depuis
+# le contexte de build nomme `fabsuite` fourni par docker compose.
+flask==3.1.3
+waitress==3.0.2
