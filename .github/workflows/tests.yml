@@ -13,6 +13,10 @@ name: Tests racine
 # quelques secondes apres le push. Execute sur le push, il passait au rouge a
 # chaque changement de version. Il reste execute par `Version consistency`, qui
 # est declenche a la fin de `Auto release`.
+#
+# Le controle des notes en attente, lui, tourne des la PR : une application
+# modifiee sans bump de version doit echouer avant fusion, pas seulement dans
+# `Version consistency` apres le push sur `main`.
 on:
   push:
     branches: [main]
@@ -43,6 +47,16 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+
+      - name: Notes de version en attente
+        # `--check` compare les commits de l'application depuis son dernier tag
+        # a la version courante : une note ecrite pour cette version couvre la
+        # release preparee, sinon la PR doit bump `APP_VERSION` et ses notes.
+        run: |
+          set -euo pipefail
+          for app in Fabtrack FabBoard PretGo FabHome FabInventory/FabInventory; do
+            python3 release_notes_gen.py --app "./$app" --check
+          done
 
       - name: Compilation des modules racine
         run: |

@@ -435,7 +435,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 
 | Workflow | Déclencheur | Rôle |
 |---|---|---|
-| `tests.yml` | push sur `main`, pull request, manuel | Tests racine, check requis `unittest (racine)` |
+| `tests.yml` | push sur `main`, pull request, manuel | Tests racine et garde-fou des notes de version en attente dès la PR, check requis `unittest (racine)` |
 | `fabinventory-tests.yml` | push sur `main` (FabInventory), pull request, manuel | Suites FabInventory, compilation des templates et parc 500 PC ; check requis `unittest FabInventory` |
 | `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard ; check requis `Cinq scénarios Playwright` |
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
