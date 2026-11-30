@@ -191,6 +191,10 @@
         });
         (PAGE_DATA.grid_widgets || []).forEach(function (w) {
             if (w.grid_row < 0) return;
+            /* Un widget non rendu (ancien widget FabSuite masqué par le
+               launchpad) ne doit pas garder ses cases : elles resteraient
+               sans case vide, donc inutilisables au glisser-déposer. */
+            if (!qs('#gridBoard .grid-widget-card[data-grid-widget-id="' + w.id + '"]')) return;
             for (var r = w.grid_row; r < w.grid_row + (w.row_span || 1); r++) {
                 for (var c = w.grid_col; c < w.grid_col + (w.col_span || 1); c++) {
                     occupiedMap[r + ',' + c] = 'w_' + w.id;
