@@ -16,7 +16,9 @@ ensuite une carte Bento, clique sur « Réinitialiser Bento » et vérifie le
 retour en 6/3/3 + 6/6 ainsi que la conservation des noms, icônes et couleurs.
 Il déplace enfin une carte puis un widget autonome par glisser-déposer vers une
 ligne vide, vérifie la position après rechargement puis les remet à leur place
-d'origine.
+d'origine. Il pose de même un groupe non placé depuis la palette puis le retire
+de la grille, et réordonne les liens d'une carte par glisser-déposer, l'ordre
+étant contrôlé après rechargement avant le retour à l'ordre d'origine.
 Pour Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
 d'une consommation, création d'un prêt et ajout d'une slide sur l'écran 2.
 Les données minimales (préparateur, type d'activité, personne) sont créées

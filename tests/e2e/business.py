@@ -3,7 +3,8 @@
 Chaque fonction part d'une base temporaire vierge préparée par ``server.py`` :
 FabHome bascule l'accueil, vérifie le rafraîchissement des statuts, réinitialise
 une disposition Bento réduite puis déplace une carte et un widget autonome par
-glisser-déposer,
+glisser-déposer, réordonne les liens d'une carte et pose un groupe non placé
+depuis la palette,
 Fabtrack y crée un préparateur et un type d'activité, PretGo une personne.
 FabBoard utilise ses gabarits par défaut.
 """
@@ -103,6 +104,74 @@ def _drag_widget(page, widget_id: int, row: int, col: int) -> None:
     )
     assert card.count() == 1, f"le widget {widget_id} n'est pas rendu"
     _drag_card(page, card, row, col)
+
+
+def _drag_link(page, card, link_id: int, target_id: int, where: str) -> None:
+    """Glisser un lien de la carte au-dessus ou au-dessous d'un autre lien.
+
+    Le lien est rendu draggable en mode édition ; ``document`` réordonne le
+    DOM pendant le survol puis enregistre l'ordre au ``dragend``, sans
+    recharger : la réponse de l'API est attendue avant de relire la page.
+    ``where`` vaut ``before`` (au-dessus du lien cible) ou ``after``.
+    """
+    link = card.locator(f'.link-wrap[data-link-id="{link_id}"]')
+    target = card.locator(f'.link-wrap[data-link-id="{target_id}"]')
+    assert link.count() == 1, f"le lien {link_id} n'est pas rendu"
+    assert target.count() == 1, f"le lien cible {target_id} n'est pas rendu"
+    # Les commandes du lien ne s'affichent qu'au survol de celui-ci.
+    link.hover()
+    handle = link.locator('.link-drag-handle')
+    handle.wait_for(state="visible")
+    handle_box = handle.bounding_box()
+    target_box = target.bounding_box()
+    assert handle_box and target_box, "poignée ou lien cible sans géométrie"
+    target_y = (
+        target_box["y"] + 2
+        if where == "before"
+        else target_box["y"] + target_box["height"] - 2
+    )
+    page.mouse.move(
+        handle_box["x"] + handle_box["width"] / 2,
+        handle_box["y"] + handle_box["height"] / 2,
+    )
+    page.mouse.down()
+    page.mouse.move(
+        target_box["x"] + target_box["width"] / 2,
+        target_y,
+        steps=12,
+    )
+    with page.expect_response(
+        lambda response: response.url.endswith("/api/links/reorder"),
+        timeout=20000,
+    ) as response_info:
+        page.mouse.up()
+    assert response_info.value.status == 200, (
+        "réordonnancement des liens : HTTP "
+        f"{response_info.value.status} {response_info.value.text()}"
+    )
+
+
+def _drag_palette(page, block, cell) -> None:
+    """Poser un bloc non placé de la palette sur la case libre ``cell``.
+
+    Le bloc est draggable en mode édition ; le drop sur la grille enregistre
+    la position puis recharge la page.
+    """
+    block_box = block.bounding_box()
+    cell_box = cell.bounding_box()
+    assert block_box and cell_box, "bloc de palette ou case vide sans géométrie"
+    page.mouse.move(
+        block_box["x"] + block_box["width"] / 2,
+        block_box["y"] + block_box["height"] / 2,
+    )
+    page.mouse.down()
+    page.mouse.move(
+        cell_box["x"] + cell_box["width"] / 2,
+        cell_box["y"] + cell_box["height"] / 2,
+        steps=12,
+    )
+    with page.expect_navigation(wait_until="load", timeout=20000):
+        page.mouse.up()
 
 
 def fabhome(run: "SmokeRun") -> None:
@@ -402,6 +471,156 @@ def fabhome(run: "SmokeRun") -> None:
         restored_style = page.locator(selector).get_attribute("style") or ""
         assert "grid-column: 1 / span 3; grid-row: 3 / span 1;" in restored_style, (
             f"le widget n'est pas revenu à sa place : {restored_style!r}"
+        )
+
+    with run.step("drag-palette"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Groupe non placé : il n'apparaît que dans la palette latérale.
+        response = api.post(
+            base + "/api/groups",
+            data=json.dumps({
+                "name": "Palette E2E",
+                "icon": "bi-box-seam",
+                "col_span": 1,
+                "row_span": 1,
+                "grid_row": -1,
+                "grid_col": 0,
+            }),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 201, (
+            f"création du groupe non placé : HTTP {response.status} "
+            f"{response.text()}"
+        )
+        palette_id = response.json()["id"]
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        block_selector = (
+            f'#unplacedList .palette-block[data-group-id="{palette_id}"]'
+        )
+        block = page.locator(block_selector)
+        assert block.count() == 1, (
+            "le groupe non placé n'est pas rendu dans la palette"
+        )
+        assert page.locator("#unplacedSection").is_visible(), (
+            "la section « Non placés » est masquée"
+        )
+
+        # Le widget E2E occupe (2, 0) après son retour : (2, 1) reste libre.
+        cell = page.locator(
+            '#gridBoard .grid-cell-empty[data-row="2"][data-col="1"]'
+        )
+        assert cell.count() == 1, "la case (2, 1) n'est pas libre"
+        _drag_palette(page, block, cell)
+        run.dismiss_updates()
+
+        card_selector = (
+            f'#gridBoard .group-card[data-group-id="{palette_id}"]'
+        )
+        card = page.locator(card_selector)
+        assert card.count() == 1, "le groupe posé n'est pas rendu sur la grille"
+        placed_style = card.get_attribute("style") or ""
+        assert "grid-column: 4 / span 3; grid-row: 3 / span 1;" in placed_style, (
+            f"le groupe n'est pas posé en (2, 1) : {placed_style!r}"
+        )
+        assert _text(card.locator(".group-name")) == "Palette E2E", (
+            "le nom du groupe a changé après la pose"
+        )
+        assert _text(card.locator(".bento-width-badge")) == "3/12", (
+            "le badge de largeur est absent après la pose"
+        )
+        assert page.locator(block_selector).count() == 0, (
+            "le groupe reste aussi dans la palette"
+        )
+
+        # Retour à l'état d'origine : le retrait de la grille remet le groupe
+        # dans la palette, seule destination possible pour un bloc non placé.
+        card.hover()
+        unplace = card.locator('[data-action="unplace-group"]')
+        unplace.wait_for(state="visible")
+        with page.expect_navigation(wait_until="load", timeout=20000):
+            unplace.click()
+        run.dismiss_updates()
+
+        assert page.locator(card_selector).count() == 0, (
+            "le groupe est encore sur la grille après le retrait"
+        )
+        assert page.locator(block_selector).count() == 1, (
+            "le groupe n'est pas revenu dans la palette"
+        )
+        assert page.locator("#unplacedSection").is_visible(), (
+            "la section « Non placés » est masquée après le retrait"
+        )
+
+    with run.step("drag-link"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        names = ["Lien A E2E", "Lien B E2E", "Lien C E2E"]
+        link_ids = []
+        for index, name in enumerate(names):
+            response = api.post(
+                base + "/api/links",
+                data=json.dumps({
+                    "name": name,
+                    "url": f"https://example.org/e2e/{index}",
+                    "group_id": ids[0],
+                }),
+                headers={"Content-Type": "application/json"},
+            )
+            assert response.status == 201, (
+                f"création du lien {name!r} : HTTP {response.status} "
+                f"{response.text()}"
+            )
+            link_ids.append(response.json()["id"])
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        card = page.locator(
+            '#gridBoard .group-card[data-group-id="{}"]'.format(ids[0])
+        )
+        assert card.count() == 1, "la carte des liens n'est pas rendue"
+
+        def _link_order() -> list[int]:
+            return card.locator(".link-wrap").evaluate_all(
+                "wraps => wraps.map(w => parseInt(w.dataset.linkId, 10))"
+            )
+
+        assert _link_order() == link_ids, (
+            f"l'ordre initial des liens est inattendu : {_link_order()}"
+        )
+
+        # Premier lien renvoyé en fin de liste, puis contrôle après
+        # rechargement : l'ordre est relu depuis la base.
+        _drag_link(page, card, link_ids[0], link_ids[2], "after")
+        assert _link_order() == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le glisser-déposer n'a pas réordonné les liens : {_link_order()}"
+        )
+        page.reload(wait_until="load")
+        run.dismiss_updates()
+        assert _link_order() == [link_ids[1], link_ids[2], link_ids[0]], (
+            f"le nouvel ordre n'a pas été enregistré : {_link_order()}"
+        )
+        pairs = card.locator(".link-wrap").evaluate_all(
+            "wraps => wraps.map(w => ["
+            "parseInt(w.dataset.linkId, 10), "
+            "w.querySelector('.link-name').textContent.trim()])"
+        )
+        assert dict(pairs) == dict(zip(link_ids, names)), (
+            f"les liens ont été altérés par le déplacement : {pairs!r}"
+        )
+
+        # Remettre le premier lien en tête pour revenir à l'ordre d'origine.
+        _drag_link(page, card, link_ids[0], link_ids[1], "before")
+        page.reload(wait_until="load")
+        run.dismiss_updates()
+        assert _link_order() == link_ids, (
+            f"l'ordre d'origine n'est pas revenu : {_link_order()}"
         )
 
 
