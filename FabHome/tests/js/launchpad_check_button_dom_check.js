@@ -48,6 +48,7 @@ function createChecker(hooks) {
       var launchpadUpdateButton = env.button;
       var launchpadStatusGeneration = 0;
       var launchpadUpdatesPending = false;
+      var launchpadActiveCheck = null;
       function setLaunchpadUpdateBusy(busy) {
         launchpadUpdateButton.disabled = busy;
         launchpadUpdateButton.classList.toggle('is-spinning', busy);
@@ -55,7 +56,7 @@ function createChecker(hooks) {
       ${functionSource}
       return refreshLaunchpadUpdates;
     })`,
-    {},
+    { setTimeout, clearTimeout },
   )(
     hooks.api,
     hooks.applyLaunchpadApps,

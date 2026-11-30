@@ -2377,6 +2377,7 @@
         }
 
         var launchpadUpdatesPending = false;
+        var launchpadActiveCheck = null;
 
         function setLaunchpadUpdateBusy(busy) {
             launchpadUpdateButton.disabled = busy;
@@ -2387,6 +2388,42 @@
             if (launchpadUpdatesPending) return Promise.resolve();
             launchpadUpdatesPending = true;
             var statusGeneration = launchpadStatusGeneration;
+            var check = {};
+            launchpadActiveCheck = check;
+
+            function isCurrentCheck() {
+                return launchpadActiveCheck === check;
+            }
+
+            function releaseCheck() {
+                if (!isCurrentCheck()) return;
+                launchpadActiveCheck = null;
+                launchpadUpdatesPending = false;
+                setLaunchpadUpdateBusy(false);
+            }
+
+            function showCheckFailure(detail) {
+                if (!isCurrentCheck()) return;
+                setLaunchpadUpdateBusy(false);
+                try {
+                    setLaunchpadUpdateState(
+                        'unknown', 'Vérification impossible', detail);
+                    markLaunchpadBadgesUnknown();
+                    renderLaunchpadReleaseNotes([]);
+                } catch (error) {
+                    console.error('Erreur de rendu des mises à jour:', error);
+                    launchpadUpdateState.textContent = 'Vérification impossible';
+                    launchpadUpdateDetail.textContent = detail;
+                }
+            }
+
+            /* Une app lente ne doit pas laisser la vérification sans fin. */
+            var watchdog = setTimeout(function () {
+                showCheckFailure(
+                    'Délai dépassé : GitHub ou une app ne répond pas.');
+                releaseCheck();
+            }, 15000);
+
             /* Seule une vérification demandée occupe le bouton : la lecture
                automatique au chargement le laisse cliquable. */
             setLaunchpadUpdateBusy(refresh);
@@ -2395,18 +2432,29 @@
                 ? 'Synchronisation des versions installées'
                 : 'Comparaison avec GitHub';
             var url = '/api/suite/updates' + (refresh ? '?refresh=1' : '');
-            /* Sans clic, on relit l'état connu : la relecture des manifestes
-               est la partie lente et n'a pas à bloquer l'affichage. */
+
+            /* 6 s : marge au-dessus du timeout serveur de 5 s pour laisser
+               un manifeste lent finir avant de lire les versions. */
+            var syncTimer = null;
             var synced = refresh
-                ? api('POST', '/api/suite/apps/refresh').catch(function () {
+                ? Promise.resolve().then(function () {
+                    return api('POST', '/api/suite/apps/refresh');
+                }).catch(function () {
                     // La vérification GitHub reste utile si un manifeste ne répond pas.
                     return null;
                 })
                 : Promise.resolve(null);
+            var syncReady = refresh
+                ? Promise.race([synced, new Promise(function (resolve) {
+                    syncTimer = setTimeout(resolve, 6000);
+                })])
+                : synced;
+
             return Promise.allSettled([
-                synced.then(function () { return api('GET', url); }),
-                synced.then(function () { return api('GET', '/api/suite/apps'); })
+                syncReady.then(function () { return api('GET', url); }),
+                syncReady.then(function () { return api('GET', '/api/suite/apps'); })
             ]).then(function (results) {
+                if (!isCurrentCheck()) return;
                 var updatesResult = results[0];
                 var appsResult = results[1];
                 // Un rafraîchissement de statuts lancé entre-temps est prioritaire.
@@ -2437,21 +2485,15 @@
                     renderLaunchpadUpdateBadges(data.apps);
                     renderLaunchpadReleaseNotes(data.apps);
                 } else {
-                    setLaunchpadUpdateState('unknown', 'Vérification impossible', 'GitHub est momentanément inaccessible.');
-                    markLaunchpadBadgesUnknown();
-                    renderLaunchpadReleaseNotes([]);
+                    showCheckFailure('GitHub est momentanément inaccessible.');
                 }
             }).catch(function (err) {
                 console.error('Erreur de rendu des mises à jour:', err);
-                /* Un rendu en échec ne doit pas laisser la vérification sans
-                   fin : le bouton redeviendrait impossible à cliquer. */
-                setLaunchpadUpdateState(
-                    'unknown', 'Vérification impossible',
-                    'Affichage des versions en erreur.');
-                markLaunchpadBadgesUnknown();
+                showCheckFailure('Erreur pendant la vérification.');
             }).then(function () {
-                launchpadUpdatesPending = false;
-                setLaunchpadUpdateBusy(false);
+                clearTimeout(syncTimer);
+                clearTimeout(watchdog);
+                releaseCheck();
             });
         }
 
