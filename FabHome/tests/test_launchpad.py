@@ -603,6 +603,10 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             self.assertNotIn('gw-fabsuite', html)
             self.assertNotIn('class="page-tabs"', html)
             self.assertIn('launchpad-section-head', html)
+            # Les deux titres remplacent le slogan « Ta FabSuite. ».
+            self.assertNotIn('Ta FabSuite.', html)
+            self.assertIn('Applications FabSuite</h2>', html)
+            self.assertIn('<span>Mon tableau de bord</span>', html)
         finally:
             self.models.update_setting('home_mode', 'grid', 1)
             self.models.delete_grid_widget(wid)

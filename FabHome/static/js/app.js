@@ -2154,56 +2154,60 @@
     }
 
     // ── Launchpad status refresh (P0.5) ──
+    /* Statuts et mises a jour sont deux blocs voisins : ces declarations
+       restent au niveau de l'IIFE pour etre visibles des deux (en mode
+       strict, une declaration dans un bloc n'existe pas dans le suivant). */
+    var launchpadStatusMap = {
+        running: { label: 'En ligne', tone: 'success' },
+        degraded: { label: 'Attention', tone: 'warning' },
+        maintenance: { label: 'Maintenance', tone: 'info' },
+        unreachable: { label: 'Hors ligne', tone: 'offline' }
+    };
+    var launchpadUpdatedAt = '';
+    var launchpadUpdated = qs('[data-launchpad-updated]');
+
+    function setLaunchpadUpdated(text, stale) {
+        if (!launchpadUpdated) return;
+        launchpadUpdated.textContent = text;
+        launchpadUpdated.classList.toggle('is-stale', !!stale);
+    }
+
+    function applyLaunchpadApps(apps) {
+        (apps || []).forEach(function (app) {
+            var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+            if (!tile) return;
+            var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
+                || { label: 'Inconnu', tone: 'neutral' };
+            tile.className = 'launchpad-app launchpad-status-' + meta.tone;
+            var label = qs('.launchpad-app-status-label', tile);
+            if (label) label.textContent = meta.label;
+            var version = qs('[data-launchpad-version]', tile);
+            if (version) version.textContent = app.version ? 'v' + app.version : '—';
+        });
+        var summary = qs('.launchpad-summary');
+        if (summary) {
+            var enabled = (apps || []).filter(function (app) { return app.enabled; });
+            var online = enabled.filter(function (app) {
+                return app.status === 'running';
+            }).length;
+            summary.textContent = online + '/' + enabled.length + ' en ligne';
+        }
+        launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+        setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
+    }
+
     if (qs('.launchpad')) {
-        var launchpadStatusMap = {
-            running: { label: 'En ligne', tone: 'success' },
-            degraded: { label: 'Attention', tone: 'warning' },
-            maintenance: { label: 'Maintenance', tone: 'info' },
-            unreachable: { label: 'Hors ligne', tone: 'offline' }
-        };
         var launchpadRefreshing = false;
         var launchpadStatusGeneration = 0;
-        var launchpadUpdatedAt = '';
         var launchpadRefreshButton = qs('[data-launchpad-refresh]');
-        var launchpadUpdated = qs('[data-launchpad-updated]');
-
-        function setLaunchpadUpdated(text, stale) {
-            if (!launchpadUpdated) return;
-            launchpadUpdated.textContent = text;
-            launchpadUpdated.classList.toggle('is-stale', !!stale);
-        }
 
         function setLaunchpadRefreshing(refreshing) {
             if (!launchpadRefreshButton) return;
             launchpadRefreshButton.disabled = refreshing;
             launchpadRefreshButton.classList.toggle('is-spinning', refreshing);
-        }
-
-        function applyLaunchpadApps(apps) {
-            (apps || []).forEach(function (app) {
-                var tile = qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
-                if (!tile) return;
-                var meta = launchpadStatusMap[String(app.status || '').toLowerCase()]
-                    || { label: 'Inconnu', tone: 'neutral' };
-                tile.className = 'launchpad-app launchpad-status-' + meta.tone;
-                var label = qs('.launchpad-app-status-label', tile);
-                if (label) label.textContent = meta.label;
-                var version = qs('[data-launchpad-version]', tile);
-                if (version) version.textContent = app.version ? 'v' + app.version : '—';
-            });
-            var summary = qs('.launchpad-summary');
-            if (summary) {
-                var enabled = (apps || []).filter(function (app) { return app.enabled; });
-                var online = enabled.filter(function (app) {
-                    return app.status === 'running';
-                }).length;
-                summary.textContent = online + '/' + enabled.length + ' en ligne';
-            }
-            launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
-                hour: '2-digit',
-                minute: '2-digit'
-            });
-            setLaunchpadUpdated('Mis à jour à ' + launchpadUpdatedAt, false);
         }
 
         function refreshLaunchpadStatuses() {
@@ -2437,7 +2441,8 @@
                     markLaunchpadBadgesUnknown();
                     renderLaunchpadReleaseNotes([]);
                 }
-            }).catch(function () {
+            }).catch(function (err) {
+                console.error('Erreur de rendu des mises à jour:', err);
                 /* Un rendu en échec ne doit pas laisser la vérification sans
                    fin : le bouton redeviendrait impossible à cliquer. */
                 setLaunchpadUpdateState(
