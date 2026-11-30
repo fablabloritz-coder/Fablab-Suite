@@ -941,8 +941,10 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
 }
 
 /* ── Badge de largeur Bento (mode édition) ── */
+/* Placé à l'intérieur de la carte : la carte défile (overflow) et rognerait
+   un badge posé sur son bord supérieur. */
 .bento-width-badge {
-    position: absolute; top: -10px; right: 14px; z-index: 6;
+    position: absolute; top: 4px; left: 10px; z-index: 11;
     padding: 2px 7px;
     border: 1px solid color-mix(in srgb, var(--fh-accent) 32%, transparent);
     border-radius: 999px;
@@ -1092,9 +1094,12 @@ body.edit-mode .group-card {
     outline-offset: 2px;
 }
 
+/* Réserve la ligne du badge de largeur au-dessus de l'en-tête. */
+body.edit-mode .group-card { padding-top: 38px; }
+
 /* ── Overlay boutons groupe ───────────── */
 .group-overlay {
-    position: absolute; top: -12px; right: 8px;
+    position: absolute; top: 6px; right: 8px;
     gap: 4px; z-index: 10;
 }
 
@@ -1403,6 +1408,9 @@ body.edit-mode .group-card {
     }
     /* Les cellules vides (span 3) n'ont pas de sens en une seule colonne. */
     .grid-board > .grid-cell-empty { display: none; }
+    /* Largeur Bento (n/12) sans objet quand les cartes sont empilées. */
+    body.edit-mode .bento-width-badge { display: none !important; }
+    body.edit-mode .group-card { padding-top: clamp(6px, 6cqb, 16px); }
 
     .edit-palette {
         width: 100%;
