@@ -7,7 +7,8 @@
       "notes": [
         "Authentification alignée sur le reste de la suite : mêmes règles de session et de mot de passe, écrans de connexion cohérents.",
         "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.2.0"
     },
     {
       "version": "2.1.4",
