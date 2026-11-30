@@ -362,6 +362,10 @@ python3 -m unittest discover -s tests                     # racine : versions, n
 python3 -m unittest discover -s tests -p 'contract_*.py'  # contrat FabSuite (copies de fabsuite_core)
 ```
 
+`tests/test_requirements_consistency.py` compare les versions exactes partagées par les cinq
+applications, y compris celles héritées d'un fichier de contraintes : le job Playwright installe
+tous les `requirements.txt` dans un même environnement, où deux pins divergents sont refusés par pip.
+
 Chaque application a sa propre suite, qui exige Flask et son `requirements.txt` — les cinq sont
 lancées en CI :
 
