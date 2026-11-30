@@ -14,6 +14,8 @@ via les réglages, puis vérifie le rafraîchissement des statuts : succès du
 réseau, échec réseau et conservation de l'heure du dernier succès. Il réduit
 ensuite une carte Bento, clique sur « Réinitialiser Bento » et vérifie le
 retour en 6/3/3 + 6/6 ainsi que la conservation des noms, icônes et couleurs.
+Il déplace enfin une carte par glisser-déposer vers une ligne vide, vérifie la
+position après rechargement puis la remet à sa place d'origine.
 Pour Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
 d'une consommation, création d'un prêt et ajout d'une slide sur l'écran 2.
 Les données minimales (préparateur, type d'activité, personne) sont créées
