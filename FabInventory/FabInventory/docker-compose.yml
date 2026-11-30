@@ -2,7 +2,10 @@ version: "3.8"
 
 services:
   fabinventory:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ../..
     container_name: fabinventory
     ports:
       - "5590:5590"

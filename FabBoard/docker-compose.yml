@@ -1,6 +1,9 @@
 services:
   fabboard:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
     container_name: fabboard
     ports:
       - "${FABBOARD_PORT:-5580}:5580"

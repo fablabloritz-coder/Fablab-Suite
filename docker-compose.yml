@@ -32,7 +32,10 @@ services:
   # FabHome — Hub central  (défaut : port 3001)
   # ──────────────────────────────────────────────────────────────
   fabhome:
-    build: ./FabHome
+    build:
+      context: ./FabHome
+      additional_contexts:
+        fabsuite: .
     container_name: fabhome
     ports:
       - "${FABHOME_PORT:-3001}:3000"
@@ -60,7 +63,10 @@ services:
   # Fabtrack — Machines & consommations  (défaut : port 5555)
   # ──────────────────────────────────────────────────────────────
   fabtrack:
-    build: ./Fabtrack
+    build:
+      context: ./Fabtrack
+      additional_contexts:
+        fabsuite: .
     container_name: fabtrack
     ports:
       - "${FABTRACK_PORT:-5555}:5555"
@@ -90,7 +96,10 @@ services:
   # PretGo — Emprunts équipements  (défaut : port 5000)
   # ──────────────────────────────────────────────────────────────
   pretgo:
-    build: ./PretGo
+    build:
+      context: ./PretGo
+      additional_contexts:
+        fabsuite: .
     container_name: pretgo
     ports:
       - "${PRETGO_PORT:-5000}:5000"
@@ -120,7 +129,10 @@ services:
   # FabBoard — Dashboard TV  (défaut : port 5580)
   # ──────────────────────────────────────────────────────────────
   fabboard:
-    build: ./FabBoard
+    build:
+      context: ./FabBoard
+      additional_contexts:
+        fabsuite: .
     container_name: fabboard
     ports:
       - "${FABBOARD_PORT:-5580}:5580"
@@ -152,7 +164,10 @@ services:
   # FabInventory — Inventaire masters informatique (défaut : port 5590)
   # ──────────────────────────────────────────────────────────────
   fabinventory:
-    build: ./FabInventory/FabInventory
+    build:
+      context: ./FabInventory/FabInventory
+      additional_contexts:
+        fabsuite: .
     container_name: fabinventory
     ports:
       - "${FABINVENTORY_PORT:-5590}:5590"

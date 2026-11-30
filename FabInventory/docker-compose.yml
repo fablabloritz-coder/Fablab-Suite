@@ -1,6 +1,9 @@
 services:
   fabinventory:
-    build: ./FabInventory
+    build:
+      context: ./FabInventory
+      additional_contexts:
+        fabsuite: ..
     container_name: fabinventory
     ports:
       - "${FABINVENTORY_PORT:-5590}:5590"

@@ -1,6 +1,9 @@
 services:
   fabhome:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
     container_name: fabhome
     ports:
       - "${FABHOME_PORT:-3001}:3000"
