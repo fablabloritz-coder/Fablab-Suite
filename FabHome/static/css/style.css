@@ -638,12 +638,15 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 }
 
 .homepage {
-    height: 100vh;           /* contraint à la fenêtre, pas min-height */
-    overflow: hidden;        /* empêche tout scroll — la grille s'adapte */
+    /* Les cartes Bento prennent la hauteur de leur contenu : la page défile
+       au lieu de comprimer les cartes dans la fenêtre. */
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 60px 1rem 0;    /* header 52px + respir */
+    padding: 60px 1rem 2rem;    /* header 52px + respir */
     background: var(--fh-bg-gradient);
     background-color: var(--fh-bg);
     background-size: cover;
@@ -756,9 +759,10 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
     gap: 1.5rem;
     width: 100%;
     max-width: 95vw;
-    flex: 1;         /* remplit toute la hauteur restante */
-    min-height: 0;   /* ← critique : permet aux flex-items de définir height:100% */
-    overflow: hidden;
+    flex: 1;
+    min-height: 0;
+    align-items: flex-start;
+    overflow: visible;
     padding-bottom: 0.5rem;
 }
 
@@ -767,96 +771,138 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
    ══════════════════════════════════════════ */
 .grid-board {
     display: grid;
-    grid-template-columns: repeat(var(--grid-cols, 16), 1fr);
-    /* Hauteur de ligne = JS calcule min(col-width, row-height) → cellules carrées.
-       La variable --grid-cell-size est maintenant mesurée sur gridBoard.offsetHeight
-       (précis, car la chaîne flex 100vh est en place), plus d'approximation 88vh. */
-    grid-auto-rows: var(--grid-cell-size, 104px);
+    /* Bento : 3 colonnes visuelles par unité de grille stockée en base (1..4).
+       Une carte de col_span 2 occupe donc 6/12, une carte de col_span 1 → 3/12. */
+    grid-template-columns: repeat(var(--bento-cols, 12), minmax(0, 1fr));
+    /* Comme la maquette : la carte s'adapte à son contenu, la ligne suit. */
+    grid-auto-rows: auto;
     gap: 1rem;
     flex: 1;
     min-width: 0;
-    height: 100%;    /* hérite de main-container (flex:1 + min-height:0) */
-    overflow: hidden;
-    align-content: start; /* ancre les lignes en haut, le vide va en bas */
+    align-content: start;
+    position: relative;
+    isolation: isolate;
+}
+
+/* Repères de colonnes, comme dans la maquette, uniquement en édition. */
+body.edit-mode .grid-board::before {
+    content: "";
+    position: absolute; inset: -8px; z-index: 0; pointer-events: none;
+    border-radius: 24px; opacity: 0.45;
+    background-image: linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px);
+    background-size: calc((100% + 1rem) / var(--bento-cols, 12)) 100%;
 }
 
 /* ── Carte de groupe ──────────────────── */
 .group-card {
     position: relative;
-    background: var(--fh-group-bg-fallback, var(--fh-card-bg));
-    background: var(--fh-group-bg, var(--fh-group-bg-fallback, var(--fh-card-bg)));
+    align-self: start;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+        linear-gradient(155deg, rgba(255,255,255,0.064), rgba(255,255,255,0.018)),
+        var(--fh-group-bg, var(--fh-group-bg-fallback, var(--fh-card-bg)));
     border: 1px solid var(--fh-card-border);
-    border-radius: 16px;
-    /* Padding scale avec la taille réelle de la carte via container queries */
-    padding: clamp(5px, 6cqb, 14px)
-             clamp(6px, 5cqi, 18px);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transition: box-shadow 0.15s;
-    overflow-y: auto;
-    overflow-x: hidden;
-    /* Container query : permet aux enfants d'utiliser cqb/cqi */
-    container-type: size;
-    container-name: group;
+    border-radius: 20px;
+    padding: 17px 17px 15px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 22px 70px rgba(0,0,0,0.28);
+    transition: border-color 0.18s, box-shadow 0.18s;
+}
+/* Filet d'accent supérieur de la maquette. */
+.group-card::after {
+    content: ""; position: absolute; left: 22px; right: 22px; top: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--fh-accent), transparent);
+    opacity: 0.5; pointer-events: none;
 }
 .group-card:hover {
-    box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+    border-color: rgba(255,255,255,0.19);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.36);
 }
 
 .group-header {
-    font-weight: 600;
-    font-size: clamp(0.58rem, 8cqb, 0.8rem);
-    text-transform: uppercase; letter-spacing: 0.8px;
-    color: var(--fh-text-muted);
-    padding-bottom: clamp(0.15rem, 4cqb, 0.5rem);
-    margin-bottom: 0.25rem;
-    border-bottom: 1px solid var(--fh-card-border);
-    display: flex; align-items: center; gap: 0.5rem;
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 13px; min-width: 0;
+    color: var(--fh-text);
 }
+.group-header > i,
+.group-header > .group-icon-emoji,
+.group-header > .group-icon-img {
+    width: 36px; height: 36px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 11px;
+    font-size: 1rem;
+    color: var(--fh-accent);
+    background: color-mix(in srgb, var(--fh-accent) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fh-accent) 21%, transparent);
+}
+.group-header > .group-icon-img { object-fit: contain; padding: 5px; }
 .group-icon-img { width: 1rem; height: 1rem; object-fit: contain; }
 .group-icon-emoji { font-size: 1rem; }
+.group-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.group-kicker {
+    color: var(--fh-text-muted);
+    font-size: 7.5px; font-weight: 700;
+    letter-spacing: 0.18em; text-transform: uppercase;
+}
+.group-name {
+    font-size: 14px; font-weight: 640; letter-spacing: -0.015em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.group-count {
+    margin-left: auto; flex-shrink: 0;
+    padding: 3px 7px; border: 1px solid var(--fh-card-border);
+    border-radius: 999px; color: var(--fh-text-muted);
+    font-size: 9px; white-space: nowrap;
+}
 
 /* ── Liens ────────────────────────────── */
-.group-links { display: flex; flex-direction: column; }
+/* Deux colonnes dans les cartes larges, une seule dans les 3/12 (maquette). */
+.group-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 2px 8px;
+}
 
 .link-wrap {
     position: relative;
-    border-radius: 10px;
+    border-radius: 11px;
     transition: background 0.15s;
 }
 
 .link-item {
     display: flex; align-items: center;
-    gap: clamp(4px, 4cqi, 10px);
-    padding: clamp(2px, 3cqi, 6px);
-    border-radius: 10px;
+    gap: 9px; min-width: 0;
+    padding: 8px 7px;
+    border-radius: 11px;
     text-decoration: none; color: var(--fh-text);
     transition: background 0.15s;
 }
-.link-item:hover { background: rgba(255,107,53,0.08); color: var(--fh-text); }
+.link-item:hover { background: rgba(255,255,255,0.055); color: var(--fh-text); }
 
 .link-icon {
-    width:  clamp(20px, 17cqi, 34px);
-    height: clamp(20px, 17cqi, 34px);
+    width: 28px; height: 28px;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 10px; background: rgba(255,107,53,0.1);
-    font-size: clamp(0.72rem, 8cqi, 1.05rem);
+    border-radius: 8px;
+    background: rgba(255,107,53,0.1);
+    font-size: 0.85rem;
     color: var(--fh-accent); flex-shrink: 0;
 }
-.link-icon img {
-    width:  clamp(13px, 12cqi, 21px);
-    height: clamp(13px, 12cqi, 21px);
-    object-fit: contain;
-}
+.link-icon img { width: 16px; height: 16px; object-fit: contain; }
 
-.link-info { flex: 1; min-width: 0; }
+/* « link-copy » et non « link-info » : Bootstrap réserve .link-info et
+   imposerait sa couleur cyan aux noms de liens. */
+.link-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .link-name {
-    font-weight: 500;
-    font-size: clamp(0.68rem, 8cqi, 0.88rem);
+    font-weight: 540;
+    font-size: 11.5px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .link-desc {
-    font-size: clamp(0.58rem, 6cqi, 0.72rem);
+    font-size: 9.5px;
     color: var(--fh-text-muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -881,7 +927,7 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
    ══════════════════════════════════════════ */
 .grid-cell-empty {
     border: 2px dashed var(--fh-card-border);
-    border-radius: 14px;
+    border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -908,7 +954,7 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
     z-index: 5;
     border: 3px solid var(--fh-accent);
     background: rgba(255,107,53,0.12);
-    border-radius: 14px;
+    border-radius: 20px;
     transition: opacity 0.1s, grid-column 0.1s, grid-row 0.1s;
     grid-column: 1 / span 1;
     grid-row: 1 / span 1;
@@ -920,6 +966,21 @@ button.page-tab { border: 1px dashed var(--fh-card-border); }
     border-color: #ef476f;
     background: rgba(239,71,111,0.12);
 }
+
+/* ── Badge de largeur Bento (mode édition) ── */
+/* Comme la maquette : pastille flottante sur le bord supérieur de la carte. */
+.bento-width-badge {
+    position: absolute; top: -10px; right: 16px; z-index: 11;
+    padding: 3px 7px;
+    border: 1px solid color-mix(in srgb, var(--fh-accent) 32%, transparent);
+    border-radius: 999px;
+    background: var(--fh-card-bg);
+    color: var(--fh-accent);
+    font-size: 0.62rem; letter-spacing: 0.04em;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+/* Les widgets gardent un overflow caché : le badge reste à l'intérieur. */
+.grid-widget-card .bento-width-badge { top: 6px; right: 8px; }
 
 /* ══════════════════════════════════════════
    PALETTE (barre latérale d'édition)
@@ -1063,8 +1124,22 @@ body.edit-mode .group-card {
 
 /* ── Overlay boutons groupe ───────────── */
 .group-overlay {
-    position: absolute; top: -12px; right: 8px;
+    position: absolute; top: 6px; right: 8px;
     gap: 4px; z-index: 10;
+}
+
+/* Comme la maquette, les commandes ne s'affichent qu'au survol ; sur un
+   écran tactile (pas de survol) elles restent visibles en permanence. */
+body.edit-mode .group-card > .group-overlay,
+body.edit-mode .grid-widget-card > .group-overlay,
+body.edit-mode .link-overlay { display: none !important; }
+body.edit-mode .group-card:hover > .group-overlay,
+body.edit-mode .grid-widget-card:hover > .group-overlay,
+body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
+@media (hover: none) {
+    body.edit-mode .group-card > .group-overlay,
+    body.edit-mode .grid-widget-card > .group-overlay,
+    body.edit-mode .link-overlay { display: flex !important; }
 }
 
 .ov-btn {
@@ -1094,13 +1169,13 @@ body.edit-mode .group-card {
 
 /* ── Bouton ajouter lien ──────────────── */
 .btn-add-link {
-    width: 100%; margin-top: 0.4rem;
-    padding: 0.35rem; border-radius: 8px;
+    align-self: flex-start; margin-top: 9px;
+    padding: 7px 9px; border-radius: 9px;
     border: 1px dashed var(--fh-card-border);
     background: transparent; color: var(--fh-text-muted);
-    cursor: pointer; font-size: 0.78rem;
+    cursor: pointer; font-size: 10px;
     transition: all 0.15s;
-    justify-content: center; align-items: center; gap: 0.3rem;
+    justify-content: center; align-items: center; gap: 6px;
 }
 .btn-add-link:hover { border-color: var(--fh-accent); color: var(--fh-accent); }
 
@@ -1109,11 +1184,16 @@ body.edit-mode .group-card {
    ══════════════════════════════════════════ */
 .grid-widget-card {
     position: relative;
-    background: var(--fh-widget-bg-fallback, var(--fh-card-bg));
-    background: var(--fh-widget-bg, var(--fh-widget-bg-fallback, var(--fh-card-bg)));
+    /* Les widgets dimensionnent leur contenu en cqb : il leur faut une
+       hauteur de référence, sinon une carte vide s'effondre. */
+    min-height: 180px;
+    background:
+        linear-gradient(155deg, rgba(255,255,255,0.062), rgba(255,255,255,0.015)),
+        var(--fh-widget-bg, var(--fh-widget-bg-fallback, var(--fh-card-bg)));
     border: 1px solid var(--fh-card-border);
-    border-radius: 16px;
-    backdrop-filter: blur(12px);
+    border-radius: 20px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.22);
+    backdrop-filter: blur(14px);
     /* padding géré par le widget via :has() ou padding par défaut */
     padding: clamp(6px, 8cqb, 16px);
     display: flex; flex-direction: column;
@@ -1133,7 +1213,8 @@ body.edit-mode .group-card {
     justify-content: stretch;
 }
 .grid-widget-card:hover {
-    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+    border-color: rgba(255,255,255,0.19);
+    box-shadow: 0 24px 62px rgba(0,0,0,0.30);
 }
 .grid-widget-card.size-icon-small i { font-size: 1rem; }
 .grid-widget-card.size-icon-medium i { font-size: 1.5rem; }
@@ -1142,27 +1223,25 @@ body.edit-mode .group-card {
 .grid-widget-card.size-text-medium { font-size: 0.95rem; }
 .grid-widget-card.size-text-large { font-size: 1.15rem; }
 
+/* Échelle des tailles alignée sur la maquette (icônes 28px, texte 11,5px). */
 .group-card.size-icon-small .link-icon i,
 .group-card.size-icon-small .link-icon img,
 .group-card.size-icon-small .group-icon-img,
-.group-card.size-icon-small .group-icon-emoji { font-size: 1rem; width: 1rem; height: 1rem; }
+.group-card.size-icon-small .group-icon-emoji { font-size: 0.82rem; width: 1em; height: 1em; }
 .group-card.size-icon-medium .link-icon i,
 .group-card.size-icon-medium .link-icon img,
 .group-card.size-icon-medium .group-icon-img,
-.group-card.size-icon-medium .group-icon-emoji { font-size: 1.5rem; width: 1.5rem; height: 1.5rem; }
+.group-card.size-icon-medium .group-icon-emoji { font-size: 0.95rem; width: 1em; height: 1em; }
 .group-card.size-icon-large .link-icon i,
 .group-card.size-icon-large .link-icon img,
 .group-card.size-icon-large .group-icon-img,
-.group-card.size-icon-large .group-icon-emoji { font-size: 2.2rem; width: 2.2rem; height: 2.2rem; }
-.group-card.size-text-small .link-name { font-size: 0.75rem; }
-.group-card.size-text-small .link-desc { font-size: 0.65rem; }
-.group-card.size-text-small .group-header { font-size: 0.7rem; }
-.group-card.size-text-medium .link-name { font-size: 0.88rem; }
-.group-card.size-text-medium .link-desc { font-size: 0.75rem; }
-.group-card.size-text-medium .group-header { font-size: 0.8rem; }
-.group-card.size-text-large .link-name { font-size: 1.05rem; }
-.group-card.size-text-large .link-desc { font-size: 0.88rem; }
-.group-card.size-text-large .group-header { font-size: 0.95rem; }
+.group-card.size-icon-large .group-icon-emoji { font-size: 1.2rem; width: 1em; height: 1em; }
+.group-card.size-text-small .link-name { font-size: 10.5px; }
+.group-card.size-text-small .link-desc { font-size: 9px; }
+.group-card.size-text-medium .link-name { font-size: 11.5px; }
+.group-card.size-text-medium .link-desc { font-size: 9.5px; }
+.group-card.size-text-large .link-name { font-size: 13px; }
+.group-card.size-text-large .link-desc { font-size: 10.5px; }
 .gw-card-body { width: 100%; text-align: center; color: var(--fh-text); }
 /* Toutes les tailles utilisent cqb (container query block = hauteur de la carte) */
 .gw-clock .gw-clock-time { font-size: clamp(1rem, 28cqb, 2.5rem); font-weight: 600; color: var(--fh-text); }
@@ -1352,20 +1431,32 @@ body.edit-mode .group-card {
     }
     .header-logo span { display: none; }
 
-    .main-container { flex-direction: column; }
+    .main-container { flex-direction: column; align-items: stretch; }
 
+    /* Les cartes s'empilent : les positions Bento calculées en JS sont ignorées. */
     .grid-board {
-        --grid-cols: 2 !important;
+        grid-template-columns: 1fr;
+        grid-auto-rows: auto;
         gap: 0.75rem;
+        overflow-y: auto;
     }
-    .group-card { grid-column: span 1 !important; grid-row: span 1 !important; }
+    .grid-board > .group-card,
+    .grid-board > .grid-widget-card {
+        grid-column: 1 / -1 !important;
+        grid-row: auto !important;
+    }
+    .grid-widget-card { min-height: 150px; }
+    /* Les cellules vides (span 3) n'ont pas de sens en une seule colonne. */
+    .grid-board > .grid-cell-empty { display: none; }
+    /* Largeur Bento (n/12) sans objet quand les cartes sont empilées. */
+    body.edit-mode .bento-width-badge { display: none !important; }
 
     .edit-palette {
         width: 100%;
         max-height: none;
         position: static;
-        flex-direction: row;
-        flex-wrap: wrap;
+        flex-direction: column;
+        align-items: stretch;
         gap: 0.5rem;
         order: -1;
     }
@@ -1508,26 +1599,8 @@ body.edit-mode .group-card {
 /* ══════════════════════════════════════════
    LAUNCHPAD FABSUITE (P0.4)
    ══════════════════════════════════════════ */
-.homepage--launchpad {
-    --fh-grid-height: clamp(560px, calc(100vh - 160px), 820px);
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow: visible;
-    padding-bottom: 2rem;
-}
-
-.homepage--launchpad .main-container {
-    flex: 0 0 auto;
-    height: var(--fh-grid-height);
-    min-height: 0;
-    overflow: hidden;
-}
-
-.homepage--launchpad .grid-board {
-    height: 100%;
-}
-
+/* Le launchpad n'impose plus de hauteur à la grille : les cartes Bento
+   prennent leur hauteur de contenu et la page défile (même base que la grille). */
 .launchpad {
     width: 100%;
     max-width: 95vw;
@@ -2169,10 +2242,6 @@ body.edit-mode .group-card {
 }
 
 @media (max-width: 768px) {
-    .homepage--launchpad {
-        --fh-grid-height: clamp(440px, 60vh, 600px);
-    }
-
     .launchpad {
         max-width: 100%;
         gap: 0.75rem;
