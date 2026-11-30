@@ -2,7 +2,8 @@
 
 Chaque fonction part d'une base temporaire vierge préparée par ``server.py`` :
 FabHome bascule l'accueil, vérifie le rafraîchissement des statuts, réinitialise
-une disposition Bento réduite puis déplace une carte par glisser-déposer,
+une disposition Bento réduite puis déplace une carte et un widget autonome par
+glisser-déposer,
 Fabtrack y crée un préparateur et un type d'activité, PretGo une personne.
 FabBoard utilise ses gabarits par défaut.
 """
@@ -52,22 +53,18 @@ def _fabhome_group(api, base: str, name: str, icon: str, col_span: int,
     return response.json()["id"]
 
 
-def _drag_group(page, group_id: int, row: int, col: int) -> None:
+def _drag_card(page, card, row: int, col: int) -> None:
     """Glisser une carte sur la case libre ``(row, col)`` de la grille.
 
     La carte n'est rendue draggable qu'au mousedown sur sa poignée : la
     séquence souris est donc manuelle, puis la navigation qui suit le drop
     de la carte est attendue (l'API répond avant de recharger la page).
     """
-    card = page.locator(
-        f'#gridBoard .group-card[data-group-id="{group_id}"]'
-    )
     handle = card.locator(".drag-handle")
     cell = page.locator(
         "#gridBoard .grid-cell-empty"
         f'[data-row="{row}"][data-col="{col}"]'
     )
-    assert card.count() == 1, f"la carte {group_id} n'est pas rendue"
     assert cell.count() == 1, f"la case ({row}, {col}) n'est pas libre"
     # Les commandes de la carte ne s'affichent qu'au survol.
     card.hover()
@@ -87,6 +84,25 @@ def _drag_group(page, group_id: int, row: int, col: int) -> None:
     )
     with page.expect_navigation(wait_until="load", timeout=20000):
         page.mouse.up()
+
+
+def _drag_group(page, group_id: int, row: int, col: int) -> None:
+    """Glisser le groupe rendu sur la case libre ``(row, col)``."""
+    card = page.locator(
+        f'#gridBoard .group-card[data-group-id="{group_id}"]'
+    )
+    assert card.count() == 1, f"la carte {group_id} n'est pas rendue"
+    _drag_card(page, card, row, col)
+
+
+def _drag_widget(page, widget_id: int, row: int, col: int) -> None:
+    """Glisser le widget autonome rendu sur la case libre ``(row, col)``."""
+    card = page.locator(
+        '#gridBoard .grid-widget-card'
+        f'[data-grid-widget-id="{widget_id}"]'
+    )
+    assert card.count() == 1, f"le widget {widget_id} n'est pas rendu"
+    _drag_card(page, card, row, col)
 
 
 def fabhome(run: "SmokeRun") -> None:
@@ -326,6 +342,66 @@ def fabhome(run: "SmokeRun") -> None:
         restored_style = page.locator(selector).get_attribute("style") or ""
         assert "grid-column: 1 / span 6; grid-row: 1 / span 1;" in restored_style, (
             f"la disposition d'origine n'est pas revenue : {restored_style!r}"
+        )
+
+    with run.step("drag-widget"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Widget autonome seul sur la troisième ligne, laissée libre par le
+        # retour de la carte Atelier : ses autres cases servent de cible.
+        response = api.post(
+            base + "/api/grid-widgets",
+            data=json.dumps({
+                "type": "note",
+                "config": {"text": "Widget E2E"},
+                "col_span": 1,
+                "row_span": 1,
+                "grid_row": 2,
+                "grid_col": 0,
+            }),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 201, (
+            f"création du widget : HTTP {response.status} {response.text()}"
+        )
+        widget_id = response.json()["id"]
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+        selector = (
+            '#gridBoard .grid-widget-card'
+            f'[data-grid-widget-id="{widget_id}"]'
+        )
+        start_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 3; grid-row: 3 / span 1;" in start_style, (
+            f"le widget ne démarre pas en troisième ligne : {start_style!r}"
+        )
+
+        # Deux cases plus loin sur la même ligne, puis contrôler que le
+        # rechargement relit la position enregistrée.
+        _drag_widget(page, widget_id, 2, 2)
+        run.dismiss_updates()
+        moved = page.locator(selector)
+        assert moved.count() == 1, "le widget déplacé n'est pas rendu"
+        moved_style = moved.get_attribute("style") or ""
+        assert "grid-column: 7 / span 3; grid-row: 3 / span 1;" in moved_style, (
+            f"le déplacement du widget n'a pas été enregistré : {moved_style!r}"
+        )
+        assert _text(moved.locator(".gw-note-content")) == "Widget E2E", (
+            "le contenu du widget a changé après le déplacement"
+        )
+        assert _text(moved.locator(".bento-width-badge")) == "3/12", (
+            "le badge de largeur du widget a changé après le déplacement"
+        )
+
+        # Remettre le widget à sa place pour laisser la disposition d'origine.
+        _drag_widget(page, widget_id, 2, 0)
+        run.dismiss_updates()
+        restored_style = page.locator(selector).get_attribute("style") or ""
+        assert "grid-column: 1 / span 3; grid-row: 3 / span 1;" in restored_style, (
+            f"le widget n'est pas revenu à sa place : {restored_style!r}"
         )
 
 
