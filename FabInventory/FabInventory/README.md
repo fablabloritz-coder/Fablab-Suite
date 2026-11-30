@@ -292,6 +292,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.2.0 — 2026-11-30
+
+#### Authentification unifiée et suite e2e
+
+- Authentification alignée sur le reste de la suite : mêmes règles de session et de mot de passe, écrans de connexion cohérents.
+- Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push.
+
+---
+
 ### v2.1.4 — 2026-11-15
 
 #### Manifeste conforme au contrat FabSuite
