@@ -117,31 +117,13 @@
     var gridCols = parseInt(PAGE_DATA.settings.grid_cols) || 16;
     var gridRows = parseInt(PAGE_DATA.settings.grid_rows) || 9;
     /* Une unité stockée en base (1..4) vaut 3 colonnes visuelles Bento sur 12.
-       Les calculs de placement restent sur gridCols, seul l'affichage est multiplié. */
-    var gridVisualUnits = 3;
+       Les calculs de placement restent sur gridCols, seul l'affichage est multiplié.
+       La valeur vient du template (bento_unit) pour ne pas diverger. */
+    var gridVisualUnits = parseInt(PAGE_DATA.bentoUnit, 10) || 3;
     var occupiedMap = {};
     /**
-     * Calcule la taille d'une cellule carrée en mesurant les dimensions
-     * RÉELLES de gridBoard après layout CSS (flex:1 + height:100% = exact).
-     * Plus d'approximation 88%vh — on lit offsetHeight directement.
-     */
-    function updateSquareCells() {
-        if (!gridBoard) return;
-        var gapPx = parseFloat(getComputedStyle(gridBoard).columnGap) || 16;
-        /* Colonnes : largeur réelle de la grille */
-        var byWidth  = Math.floor((gridBoard.offsetWidth  - (gridCols - 1) * gapPx) / gridCols);
-        /* Lignes : hauteur réelle de la grille (mesurée après layout, exacte) */
-        var byHeight = Math.floor((gridBoard.offsetHeight - (gridRows - 1) * gapPx) / gridRows);
-        var cellSize = Math.min(byWidth, byHeight);
-        if (cellSize > 0) {
-            gridBoard.style.setProperty('--grid-cell-size', cellSize + 'px');
-            document.documentElement.style.setProperty('--grid-cell-size', cellSize + 'px');
-            requestAnimationFrame(clampAllListWidgets);
-        }
-    }
-    /**
      * Masque les items de liste qui déborderaient de leur conteneur.
-     * Appelée après chaque updateSquareCells() via requestAnimationFrame.
+     * Appelée après un redimensionnement de la grille.
      */
     function clampListWidget(listEl, itemSel) {
         if (!listEl) return;
@@ -185,13 +167,17 @@
             clampListWidget(el, '.calendar-event');
         });
     }
+    /* Les widgets à liste ajustent leurs items à leur hauteur réelle. */
+    function refreshWidgetClamps() {
+        requestAnimationFrame(clampAllListWidgets);
+    }
     if (gridBoard) {
         if (typeof ResizeObserver !== 'undefined') {
-            new ResizeObserver(updateSquareCells).observe(gridBoard);
+            new ResizeObserver(refreshWidgetClamps).observe(gridBoard);
         } else {
-            window.addEventListener('resize', updateSquareCells);
+            window.addEventListener('resize', refreshWidgetClamps);
         }
-        updateSquareCells();
+        refreshWidgetClamps();
     }
     function buildOccupiedMap() {
         occupiedMap = {};

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-
-{% block content %}
-{# Bento : chaque unité de grille stockée en base (1..4) vaut 3 colonnes sur 12. #}
+{# Bento : chaque unité de grille stockée en base (1..4) vaut 3 colonnes sur 12.
+   Défini hors du bloc pour être aussi lisible par PAGE_DATA (bloc scripts). #}
 {% set bento_unit = 3 %}
 {% set bento_cols = (settings.get('grid_cols', '4')|int) * bento_unit %}
+
+{% block content %}
 <!-- ═══ HEADER SYSTÈME ═══ -->
 <header class="system-header">
     <!-- Profil + Logo -->
@@ -139,7 +140,7 @@
 
         <!-- GRILLE DE GROUPES -->
         <div class="grid-board" id="gridBoard"
-             style="--bento-cols: {{ bento_cols }}; --grid-rows: {{ settings.get('grid_rows', '3') }};">
+             style="--bento-cols: {{ bento_cols }};">
 
             {% for group in groups if group.grid_row >= 0 %}
             <div class="group-card size-icon-{{ group.icon_size or 'medium' }} size-text-{{ group.text_size or 'medium' }}"
@@ -1247,6 +1248,7 @@
 {% block extra_js %}
 <script>
 const PAGE_DATA = {
+    bentoUnit: {{ bento_unit }},
     settings: {{ settings | tojson }},
     groups: {{ groups_json | safe }},
     widgets: {{ widgets_json | safe }},

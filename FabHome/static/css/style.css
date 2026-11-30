@@ -641,6 +641,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
     /* Les cartes Bento prennent la hauteur de leur contenu : la page défile
        au lieu de comprimer les cartes dans la fenêtre. */
     min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
@@ -1183,6 +1184,9 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
    ══════════════════════════════════════════ */
 .grid-widget-card {
     position: relative;
+    /* Les widgets dimensionnent leur contenu en cqb : il leur faut une
+       hauteur de référence, sinon une carte vide s'effondre. */
+    min-height: 180px;
     background:
         linear-gradient(155deg, rgba(255,255,255,0.062), rgba(255,255,255,0.015)),
         var(--fh-widget-bg, var(--fh-widget-bg-fallback, var(--fh-card-bg)));
@@ -1440,8 +1444,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     .grid-board > .grid-widget-card {
         grid-column: 1 / -1 !important;
         grid-row: auto !important;
-        min-height: 0;
     }
+    .grid-widget-card { min-height: 150px; }
     /* Les cellules vides (span 3) n'ont pas de sens en une seule colonne. */
     .grid-board > .grid-cell-empty { display: none; }
     /* Largeur Bento (n/12) sans objet quand les cartes sont empilées. */
@@ -1595,26 +1599,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 /* ══════════════════════════════════════════
    LAUNCHPAD FABSUITE (P0.4)
    ══════════════════════════════════════════ */
-.homepage--launchpad {
-    --fh-grid-height: clamp(560px, calc(100vh - 160px), 820px);
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow: visible;
-    padding-bottom: 2rem;
-}
-
-.homepage--launchpad .main-container {
-    flex: 0 0 auto;
-    height: var(--fh-grid-height);
-    min-height: 0;
-    overflow: hidden;
-}
-
-.homepage--launchpad .grid-board {
-    height: 100%;
-}
-
+/* Le launchpad n'impose plus de hauteur à la grille : les cartes Bento
+   prennent leur hauteur de contenu et la page défile (même base que la grille). */
 .launchpad {
     width: 100%;
     max-width: 95vw;
@@ -2256,10 +2242,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 }
 
 @media (max-width: 768px) {
-    .homepage--launchpad {
-        --fh-grid-height: clamp(440px, 60vh, 600px);
-    }
-
     .launchpad {
         max-width: 100%;
         gap: 0.75rem;
