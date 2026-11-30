@@ -116,6 +116,9 @@
     var highlight = qs('#gridHighlight');
     var gridCols = parseInt(PAGE_DATA.settings.grid_cols) || 16;
     var gridRows = parseInt(PAGE_DATA.settings.grid_rows) || 9;
+    /* Une unité stockée en base (1..4) vaut 3 colonnes visuelles Bento sur 12.
+       Les calculs de placement restent sur gridCols, seul l'affichage est multiplié. */
+    var gridVisualUnits = 3;
     var occupiedMap = {};
     /**
      * Calcule la taille d'une cellule carrée en mesurant les dimensions
@@ -245,7 +248,7 @@
                 if (!occupiedMap[r + ',' + c]) {
                     var cell = document.createElement('div');
                     cell.className = 'grid-cell-empty';
-                    cell.style.gridColumn = (c + 1) + ' / span 1';
+                    cell.style.gridColumn = (c * gridVisualUnits + 1) + ' / span ' + gridVisualUnits;
                     cell.style.gridRow = (r + 1) + ' / span 1';
                     cell.dataset.row = r;
                     cell.dataset.col = c;
@@ -1394,7 +1397,8 @@
             if (!cell || !highlight) return;
             var excludeId = draggingGroupId ? ('g_' + draggingGroupId) : ('w_' + draggingGridWidgetId);
             var ok = canPlace(cell.row, cell.col, draggingColSpan, draggingRowSpan, excludeId);
-            highlight.style.gridColumn = (cell.col + 1) + ' / span ' + draggingColSpan;
+            highlight.style.gridColumn = (cell.col * gridVisualUnits + 1)
+                + ' / span ' + (draggingColSpan * gridVisualUnits);
             highlight.style.gridRow = (cell.row + 1) + ' / span ' + draggingRowSpan;
             highlight.classList.add('visible');
             highlight.classList.toggle('invalid', !ok);
@@ -1496,6 +1500,118 @@
             draggedLink = null;
         }
     });
+    /* ═════════════════════════════════════
+       DISPOSITION BENTO (ordre et largeurs par défaut)
+       ══════════════════════════════════════ */
+    /**
+     * Replanifie les cartes placées en disposition Bento : les groupes
+     * existants gardent leur ordre visuel et reprennent 6/3/3 puis 6/6
+     * (unités stockées 2/1/1 puis 2/2) ; les widgets autonomes suivent
+     * par paires de 6/6. Les hauteurs (row_span) sont conservées.
+     */
+    function bentoResetPlan() {
+        function byPosition(a, b) {
+            return (a.grid_row - b.grid_row) || (a.grid_col - b.grid_col) || (a.id - b.id);
+        }
+        var groups = (PAGE_DATA.groups || [])
+            .filter(function (g) { return g.grid_row >= 0; }).sort(byPosition);
+        var widgets = (PAGE_DATA.grid_widgets || [])
+            .filter(function (w) { return w.grid_row >= 0; }).sort(byPosition);
+        var plan = [];
+        var row = 0, col = 0, rowHeight = 1;
+
+        function place(kind, item, colSpan, rowSpan) {
+            if (col + colSpan > gridCols) {
+                row += rowHeight;
+                col = 0;
+                rowHeight = 1;
+            }
+            plan.push({
+                kind: kind,
+                item: item,
+                col_span: colSpan,
+                row_span: rowSpan,
+                grid_row: row,
+                grid_col: col
+            });
+            col += colSpan;
+            rowHeight = Math.max(rowHeight, rowSpan);
+            if (col >= gridCols) {
+                row += rowHeight;
+                col = 0;
+                rowHeight = 1;
+            }
+        }
+
+        var groupWidths = [2, 1, 1];
+        groups.forEach(function (g, index) {
+            place('group', g, groupWidths[index] || 2, g.row_span || 1);
+        });
+        if (col !== 0) {
+            row += rowHeight;
+            col = 0;
+            rowHeight = 1;
+        }
+        widgets.forEach(function (w) {
+            place('widget', w, 2, w.row_span || 1);
+        });
+        return plan;
+    }
+
+    function bentoResetUrl(entry) {
+        return (entry.kind === 'group' ? '/api/groups/' : '/api/grid-widgets/') + entry.item.id;
+    }
+
+    /**
+     * Le PUT d'un groupe exige name et icon : on ne renvoie que ces deux
+     * champs et la géométrie, pour ne pas écraser icône, couleur de fond ou
+     * tailles de texte choisies par l'utilisateur.
+     */
+    function bentoResetBody(entry) {
+        var body = {
+            col_span: entry.col_span,
+            row_span: entry.row_span,
+            grid_row: entry.grid_row,
+            grid_col: entry.grid_col
+        };
+        if (entry.kind === 'group') {
+            body.name = entry.item.name;
+            body.icon = entry.item.icon || 'bi-folder';
+        }
+        return body;
+    }
+
+    function resetBentoLayout() {
+        var plan = bentoResetPlan();
+        if (!plan.length) {
+            showToast('Aucune carte placée à réinitialiser', 'error');
+            return;
+        }
+        if (plan.some(function (entry) { return entry.grid_row + entry.row_span > gridRows; })) {
+            showToast('Grille trop courte pour la disposition Bento : augmentez le nombre de lignes', 'error');
+            return;
+        }
+        if (!confirm('Réinitialiser la disposition Bento (6/3/3 puis 6/6) ?')) return;
+        /* On libère d'abord toutes les cartes pour éviter les collisions
+           pendant la replanification, puis on les replace une à une. */
+        var chain = Promise.resolve();
+        plan.forEach(function (entry) {
+            chain = chain.then(function () {
+                return api('POST', bentoResetUrl(entry) + '/move', { grid_row: -1, grid_col: 0 });
+            });
+        });
+        plan.forEach(function (entry) {
+            chain = chain.then(function () {
+                return api('PUT', bentoResetUrl(entry), bentoResetBody(entry));
+            });
+        });
+        chain.then(function () {
+            showToast('Disposition Bento réinitialisée', 'success');
+            window.setTimeout(function () { location.href = editUrl(); }, 400);
+        }).catch(function (err) {
+            showToast('Réinitialisation impossible : ' + err.message, 'error');
+        });
+    }
     /* ══════════════════════════════════════
        DELEGATION D'EVENEMENTS (data-action)
        ══════════════════════════════════════ */
@@ -1508,6 +1624,9 @@
             case 'new-group':
                 pendingPosition = null;
                 openGroupModal(null);
+                break;
+            case 'reset-bento-layout':
+                resetBentoLayout();
                 break;
             case 'edit-group':
                 openGroupModal(id);
