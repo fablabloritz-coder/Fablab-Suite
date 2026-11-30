@@ -51,6 +51,12 @@ class LaunchpadCheckButtonDomTest(unittest.TestCase):
         self.assertFalse(click["disabledAfter"])
         self.assertFalse(click["spinningAfter"])
 
+    def test_real_launchpad_blocks_share_the_update_function(self):
+        scope = self.payload["scope"]
+        # Les deux blocs sont executes ensemble, sans injection : une portee
+        # stricte trop etroite ferait echouer l'affichage des versions.
+        self.assertEqual(scope["state"], "Suite à jour")
+
     def test_failed_render_still_releases_the_button(self):
         error = self.payload["renderError"]
         self.assertFalse(error["disabledAfter"])

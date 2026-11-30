@@ -132,11 +132,71 @@ async function runScenario(refresh, renderError) {
   return result;
 }
 
+function fakeElement() {
+  return {
+    disabled: false,
+    hidden: false,
+    textContent: "",
+    className: "",
+    classList: { toggle() {} },
+    addEventListener() {},
+    replaceChildren() {},
+  };
+}
+
+/**
+ * Execute le vrai bloc launchpad (statuts puis mises a jour) en mode strict.
+ * Contrairement aux scenarios ci-dessus, `applyLaunchpadApps` n'est pas
+ * injectee : si sa declaration reste locale au bloc des statuts, l'appel du
+ * bloc des mises a jour leve un ReferenceError et l'etat passe en erreur.
+ */
+function runLaunchpadRegion() {
+  const start = source.indexOf("// ── Launchpad status refresh");
+  const end = source.indexOf("initSuiteNotificationPanel();", start);
+  if (start < 0 || end < 0) throw new Error("bloc launchpad introuvable");
+  const region = source.slice(start, end);
+
+  const nodes = new Map();
+  function node(selector) {
+    if (!nodes.has(selector)) nodes.set(selector, fakeElement());
+    return nodes.get(selector);
+  }
+
+  vm.runInNewContext(
+    `(function () {\n'use strict';\n${region}\n})();`,
+    {
+      qs: node,
+      qsa() { return []; },
+      api(method, url) {
+        return Promise.resolve(
+          url.indexOf("/api/suite/updates") === 0
+            ? { status: "up_to_date", label: "Suite à jour", apps: [], checked_at: "" }
+            : [],
+        );
+      },
+      document: { addEventListener() {}, visibilityState: "visible" },
+      setInterval() {},
+      setTimeout() { return 0; },
+      clearTimeout() {},
+      navigator: {},
+      window: { isSecureContext: false },
+    },
+  );
+
+  return new Promise((resolve) => {
+    setTimeout(() => resolve({
+      state: node("[data-launchpad-update-state]").textContent,
+      detail: node("[data-launchpad-update-detail]").textContent,
+    }), 50);
+  });
+}
+
 async function main() {
   process.stdout.write(JSON.stringify({
     load: await runScenario(false, false),
     click: await runScenario(true, false),
     renderError: await runScenario(true, true),
+    scope: await runLaunchpadRegion(),
   }));
 }
 
