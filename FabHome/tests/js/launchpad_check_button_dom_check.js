@@ -72,7 +72,6 @@ function element() {
   return {
     disabled: false,
     textContent: "",
-    className: "",
     classList: {
       toggle(name, on) {
         if (on) classes.add(name);
@@ -91,36 +90,34 @@ function element() {
 
 const UPDATES = { status: "up_to_date", label: "Suite à jour", apps: [] };
 
-function scenarioHooks(overrides) {
-  return {
-    api: (method, url) => Promise.resolve(
-      url.startsWith("/api/suite/updates") ? UPDATES : [{ id: 1, status: "running" }],
-    ),
-    applyLaunchpadApps: () => {},
-    renderLaunchpadUpdateBadges: () => {},
-    renderLaunchpadReleaseNotes: () => {},
-    markLaunchpadBadgesUnknown: () => {},
-    ...overrides,
-  };
-}
-
-async function runScenario(overrides, refresh) {
+function createScenario(renderError) {
   const env = { bar: element(), state: element(), detail: element(), button: element() };
   const calls = [];
   const disabledAtCall = [];
-
-  function api(method, url) {
-    calls.push(`${method} ${url}`);
-    disabledAtCall.push(env.button.disabled);
-    return overrides.api(method, url);
-  }
-
-  const check = createChecker({
-    ...scenarioHooks(overrides),
-    api,
+  const hooks = {
+    api(method, url) {
+      calls.push(`${method} ${url}`);
+      disabledAtCall.push(env.button.disabled);
+      return Promise.resolve(
+        url.startsWith("/api/suite/updates") ? UPDATES : [{ id: 1, status: "running" }],
+      );
+    },
+    applyLaunchpadApps() {
+      if (renderError) throw new Error("rendu en échec");
+    },
+    renderLaunchpadUpdateBadges() {},
+    renderLaunchpadReleaseNotes() {},
+    markLaunchpadBadgesUnknown() {},
+    setLaunchpadUpdateState(status, label) {
+      env.state.textContent = label;
+    },
     env,
-    setLaunchpadUpdateState: (status, label) => { env.state.textContent = label; },
-  });
+  };
+  return { check: createChecker(hooks), env, calls, disabledAtCall };
+}
+
+async function runScenario(refresh, renderError) {
+  const { check, env, calls, disabledAtCall } = createScenario(renderError);
   await check(refresh);
   const result = {
     calls: calls.slice(),
@@ -131,22 +128,16 @@ async function runScenario(overrides, refresh) {
   };
   // Une vérification terminée doit pouvoir être relancée, même après une erreur.
   await check(refresh);
-  result.rerunCalls = calls.length;
+  result.reran = calls.length > result.calls.length;
   return result;
 }
 
 async function main() {
-  const payload = {
-    load: await runScenario(scenarioHooks(), false),
-    click: await runScenario(scenarioHooks(), true),
-    renderError: await runScenario(
-      scenarioHooks({
-        applyLaunchpadApps: () => { throw new Error("rendu en échec"); },
-      }),
-      true,
-    ),
-  };
-  process.stdout.write(JSON.stringify(payload));
+  process.stdout.write(JSON.stringify({
+    load: await runScenario(false, false),
+    click: await runScenario(true, false),
+    renderError: await runScenario(true, true),
+  }));
 }
 
 main().catch((error) => {

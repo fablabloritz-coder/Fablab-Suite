@@ -57,7 +57,7 @@ class LaunchpadCheckButtonDomTest(unittest.TestCase):
         self.assertFalse(error["spinningAfter"])
         self.assertEqual(error["state"], "Vérification impossible")
         # Le verrou de vérification est libéré : un nouveau clic relance les appels.
-        self.assertGreater(error["rerunCalls"], len(error["calls"]) // 2)
+        self.assertTrue(error["reran"])
 
 
 if __name__ == "__main__":
