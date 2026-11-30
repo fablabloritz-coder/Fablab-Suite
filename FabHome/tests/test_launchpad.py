@@ -106,6 +106,15 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 
+    def _admin_client(self):
+        """Client authentifié : les écritures /api exigent la session admin."""
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
+        return client
+
     def test_launchpad_apps_are_ordered_by_product(self):
         apps = self.models.get_launchpad_apps()
         self.assertEqual(
@@ -597,6 +606,70 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         finally:
             self.models.update_setting('home_mode', 'grid', 1)
             self.models.delete_grid_widget(wid)
+
+    def _suite_slot(self):
+        """Ancien widget FabSuite en (2,0) et une note juste au-dessus."""
+        suite = self.models.create_grid_widget(
+            1, 'fabsuite', grid_row=2, grid_col=0)
+        note = self.models.create_grid_widget(
+            1, 'note', {'text': 'Invité'}, grid_row=1, grid_col=0)
+        self.addCleanup(self.models.delete_grid_widget, suite)
+        self.addCleanup(self.models.delete_grid_widget, note)
+        return suite, note
+
+    def _overlapping_cells(self, widget_ids):
+        """Cases de la page 1 occupées par plusieurs des cartes données."""
+        owners = {}
+        for widget in self.models.get_grid_widgets(1):
+            if widget['id'] not in widget_ids or widget['grid_row'] < 0:
+                continue
+            for row in range(widget['grid_row'],
+                             widget['grid_row'] + (widget.get('row_span') or 1)):
+                for col in range(widget['grid_col'],
+                                 widget['grid_col'] + (widget.get('col_span') or 1)):
+                    owners.setdefault((row, col), []).append(widget['id'])
+        return {cell: ids for cell, ids in owners.items() if len(ids) > 1}
+
+    def test_launchpad_frees_the_hidden_suite_widget_slot(self):
+        # L'ancien widget FabSuite n'est pas rendu en launchpad : sa place doit
+        # accueillir une autre carte sans jamais superposer deux cartes.
+        suite, note = self._suite_slot()
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        response = self._admin_client().post(
+            f'/api/grid-widgets/{note}/move',
+            json={'grid_row': 2, 'grid_col': 0})
+        self.assertEqual(response.status_code, 200,
+                         response.get_data(as_text=True))
+        self.assertEqual(self.models.get_grid_widget(note)['grid_row'], 2)
+        self.assertEqual(self.models.get_grid_widget(suite)['grid_row'], -1)
+        self.assertEqual(self._overlapping_cells({suite, note}), {})
+
+    def test_grid_mode_keeps_the_suite_widget_slot_reserved(self):
+        # En mode grille le widget est rendu : sa place reste réservée.
+        suite, note = self._suite_slot()
+        response = self._admin_client().post(
+            f'/api/grid-widgets/{note}/move',
+            json={'grid_row': 2, 'grid_col': 0})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.models.get_grid_widget(suite)['grid_row'], 2)
+        self.assertEqual(self.models.get_grid_widget(note)['grid_row'], 1)
+        self.assertEqual(self._overlapping_cells({suite, note}), {})
+
+    def test_other_cards_keep_the_suite_widget_placed(self):
+        # Une autre carte occupe aussi la place demandée : on refuse sans
+        # déplacer l'ancien widget, qui garde sa position.
+        suite, note = self._suite_slot()
+        other = self.models.create_grid_widget(
+            1, 'note', {'text': 'Voisin'}, grid_row=2, grid_col=1)
+        self.addCleanup(self.models.delete_grid_widget, other)
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        response = self._admin_client().put(
+            f'/api/grid-widgets/{note}',
+            json={'grid_row': 2, 'grid_col': 0, 'col_span': 2})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.models.get_grid_widget(suite)['grid_row'], 2)
+        self.assertEqual(self.models.get_grid_widget(note)['grid_row'], 1)
+        self.assertEqual(self._overlapping_cells({suite, note, other}), {})
 
     def test_manifest_refresh_keeps_registered_app_id(self):
         app_id = self.models.create_suite_app(
