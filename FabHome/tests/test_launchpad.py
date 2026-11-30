@@ -106,6 +106,15 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 
+    def _admin_client(self):
+        """Client authentifié : les écritures /api exigent la session admin."""
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
+        return client
+
     def test_launchpad_apps_are_ordered_by_product(self):
         apps = self.models.get_launchpad_apps()
         self.assertEqual(
@@ -597,6 +606,43 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         finally:
             self.models.update_setting('home_mode', 'grid', 1)
             self.models.delete_grid_widget(wid)
+
+    def test_launchpad_frees_the_hidden_suite_widget_slot(self):
+        # L'ancien widget FabSuite n'est pas rendu en launchpad : ses cases
+        # doivent accueillir une autre carte, sans superposition persistée.
+        wid = self.models.create_grid_widget(
+            1, 'fabsuite', grid_row=2, grid_col=0)
+        note = self.models.create_grid_widget(
+            1, 'note', {'text': 'Invité'}, grid_row=1, grid_col=0)
+        try:
+            self.models.update_setting('home_mode', 'launchpad', 1)
+            response = self._admin_client().post(
+                f'/api/grid-widgets/{note}/move',
+                json={'grid_row': 2, 'grid_col': 0})
+            self.assertEqual(response.status_code, 200,
+                             response.get_data(as_text=True))
+            self.assertEqual(self.models.get_grid_widget(note)['grid_row'], 2)
+            self.assertEqual(self.models.get_grid_widget(wid)['grid_row'], -1)
+        finally:
+            for grid_widget in (wid, note):
+                self.models.delete_grid_widget(grid_widget)
+
+    def test_grid_mode_keeps_the_suite_widget_slot_reserved(self):
+        # En grille, le widget est rendu : sa place reste réservée.
+        wid = self.models.create_grid_widget(
+            1, 'fabsuite', grid_row=2, grid_col=0)
+        note = self.models.create_grid_widget(
+            1, 'note', {'text': 'Invité'}, grid_row=1, grid_col=0)
+        try:
+            response = self._admin_client().post(
+                f'/api/grid-widgets/{note}/move',
+                json={'grid_row': 2, 'grid_col': 0})
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(self.models.get_grid_widget(wid)['grid_row'], 2)
+            self.assertEqual(self.models.get_grid_widget(note)['grid_row'], 1)
+        finally:
+            for grid_widget in (wid, note):
+                self.models.delete_grid_widget(grid_widget)
 
     def test_manifest_refresh_keeps_registered_app_id(self):
         app_id = self.models.create_suite_app(
