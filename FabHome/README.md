@@ -149,6 +149,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.8.1 — 2026-11-30
+
+#### Launchpad et vérification des mises à jour fiabilisés
+
+- Launchpad : le bloc « Applications FabSuite » affiche à nouveau ses titres et ses mises à jour ; une erreur de portée JavaScript laissait les panneaux vides.
+- Vérification des mises à jour : repli borné à 6 s, watchdog de 15 s et libération garantie du bouton, sans relire les manifestes au chargement.
+
+---
+
 ### v1.8.0 — 2026-11-30
 
 #### Accueil Bento et launchpad fiabilisés
