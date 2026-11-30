@@ -166,7 +166,11 @@
                     {% else %}
                     <i class="bi {{ group.icon }}"></i>
                     {% endif %}
-                    <span>{{ group.name }}</span>
+                    <span class="group-title">
+                        <span class="group-kicker">Groupe</span>
+                        <span class="group-name">{{ group.name }}</span>
+                    </span>
+                    <span class="group-count">{{ group.links|length }}</span>
                 </div>
 
                 <div class="group-links" data-group-id="{{ group.id }}">
@@ -182,7 +186,7 @@
                                 <i class="bi {{ link.icon }}"></i>
                                 {% endif %}
                             </div>
-                            <div class="link-info">
+                            <div class="link-copy">
                                 <div class="link-name">{{ link.name }}</div>
                                 {% if link.description %}
                                 <div class="link-desc">{{ link.description }}</div>

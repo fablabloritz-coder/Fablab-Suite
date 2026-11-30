@@ -227,9 +227,22 @@
         var rect = gridBoard.getBoundingClientRect();
         if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
         var cellW = rect.width / gridCols;
-        var cellH = rect.height / gridRows;
         var col = Math.floor((x - rect.left) / cellW);
-        var row = Math.floor((y - rect.top) / cellH);
+        /* Les lignes Bento prennent la hauteur de leur contenu : on lit les
+           hauteurs réelles au lieu de diviser la grille en parts égales. */
+        var style = getComputedStyle(gridBoard);
+        var rowGap = parseFloat(style.rowGap) || 0;
+        var rowSizes = style.gridTemplateRows.split(' ').map(parseFloat)
+            .filter(function (v) { return !isNaN(v); });
+        var row = 0;
+        if (rowSizes.length) {
+            var top = rect.top;
+            row = rowSizes.length - 1;
+            for (var i = 0; i < rowSizes.length; i++) {
+                if (y < top + rowSizes[i]) { row = i; break; }
+                top += rowSizes[i] + rowGap;
+            }
+        }
         return {
             row: Math.max(0, Math.min(gridRows - 1, row)),
             col: Math.max(0, Math.min(gridCols - 1, col))
