@@ -64,8 +64,7 @@ def index():
                            pages_json=json.dumps(pages),
                            services_json=json.dumps(services),
                            profiles_json=json.dumps(profiles),
-                           grid_widgets_json=json.dumps(grid_widgets),
-                           suite_apps_json=json.dumps(suite_apps))
+                           grid_widgets_json=json.dumps(grid_widgets))
 
 
 @bp.route('/admin')

@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.9.0 — 2026-12-01
+
+#### Launchpad et menus d'édition allégés
+
+- Launchpad : la commande de mise à jour s'affiche en texte sélectionnable, sans copie automatique, pour ne plus déclencher les alertes ClickFix.
+- Modifier le groupe : la largeur s'exprime en fractions Bento (3/12 à 12/12), et la hauteur ainsi que les tailles de texte héritées de l'ancienne grille disparaissent.
+- Réglages : l'onglet FabLab Suite et les modales d'ajout manuel sont retirés, les applications étant enregistrées nativement par l'installation et la mise à jour.
+
+---
+
 ### v1.8.1 — 2026-11-30
 
 #### Launchpad et vérification des mises à jour fiabilisés

@@ -255,8 +255,9 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('launchpad-app-status-label', html)
         self.assertIn('data-launchpad-update-bar', html)
         self.assertIn('data-launchpad-check-updates', html)
-        self.assertIn('data-launchpad-copy-command', html)
-        self.assertIn('Copier pour CMD', html)
+        self.assertIn('data-launchpad-command', html)
+        self.assertIn('Sélectionne le texte puis copie-le avec Ctrl+C.', html)
+        self.assertNotIn('data-launchpad-copy-command', html)
         self.assertIn('data-launchpad-favicon', html)
         self.assertIn('<i class="bi bi-activity"></i>', html)
         self.assertIn('data-launchpad-update-badge', html)
@@ -278,6 +279,12 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         positions = [html.index(name) for name in (
             'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
+
+    def test_settings_modal_has_no_legacy_suite_tab(self):
+        page = self._html()
+        self.assertNotIn('data-bs-target="#stSuite"', page)
+        self.assertNotIn('id="stSuite"', page)
+        self.assertNotIn('id="suiteModal"', page)
 
     def test_favicon_candidates_reads_declared_icon(self):
         import routes.favicon as favicon
@@ -355,17 +362,23 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.headers['Cache-Control'], 'private, max-age=300')
 
-    def test_copy_command_matches_gui_launcher(self):
+    def test_command_is_plain_text_matching_gui_launcher(self):
         import routes.api_suite as api_suite
 
         self.models.update_setting('home_mode', 'launchpad', 1)
+        page = self._html()
         match = re.search(
-            r'data-copy-command="([^"]*)"', self._html())
+            r'<pre class="launchpad-command-text"[^>]*>(.*?)</pre>',
+            page,
+            re.DOTALL,
+        )
         self.assertIsNotNone(match)
         self.assertEqual(
             html.unescape(match.group(1)),
             api_suite.gui_launcher_command(),
         )
+        # La commande reste du texte : aucun bouton de copie automatique.
+        self.assertNotIn('data-launchpad-copy-command', page)
 
     def _releases(self, overrides=None, bodies=None, html_urls=None):
         versions = {
@@ -434,8 +447,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIsNotNone(panel)
         panel_html = panel.group(0)
         self.assertIn('data-launchpad-release-notes hidden', panel_html)
-        self.assertNotIn('data-copy-command', panel_html)
-        self.assertEqual(len(re.findall(r'data-copy-command=', html)), 1)
+        self.assertNotIn('data-launchpad-command', panel_html)
+        self.assertEqual(len(re.findall(r'data-launchpad-command', html)), 1)
 
     def test_release_links_and_excerpt_are_safe(self):
         import routes.api_suite as api_suite

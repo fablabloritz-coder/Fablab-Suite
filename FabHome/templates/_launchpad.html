@@ -29,12 +29,6 @@
                 <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                 <span>Vérifier</span>
             </button>
-            <button type="button" class="launchpad-update-copy" data-launchpad-copy-command
-                    data-copy-command="{{ suite_gui_command }}"
-                    title="Copier la commande PowerShell à coller dans un CMD">
-                <i class="bi bi-clipboard" aria-hidden="true"></i>
-                <span data-launchpad-copy-label aria-live="polite">Copier pour CMD</span>
-            </button>
             <a class="launchpad-update-gui"
                href="{{ url_for('api_suite.api_suite_gui_download') }}"
                aria-label="Télécharger le lanceur du GUI, dernière version"
@@ -44,9 +38,15 @@
             </a>
         </div>
     </div>
+    <div class="launchpad-command">
+        <p class="launchpad-command-label">Commande à coller dans un CMD (Windows)</p>
+        <pre class="launchpad-command-text" data-launchpad-command tabindex="0"
+             aria-label="Commande PowerShell de mise à jour du GUI">{{ suite_gui_command }}</pre>
+        <p class="launchpad-command-hint">Sélectionne le texte puis copie-le avec Ctrl+C.</p>
+    </div>
     <p class="launchpad-update-note">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
-        <span>Le navigateur ne peut pas démarrer le GUI à distance : télécharge le lanceur ou copie la commande, puis exécute-la sur ton PC. Elle récupère la dernière version, sans cache.</span>
+        <span>Le navigateur ne peut pas démarrer le GUI à distance : télécharge le lanceur ou sélectionne la commande, puis exécute-la sur ton PC. Elle récupère la dernière version, sans cache.</span>
     </p>
 
     <section class="launchpad-releases" data-launchpad-release-notes hidden

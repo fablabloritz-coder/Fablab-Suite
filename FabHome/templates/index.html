@@ -143,7 +143,7 @@
              style="--bento-cols: {{ bento_cols }};">
 
             {% for group in groups if group.grid_row >= 0 %}
-            <div class="group-card size-icon-{{ group.icon_size or 'medium' }} size-text-{{ group.text_size or 'medium' }}"
+            <div class="group-card"
                  data-group-id="{{ group.id }}"
                  draggable="false"
                 style="grid-column: {{ group.grid_col * bento_unit + 1 }} / span {{ (group.col_span or 1) * bento_unit }}; grid-row: {{ group.grid_row + 1 }} / span {{ group.row_span }};{% if group.background_color %} --fh-group-bg-fallback: {{ group.background_color }}99; --fh-group-bg: color-mix(in srgb, {{ group.background_color }} 45%, var(--fh-card-bg));{% endif %}">
@@ -466,56 +466,24 @@
                             <span class="ig" data-v="bi-heart"><i class="bi bi-heart"></i></span>
                         </div>
                     </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label">Largeur</label>
-                            <select class="form-select" name="col_span">
-                                <option value="1">1 col</option>
-                                <option value="2">2 col</option>
-                                <option value="3">3 col</option>
-                                <option value="4">4 col</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Hauteur</label>
-                            <select class="form-select" name="row_span">
-                                <option value="1">1 lig</option>
-                                <option value="2">2 lig</option>
-                                <option value="3">3 lig</option>
-                                <option value="4">4 lig</option>
-                            </select>
-                        </div>
+                    <div class="mb-3">
+                        <label class="form-label">Largeur Bento</label>
+                        <select class="form-select" name="col_span">
+                            <option value="1">3/12 · Quart</option>
+                            <option value="2">6/12 · Moitié</option>
+                            <option value="3">9/12 · Trois quarts</option>
+                            <option value="4">12/12 · Pleine largeur</option>
+                        </select>
+                        <div class="form-text">La hauteur suit le contenu ; la position se règle par glisser-déposer en mode édition.</div>
                     </div>
-                    <div class="row g-2 mt-2">
-                        <div class="col-6">
-                            <label class="form-label">Taille des icônes</label>
-                            <select class="form-select" name="icon_size">
-                                <option value="small">Petit</option>
-                                <option value="medium" selected>Moyen</option>
-                                <option value="large">Grand</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Taille du texte</label>
-                            <select class="form-select" name="text_size">
-                                <option value="small">Petit</option>
-                                <option value="medium" selected>Moyen</option>
-                                <option value="large">Grand</option>
-                            </select>
-                        </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="use_custom_background" id="groupUseCustomBg">
+                        <label class="form-check-label" for="groupUseCustomBg">Fond de carte personnalisé</label>
                     </div>
-                    <div class="row g-2 mt-2">
-                        <div class="col-12">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="use_custom_background" id="groupUseCustomBg">
-                                <label class="form-check-label" for="groupUseCustomBg">Couleur de fond personnalisée</label>
-                            </div>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label">Couleur du fond</label>
-                            <input type="color" class="form-control form-control-color w-100" name="background_color" value="#1f2937" disabled>
-                            <div class="form-text">Désactivez pour conserver la couleur du thème.</div>
-                        </div>
+                    <div>
+                        <label class="form-label">Couleur du fond</label>
+                        <input type="color" class="form-control form-control-color w-100" name="background_color" value="#1f2937" disabled>
+                        <div class="form-text">Désactivez pour conserver le fond du thème.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -777,9 +745,6 @@
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stServices" type="button">Services</button>
                         </li>
                         <li class="nav-item">
-                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stSuite" type="button">FabLab Suite</button>
-                        </li>
-                        <li class="nav-item">
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stFabBoard" type="button">FabBoard</button>
                         </li>
                         <li class="nav-item">
@@ -985,53 +950,6 @@
                                 <i class="bi bi-plus-lg"></i> Ajouter un service
                             </button>
                         </div>
-                        <div class="tab-pane fade" id="stSuite">
-                            <p class="text-muted mb-3">Connectez les applications de la FabLab Suite pour afficher leurs informations sur le dashboard.</p>
-                            <div class="input-group mb-3">
-                                <input type="text" class="form-control" id="suiteUrlInput"
-                                       placeholder="http://192.168.1.x:5555">
-                                <button class="btn btn-primary" type="button" id="suiteAddBtn">
-                                    <i class="bi bi-plus-lg"></i> Ajouter
-                                </button>
-                            </div>
-                            <div id="suiteAppsAdmin">
-                                {% for sa in suite_apps %}
-                                <div class="settings-widget-row suite-admin-row" data-suite-id="{{ sa.id }}">
-                                    <div class="d-flex align-items-center justify-content-between">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="suite-app-icon-sm" style="background:{{ sa.color }}">
-                                                <i class="bi {{ sa.icon }}"></i>
-                                            </span>
-                                            <div>
-                                                <strong>{{ sa.name }}</strong> <small class="text-muted">v{{ sa.version }}</small>
-                                                <br><small class="text-muted">{{ sa.url }}</small>
-                                            </div>
-                                        </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            {% if sa.app_id == 'fabboard' %}
-                                            <a href="{{ sa.browser_url }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Ouvrir FabBoard">
-                                                <i class="bi bi-display"></i>
-                                            </a>
-                                            <a href="{{ (sa.browser_url or sa.url).rstrip('/') }}/parametres" target="_blank" class="btn btn-sm btn-outline-secondary" title="Paramètres FabBoard">
-                                                <i class="bi bi-gear"></i>
-                                            </a>
-                                            {% endif %}
-                                            <span class="suite-app-status suite-status-{{ sa.status }}"></span>
-                                            <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-suite-app" data-id="{{ sa.id }}">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <small class="text-muted">{{ sa.description }}</small>
-                                </div>
-                                {% endfor %}
-                            </div>
-                            {% if suite_apps %}
-                            <button type="button" class="btn btn-outline-secondary w-100 mt-2" id="suiteRefreshBtn">
-                                <i class="bi bi-arrow-clockwise"></i> Rafraîchir toutes les apps
-                            </button>
-                            {% endif %}
-                        </div>
                         <div class="tab-pane fade" id="stFabBoard">
                             <p class="text-muted mb-3">Configuration de FabBoard — le tableau de bord TV pour l'affichage des informations en temps réel.</p>
                             <div class="settings-widget-row">
@@ -1211,38 +1129,6 @@
         </div>
     </div>
 </div>
-<!-- MODAL FABLAB SUITE -->
-<div class="modal fade" id="suiteModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-boxes"></i> FabLab Suite</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Ajouter une application</label>
-                    <div class="input-group">
-                        <input type="text" class="form-control" id="suiteAppUrl"
-                               placeholder="http://192.168.1.x:5555">
-                        <button class="btn btn-primary" type="button" id="suiteAppAdd">
-                            <i class="bi bi-plus-lg"></i> Ajouter
-                        </button>
-                    </div>
-                    <div class="form-text">Entrez l'URL d'une application FabLab Suite (Fabtrack, PretGo, FabBoard, FabInventory...)</div>
-                </div>
-                <hr>
-                <div id="suiteAppsList"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" id="suiteRefreshAll">
-                    <i class="bi bi-arrow-clockwise"></i> Tout rafraîchir
-                </button>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
-            </div>
-        </div>
-    </div>
-</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -1257,8 +1143,7 @@ const PAGE_DATA = {
     services: {{ services_json | safe }},
     profiles: {{ profiles_json | safe }},
     currentPage: {{ current_page }},
-    editOnLoad: {{ 'true' if request.args.get('edit') else 'false' }},
-    suiteApps: {{ suite_apps_json | safe }}
+    editOnLoad: {{ 'true' if request.args.get('edit') else 'false' }}
 };
 </script>
 <script src="{{ static_asset('js/app.js') }}"></script>
