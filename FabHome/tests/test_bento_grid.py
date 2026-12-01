@@ -1,6 +1,7 @@
 """Tests FabHome : disposition Bento de l'accueil (largeurs 6/3/3 et 6/6)."""
 
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -80,6 +81,19 @@ class FabHomeBentoLayoutTests(unittest.TestCase):
 
     def test_edit_palette_exposes_bento_reset(self):
         self.assertIn('data-action="reset-bento-layout"', self.page)
+
+    def test_group_modal_uses_bento_widths(self):
+        modal = re.search(
+            r'<form id="groupForm">.*?</form>', self.page, re.DOTALL)
+        self.assertIsNotNone(modal)
+        modal_html = modal.group(0)
+        self.assertIn('Largeur Bento', modal_html)
+        self.assertIn('6/12 · Moitié', modal_html)
+        self.assertIn('12/12 · Pleine largeur', modal_html)
+        # La hauteur et les tailles héritées de l'ancienne grille ont disparu.
+        self.assertNotIn('name="row_span"', modal_html)
+        self.assertNotIn('name="icon_size"', modal_html)
+        self.assertNotIn('name="text_size"', modal_html)
 
 
 if __name__ == '__main__':

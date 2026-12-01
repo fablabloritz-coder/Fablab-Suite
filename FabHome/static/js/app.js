@@ -558,10 +558,7 @@
             form.dataset.editId = groupId;
             form.elements.name.value = g ? g.name : '';
             form.elements.icon.value = g ? g.icon : 'bi-folder';
-            form.elements.col_span.value = g ? g.col_span : 1;
-            form.elements.row_span.value = g ? (g.row_span || 1) : 1;
-            form.elements.icon_size.value = g ? (g.icon_size || 'medium') : 'medium';
-            form.elements.text_size.value = g ? (g.text_size || 'medium') : 'medium';
+            form.elements.col_span.value = g ? g.col_span : 2;
             var groupColor = normalizeHexColor(g ? (g.background_color || '') : '', '');
             if (form.elements.use_custom_background) {
                 form.elements.use_custom_background.checked = !!groupColor;
@@ -574,10 +571,7 @@
             delete form.dataset.editId;
             form.reset();
             form.elements.icon.value = 'bi-folder';
-            form.elements.col_span.value = '1';
-            form.elements.row_span.value = '1';
-            form.elements.icon_size.value = 'medium';
-            form.elements.text_size.value = 'medium';
+            form.elements.col_span.value = '2';
             if (form.elements.use_custom_background) {
                 form.elements.use_custom_background.checked = false;
             }
@@ -597,10 +591,7 @@
             var body = {
                 name: f.elements.name.value,
                 icon: f.elements.icon.value,
-                col_span: parseInt(f.elements.col_span.value) || 1,
-                row_span: parseInt(f.elements.row_span.value) || 1,
-                icon_size: f.elements.icon_size.value,
-                text_size: f.elements.text_size.value,
+                col_span: parseInt(f.elements.col_span.value) || 2,
                 background_color: (f.elements.use_custom_background && f.elements.use_custom_background.checked)
                     ? normalizeHexColor(f.elements.background_color.value, '#1f2937')
                     : '',
@@ -2032,61 +2023,6 @@
        FABLAB SUITE
        ══════════════════════════════════════ */
 
-    // Add suite app from settings tab
-    function suiteAddApp(urlInput) {
-        const url = (urlInput.value || '').trim();
-        if (!url) return;
-        urlInput.disabled = true;
-        api('POST', '/api/suite/apps', { url })
-            .then(r => {
-                if (r.error) { showToast(r.error, 'danger'); urlInput.disabled = false; return; }
-                showToast(`${r.app.name} ajouté !`, 'success');
-                setTimeout(() => location.reload(), 500);
-            })
-            .catch(() => { showToast('Erreur de connexion', 'danger'); urlInput.disabled = false; });
-    }
-
-    const suiteAddBtn = qs('#suiteAddBtn');
-    if (suiteAddBtn) suiteAddBtn.onclick = () => suiteAddApp(qs('#suiteUrlInput'));
-
-    const suiteAppAddBtn = qs('#suiteAppAdd');
-    if (suiteAppAddBtn) suiteAppAddBtn.onclick = () => suiteAddApp(qs('#suiteAppUrl'));
-
-    // Delete suite app
-    document.addEventListener('click', e => {
-        const del = e.target.closest('[data-action="delete-suite-app"]');
-        if (del) {
-            const id = del.dataset.id;
-            if (!confirm('Retirer cette application de la suite ?')) return;
-            api('DELETE', `/api/suite/apps/${id}`).then(() => location.reload());
-        }
-    });
-
-    // Refresh all
-    const suiteRefreshBtn = qs('#suiteRefreshBtn');
-    if (suiteRefreshBtn) suiteRefreshBtn.onclick = () => {
-        suiteRefreshBtn.disabled = true;
-        suiteRefreshBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Rafraîchissement...';
-        api('POST', '/api/suite/apps/refresh').then(() => {
-            return api('GET', '/api/suite/apps');
-        }).then(apps => {
-            apps.forEach(a => {
-                const row = qs(`[data-suite-id="${a.id}"]`);
-                if (row) {
-                    const dot = row.querySelector('.suite-app-status');
-                    if (dot) dot.className = 'suite-app-status suite-status-' + a.status;
-                }
-            });
-            showToast('Applications rafraîchies', 'success');
-            suiteRefreshBtn.disabled = false;
-            suiteRefreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Rafraîchir toutes les apps';
-        }).catch(() => {
-            showToast('Erreur lors du rafraîchissement', 'danger');
-            suiteRefreshBtn.disabled = false;
-            suiteRefreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Rafraîchir toutes les apps';
-        });
-    };
-
     // Suite widget: load dashboard data
     function loadSuiteDashboard() {
         qsa('.gw-fabsuite').forEach(el => {
@@ -2248,53 +2184,9 @@
         var launchpadUpdateState = qs('[data-launchpad-update-state]');
         var launchpadUpdateDetail = qs('[data-launchpad-update-detail]');
         var launchpadUpdateButton = qs('[data-launchpad-check-updates]');
-        var launchpadCopyButton = qs('[data-launchpad-copy-command]');
-        var launchpadCopyTimer = null;
         var launchpadReleasePanel = qs('[data-launchpad-release-notes]');
         var launchpadReleaseList = qs('[data-launchpad-release-list]');
         var launchpadReleaseTemplate = qs('[data-launchpad-release-template]');
-
-        function setLaunchpadCopyFeedback(copied) {
-            var label = qs('[data-launchpad-copy-label]', launchpadCopyButton);
-            label.textContent = copied ? 'Commande copiée' : 'Copie impossible';
-            launchpadCopyButton.classList.toggle('is-copied', copied);
-            clearTimeout(launchpadCopyTimer);
-            launchpadCopyTimer = setTimeout(function () {
-                label.textContent = 'Copier pour CMD';
-                launchpadCopyButton.classList.remove('is-copied');
-            }, 2000);
-        }
-
-        function copyLaunchpadCommand() {
-            var command = launchpadCopyButton.dataset.copyCommand;
-            if (!command) return;
-
-            function legacyCopy() {
-                var area = document.createElement('textarea');
-                area.value = command;
-                area.setAttribute('readonly', '');
-                area.style.position = 'fixed';
-                area.style.opacity = '0';
-                document.body.appendChild(area);
-                area.select();
-                var copied = false;
-                try {
-                    copied = document.execCommand('copy');
-                } catch (err) {
-                    copied = false;
-                }
-                document.body.removeChild(area);
-                setLaunchpadCopyFeedback(copied);
-            }
-
-            if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
-                navigator.clipboard.writeText(command).then(function () {
-                    setLaunchpadCopyFeedback(true);
-                }).catch(legacyCopy);
-            } else {
-                legacyCopy();
-            }
-        }
 
         function initLaunchpadFavicons() {
             qsa('[data-launchpad-favicon]').forEach(function (img) {
@@ -2500,7 +2392,6 @@
         launchpadUpdateButton.addEventListener('click', function () {
             refreshLaunchpadUpdates(true);
         });
-        launchpadCopyButton.addEventListener('click', copyLaunchpadCommand);
         initLaunchpadFavicons();
         refreshLaunchpadUpdates(false);
     }
