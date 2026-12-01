@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.9.3",
+      "date": "2026-12-01",
+      "title": "Réglages et modales : onglets compacts et focus propre",
+      "notes": [
+        "Réglages : les cinq onglets tiennent sur une ligne même sur écran étroit ; la fermeture des modales ne laisse plus le focus dans un contenu masqué, ce qui supprime l'avertissement d'accessibilité de Bootstrap."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.3"
+    },
+    {
       "version": "1.9.2",
       "date": "2026-12-01",
       "title": "Réglages : retrait de l'onglet FabBoard",
