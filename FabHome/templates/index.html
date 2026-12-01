@@ -215,7 +215,7 @@
             {% endfor %}
 
             {% for gw in grid_widgets if gw.grid_row >= 0 and not (home_mode == 'launchpad' and gw.type == 'fabsuite') %}
-            <div class="grid-widget-card size-icon-{{ gw.icon_size }} size-text-{{ gw.text_size }}"
+            <div class="grid-widget-card"
                  data-grid-widget-id="{{ gw.id }}" data-widget-type="{{ gw.type }}"
                 style="grid-column: {{ gw.grid_col * bento_unit + 1 }} / span {{ (gw.col_span or 1) * bento_unit }}; grid-row: {{ gw.grid_row + 1 }} / span {{ gw.row_span }};{% if gw.background_color %} --fh-widget-bg-fallback: {{ gw.background_color }}99; --fh-widget-bg: color-mix(in srgb, {{ gw.background_color }} 45%, var(--fh-card-bg));{% endif %}">
                 <span class="bento-width-badge edit-only">{{ (gw.col_span or 1) * bento_unit }}/{{ bento_cols }}</span>
@@ -669,36 +669,15 @@
                     
                     <hr>
                     
-                    <div class="row">
-                        <div class="col-6">
-                            <label class="form-label">Largeur (colonnes)</label>
-                            <input type="number" class="form-control" name="col_span" id="gridWidgetColSpan" min="1" max="4" value="1">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Hauteur (lignes)</label>
-                            <input type="number" class="form-control" name="row_span" id="gridWidgetRowSpan" min="1" max="4" value="1">
-                        </div>
-                    </div>
-                    
-                    <hr>
-                    
-                    <div class="row">
-                        <div class="col-6">
-                            <label class="form-label">Taille des icônes</label>
-                            <select class="form-select" name="icon_size">
-                                <option value="small">Petit</option>
-                                <option value="medium" selected>Moyen</option>
-                                <option value="large">Grand</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Taille du texte</label>
-                            <select class="form-select" name="text_size">
-                                <option value="small">Petit</option>
-                                <option value="medium" selected>Moyen</option>
-                                <option value="large">Grand</option>
-                            </select>
-                        </div>
+                    <div class="mb-3">
+                        <label class="form-label">Largeur Bento</label>
+                        <select class="form-select" name="col_span">
+                            <option value="1">3/12 · Quart</option>
+                            <option value="2">6/12 · Moitié</option>
+                            <option value="3">9/12 · Trois quarts</option>
+                            <option value="4">12/12 · Pleine largeur</option>
+                        </select>
+                        <div class="form-text">La position se règle par glisser-déposer en mode édition.</div>
                     </div>
 
                     <div class="row mt-3 g-2">

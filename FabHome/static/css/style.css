@@ -1216,12 +1216,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     border-color: rgba(255,255,255,0.19);
     box-shadow: 0 24px 62px rgba(0,0,0,0.30);
 }
-.grid-widget-card.size-icon-small i { font-size: 1rem; }
-.grid-widget-card.size-icon-medium i { font-size: 1.5rem; }
-.grid-widget-card.size-icon-large i { font-size: 2.2rem; }
-.grid-widget-card.size-text-small { font-size: 0.8rem; }
-.grid-widget-card.size-text-medium { font-size: 0.95rem; }
-.grid-widget-card.size-text-large { font-size: 1.15rem; }
 
 .gw-card-body { width: 100%; text-align: center; color: var(--fh-text); }
 /* Toutes les tailles utilisent cqb (container query block = hauteur de la carte) */

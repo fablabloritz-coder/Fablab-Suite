@@ -95,6 +95,24 @@ class FabHomeBentoLayoutTests(unittest.TestCase):
         self.assertNotIn('name="icon_size"', modal_html)
         self.assertNotIn('name="text_size"', modal_html)
 
+    def test_widget_modal_uses_bento_widths(self):
+        modal = re.search(
+            r'<form id="gridWidgetForm">.*?</form>', self.page, re.DOTALL)
+        self.assertIsNotNone(modal)
+        modal_html = modal.group(0)
+        self.assertIn('Largeur Bento', modal_html)
+        self.assertIn('3/12 · Quart', modal_html)
+        self.assertIn('6/12 · Moitié', modal_html)
+        self.assertIn('12/12 · Pleine largeur', modal_html)
+        # Même ménage que la modale de groupe : hauteur et tailles retirées.
+        self.assertNotIn('name="row_span"', modal_html)
+        self.assertNotIn('name="icon_size"', modal_html)
+        self.assertNotIn('name="text_size"', modal_html)
+        self.assertNotIn('gridWidgetRowSpan', modal_html)
+        # Les cartes de widget ne portent plus les classes de taille mortes.
+        self.assertNotIn('size-icon-', self.page)
+        self.assertNotIn('size-text-', self.page)
+
 
 if __name__ == '__main__':
     unittest.main()
