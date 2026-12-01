@@ -714,10 +714,7 @@
                     updateShortcutPreview(scIcon);
                     loadShortcutIconLibrary();
                 }
-                form.elements.icon_size.value = existing.icon_size || 'medium';
-                form.elements.text_size.value = existing.text_size || 'medium';
-                qs('#gridWidgetColSpan').value = existing.col_span || 1;
-                qs('#gridWidgetRowSpan').value = existing.row_span || 1;
+                form.elements.col_span.value = existing.col_span || 1;
                 qs('#gridWidgetCol').value = existing.grid_col || 0;
                 qs('#gridWidgetRow').value = existing.grid_row || 0;
                 var widgetColor = normalizeHexColor(existing.background_color || '', '');
@@ -799,13 +796,10 @@
                 page_id: PAGE_DATA.currentPage || 1,
                 type: type,
                 config: config,
-                icon_size: f.elements.icon_size.value,
-                text_size: f.elements.text_size.value,
                 background_color: (f.elements.use_custom_background && f.elements.use_custom_background.checked)
                     ? normalizeHexColor(f.elements.background_color.value, '#1f2937')
                     : '',
-                col_span: parseInt(qs('#gridWidgetColSpan').value) || 1,
-                row_span: parseInt(qs('#gridWidgetRowSpan').value) || 1,
+                col_span: parseInt(f.elements.col_span.value) || 1,
                 grid_col: parseInt(qs('#gridWidgetCol').value) || 0,
                 grid_row: parseInt(qs('#gridWidgetRow').value) || 0
             };
