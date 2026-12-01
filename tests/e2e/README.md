@@ -14,6 +14,9 @@ via les réglages, puis vérifie le rafraîchissement des statuts : succès du
 réseau, échec réseau et conservation de l'heure du dernier succès. Il réduit
 ensuite une carte Bento, clique sur « Réinitialiser Bento » et vérifie le
 retour en 6/3/3 + 6/6 ainsi que la conservation des noms, icônes et couleurs.
+Il ouvre aussi les modales de groupe et de widget pour vérifier les quatre
+largeurs Bento proposées et l'absence des champs hérités (`row_span`,
+`icon_size`, `text_size`).
 Il déplace enfin une carte puis un widget autonome par glisser-déposer vers une
 ligne vide, vérifie la position après rechargement puis les remet à leur place
 d'origine. Il pose de même un groupe non placé depuis la palette puis le retire
