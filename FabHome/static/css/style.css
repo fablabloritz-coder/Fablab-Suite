@@ -982,6 +982,48 @@ body.edit-mode .grid-board::before {
 /* Les widgets gardent un overflow caché : le badge reste à l'intérieur. */
 .grid-widget-card .bento-width-badge { top: 6px; right: 8px; }
 
+/* Poignée de redimensionnement : bord droit des cartes, uniquement en édition. */
+.bento-resize-handle {
+    position: absolute;
+    top: 12px; bottom: 12px; right: 0;
+    width: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px 0 0 8px;
+    background: color-mix(in srgb, var(--fh-accent) 20%, transparent);
+    color: var(--fh-text);
+    cursor: ew-resize;
+    align-items: center;
+    justify-content: center;
+    z-index: 8;
+    touch-action: none;
+    opacity: 0.55;
+    transition: opacity 0.15s, background 0.15s;
+}
+.bento-resize-handle::before {
+    content: "";
+    width: 2px;
+    height: 24px;
+    border-radius: 2px;
+    background: currentColor;
+    box-shadow: 4px 0 0 currentColor, -4px 0 0 currentColor;
+}
+.bento-resize-handle:hover,
+.bento-resize-handle:focus-visible {
+    opacity: 1;
+    background: color-mix(in srgb, var(--fh-accent) 42%, transparent);
+}
+.group-card.bento-resizing,
+.grid-widget-card.bento-resizing {
+    outline: 2px solid var(--fh-accent);
+    outline-offset: -2px;
+    transition: none;
+}
+.bento-resizing .bento-resize-handle { opacity: 1; }
+@media (hover: none) {
+    body.edit-mode .bento-resize-handle { display: none !important; }
+}
+
 /* ══════════════════════════════════════════
    PALETTE (barre latérale d'édition)
    ══════════════════════════════════════════ */
