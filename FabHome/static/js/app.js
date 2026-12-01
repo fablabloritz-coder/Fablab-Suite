@@ -540,6 +540,16 @@
         if (lm && typeof bootstrap !== 'undefined') linkModal = new bootstrap.Modal(lm);
         if (sm && typeof bootstrap !== 'undefined') settingsModal = new bootstrap.Modal(sm);
     }
+    /* Bootstrap 5.3 avertit quand le focus reste dans une modale masquée :
+       on le retire avant que le contenu ne devienne aria-hidden. */
+    qsa('.modal').forEach(function (modal) {
+        modal.addEventListener('hide.bs.modal', function () {
+            var focused = document.activeElement;
+            if (focused && modal.contains(focused) && typeof focused.blur === 'function') {
+                focused.blur();
+            }
+        });
+    });
     /* -- Groupe -- */
     function openGroupModal(groupId) {
         if (!groupModal) { initModals(); }

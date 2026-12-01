@@ -149,6 +149,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.9.3 — 2026-12-01
+
+#### Réglages et modales : onglets compacts et focus propre
+
+- Réglages : les cinq onglets tiennent sur une ligne même sur écran étroit ; la fermeture des modales ne laisse plus le focus dans un contenu masqué, ce qui supprime l'avertissement d'accessibilité de Bootstrap.
+
+---
+
 ### v1.9.2 — 2026-12-01
 
 #### Réglages : retrait de l'onglet FabBoard

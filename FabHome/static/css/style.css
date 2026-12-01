@@ -1376,6 +1376,15 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 }
 .ig:hover { border-color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
 
+/* Réglages : les cinq onglets tiennent sur une ligne, même dans une modale
+   étroite ; sous 768 px les libellés se resserrent au lieu de revenir à la
+   ligne. */
+#settingsModal .nav-tabs { flex-wrap: nowrap; }
+#settingsModal .nav-tabs .nav-link { white-space: nowrap; }
+@media (max-width: 767.98px) {
+    #settingsModal .nav-tabs .nav-link { padding: 0.5rem 0.55rem; font-size: 0.85rem; }
+}
+
 .settings-widget-row {
     border: 1px solid var(--bs-border-color);
     border-radius: 10px; padding: 0.75rem 1rem;
