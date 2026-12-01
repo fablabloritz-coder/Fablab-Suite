@@ -149,6 +149,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.9.1 — 2026-12-01
+
+#### Modifier le widget : largeurs Bento et réglages allégés
+
+- Modifier le widget : la largeur s'exprime en fractions Bento (3/12 à 12/12), comme pour les groupes, et la hauteur ainsi que les tailles d'icône et de texte héritées de l'ancienne grille disparaissent.
+
+---
+
 ### v1.9.0 — 2026-12-01
 
 #### Launchpad et menus d'édition allégés

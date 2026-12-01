@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-01",
+      "title": "Modifier le widget : largeurs Bento et réglages allégés",
+      "notes": [
+        "Modifier le widget : la largeur s'exprime en fractions Bento (3/12 à 12/12), comme pour les groupes, et la hauteur ainsi que les tailles d'icône et de texte héritées de l'ancienne grille disparaissent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.1"
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-01",
       "title": "Launchpad et menus d'édition allégés",
