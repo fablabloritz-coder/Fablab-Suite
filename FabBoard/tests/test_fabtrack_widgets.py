@@ -13,7 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -170,7 +170,16 @@ class FabtrackWidgetApiTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2, self.calls)
 
     def test_cache_isole_par_periode(self):
-        with self._patch_upstream():
+        # Date figée au milieu du mois : le 1er, « mois » et « jour » ont les
+        # mêmes bornes et partagent donc légitimement la même entrée de cache.
+        class FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 11, 15, 12, 0, 0)
+
+        with mock.patch.object(
+            self.api_sources, 'datetime', FixedDatetime
+        ), self._patch_upstream():
             self._get('/api/fabtrack/consommations?periode=mois&limit=5')
             self._get('/api/fabtrack/consommations?periode=jour&limit=5')
         self.assertEqual(len(self.calls), 4, self.calls)
