@@ -286,6 +286,15 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertNotIn('id="stSuite"', page)
         self.assertNotIn('id="suiteModal"', page)
 
+    def test_settings_modal_has_no_fabboard_tab(self):
+        page = self._html()
+        self.assertNotIn('data-bs-target="#stFabBoard"', page)
+        self.assertNotIn('id="stFabBoard"', page)
+        self.assertNotIn('name="fabboard_url"', page)
+        self.assertNotIn('name="fabboard_default_widget"', page)
+        self.assertNotIn('id="addFabBoardShortcut"', page)
+        self.assertNotIn('id="openFabBoardFullscreen"', page)
+
     def test_favicon_candidates_reads_declared_icon(self):
         import routes.favicon as favicon
 

@@ -149,6 +149,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.9.2 — 2026-12-01
+
+#### Réglages : retrait de l'onglet FabBoard
+
+- Réglages : l'onglet FabBoard disparaît ; son URL vient désormais du registre des applications FabSuite, et le launchpad fournit l'accès direct comme le lien vers les paramètres FabBoard.
+
+---
+
 ### v1.9.1 — 2026-12-01
 
 #### Modifier le widget : largeurs Bento et réglages allégés
