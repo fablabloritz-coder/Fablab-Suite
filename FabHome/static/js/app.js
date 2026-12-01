@@ -1599,6 +1599,134 @@
             showToast('Réinitialisation impossible : ' + err.message, 'error');
         });
     }
+
+    /* ══════════════════════════════════════
+       POIGNEE DE REDIMENSIONNEMENT BENTO
+       ══════════════════════════════════════ */
+    var bentoResize = null;
+
+    function attachBentoResizeHandles() {
+        qsa('.bento-resize-handle').forEach(function (handle) {
+            /* Un clic sur la poignée ne doit pas ouvrir la carte. */
+            handle.addEventListener('click', function (ev) { ev.stopPropagation(); });
+            handle.addEventListener('pointerdown', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                startBentoResize(ev, handle);
+            });
+        });
+    }
+
+    function startBentoResize(ev, handle) {
+        var card = handle.closest('.group-card, .grid-widget-card');
+        var board = qs('#gridBoard');
+        if (!card || !board || bentoResize) return;
+        var totalCols = parseInt(getComputedStyle(board).getPropertyValue('--bento-cols'), 10) || 12;
+        var gap = parseFloat(getComputedStyle(board).columnGap) || 0;
+        var width = board.getBoundingClientRect().width;
+        var unitPx = (width - gap * (totalCols - 1)) / totalCols;
+        if (!unitPx || unitPx <= 0) return;
+        var unit = parseInt(PAGE_DATA && PAGE_DATA.bentoUnit, 10) || 3;
+        var startSpan = parseInt(card.dataset.colSpan, 10) || 1;
+        var startLine = parseInt(getComputedStyle(card).gridColumnStart, 10);
+        if (!startLine) startLine = (parseInt(card.dataset.gridCol, 10) || 0) * unit + 1;
+        bentoResize = {
+            card: card,
+            handle: handle,
+            pointerId: ev.pointerId,
+            startX: ev.clientX,
+            startSpan: startSpan,
+            span: startSpan,
+            startLine: startLine,
+            unit: unit,
+            unitPx: unitPx,
+            totalCols: totalCols,
+            maxSpan: Math.max(1, Math.min(4, Math.floor(totalCols / unit))),
+            badge: card.querySelector('.bento-width-badge'),
+            originalColumn: card.style.gridColumn
+        };
+        card.classList.add('bento-resizing');
+        if (handle.setPointerCapture) {
+            try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* pointeur déjà relâché */ }
+        }
+        window.addEventListener('pointermove', onBentoResizeMove);
+        window.addEventListener('pointerup', finishBentoResize);
+        window.addEventListener('pointercancel', cancelBentoResize);
+        window.addEventListener('keydown', onBentoResizeKey);
+    }
+
+    function onBentoResizeMove(ev) {
+        var state = bentoResize;
+        if (!state || ev.pointerId !== state.pointerId) return;
+        /* Snap sur les quatre largeurs Bento : 3/12, 6/12, 9/12, 12/12. */
+        var delta = Math.round((ev.clientX - state.startX) / (state.unitPx * state.unit));
+        var span = Math.max(1, Math.min(state.maxSpan, state.startSpan + delta));
+        if (span === state.span) return;
+        state.span = span;
+        state.card.style.gridColumn = state.startLine + ' / span ' + (span * state.unit);
+        if (state.badge) state.badge.textContent = (span * state.unit) + '/' + state.totalCols;
+    }
+
+    function cleanupBentoResize(revert) {
+        var state = bentoResize;
+        if (!state) return null;
+        bentoResize = null;
+        window.removeEventListener('pointermove', onBentoResizeMove);
+        window.removeEventListener('pointerup', finishBentoResize);
+        window.removeEventListener('pointercancel', cancelBentoResize);
+        window.removeEventListener('keydown', onBentoResizeKey);
+        state.card.classList.remove('bento-resizing');
+        if (state.handle.releasePointerCapture) {
+            try { state.handle.releasePointerCapture(state.pointerId); } catch (e) { /* déjà relâché */ }
+        }
+        if (revert) {
+            state.card.style.gridColumn = state.originalColumn;
+            if (state.badge) state.badge.textContent = (state.startSpan * state.unit) + '/' + state.totalCols;
+        }
+        return state;
+    }
+
+    function cancelBentoResize() {
+        cleanupBentoResize(true);
+    }
+
+    function onBentoResizeKey(ev) {
+        if (ev.key === 'Escape') cancelBentoResize();
+    }
+
+    function finishBentoResize() {
+        var state = cleanupBentoResize(false);
+        if (!state || state.span === state.startSpan) return;
+        var card = state.card;
+        var body = {
+            col_span: state.span,
+            row_span: parseInt(card.dataset.rowSpan, 10) || 1,
+            grid_row: parseInt(card.dataset.gridRow, 10) || 0,
+            grid_col: parseInt(card.dataset.gridCol, 10) || 0
+        };
+        var url;
+        if (card.classList.contains('group-card')) {
+            /* Le PUT d'un groupe exige name et icon non vides. */
+            body.name = card.dataset.name || '';
+            body.icon = card.dataset.icon || 'bi-folder';
+            url = '/api/groups/' + card.dataset.groupId;
+        } else {
+            url = '/api/grid-widgets/' + card.dataset.gridWidgetId;
+        }
+        api('PUT', url, body).then(function () {
+            card.dataset.colSpan = String(state.span);
+            showToast('Largeur mise à jour (' + (state.span * state.unit) + '/' + state.totalCols + ')', 'success');
+        }).catch(function (err) {
+            card.style.gridColumn = state.originalColumn;
+            if (state.badge) state.badge.textContent = (state.startSpan * state.unit) + '/' + state.totalCols;
+            if (/collision/i.test(err.message)) {
+                showToast('Cette largeur chevauche une autre carte', 'error');
+            } else {
+                showToast('Largeur non enregistrée : ' + err.message, 'error');
+            }
+        });
+    }
+
     /* ══════════════════════════════════════
        DELEGATION D'EVENEMENTS (data-action)
        ══════════════════════════════════════ */
@@ -1697,6 +1825,7 @@
     buildOccupiedMap();
     initModals();
     initExtraModals();
+    attachBentoResizeHandles();
     updateClock();
     setInterval(updateClock, 1000);
     checkStatuses();

@@ -145,9 +145,17 @@
             {% for group in groups if group.grid_row >= 0 %}
             <div class="group-card"
                  data-group-id="{{ group.id }}"
+                 data-col-span="{{ group.col_span or 1 }}"
+                 data-row-span="{{ group.row_span or 1 }}"
+                 data-grid-row="{{ group.grid_row }}"
+                 data-grid-col="{{ group.grid_col }}"
+                 data-name="{{ group.name }}"
+                 data-icon="{{ group.icon }}"
                  draggable="false"
                 style="grid-column: {{ group.grid_col * bento_unit + 1 }} / span {{ (group.col_span or 1) * bento_unit }}; grid-row: {{ group.grid_row + 1 }} / span {{ group.row_span }};{% if group.background_color %} --fh-group-bg-fallback: {{ group.background_color }}99; --fh-group-bg: color-mix(in srgb, {{ group.background_color }} 45%, var(--fh-card-bg));{% endif %}">
                 <span class="bento-width-badge edit-only">{{ (group.col_span or 1) * bento_unit }}/{{ bento_cols }}</span>
+                <button type="button" class="bento-resize-handle edit-only" title="Redimensionner"
+                        aria-label="Redimensionner la carte"></button>
 
                 <div class="edit-overlay group-overlay">
                     <button class="ov-btn drag-handle" title="Déplacer"><i class="bi bi-grip-vertical"></i></button>
@@ -217,8 +225,14 @@
             {% for gw in grid_widgets if gw.grid_row >= 0 and not (home_mode == 'launchpad' and gw.type == 'fabsuite') %}
             <div class="grid-widget-card"
                  data-grid-widget-id="{{ gw.id }}" data-widget-type="{{ gw.type }}"
+                 data-col-span="{{ gw.col_span or 1 }}"
+                 data-row-span="{{ gw.row_span }}"
+                 data-grid-row="{{ gw.grid_row }}"
+                 data-grid-col="{{ gw.grid_col }}"
                 style="grid-column: {{ gw.grid_col * bento_unit + 1 }} / span {{ (gw.col_span or 1) * bento_unit }}; grid-row: {{ gw.grid_row + 1 }} / span {{ gw.row_span }};{% if gw.background_color %} --fh-widget-bg-fallback: {{ gw.background_color }}99; --fh-widget-bg: color-mix(in srgb, {{ gw.background_color }} 45%, var(--fh-card-bg));{% endif %}">
                 <span class="bento-width-badge edit-only">{{ (gw.col_span or 1) * bento_unit }}/{{ bento_cols }}</span>
+                <button type="button" class="bento-resize-handle edit-only" title="Redimensionner"
+                        aria-label="Redimensionner la carte"></button>
 
                 <div class="edit-overlay group-overlay">
                     <button class="ov-btn drag-handle" title="Déplacer"><i class="bi bi-grip-vertical"></i></button>
