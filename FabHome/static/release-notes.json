@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-01",
+      "title": "Poignée de redimensionnement Bento",
+      "notes": [
+        "En mode édition, une poignée sur le bord droit de chaque carte permet de la faire glisser entre les quatre largeurs Bento (3, 6, 9 et 12 sur 12). La largeur est enregistrée au relâchement ; si elle chevauche une autre carte, la carte revient à sa taille d'origine avec un message."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.10.0"
+    },
+    {
       "version": "1.9.3",
       "date": "2026-12-01",
       "title": "Réglages et modales : onglets compacts et focus propre",

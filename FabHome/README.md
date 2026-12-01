@@ -149,6 +149,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.10.0 — 2026-12-01
+
+#### Poignée de redimensionnement Bento
+
+- En mode édition, une poignée sur le bord droit de chaque carte permet de la faire glisser entre les quatre largeurs Bento (3, 6, 9 et 12 sur 12). La largeur est enregistrée au relâchement ; si elle chevauche une autre carte, la carte revient à sa taille d'origine avec un message.
+
+---
+
 ### v1.9.3 — 2026-12-01
 
 #### Réglages et modales : onglets compacts et focus propre
