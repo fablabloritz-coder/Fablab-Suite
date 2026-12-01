@@ -358,6 +358,105 @@ def fabhome(run: "SmokeRun") -> None:
             f"la couleur de fond a été perdue : {first_style!r}"
         )
 
+    with run.step("modales-bento"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Un widget placé pour ouvrir sa modale ; supprimé en fin d'étape.
+        response = api.post(
+            base + "/api/grid-widgets",
+            data=json.dumps({
+                "type": "note",
+                "config": {"text": "Modale E2E"},
+                "col_span": 2,
+                "row_span": 1,
+                "grid_row": 2,
+                "grid_col": 0,
+            }),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 201, (
+            f"création du widget de modale : HTTP {response.status} "
+            f"{response.text()}"
+        )
+        widget_id = response.json()["id"]
+
+        page.goto(base + "/?edit=1", wait_until="load")
+        run.dismiss_updates()
+
+        expected_widths = [
+            "3/12 · Quart",
+            "6/12 · Moitié",
+            "9/12 · Trois quarts",
+            "12/12 · Pleine largeur",
+        ]
+
+        def check_bento_modal(modal_id, action, card_selector, span):
+            card = page.locator(card_selector)
+            assert card.count() == 1, f"carte absente pour la modale {modal_id}"
+            # Les commandes de la carte ne s'affichent qu'au survol.
+            card.hover()
+            card.locator('[data-action="' + action + '"]').click()
+            page.wait_for_selector("#" + modal_id + ".show")
+            # Laisser la transition d'ouverture se terminer : un hide()
+            # pendant l'animation est ignoré par Bootstrap.
+            page.wait_for_timeout(500)
+            modal = page.locator("#" + modal_id)
+            try:
+                select = modal.locator('select[name="col_span"]')
+                assert select.count() == 1, (
+                    f"modale {modal_id} : sélecteur de largeur absent"
+                )
+                options = select.locator("option")
+                labels = [
+                    _text(options.nth(i))
+                    for i in range(options.count())
+                ]
+                assert labels == expected_widths, (
+                    f"modale {modal_id} : largeurs {labels!r}"
+                )
+                assert select.input_value() == span, (
+                    f"modale {modal_id} : largeur sélectionnée "
+                    f"{select.input_value()!r}, attendu {span!r}"
+                )
+                for field in ("row_span", "icon_size", "text_size"):
+                    assert modal.locator(
+                        f'[name="{field}"]'
+                    ).count() == 0, (
+                        f"modale {modal_id} : champ hérité {field!r} présent"
+                    )
+                body = modal.locator(".modal-body")
+                overflow = body.evaluate(
+                    "el => el.scrollWidth - el.clientWidth"
+                )
+                assert overflow <= 1, (
+                    f"modale {modal_id} : débordement horizontal de "
+                    f"{overflow}px"
+                )
+            finally:
+                modal.locator(".btn-close").first.click()
+                page.wait_for_selector("#" + modal_id, state="hidden")
+
+        try:
+            check_bento_modal(
+                "groupModal",
+                "edit-group",
+                '#gridBoard .group-card[data-group-id="{}"]'.format(
+                    ids[0]
+                ),
+                "2",
+            )
+            check_bento_modal(
+                "gridWidgetModal",
+                "edit-grid-widget",
+                '#gridBoard .grid-widget-card[data-grid-widget-id="{}"]'
+                .format(widget_id),
+                "2",
+            )
+        finally:
+            api.delete(base + f"/api/grid-widgets/{widget_id}")
+
     with run.step("drag-bento"):
         page = run.page
         atelier_id = ids[0]
