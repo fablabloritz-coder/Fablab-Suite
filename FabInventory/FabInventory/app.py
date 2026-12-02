@@ -5775,7 +5775,12 @@ def master_evolution(master_id):
 @app.route("/master/<int:master_id>/export")
 @staff_required
 def master_export(master_id):
-    """Export master software list as CSV with categories"""
+    """Export master software list as CSV with categories.
+
+    `/master/<id>/export/importants.csv` reutilise ce chemin avec
+    `important_only` : une seule ligne de code a maintenir pour les colonnes.
+    """
+    important_only = request.path.rstrip("/").endswith("/importants.csv")
     db = get_db()
     master = db.execute(
         "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
@@ -5858,6 +5863,9 @@ def master_export(master_id):
         if row["software_name"].strip().casefold() not in scanned_names
     )
     export_rows.sort(key=lambda item: item[0].casefold())
+    if important_only:
+        # La colonne 5 porte `is_important` (`yes`/`no`).
+        export_rows = [row for row in export_rows if row[5] == "yes"]
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
@@ -5877,13 +5885,22 @@ def master_export(master_id):
 
     csv_bytes = output.getvalue().encode("utf-8-sig")
     output.close()
+    suffix = "-Importants" if important_only else ""
     return app.response_class(
         csv_bytes,
         mimetype="text/csv",
         headers={
-            "Content-Disposition": f"attachment; filename=FabInventory-{_safe_filename(master['pc_name'])}.csv"
+            "Content-Disposition": f"attachment; filename=FabInventory-{_safe_filename(master['pc_name'])}{suffix}.csv"
         },
     )
+
+
+@app.route("/master/<int:master_id>/export/importants.csv")
+@staff_required
+def master_export_importants(master_id):
+    """Export CSV limite aux logiciels marques importants sur ce master."""
+    return master_export(master_id)
+
 
 @app.route("/master/<int:master_id>/roadmap")
 @staff_required
