@@ -146,10 +146,10 @@ function Get-SoftwareCategory {
     if ($n -match "(^|\s)(kb\d{4,}|update|hotfix|patch|cumulative|service pack|security update|mise\s+[\u00e0a]\s+jour|correctif)(\s|$)") {
         return "update"
     }
-    if ($n -match "(^|\s)(plugin|plug-?in|greffon|extension)s?(\s|$)") {
+    if ($n -match "\b(plugin|plug-?in|greffon|extension)s?\b") {
         return "plugin"
     }
-    if ($n -match "(^|\s)(add-?on|add-?in|compl[\u00e9e]ment)s?(\s|$)") {
+    if ($n -match "\b(add-?on|add-?in|compl[\u00e9e]ment)s?\b") {
         return "addon"
     }
     if ($n -match "(^|\s)(runtime|redistributable|framework|sdk|driver|component|library|module|webview2)(\s|$)") {
