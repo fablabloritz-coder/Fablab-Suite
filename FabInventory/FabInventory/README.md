@@ -292,6 +292,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.3.0 — 2026-12-02
+
+#### Logiciels ajoutés à la main sur un master
+
+- Ajout manuel : sur la fiche d'un master, declarez un logiciel absent du scan ou dont le nom collecte n'est pas assez explicite (par exemple Autodesk Revit 2026), avec version, editeur, categorie et note.
+- Les logiciels ajoutes a la main apparaissent dans le tableau du master avec la source « Manuel », se marquent importants et figurent dans l'export CSV.
+- Suppression possible depuis la fiche ; les entrees suivent la corbeille et la restauration du master. Migration 9 idempotente, sans reprise des scans existants.
+
+---
+
 ### v2.2.0 — 2026-11-30
 
 #### Authentification unifiée et suite e2e
