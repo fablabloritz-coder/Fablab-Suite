@@ -9,7 +9,14 @@
 <body>
   <div class="toolbar no-print">
     <a href="{{ url_for('master_detail', master_id=master.id) }}">&larr; Retour à la fiche</a>
-    <button type="button" onclick="window.print()">Imprimer / PDF</button>
+    <div class="toolbar-actions">
+      {% if software_rows %}
+      <form method="post" action="{{ url_for('master_roadmap_from_importants', master_id=master.id) }}">
+        <button type="submit">Générer la préparation</button>
+      </form>
+      {% endif %}
+      <button type="button" onclick="window.print()">Imprimer / PDF</button>
+    </div>
   </div>
 
   <div class="sheet">
