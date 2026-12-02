@@ -5070,6 +5070,18 @@ def parc_reports_importants_csv():
     )
 
 
+@app.route("/rapports/export/importants/checklist")
+@staff_required
+def parc_reports_importants_checklist():
+    """Checklist imprimable des logiciels importants de tout le parc."""
+    db = get_db()
+    return render_template(
+        "parc_importants_checklist.html",
+        importants=_parc_important_rows(db),
+        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+    )
+
+
 @app.route("/download/master-script")
 def download_master_script():
     script_path = os.path.join(_DOWNLOADS_DIR, _SCRIPT_ASSET_NAME)

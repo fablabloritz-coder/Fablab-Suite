@@ -164,9 +164,14 @@
           versions installées au dernier scan.
         </div>
       </div>
-      <a href="{{ url_for('parc_reports_importants_csv') }}" class="btn btn-outline-success btn-sm">
-        <i class="bi bi-filetype-csv me-1"></i>Export CSV
-      </a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('parc_reports_importants_csv') }}" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-filetype-csv me-1"></i>Export CSV
+        </a>
+        <a href="{{ url_for('parc_reports_importants_checklist') }}" class="btn btn-outline-dark btn-sm">
+          <i class="bi bi-list-check me-1"></i>Checklist
+        </a>
+      </div>
     </div>
     {% if importants %}
     <div class="table-responsive">

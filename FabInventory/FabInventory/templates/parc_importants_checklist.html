@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Checklist des logiciels importants du parc</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/checklist_print.css') }}">
+</head>
+<body>
+  <div class="toolbar no-print">
+    <a href="{{ url_for('parc_reports') }}">&larr; Retour aux rapports</a>
+    <button type="button" onclick="window.print()">Imprimer / PDF</button>
+  </div>
+
+  <div class="sheet">
+    <h1>Checklist des logiciels importants du parc</h1>
+    <div class="meta">
+      Dernier scan de chaque master inventorié<br>
+      Généré le {{ generated_at }}
+    </div>
+    <div class="summary">{{ importants|length }} logiciel{{ 's' if importants|length != 1 }} à vérifier</div>
+    <p class="hint">Cochez chaque logiciel une fois vérifié sur le parc.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th class="done">Fait</th>
+          <th class="software">Logiciel</th>
+          <th class="version">Versions</th>
+          <th class="masters">Masters</th>
+          <th class="license">Licence</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in importants %}
+        <tr>
+          <td class="done"><input type="checkbox" aria-label="Marquer {{ row.software_name }} comme fait"></td>
+          <td class="software">{{ row.software_name }}</td>
+          <td class="version">
+            {% for version in row.versions %}<code>{{ version }}</code>{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}
+          </td>
+          <td class="masters" title="{{ row.masters|map(attribute='pc_name')|join(', ') }}">{{ row.masters|length }}</td>
+          <td class="license">{% if row.licensed %}{{ row.license_label }}{% else %}—{% endif %}</td>
+          <td class="note">{{ row.notes|join(' · ') or '' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="empty" colspan="6">Aucun logiciel marqué important dans le parc.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="signatures">
+      <div class="sign-box">
+        <div class="sign-label">Technicien</div>
+        Nom : ........................................<br>
+        Signature : ..................................
+      </div>
+      <div class="sign-box">
+        <div class="sign-label">Vérification</div>
+        Date : .......................................<br>
+        Observations : ...............................
+      </div>
+    </div>
+  </div>
+</body>
+</html>

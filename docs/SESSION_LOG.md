@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-02 — FabInventory : checklist des importants du parc
+
+**Fonctionnel**
+- Le rapport parc expose une checklist imprimable de tous les logiciels
+  importants (`/rapports/export/importants/checklist`), à côté de l'export CSV.
+  Une ligne par logiciel, avec versions, nombre de masters, licence et notes,
+  et une case à cocher.
+- La mise en page d'impression est partagée avec la checklist par master via
+  `static/css/checklist_print.css`.
+
+**Vérifications**
+- `test_parc_reports`, `test_read_privacy` et compilation des templates.
+
+**Risques / non couverts**
+- Checklist imprimable uniquement : les cases ne sont pas persistées et le PDF
+  reste produit par le navigateur.
+
+**Prochaine action**
+- Vérifier la PR et merger si les trois checks requis sont verts.
+
+---
+
 ## 2026-12-02 — FabInventory : checklist imprimable des logiciels importants
 
 **Fonctionnel**

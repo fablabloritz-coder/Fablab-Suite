@@ -206,6 +206,7 @@ class ReadPrivacyTests(unittest.TestCase):
             "/rapports",
             "/rapports/export/licences.csv",
             "/rapports/export/importants.csv",
+            "/rapports/export/importants/checklist",
             f"/master/{self.master_id}/export",
             f"/master/{self.master_id}/export/importants.csv",
             f"/master/{self.master_id}/export/importants/checklist",
