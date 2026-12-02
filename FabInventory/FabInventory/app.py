@@ -29,6 +29,8 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from urllib.parse import urlencode
 
+from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
+
 # Source unique de la version : manifeste FabSuite et templates.
 APP_VERSION = "2.5.0"
 
@@ -4507,6 +4509,14 @@ def _csv_response(rows, header, filename):
     )
 
 
+def _pdf_response(content, filename):
+    return app.response_class(
+        content,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
 # ===== ROUTES =====
 
 def _fleet_latest_rows(db):
@@ -5081,6 +5091,18 @@ def parc_reports_importants_checklist():
         importants=_parc_important_rows(db),
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
+
+
+@app.route("/rapports/export/importants/pdf")
+@staff_required
+def parc_reports_importants_pdf():
+    """Memes lignes que la checklist du parc, en PDF genere cote serveur."""
+    db = get_db()
+    content = build_parc_checklist_pdf(
+        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        importants=_parc_important_rows(db),
+    )
+    return _pdf_response(content, "FabInventory-Logiciels-Importants.pdf")
 
 
 @app.route("/download/master-script")
@@ -6203,6 +6225,38 @@ def master_export_importants_checklist(master_id):
         scan_date=scan_date,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
+
+
+@app.route("/master/<int:master_id>/export/importants/pdf")
+@staff_required
+def master_export_importants_pdf(master_id):
+    """Memes lignes que la checklist du master, en PDF genere cote serveur."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    software_rows = [
+        row for row in _master_export_rows(db, master_id) if row["is_important"]
+    ]
+    scan_date = next(
+        (row["scan_date"] for row in software_rows if row["scan_date"]), ""
+    )
+    content = build_master_checklist_pdf(
+        master_name=master["pc_name"],
+        label=master["label"],
+        scan_date=scan_date,
+        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        software_rows=software_rows,
+    )
+    filename = (
+        f"FabInventory-{_safe_filename(master['pc_name'])}-Importants.pdf"
+    )
+    return _pdf_response(content, filename)
 
 
 @app.route("/master/<int:master_id>/roadmap/from-importants", methods=["POST"])

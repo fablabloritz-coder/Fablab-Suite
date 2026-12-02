@@ -89,7 +89,8 @@ Si FabInventory est integre au monorepo Fablab-Suite:
 - [x] Authentification basique (login/password simple)
 - [x] Protéger toutes les écritures inventaire (upload, flags, roadmap)
 - [ ] Valider le script PowerShell sur un poste Windows réel (WMI, AppX, dialogue de sauvegarde)
-- [ ] Export PDF/Excel des logiciels importants
+- [x] Export PDF des logiciels importants
+- [ ] Export Excel des logiciels importants
 - [x] Diff entre deux snapshots du MEME master (evolution dans le temps)
 - [x] Cockpit sante du parc et registre reseau (`/sante`, `/reseau`)
 - [x] Suivi des logiciels absents (statuts, liste par master, resolution automatique)

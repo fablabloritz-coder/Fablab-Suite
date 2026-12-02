@@ -15,7 +15,8 @@
         <button type="submit">Générer la préparation</button>
       </form>
       {% endif %}
-      <button type="button" onclick="window.print()">Imprimer / PDF</button>
+      <a href="{{ url_for('master_export_importants_pdf', master_id=master.id) }}">Télécharger le PDF</a>
+      <button type="button" onclick="window.print()">Imprimer</button>
     </div>
   </div>
 
