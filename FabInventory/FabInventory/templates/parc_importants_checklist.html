@@ -9,7 +9,10 @@
 <body>
   <div class="toolbar no-print">
     <a href="{{ url_for('parc_reports') }}">&larr; Retour aux rapports</a>
-    <button type="button" onclick="window.print()">Imprimer / PDF</button>
+    <div class="toolbar-actions">
+      <a href="{{ url_for('parc_reports_importants_pdf') }}">Télécharger le PDF</a>
+      <button type="button" onclick="window.print()">Imprimer</button>
+    </div>
   </div>
 
   <div class="sheet">

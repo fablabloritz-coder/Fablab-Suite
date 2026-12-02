@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-02 — FabInventory : PDF serveur des checklists d'importants
+
+**Fonctionnel**
+- Les checklists des importants sont téléchargeables en PDF généré côté
+  serveur : `/master/<id>/export/importants/pdf` et
+  `/rapports/export/importants/pdf`. Le PDF reprend les lignes, notes et
+  licences de la checklist HTML, avec tableau A4, en-têtes répétés et
+  numérotation des pages.
+- Les boutons « Télécharger le PDF » complètent « Imprimer » sur les deux
+  checklists ; l'impression navigateur reste disponible.
+- `fpdf2==2.9.0` rejoint les dépendances de FabInventory. Les caractères hors
+  Latin-1 sont remplacés dans le PDF (les accents français sont conservés).
+
+**Vérifications**
+- `test_checklist_pdf` : 5 tests (master, parc, master sans important, liens,
+  accès staff et master inconnu).
+- `test_read_privacy` étendu aux deux routes PDF.
+- Suite FabInventory complète.
+
+**Risques / non couverts**
+- Les PDF utilisent les polices Helvetica intégrées : pas de rendu des
+  caractères CJK ou cyrilliques, remplacés par `?`.
+- Le contenu n'est pas compressé, pour rester vérifiable par les tests ; les
+  checklists restent de petite taille.
+
+**Prochaine action**
+- Vérifier la PR et merger si les trois checks requis sont verts.
+
+---
+
 ## 2026-12-02 — FabInventory : préparation générée depuis les importants
 
 **Fonctionnel**

@@ -134,7 +134,8 @@ class MasterExportImportantsTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn("Checklist des logiciels importants", body)
         self.assertIn("PC-EXPORT", body)
-        self.assertIn("Imprimer / PDF", body)
+        self.assertIn("Télécharger le PDF", body)
+        self.assertIn(">Imprimer<", body)
         self.assertEqual(body.count('type="checkbox"'), 3)
         for name in ("7-Zip", "Autodesk Revit 2026", "Firefox"):
             self.assertIn(name, body)
