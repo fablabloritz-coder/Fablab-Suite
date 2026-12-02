@@ -540,6 +540,15 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.11.0 — 2026-12-02
+
+#### Auteur des étapes dans les widgets missions
+
+- Widgets « Missions Fabtrack » et « Dépendances externes » : la dernière étape affiche désormais son auteur, avec une pastille d'initiales, un anneau de couleur et le nom complet.
+- Les payloads Fabtrack antérieurs, sans auteur, gardent exactement l'affichage actuel.
+
+---
+
 ### v3.10.0 — 2026-11-30
 
 #### Authentification unifiée et suite e2e

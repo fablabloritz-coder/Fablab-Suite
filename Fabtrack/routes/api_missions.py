@@ -131,14 +131,63 @@ def _timeline_select_sql():
 
 
 def _last_step_select_sql():
-    """Extrait SQL de la dernière étape (texte + date) et du nombre d'étapes."""
+    """Extrait SQL de la dernière étape (texte, date, auteur) et du nombre d'étapes.
+
+    Le nom et l'image viennent du préparateur courant ; l'instantané enregistré
+    sur l'étape sert de repli si le référentiel a changé ou si le préparateur
+    n'existe plus. Les étapes antérieures à l'auteur restent à chaîne vide.
+    """
     return '''
         (SELECT s.texte FROM mission_steps s WHERE s.mission_id = m.id
          ORDER BY datetime(s.created_at) DESC, s.id DESC LIMIT 1) AS derniere_etape_texte,
         (SELECT s.created_at FROM mission_steps s WHERE s.mission_id = m.id
          ORDER BY datetime(s.created_at) DESC, s.id DESC LIMIT 1) AS derniere_etape_at,
+        (SELECT COALESCE(NULLIF(p.nom, ''), s.auteur_nom, '')
+         FROM mission_steps s LEFT JOIN preparateurs p ON p.id = s.auteur_id
+         WHERE s.mission_id = m.id
+         ORDER BY datetime(s.created_at) DESC, s.id DESC LIMIT 1) AS derniere_etape_auteur_nom,
+        (SELECT COALESCE(NULLIF(p.image_path, ''), s.auteur_image, '')
+         FROM mission_steps s LEFT JOIN preparateurs p ON p.id = s.auteur_id
+         WHERE s.mission_id = m.id
+         ORDER BY datetime(s.created_at) DESC, s.id DESC LIMIT 1) AS derniere_etape_auteur_image,
         (SELECT COUNT(*) FROM mission_steps s WHERE s.mission_id = m.id) AS nb_etapes
     '''
+
+
+def _step_select_sql():
+    """Extrait SQL d'une étape avec son auteur lisible (référentiel puis instantané)."""
+    return '''
+        SELECT s.id, s.mission_id, s.texte, s.created_at, s.auteur_id,
+               COALESCE(NULLIF(p.nom, ''), s.auteur_nom, '') AS auteur_nom,
+               COALESCE(NULLIF(p.image_path, ''), s.auteur_image, '') AS auteur_image
+        FROM mission_steps s
+        LEFT JOIN preparateurs p ON p.id = s.auteur_id
+    '''
+
+
+def _resolve_step_author(db, value):
+    """Résout l'auteur d'une nouvelle étape.
+
+    Retourne ``(id, nom, image)`` ; ``(None, '', '')`` quand aucun utilisateur
+    n'est fourni (compatibilité avec les appels historiques). Un identifiant
+    fourni mais inconnu ou inactif lève ``ValueError`` : mieux vaut refuser que
+    perdre l'information demandée.
+    """
+    if value in (None, '', 0, '0', False):
+        return None, '', ''
+    try:
+        auteur_id = int(value)
+    except (TypeError, ValueError):
+        raise ValueError
+    if auteur_id <= 0:
+        raise ValueError
+    row = db.execute(
+        'SELECT id, nom, image_path FROM preparateurs WHERE id = ? AND actif = 1',
+        (auteur_id,),
+    ).fetchone()
+    if not row:
+        raise ValueError
+    return row['id'], row['nom'] or '', row['image_path'] or ''
 
 
 def _normalize_step_datetime(value):
@@ -1091,8 +1140,8 @@ def api_steps_list(mission_id):
         if not db.execute('SELECT id FROM missions WHERE id = ?', (mission_id,)).fetchone():
             return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
         rows = db.execute(
-            '''SELECT id, mission_id, texte, created_at FROM mission_steps
-               WHERE mission_id = ? ORDER BY datetime(created_at), id''',
+            f'''{_step_select_sql()}
+               WHERE s.mission_id = ? ORDER BY datetime(s.created_at), s.id''',
             (mission_id,),
         ).fetchall()
         return jsonify({'success': True, 'data': [dict(r) for r in rows]})
@@ -1120,19 +1169,27 @@ def api_steps_create(mission_id):
     try:
         if not db.execute('SELECT id FROM missions WHERE id = ?', (mission_id,)).fetchone():
             return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
+        try:
+            auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
+        except ValueError:
+            return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
         if created_at:
             cur = db.execute(
-                'INSERT INTO mission_steps (mission_id, texte, created_at) VALUES (?, ?, ?)',
-                (mission_id, texte, created_at),
+                '''INSERT INTO mission_steps
+                   (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image)
+                   VALUES (?, ?, ?, ?, ?, ?)''',
+                (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image),
             )
         else:
             cur = db.execute(
-                'INSERT INTO mission_steps (mission_id, texte) VALUES (?, ?)',
-                (mission_id, texte),
+                '''INSERT INTO mission_steps
+                   (mission_id, texte, auteur_id, auteur_nom, auteur_image)
+                   VALUES (?, ?, ?, ?, ?)''',
+                (mission_id, texte, auteur_id, auteur_nom, auteur_image),
             )
         db.commit()
         row = db.execute(
-            'SELECT id, mission_id, texte, created_at FROM mission_steps WHERE id = ?',
+            f'{_step_select_sql()} WHERE s.id = ?',
             (cur.lastrowid,),
         ).fetchone()
         return jsonify({'success': True, 'data': dict(row)}), 201
@@ -1170,7 +1227,7 @@ def api_steps_update(step_id):
         )
         db.commit()
         row = db.execute(
-            'SELECT id, mission_id, texte, created_at FROM mission_steps WHERE id = ?',
+            f'{_step_select_sql()} WHERE s.id = ?',
             (step_id,),
         ).fetchone()
         return jsonify({'success': True, 'data': dict(row)})
