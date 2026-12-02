@@ -1,7 +1,11 @@
 name: Auto release
 
-# Un push sur main cree les tags <app>-vX.Y.Z et les releases GitHub manquants,
-# sans secret supplementaire : le GITHUB_TOKEN du workflow a contents: write.
+# Un push sur main cree les tags <app>-vX.Y.Z et les releases GitHub manquants.
+# Sans secret supplementaire, le GITHUB_TOKEN du workflow suffit a publier ;
+# la PR des liens doit alors etre relancee par un humain, car les checks
+# workflow_dispatch ne satisfont pas la protection de main. Si le secret
+# AUTO_RELEASE_TOKEN est configure (PAT), il sert au checkout et a la PR : les
+# workflows pull_request se declenchent et gh arme la fusion automatique.
 # Une application dont les notes sont en attente (release_notes_gen --check en
 # echec) est ignoree : aucune release n'est publiee sans notes.
 
@@ -24,9 +28,27 @@ jobs:
     name: Tags et releases manquants
     runs-on: ubuntu-latest
     steps:
+      - name: Jeton de publication
+        id: token
+        env:
+          AUTO_RELEASE_TOKEN: ${{ secrets.AUTO_RELEASE_TOKEN }}
+          DEFAULT_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${AUTO_RELEASE_TOKEN:-}" ]; then
+            echo "::notice::AUTO_RELEASE_TOKEN configure : la PR declenchera les workflows pull_request."
+            echo "value=$AUTO_RELEASE_TOKEN" >> "$GITHUB_OUTPUT"
+            echo "dedicated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::AUTO_RELEASE_TOKEN absent : repli sur GITHUB_TOKEN, PR a relancer par un humain."
+            echo "value=$DEFAULT_TOKEN" >> "$GITHUB_OUTPUT"
+            echo "dedicated=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout (historique et tags complets)
         uses: actions/checkout@v7
         with:
+          # Le jeton dedie fait declencher les workflows pull_request par la PR.
+          token: ${{ steps.token.outputs.value }}
           # Les tags existants sont relus par release_publish.py : un clone
           # superficiel les omettrait et republierait tout.
           fetch-depth: 0
@@ -43,7 +65,7 @@ jobs:
 
       - name: Tags et releases manquants
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.token.outputs.value }}
         run: |
           set -euo pipefail
           publiees=0
@@ -96,7 +118,8 @@ jobs:
 
       - name: Proposer les liens de release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.token.outputs.value }}
+          DEDICATED_TOKEN: ${{ steps.token.outputs.dedicated }}
         run: |
           set -euo pipefail
           # release_publish.py ecrit le lien de chaque version qu'il vient de
@@ -124,14 +147,30 @@ jobs:
           # pull requests » (Settings > Actions > General > Workflow permissions),
           # sinon gh pr create echoue. L'echec doit rendre l'etape rouge plutot
           # que laisser une branche orpheline sans PR.
-          gh pr create --base main --head "$branche" \
+          pr_url=$(gh pr create --base main --head "$branche" \
             --title "Docs: lier les notes de version aux releases publiees" \
-            --body "Mise a jour automatique des liens de release apres Auto release."
+            --body "Mise a jour automatique des liens de release apres Auto release.")
+          echo "PR : $pr_url"
+
+          if [ "$DEDICATED_TOKEN" = "true" ]; then
+            # Un jeton utilisateur declenche les workflows pull_request a la
+            # creation de la PR. Auto-merge la fusionne des que les trois checks
+            # requis sont verts, sans intervention.
+            if gh pr merge --auto --merge "$branche"; then
+              echo "::notice::PR $branche : fusion automatique armee."
+            else
+              echo "::warning::PR $branche : fusion automatique indisponible (Allow auto-merge desactive ?). Les checks se lancent normalement ; merger manuellement."
+            fi
+            exit 0
+          fi
 
           # Une PR creee avec GITHUB_TOKEN ne declenche pas les workflows
           # `pull_request` : on lance explicitement les trois checks requis
-          # (e2e, tests racine, tests FabInventory) sur la branche.
+          # (e2e, tests racine, tests FabInventory) sur la branche. Ces checks
+          # restent utiles au diagnostic, mais la protection de main ne les
+          # accepte pas comme checks de la PR : un humain doit la relancer.
           for workflow in e2e.yml tests.yml fabinventory-tests.yml; do
             gh workflow run "$workflow" --ref "$branche" || \
               echo "::warning::workflow $workflow non lance sur $branche ; le relancer manuellement."
           done
+          echo "::notice::PR $branche : configurer AUTO_RELEASE_TOKEN pour une fusion automatique, ou relancer la PR manuellement."

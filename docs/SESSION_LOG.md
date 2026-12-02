@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-02 — Auto release : PR de liens auto-mergeable
+
+**Fonctionnel**
+- `auto-release` lit le secret optionnel `AUTO_RELEASE_TOKEN`. Quand il est
+  présent, le checkout, la création de la PR et les commandes `gh` l'utilisent :
+  la PR déclenche les workflows `pull_request` et `gh pr merge --auto --merge`
+  arme sa fusion dès que les trois checks requis sont verts.
+- Sans ce secret, le `GITHUB_TOKEN` reste utilisé : les trois workflows sont
+  lancés en diagnostic, mais la PR doit toujours être relancée par un humain
+  car `workflow_dispatch` ne satisfait pas la protection de `main`.
+- Les notices et le README expliquent le jeton à créer (`Contents` et
+  `Pull requests` en écriture) et le réglage `Allow auto-merge` requis.
+
+**Vérifications**
+- YAML du workflow parsé, `git diff --check`, tests racine.
+
+**Risques / non couverts**
+- Aucun secret `AUTO_RELEASE_TOKEN` n'est configuré dans ce dépôt : le chemin
+  avec jeton dédié n'a pas pu être exécuté. Le repli `GITHUB_TOKEN` reste le
+  comportement observé à la prochaine release.
+- `Allow auto-merge` est désactivé sur le dépôt ; il doit être activé en même
+  temps que le secret pour que la fusion soit automatique.
+
+**Prochaine action**
+- Configurer `AUTO_RELEASE_TOKEN` et `Allow auto-merge`, puis vérifier la
+  prochaine PR de liens ; en attendant, la relancer manuellement.
+
+---
+
 ## 2026-11-29 — Audit de cohérence et outillage projet
 
 **Fonctionnel**
