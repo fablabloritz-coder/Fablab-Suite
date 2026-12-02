@@ -180,6 +180,22 @@
             </datalist>
           </div>
           <div class="mb-3">
+            <label class="form-label">Catégorie d'inventaire (import)</label>
+            <select name="categorie_inventaire" class="form-select">
+              <option value="">Automatique (mots-clés du nom)</option>
+              {% for c in inventory_categories %}
+              <option value="{{ c }}" {% if l.categorie_inventaire == c %}selected{% endif %}>
+                {% if c == 'main' %}Application principale
+                {% elif c == 'update' %}Mise à jour
+                {% elif c == 'plugin' %}Plugin
+                {% elif c == 'addon' %}Add-on
+                {% else %}Composant système{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Impose la catégorie de ce logiciel et de ses alias à l'import.</div>
+          </div>
+          <div class="mb-3">
             <label class="form-label">Description</label>
             <textarea name="description" class="form-control" rows="2">{{ l.description }}</textarea>
           </div>
@@ -283,6 +299,22 @@
           <datalist id="categorie-list-add">
             {% for c in categories %}<option value="{{ c }}">{% endfor %}
           </datalist>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Catégorie d'inventaire (import)</label>
+          <select name="categorie_inventaire" class="form-select">
+            <option value="">Automatique (mots-clés du nom)</option>
+            {% for c in inventory_categories %}
+            <option value="{{ c }}">
+              {% if c == 'main' %}Application principale
+              {% elif c == 'update' %}Mise à jour
+              {% elif c == 'plugin' %}Plugin
+              {% elif c == 'addon' %}Add-on
+              {% else %}Composant système{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Impose la catégorie de ce logiciel et de ses alias à l'import.</div>
         </div>
         <div class="mb-3">
           <label class="form-label">Description</label>

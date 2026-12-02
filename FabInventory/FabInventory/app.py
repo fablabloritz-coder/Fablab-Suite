@@ -41,6 +41,12 @@ CURRENT_SCRIPT_VERSION = "3.2.0"
 # systeme (runtime, framework, redistributable).
 SOFTWARE_CATEGORIES = ("main", "update", "plugin", "addon", "composant", "doublon")
 
+# Categories qu'un logiciel du catalogue peut imposer a l'import. `doublon`
+# reste un resultat de fusion interne, jamais une categorie choisie a la main.
+CATALOG_INVENTORY_CATEGORIES = tuple(
+    category for category in SOFTWARE_CATEGORIES if category != "doublon"
+)
+
 # Prefixes editeurs et suffixes d'edition retires pour comparer les noms de
 # logiciels sans faux positifs (Java/JavaScript, Office/OpenOffice...).
 _EDITOR_PREFIXES = {
@@ -331,7 +337,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 def _migrate_1_core_schema(db):
@@ -906,6 +912,18 @@ def _migrate_10_preparation_lists(db):
     )
 
 
+def _migrate_11_catalog_inventory_category(db):
+    """Categorie d'inventaire explicite sur les logiciels du catalogue."""
+    columns = {
+        row["name"]
+        for row in db.execute("PRAGMA table_info(logiciels)").fetchall()
+    }
+    if "categorie_inventaire" not in columns:
+        db.execute(
+            "ALTER TABLE logiciels ADD COLUMN categorie_inventaire TEXT DEFAULT ''"
+        )
+
+
 _SCHEMA_MIGRATIONS = [
     (1, "tables de base", _migrate_1_core_schema),
     (2, "dates de scan", _migrate_2_snapshot_dates),
@@ -917,6 +935,7 @@ _SCHEMA_MIGRATIONS = [
     (8, "comptes actifs", _migrate_8_accounts_active),
     (9, "logiciels ajoutes a la main", _migrate_9_software_manual),
     (10, "listes de preparation", _migrate_10_preparation_lists),
+    (11, "categorie d'inventaire du catalogue", _migrate_11_catalog_inventory_category),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1997,6 +2016,7 @@ def admin_logiciels():
     return render_template("admin/logiciels.html",
         logiciels=result,
         categories=categories,
+        inventory_categories=CATALOG_INVENTORY_CATEGORIES,
         nb_masters_total=nb_masters_total,
         admin_user=_get_admin_user(),
     )
@@ -2007,6 +2027,11 @@ def admin_logiciels():
 def admin_logiciels_add():
     nom = (request.form.get("nom") or "").strip()
     categorie = (request.form.get("categorie") or "").strip()
+    categorie_inventaire = (
+        request.form.get("categorie_inventaire") or ""
+    ).strip().lower()
+    if categorie_inventaire not in CATALOG_INVENTORY_CATEGORIES:
+        categorie_inventaire = ""
     description = (request.form.get("description") or "").strip()
     dans_pack_base = 1 if request.form.get("dans_pack_base") else 0
     if not nom:
@@ -2015,8 +2040,10 @@ def admin_logiciels_add():
     db = get_db()
     try:
         db.execute(
-            "INSERT INTO logiciels (nom, categorie, description, dans_pack_base) VALUES (?,?,?,?)",
-            (nom, categorie, description, dans_pack_base)
+            "INSERT INTO logiciels "
+            "(nom, categorie, categorie_inventaire, description, dans_pack_base) "
+            "VALUES (?,?,?,?,?)",
+            (nom, categorie, categorie_inventaire, description, dans_pack_base)
         )
         db.commit()
         flash(f"Logiciel « {nom} » ajouté.", "success")
@@ -2030,6 +2057,11 @@ def admin_logiciels_add():
 def admin_logiciels_edit(logiciel_id):
     nom = (request.form.get("nom") or "").strip()
     categorie = (request.form.get("categorie") or "").strip()
+    categorie_inventaire = (
+        request.form.get("categorie_inventaire") or ""
+    ).strip().lower()
+    if categorie_inventaire not in CATALOG_INVENTORY_CATEGORIES:
+        categorie_inventaire = ""
     description = (request.form.get("description") or "").strip()
     dans_pack_base = 1 if request.form.get("dans_pack_base") else 0
     actif = 1 if request.form.get("actif") else 0
@@ -2037,8 +2069,10 @@ def admin_logiciels_edit(logiciel_id):
         return jsonify({"error": "Nom obligatoire"}), 400
     db = get_db()
     db.execute(
-        "UPDATE logiciels SET nom=?, categorie=?, description=?, dans_pack_base=?, actif=? WHERE id=?",
-        (nom, categorie, description, dans_pack_base, actif, logiciel_id)
+        "UPDATE logiciels SET nom=?, categorie=?, categorie_inventaire=?, "
+        "description=?, dans_pack_base=?, actif=? WHERE id=?",
+        (nom, categorie, categorie_inventaire, description, dans_pack_base,
+         actif, logiciel_id)
     )
     db.commit()
     flash(f"Logiciel « {nom} » mis à jour.", "success")
@@ -3742,12 +3776,39 @@ def _cleanup_pending_updates(max_age_seconds=86400):
             continue
 
 
-def _normalize_software_fields(sw):
+def _catalog_category_overrides(db):
+    """{cle normalisee: categorie d'inventaire} depuis le catalogue et ses alias.
+
+    Un meme logiciel peut etre collecte sous plusieurs noms ; l'alias du
+    catalogue permet alors d'imposer la categorie voulue sans dependre des
+    mots-cles du nom. La categorie du catalogue prime sur celle du script.
+    """
+    overrides = {}
+    rows = db.execute(
+        """
+        SELECT l.nom AS nom,
+               l.categorie_inventaire AS categorie_inventaire,
+               a.alias_norm AS alias_norm
+        FROM logiciels l
+        LEFT JOIN logiciel_aliases a ON a.logiciel_id = l.id
+        """
+    ).fetchall()
+    for row in rows:
+        category = str(row["categorie_inventaire"] or "").strip().lower()
+        if category not in CATALOG_INVENTORY_CATEGORIES:
+            continue
+        for raw_name in (row["nom"], row["alias_norm"]):
+            norm = _normalize_software_name(raw_name)
+            if norm:
+                overrides.setdefault(norm, category)
+    return overrides
+
+
+def _normalize_software_fields(sw, category_overrides=None):
     name = str(sw.get("n", "") or "").strip()
     version = str(sw.get("v", "") or "").strip()
     editor = str(sw.get("e", "") or "").strip()
     source = str(sw.get("src", "") or "").strip()
-    # Prefer explicit category when provided by snapshot generator, then fallback to heuristics.
     raw_category = str(
         sw.get("cat")
         or sw.get("category")
@@ -3755,7 +3816,14 @@ def _normalize_software_fields(sw):
         or ""
     ).strip().lower()
 
-    if raw_category in SOFTWARE_CATEGORIES:
+    # Le catalogue est la source la plus fiable : un administrateur y declare
+    # explicitement la categorie d'un logiciel, y compris via un alias.
+    name_norm = _normalize_software_name(name)
+    category = (category_overrides or {}).get(name_norm, "")
+
+    if category:
+        pass
+    elif raw_category in SOFTWARE_CATEGORIES:
         category = raw_category
     else:
         name_l = name.lower()
@@ -3799,11 +3867,14 @@ def _manual_software_rows(db, master_id):
 def _upsert_snapshot_software_index(db, snapshot_id, master_id, software_list):
     db.execute("DELETE FROM software_index WHERE snapshot_id = ?", (snapshot_id,))
 
+    overrides = _catalog_category_overrides(db)
     rows = []
     for sw in software_list or []:
         if not isinstance(sw, dict):
             continue
-        name, version, editor, source, category = _normalize_software_fields(sw)
+        name, version, editor, source, category = _normalize_software_fields(
+            sw, overrides
+        )
         if not name:
             continue
         name_norm = _normalize_software_name(name)
@@ -5687,9 +5758,12 @@ def master_detail(master_id):
     latest_script_old = bool(latest) and _is_old_script_version(latest["script_version"])
     latest_warnings = _load_json_list(latest["warnings_json"]) if latest else []
     software = json.loads(latest["software_json"]) if latest else []
+    category_overrides = _catalog_category_overrides(db)
     for item in software:
         if isinstance(item, dict):
-            item["cat"] = _normalize_software_fields(item)[4]
+            item["cat"] = _normalize_software_fields(
+                item, category_overrides
+            )[4]
 
     # Logiciels declares a la main : ils completent la fiche sans modifier le
     # scan. Un nom deja collecte n'est pas duplique dans le tableau.
