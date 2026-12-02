@@ -49,9 +49,10 @@ class AppServer:
 
     def start(self) -> None:
         env = os.environ.copy()
-        # Le préfixe de bibliothèques du navigateur ne doit pas contaminer
-        # les processus Flask, qui utilisent les bibliothèques du système.
-        env.pop("LD_LIBRARY_PATH", None)
+        # Le préfixe de bibliothèques et les polices du navigateur ne doivent
+        # pas contaminer les processus Flask, qui utilisent le système.
+        for key in ("LD_LIBRARY_PATH", "FONTCONFIG_FILE", "FONTCONFIG_PATH"):
+            env.pop(key, None)
         env["PYTHONUNBUFFERED"] = "1"
         self._log = open(self.log_path, "wb")
         self.proc = subprocess.Popen(

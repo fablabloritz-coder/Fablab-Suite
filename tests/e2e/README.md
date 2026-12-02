@@ -57,6 +57,20 @@ Sous Linux, si les bibliothèques graphiques manquent (`libglib-2.0.so.0`,
 .venv/bin/playwright install-deps chromium   # nécessite sudo/root
 ```
 
+Sans sudo (conteneur ou poste verrouillé), le lanceur suivant télécharge les
+paquets `.deb` et les extrait dans un préfixe utilisateur, sans modifier le
+système :
+
+```bash
+tests/e2e/run_smoke_local.sh
+```
+
+Le premier passage télécharge environ 200 Mo dans
+`${XDG_CACHE_HOME:-~/.cache}/fabsuite-playwright-libs` et les réutilise
+ensuite. `FABSUITE_CHROMIUM_LIBS` permet de choisir un autre dossier ;
+`PYTHON` permet de choisir l'interpréteur. Le script cible Ubuntu 22.04 ou
+plus récent et ne remplace pas `install-deps` quand sudo est disponible.
+
 ## Lancement
 
 ```bash
