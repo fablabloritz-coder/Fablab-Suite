@@ -25,7 +25,10 @@ de la grille, et réordonne les liens d'une carte par glisser-déposer, l'ordre
 Pour Fabtrack, PretGo, FabBoard et FabInventory, il se poursuit par un parcours
 métier : saisie d'une consommation, création d'un prêt, ajout d'une slide sur
 l'écran 2, puis sélection de logiciels analysés, enregistrement d'une liste de
-préparation et création d'une checklist qui la réutilise. Les données minimales
+préparation et création d'une checklist qui la réutilise. FabInventory ajoute
+un logiciel au catalogue avec la catégorie « plugin » et l'alias `Firefox E2E`,
+importe un scan HTML et vérifie que l'alias impose cette catégorie tandis qu'un
+logiciel sans override reste en catégorie principale. Les données minimales
 (préparateur, type d'activité, personne, master source avec deux logiciels)
 sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
 défaut.

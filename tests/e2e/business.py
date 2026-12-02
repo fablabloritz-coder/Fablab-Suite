@@ -811,6 +811,8 @@ def fabinventory(run: "SmokeRun") -> None:
 
     Parcours couvert : selection dans le dernier scan, enregistrement de la
     selection sous un nom, puis creation d'une checklist qui reutilise la liste.
+    Un import HTML verifie ensuite qu'un alias du catalogue impose sa categorie
+    d'inventaire, sans dependre des mots-cles du nom collecte.
     """
     with run.step("preparation-master"):
         page = run.page
@@ -858,6 +860,107 @@ def fabinventory(run: "SmokeRun") -> None:
         assert "Firefox E2E" in noms and "Blender E2E" in noms, (
             "la checklist creee ne reprend pas les logiciels de la liste : "
             f"{noms!r}"
+        )
+
+    with run.step("catalogue-alias-import"):
+        page = run.page
+        page.goto(run.base + "/admin/logiciels", wait_until="domcontentloaded")
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+
+        # Le catalogue porte la categorie ; l'alias « Firefox E2E » la propage
+        # au nom reellement collecte par le script.
+        page.click('button[data-bs-target="#modalAjout"]')
+        page.wait_for_selector("#modalAjout.show")
+        page.fill('#modalAjout input[name="nom"]', "Mozilla Firefox E2E")
+        page.select_option(
+            '#modalAjout select[name="categorie_inventaire"]', "plugin"
+        )
+        page.click('#modalAjout button[type="submit"]')
+        page.wait_for_function(
+            "() => window.location.pathname === '/admin/logiciels'"
+        )
+        page.wait_for_load_state("domcontentloaded")
+        assert "Mozilla Firefox E2E" in page.content(), (
+            "le logiciel du catalogue n'apparait pas apres l'ajout"
+        )
+
+        item = page.locator(".accordion-item").filter(
+            has_text="Mozilla Firefox E2E"
+        )
+        assert item.count() == 1, "fiche catalogue introuvable ou ambigue"
+        item.locator(".accordion-button").click()
+        alias_input = item.locator(
+            'form[action$="/aliases/add"] input[name="alias_nom"]'
+        )
+        alias_input.wait_for(state="visible")
+        alias_input.fill("Firefox E2E")
+        item.locator(
+            'form[action$="/aliases/add"] button[type="submit"]'
+        ).click()
+        page.wait_for_function(
+            "text => document.body.innerText.includes(text)",
+            arg="Alias « Firefox E2E » ajouté.",
+        )
+
+        scan = {
+            "pcName": "PC-E2E-CATALOGUE",
+            "date": "02/12/2026 10:00",
+            "software": [
+                {
+                    "n": "Firefox E2E",
+                    "v": "129.0",
+                    "e": "Mozilla",
+                    "src": "Registre",
+                    "cat": "main",
+                },
+                {
+                    "n": "Blender E2E",
+                    "v": "4.2",
+                    "e": "Blender Foundation",
+                    "src": "Registre",
+                    "cat": "main",
+                },
+            ],
+        }
+        scan_path = run.server.data_dir / "inventaire-catalogue.html"
+        scan_path.write_text(
+            '<html><body><span class="label">OS</span>'
+            "<span>Windows 11</span>"
+            '<script id="inventoryData" type="application/json">'
+            f"{json.dumps(scan)}"
+            "</script></body></html>",
+            encoding="utf-8",
+        )
+        page.goto(run.base + "/upload", wait_until="domcontentloaded")
+        page.set_input_files("#fileInput", str(scan_path))
+        page.click("#directBtn")
+        page.wait_for_function("() => window.location.pathname === '/'")
+        page.wait_for_load_state("domcontentloaded")
+        card = page.locator(".master-card").filter(
+            has_text="PC-E2E-CATALOGUE"
+        )
+        card.first.wait_for(state="visible")
+        assert card.count() == 1, "carte du master importe introuvable"
+        href = card.locator('a[href^="/master/"]').get_attribute("href")
+        master_id = (href or "").rstrip("/").split("/")[-1]
+        assert master_id.isdigit(), f"lien de master inattendu : {href!r}"
+
+        response = run.context.request.get(
+            run.base + f"/api/software?master_id={master_id}&limit=100"
+        )
+        assert response.ok, f"/api/software : HTTP {response.status}"
+        categories = {
+            row["name"]: row["category"]
+            for row in response.json()["software"]
+        }
+        assert categories.get("Firefox E2E") == "plugin", (
+            "l'alias du catalogue n'impose pas la categorie plugin : "
+            f"{categories!r} (HTTP {response.status}, master {master_id})"
+        )
+        assert categories.get("Blender E2E") == "main", (
+            "un logiciel sans override ne reste pas en categorie principale : "
+            f"{categories!r} (HTTP {response.status}, master {master_id})"
         )
 
 

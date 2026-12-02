@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-02 — E2E : alias du catalogue à l'import
+
+**Fonctionnel**
+- Le parcours FabInventory ajoute un logiciel au catalogue avec la catégorie
+  `plugin`, lui associe l'alias `Firefox E2E`, importe un scan HTML et vérifie
+  via `/api/software` que l'alias impose `plugin` alors qu'un logiciel sans
+  override reste `main`.
+- README e2e et docstring du test décrivent la nouvelle étape.
+
+**Vérifications**
+- `test_fabinventory` ciblé en local avec Chromium sans root : OK.
+- Suite complète Playwright en CI.
+
+**Risques / non couverts**
+- Le test dépend du libellé de la catégorie (`plugin`) et de l'API interne
+  `/api/software` ; les deux sont déjà utilisés par les tests FabInventory.
+
+**Prochaine action**
+- Laisser la CI rejouer les cinq scénarios et merger si les trois checks sont
+  verts.
+
+---
+
 ## 2026-12-02 — Auto release : PR de liens auto-mergeable
 
 **Fonctionnel**
