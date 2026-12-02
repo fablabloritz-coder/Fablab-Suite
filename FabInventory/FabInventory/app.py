@@ -331,7 +331,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 def _migrate_1_core_schema(db):
@@ -883,6 +883,29 @@ def _migrate_9_software_manual(db):
     )
 
 
+def _migrate_10_preparation_lists(db):
+    """Listes de logiciels nommees, reutilisables pour preparer un master."""
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS preparation_lists (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS preparation_list_items (
+            list_id INTEGER NOT NULL,
+            software_name TEXT NOT NULL COLLATE NOCASE,
+            note TEXT DEFAULT '',
+            PRIMARY KEY (list_id, software_name),
+            FOREIGN KEY (list_id) REFERENCES preparation_lists(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_preparation_list_items_list
+            ON preparation_list_items(list_id, software_name);
+        """
+    )
+
+
 _SCHEMA_MIGRATIONS = [
     (1, "tables de base", _migrate_1_core_schema),
     (2, "dates de scan", _migrate_2_snapshot_dates),
@@ -893,6 +916,7 @@ _SCHEMA_MIGRATIONS = [
     (7, "rôles des comptes", _migrate_7_admin_roles),
     (8, "comptes actifs", _migrate_8_accounts_active),
     (9, "logiciels ajoutes a la main", _migrate_9_software_manual),
+    (10, "listes de preparation", _migrate_10_preparation_lists),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1183,6 +1207,9 @@ AUDIT_ACTION_LABELS = {
     "roadmap_pack": "Application du pack minimal",
     "software_manual_add": "Ajout logiciel manuel",
     "software_manual_delete": "Retrait logiciel manuel",
+    "preparation_list_save": "Liste de preparation enregistree",
+    "preparation_list_apply": "Liste de preparation appliquee",
+    "preparation_list_delete": "Liste de preparation supprimee",
     "pack_add": "Ajout au pack minimal",
     "pack_update": "Modification du pack minimal",
     "pack_delete": "Retrait du pack minimal",
@@ -4037,6 +4064,107 @@ def _apply_minimal_pack_to_master(db, master_id):
         )
 
 
+def _inventory_software_choices(db):
+    """Logiciels du dernier scan de chaque master inventorie.
+
+    Les variantes de nom sont regroupees par cle normalisee. Les logiciels
+    ajoutes a la main sont inclus : ils font partie de l'inventaire connu et
+    doivent pouvoir etre selectionnes pour une preparation.
+    """
+    grouped = {}
+
+    def add(name, editor, master_id):
+        label = str(name or "").strip()
+        if not label:
+            return
+        key = _normalize_software_name(label)
+        item = grouped.setdefault(
+            key,
+            {"names": [], "editors": [], "masters": set()},
+        )
+        item["names"].append(label)
+        editor_label = str(editor or "").strip()
+        if editor_label and editor_label not in item["editors"]:
+            item["editors"].append(editor_label)
+        item["masters"].add(master_id)
+
+    for row in db.execute(
+        """
+        SELECT si.master_id AS master_id,
+               si.software_name AS software_name,
+               si.software_editor AS software_editor
+        FROM software_index si
+        JOIN masters m ON m.id = si.master_id
+        WHERE m.workflow_type = 'inventory'
+          AND si.snapshot_id IN (SELECT id FROM latest_snapshots)
+        """
+    ).fetchall():
+        add(row["software_name"], row["software_editor"], row["master_id"])
+
+    for row in db.execute(
+        """
+        SELECT sm.master_id AS master_id,
+               sm.software_name AS software_name,
+               sm.software_editor AS software_editor
+        FROM software_manual sm
+        JOIN masters m ON m.id = sm.master_id
+        WHERE m.workflow_type = 'inventory'
+        """
+    ).fetchall():
+        add(row["software_name"], row["software_editor"], row["master_id"])
+
+    choices = []
+    for item in grouped.values():
+        choices.append(
+            {
+                "name": _parc_display_name(item["names"]),
+                "editor": item["editors"][0] if item["editors"] else "",
+                "master_count": len(item["masters"]),
+            }
+        )
+    choices.sort(key=lambda item: item["name"].casefold())
+    return choices
+
+
+def _preparation_list_rows(db):
+    """Listes nommees avec leur nombre de logiciels."""
+    return db.execute(
+        """
+        SELECT pl.id,
+               pl.name,
+               COUNT(pli.software_name) AS item_count
+        FROM preparation_lists pl
+        LEFT JOIN preparation_list_items pli ON pli.list_id = pl.id
+        GROUP BY pl.id, pl.name
+        ORDER BY pl.name COLLATE NOCASE
+        """
+    ).fetchall()
+
+
+def _apply_preparation_list(db, list_id, master_id):
+    """Copie les logiciels d'une liste nommee dans la checklist d'un master."""
+    items = db.execute(
+        """
+        SELECT software_name, note
+        FROM preparation_list_items
+        WHERE list_id = ?
+        ORDER BY software_name COLLATE NOCASE
+        """,
+        (list_id,),
+    ).fetchall()
+    for item in items:
+        note = item["note"] or ""
+        db.execute(
+            """
+            INSERT OR IGNORE INTO roadmap_items
+            (master_id, software_name, install_url, note_text, note, is_licensed, license_type, is_done, source)
+            VALUES (?, ?, '', ?, ?, 0, '', 0, 'list')
+            """,
+            (master_id, item["software_name"], note, note),
+        )
+    return len(items)
+
+
 def _get_preparation_master(db, master_id):
     return db.execute(
         "SELECT * FROM masters WHERE id = ? AND workflow_type = 'preparation'",
@@ -5392,9 +5520,16 @@ def master_new():
         ORDER BY software_name
         """
     ).fetchall()
+    software_choices = _inventory_software_choices(db)
+    preparation_lists = _preparation_list_rows(db)
 
     if request.method == "GET":
-        return render_template("master_new.html", minimal_pack=minimal_pack)
+        return render_template(
+            "master_new.html",
+            minimal_pack=minimal_pack,
+            software_choices=software_choices,
+            preparation_lists=preparation_lists,
+        )
 
     pc_name = request.form.get("pc_name", "").strip()
     label = request.form.get("label", "").strip()
@@ -5403,7 +5538,12 @@ def master_new():
 
     if not pc_name:
         flash("Le nom du master est obligatoire", "error")
-        return render_template("master_new.html", minimal_pack=minimal_pack)
+        return render_template(
+            "master_new.html",
+            minimal_pack=minimal_pack,
+            software_choices=software_choices,
+            preparation_lists=preparation_lists,
+        )
 
     pc_key = _master_key(pc_name)
     existing = db.execute(
@@ -5412,7 +5552,12 @@ def master_new():
     ).fetchone()
     if existing:
         flash("Un master avec ce nom existe deja", "error")
-        return render_template("master_new.html", minimal_pack=minimal_pack)
+        return render_template(
+            "master_new.html",
+            minimal_pack=minimal_pack,
+            software_choices=software_choices,
+            preparation_lists=preparation_lists,
+        )
 
     cur = db.execute(
         "INSERT INTO masters (pc_name, pc_name_key, label, notes, workflow_type) "
@@ -5420,6 +5565,22 @@ def master_new():
         (pc_name, pc_key, label, notes),
     )
     master_id = cur.lastrowid
+
+    # Selection depuis l'inventaire analyse : seuls les noms connus au dernier
+    # scan (ou ajoutes a la main) sont repris, sans creer de doublon.
+    known_software = {choice["name"] for choice in software_choices}
+    for raw_name in request.form.getlist("inventory_software[]"):
+        software_name = str(raw_name or "").strip()
+        if software_name not in known_software:
+            continue
+        db.execute(
+            """
+            INSERT OR IGNORE INTO roadmap_items
+            (master_id, software_name, install_url, note_text, note, is_licensed, license_type, is_done, source)
+            VALUES (?, ?, '', '', '', 0, '', 0, 'inventory')
+            """,
+            (master_id, software_name),
+        )
 
     custom_items_raw = request.form.getlist("roadmap_software[]")
     custom_urls_raw = request.form.getlist("roadmap_install_url[]")
@@ -5449,6 +5610,11 @@ def master_new():
             """,
             (master_id, sw_name, sw_url, sw_note, sw_note, 1 if sw_licensed else 0, sw_license_type),
         )
+
+    for raw_list_id in request.form.getlist("preparation_list_ids[]"):
+        if not str(raw_list_id).isdigit():
+            continue
+        _apply_preparation_list(db, int(raw_list_id), master_id)
 
     if use_minimal_pack:
         _apply_minimal_pack_to_master(db, master_id)
@@ -5925,6 +6091,7 @@ def master_roadmap(master_id):
         "roadmap_master.html",
         master=master,
         roadmap_items=roadmap_items,
+        preparation_lists=_preparation_list_rows(db),
     )
 
 
@@ -6616,6 +6783,150 @@ def roadmap_apply_minimal_pack(master_id):
     db.commit()
     flash("Pack minimal applique au master cible", "success")
     return redirect(url_for("master_roadmap", master_id=master_id))
+
+
+@app.route("/preparation/lists/save", methods=["POST"])
+@staff_required
+def preparation_list_save():
+    """Enregistre une liste nommee depuis une checklist ou une selection."""
+    db = get_db()
+    name = request.form.get("name", "").strip()[:120]
+    master_id = request.form.get("master_id", "").strip()
+    redirect_target = url_for("master_new")
+
+    raw_items = []
+    if master_id.isdigit():
+        master = _get_preparation_master(db, int(master_id))
+        if not master:
+            flash("Liste de preparation introuvable", "error")
+            return redirect(url_for("roadmaps_index"))
+        redirect_target = url_for("master_roadmap", master_id=master["id"])
+        raw_items.extend(
+            row["software_name"]
+            for row in db.execute(
+                "SELECT software_name FROM roadmap_items WHERE master_id = ? ORDER BY software_name",
+                (master["id"],),
+            ).fetchall()
+        )
+    raw_items.extend(request.form.getlist("software[]"))
+
+    # Dedoublonnage insensible a la casse, ordre de selection conserve.
+    items = []
+    seen = set()
+    for raw_item in raw_items:
+        label = str(raw_item or "").strip()[:200]
+        key = label.casefold()
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        items.append(label)
+        if len(items) >= 500:
+            break
+
+    if not name:
+        flash("Le nom de la liste est obligatoire", "error")
+        return redirect(redirect_target)
+    if not items:
+        flash("Selectionnez au moins un logiciel", "error")
+        return redirect(redirect_target)
+
+    existing = db.execute(
+        "SELECT id FROM preparation_lists WHERE name = ?", (name,)
+    ).fetchone()
+    if existing:
+        list_id = existing["id"]
+        db.execute(
+            "UPDATE preparation_lists SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (name, list_id),
+        )
+        db.execute(
+            "DELETE FROM preparation_list_items WHERE list_id = ?", (list_id,)
+        )
+    else:
+        list_id = db.execute(
+            "INSERT INTO preparation_lists (name) VALUES (?)", (name,)
+        ).lastrowid
+
+    for label in items:
+        db.execute(
+            "INSERT OR IGNORE INTO preparation_list_items (list_id, software_name) VALUES (?, ?)",
+            (list_id, label),
+        )
+
+    _audit(
+        db,
+        "preparation_list_save",
+        "preparation_list",
+        list_id,
+        name,
+        f"Liste enregistree ({len(items)} logiciel(s))",
+    )
+    db.commit()
+    flash(f"Liste « {name} » enregistree", "success")
+    return redirect(redirect_target)
+
+
+@app.route("/preparation/lists/<int:list_id>/apply", methods=["POST"])
+@staff_required
+def preparation_list_apply(list_id):
+    """Ajoute les logiciels d'une liste nommee a la checklist d'un master."""
+    db = get_db()
+    master_id = request.form.get("master_id", "").strip()
+    master = _get_preparation_master(db, int(master_id)) if master_id.isdigit() else None
+    if not master:
+        flash("Liste de preparation introuvable", "error")
+        return redirect(url_for("roadmaps_index"))
+
+    saved_list = db.execute(
+        "SELECT name FROM preparation_lists WHERE id = ?", (list_id,)
+    ).fetchone()
+    if not saved_list:
+        flash("Liste enregistree introuvable", "error")
+        return redirect(url_for("master_roadmap", master_id=master["id"]))
+
+    count = _apply_preparation_list(db, list_id, master["id"])
+    _audit(
+        db,
+        "preparation_list_apply",
+        "master",
+        master["id"],
+        saved_list["name"],
+        f"Liste appliquee ({count} logiciel(s))",
+    )
+    db.commit()
+    flash(f"Liste « {saved_list['name']} » appliquee a la checklist", "success")
+    return redirect(url_for("master_roadmap", master_id=master["id"]))
+
+
+@app.route("/preparation/lists/<int:list_id>/delete", methods=["POST"])
+@staff_required
+def preparation_list_delete(list_id):
+    """Supprime une liste nommee ; les checklists deja remplies restent intactes."""
+    db = get_db()
+    saved_list = db.execute(
+        "SELECT name FROM preparation_lists WHERE id = ?", (list_id,)
+    ).fetchone()
+    master_id = request.form.get("master_id", "").strip()
+
+    if saved_list:
+        db.execute("DELETE FROM preparation_list_items WHERE list_id = ?", (list_id,))
+        db.execute("DELETE FROM preparation_lists WHERE id = ?", (list_id,))
+        _audit(
+            db,
+            "preparation_list_delete",
+            "preparation_list",
+            list_id,
+            saved_list["name"],
+            "Liste enregistree supprimee",
+        )
+        db.commit()
+        flash(f"Liste « {saved_list['name']} » supprimee", "success")
+    else:
+        flash("Liste enregistree introuvable", "error")
+
+    if master_id.isdigit() and _get_preparation_master(db, int(master_id)):
+        return redirect(url_for("master_roadmap", master_id=int(master_id)))
+    return redirect(url_for("master_new"))
 
 
 @app.route("/roadmap/minimal-pack")
