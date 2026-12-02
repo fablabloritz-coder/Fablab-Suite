@@ -144,6 +144,8 @@ class SchemaMigrationTests(unittest.TestCase):
                     "schema_version",
                     "software_followups",
                     "software_manual",
+                    "preparation_lists",
+                    "preparation_list_items",
                     "deleted_items",
                     "logiciel_aliases",
                 }
