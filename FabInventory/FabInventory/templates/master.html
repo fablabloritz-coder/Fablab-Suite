@@ -134,6 +134,12 @@
     <button class="btn btn-sm btn-lightcategory" id="btn-cat-update" onclick="toggleCategory('update')" title="Afficher les mises à jour">
       <i class="bi bi-patch-plus me-1"></i><span>Updates</span>
     </button>
+    <button class="btn btn-sm btn-lightcategory" id="btn-cat-plugin" onclick="toggleCategory('plugin')" title="Afficher les plugins">
+      <i class="bi bi-puzzle me-1"></i><span>Plugins</span>
+    </button>
+    <button class="btn btn-sm btn-lightcategory" id="btn-cat-addon" onclick="toggleCategory('addon')" title="Afficher les add-ons">
+      <i class="bi bi-plus-square me-1"></i><span>Addons</span>
+    </button>
     <button class="btn btn-sm btn-lightcategory" id="btn-cat-composant" onclick="toggleCategory('composant')" title="Afficher les composants système">
       <i class="bi bi-package me-1"></i><span>Composants</span>
     </button>
@@ -200,7 +206,7 @@
             <td class="text-muted">{{ item.software_version or '—' }}</td>
             <td class="text-muted">{{ item.software_editor or '—' }}</td>
             <td>
-              <span class="badge-category badge-category-{{ item.software_category if item.software_category in ['main','update','composant','doublon'] else 'main' }}">{{ item.software_category or 'main' }}</span>
+              <span class="badge-category badge-category-{{ item.software_category if item.software_category in ['main','update','plugin','addon','composant','doublon'] else 'main' }}">{{ item.software_category or 'main' }}</span>
             </td>
             <td class="text-muted small">{{ item.note or '—' }}</td>
             <td>
@@ -238,7 +244,9 @@
         <select name="software_category" class="form-select form-select-sm">
           <option value="main" selected>Principal</option>
           <option value="update">Mise à jour</option>
-          <option value="composant">Composant / plugin</option>
+          <option value="plugin">Plugin</option>
+          <option value="addon">Addon</option>
+          <option value="composant">Composant</option>
           <option value="doublon">Doublon</option>
         </select>
       </div>
@@ -340,7 +348,7 @@ const SW = {{ software|tojson }};
 const FLAGS = {{ flags|tojson }};
 let showImportantOnly = false;
 let sortCol = -1, sortAsc = true;
-let categoryFilters = { main: true, update: false, composant: false, doublon: false };
+let categoryFilters = { main: true, update: false, plugin: false, addon: false, composant: false, doublon: false };
 
 function renderSw() {
   const tbody = document.getElementById('swBody');
@@ -380,7 +388,7 @@ function renderSw() {
 
     const matchSearch = !q || JSON.stringify(s).toLowerCase().includes(q);
     const matchFilter = !showImportantOnly || isImp;
-    const swCategory = ['main','update','composant','doublon'].includes(s.cat) ? s.cat : 'main';
+    const swCategory = ['main','update','plugin','addon','composant','doublon'].includes(s.cat) ? s.cat : 'main';
     const matchCategory = categoryFilters[swCategory] === true;
     
     if (!matchSearch || !matchFilter || !matchCategory) return;

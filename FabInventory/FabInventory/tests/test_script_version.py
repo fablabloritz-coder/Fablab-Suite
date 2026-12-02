@@ -105,14 +105,14 @@ class ScriptVersionTests(unittest.TestCase):
         self.assertEqual(match.group(1), CURRENT_SCRIPT_VERSION)
 
     def test_comparaison_des_versions(self):
-        for value in ("3.0.9", "3.0", "2.9.9", "", None, "inconnue"):
+        for value in ("3.0.9", "3.0", "3.1.0", "3.1", "v3.1.0", "3.1.9", "2.9.9", "", None, "inconnue"):
             self.assertTrue(_is_old_script_version(value), value)
-        for value in ("3.1.0", "3.1", "v3.1.0", "3.1.1", "3.2.0", "4.0"):
+        for value in ("3.2.0", "3.2", "v3.2.0", "3.2.1", "4.0"):
             self.assertFalse(_is_old_script_version(value), value)
 
     def test_fiche_master_signale_un_script_ancien(self):
         old_id = self._upload("PC-SCRIPT-ANCIEN", "3.0.9")
-        current_id = self._upload("PC-SCRIPT-COURANT", "3.1.0")
+        current_id = self._upload("PC-SCRIPT-COURANT", CURRENT_SCRIPT_VERSION)
         missing_id = self._upload("PC-SCRIPT-SANS-VERSION", "")
 
         old_page = self.client.get(f"/master/{old_id}").get_data(as_text=True)
@@ -126,7 +126,7 @@ class ScriptVersionTests(unittest.TestCase):
 
     def test_sante_signale_les_scans_avec_un_script_ancien(self):
         self._upload("PC-SCRIPT-ANCIEN", "3.0.9")
-        self._upload("PC-SCRIPT-COURANT", "3.1.0")
+        self._upload("PC-SCRIPT-COURANT", CURRENT_SCRIPT_VERSION)
         self._upload("PC-SCRIPT-SANS-VERSION", "")
 
         # Un master sans scan ne doit ni compter ni porter le badge.

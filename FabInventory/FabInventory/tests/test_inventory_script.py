@@ -226,6 +226,9 @@ class InventoryScriptContractTests(unittest.TestCase):
         self.assertIn("-SelfTest", script)
         self.assertIn("services", script)
         self.assertIn("schema        = 3", script)
+        # Les plugins et add-ons ont leur propre categorie dans le script livre.
+        self.assertIn('return "plugin"', script)
+        self.assertIn('return "addon"', script)
         self.assertNotIn("$jsonSw", script)
         self.assertIn("Get-CimInstance @params", script)
         self.assertNotIn("Get-CimInstance -ClassName $ClassName", script)

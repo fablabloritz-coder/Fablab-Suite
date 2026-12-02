@@ -232,6 +232,14 @@
             <div style="font-size:0.75rem;color:#6b7280;text-transform:uppercase;font-weight:600">Updates</div>
             <div style="font-size:1.5rem;font-weight:700;color:#f97316" id="stat-update">0</div>
           </div>
+          <div style="padding:12px;background:rgba(139,92,246,0.1);border-radius:6px;border-left:3px solid #8b5cf6">
+            <div style="font-size:0.75rem;color:#6b7280;text-transform:uppercase;font-weight:600">Plugins</div>
+            <div style="font-size:1.5rem;font-weight:700;color:#8b5cf6" id="stat-plugin">0</div>
+          </div>
+          <div style="padding:12px;background:rgba(6,182,212,0.1);border-radius:6px;border-left:3px solid #06b6d4">
+            <div style="font-size:0.75rem;color:#6b7280;text-transform:uppercase;font-weight:600">Addons</div>
+            <div style="font-size:1.5rem;font-weight:700;color:#06b6d4" id="stat-addon">0</div>
+          </div>
           <div style="padding:12px;background:rgba(107,114,128,0.1);border-radius:6px;border-left:3px solid #6b7280">
             <div style="font-size:0.75rem;color:#6b7280;text-transform:uppercase;font-weight:600">Composants</div>
             <div style="font-size:1.5rem;font-weight:700;color:#6b7280" id="stat-composant">0</div>
@@ -259,7 +267,7 @@
       }
       
       const categories = data.categories;
-      const colors = { main: '#3b82f6', update: '#f97316', composant: '#6b7280', doublon: '#ef4444' };
+      const colors = { main: '#3b82f6', update: '#f97316', plugin: '#8b5cf6', addon: '#06b6d4', composant: '#6b7280', doublon: '#ef4444' };
       const labels = Object.keys(categories);
       const values = Object.values(categories);
       const bgColors = labels.map(l => colors[l] || '#999');
@@ -269,7 +277,7 @@
         type: 'doughnut',
         data: {
           labels: labels.map(l => {
-            const names = { main: 'Principaux', update: 'Updates', composant: 'Composants', doublon: 'Doublons' };
+            const names = { main: 'Principaux', update: 'Updates', plugin: 'Plugins', addon: 'Addons', composant: 'Composants', doublon: 'Doublons' };
             return names[l] || l;
           }),
           datasets: [{
@@ -291,6 +299,8 @@
       // Update stats cards
       document.getElementById('stat-main').textContent = categories['main'] || 0;
       document.getElementById('stat-update').textContent = categories['update'] || 0;
+      document.getElementById('stat-plugin').textContent = categories['plugin'] || 0;
+      document.getElementById('stat-addon').textContent = categories['addon'] || 0;
       document.getElementById('stat-composant').textContent = categories['composant'] || 0;
       document.getElementById('stat-doublon').textContent = categories['doublon'] || 0;
       
