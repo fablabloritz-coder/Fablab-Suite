@@ -296,6 +296,24 @@ class ParcReportsTests(unittest.TestCase):
         self.assertIn("Licence site", exported)
         self.assertNotIn("PREP-01", exported)
 
+    def test_checklist_importants_du_parc(self):
+        response = self.client.get("/rapports/export/importants/checklist")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.mimetype)
+        body = response.get_data(as_text=True)
+        self.assertIn("Checklist des logiciels importants du parc", body)
+        self.assertIn("Imprimer / PDF", body)
+        self.assertEqual(body.count('type="checkbox"'), 2)
+        self.assertIn("Firefox", body)
+        self.assertIn("7-Zip", body)
+        self.assertIn("Licence site", body)
+        self.assertIn("129", body)
+        self.assertNotIn("PREP-01", body)
+
+        page = self.client.get("/rapports").get_data(as_text=True)
+        self.assertIn("/rapports/export/importants/checklist", page)
+
     # ── non-regression ───────────────────────────────────────────────────────
 
     def test_regroupe_les_variantes_de_nom(self):

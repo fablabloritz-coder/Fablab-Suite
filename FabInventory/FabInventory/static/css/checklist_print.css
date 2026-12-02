@@ -1,0 +1,147 @@
+/* Mise en page commune aux checklists imprimables FabInventory. */
+:root {
+    --ink: #16233b;
+    --muted: #5c6678;
+    --line: #9aa6ba;
+    --head: #dbe7ff;
+    --accent: #173b7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #eef1f6;
+    color: var(--ink);
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 11px;
+  }
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    max-width: 210mm;
+    margin: 12px auto 0;
+    padding: 0 2mm;
+  }
+  .toolbar a,
+  .toolbar button {
+    font: inherit;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 6px 12px;
+    background: #fff;
+    color: var(--accent);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .toolbar button {
+    background: var(--accent);
+    color: #fff;
+  }
+  .sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 10px auto 20px;
+    padding: 14mm;
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(16, 35, 65, 0.14);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 21px;
+    line-height: 1.2;
+    color: var(--accent);
+  }
+  .meta {
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 8px;
+  }
+  .summary {
+    display: inline-block;
+    margin-bottom: 12px;
+    padding: 4px 11px;
+    border: 1px solid #b8c9ef;
+    border-radius: 999px;
+    background: #e8f0ff;
+    color: #163770;
+    font-weight: 600;
+  }
+  .hint {
+    margin: 0 0 8px;
+    color: var(--muted);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  thead { display: table-header-group; }
+  th, td {
+    border: 1px solid var(--line);
+    padding: 5px 6px;
+    vertical-align: top;
+    text-align: left;
+    word-wrap: break-word;
+  }
+  th {
+    background: var(--head);
+    color: #0f2f66;
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+  }
+  tbody tr:nth-child(even) { background: #f8faff; }
+  tr { page-break-inside: avoid; }
+  .done { width: 11mm; text-align: center; }
+  .done input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+  }
+  .software { width: 28%; font-weight: 600; }
+  .version { width: 11%; }
+  .version code { white-space: nowrap; }
+  .editor { width: 18%; }
+  .source { width: 12%; }
+  .category { width: 11%; }
+  .license { width: 13%; }
+  .masters { width: 9%; text-align: center; }
+  .note { min-height: 14px; }
+  .empty {
+    padding: 16px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .signatures {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12mm;
+    margin-top: 14mm;
+  }
+  .sign-box {
+    min-height: 20mm;
+    padding: 3mm;
+    border: 1px solid var(--line);
+  }
+  .sign-label {
+    margin-bottom: 3mm;
+    color: #163770;
+    font-weight: 600;
+  }
+  @media print {
+    @page { size: A4 portrait; margin: 9mm; }
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .sheet {
+      width: auto;
+      min-height: auto;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+    * {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
