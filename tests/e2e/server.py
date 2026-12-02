@@ -6,6 +6,7 @@ Il ne sert jamais une installation réelle : la base, les uploads et le compte
 admin sont créés dans le dossier temporaire fourni par le test.
 """
 
+import json
 import os
 import shutil
 import sys
@@ -164,6 +165,41 @@ elif APP == "fabinventory":
     os.makedirs(os.environ["UPLOAD_FOLDER"], exist_ok=True)
 
     import app as app_module
+
+    # Un master inventorie minimal alimente la selection « logiciels deja
+    # analyses » et la liste de preparation du parcours metier.
+    with app_module.app.app_context():
+        db = app_module.get_db()
+        master_id = db.execute(
+            "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
+            "VALUES ('E2E-SOURCE', 'e2e-source', 'inventory')"
+        ).lastrowid
+        software = [
+            {
+                "n": "Firefox E2E",
+                "v": "128.0",
+                "e": "Mozilla",
+                "src": "Registre",
+                "cat": "main",
+            },
+            {
+                "n": "Blender E2E",
+                "v": "4.2",
+                "e": "Blender Foundation",
+                "src": "Registre",
+                "cat": "main",
+            },
+        ]
+        snapshot_id = db.execute(
+            "INSERT INTO snapshots "
+            "(master_id, scan_date, software_json, total_software) "
+            "VALUES (?, '02/12/2026 09:00', ?, ?)",
+            (master_id, json.dumps(software), len(software)),
+        ).lastrowid
+        app_module._upsert_snapshot_software_index(
+            db, snapshot_id, master_id, software
+        )
+        db.commit()
 
     _run(app_module)
 

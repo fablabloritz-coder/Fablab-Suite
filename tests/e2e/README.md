@@ -22,10 +22,13 @@ ligne vide, vérifie la position après rechargement puis les remet à leur plac
 d'origine. Il pose de même un groupe non placé depuis la palette puis le retire
 de la grille, et réordonne les liens d'une carte par glisser-déposer, l'ordre
 étant contrôlé après rechargement avant le retour à l'ordre d'origine.
-Pour Fabtrack, PretGo et FabBoard, il se poursuit par un parcours métier : saisie
-d'une consommation, création d'un prêt et ajout d'une slide sur l'écran 2.
-Les données minimales (préparateur, type d'activité, personne) sont créées
-dans la même base temporaire ; FabBoard utilise ses gabarits par défaut.
+Pour Fabtrack, PretGo, FabBoard et FabInventory, il se poursuit par un parcours
+métier : saisie d'une consommation, création d'un prêt, ajout d'une slide sur
+l'écran 2, puis sélection de logiciels analysés, enregistrement d'une liste de
+préparation et création d'une checklist qui la réutilise. Les données minimales
+(préparateur, type d'activité, personne, master source avec deux logiciels)
+sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
+défaut.
 
 Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
 HTML et les journaux sont écrits dans `artifacts/e2e/`.
