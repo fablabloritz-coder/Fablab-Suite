@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.16.1",
+      "date": "2026-12-02",
+      "title": "Correction du chargement des photos d'auteur",
+      "notes": [
+        "Les photos de profil des auteurs d'étapes se chargent à nouveau : l'image n'est plus différée tant qu'elle est masquée par la pastille, ce qui bloquait son affichage et laissait seulement les initiales.",
+        "Les noms d'auteur contenant des guillemets sont correctement échappés dans les attributs de la timeline et des cartes."
+      ]
+    },
+    {
       "version": "2.16.0",
       "date": "2026-12-02",
       "title": "Auteur des étapes de mission",
@@ -8,7 +17,8 @@
         "Chaque étape de mission enregistre l'utilisateur actif qui l'a ajoutée : pastille avec initiales ou photo de profil, anneau de couleur et nom complet dans la timeline et sur la carte du kanban.",
         "Un préparateur renommé reste à jour ; les étapes antérieures, sans auteur, gardent leur affichage actuel sans valeur inventée.",
         "Ajouter une étape demande de choisir un utilisateur actif ; l'API refuse un auteur inconnu sans enregistrer l'étape."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.16.0"
     },
     {
       "version": "2.15.0",
@@ -307,16 +317,6 @@
       "notes": [
         "Correction du pilotage des occurrences pour les entrées PLA/ABS 3D.",
         "Mise à jour du popup de release pour aligner les notes de cette itération."
-      ]
-    },
-    {
-      "version": "2.3.0",
-      "date": "2026-04-30",
-      "title": "Multi-referents et édition d'historique",
-      "notes": [
-        "Support des multi-référents dans les flux de suivi.",
-        "Edition de l'historique améliorée pour corriger les entrées plus facilement.",
-        "Sécurisation du flux de saisie pour réduire les erreurs opérateur."
       ]
     }
   ],

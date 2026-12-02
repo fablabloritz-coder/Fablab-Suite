@@ -127,6 +127,11 @@ class MissionsWidgetDependancesTest(unittest.TestCase):
         # Les fixtures sans auteur ne doivent pas produire de pastille vide.
         self.assertNotIn('mission-avatar', self._html('defaut'))
 
+    def test_auteur_avec_guillemets_ne_casse_pas_l_attribut(self):
+        html = self._html('auteur_etape_caracteres_speciaux')
+        self.assertIn('title="Ajoutée par Ada &quot;AL&quot; Lovelace"', html)
+        self.assertNotIn('title="Ajoutée par Ada "AL" Lovelace"', html)
+
 
 class MissionsWidgetConfigurationTest(unittest.TestCase):
     """L'option doit etre proposee par le formulaire de configuration."""

@@ -144,6 +144,11 @@ class DependancesWidgetJsTest(unittest.TestCase):
         self.assertNotIn('dep-avatar', html)
         self.assertIn('Livré', html)
 
+    def test_auteur_avec_guillemets_ne_casse_pas_l_attribut(self):
+        html = self._html('auteur_etape_caracteres_speciaux')
+        self.assertIn('title="Ajoutée par Ada &quot;AL&quot; Lovelace"', html)
+        self.assertNotIn('title="Ajoutée par Ada "AL" Lovelace"', html)
+
     # ── Filtre de services ────────────────────────────────────
     def _scenario(self, nom):
         return self.scenarios[nom]
