@@ -140,7 +140,13 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertEqual(_versions(db), list(range(1, SCHEMA_VERSION + 1)))
             self.assertTrue(
                 _tables(db)
-                >= {"schema_version", "software_followups", "deleted_items", "logiciel_aliases"}
+                >= {
+                    "schema_version",
+                    "software_followups",
+                    "software_manual",
+                    "deleted_items",
+                    "logiciel_aliases",
+                }
             )
             self.assertIn("software_name_norm", _colonnes(db, "software_index"))
             self.assertIn("role", _colonnes(db, "admin_users"))

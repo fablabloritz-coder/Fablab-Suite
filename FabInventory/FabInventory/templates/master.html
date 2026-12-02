@@ -168,6 +168,92 @@
 </div>
 {% endif %}
 
+<!-- Logiciels ajoutes a la main -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-pencil-square me-2"></i>Logiciels ajoutés à la main
+      <span class="badge ms-2 rounded-pill" style="background:var(--fi-accent-soft);color:var(--fi-accent);font-size:.7rem;font-weight:700">{{ manual_software|length }}</span>
+    </span>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small mb-3">
+      <i class="bi bi-info-circle me-1"></i>Pour un logiciel absent du scan ou dont le nom collecté n'est pas assez explicite
+      (par exemple Autodesk Revit 2026). Ces entrées complètent la fiche du master sans modifier les scans.
+    </p>
+    {% if manual_software %}
+    <div class="table-responsive mb-3">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Logiciel</th>
+            <th>Version</th>
+            <th>Éditeur</th>
+            <th>Catégorie</th>
+            <th>Note</th>
+            <th style="width:60px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in manual_software %}
+          <tr>
+            <td style="font-weight:600">{{ item.software_name }}</td>
+            <td class="text-muted">{{ item.software_version or '—' }}</td>
+            <td class="text-muted">{{ item.software_editor or '—' }}</td>
+            <td>
+              <span class="badge-category badge-category-{{ item.software_category if item.software_category in ['main','update','composant','doublon'] else 'main' }}">{{ item.software_category or 'main' }}</span>
+            </td>
+            <td class="text-muted small">{{ item.note or '—' }}</td>
+            <td>
+              {% if session.get('admin_logged_in') %}
+              <form method="post" action="/master/{{ master.id }}/software/manual/{{ item.id }}/delete" data-confirm="Retirer {{ item.software_name }} de la liste ?" onsubmit="return confirm(this.dataset.confirm)">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Retirer ce logiciel"><i class="bi bi-trash"></i></button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted mb-3">Aucun logiciel ajouté à la main.</p>
+    {% endif %}
+
+    {% if session.get('admin_logged_in') %}
+    <form method="post" action="/master/{{ master.id }}/software/manual/add" class="row g-2 align-items-end">
+      <div class="col-12 col-md-3">
+        <label class="form-label">Logiciel</label>
+        <input type="text" name="software_name" class="form-control form-control-sm" placeholder="Ex: Autodesk Revit 2026" required>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Version</label>
+        <input type="text" name="software_version" class="form-control form-control-sm" placeholder="2026">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Éditeur</label>
+        <input type="text" name="software_editor" class="form-control form-control-sm" placeholder="Autodesk">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Catégorie</label>
+        <select name="software_category" class="form-select form-select-sm">
+          <option value="main" selected>Principal</option>
+          <option value="update">Mise à jour</option>
+          <option value="composant">Composant / plugin</option>
+          <option value="doublon">Doublon</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Note</label>
+        <input type="text" name="note" class="form-control form-control-sm" placeholder="Précision...">
+      </div>
+      <div class="col-12 col-md-1 d-grid">
+        <button type="submit" class="btn btn-primary btn-sm" title="Ajouter ce logiciel"><i class="bi bi-plus-circle"></i></button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Snapshots History -->
 <div class="card border-0 shadow-sm mb-4">
   <div class="card-header">
@@ -299,7 +385,7 @@ function renderSw() {
     
     if (!matchSearch || !matchFilter || !matchCategory) return;
 
-    const srcBadge = s.src === 'Registre' ? 'background:#eff6ff;color:#3b82f6' : s.src === 'Utilisateur' ? 'background:#f0fdf4;color:#16a34a' : s.src === 'AppX' ? 'background:#fdf4ff;color:#9333ea' : 'background:#fff7ed;color:#f97316';
+    const srcBadge = s.src === 'Registre' ? 'background:#eff6ff;color:#3b82f6' : s.src === 'Utilisateur' ? 'background:#f0fdf4;color:#16a34a' : s.src === 'AppX' ? 'background:#fdf4ff;color:#9333ea' : s.src === 'Manuel' ? 'background:#f5f3ff;color:#7c3aed' : 'background:#fff7ed;color:#f97316';
     const categoryBadgeClass = 'badge-category badge-category-' + swCategory;
     const sizeValue = Number(s.s);
     const sz = sizeValue > 0 ? sizeValue.toFixed(1) + ' Mo' : '—';

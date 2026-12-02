@@ -30,7 +30,7 @@ from functools import wraps
 from urllib.parse import urlencode
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -326,7 +326,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 def _migrate_1_core_schema(db):
@@ -855,6 +855,29 @@ def _migrate_8_accounts_active(db):
         )
 
 
+def _migrate_9_software_manual(db):
+    """Logiciels declares a la main sur un master, hors scan."""
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS software_manual (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            master_id INTEGER NOT NULL,
+            software_name TEXT NOT NULL COLLATE NOCASE,
+            software_version TEXT DEFAULT '',
+            software_editor TEXT DEFAULT '',
+            software_category TEXT DEFAULT 'main',
+            note TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(master_id, software_name),
+            FOREIGN KEY (master_id) REFERENCES masters(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_software_manual_master
+            ON software_manual(master_id, software_name);
+        """
+    )
+
+
 _SCHEMA_MIGRATIONS = [
     (1, "tables de base", _migrate_1_core_schema),
     (2, "dates de scan", _migrate_2_snapshot_dates),
@@ -864,6 +887,7 @@ _SCHEMA_MIGRATIONS = [
     (6, "journal d'audit", _migrate_6_audit_log),
     (7, "rôles des comptes", _migrate_7_admin_roles),
     (8, "comptes actifs", _migrate_8_accounts_active),
+    (9, "logiciels ajoutes a la main", _migrate_9_software_manual),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1152,6 +1176,8 @@ AUDIT_ACTION_LABELS = {
     "roadmap_toggle": "Cochage checklist",
     "roadmap_delete": "Suppression checklist",
     "roadmap_pack": "Application du pack minimal",
+    "software_manual_add": "Ajout logiciel manuel",
+    "software_manual_delete": "Retrait logiciel manuel",
     "pack_add": "Ajout au pack minimal",
     "pack_update": "Modification du pack minimal",
     "pack_delete": "Retrait du pack minimal",
@@ -3716,6 +3742,23 @@ def _normalize_software_fields(sw):
     return name, version, editor, source, category
 
 
+MANUAL_SOFTWARE_CATEGORIES = ("main", "update", "composant", "doublon")
+
+
+def _manual_software_rows(db, master_id):
+    """Logiciels declares a la main pour un master, hors scan."""
+    return db.execute(
+        """
+        SELECT id, software_name, software_version, software_editor,
+               software_category, note
+        FROM software_manual
+        WHERE master_id = ?
+        ORDER BY software_name COLLATE NOCASE
+        """,
+        (master_id,),
+    ).fetchall()
+
+
 def _upsert_snapshot_software_index(db, snapshot_id, master_id, software_list):
     db.execute("DELETE FROM software_index WHERE snapshot_id = ?", (snapshot_id,))
 
@@ -5472,6 +5515,32 @@ def master_detail(master_id):
         if isinstance(item, dict):
             item["cat"] = _normalize_software_fields(item)[4]
 
+    # Logiciels declares a la main : ils completent la fiche sans modifier le
+    # scan. Un nom deja collecte n'est pas duplique dans le tableau.
+    manual_software = _manual_software_rows(db, master_id)
+    scanned_names = {
+        str(item.get("n", "")).strip().casefold()
+        for item in software
+        if isinstance(item, dict)
+    }
+    for row in manual_software:
+        if row["software_name"].strip().casefold() in scanned_names:
+            continue
+        software.append(
+            {
+                "n": row["software_name"],
+                "v": row["software_version"],
+                "e": row["software_editor"],
+                "d": "",
+                "s": 0,
+                "src": "Manuel",
+                "cat": row["software_category"]
+                if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
+                else "main",
+                "manual_id": row["id"],
+            }
+        )
+
     # Get flags
     flags = {}
     for row in db.execute("SELECT * FROM software_flags WHERE master_id = ?", (master_id,)).fetchall():
@@ -5491,7 +5560,100 @@ def master_detail(master_id):
                            software=software, flags=flags, latest=latest,
                            latest_warnings=latest_warnings, followups=followups,
                            followup_counts=_followup_counts(followups),
-                           latest_script_old=latest_script_old)
+                           latest_script_old=latest_script_old,
+                           manual_software=manual_software)
+
+
+@app.route("/master/<int:master_id>/software/manual/add", methods=["POST"])
+def master_software_manual_add(master_id):
+    """Ajoute ou met a jour un logiciel declare a la main sur un master."""
+    db = get_db()
+    master = db.execute(
+        "SELECT id, pc_name FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master inventorie introuvable", "error")
+        return redirect(url_for("index"))
+
+    name = request.form.get("software_name", "").strip()
+    version = request.form.get("software_version", "").strip()
+    editor = request.form.get("software_editor", "").strip()
+    category = request.form.get("software_category", "main").strip().lower()
+    note = request.form.get("note", "").strip()
+    if category not in MANUAL_SOFTWARE_CATEGORIES:
+        category = "main"
+
+    if not name:
+        flash("Le nom du logiciel est obligatoire", "error")
+        return redirect(url_for("master_detail", master_id=master_id))
+
+    existing = db.execute(
+        "SELECT id FROM software_manual WHERE master_id = ? AND software_name = ?",
+        (master_id, name),
+    ).fetchone()
+    if existing:
+        db.execute(
+            """
+            UPDATE software_manual
+            SET software_version = ?, software_editor = ?, software_category = ?,
+                note = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (version, editor, category, note, existing["id"]),
+        )
+        summary = "Logiciel ajoute a la main mis a jour"
+    else:
+        scanned = db.execute(
+            """
+            SELECT 1 FROM software_index
+            WHERE master_id = ? AND software_name = ?
+              AND snapshot_id = (SELECT id FROM latest_snapshots WHERE master_id = ?)
+            LIMIT 1
+            """,
+            (master_id, name, master_id),
+        ).fetchone()
+        if scanned:
+            flash(f"{name} figure deja dans le dernier scan de ce master", "info")
+            return redirect(url_for("master_detail", master_id=master_id))
+        db.execute(
+            """
+            INSERT INTO software_manual
+            (master_id, software_name, software_version, software_editor, software_category, note)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (master_id, name, version, editor, category, note),
+        )
+        summary = "Logiciel ajoute a la main"
+
+    _audit(db, "software_manual_add", "master", master_id, name, summary)
+    db.commit()
+    flash(f"{name} ajoute a la liste du master", "success")
+    return redirect(url_for("master_detail", master_id=master_id))
+
+
+@app.route("/master/<int:master_id>/software/manual/<int:item_id>/delete", methods=["POST"])
+def master_software_manual_delete(master_id, item_id):
+    db = get_db()
+    item = db.execute(
+        "SELECT software_name FROM software_manual WHERE id = ? AND master_id = ?",
+        (item_id, master_id),
+    ).fetchone()
+    if not item:
+        flash("Logiciel ajoute a la main introuvable", "error")
+        return redirect(url_for("master_detail", master_id=master_id))
+    db.execute("DELETE FROM software_manual WHERE id = ?", (item_id,))
+    _audit(
+        db,
+        "software_manual_delete",
+        "master",
+        master_id,
+        item["software_name"],
+        "Logiciel ajoute a la main retire",
+    )
+    db.commit()
+    flash(f"{item['software_name']} retire de la liste du master", "success")
+    return redirect(url_for("master_detail", master_id=master_id))
 
 
 @app.route("/master/<int:master_id>/absences", methods=["GET", "POST"])
@@ -5633,6 +5795,59 @@ def master_export(master_id):
           )
         ORDER BY si.software_name ASC
     """, (master_id, master_id, master_id)).fetchall()
+    manual_rows = db.execute(
+        """
+        SELECT
+            sm.software_name,
+            sm.software_version,
+            sm.software_editor,
+            sm.software_category,
+            sm.note AS manual_note,
+            sf.is_important,
+            sf.note AS flag_note
+        FROM software_manual sm
+        LEFT JOIN software_flags sf
+            ON sf.master_id = sm.master_id AND sf.software_name = sm.software_name
+        WHERE sm.master_id = ?
+        ORDER BY sm.software_name COLLATE NOCASE
+        """,
+        (master_id,),
+    ).fetchall()
+
+    # Les logiciels declares a la main completent l'export, sans doublon avec
+    # un nom deja present dans le dernier scan.
+    scanned_names = {row["software_name"].strip().casefold() for row in rows}
+    latest_scan_date = rows[0]["scan_date"] if rows else ""
+    export_rows = [
+        (
+            row["software_name"],
+            row["software_version"],
+            row["software_editor"],
+            row["software_source"],
+            row["software_category"],
+            "yes" if row["is_important"] else "no",
+            row["note"] or "",
+            row["scan_date"] or "",
+        )
+        for row in rows
+    ]
+    export_rows.extend(
+        (
+            row["software_name"],
+            row["software_version"],
+            row["software_editor"],
+            "Manuel",
+            row["software_category"]
+            if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
+            else "main",
+            "yes" if row["is_important"] else "no",
+            row["flag_note"] or row["manual_note"] or "",
+            latest_scan_date or "",
+        )
+        for row in manual_rows
+        if row["software_name"].strip().casefold() not in scanned_names
+    )
+    export_rows.sort(key=lambda item: item[0].casefold())
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
@@ -5647,17 +5862,8 @@ def master_export(master_id):
         "scan_date",
     ])
     
-    for row in rows:
-        writer.writerow([
-            row["software_name"],
-            row["software_version"],
-            row["software_editor"],
-            row["software_source"],
-            row["software_category"],
-            "yes" if row["is_important"] else "no",
-            row["note"] or "",
-            row["scan_date"] or "",
-        ])
+    for row in export_rows:
+        writer.writerow(list(row))
 
     csv_bytes = output.getvalue().encode("utf-8-sig")
     output.close()
@@ -5965,6 +6171,7 @@ DELETED_ITEM_TABLES = (
     "software_flags",
     "roadmap_items",
     "software_followups",
+    "software_manual",
 )
 
 # Duree de conservation des archives encore restaurables ; les archives deja
@@ -6031,6 +6238,12 @@ def _archive_master(db, master_id):
                 "SELECT * FROM software_followups WHERE master_id = ?", (master_id,)
             ).fetchall()
         ],
+        "software_manual": [
+            _row_dict(row)
+            for row in db.execute(
+                "SELECT * FROM software_manual WHERE master_id = ?", (master_id,)
+            ).fetchall()
+        ],
     }
     return _archive_deleted_item(db, "master", master["pc_name"], payload)
 
@@ -6072,7 +6285,7 @@ def _restore_archived_master(db, payload):
             snapshot["master_id"],
             _load_json_list(snapshot.get("software_json")),
         )
-    for table in ("software_flags", "roadmap_items", "software_followups"):
+    for table in ("software_flags", "roadmap_items", "software_followups", "software_manual"):
         for row in payload.get(table, []):
             _insert_archived_row(db, table, row)
     return True, f"Master {master.get('pc_name', '')} restaure avec son historique"
@@ -6210,6 +6423,7 @@ def master_delete(master_id):
         return redirect(url_for("index"))
     db.execute("DELETE FROM roadmap_items WHERE master_id = ?", (master_id,))
     db.execute("DELETE FROM software_flags WHERE master_id = ?", (master_id,))
+    db.execute("DELETE FROM software_manual WHERE master_id = ?", (master_id,))
     db.execute("DELETE FROM software_index WHERE master_id = ?", (master_id,))
     db.execute("DELETE FROM snapshots WHERE master_id = ?", (master_id,))
     db.execute("DELETE FROM masters WHERE id = ?", (master_id,))
