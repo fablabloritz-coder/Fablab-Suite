@@ -7,7 +7,8 @@ applications concernées terminent par un parcours métier : bascule
 FabHome grille/launchpad avec rafraîchissement des statuts, saisie Fabtrack,
 prêt PretGo, ajout d'un slide FabBoard, ou préparation d'un master
 FabInventory depuis une liste enregistrée puis import d'un scan avec alias du
-catalogue.
+catalogue, génération de la préparation depuis les importants et contrôle des
+checklists par master et globale.
 """
 
 import unittest
