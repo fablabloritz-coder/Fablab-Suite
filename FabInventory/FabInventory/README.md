@@ -295,6 +295,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.5.0 — 2026-12-02
+
+#### Categorie d'inventaire pilotee par le catalogue
+
+- Catalogue : chaque logiciel peut recevoir une categorie d'inventaire (application principale, mise a jour, plugin, add-on, composant) depuis son ajout ou sa modification ; les alias du catalogue suivent la meme categorie.
+- Import : la categorie du catalogue prime sur celle du script et sur les mots-cles ; sans entree, l'heuristique existante reste inchangee, et les fiches master deja scannees sont renormalisees.
+- Migration 11 idempotente ; le selecteur est aussi disponible dans l'administration du catalogue.
+
+---
+
 ### v2.4.0 — 2026-12-02
 
 #### Plugins, export des importants et listes de preparation
