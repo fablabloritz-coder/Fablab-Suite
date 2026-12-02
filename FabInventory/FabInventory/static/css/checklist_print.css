@@ -38,6 +38,12 @@
     background: var(--accent);
     color: #fff;
   }
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .toolbar-actions form { margin: 0; }
   .sheet {
     width: 210mm;
     min-height: 297mm;

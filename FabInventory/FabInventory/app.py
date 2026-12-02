@@ -1224,6 +1224,7 @@ AUDIT_ACTION_LABELS = {
     "roadmap_toggle": "Cochage checklist",
     "roadmap_delete": "Suppression checklist",
     "roadmap_pack": "Application du pack minimal",
+    "roadmap_from_importants": "Preparation depuis les importants",
     "software_manual_add": "Ajout logiciel manuel",
     "software_manual_delete": "Retrait logiciel manuel",
     "preparation_list_save": "Liste de preparation enregistree",
@@ -6035,6 +6036,8 @@ def _master_export_rows(db, master_id):
             si.software_category,
             sf.is_important,
             sf.note,
+            sf.is_licensed,
+            sf.license_type,
             s.scan_date as scan_date
         FROM software_index si
         LEFT JOIN software_flags sf ON sf.master_id = ? AND sf.software_name = si.software_name
@@ -6054,7 +6057,9 @@ def _master_export_rows(db, master_id):
             sm.software_category,
             sm.note AS manual_note,
             sf.is_important,
-            sf.note AS flag_note
+            sf.note AS flag_note,
+            sf.is_licensed,
+            sf.license_type
         FROM software_manual sm
         LEFT JOIN software_flags sf
             ON sf.master_id = sm.master_id AND sf.software_name = sm.software_name
@@ -6076,6 +6081,8 @@ def _master_export_rows(db, master_id):
             "software_source": row["software_source"],
             "software_category": row["software_category"],
             "is_important": bool(row["is_important"]),
+            "is_licensed": bool(row["is_licensed"]),
+            "license_type": row["license_type"] or "",
             "note": row["note"] or "",
             "scan_date": row["scan_date"] or "",
         }
@@ -6091,6 +6098,8 @@ def _master_export_rows(db, master_id):
             if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
             else "main",
             "is_important": bool(row["is_important"]),
+            "is_licensed": bool(row["is_licensed"]),
+            "license_type": row["license_type"] or "",
             "note": row["flag_note"] or row["manual_note"] or "",
             "scan_date": latest_scan_date or "",
         }
@@ -6194,6 +6203,101 @@ def master_export_importants_checklist(master_id):
         scan_date=scan_date,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
     )
+
+
+@app.route("/master/<int:master_id>/roadmap/from-importants", methods=["POST"])
+@staff_required
+def master_roadmap_from_importants(master_id):
+    """Genere ou complete la preparation avec les importants d'un master.
+
+    Le master de preparation porte le meme `pc_name_key` que le master
+    inventorie : la generation est donc rejouable sans creer de doublon. Les
+    lignes deja presentes sont conservees telles quelles ; seuls les noms
+    absents sont ajoutes, avec leur note et leur licence.
+    """
+    db = get_db()
+    source = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not source:
+        flash("Master inventorie introuvable", "error")
+        return redirect(url_for("index"))
+
+    important_rows = [
+        row for row in _master_export_rows(db, master_id) if row["is_important"]
+    ]
+    if not important_rows:
+        flash(
+            "Aucun logiciel marque important : la preparation n'a pas ete generee.",
+            "warning",
+        )
+        return redirect(
+            url_for("master_export_importants_checklist", master_id=master_id)
+        )
+
+    preparation = db.execute(
+        "SELECT id FROM masters WHERE pc_name_key = ? AND workflow_type = 'preparation'",
+        (source["pc_name_key"],),
+    ).fetchone()
+    created = preparation is None
+    if created:
+        preparation_id = db.execute(
+            "INSERT INTO masters (pc_name, pc_name_key, label, notes, workflow_type) "
+            "VALUES (?, ?, ?, '', 'preparation')",
+            (source["pc_name"], source["pc_name_key"], source["label"]),
+        ).lastrowid
+    else:
+        preparation_id = preparation["id"]
+
+    added = 0
+    for row in important_rows:
+        cursor = db.execute(
+            """
+            INSERT OR IGNORE INTO roadmap_items
+            (master_id, software_name, install_url, note_text, note, is_licensed, license_type, is_done, source)
+            VALUES (?, ?, '', ?, ?, ?, ?, 0, 'inventory')
+            """,
+            (
+                preparation_id,
+                row["software_name"],
+                row["note"],
+                row["note"],
+                1 if row["is_licensed"] else 0,
+                row["license_type"],
+            ),
+        )
+        added += cursor.rowcount or 0
+
+    ignored = len(important_rows) - added
+    _audit(
+        db,
+        "roadmap_from_importants",
+        "master",
+        preparation_id,
+        source["pc_name"],
+        f"{added} logiciel(s) ajoute(s), {ignored} deja present(s)",
+    )
+    db.commit()
+    _invalidate_counts_cache()
+
+    if created:
+        flash(
+            f"Liste de preparation creee pour {source['pc_name']} : "
+            f"{added} logiciel(s) important(s).",
+            "success",
+        )
+    elif added:
+        flash(
+            f"{added} logiciel(s) important(s) ajoute(s) a la liste existante.",
+            "success",
+        )
+    else:
+        flash(
+            "La liste de preparation contenait deja tous les logiciels importants.",
+            "info",
+        )
+    return redirect(url_for("master_roadmap", master_id=preparation_id))
 
 
 @app.route("/master/<int:master_id>/roadmap")

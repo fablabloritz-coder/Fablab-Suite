@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-02 — FabInventory : préparation générée depuis les importants
+
+**Fonctionnel**
+- La checklist des importants d'un master propose « Générer la préparation »
+  (`POST /master/<id>/roadmap/from-importants`). Le master de préparation du
+  même poste est créé s'il n'existe pas, puis complété avec les logiciels
+  importants, leur note et leur licence (`is_licensed`, `license_type`).
+- La génération est idempotente : `INSERT OR IGNORE` conserve les lignes et
+  notes déjà présentes, y compris une checklist éditée à la main. L'action est
+  journalisée.
+- `_master_export_rows` expose désormais la licence pour les lignes scannées
+  et manuelles, sans changer les colonnes CSV.
+
+**Vérifications**
+- `test_roadmap_from_importants` : 7 tests (création, idempotence, reprise
+  d'une liste existante, master sans important, accès staff, master inconnu).
+- Suite FabInventory complète.
+
+**Risques / non couverts**
+- La liste générée n'écrase pas les lignes existantes ; une licence modifiée
+  depuis le master inventorié doit être reportée à la main.
+
+**Prochaine action**
+- Vérifier la PR et merger si les trois checks requis sont verts.
+
+---
+
 ## 2026-12-02 — FabInventory : checklist des importants du parc
 
 **Fonctionnel**
