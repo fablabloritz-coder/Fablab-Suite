@@ -3,6 +3,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 
 import app as app_module
 import models
@@ -161,6 +162,28 @@ class MissionStepsApiTests(unittest.TestCase):
         finally:
             db.close()
         self.assertEqual(n, 0)
+
+
+class MissionAvatarTemplateTests(unittest.TestCase):
+    """Garde-fous du rendu de la pastille d'auteur dans la timeline."""
+
+    TEMPLATE = Path(__file__).resolve().parents[1] / 'templates' / 'missions' / 'index.html'
+
+    def _avatar_block(self):
+        source = self.TEMPLATE.read_text(encoding='utf-8')
+        debut = source.index('function avatarHtml')
+        fin = source.index('function cardHtml', debut)
+        return source[debut:fin]
+
+    def test_photo_chargee_meme_masquee_et_attributs_echappes(self):
+        bloc = self._avatar_block()
+        image = next(ligne for ligne in bloc.splitlines() if '<img ' in ligne)
+        # `loading="lazy"` sur une image `display:none` ne déclenche jamais
+        # onload : la photo resterait invisible, même assez grande.
+        self.assertNotIn('loading="lazy"', image)
+        self.assertIn('onload=', image)
+        self.assertIn('escapeAttr(image)', image)
+        self.assertIn('escapeAttr(`Ajoutée par ${nom}`)', bloc)
 
 
 class MissionStepsLegacySchemaTests(unittest.TestCase):

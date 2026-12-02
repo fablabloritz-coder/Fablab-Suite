@@ -1217,15 +1217,23 @@ function avatarColor(nom) {
     return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
+function escapeAttr(value) {
+    return escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function avatarHtml(nom, image) {
     if (!nom) return '';
-    const label = escapeHtml(`Ajoutée par ${nom}`);
+    const label = escapeAttr(`Ajoutée par ${nom}`);
     const couleur = avatarColor(nom);
     const initiales = escapeHtml(avatarInitials(nom));
     // Une photo trop petite (moins de 48 px) est ignorée : les initiales
     // restent lisibles et gardent l'anneau de couleur de l'auteur.
+    // Pas de `loading="lazy"` ici : l'image est masquée tant qu'elle n'a pas
+    // déclenché `onload`, et un navigateur ne charge pas une image lazy dans
+    // un conteneur `display:none`. La pastille resterait bloquée sur les
+    // initiales, y compris pour une photo assez grande.
     const photo = image
-        ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" onload="if(this.naturalWidth>=48&&this.naturalHeight>=48){this.parentNode.classList.add('has-image')}else{this.remove()}" onerror="this.remove()">`
+        ? `<img src="${escapeAttr(image)}" alt="" onload="if(this.naturalWidth>=48&&this.naturalHeight>=48){this.parentNode.classList.add('has-image')}else{this.remove()}" onerror="this.remove()">`
         : '';
     return `<span class="step-avatar" style="--avatar-color:${couleur}" title="${label}" aria-label="${label}"><span class="step-avatar-initials">${initiales}</span>${photo}</span>`;
 }
@@ -1260,7 +1268,7 @@ function cardHtml(m) {
     const desc = m.description ? `<div class="mission-desc">${escapeHtml(m.description)}</div>` : '';
     const lastStepAuthor = m.derniere_etape_auteur_nom || '';
     const lastStep = m.derniere_etape_texte
-        ? `<div class="mission-step" title="${escapeHtml((lastStepAuthor ? `Ajoutée par ${lastStepAuthor} — ` : '') + m.derniere_etape_texte)}">${avatarHtml(lastStepAuthor, m.derniere_etape_auteur_image)}<span class="mission-step-body"><i class="bi bi-arrow-return-right me-1"></i><span class="mission-step-date">${escapeHtml(formatDateTime(m.derniere_etape_at))}</span> · ${escapeHtml(m.derniere_etape_texte)}</span></div>`
+        ? `<div class="mission-step" title="${escapeAttr((lastStepAuthor ? `Ajoutée par ${lastStepAuthor} — ` : '') + m.derniere_etape_texte)}">${avatarHtml(lastStepAuthor, m.derniere_etape_auteur_image)}<span class="mission-step-body"><i class="bi bi-arrow-return-right me-1"></i><span class="mission-step-date">${escapeHtml(formatDateTime(m.derniere_etape_at))}</span> · ${escapeHtml(m.derniere_etape_texte)}</span></div>`
         : '';
     const category = m.categorie_nom
         ? `<span class="mission-category" ${m.categorie_couleur ? '' : ''} ${getCategoryTitle(m.categorie_nom)}><span class="mission-category-dot" style="background:${m.categorie_couleur || '#6b7280'};"></span>${escapeHtml(m.categorie_nom)}</span>`
@@ -1436,7 +1444,7 @@ async function loadSteps(missionId) {
         }
         box.innerHTML = j.data.map(s => {
             const auteur = s.auteur_nom
-                ? `<span class="d-inline-flex align-items-center gap-1" title="Ajoutée par ${escapeHtml(s.auteur_nom)}">${avatarHtml(s.auteur_nom, s.auteur_image)}<span class="step-author-name">${escapeHtml(s.auteur_nom)}</span></span>`
+                ? `<span class="d-inline-flex align-items-center gap-1" title="Ajoutée par ${escapeAttr(s.auteur_nom)}">${avatarHtml(s.auteur_nom, s.auteur_image)}<span class="step-author-name">${escapeHtml(s.auteur_nom)}</span></span>`
                 : '';
             return `
             <div class="step-card" data-step-id="${s.id}">

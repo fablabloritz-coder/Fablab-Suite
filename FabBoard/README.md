@@ -540,6 +540,15 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.11.1 — 2026-12-02
+
+#### Correction de l'affichage des auteurs
+
+- Les noms d'auteur contenant des guillemets n'altèrent plus les infobulles des pastilles dans les widgets « Missions Fabtrack » et « Dépendances externes ».
+- Le rendu existant et les payloads sans auteur restent inchangés.
+
+---
+
 ### v3.11.0 — 2026-12-02
 
 #### Auteur des étapes dans les widgets missions

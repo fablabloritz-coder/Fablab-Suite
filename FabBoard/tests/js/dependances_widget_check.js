@@ -34,8 +34,7 @@ function echapper(valeur) {
     return String(valeur)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;');
 }
 
 function element(extra) {
@@ -226,6 +225,15 @@ const scenarios = {
             titre: 'Relance CMIL',
             derniere_etape_texte: 'Relancé le service',
             derniere_etape_auteur_nom: 'Ada Lovelace',
+        })],
+    },
+    // Les guillemets du nom ne doivent pas casser l'attribut title.
+    auteur_etape_caracteres_speciaux: {
+        config: {},
+        missions: [mission({
+            titre: 'Relance CMIL',
+            derniere_etape_texte: 'Relancé le service',
+            derniere_etape_auteur_nom: 'Ada "AL" Lovelace',
         })],
     },
 

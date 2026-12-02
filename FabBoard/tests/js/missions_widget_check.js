@@ -33,8 +33,7 @@ function echapper(valeur) {
     return String(valeur)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;');
 }
 
 function executer(config, missions) {
@@ -59,7 +58,8 @@ function executer(config, missions) {
         getElementById: function (id) {
             return id === 'widget-fabtrack-missions-check' ? root : null;
         },
-        // `esc()` du widget passe par un <div> : on reproduit son echappement.
+        // `esc()` du widget passe par un <div> : on reproduit l'echappement
+        // d'un noeud texte (les guillemets n'y sont pas echappes).
         createElement: function () {
             let texte = '';
             return {
@@ -149,6 +149,19 @@ const scenarios = {
                 derniere_etape_texte: 'Relancé le service',
                 derniere_etape_at: '2026-12-01 10:30:00',
                 derniere_etape_auteur_nom: 'Ada Lovelace',
+            }),
+        ],
+    },
+    // Les guillemets du nom ne doivent pas casser l'attribut title.
+    auteur_etape_caracteres_speciaux: {
+        config: {},
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada "AL" Lovelace',
             }),
         ],
     },

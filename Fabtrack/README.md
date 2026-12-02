@@ -586,6 +586,15 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.16.1 — 2026-12-02
+
+#### Correction du chargement des photos d'auteur
+
+- Les photos de profil des auteurs d'étapes se chargent à nouveau : l'image n'est plus différée tant qu'elle est masquée par la pastille, ce qui bloquait son affichage et laissait seulement les initiales.
+- Les noms d'auteur contenant des guillemets sont correctement échappés dans les attributs de la timeline et des cartes.
+
+---
+
 ### v2.16.0 — 2026-12-02
 
 #### Auteur des étapes de mission

@@ -211,6 +211,10 @@
         return d.innerHTML;
     }
 
+    function escAttr(valeur) {
+        return esc(valeur).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function isHexColor(valeur) {
         return /^#[0-9a-fA-F]{6}$/.test(valeur || '');
     }
@@ -238,7 +242,7 @@
     function avatarHtml(nom) {
         if (!nom) return '';
         return '<span class="dep-avatar" style="--avatar-color:' + avatarColor(nom)
-            + '" title="Ajoutée par ' + esc(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
+            + '" title="Ajoutée par ' + escAttr(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
     }
 
     // Marqueur derive de `missions.service_id` cote Fabtrack. Un payload plus
