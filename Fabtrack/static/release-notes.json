@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "2.17.0",
+      "date": "2026-12-02",
+      "title": "Auteur des étapes dans les exports",
+      "notes": [
+        "Exports CSV, HTML et PDF de l'historique des missions : chaque étape affiche désormais l'auteur qui l'a ajoutée, avec le nom courant du préparateur ou l'instantané enregistré.",
+        "Le format des colonnes ne change pas : l'auteur est ajouté dans le texte de l'étape, et les étapes antérieures sans auteur gardent leur rendu actuel."
+      ]
+    },
+    {
       "version": "2.16.1",
       "date": "2026-12-02",
       "title": "Correction du chargement des photos d'auteur",
       "notes": [
         "Les photos de profil des auteurs d'étapes se chargent à nouveau : l'image n'est plus différée tant qu'elle est masquée par la pastille, ce qui bloquait son affichage et laissait seulement les initiales.",
         "Les noms d'auteur contenant des guillemets sont correctement échappés dans les attributs de la timeline et des cartes."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.16.1"
     },
     {
       "version": "2.16.0",
@@ -308,15 +318,6 @@
         "Edition matériau fiabilisée : si le champ est absent, la valeur par défaut reste 1 (plus de retour à NULL).",
         "Interface paramètres simplifiée : suppression du mode auto par nom, affichage explicite oui/non.",
         "Validation complète : 25 tests unitaires passés sur la suite Fabtrack."
-      ]
-    },
-    {
-      "version": "2.3.1",
-      "date": "2026-05-01",
-      "title": "Occurrences 3D fiabilisées",
-      "notes": [
-        "Correction du pilotage des occurrences pour les entrées PLA/ABS 3D.",
-        "Mise à jour du popup de release pour aligner les notes de cette itération."
       ]
     }
   ],
