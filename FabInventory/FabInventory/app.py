@@ -34,7 +34,12 @@ APP_VERSION = "2.3.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
-CURRENT_SCRIPT_VERSION = "3.1.0"
+CURRENT_SCRIPT_VERSION = "3.2.0"
+
+# Categories logicielles reconnues, partagees par l'import, les filtres et
+# l'API. `plugin` et `addon` distinguent les extensions des composants
+# systeme (runtime, framework, redistributable).
+SOFTWARE_CATEGORIES = ("main", "update", "plugin", "addon", "composant", "doublon")
 
 # Prefixes editeurs et suffixes d'edition retires pour comparer les noms de
 # logiciels sans faux positifs (Java/JavaScript, Office/OpenOffice...).
@@ -2886,7 +2891,7 @@ def api_software_list():
     offset = request.args.get("offset", 0, type=int)
 
     # Validate category if provided
-    if category and category not in ["main", "update", "composant", "doublon"]:
+    if category and category not in SOFTWARE_CATEGORIES:
         return jsonify({"error": "Invalid category"}), 400
     if limit is None or not (1 <= limit <= 500):
         return jsonify({"error": "limit doit etre entre 1 et 500"}), 400
@@ -3723,17 +3728,22 @@ def _normalize_software_fields(sw):
         or ""
     ).strip().lower()
 
-    if raw_category in ("main", "update", "composant", "doublon"):
+    if raw_category in SOFTWARE_CATEGORIES:
         category = raw_category
     else:
         name_l = name.lower()
         editor_l = editor.lower()
 
         # Common update packages (Windows KB, cumulative/security updates, patches, service packs).
-        if re.search(r"\b(kb\d{4,}|update|hotfix|patch|cumulative|service\s*pack|security\s*update)\b", name_l):
+        if re.search(r"\b(kb\d{4,}|update|hotfix|patch|cumulative|service\s*pack|security\s*update|mise\s*[àa]\s*jour|correctif)\b", name_l):
             category = "update"
+        # Extensions logicielles : plugins et add-ons d'une application hote.
+        elif re.search(r"\b(plugin|plug-?in|greffon|extension)s?\b", name_l):
+            category = "plugin"
+        elif re.search(r"\b(add-?on|add-?in|compl[ée]ment)s?\b", name_l):
+            category = "addon"
         # Runtime/framework/component packages often bundled as dependencies.
-        elif re.search(r"\b(runtime|redistributable|framework|sdk|driver|component|plugin|library|module|webview2)\b", name_l) or \
+        elif re.search(r"\b(runtime|redistributable|framework|sdk|driver|component|library|module|webview2)\b", name_l) or \
              re.search(r"\b(microsoft|intel|nvidia|amd)\b", editor_l) and re.search(r"\b(driver|runtime|framework|redistributable)\b", name_l):
             category = "composant"
         else:
@@ -3742,7 +3752,7 @@ def _normalize_software_fields(sw):
     return name, version, editor, source, category
 
 
-MANUAL_SOFTWARE_CATEGORIES = ("main", "update", "composant", "doublon")
+MANUAL_SOFTWARE_CATEGORIES = SOFTWARE_CATEGORIES
 
 
 def _manual_software_rows(db, master_id):

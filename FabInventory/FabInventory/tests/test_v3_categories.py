@@ -82,6 +82,12 @@ class V3CategoryIntegrationTests(unittest.TestCase):
         name, version, editor, source, category = _normalize_software_fields(sw)
         self.assertEqual(category, "composant")
 
+        # Les extensions explicites restent acceptees telles quelles.
+        for explicit in ("plugin", "addon"):
+            sw = {"n": f"Outil {explicit}", "v": "1.0", "e": "Vendor", "src": "Registre", "cat": explicit}
+            name, version, editor, source, category = _normalize_software_fields(sw)
+            self.assertEqual(category, explicit)
+
         # Test heuristic inference when no explicit category exists
         sw = {"n": "Windows Cumulative Update KB5030211", "v": "1.0", "e": "Microsoft", "src": "Registre"}
         name, version, editor, source, category = _normalize_software_fields(sw)
@@ -90,6 +96,19 @@ class V3CategoryIntegrationTests(unittest.TestCase):
         sw = {"n": "Microsoft Visual C++ 2015-2022 Redistributable", "v": "14.0", "e": "Microsoft", "src": "Registre"}
         name, version, editor, source, category = _normalize_software_fields(sw)
         self.assertEqual(category, "composant")
+
+        # Plugins et add-ons ne sont plus fondus dans les composants systeme.
+        sw = {"n": "Adobe Photoshop Camera Raw plug-in", "v": "16.0", "e": "Adobe", "src": "Registre"}
+        name, version, editor, source, category = _normalize_software_fields(sw)
+        self.assertEqual(category, "plugin")
+
+        sw = {"n": "Autodesk Revit 2026 - Add-in Manager", "v": "2026", "e": "Autodesk", "src": "Registre"}
+        name, version, editor, source, category = _normalize_software_fields(sw)
+        self.assertEqual(category, "addon")
+
+        sw = {"n": "Blender Extension: Node Wrangler", "v": "1.0", "e": "Blender", "src": "Registre"}
+        name, version, editor, source, category = _normalize_software_fields(sw)
+        self.assertEqual(category, "plugin")
 
     def test_software_stored_with_category(self):
         """Test that software is stored in DB with category column."""

@@ -59,7 +59,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
-$script:ScriptVersion = "3.1.0"
+$script:ScriptVersion = "3.2.0"
 $script:Warnings = New-Object System.Collections.Generic.List[string]
 $script:FormsReady = $false
 $script:RunningOnWindows = ($env:OS -eq "Windows_NT")
@@ -146,7 +146,13 @@ function Get-SoftwareCategory {
     if ($n -match "(^|\s)(kb\d{4,}|update|hotfix|patch|cumulative|service pack|security update|mise\s+[\u00e0a]\s+jour|correctif)(\s|$)") {
         return "update"
     }
-    if ($n -match "(^|\s)(runtime|redistributable|framework|sdk|driver|component|plugin|library|module|webview2)(\s|$)") {
+    if ($n -match "\b(plugin|plug-?in|greffon|extension)s?\b") {
+        return "plugin"
+    }
+    if ($n -match "\b(add-?on|add-?in|compl[\u00e9e]ment)s?\b") {
+        return "addon"
+    }
+    if ($n -match "(^|\s)(runtime|redistributable|framework|sdk|driver|component|library|module|webview2)(\s|$)") {
         return "composant"
     }
     if ($e -match "(microsoft|intel|nvidia|amd)" -and $n -match "(driver|runtime|framework|redistributable)") {
@@ -575,11 +581,11 @@ function Get-InventoryPayload {
 
     Write-Host "  > Logiciels..." -ForegroundColor Gray
     $software = Get-SoftwareList
-    $counts = @{ main = 0; update = 0; composant = 0; doublon = 0 }
+    $counts = @{ main = 0; update = 0; plugin = 0; addon = 0; composant = 0; doublon = 0 }
     foreach ($item in $software) {
         if ($item.cat -and $counts.ContainsKey($item.cat)) { $counts[$item.cat]++ }
     }
-    Write-Host "    Principaux : $($counts.main) | Updates : $($counts.update) | Composants : $($counts.composant) | Doublons : $($counts.doublon)" -ForegroundColor Gray
+    Write-Host "    Principaux : $($counts.main) | Updates : $($counts.update) | Plugins : $($counts.plugin) | Addons : $($counts.addon) | Composants : $($counts.composant) | Doublons : $($counts.doublon)" -ForegroundColor Gray
 
     return [ordered]@{
         schema        = 3
@@ -601,7 +607,9 @@ function New-SelfTestPayload {
         (New-SoftwareRecord -Name "Autodesk Revit 2024" -Version "24.2.1" -Editor "Autodesk" -InstallDate "20240312" -SizeMb 8420.5 -Source "Registre"),
         (New-SoftwareRecord -Name "Guillemet `" & <tag>" -Version "1.0 <beta>" -Editor "Atelier & Cie" -InstallDate "2024-04-05" -SizeMb 12.25 -Source "Utilisateur"),
         (New-SoftwareRecord -Name "Fin </script> test" -Version "2.0" -Editor "Test" -InstallDate "" -SizeMb 0 -Source "Dossier"),
-        (New-SoftwareRecord -Name "Microsoft Visual C++ 2015-2022 Redistributable" -Version "14.38.33130" -Editor "Microsoft" -InstallDate "20240101" -SizeMb 25.1 -Source "Registre")
+        (New-SoftwareRecord -Name "Microsoft Visual C++ 2015-2022 Redistributable" -Version "14.38.33130" -Editor "Microsoft" -InstallDate "20240101" -SizeMb 25.1 -Source "Registre"),
+        (New-SoftwareRecord -Name "Adobe Photoshop Camera Raw plug-in" -Version "16.0" -Editor "Adobe" -InstallDate "20240101" -SizeMb 120.0 -Source "Registre"),
+        (New-SoftwareRecord -Name "Autodesk Revit 2026 - Add-in Manager" -Version "2026" -Editor "Autodesk" -InstallDate "20240101" -SizeMb 45.0 -Source "Registre")
     )
     $software = Merge-Software -Records $software
 
@@ -736,7 +744,7 @@ table{width:100%;border-collapse:collapse;font-size:.88rem}th{background:var(--p
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.toolbar input[type=search]{flex:1;min-width:210px;padding:9px 12px;border:1px solid #cfdae5;border-radius:8px;font-size:.9rem}
 button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor:pointer;font-size:.84rem}.primary{background:var(--pri);color:#fff}.success{background:var(--acc);color:#fff}.outline{background:#fff;border:1px solid var(--pri);color:var(--pri)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}.stat{background:#f7fafc;border:1px solid #e6eef6;border-radius:8px;padding:9px 11px}.stat b{display:block;font-size:1.15rem;color:var(--pri)}.stat span{font-size:.74rem;color:var(--muted);text-transform:uppercase}
-.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:.7rem;font-weight:700;margin-left:5px}.b-main{background:#e8f1f9;color:#1b4f72}.b-update{background:#fdebd0;color:#b45309}.b-composant{background:#eef0f3;color:#5b6b7b}.b-doublon{background:#fadbd8;color:#a93226}
+.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:.7rem;font-weight:700;margin-left:5px}.b-main{background:#e8f1f9;color:#1b4f72}.b-update{background:#fdebd0;color:#b45309}.b-plugin{background:#ede9fe;color:#6d28d9}.b-addon{background:#cffafe;color:#0e7490}.b-composant{background:#eef0f3;color:#5b6b7b}.b-doublon{background:#fadbd8;color:#a93226}
 .src-reg{color:#1b4f72}.src-user{color:#1e8449}.src-appx{color:var(--appx)}.src-dir{color:var(--dir)}
 .muted{color:var(--muted)}.warning{background:#fff8e6;border:1px solid #f3d38a;color:#7a4b00;border-radius:9px;padding:10px 13px;margin-bottom:14px;font-size:.86rem}
 .drop{border:2px dashed #c8d6e3;border-radius:12px;padding:28px;text-align:center;color:var(--muted);background:#fbfdff;cursor:pointer}.drop.over{border-color:var(--sec);background:#eef8ff}.drop strong{color:var(--pri)}
@@ -789,6 +797,8 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
       <span class="muted" style="font-size:.8rem">Afficher :</span>
       <button class="action primary" type="button" data-cat="main">Principaux</button>
       <button class="action outline" type="button" data-cat="update">Updates</button>
+      <button class="action outline" type="button" data-cat="plugin">Plugins</button>
+      <button class="action outline" type="button" data-cat="addon">Addons</button>
       <button class="action outline" type="button" data-cat="composant">Composants</button>
       <button class="action outline" type="button" data-cat="doublon">Doublons</button>
     </div>
@@ -845,7 +855,7 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
   var services = Array.isArray(DATA.services) ? DATA.services : [];
   var stateKey = "fabinventory:" + String(DATA.pcName || "poste");
   var state = loadState();
-  var visibleCats = { main: true, update: false, composant: false, doublon: false };
+  var visibleCats = { main: true, update: false, plugin: false, addon: false, composant: false, doublon: false };
   var importantOnly = false;
   var sortCol = 1;
   var sortAsc = true;
@@ -886,7 +896,7 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
   }
   function catBadge(cat) {
     var c = cat || "main";
-    var label = c === "update" ? "update" : c === "composant" ? "composant" : c === "doublon" ? "doublon" : "";
+    var label = c === "update" ? "update" : c === "plugin" ? "plugin" : c === "addon" ? "addon" : c === "composant" ? "composant" : c === "doublon" ? "doublon" : "";
     return label ? ' <span class="badge b-' + c + '">' + label + "</span>" : "";
   }
   function srcClass(src) {
@@ -961,9 +971,9 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
     }).join("");
   }
   function renderStats() {
-    var counts = { main: 0, update: 0, composant: 0, doublon: 0 };
+    var counts = { main: 0, update: 0, plugin: 0, addon: 0, composant: 0, doublon: 0 };
     software.forEach(function (s) { var c = s.cat || "main"; if (counts[c] == null) counts[c] = 0; counts[c]++; });
-    var labels = [["main", "Principaux"], ["update", "Updates"], ["composant", "Composants"], ["doublon", "Doublons"]];
+    var labels = [["main", "Principaux"], ["update", "Updates"], ["plugin", "Plugins"], ["addon", "Addons"], ["composant", "Composants"], ["doublon", "Doublons"]];
     document.getElementById("softwareStats").innerHTML = labels.map(function (l) {
       return '<div class="stat"><b>' + counts[l[0]] + "</b><span>" + l[1] + "</span></div>";
     }).join("");
