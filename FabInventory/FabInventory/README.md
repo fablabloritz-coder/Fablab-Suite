@@ -294,6 +294,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.4.0 — 2026-12-02
+
+#### Plugins, export des importants et listes de preparation
+
+- Classification : les plugins et add-ons ont leur propre categorie, avec filtres et badges sur la fiche master et l'accueil ; le script PowerShell 3.2.0 applique les memes bornes de mots que l'import.
+- Export cible : chaque fiche master telecharge en CSV uniquement les logiciels marques importants, ajouts manuels compris.
+- Preparation : les logiciels deja analyses se selectionnent par cases a cocher, et des listes nommees s'enregistrent puis se reappliquent depuis la fiche master ou la checklist ; migration 10 idempotente.
+
+---
+
 ### v2.3.0 — 2026-12-02
 
 #### Logiciels ajoutés à la main sur un master
