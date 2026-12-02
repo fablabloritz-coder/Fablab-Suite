@@ -52,6 +52,13 @@ class MissionsHistoryApiTests(unittest.TestCase):
         self.assertTrue(body.get("success"), body)
         return int(body["data"]["id"])
 
+    def _create_preparateur(self, nom="Ada Export"):
+        response = self.client.post("/api/preparateurs", json={"nom": nom})
+        self.assertEqual(response.status_code, 200, response.data)
+        body = response.get_json()
+        self.assertTrue(body.get("success"), body)
+        return int(body["id"])
+
     def _create_category(self, nom="Maintenance"):
         response = self.client.post(
             "/missions/api/categories",
@@ -250,6 +257,35 @@ class MissionsHistoryApiTests(unittest.TestCase):
         self.assertIn("&amp; reçue", text)
         pdf = self.client.get("/missions/api/history/export", query_string={"format": "pdf"})
         self.assertEqual(pdf.status_code, 200)
+
+    def test_history_exports_include_step_authors(self):
+        mid = self._create_mission("Mission avec auteur", statut="termine")
+        auteur_id = self._create_preparateur("Ada Export")
+        step = self.client.post(
+            f"/missions/api/{mid}/steps",
+            json={"texte": "Pièce commandée & reçue", "auteur_id": auteur_id},
+        )
+        self.assertEqual(step.status_code, 201, step.data)
+        self.client.post(f"/missions/api/{mid}/steps", json={"texte": "Étape sans auteur"})
+
+        csv_res = self.client.get("/missions/api/history/export", query_string={"format": "csv"})
+        self.assertEqual(csv_res.status_code, 200, csv_res.data)
+        csv_text = csv_res.data.decode("utf-8-sig")
+        self.assertIn("Ada Export : Pièce commandée & reçue", csv_text)
+        self.assertIn("Étape sans auteur", csv_text)
+
+        html_res = self.client.get("/missions/api/history/export", query_string={"format": "html"})
+        self.assertEqual(html_res.status_code, 200, html_res.data)
+        html_text = html_res.data.decode("utf-8-sig")
+        self.assertIn("<strong>Ada Export</strong> : Pièce commandée &amp; reçue", html_text)
+        self.assertIn("Étape sans auteur", html_text)
+
+        pdf_res = self.client.get("/missions/api/history/export", query_string={"format": "pdf"})
+        self.assertEqual(pdf_res.status_code, 200, pdf_res.data)
+        pdf_text = pdf_res.data.decode("latin-1")
+        self.assertIn("- Ada Export : Pièce commandée & reçue", pdf_text)
+        self.assertNotIn("? Ada Export", pdf_text)
+        self.assertIn("Étape sans auteur", pdf_text)
 
 
 if __name__ == "__main__":

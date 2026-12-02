@@ -252,13 +252,13 @@ def _fetch_completed_missions(db, query=''):
             chunk = ids[i:i + 500]
             marks = ','.join('?' * len(chunk))
             for s in db.execute(
-                f'''SELECT mission_id, texte, created_at FROM mission_steps
-                    WHERE mission_id IN ({marks})
-                    ORDER BY datetime(created_at) ASC, id ASC''',
+                f'''{_step_select_sql()}
+                    WHERE s.mission_id IN ({marks})
+                    ORDER BY datetime(s.created_at) ASC, s.id ASC''',
                 chunk,
             ).fetchall():
                 steps_by_mission.setdefault(s['mission_id'], []).append(
-                    (_fmt_dt(s['created_at']), s['texte'] or ''))
+                    (_fmt_dt(s['created_at']), s['texte'] or '', s['auteur_nom'] or ''))
     for r in rows:
         r['etapes'] = steps_by_mission.get(r['id'], [])
     return rows
@@ -310,7 +310,10 @@ def _build_history_csv(rows, categories=None):
             _fmt_dt(r['timeline_started_at']),
             _fmt_dt(r['timeline_finished_at'] or r['completed_at'] or r['updated_at']),
             _fmt_dt(r['date_creation']) if r.get('date_creation') else '—',
-            ' | '.join(f'{d} : {t}' for d, t in r.get('etapes', [])),
+            ' | '.join(
+                f'{d} — {auteur} : {t}' if auteur else f'{d} : {t}'
+                for d, t, auteur in r.get('etapes', [])
+            ),
         ])
     return output.getvalue()
 
@@ -339,8 +342,10 @@ def _build_history_html(rows, categories=None):
         prio_color = prio_colors.get(prio, '#374151')
         desc_cell = html.escape(r['description'] or '').replace('\n', '<br>')
         steps_cell = ''.join(
-            f"<li><span style='color:#6b7280'>{html.escape(d)}</span> — {html.escape(t)}</li>"
-            for d, t in r.get('etapes', [])
+            f"<li><span style='color:#6b7280'>{html.escape(d)}</span> — "
+            + (f"<strong>{html.escape(auteur)}</strong> : " if auteur else '')
+            + f"{html.escape(t)}</li>"
+            for d, t, auteur in r.get('etapes', [])
         )
         if steps_cell:
             steps_cell = f"<ul style='margin:4px 0 0;padding-left:16px;font-size:.85em'>{steps_cell}</ul>"
@@ -529,8 +534,12 @@ def _build_history_pdf(rows, categories=None):
         etapes = r.get('etapes', [])
         if etapes:
             lines.append('  Etapes:')
-            for d, t in etapes:
-                lines.append(f"    - {d} : {t}")
+            for d, t, auteur in etapes:
+                if auteur:
+                    # Le PDF minimal est encode en latin-1 : pas de tiret cadratin.
+                    lines.append(f"    - {d} - {auteur} : {t}")
+                else:
+                    lines.append(f"    - {d} : {t}")
         lines.append('')
 
     return _build_simple_pdf(lines)

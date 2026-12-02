@@ -586,6 +586,15 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.17.0 — 2026-12-02
+
+#### Auteur des étapes dans les exports
+
+- Exports CSV, HTML et PDF de l'historique des missions : chaque étape affiche désormais l'auteur qui l'a ajoutée, avec le nom courant du préparateur ou l'instantané enregistré.
+- Le format des colonnes ne change pas : l'auteur est ajouté dans le texte de l'étape, et les étapes antérieures sans auteur gardent leur rendu actuel.
+
+---
+
 ### v2.16.1 — 2026-12-02
 
 #### Correction du chargement des photos d'auteur
