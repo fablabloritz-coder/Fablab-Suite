@@ -807,12 +807,14 @@ def fabboard(run: "SmokeRun") -> None:
 
 
 def fabinventory(run: "SmokeRun") -> None:
-    """Preparer un master depuis les logiciels analyses et une liste nommee.
+    """Preparer un master, importer un scan et generer sa preparation.
 
     Parcours couvert : selection dans le dernier scan, enregistrement de la
     selection sous un nom, puis creation d'une checklist qui reutilise la liste.
     Un import HTML verifie ensuite qu'un alias du catalogue impose sa categorie
-    d'inventaire, sans dependre des mots-cles du nom collecte.
+    d'inventaire, sans dependre des mots-cles du nom collecte. La checklist des
+    importants du master importe est ouverte, puis sa preparation est generee
+    et controlee, y compris dans le rapport global du parc.
     """
     with run.step("preparation-master"):
         page = run.page
@@ -961,6 +963,104 @@ def fabinventory(run: "SmokeRun") -> None:
         assert categories.get("Blender E2E") == "main", (
             "un logiciel sans override ne reste pas en categorie principale : "
             f"{categories!r} (HTTP {response.status}, master {master_id})"
+        )
+
+    with run.step("checklist-importants"):
+        page = run.page
+        api = run.context.request
+        base = run.base
+
+        # Un seul important : la checklist doit filtrer Blender, et la
+        # preparation reprendre la note et la licence du flag.
+        response = api.post(
+            base + "/api/flag",
+            data=json.dumps(
+                {
+                    "master_id": int(master_id),
+                    "name": "Firefox E2E",
+                    "important": 1,
+                    "note": "Licence E2E",
+                    "is_licensed": 1,
+                    "license_type": "reseau",
+                }
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 200, (
+            f"flag important : HTTP {response.status} {response.text()}"
+        )
+
+        page.goto(
+            base + f"/master/{master_id}/export/importants/checklist",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        body = page.content()
+        assert "Checklist des logiciels importants" in body, (
+            "le titre de la checklist des importants est absent"
+        )
+        assert "Firefox E2E" in body, "Firefox E2E n'apparait pas dans la checklist"
+        assert "Blender E2E" not in body, (
+            "un logiciel non important apparait dans la checklist"
+        )
+        assert page.locator('input[type="checkbox"]').count() == 1, (
+            "la checklist ne contient pas exactement une case a cocher"
+        )
+
+        generate = page.locator(
+            'form[action$="/roadmap/from-importants"] button[type="submit"]'
+        )
+        assert generate.count() == 1, "le bouton de generation est absent"
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            generate.click()
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        assert page.url.endswith("/roadmap"), (
+            f"la generation n'a pas ouvert la preparation : {page.url}"
+        )
+        assert "PC-E2E-CATALOGUE" in page.content(), (
+            "la preparation generee ne porte pas le nom du master"
+        )
+        names = page.locator('input[name="software_name"]').evaluate_all(
+            "els => els.map(el => el.value).filter(Boolean)"
+        )
+        assert names == ["Firefox E2E"], (
+            f"la preparation generee ne reprend pas les importants : {names!r}"
+        )
+        row = page.locator(
+            'input[name="software_name"][value="Firefox E2E"]'
+        ).locator("xpath=ancestor::tr")
+        assert row.count() == 1, "la ligne Firefox E2E est introuvable"
+        assert row.locator('input[name="note"]').input_value() == (
+            "Licence E2E"
+        ), "la note du flag n'a pas ete reprise"
+        assert row.locator('select[name="is_licensed"]').input_value() == (
+            "1"
+        ), "la licence du flag n'a pas ete reprise"
+        assert row.locator('select[name="license_type"]').input_value() == (
+            "reseau"
+        ), "le type de licence du flag n'a pas ete repris"
+
+        # Le rapport global reutilise la meme mise en page et le meme flag.
+        page.goto(
+            base + "/rapports/export/importants/checklist",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        body = page.content()
+        assert "Checklist des logiciels importants du parc" in body, (
+            "la checklist globale des importants est absente"
+        )
+        assert "Firefox E2E" in body, (
+            "Firefox E2E n'apparait pas dans la checklist globale"
+        )
+        assert "PC-E2E-CATALOGUE" in body, (
+            "le master de Firefox E2E n'apparait pas dans la checklist globale"
+        )
+        assert page.locator('input[type="checkbox"]').count() == 1, (
+            "la checklist globale ne contient pas exactement une case"
         )
 
 

@@ -28,7 +28,10 @@ l'écran 2, puis sélection de logiciels analysés, enregistrement d'une liste d
 préparation et création d'une checklist qui la réutilise. FabInventory ajoute
 un logiciel au catalogue avec la catégorie « plugin » et l'alias `Firefox E2E`,
 importe un scan HTML et vérifie que l'alias impose cette catégorie tandis qu'un
-logiciel sans override reste en catégorie principale. Les données minimales
+logiciel sans override reste en catégorie principale. Il marque ensuite un
+logiciel important, ouvre la checklist du master, génère la préparation depuis
+les importants et vérifie la note, la licence et l'unicité de la ligne, puis
+contrôle la même liste dans la checklist globale du parc. Les données minimales
 (préparateur, type d'activité, personne, master source avec deux logiciels)
 sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
 défaut.
