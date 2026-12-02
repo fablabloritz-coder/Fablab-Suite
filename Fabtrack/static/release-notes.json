@@ -7,7 +7,8 @@
       "notes": [
         "Exports CSV, HTML et PDF de l'historique des missions : chaque étape affiche désormais l'auteur qui l'a ajoutée, avec le nom courant du préparateur ou l'instantané enregistré.",
         "Le format des colonnes ne change pas : l'auteur est ajouté dans le texte de l'étape, et les étapes antérieures sans auteur gardent leur rendu actuel."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.17.0"
     },
     {
       "version": "2.16.1",
