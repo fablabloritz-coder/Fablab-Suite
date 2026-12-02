@@ -297,8 +297,17 @@ python3 release_publish.py --app ./Fabtrack --push    # pousse la branche et le 
 
 Le push des tags peut aussi être laissé à GitHub : `.github/workflows/auto-release.yml` crée à
 chaque push sur `main` les tags et releases manquants, avec le `GITHUB_TOKEN` du workflow (aucun
-secret à configurer). Une application dont les notes sont en attente est ignorée, et les liens `url`
-des notes sont complétés automatiquement après publication.
+secret obligatoire). Une application dont les notes sont en attente est ignorée, et les liens `url`
+des notes sont complétés automatiquement après publication dans une PR.
+
+Pour que cette PR se fusionne sans intervention, créer un jeton d'accès personnel (fine-grained :
+`Contents` et `Pull requests` en écriture, `Metadata` en lecture) et l'enregistrer dans le secret de
+dépôt `AUTO_RELEASE_TOKEN` (Settings > Secrets and variables > Actions). Auto release l'utilise
+alors pour le checkout et la PR : les workflows `pull_request` se déclenchent et
+`gh pr merge --auto --merge` arme la fusion dès que les trois checks requis sont verts. Le réglage `Allow auto-merge`
+(Settings > General) doit être activé. Sans ce secret, le `GITHUB_TOKEN` reste utilisé et la PR
+doit être relancée par un humain : les checks lancés par `workflow_dispatch` ne satisfont pas la
+protection de `main`.
 
 `release_publish.py` refuse un tag déjà posé sur une version qui a encore des notes en attente :
 incrémenter `APP_VERSION` plutôt que déplacer un tag. Le mode
@@ -443,7 +452,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 | `fabinventory-tests.yml` | push sur `main` (FabInventory), pull request, manuel | Suites FabInventory, compilation des templates et parc 500 PC ; check requis `unittest FabInventory` |
 | `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard ; check requis `Cinq scénarios Playwright` |
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
-| `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; lance les trois checks requis sur cette branche |
+| `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; avec `AUTO_RELEASE_TOKEN`, les workflows `pull_request` se déclenchent et la PR s'auto-merge, sinon les trois checks sont lancés en diagnostic |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
 
 Les workflows sont **enchaînés** : `auto-release` crée les tags, puis `version-consistency`
@@ -454,7 +463,9 @@ début du contrôle, et obligeait à repousser un commit vide pour relancer la C
 La protection de `main` exige une PR, `unittest (racine)`, `unittest FabInventory` et
 `Cinq scénarios Playwright`, avec `strict: true`. Une PR créée par le `GITHUB_TOKEN` ne déclenche
 pas les workflows `pull_request` : `auto-release` lance explicitement ces trois workflows sur la
-branche des liens de release.
+branche des liens de release, mais ils ne comptent pas pour la protection. Avec le secret
+`AUTO_RELEASE_TOKEN`, la PR est créée avec un jeton utilisateur, les workflows `pull_request`
+s'exécutent normalement et auto-merge fusionne la PR une fois les checks verts.
 
 `github-release` couvre le cas d'un tag poussé à la main, `auto-release` celui d'un push sans tag.
 Une application dont les notes sont en attente est ignorée par `auto-release` ; si elle n'a encore
