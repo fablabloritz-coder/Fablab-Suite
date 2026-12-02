@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-02 — Playwright local sans sudo
+
+**Fonctionnel**
+- `tests/e2e/install_chromium_libs.sh` résout les paquets Chromium avec un
+  index apt local, télécharge les `.deb` et les extrait dans
+  `${XDG_CACHE_HOME:-~/.cache}/fabsuite-playwright-libs`, sans root et sans
+  modifier le système. Le chemin `LD_LIBRARY_PATH` est écrit sur stdout.
+- `tests/e2e/run_smoke_local.sh` prépare ce préfixe puis lance les cinq
+  scénarios ; le serveur Flask ne reçoit pas `LD_LIBRARY_PATH`.
+- README e2e : alternative documentée à `playwright install-deps` (sudo),
+  cache réutilisable, variables `FABSUITE_CHROMIUM_LIBS` et `PYTHON`.
+
+**Vérifications**
+- Installation réelle dans la VM, lancement Chromium/Playwright avec le
+  préfixe, puis cinq scénarios e2e locaux.
+
+**Risques / non couverts**
+- Script limité à Ubuntu 22.04+ ; les autres distributions gardent
+  `playwright install-deps`.
+
+**Prochaine action**
+- Utiliser `tests/e2e/run_smoke_local.sh` pour les prochaines vérifications
+  navigateur locales.
+
+---
+
 ## 2026-12-02 — Auto release : PR de liens auto-mergeable
 
 **Fonctionnel**
