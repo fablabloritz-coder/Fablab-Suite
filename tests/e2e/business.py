@@ -806,9 +806,65 @@ def fabboard(run: "SmokeRun") -> None:
         ), f"la slide {marker!r} n'a pas été créée sur l'écran 2"
 
 
+def fabinventory(run: "SmokeRun") -> None:
+    """Preparer un master depuis les logiciels analyses et une liste nommee.
+
+    Parcours couvert : selection dans le dernier scan, enregistrement de la
+    selection sous un nom, puis creation d'une checklist qui reutilise la liste.
+    """
+    with run.step("preparation-master"):
+        page = run.page
+        page.goto(run.base + "/master/new", wait_until="domcontentloaded")
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+
+        assert "Logiciels deja analyses" in page.content(), (
+            "le bloc des logiciels analyses est absent"
+        )
+        page.wait_for_selector(
+            'input[name="inventory_software[]"][value="Firefox E2E"]'
+        )
+        page.check('input[name="inventory_software[]"][value="Firefox E2E"]')
+        page.check('input[name="inventory_software[]"][value="Blender E2E"]')
+
+        page.fill("#selectionListName", "E2E Base")
+        page.locator(
+            '#saveSelectionForm button[type="submit"]'
+        ).click(no_wait_after=True)
+        page.wait_for_function(
+            "() => window.location.pathname === '/master/new'"
+        )
+        page.wait_for_function(
+            "text => document.body.innerText.includes(text)",
+            arg="Liste « E2E Base » enregistree",
+        )
+        assert "E2E Base" in page.content(), (
+            "la liste enregistree n'apparait pas dans la page"
+        )
+
+        page.fill('input[name="pc_name"]', "MASTER-E2E")
+        page.locator(
+            'label:has-text("E2E Base") '
+            'input[name="preparation_list_ids[]"]'
+        ).check()
+        page.click('#masterCreateForm button[type="submit"]')
+        page.wait_for_function(
+            "() => /^\\/master\\/\\d+\\/roadmap$/.test(window.location.pathname)"
+        )
+        page.wait_for_load_state("domcontentloaded")
+        noms = page.locator('input[name="software_name"]').evaluate_all(
+            "els => els.map(el => el.value)"
+        )
+        assert "Firefox E2E" in noms and "Blender E2E" in noms, (
+            "la checklist creee ne reprend pas les logiciels de la liste : "
+            f"{noms!r}"
+        )
+
+
 BUSINESS_FLOWS = {
     "fabhome": fabhome,
     "fabtrack": fabtrack,
     "pretgo": pretgo,
     "fabboard": fabboard,
+    "fabinventory": fabinventory,
 }
