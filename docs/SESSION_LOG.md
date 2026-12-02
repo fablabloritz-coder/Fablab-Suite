@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-02 — FabInventory : checklist imprimable des logiciels importants
+
+**Fonctionnel**
+- L'export des logiciels importants d'un master propose désormais une checklist
+  imprimable (`/master/<id>/export/importants/checklist`) à côté du CSV. Elle
+  reprend les mêmes lignes (scan + ajouts manuels, sans doublon) avec une case
+  à cocher par logiciel et les colonnes version, éditeur, source, catégorie et
+  note.
+- La page est protégée par `@staff_required` et partage le helper de
+  construction du CSV, pour éviter toute divergence entre les deux formats.
+
+**Vérifications**
+- Tests ciblés `test_master_export_importants` et `test_read_privacy`.
+- Suite FabInventory complète.
+
+**Risques / non couverts**
+- La checklist est une page HTML à imprimer (PDF via le navigateur), pas un
+  PDF généré côté serveur.
+- Les cases cochées ne sont pas persistées : c'est un support d'impression,
+  pas une checklist enregistrée.
+
+**Prochaine action**
+- Vérifier la PR et merger si les trois checks requis sont verts.
+
+---
+
 ## 2026-12-02 — E2E : alias du catalogue à l'import
 
 **Fonctionnel**
