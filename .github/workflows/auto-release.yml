@@ -118,16 +118,20 @@ jobs:
 
           # La protection de main exige une pull request : le push direct est
           # refuse, meme pour l'auto-release. On propose donc les liens dans une
-          # PR. Une PR creee avec GITHUB_TOKEN ne declenche pas les workflows
+          # PR.
+          #
+          # Le depot doit autoriser « Allow GitHub Actions to create and approve
+          # pull requests » (Settings > Actions > General > Workflow permissions),
+          # sinon gh pr create echoue. L'echec doit rendre l'etape rouge plutot
+          # que laisser une branche orpheline sans PR.
+          gh pr create --base main --head "$branche" \
+            --title "Docs: lier les notes de version aux releases publiees" \
+            --body "Mise a jour automatique des liens de release apres Auto release."
+
+          # Une PR creee avec GITHUB_TOKEN ne declenche pas les workflows
           # `pull_request` : on lance explicitement les trois checks requis
           # (e2e, tests racine, tests FabInventory) sur la branche.
-          if gh pr create --base main --head "$branche" \
-            --title "Docs: lier les notes de version aux releases publiees" \
-            --body "Mise a jour automatique des liens de release apres Auto release."; then
-            for workflow in e2e.yml tests.yml fabinventory-tests.yml; do
-              gh workflow run "$workflow" --ref "$branche" || \
-                echo "::warning::workflow $workflow non lance sur $branche ; le relancer manuellement."
-            done
-          else
-            echo "::warning::PR non creee ; branche $branche poussee, ouvrir la PR manuellement."
-          fi
+          for workflow in e2e.yml tests.yml fabinventory-tests.yml; do
+            gh workflow run "$workflow" --ref "$branche" || \
+              echo "::warning::workflow $workflow non lance sur $branche ; le relancer manuellement."
+          done
