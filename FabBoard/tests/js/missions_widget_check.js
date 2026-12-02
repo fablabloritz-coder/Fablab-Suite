@@ -138,6 +138,20 @@ const scenarios = {
             mission({ id: 2, titre: 'Archive interne', statut: 'termine' }),
         ],
     },
+    // Auteur de la derniere etape : initiales, anneau et nom complet.
+    auteur_etape: {
+        config: {},
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_at: '2026-12-01 10:30:00',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+            }),
+        ],
+    },
 };
 
 const sortie = { scenarios: {} };

@@ -219,6 +219,15 @@ const scenarios = {
         config: {},
         missions: [mission({ titre: 'Date fixe future', statut: 'a_faire', date_echeance: '2099-11-15' })],
     },
+    // Auteur de la derniere etape : initiales, anneau et nom complet.
+    auteur_etape: {
+        config: {},
+        missions: [mission({
+            titre: 'Relance CMIL',
+            derniere_etape_texte: 'Relancé le service',
+            derniere_etape_auteur_nom: 'Ada Lovelace',
+        })],
+    },
 
     // ── Filtre de services ────────────────────────────────────
     // Une seule passe couvre la saisie partielle, plusieurs services et les

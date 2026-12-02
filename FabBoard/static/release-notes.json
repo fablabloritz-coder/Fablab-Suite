@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.11.0",
+      "date": "2026-12-02",
+      "title": "Auteur des étapes dans les widgets missions",
+      "notes": [
+        "Widgets « Missions Fabtrack » et « Dépendances externes » : la dernière étape affiche désormais son auteur, avec une pastille d'initiales, un anneau de couleur et le nom complet.",
+        "Les payloads Fabtrack antérieurs, sans auteur, gardent exactement l'affichage actuel."
+      ]
+    },
+    {
       "version": "3.10.0",
       "date": "2026-11-30",
       "title": "Authentification unifiée et suite e2e",
@@ -295,14 +304,6 @@
       "notes": [
         "Différence visuelle renforcée entre mode Horloge et mode Timer.",
         "Ajustement de hauteur pour le layout 'Large + 2/3 blocs' afin d'améliorer la lisibilité."
-      ]
-    },
-    {
-      "version": "3.0.2",
-      "date": "2026-03-21",
-      "title": "Amélioration visuelle des missions",
-      "notes": [
-        "Ajout de fonds couleurs pour les missions afin de clarifier l'état des cartes et leur priorité."
       ]
     }
   ],

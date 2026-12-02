@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026112501
+FABTRACK_SCHEMA_VERSION = 2026120201
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -1300,17 +1300,35 @@ def _ensure_mission_events_schema(c):
 
 
 def _ensure_mission_steps_schema(c):
-    """Crée la table des étapes libres (notes datées) d'une mission."""
+    """Crée la table des étapes libres (notes datées) d'une mission.
+
+    L'auteur est enregistré à la création de l'étape : `auteur_id` pointe le
+    préparateur actif, tandis que `auteur_nom` et `auteur_image` gardent un
+    instantané lisible si le préparateur est renommé ou retiré du référentiel.
+    Les étapes antérieures restent sans auteur, sans valeur inventée.
+    """
     c.executescript('''
         CREATE TABLE IF NOT EXISTS mission_steps (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             mission_id INTEGER NOT NULL,
             texte TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+            auteur_id INTEGER,
+            auteur_nom TEXT DEFAULT '',
+            auteur_image TEXT DEFAULT '',
             FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_mission_steps_mission ON mission_steps(mission_id, created_at);
     ''')
+
+    scols = [r[1] for r in c.execute("PRAGMA table_info(mission_steps)").fetchall()]
+    if 'auteur_id' not in scols:
+        c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_id INTEGER")
+    if 'auteur_nom' not in scols:
+        c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_nom TEXT DEFAULT ''")
+    if 'auteur_image' not in scols:
+        c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_image TEXT DEFAULT ''")
+    c.execute('CREATE INDEX IF NOT EXISTS idx_mission_steps_auteur ON mission_steps(auteur_id)')
 
 
 def _backfill_mission_events(c):

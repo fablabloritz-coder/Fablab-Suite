@@ -114,6 +114,19 @@ class MissionsWidgetDependancesTest(unittest.TestCase):
         self.assertIn('missions-count">1<', html)
         self.assertIn('Terminé', html)
 
+    # ── Auteur de la derniere etape ───────────────────────────
+    def test_auteur_etape_affiche_initiale_et_nom(self):
+        html = self._html('auteur_etape')
+        self.assertIn('mission-avatar', html)
+        self.assertIn('>AL<', html)
+        self.assertIn('Ada Lovelace', html)
+        self.assertIn('mission-step-author', html)
+        self.assertIn('Relancé le service', html)
+
+    def test_etape_sans_auteur_garde_l_affichage_historique(self):
+        # Les fixtures sans auteur ne doivent pas produire de pastille vide.
+        self.assertNotIn('mission-avatar', self._html('defaut'))
+
 
 class MissionsWidgetConfigurationTest(unittest.TestCase):
     """L'option doit etre proposee par le formulaire de configuration."""

@@ -131,6 +131,19 @@ class DependancesWidgetJsTest(unittest.TestCase):
         self.assertIn('En retard (', html)
         self.assertNotIn('>Terminé<', html)
 
+    # ── Auteur de la derniere etape ───────────────────────────
+    def test_auteur_etape_affiche_initiale_et_nom(self):
+        html = self._html('auteur_etape')
+        self.assertIn('dep-avatar', html)
+        self.assertIn('>AL<', html)
+        self.assertIn('Ada Lovelace', html)
+        self.assertIn('Relancé le service', html)
+
+    def test_etape_sans_auteur_garde_l_affichage_historique(self):
+        html = self._html('terminee_incluse')
+        self.assertNotIn('dep-avatar', html)
+        self.assertIn('Livré', html)
+
     # ── Filtre de services ────────────────────────────────────
     def _scenario(self, nom):
         return self.scenarios[nom]

@@ -586,6 +586,16 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.16.0 — 2026-12-02
+
+#### Auteur des étapes de mission
+
+- Chaque étape de mission enregistre l'utilisateur actif qui l'a ajoutée : pastille avec initiales ou photo de profil, anneau de couleur et nom complet dans la timeline et sur la carte du kanban.
+- Un préparateur renommé reste à jour ; les étapes antérieures, sans auteur, gardent leur affichage actuel sans valeur inventée.
+- Ajouter une étape demande de choisir un utilisateur actif ; l'API refuse un auteur inconnu sans enregistrer l'étape.
+
+---
+
 ### v2.15.0 — 2026-11-30
 
 #### Authentification unifiée et suite e2e
