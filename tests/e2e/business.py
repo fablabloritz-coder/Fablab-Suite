@@ -849,12 +849,15 @@ def fabinventory(run: "SmokeRun") -> None:
         ).check()
         page.click('#masterCreateForm button[type="submit"]')
         page.wait_for_function(
-            "() => /^\\/master\\/\\d+$/.test(window.location.pathname)"
+            "() => /^\\/master\\/\\d+\\/roadmap$/.test(window.location.pathname)"
         )
         page.wait_for_load_state("domcontentloaded")
-        body = page.content()
-        assert "Firefox E2E" in body and "Blender E2E" in body, (
-            "la checklist creee ne reprend pas les logiciels de la liste"
+        noms = page.locator('input[name="software_name"]').evaluate_all(
+            "els => els.map(el => el.value)"
+        )
+        assert "Firefox E2E" in noms and "Blender E2E" in noms, (
+            "la checklist creee ne reprend pas les logiciels de la liste : "
+            f"{noms!r}"
         )
 
 
