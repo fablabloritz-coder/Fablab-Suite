@@ -124,11 +124,53 @@ class MasterExportImportantsTests(unittest.TestCase):
             },
         )
 
+    def test_checklist_importants_est_imprimable_et_filtree(self):
+        response = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.mimetype)
+        body = response.get_data(as_text=True)
+        self.assertIn("Checklist des logiciels importants", body)
+        self.assertIn("PC-EXPORT", body)
+        self.assertIn("Imprimer / PDF", body)
+        self.assertEqual(body.count('type="checkbox"'), 3)
+        for name in ("7-Zip", "Autodesk Revit 2026", "Firefox"):
+            self.assertIn(name, body)
+        self.assertNotIn("VLC", body)
+        self.assertIn("128.0", body)
+        self.assertIn("Manuel", body)
+
+    def test_fiche_master_lie_la_checklist(self):
+        body = self.client.get(f"/master/{self.master_id}").get_data(as_text=True)
+
+        self.assertIn(
+            f"/master/{self.master_id}/export/importants/checklist", body
+        )
+
+    def test_checklist_et_csv_exportent_la_meme_liste(self):
+        _, rows = self._csv(f"/master/{self.master_id}/export/importants.csv")
+        body = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+        ).get_data(as_text=True)
+
+        self.assertEqual(body.count('type="checkbox"'), len(rows))
+        for row in rows:
+            self.assertIn(row["software_name"], body)
+
     def test_anonyme_est_redirige_vers_la_connexion(self):
         anonymous = app.test_client()
-        response = anonymous.get(f"/master/{self.master_id}/export/importants.csv")
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith("/admin/login"))
+        for path in (
+            f"/master/{self.master_id}/export/importants.csv",
+            f"/master/{self.master_id}/export/importants/checklist",
+        ):
+            with self.subTest(path=path):
+                response = anonymous.get(path)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(
+                    response.headers["Location"].endswith("/admin/login")
+                )
 
 
 if __name__ == "__main__":

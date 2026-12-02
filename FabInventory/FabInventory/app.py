@@ -6012,25 +6012,8 @@ def master_evolution(master_id):
     )
 
 
-@app.route("/master/<int:master_id>/export")
-@staff_required
-def master_export(master_id):
-    """Export master software list as CSV with categories.
-
-    `/master/<id>/export/importants.csv` reutilise ce chemin avec
-    `important_only` : une seule ligne de code a maintenir pour les colonnes.
-    """
-    important_only = request.path.rstrip("/").endswith("/importants.csv")
-    db = get_db()
-    master = db.execute(
-        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
-        (master_id,),
-    ).fetchone()
-    if not master:
-        flash("Master introuvable", "error")
-        return redirect(url_for("index"))
-
-    # Query software_index for this master with categories
+def _master_export_rows(db, master_id):
+    """Lignes de l'export d'un master, scan et ajouts manuels sans doublon."""
     rows = db.execute("""
         SELECT 
             si.software_name,
@@ -6074,38 +6057,60 @@ def master_export(master_id):
     scanned_names = {row["software_name"].strip().casefold() for row in rows}
     latest_scan_date = rows[0]["scan_date"] if rows else ""
     export_rows = [
-        (
-            row["software_name"],
-            row["software_version"],
-            row["software_editor"],
-            row["software_source"],
-            row["software_category"],
-            "yes" if row["is_important"] else "no",
-            row["note"] or "",
-            row["scan_date"] or "",
-        )
+        {
+            "software_name": row["software_name"],
+            "software_version": row["software_version"],
+            "software_editor": row["software_editor"],
+            "software_source": row["software_source"],
+            "software_category": row["software_category"],
+            "is_important": bool(row["is_important"]),
+            "note": row["note"] or "",
+            "scan_date": row["scan_date"] or "",
+        }
         for row in rows
     ]
     export_rows.extend(
-        (
-            row["software_name"],
-            row["software_version"],
-            row["software_editor"],
-            "Manuel",
-            row["software_category"]
+        {
+            "software_name": row["software_name"],
+            "software_version": row["software_version"],
+            "software_editor": row["software_editor"],
+            "software_source": "Manuel",
+            "software_category": row["software_category"]
             if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
             else "main",
-            "yes" if row["is_important"] else "no",
-            row["flag_note"] or row["manual_note"] or "",
-            latest_scan_date or "",
-        )
+            "is_important": bool(row["is_important"]),
+            "note": row["flag_note"] or row["manual_note"] or "",
+            "scan_date": latest_scan_date or "",
+        }
         for row in manual_rows
         if row["software_name"].strip().casefold() not in scanned_names
     )
-    export_rows.sort(key=lambda item: item[0].casefold())
+    export_rows.sort(key=lambda item: item["software_name"].casefold())
+    return export_rows
+
+
+@app.route("/master/<int:master_id>/export")
+@staff_required
+def master_export(master_id):
+    """Export master software list as CSV with categories.
+
+    `/master/<id>/export/importants.csv` reutilise ce chemin avec
+    `important_only`. Les lignes viennent de `_master_export_rows`, partage
+    avec la checklist imprimable pour garder les deux exports alignes.
+    """
+    important_only = request.path.rstrip("/").endswith("/importants.csv")
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    export_rows = _master_export_rows(db, master_id)
     if important_only:
-        # La colonne 5 porte `is_important` (`yes`/`no`).
-        export_rows = [row for row in export_rows if row[5] == "yes"]
+        export_rows = [row for row in export_rows if row["is_important"]]
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
@@ -6121,7 +6126,16 @@ def master_export(master_id):
     ])
     
     for row in export_rows:
-        writer.writerow(list(row))
+        writer.writerow([
+            row["software_name"],
+            row["software_version"],
+            row["software_editor"],
+            row["software_source"],
+            row["software_category"],
+            "yes" if row["is_important"] else "no",
+            row["note"],
+            row["scan_date"],
+        ])
 
     csv_bytes = output.getvalue().encode("utf-8-sig")
     output.close()
@@ -6140,6 +6154,34 @@ def master_export(master_id):
 def master_export_importants(master_id):
     """Export CSV limite aux logiciels marques importants sur ce master."""
     return master_export(master_id)
+
+
+@app.route("/master/<int:master_id>/export/importants/checklist")
+@staff_required
+def master_export_importants_checklist(master_id):
+    """Checklist imprimable des logiciels importants d'un master."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    software_rows = [
+        row for row in _master_export_rows(db, master_id) if row["is_important"]
+    ]
+    scan_date = next(
+        (row["scan_date"] for row in software_rows if row["scan_date"]), ""
+    )
+    return render_template(
+        "master_importants_checklist.html",
+        master=master,
+        software_rows=software_rows,
+        scan_date=scan_date,
+        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+    )
 
 
 @app.route("/master/<int:master_id>/roadmap")
