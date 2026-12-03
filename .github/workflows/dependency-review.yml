@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Revue du diff de dependances
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           # Une vulnerabilite haute ou critique dans une dependance ajoutee ou
           # mise a jour bloque la PR. Les alertes Dependabot couvrent le reste.
