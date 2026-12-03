@@ -760,6 +760,44 @@
                                 <div class="form-text">Le launchpad met en avant les applications FabSuite et leur statut.</div>
                             </div>
                             <div class="mb-3">
+                                <label class="form-label">Illustrations des applications</label>
+                                <div class="form-text mb-2">Une image de fond discrète illustre chaque carte du launchpad. L'opacité se règle application par application.</div>
+                                {% if launchpad_apps %}
+                                <ul class="launchpad-bg-list">
+                                    {% for app in launchpad_apps %}
+                                    <li class="launchpad-bg-row" data-app-bg-row data-app-id="{{ app.id }}"
+                                        data-bg-url="{{ app.background_url }}"
+                                        data-bg-custom="{{ 1 if app.background_custom else 0 }}">
+                                        <span class="launchpad-bg-thumb" aria-hidden="true"
+                                              style="background-image: url('{{ app.background_url }}');"></span>
+                                        <div class="launchpad-bg-meta">
+                                            <span class="launchpad-bg-name">{{ app.name }}</span>
+                                            <div class="launchpad-bg-controls">
+                                                <label class="btn btn-sm btn-outline-secondary mb-0">
+                                                    <i class="bi bi-image" aria-hidden="true"></i>
+                                                    <span data-app-bg-label>{% if app.background_custom %}Changer{% else %}Choisir{% endif %}</span>
+                                                    <input type="file" class="visually-hidden" data-app-bg-file
+                                                           accept="image/png,image/jpeg,image/webp">
+                                                </label>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                        data-app-bg-remove {% if not app.background_custom %}hidden{% endif %}>Retirer</button>
+                                            </div>
+                                            <div class="launchpad-bg-opacity">
+                                                <input type="range" class="form-range" min="0" max="50" step="5"
+                                                       value="{{ app.background_opacity }}" data-app-bg-opacity
+                                                       aria-label="Opacité de l'illustration de {{ app.name }}">
+                                                <output data-app-bg-opacity-value>{{ app.background_opacity }} %</output>
+                                            </div>
+                                            <p class="launchpad-bg-status" data-app-bg-status aria-live="polite"></p>
+                                        </div>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                                {% else %}
+                                <p class="form-text mb-0">Aucune application FabSuite enregistrée pour le launchpad.</p>
+                                {% endif %}
+                            </div>
+                            <div class="mb-3">
                                 <label class="form-label">Thème</label>
                                 <select class="form-select" name="theme">
                                     <option value="dark" {% if settings.get('theme')=='dark' %}selected{% endif %}>🌙 Sombre</option>

@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.11.0 — 2026-12-03
+
+#### Illustrations du launchpad
+
+- Chaque carte du launchpad affiche une illustration de fond propre à l'application (Fabtrack, PretGo, FabBoard, FabInventory) : le rôle de l'app se lit d'un coup d'œil, sans ouvrir sa description.
+- L'opacité de chaque illustration se règle de 0 à 50 % dans Réglages → Apparence ; le volet dégradé de la carte garde le nom et la description lisibles dans tous les thèmes.
+- Un administrateur peut remplacer l'illustration par sa propre capture (PNG, JPEG ou WebP, 2 Mo max). L'image est stockée dans le volume de données, validée par sa signature réelle, et « Retirer » rétablit le visuel par défaut.
+
+---
+
 ### v1.10.0 — 2026-12-01
 
 #### Poignée de redimensionnement Bento

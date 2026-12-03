@@ -2280,6 +2280,118 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     transform: translateX(2px);
 }
 
+/* Illustration de fond : couche décorative derrière le contenu de la carte,
+   avec un voile dégradé à gauche pour garder le texte lisible. */
+.launchpad-app::before,
+.launchpad-app::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.launchpad-app::before {
+    background-image: var(--launchpad-app-bg, none);
+    background-repeat: no-repeat;
+    background-position: right -14% center;
+    background-size: 74% auto;
+    opacity: var(--launchpad-app-bg-opacity, 0.15);
+}
+
+.launchpad-app::after {
+    background: linear-gradient(
+        90deg,
+        var(--fh-card-bg) 0%,
+        color-mix(in srgb, var(--fh-card-bg) 62%, transparent) 42%,
+        transparent 78%
+    );
+}
+
+.launchpad-bg-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.launchpad-bg-row {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--fh-card-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--fh-card-bg) 70%, transparent);
+}
+
+.launchpad-bg-thumb {
+    width: 72px;
+    height: 48px;
+    border: 1px solid var(--fh-card-border);
+    border-radius: 8px;
+    background-color: var(--fh-card-bg);
+    background-position: center;
+    background-size: cover;
+}
+
+.launchpad-bg-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.launchpad-bg-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.launchpad-bg-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.launchpad-bg-controls .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.launchpad-bg-opacity {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.launchpad-bg-opacity .form-range {
+    flex: 1 1 120px;
+    min-width: 100px;
+}
+
+.launchpad-bg-opacity output {
+    min-width: 3rem;
+    color: var(--fh-text-muted);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.launchpad-bg-status {
+    min-height: 1em;
+    margin: 0.1rem 0 0;
+    color: var(--fh-text-muted);
+    font-size: 0.7rem;
+}
+
+.launchpad-bg-status.is-error {
+    color: #FB7185;
+}
+
 .launchpad-empty {
     margin: 0;
     padding: 1.25rem;

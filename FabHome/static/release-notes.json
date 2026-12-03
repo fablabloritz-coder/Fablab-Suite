@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-03",
+      "title": "Illustrations du launchpad",
+      "notes": [
+        "Chaque carte du launchpad affiche une illustration de fond propre à l'application (Fabtrack, PretGo, FabBoard, FabInventory) : le rôle de l'app se lit d'un coup d'œil, sans ouvrir sa description.",
+        "L'opacité de chaque illustration se règle de 0 à 50 % dans Réglages → Apparence ; le volet dégradé de la carte garde le nom et la description lisibles dans tous les thèmes.",
+        "Un administrateur peut remplacer l'illustration par sa propre capture (PNG, JPEG ou WebP, 2 Mo max). L'image est stockée dans le volume de données, validée par sa signature réelle, et « Retirer » rétablit le visuel par défaut."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.11.0"
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-01",
       "title": "Poignée de redimensionnement Bento",

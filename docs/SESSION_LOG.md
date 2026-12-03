@@ -6,6 +6,43 @@ action imperative.
 
 ---
 
+## 2026-12-03 — FabHome 1.11.0 : illustrations du launchpad
+
+**Fonctionnel**
+- Chaque carte du launchpad reçoit une illustration de fond propre à l'app
+  (Fabtrack, PretGo, FabBoard, FabInventory), livrée en SVG avec FabHome. Le
+  rôle de l'application se lit d'un coup d'œil ; le volet dégradé garde le
+  texte lisible.
+- L'opacité se règle par application dans Réglages → Apparence (0 à 50 %,
+  défaut 15 %), avec aperçu immédiat sur la carte.
+- Un administrateur peut remplacer le visuel par sa capture (PNG, JPEG ou
+  WebP, 2 Mo max) : signature du fichier vérifiée, stockage dans
+  `data/uploads/suite-bg/`, ancienne image supprimée. « Retirer » rétablit
+  l'illustration par défaut.
+- Migration idempotente de `suite_apps` (`background_url`,
+  `background_opacity`) ; une réinscription d'app conserve l'illustration.
+
+**Vérifications**
+- FabHome : 101 tests OK (dont migration, upload admin, validation du format,
+  bornage de l'opacité, repli sur le visuel par défaut).
+- `ruff check FabHome` OK ; `git diff --check` OK.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` OK.
+- Rendu visuel non contrôlé dans un navigateur (pas d'écran dans
+  l'environnement de cette session) : à vérifier en thème sombre et clair.
+
+**Risques / non couverts**
+- L'opacité maximale de 50 % est un choix de lisibilité, pas une mesure de
+  contraste automatisée.
+- Les illustrations par défaut sont des SVG décoratifs : elles ne suivent pas
+  les captures d'écran réelles des apps et devront être mises à jour si une
+  interface change fortement.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, puis merger et laisser
+  `Auto release` poser `fabhome-v1.11.0`.
+
+---
+
 ## 2026-12-03 — Campagne de charge FabHome et Fabtrack
 
 **Fonctionnel**

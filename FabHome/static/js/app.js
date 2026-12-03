@@ -2397,6 +2397,115 @@
         refreshLaunchpadUpdates(false);
     }
 
+    /* -- Illustrations des cartes FabSuite -- */
+    function applySuiteAppBackground(appId, url, opacity) {
+        var tile = qs('.launchpad-app[data-suite-app-id="' + appId + '"]');
+        if (!tile) return;
+        if (url) tile.style.setProperty('--launchpad-app-bg', 'url("' + url + '")');
+        tile.style.setProperty('--launchpad-app-bg-opacity', String(Number(opacity) / 100));
+    }
+    qsa('[data-app-bg-row]').forEach(function (row) {
+        var appId = row.getAttribute('data-app-id');
+        var fileInput = qs('[data-app-bg-file]', row);
+        var slider = qs('[data-app-bg-opacity]', row);
+        var output = qs('[data-app-bg-opacity-value]', row);
+        var removeBtn = qs('[data-app-bg-remove]', row);
+        var thumb = qs('.launchpad-bg-thumb', row);
+        var labelText = qs('[data-app-bg-label]', row);
+        var status = qs('[data-app-bg-status]', row);
+        var currentUrl = row.getAttribute('data-bg-url') || '';
+
+        function setBusy(busy) {
+            [fileInput, slider, removeBtn].forEach(function (el) {
+                if (el) el.disabled = !!busy;
+            });
+        }
+        function setStatus(message, isError) {
+            if (!status) return;
+            status.textContent = message || '';
+            status.classList.toggle('is-error', !!isError);
+        }
+        function showResult(payload, message) {
+            currentUrl = payload.background_url;
+            if (thumb) thumb.style.backgroundImage = 'url("' + currentUrl + '")';
+            if (slider) slider.value = payload.background_opacity;
+            if (output) output.textContent = payload.background_opacity + ' %';
+            if (labelText) labelText.textContent = payload.background_custom ? 'Changer' : 'Choisir';
+            if (removeBtn) removeBtn.hidden = !payload.background_custom;
+            row.setAttribute('data-bg-url', currentUrl);
+            applySuiteAppBackground(appId, currentUrl, payload.background_opacity);
+            setStatus(message, false);
+        }
+        if (fileInput) {
+            fileInput.addEventListener('change', function () {
+                var file = fileInput.files[0];
+                if (!file) return;
+                if (file.size > 2 * 1024 * 1024) {
+                    setStatus('Image trop volumineuse (max 2 Mo).', true);
+                    fileInput.value = '';
+                    return;
+                }
+                var formData = new FormData();
+                formData.append('file', file);
+                if (slider) formData.append('opacity', slider.value);
+                setBusy(true);
+                setStatus('Envoi de l’image…', false);
+                fetch('/api/suite/apps/' + appId + '/background', {
+                    method: 'POST',
+                    body: formData
+                }).then(function (r) {
+                    return r.json().catch(function () { return {}; })
+                        .then(function (d) {
+                            if (!r.ok) throw new Error(d.error || 'Envoi impossible');
+                            return d;
+                        });
+                }).then(function (payload) {
+                    showResult(payload, 'Illustration enregistrée.');
+                }).catch(function (err) {
+                    setStatus(err.message, true);
+                }).then(function () {
+                    setBusy(false);
+                    fileInput.value = '';
+                });
+            });
+        }
+        if (slider) {
+            slider.addEventListener('input', function () {
+                if (output) output.textContent = slider.value + ' %';
+                applySuiteAppBackground(appId, currentUrl, slider.value);
+            });
+            slider.addEventListener('change', function () {
+                setBusy(true);
+                setStatus('Enregistrement…', false);
+                api('PUT', '/api/suite/apps/' + appId + '/background', {
+                    opacity: Number(slider.value)
+                }).then(function (payload) {
+                    if (output) output.textContent = payload.background_opacity + ' %';
+                    applySuiteAppBackground(appId, currentUrl, payload.background_opacity);
+                    setStatus('Opacité enregistrée.', false);
+                }).catch(function (err) {
+                    setStatus(err.message, true);
+                }).then(function () {
+                    setBusy(false);
+                });
+            });
+        }
+        if (removeBtn) {
+            removeBtn.addEventListener('click', function () {
+                setBusy(true);
+                setStatus('Retrait…', false);
+                api('DELETE', '/api/suite/apps/' + appId + '/background')
+                    .then(function (payload) {
+                        showResult(payload, 'Illustration par défaut rétablie.');
+                    }).catch(function (err) {
+                        setStatus(err.message, true);
+                    }).then(function () {
+                        setBusy(false);
+                    });
+            });
+        }
+    });
+
     initSuiteNotificationPanel();
 
     /* ══════════════════════════════════════

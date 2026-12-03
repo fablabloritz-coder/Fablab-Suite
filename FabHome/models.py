@@ -4,6 +4,7 @@ import sqlite3
 import os
 import json
 import logging
+import re
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 logger = logging.getLogger(__name__)
@@ -127,6 +128,8 @@ def init_db():
             notifications_endpoint TEXT    NOT NULL DEFAULT '',
             last_seen              TEXT    NOT NULL DEFAULT '',
             last_error             TEXT    NOT NULL DEFAULT '',
+            background_url         TEXT    NOT NULL DEFAULT '',
+            background_opacity     INTEGER NOT NULL DEFAULT 15,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
     ''')
@@ -246,6 +249,12 @@ def init_db():
     gw_cols = [r[1] for r in conn.execute("PRAGMA table_info(group_widgets)").fetchall()]
     if 'background_color' not in gw_cols:
         conn.execute("ALTER TABLE group_widgets ADD COLUMN background_color TEXT NOT NULL DEFAULT ''")
+
+    suite_cols = [r[1] for r in conn.execute("PRAGMA table_info(suite_apps)").fetchall()]
+    if 'background_url' not in suite_cols:
+        conn.execute("ALTER TABLE suite_apps ADD COLUMN background_url TEXT NOT NULL DEFAULT ''")
+    if 'background_opacity' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 15')
 
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
@@ -784,6 +793,22 @@ LAUNCHPAD_APP_ORDER = (
     'fabinventory',
 )
 
+# Illustrations livrées avec FabHome : chaque carte du launchpad illustre le
+# rôle de l'application. Un upload remplace l'image sans changer la carte.
+SUITE_DEFAULT_BACKGROUNDS = {
+    'fabtrack': '/static/img/apps/fabtrack.svg',
+    'pretgo': '/static/img/apps/pretgo.svg',
+    'fabboard': '/static/img/apps/fabboard.svg',
+    'fabinventory': '/static/img/apps/fabinventory.svg',
+    'fabhome': '/static/img/apps/fabhome.svg',
+}
+SUITE_FALLBACK_BACKGROUND = '/static/img/apps/default.svg'
+SUITE_BACKGROUND_OPACITY_DEFAULT = 15
+SUITE_BACKGROUND_OPACITY_MAX = 50
+_SUITE_BACKGROUND_PATH = re.compile(
+    r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
+
+
 LAUNCHPAD_STATUS_META = {
     'running': ('En ligne', 'success'),
     'degraded': ('Attention', 'warning'),
@@ -805,6 +830,23 @@ def get_suite_apps():
     return rows
 
 
+def safe_suite_background_url(value):
+    """Chemin d'illustration accepté : upload local ou visuel livré avec l'app."""
+    value = (value or '').strip()
+    if '..' in value or not _SUITE_BACKGROUND_PATH.match(value):
+        return ''
+    return value
+
+
+def clamp_suite_background_opacity(value):
+    """Opacité entière bornée, pour rester lisible sur toutes les cartes."""
+    try:
+        opacity = int(round(float(value)))
+    except (TypeError, ValueError):
+        return SUITE_BACKGROUND_OPACITY_DEFAULT
+    return max(0, min(SUITE_BACKGROUND_OPACITY_MAX, opacity))
+
+
 def _launchpad_app_view(app):
     """Champs d’affichage, avec repli si le manifeste est incomplet."""
     app_id = (app.get('app_id') or '').strip()
@@ -817,6 +859,11 @@ def _launchpad_app_view(app):
     settings_url = ''
     if app_id == 'fabboard' and browser_url:
         settings_url = browser_url.rstrip('/') + '/parametres'
+    custom_background = safe_suite_background_url(app.get('background_url'))
+    background_url = custom_background or SUITE_DEFAULT_BACKGROUNDS.get(
+        app_id, SUITE_FALLBACK_BACKGROUND)
+    background_opacity = clamp_suite_background_opacity(
+        app.get('background_opacity'))
 
     return {
         'id': app.get('id'),
@@ -831,6 +878,9 @@ def _launchpad_app_view(app):
         'status': status,
         'status_label': status_label,
         'status_tone': status_tone,
+        'background_url': background_url,
+        'background_custom': bool(custom_background),
+        'background_opacity': background_opacity,
     }
 
 
@@ -863,14 +913,26 @@ def get_suite_app(app_id):
 
 
 def create_suite_app(url, manifest):
-    """Crée une app suite à partir de son URL et de son manifest."""
+    """Crée une app suite à partir de son URL et de son manifest.
+
+    Une réinscription (même URL) conserve l'illustration déjà choisie : elle
+    n'est pas portée par le manifeste et ne doit pas repartir par défaut.
+    """
+    url = url.rstrip('/')
     conn = get_db()
+    previous = conn.execute(
+        'SELECT background_url, background_opacity FROM suite_apps WHERE url=?',
+        (url,)).fetchone()
+    background_url = previous['background_url'] if previous else ''
+    background_opacity = (previous['background_opacity'] if previous
+                          else SUITE_BACKGROUND_OPACITY_DEFAULT)
     cur = conn.execute(
         'INSERT OR REPLACE INTO suite_apps '
         '(url, app_id, name, version, suite_version, description, icon, color, '
-        ' status, capabilities, widgets_json, notifications_endpoint, last_seen) '
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"))',
-        (url.rstrip('/'),
+        ' status, capabilities, widgets_json, notifications_endpoint, last_seen, '
+        ' background_url, background_opacity) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"),?,?)',
+        (url,
          manifest.get('app', ''),
          manifest.get('name', ''),
          manifest.get('version', ''),
@@ -881,7 +943,9 @@ def create_suite_app(url, manifest):
          manifest.get('status', 'running'),
          json.dumps(manifest.get('capabilities', [])),
          json.dumps(manifest.get('widgets', [])),
-         manifest.get('notifications', {}).get('endpoint', '')))
+         manifest.get('notifications', {}).get('endpoint', ''),
+         background_url,
+         background_opacity))
     aid = cur.lastrowid
     conn.commit()
     conn.close()
@@ -919,6 +983,26 @@ def update_suite_app_status(app_id, status, error=''):
         (status, error, app_id))
     conn.commit()
     conn.close()
+
+
+def update_suite_app_background(app_id, background_url=None, opacity=None):
+    """Met à jour l'illustration de fond d'une app (URL et/ou opacité)."""
+    sets, params = [], []
+    if background_url is not None:
+        sets.append('background_url=?')
+        params.append(safe_suite_background_url(background_url))
+    if opacity is not None:
+        sets.append('background_opacity=?')
+        params.append(clamp_suite_background_opacity(opacity))
+    if not sets:
+        return False
+    params.append(app_id)
+    conn = get_db()
+    cur = conn.execute(
+        'UPDATE suite_apps SET ' + ', '.join(sets) + ' WHERE id=?', params)
+    conn.commit()
+    conn.close()
+    return cur.rowcount > 0
 
 
 def delete_suite_app(app_id):

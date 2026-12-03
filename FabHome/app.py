@@ -143,7 +143,7 @@ def _require_admin_for_api_writes():
 def suite_cors(response):
     if request.path.startswith('/api/suite/'):
         response.headers['Access-Control-Allow-Origin'] = '*'
-        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
         response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
     return response
 
