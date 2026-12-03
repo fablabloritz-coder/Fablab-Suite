@@ -7,7 +7,8 @@
       "notes": [
         "La page /admin/reglages ne produit plus d'erreur JavaScript au chargement : l'aperçu du thème n'est câblé que si ses champs et ses codes couleur sont présents dans la page.",
         "L'aperçu du thème continue de refléter les deux couleurs choisies, dégradé et codes hexadécimaux compris."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.1"
     },
     {
       "version": "1.13.0",
