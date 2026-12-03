@@ -1,11 +1,15 @@
 """
-PretGo v1.10.2 — Module de gestion de la base de données SQLite.
+PretGo v1.12.1 — Module de gestion de la base de données SQLite.
 Toutes les données sont stockées localement dans le dossier 'data/'.
 """
 
 import sqlite3
 import os
-from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
+from fabsuite_core.schema import (
+    assert_min_schema_version,
+    get_schema_version,
+    stamp_schema_version,
+)
 
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
@@ -133,6 +137,17 @@ def init_db():
     """Initialiser la base de données avec les tables nécessaires."""
     conn = get_db()
     cursor = conn.cursor()
+
+    # `PRAGMA user_version` n'est estampillé qu'en fin d'init_db(). Une base
+    # neuve ou un premier démarrage interrompu avant l'estampille vaut 0 : le
+    # seed des données de référence doit alors compléter les tables encore
+    # vides. Une base déjà estampillée a terminé son initialisation : on ne
+    # ressème jamais, sinon une catégorie supprimée par l'utilisateur
+    # réapparaîtrait à chaque redémarrage.
+    version_avant = get_schema_version(conn)
+
+    def table_vide(nom):
+        return conn.execute(f'SELECT 1 FROM {nom} LIMIT 1').fetchone() is None
 
     cursor.executescript('''
         CREATE TABLE IF NOT EXISTS personnes (
@@ -404,7 +419,10 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
-    # Catégories de matériel par défaut
+    # Catégories de matériel par défaut : semées uniquement à la création de
+    # la table. Une catégorie supprimée par l'utilisateur ne doit pas revenir
+    # au prochain démarrage ; les bases antérieures reçoivent seulement le
+    # préfixe manquant des catégories encore présentes.
     categories_defaut = [
         ('Informatique', 'PC'),
         ('Audio/Vidéo', 'AV'),
@@ -415,11 +433,14 @@ def init_db():
         ('Réseau', 'NET'),
         ('Autre', 'DIV'),
     ]
-    for nom, prefixe in categories_defaut:
-        try:
-            cursor.execute('INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)', (nom, prefixe))
-        except sqlite3.IntegrityError:
-            # Mettre à jour le préfixe si la catégorie existe déjà sans préfixe
+    if version_avant == 0 and table_vide('categories_materiel'):
+        for nom, prefixe in categories_defaut:
+            cursor.execute(
+                'INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)',
+                (nom, prefixe)
+            )
+    else:
+        for nom, prefixe in categories_defaut:
             cursor.execute(
                 "UPDATE categories_materiel SET prefixe_inventaire = ? WHERE nom = ? AND (prefixe_inventaire IS NULL OR prefixe_inventaire = '')",
                 (prefixe, nom)
@@ -432,26 +453,22 @@ def init_db():
         ('agent', 'Agent', 'bi-person-badge', '#fef7e0', '#ea8600', 3),
         ('non_enseignant', 'Non enseignant', 'bi-person', '#f1f3f4', '#5f6368', 4),
     ]
-    for cle, libelle, icone, bg, txt, ordre in categories_personnes_defaut:
-        try:
+    if version_avant == 0 and table_vide('categories_personnes'):
+        for cle, libelle, icone, bg, txt, ordre in categories_personnes_defaut:
             cursor.execute(
                 '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
                    VALUES (?, ?, ?, ?, ?, ?)''',
                 (cle, libelle, icone, bg, txt, ordre)
             )
-        except sqlite3.IntegrityError:
-            pass
 
     # Lieux par défaut
     lieux_defaut = [
         'Salle informatique', 'CDI', 'Salle de réunion',
         'Bureau administratif', 'Atelier', 'Gymnase',
     ]
-    for nom_lieu in lieux_defaut:
-        try:
+    if version_avant == 0 and table_vide('lieux'):
+        for nom_lieu in lieux_defaut:
             cursor.execute('INSERT INTO lieux (nom) VALUES (?)', (nom_lieu,))
-        except sqlite3.IntegrityError:
-            pass
 
     # Paramètres par défaut
     parametres_defaut = {
