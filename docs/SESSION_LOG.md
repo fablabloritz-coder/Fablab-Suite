@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Journal d'audit commun aux quatre applications
+
+**Fonctionnel**
+- `fabsuite_core/auth.py` écrit un journal JSONL `audit.log` dans le dossier de
+  données, en `0600`, avec une rotation à 2 Mo (`audit.log.1`).
+- Événements : connexion réussie / échouée / bloquée, déconnexion, changement
+  de mot de passe réussi ou refusé, et toute écriture sous `/admin`
+  (méthode, chemin, statut, IP, utilisateur connecté).
+- Aucun mot de passe, jeton CSRF ou corps de formulaire n'est journalisé.
+- Le module est copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard.
+  FabInventory garde son journal d'audit SQLite existant.
+
+**Vérifications**
+- Nouveau test racine : parcours connexion échouée, connexion réussie,
+  changement de mot de passe, écriture admin, déconnexion ; ordre des
+  événements vérifié et secrets absents du fichier.
+- Suites FabHome, Fabtrack, PretGo et FabBoard : à relancer.
+
+**Prochaine action**
+- Vérifier les sept points de sortie de la boucle et traiter les PR Dependabot.
+
+---
+
 ## 2026-12-03 — Conteneurs : utilisateur app, healthchecks et limites
 
 **Fonctionnel**
