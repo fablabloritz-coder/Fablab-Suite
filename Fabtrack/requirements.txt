@@ -1,4 +1,4 @@
 -c ../constraints.txt
 flask
 waitress
-requests>=2.25.0
+requests>=2.34.2
