@@ -473,11 +473,17 @@ def get_groups(page_id=None):
         groups = [dict(r) for r in conn.execute(
             'SELECT * FROM groups_ WHERE page_id=? ORDER BY grid_row, grid_col, id',
             (page_id,)).fetchall()]
+        # Ne charger que les liens de la page demandee : sur une installation
+        # avec beaucoup de pages, lire toute la table links penalisait l'accueil.
+        links = [dict(r) for r in conn.execute(
+            'SELECT l.* FROM links l JOIN groups_ g ON g.id=l.group_id '
+            'WHERE g.page_id=? ORDER BY l.sort_order, l.id',
+            (page_id,)).fetchall()]
     else:
         groups = [dict(r) for r in conn.execute(
             'SELECT * FROM groups_ ORDER BY grid_row, grid_col, id').fetchall()]
-    links = [dict(r) for r in conn.execute(
-        'SELECT * FROM links ORDER BY sort_order, id').fetchall()]
+        links = [dict(r) for r in conn.execute(
+            'SELECT * FROM links ORDER BY sort_order, id').fetchall()]
     
     conn.close()
     
