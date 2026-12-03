@@ -1428,19 +1428,21 @@ document.addEventListener('DOMContentLoaded', majApercu);
 document.addEventListener('DOMContentLoaded', function() {
     const c1 = document.querySelector('input[name="theme_couleur_primaire"]');
     const c2 = document.querySelector('input[name="theme_couleur_navbar"]');
-    const nameInput = document.querySelector('input[name="theme_nom_application"]');
     const preview = document.getElementById('theme-preview');
-    const previewName = document.getElementById('theme-preview-name');
     const hex1 = document.getElementById('color_hex_1');
     const hex2 = document.getElementById('color_hex_2');
-    function updatePreview() {
-        preview.style.background = 'linear-gradient(135deg, ' + c2.value + ', ' + c1.value + ')';
-        previewName.textContent = nameInput.value || 'PretGo';
-        hex1.textContent = c1.value; hex2.textContent = c2.value;
+
+    // Aperçu câblé uniquement si tout son balisage est présent : un template
+    // allégé ne doit jamais jeter au chargement de la page.
+    if (c1 && c2 && preview && hex1 && hex2) {
+        const updatePreview = function() {
+            preview.style.background = 'linear-gradient(135deg, ' + c2.value + ', ' + c1.value + ')';
+            hex1.textContent = c1.value;
+            hex2.textContent = c2.value;
+        };
+        c1.addEventListener('input', updatePreview);
+        c2.addEventListener('input', updatePreview);
     }
-    c1.addEventListener('input', updatePreview);
-    c2.addEventListener('input', updatePreview);
-    nameInput.addEventListener('input', updatePreview);
 
     // ═══ Smooth scroll ═══
     document.querySelectorAll('a[href^="#section-"]').forEach(a => {

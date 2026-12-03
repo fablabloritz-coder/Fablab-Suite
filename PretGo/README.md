@@ -478,6 +478,15 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.13.1 — 2026-12-03
+
+#### Aperçu du thème sans erreur JavaScript
+
+- La page /admin/reglages ne produit plus d'erreur JavaScript au chargement : l'aperçu du thème n'est câblé que si ses champs et ses codes couleur sont présents dans la page.
+- L'aperçu du thème continue de refléter les deux couleurs choisies, dégradé et codes hexadécimaux compris.
+
+---
+
 ### v1.13.0 — 2026-12-03
 
 #### Liste rouge des emprunteurs

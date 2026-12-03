@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-03 — PretGo 1.13.1 : aperçu du thème sans erreur JavaScript
+
+**Fonctionnel**
+- La page `/admin/reglages` ne produit plus de `pageerror` au chargement : le bloc
+  « Thème preview » ne référence plus les éléments supprimés
+  (`theme_nom_application`, `#theme-preview-name`) et ne câble ses écouteurs
+  qu'en présence des deux sélecteurs de couleur, de l'aperçu et des codes
+  hexadécimaux.
+- Aucun changement visible : le dégradé et les codes hex suivent toujours les
+  deux couleurs choisies.
+
+**Vérifications**
+- Navigateur instrumenté sur `/admin/reglages` : 0 `pageerror` (contre 1 par
+  chargement avant le correctif) ; aperçu mis à jour pour `#123456` / `#abcdef`.
+- Racine : 346 tests OK (`test_release_versions.py` exclu, tags gérés en CI).
+- PretGo : 99 tests OK.
+- Playwright : scénarios `tests/e2e` OK.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` OK ; la note
+  1.13.1 reste sans `url` tant que le tag n'existe pas.
+
+**Risques / non couverts**
+- Aucun test automatisé ne surveille les `pageerror` de la console : le contrôle
+  a été fait manuellement avec Playwright.
+- Docker absent : image non validée.
+
+---
+
 ## 2026-12-03 — PretGo 1.13.0 : liste rouge des emprunteurs
 
 **Fonctionnel**
