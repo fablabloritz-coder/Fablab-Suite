@@ -82,6 +82,18 @@ Gestion Docker Compose depuis votre poste Windows :
 5. **Status** — état en cours de chaque conteneur
 6. **Logs** — logs de toutes les apps ou d'une app spécifique
 
+### Durcissement des conteneurs
+
+- Les cinq images créent un utilisateur système `app` et démarrent le serveur avec `gosu` :
+  le processus applicatif n'est jamais root, seuls le `chown` des volumes et le passage à
+  `app` s'exécutent en root au démarrage.
+- Chaque image embarque un `HEALTHCHECK` sur sa page d'accueil ou son endpoint de santé.
+- `docker-compose.yml` ajoute `init`, `no-new-privileges`, une limite de 256 processus et
+  les limites mémoire déjà présentes. Les journaux restent plafonnés par le pilote `json-file`.
+- Limites assumées : `cap_drop: ALL` n'est pas activé car l'entrypoint a besoin de `chown`
+  et de `setuid` pour gosu ; `read_only` n'est pas activé car les applications écrivent
+  dans leurs volumes et leur répertoire temporaire.
+
 ### Serveur SSH
 
 Déploiement et maintenance d'un serveur Ubuntu distant :
