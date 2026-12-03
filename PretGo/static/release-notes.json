@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.13.1",
+      "date": "2026-12-03",
+      "title": "Aperçu du thème sans erreur JavaScript",
+      "notes": [
+        "La page /admin/reglages ne produit plus d'erreur JavaScript au chargement : l'aperçu du thème n'est câblé que si ses champs et ses codes couleur sont présents dans la page.",
+        "L'aperçu du thème continue de refléter les deux couleurs choisies, dégradé et codes hexadécimaux compris."
+      ]
+    },
+    {
       "version": "1.13.0",
       "date": "2026-12-03",
       "title": "Liste rouge des emprunteurs",
