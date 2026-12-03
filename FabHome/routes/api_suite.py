@@ -7,6 +7,7 @@ import re
 import ssl
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
@@ -28,6 +29,9 @@ GITHUB_GUI_URL = ('https://raw.githubusercontent.com/'
 GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
 UPDATES_CACHE_SECONDS = 300
 
+# Illustrations de launchpad : stockage local, formats sûrs, 2 Mo maximum.
+SUITE_BG_MAX_BYTES = 2 * 1024 * 1024
+
 APP_RELEASE_PREFIXES = {
     'fabtrack': 'fabtrack-v',
     'pretgo': 'pretgo-v',
@@ -44,6 +48,38 @@ _favicon_cache_lock = threading.Lock()
 # installées sont relues à chaque appel (un manifeste peut avoir été rafraîchi).
 _updates_cache = {'expires_at': 0.0, 'releases': None, 'checked_at': ''}
 _updates_cache_lock = threading.Lock()
+
+
+def _image_bytes_match_extension(data, ext):
+    """Vérifie la signature réelle : l'extension seule ne prouve rien."""
+    if ext == '.png':
+        return data.startswith(b'\x89PNG\r\n\x1a\n')
+    if ext in ('.jpg', '.jpeg'):
+        return data.startswith(b'\xff\xd8\xff')
+    if ext == '.webp':
+        return (len(data) >= 12 and data[:4] == b'RIFF'
+                and data[8:12] == b'WEBP')
+    return False
+
+
+def _suite_bg_dir():
+    """Dossier d'upload, résolu à l'appel : FABHOME_DATA peut changer."""
+    return os.path.join(
+        os.environ.get('FABHOME_DATA', 'data'), 'uploads', 'suite-bg')
+
+
+def _delete_suite_background_file(background_url):
+    """Supprime l'image uploadée d'une app, sans jamais sortir du dossier."""
+    prefix = '/uploads/suite-bg/'
+    if not (background_url or '').startswith(prefix):
+        return
+    name = background_url[len(prefix):]
+    if not name or '/' in name or '..' in name or name.startswith('.'):
+        return
+    try:
+        os.remove(os.path.join(_suite_bg_dir(), name))
+    except OSError:
+        pass
 
 
 def _version_key(value):
@@ -380,6 +416,84 @@ def api_suite_app_favicon(app_id):
     return response
 
 
+@bp.route('/api/suite/apps/<int:app_id>/background', methods=['POST'])
+def api_suite_app_background_upload(app_id):
+    """Enregistre l'illustration de fond d'une app (admin)."""
+    app = models.get_suite_app(app_id)
+    if not app:
+        return jsonify(error='App non trouvée'), 404
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return jsonify(error='Fichier manquant'), 400
+    ext = os.path.splitext(upload.filename)[1].lower()
+    # L'extension du nom de fichier ne sert qu'à choisir une constante : le
+    # nom final ne contient aucune donnée fournie par le client.
+    if ext == '.png':
+        suffix = '.png'
+    elif ext in ('.jpg', '.jpeg'):
+        suffix = '.jpg'
+    elif ext == '.webp':
+        suffix = '.webp'
+    else:
+        return jsonify(error='Format non supporté (PNG, JPEG ou WebP)'), 400
+    data = upload.read(SUITE_BG_MAX_BYTES + 1)
+    if len(data) > SUITE_BG_MAX_BYTES:
+        return jsonify(error='Image trop volumineuse (max 2 Mo)'), 413
+    if not data or not _image_bytes_match_extension(data, ext):
+        return jsonify(error='Fichier image invalide'), 400
+
+    name = 'launchpad-' + uuid.uuid4().hex + suffix
+    bg_dir = _suite_bg_dir()
+    os.makedirs(bg_dir, exist_ok=True)
+    with open(os.path.join(bg_dir, name), 'wb') as handle:
+        handle.write(data)
+
+    _delete_suite_background_file(app.get('background_url'))
+    opacity = models.clamp_suite_background_opacity(
+        request.form.get('opacity', app.get('background_opacity')))
+    models.update_suite_app_background(
+        app_id, background_url='/uploads/suite-bg/' + name, opacity=opacity)
+    return jsonify(ok=True,
+                   background_url='/uploads/suite-bg/' + name,
+                   background_custom=True,
+                   background_opacity=opacity), 201
+
+
+@bp.route('/api/suite/apps/<int:app_id>/background', methods=['PUT'])
+def api_suite_app_background_opacity(app_id):
+    """Règle l'opacité de l'illustration d'une app (admin)."""
+    if not models.get_suite_app(app_id):
+        return jsonify(error='App non trouvée'), 404
+    data = request.get_json(silent=True) or {}
+    if 'opacity' not in data:
+        return jsonify(error='Opacité requise'), 400
+    try:
+        float(data['opacity'])
+    except (TypeError, ValueError):
+        return jsonify(error='Opacité invalide'), 400
+    opacity = models.clamp_suite_background_opacity(data['opacity'])
+    models.update_suite_app_background(app_id, opacity=opacity)
+    return jsonify(ok=True, background_opacity=opacity)
+
+
+@bp.route('/api/suite/apps/<int:app_id>/background', methods=['DELETE'])
+def api_suite_app_background_delete(app_id):
+    """Retire l'illustration personnalisée et rétablit le visuel par défaut."""
+    app = models.get_suite_app(app_id)
+    if not app:
+        return jsonify(error='App non trouvée'), 404
+    _delete_suite_background_file(app.get('background_url'))
+    models.update_suite_app_background(app_id, background_url='')
+    app_id_str = (app.get('app_id') or '').strip()
+    return jsonify(
+        ok=True,
+        background_url=models.SUITE_DEFAULT_BACKGROUNDS.get(
+            app_id_str, models.SUITE_FALLBACK_BACKGROUND),
+        background_custom=False,
+        background_opacity=models.clamp_suite_background_opacity(
+            app.get('background_opacity')))
+
+
 @bp.route('/api/suite/updates/gui')
 def api_suite_gui_download():
     """Télécharge le lanceur Windows du GUI, forcé sur la dernière version."""
@@ -419,7 +533,10 @@ def api_suite_register():
 
 @bp.route('/api/suite/apps/<int:app_id>', methods=['DELETE'])
 def api_suite_delete(app_id):
-    """Supprime une app de la suite."""
+    """Supprime une app de la suite et son illustration personnalisée."""
+    app = models.get_suite_app(app_id)
+    if app:
+        _delete_suite_background_file(app.get('background_url'))
     models.delete_suite_app(app_id)
     return jsonify(ok=True)
 

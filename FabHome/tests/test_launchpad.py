@@ -1,9 +1,11 @@
 """Tests FabHome : launchpad FabSuite et flag home_mode."""
 
 import html
+import io
 import os
 import re
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -12,6 +14,9 @@ from unittest.mock import MagicMock, patch
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
+
+
+PNG_BYTES = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32
 
 
 class FabHomeLaunchpadTests(unittest.TestCase):
@@ -105,6 +110,17 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
+
+    def _app(self, app_id):
+        return next(
+            app for app in self.models.get_suite_apps()
+            if app['app_id'] == app_id)
+
+    def _set_background(self, app_id, url, opacity=15):
+        app = self._app(app_id)
+        self.models.update_suite_app_background(app['id'], url, opacity)
+        self.addCleanup(
+            self.models.update_suite_app_background, app['id'], '', 15)
 
     def _admin_client(self):
         """Client authentifié : les écritures /api exigent la session admin."""
@@ -279,6 +295,187 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         positions = [html.index(name) for name in (
             'Fabtrack', 'PretGo', 'FabBoard', 'FabInventory')]
         self.assertEqual(positions, sorted(positions))
+
+    def test_launchpad_exposes_default_illustrations(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('--launchpad-app-bg: url(', html)
+        for app_id in ('fabtrack', 'pretgo', 'fabboard', 'fabinventory'):
+            self.assertIn(f'/static/img/apps/{app_id}.svg', html)
+        self.assertIn('--launchpad-app-bg-opacity: 0.15', html)
+
+    def test_custom_background_and_opacity_are_rendered(self):
+        self._set_background(
+            'fabtrack', '/uploads/suite-bg/capture.png', 30)
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('/uploads/suite-bg/capture.png', html)
+        self.assertIn('--launchpad-app-bg-opacity: 0.3', html)
+
+    def test_unsafe_background_path_falls_back_to_the_default(self):
+        self._set_background(
+            'fabtrack', '/uploads/suite-bg/../secret.png', 15)
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertNotIn('secret.png', html)
+        self.assertIn('/static/img/apps/fabtrack.svg', html)
+
+    def test_background_columns_exist_with_defaults(self):
+        app = self._app('pretgo')
+        self.assertEqual(app['background_url'], '')
+        self.assertEqual(app['background_opacity'], 15)
+
+    def test_background_columns_migrate_an_old_suite_apps_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'old.db')
+            conn = sqlite3.connect(path)
+            conn.execute('''
+                CREATE TABLE suite_apps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE,
+                    app_id TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL DEFAULT '',
+                    version TEXT NOT NULL DEFAULT '',
+                    suite_version TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    icon TEXT NOT NULL DEFAULT 'bi-app',
+                    color TEXT NOT NULL DEFAULT '#6c757d',
+                    status TEXT NOT NULL DEFAULT 'unknown',
+                    capabilities TEXT NOT NULL DEFAULT '[]',
+                    widgets_json TEXT NOT NULL DEFAULT '[]',
+                    notifications_endpoint TEXT NOT NULL DEFAULT '',
+                    last_seen TEXT NOT NULL DEFAULT '',
+                    last_error TEXT NOT NULL DEFAULT '',
+                    enabled INTEGER NOT NULL DEFAULT 1
+                )
+            ''')
+            conn.execute(
+                "INSERT INTO suite_apps (url, app_id) VALUES ('http://old.test', 'old')")
+            conn.commit()
+            conn.close()
+
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                columns = [
+                    row[1] for row in
+                    conn.execute('PRAGMA table_info(suite_apps)')]
+                migrated = conn.execute(
+                    "SELECT background_url, background_opacity "
+                    "FROM suite_apps WHERE app_id='old'").fetchone()
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+
+        self.assertIn('background_url', columns)
+        self.assertIn('background_opacity', columns)
+        self.assertEqual(migrated['background_url'], '')
+        self.assertEqual(migrated['background_opacity'], 15)
+
+    def test_registering_again_keeps_the_custom_background(self):
+        app = self._app('fabtrack')
+        self.models.update_suite_app_background(
+            app['id'], '/uploads/suite-bg/keep.png', 25)
+        manifest = next(
+            item for item in self.MANIFESTS if item['app'] == 'fabtrack')
+        self.models.create_suite_app('http://fabtrack.test', manifest)
+        refreshed = self._app('fabtrack')
+        self.assertEqual(
+            refreshed['background_url'], '/uploads/suite-bg/keep.png')
+        self.assertEqual(refreshed['background_opacity'], 25)
+        self.models.update_suite_app_background(refreshed['id'], '', 15)
+
+    def test_settings_expose_background_controls(self):
+        page = self._html()
+        self.assertIn('data-app-bg-row', page)
+        self.assertIn('data-app-bg-file', page)
+        self.assertIn('data-app-bg-opacity', page)
+        self.assertIn('/static/img/apps/fabtrack.svg', page)
+
+    def test_background_upload_requires_admin(self):
+        app = self._app('fabtrack')
+        response = self.client.post(
+            f'/api/suite/apps/{app["id"]}/background',
+            data={'file': (io.BytesIO(PNG_BYTES), 'capture.png')},
+            content_type='multipart/form-data')
+        self.assertEqual(response.status_code, 401)
+
+    def test_background_upload_validates_the_file(self):
+        app = self._app('fabtrack')
+        client = self._admin_client()
+        url = f'/api/suite/apps/{app["id"]}/background'
+
+        wrong_format = client.post(
+            url,
+            data={'file': (io.BytesIO(b'<svg/>'), 'capture.svg')},
+            content_type='multipart/form-data')
+        self.assertEqual(wrong_format.status_code, 400)
+
+        wrong_content = client.post(
+            url,
+            data={'file': (io.BytesIO(b'<svg/>'), 'capture.png')},
+            content_type='multipart/form-data')
+        self.assertEqual(wrong_content.status_code, 400)
+
+        too_big = client.post(
+            url,
+            data={'file': (io.BytesIO(PNG_BYTES + b'0' * (2 * 1024 * 1024)),
+                           'capture.png')},
+            content_type='multipart/form-data')
+        self.assertEqual(too_big.status_code, 413)
+
+    def test_background_upload_and_delete_round_trip(self):
+        app = self._app('pretgo')
+        self.addCleanup(
+            self.models.update_suite_app_background, app['id'], '', 15)
+        client = self._admin_client()
+        response = client.post(
+            f'/api/suite/apps/{app["id"]}/background',
+            data={'file': (io.BytesIO(PNG_BYTES), 'capture.png'),
+                  'opacity': '25'},
+            content_type='multipart/form-data')
+        self.assertEqual(response.status_code, 201)
+        payload = response.get_json()
+        self.assertTrue(payload['background_custom'])
+        self.assertEqual(payload['background_opacity'], 25)
+        self.assertTrue(
+            payload['background_url'].startswith('/uploads/suite-bg/'))
+        path = os.path.join(
+            self._tmpdir, 'uploads', 'suite-bg',
+            os.path.basename(payload['background_url']))
+        self.assertTrue(os.path.isfile(path))
+
+        clamped = client.put(
+            f'/api/suite/apps/{app["id"]}/background',
+            json={'opacity': 90})
+        self.assertEqual(clamped.status_code, 200)
+        self.assertEqual(clamped.get_json()['background_opacity'], 50)
+
+        removed = client.delete(
+            f'/api/suite/apps/{app["id"]}/background')
+        self.assertEqual(removed.status_code, 200)
+        removed_payload = removed.get_json()
+        self.assertFalse(removed_payload['background_custom'])
+        self.assertIn(
+            '/static/img/apps/pretgo.svg', removed_payload['background_url'])
+        self.assertFalse(os.path.isfile(path))
+
+    def test_background_opacity_validation(self):
+        app = self._app('fabboard')
+        client = self._admin_client()
+        url = f'/api/suite/apps/{app["id"]}/background'
+
+        missing = client.put(url, json={})
+        self.assertEqual(missing.status_code, 400)
+        invalid = client.put(url, json={'opacity': 'nope'})
+        self.assertEqual(invalid.status_code, 400)
+        low = client.put(url, json={'opacity': -8})
+        self.assertEqual(low.status_code, 200)
+        self.assertEqual(low.get_json()['background_opacity'], 0)
+        self.models.update_suite_app_background(app['id'], '', 15)
 
     def test_settings_modal_has_no_legacy_suite_tab(self):
         page = self._html()

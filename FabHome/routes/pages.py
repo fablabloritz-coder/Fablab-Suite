@@ -40,12 +40,10 @@ def index():
     home_mode = settings.get('home_mode', 'grid')
     if home_mode not in ('launchpad', 'grid'):
         home_mode = 'grid'
-    launchpad_apps = []
-    launchpad_online = 0
-    if home_mode == 'launchpad':
-        launchpad_apps = models.get_launchpad_apps()
-        launchpad_online = sum(
-            1 for app in launchpad_apps if app['status'] == 'running')
+    # La liste sert aussi aux réglages des illustrations, quel que soit le mode.
+    launchpad_apps = models.get_launchpad_apps()
+    launchpad_online = sum(
+        1 for app in launchpad_apps if app['status'] == 'running')
 
     return render_template('index.html',
                            settings=settings, groups=groups, widgets=widgets,
