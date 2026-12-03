@@ -1,5 +1,6 @@
 """Tests du socle HTTP commun : CSRF, en-têtes de sécurité et robots.txt."""
 
+import json
 import os
 import re
 import sys
@@ -41,6 +42,10 @@ class SecurityCommonTests(unittest.TestCase):
         def exempt_endpoint():
             return "ok"
 
+        @app.route("/admin/settings", methods=["POST"])
+        def admin_settings():
+            return "ok"
+
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         init_admin_auth(
@@ -61,6 +66,21 @@ class SecurityCommonTests(unittest.TestCase):
         match = re.search(r"([0-9a-f]{64})", page.get_data(as_text=True))
         self.assertIsNotNone(match, "jeton CSRF absent du rendu")
         return match.group(1)
+
+    def _page_token(self, client, path):
+        page = client.get(path)
+        self.assertEqual(page.status_code, 200)
+        match = re.search(
+            r'name="_csrf_token" value="([0-9a-f]{64})"',
+            page.get_data(as_text=True),
+        )
+        self.assertIsNotNone(match, "jeton CSRF absent de la page")
+        return match.group(1)
+
+    def _audit_entries(self, client):
+        path = client.application.extensions["fabsuite_audit"].path
+        with open(path, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
 
     def test_robots_txt_interdit_l_indexation(self):
         client = self._client()
@@ -124,6 +144,73 @@ class SecurityCommonTests(unittest.TestCase):
         # au controle, y compris sans cookie.
         client = self._client(exempt={"exempt_endpoint"})
         self.assertEqual(client.post("/exempt").status_code, 200)
+
+    def test_journal_audit_login_mot_de_passe_et_ecriture_admin(self):
+        client = self._client()
+        login_token = self._page_token(client, "/admin/login")
+
+        wrong = client.post(
+            "/admin/login",
+            data={
+                "_csrf_token": login_token,
+                "username": "admin",
+                "password": "mauvais-secret",
+            },
+        )
+        self.assertEqual(wrong.status_code, 200)
+
+        success = client.post(
+            "/admin/login",
+            data={
+                "_csrf_token": login_token,
+                "username": "admin",
+                "password": "1234",
+            },
+        )
+        self.assertEqual(success.status_code, 302)
+        self.assertIn("/admin/password", success.headers["Location"])
+
+        password_token = self._page_token(client, "/admin/password")
+        changed = client.post(
+            "/admin/password",
+            data={
+                "_csrf_token": password_token,
+                "current_password": "1234",
+                "new_password": "nouveaupass",
+                "confirm_password": "nouveaupass",
+            },
+        )
+        self.assertEqual(changed.status_code, 302)
+
+        settings_token = self._token(client)
+        settings = client.post(
+            "/admin/settings",
+            data={"_csrf_token": settings_token},
+        )
+        self.assertEqual(settings.status_code, 200)
+        client.get("/admin/logout")
+
+        entries = self._audit_entries(client)
+        self.assertEqual(
+            [entry["event"] for entry in entries],
+            [
+                "login_failure",
+                "login_success",
+                "password_change",
+                "admin_write",
+                "logout",
+            ],
+        )
+        self.assertTrue(all(entry["app"] == "securitytest" for entry in entries))
+        self.assertTrue(all(entry["ip"] for entry in entries))
+
+        path = client.application.extensions["fabsuite_audit"].path
+        with open(path, encoding="utf-8") as handle:
+            raw = handle.read()
+        for secret in ("mauvais-secret", "1234", "nouveaupass"):
+            self.assertNotIn(secret, raw)
+        if os.name == "posix":
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
     def test_origines_parentes_configurables(self):
         client = self._client()

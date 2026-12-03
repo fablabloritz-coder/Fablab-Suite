@@ -26,4 +26,7 @@ EXPOSE 5000
 
 ENTRYPOINT ["/entrypoint.sh"]
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=5)" || exit 1
+
 CMD ["waitress-serve", "--listen=0.0.0.0:5000", "app:app"]

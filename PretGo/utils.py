@@ -14,6 +14,7 @@ import base64
 import logging
 import os
 import smtplib
+import sqlite3
 import ssl
 import threading
 import time as _time

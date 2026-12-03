@@ -20,6 +20,13 @@
 .DS_Store
 Thumbs.db
 
+# Couverture de tests
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+
 # Secrets / local runtime config
 .env
 fabsuite-ubuntu.env

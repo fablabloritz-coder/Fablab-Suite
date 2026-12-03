@@ -6,6 +6,76 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Journal d'audit commun aux quatre applications
+
+**Fonctionnel**
+- `fabsuite_core/auth.py` écrit un journal JSONL `audit.log` dans le dossier de
+  données, en `0600`, avec une rotation à 2 Mo (`audit.log.1`).
+- Événements : connexion réussie / échouée / bloquée, déconnexion, changement
+  de mot de passe réussi ou refusé, et toute écriture sous `/admin`
+  (méthode, chemin, statut, IP, utilisateur connecté).
+- Aucun mot de passe, jeton CSRF ou corps de formulaire n'est journalisé.
+- Le module est copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard.
+  FabInventory garde son journal d'audit SQLite existant.
+
+**Vérifications**
+- Nouveau test racine : parcours connexion échouée, connexion réussie,
+  changement de mot de passe, écriture admin, déconnexion ; ordre des
+  événements vérifié et secrets absents du fichier.
+- Suites FabHome, Fabtrack, PretGo et FabBoard : à relancer.
+
+**Prochaine action**
+- Vérifier les sept points de sortie de la boucle et traiter les PR Dependabot.
+
+---
+
+## 2026-12-03 — Conteneurs : utilisateur app, healthchecks et limites
+
+**Fonctionnel**
+- FabHome et FabInventory ne tournent plus en root : image avec utilisateur `app`,
+  `gosu`, entrypoint qui chown les volumes puis exécute le serveur sous `app`.
+- PretGo et FabInventory disposent d'un `HEALTHCHECK` (les trois autres en avaient déjà un).
+- `docker-compose.yml` : `init`, `no-new-privileges`, `pids_limit: 256` sur les cinq services.
+- README : section « Durcissement des conteneurs » avec les limites assumées
+  (`cap_drop` et `read_only` non activés).
+
+**Vérifications**
+- `sh -n` sur les deux nouveaux entrypoints.
+- `docker-compose.yml` chargé par PyYAML : cinq services, chacun avec `init`,
+  `security_opt` et `pids_limit`.
+- Docker et Podman absents de l'environnement : aucune image n'a pu être construite
+  ni démarrée. Le `HEALTHCHECK` et le passage à `app` restent à vérifier sur un hôte Docker.
+
+**Prochaine action**
+- Ajouter le journal d'audit des actions sensibles.
+
+---
+
+## 2026-12-03 — Qualité : lint certain et couverture mesurée
+
+**Fonctionnel**
+- Ruff analyse tout le dépôt dans le job racine avec les règles qui révèlent une
+  erreur certaine : nom indéfini, import cassé, syntaxe. Le formatage existant
+  n'est pas imposé.
+- La couverture des modules racine est mesurée à chaque passage et bloquée sous
+  60 % (`pyproject.toml`).
+- `requirements-dev.txt` épingle ruff et coverage.
+- Le lint a révélé un vrai défaut PretGo : `utils.py` utilisait `sqlite3.Row`
+  sans importer `sqlite3`. La détection de la colonne `reminder_kind` échouait
+  donc silencieusement et les rappels « retour sous 24h » étaient journalisés
+  comme des retards. Import ajouté et test de non-régression sur le type
+  journalisé.
+
+**Vérifications**
+- `ruff check .` : aucune erreur.
+- Tests racine sous coverage : succès, 64 % de couverture (seuil 60 %).
+- Suite PretGo complète : succès.
+
+**Prochaine action**
+- Durcir les conteneurs : utilisateur non root, healthcheck, limites.
+
+---
+
 ## 2026-12-03 — Dépendances : Dependabot, CodeQL et revue des PR
 
 **Fonctionnel**

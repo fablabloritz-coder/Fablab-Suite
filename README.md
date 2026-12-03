@@ -82,6 +82,18 @@ Gestion Docker Compose depuis votre poste Windows :
 5. **Status** — état en cours de chaque conteneur
 6. **Logs** — logs de toutes les apps ou d'une app spécifique
 
+### Durcissement des conteneurs
+
+- Les cinq images créent un utilisateur système `app` et démarrent le serveur avec `gosu` :
+  le processus applicatif n'est jamais root, seuls le `chown` des volumes et le passage à
+  `app` s'exécutent en root au démarrage.
+- Chaque image embarque un `HEALTHCHECK` sur sa page d'accueil ou son endpoint de santé.
+- `docker-compose.yml` ajoute `init`, `no-new-privileges`, une limite de 256 processus et
+  les limites mémoire déjà présentes. Les journaux restent plafonnés par le pilote `json-file`.
+- Limites assumées : `cap_drop: ALL` n'est pas activé car l'entrypoint a besoin de `chown`
+  et de `setuid` pour gosu ; `read_only` n'est pas activé car les applications écrivent
+  dans leurs volumes et leur répertoire temporaire.
+
 ### Serveur SSH
 
 Déploiement et maintenance d'un serveur Ubuntu distant :
@@ -362,6 +374,22 @@ En Docker, le fichier se trouve dans le volume de données de l'application : `F
 
 FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`. Pour les autres applications, le changement de mot de passe reste disponible depuis leur page d'administration.
 
+### Journal d'audit
+
+FabHome, Fabtrack, PretGo et FabBoard écrivent un journal JSONL dans
+`<data_dir>/audit.log` (droits `0600`, rotation à 2 Mo avec un seul fichier
+`audit.log.1`). Chaque ligne contient l'horodatage UTC, l'application,
+l'événement, l'IP, la méthode et le chemin ; l'utilisateur est ajouté quand il
+est connecté.
+
+Événements enregistrés : `login_success`, `login_failure`, `login_blocked`,
+`logout`, `password_change`, `password_change_failure` et `admin_write`
+(méthode, chemin et statut HTTP pour toute écriture sous `/admin`). Aucun mot
+de passe, jeton CSRF ni corps de formulaire n'est écrit.
+
+FabInventory possède déjà son propre journal d'audit en base SQLite, visible
+dans son administration ; il conserve ce mécanisme.
+
 ## Tests et intégration continue
 
 ### Tests unitaires
@@ -385,6 +413,22 @@ cd FabInventory/FabInventory && python3 tests/run_all.py # un processus par modu
 
 FabInventory passe par `tests/run_all.py` parce que `app.py` fige son chemin de base à l'import :
 lancer chaque module dans son propre processus garantit à chacun sa base temporaire isolée.
+
+### Lint et couverture
+
+Le job `unittest (racine)` installe `requirements-dev.txt`, lance ruff sur tout le dépôt puis
+mesure la couverture des modules racine. Seules les erreurs certaines sont bloquantes
+(`E9`, `F63`, `F7`, `F82`) : le formatage existant n'est pas imposé.
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/ruff check .
+modules=$(cd tests && ls test_*.py | grep -vx 'test_release_versions.py' | sed 's/\.py$//' | sort)
+PYTHONPATH="$PWD/tests" .venv/bin/coverage run -m unittest $modules
+.venv/bin/coverage report
+```
+
+Le seuil de couverture (60 %) et les modules mesurés sont définis dans `pyproject.toml`.
 
 ### Smoke test des cinq applications
 
