@@ -17,9 +17,10 @@ action imperative.
   des catégories matériel encore présentes est complété.
 
 **Vérifications**
-- `test_categories_persistantes` : 5 tests (base neuve, catégorie matériel
-  supprimée, catégorie ajoutée, catégorie personne supprimée, lieu supprimé).
-- Suite PretGo complète : 83 tests.
+- `test_categories_persistantes` : 7 tests (base neuve, catégorie matériel
+  supprimée, catégorie ajoutée, catégorie personne supprimée, lieu supprimé,
+  base existante vidée, premier démarrage interrompu).
+- Suite PretGo complète : 85 tests.
 - Version PretGo 1.12.1 et note de release ; le tag `pretgo-v1.12.1` sera
   créé par `Auto release` après la fusion.
 

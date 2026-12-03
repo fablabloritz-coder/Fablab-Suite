@@ -5,7 +5,11 @@ Toutes les données sont stockées localement dans le dossier 'data/'.
 
 import sqlite3
 import os
-from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
+from fabsuite_core.schema import (
+    assert_min_schema_version,
+    get_schema_version,
+    stamp_schema_version,
+)
 
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
@@ -134,16 +138,16 @@ def init_db():
     conn = get_db()
     cursor = conn.cursor()
 
-    # Tables présentes avant cette initialisation : sert à ne semer les
-    # données de référence qu'à la création de la base. Sans cette
-    # distinction, une catégorie supprimée par l'utilisateur réapparaîtrait à
-    # chaque redémarrage (le seed était rejoué à chaque init_db()).
-    tables_initiales = {
-        row['name']
-        for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        ).fetchall()
-    }
+    # `PRAGMA user_version` n'est estampillé qu'en fin d'init_db(). Une base
+    # neuve ou un premier démarrage interrompu avant l'estampille vaut 0 : le
+    # seed des données de référence doit alors compléter les tables encore
+    # vides. Une base déjà estampillée a terminé son initialisation : on ne
+    # ressème jamais, sinon une catégorie supprimée par l'utilisateur
+    # réapparaîtrait à chaque redémarrage.
+    version_avant = get_schema_version(conn)
+
+    def table_vide(nom):
+        return conn.execute(f'SELECT 1 FROM {nom} LIMIT 1').fetchone() is None
 
     cursor.executescript('''
         CREATE TABLE IF NOT EXISTS personnes (
@@ -429,7 +433,7 @@ def init_db():
         ('Réseau', 'NET'),
         ('Autre', 'DIV'),
     ]
-    if 'categories_materiel' not in tables_initiales:
+    if version_avant == 0 and table_vide('categories_materiel'):
         for nom, prefixe in categories_defaut:
             cursor.execute(
                 'INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)',
@@ -449,7 +453,7 @@ def init_db():
         ('agent', 'Agent', 'bi-person-badge', '#fef7e0', '#ea8600', 3),
         ('non_enseignant', 'Non enseignant', 'bi-person', '#f1f3f4', '#5f6368', 4),
     ]
-    if 'categories_personnes' not in tables_initiales:
+    if version_avant == 0 and table_vide('categories_personnes'):
         for cle, libelle, icone, bg, txt, ordre in categories_personnes_defaut:
             cursor.execute(
                 '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
@@ -462,7 +466,7 @@ def init_db():
         'Salle informatique', 'CDI', 'Salle de réunion',
         'Bureau administratif', 'Atelier', 'Gymnase',
     ]
-    if 'lieux' not in tables_initiales:
+    if version_avant == 0 and table_vide('lieux'):
         for nom_lieu in lieux_defaut:
             cursor.execute('INSERT INTO lieux (nom) VALUES (?)', (nom_lieu,))
 

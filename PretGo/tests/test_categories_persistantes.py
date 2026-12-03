@@ -86,6 +86,19 @@ class DonneesReferencePersistantesTests(unittest.TestCase):
         self.assertNotIn('CDI', self._valeurs('lieux'))
         self.assertIn('Salle informatique', self._valeurs('lieux'))
 
+    def test_base_existante_videe_ne_resseme_pas(self):
+        self._executer("DELETE FROM categories_materiel")
+        database.init_db()
+        self.assertEqual(self._valeurs('categories_materiel'), set())
+
+    def test_premier_demarrage_interrompu_est_complete(self):
+        # Tables créées, seed non terminé : user_version vaut encore 0 et les
+        # catégories sont vides. Le démarrage suivant doit les recréer.
+        self._executer("DELETE FROM categories_materiel")
+        self._executer("PRAGMA user_version = 0")
+        database.init_db()
+        self.assertIn('Livres', self._valeurs('categories_materiel'))
+
 
 if __name__ == '__main__':
     unittest.main()
