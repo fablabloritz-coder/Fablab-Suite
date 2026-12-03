@@ -2,7 +2,7 @@
 PretGo — Fonctions utilitaires partagées entre les blueprints.
 """
 
-from flask import g, redirect, url_for, flash, session, request, Response
+from flask import current_app, g, redirect, url_for, flash, session, request, Response
 from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR
 from fabsuite_core.auth import admin_required
 from reservations_logic import get_reservation_risks
@@ -130,6 +130,23 @@ def get_app_db():
     if '_db' not in g:
         g._db = get_db()
     return g._db
+
+
+def verifier_mot_de_passe_admin(password):
+    """Vérifie le mot de passe du compte administrateur unique.
+
+    Utilisé pour les confirmations sensibles (liste rouge) : la session admin
+    ne suffit pas, il faut ressaisir le mot de passe.
+    """
+    store = current_app.extensions.get('fabsuite_auth')
+    if store is None or not password:
+        return False
+    try:
+        return bool(store.verify('admin', password))
+    except (RuntimeError, OSError):
+        # Fichier d'authentification illisible : on refuse sans exposer
+        # le contenu de l'erreur à l'utilisateur.
+        return False
 
 
 # ============================================================

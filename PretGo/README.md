@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.13.0 — 2026-12-03
+
+#### Liste rouge des emprunteurs
+
+- Une liste rouge administrative permet de signaler une personne avec un motif obligatoire ; le motif peut être remplacé en réajoutant la personne et le signalement se retire manuellement.
+- Un prêt pour une personne signalée affiche une alerte et impose la ressaisie du mot de passe administrateur ; le prêt reste possible et conserve la trace de la confirmation et du motif.
+- Le signalement est rattaché à la fiche de la personne, pas à sa classe ni à son année : il est conservé lors d'un changement de classe, d'une absence ou d'un retour à la rentrée.
+
+---
+
 ### v1.12.1 — 2026-12-03
 
 #### Catégories supprimées conservées

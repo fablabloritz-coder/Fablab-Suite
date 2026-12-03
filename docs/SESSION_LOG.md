@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-03 — PretGo 1.13.0 : liste rouge des emprunteurs
+
+**Fonctionnel**
+- Page Administration → Liste rouge : ajout d'une personne avec motif obligatoire
+  (500 caractères), remplacement du motif en réajoutant la personne, retrait
+  manuel. Les fiches désactivées restent visibles et signalées comme inactives.
+- Nouveau prêt : alerte rouge et champ de mot de passe administrateur requis
+  uniquement pour une personne signalée. Le prêt reste possible et enregistre
+  la confirmation ainsi qu'un instantané du motif.
+- Le signalement est lié à `personnes.id`, jamais à la classe ni à l'année :
+  changement de classe, absence et retour à la rentrée le conservent.
+- Badge dans la liste des personnes et sur le détail d'un prêt confirmé ;
+  `/api/personnes` expose seulement le booléen, jamais le motif.
+
+**Vérifications**
+- PretGo : 98 tests OK, dont 12 nouveaux tests liste rouge (motif obligatoire,
+  mauvais mot de passe, bon mot de passe, prêt normal, retrait, API, cascade et
+  synchronisation de rentrée).
+- `py_compile` et `node --check` OK.
+- À confirmer en CI : tests racine, tests FabInventory, cinq scénarios
+  Playwright, cohérence des notes/changelog.
+
+**Risques / non couverts**
+- Docker absent : image non validée.
+- Le contrôle du mot de passe est limité à 5 essais par minute et par adresse IP
+  en mémoire du processus ; un redémarrage réinitialise le compteur.
+- Aucun test visuel navigateur de la page admin ni du formulaire de prêt.
+
+---
+
 ## 2026-12-03 — FabHome 1.11.1 : launchpad lisible dans les deux thèmes
 
 **Fonctionnel**

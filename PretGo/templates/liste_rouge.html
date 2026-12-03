@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Liste rouge - Administration{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="page-title mb-0">
+        <i class="bi bi-exclamation-octagon-fill text-danger"></i> Liste rouge
+    </h1>
+    <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Retour
+    </a>
+</div>
+
+<div class="alert alert-danger d-flex align-items-start">
+    <i class="bi bi-shield-exclamation fs-5 me-2 mt-1"></i>
+    <div>
+        <strong>Un prêt reste possible, sous contrôle.</strong>
+        Lorsqu'une personne signalée emprunte du matériel, PretGo affiche une alerte et
+        demande le mot de passe administrateur. Le prêt est alors enregistré et conserve
+        la trace de cette confirmation.
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-danger bg-opacity-10">
+            <div class="number text-danger">{{ entrees|length }}</div>
+            <div class="label">Signalement(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-warning bg-opacity-10">
+            <div class="number text-warning">{{ inactifs }}</div>
+            <div class="label">Fiche(s) désactivée(s)</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0"><i class="bi bi-person-plus-fill text-danger"></i> Ajouter ou modifier un signalement</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('liste_rouge.ajouter_liste_rouge') }}" id="formListeRouge">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="lr-search">Personne</label>
+                        <div class="position-relative">
+                            <div class="search-box">
+                                <i class="bi bi-search"></i>
+                                <input type="text" id="lr-search" class="form-control"
+                                       placeholder="Tapez un nom ou prénom..." autocomplete="off">
+                            </div>
+                            <div id="lr-results" class="autocomplete-results" style="display:none"></div>
+                        </div>
+                        <input type="hidden" name="personne_id" id="lr-personne-id" value="">
+                        <div id="lr-selected" class="mt-2" style="display:none"></div>
+                        <div class="form-text">
+                            Si la personne est déjà signalée, le nouveau motif remplacera l'ancien.
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="lr-raison">Motif du signalement</label>
+                        <textarea name="raison" id="lr-raison" class="form-control" rows="4"
+                                  maxlength="500" required
+                                  placeholder="Ex. : matériel non restitué, dégradation constatée, consigne de l'équipe..."></textarea>
+                        <div class="form-text">500 caractères maximum. Ce motif est visible uniquement dans cette page d'administration.</div>
+                    </div>
+                    <button type="submit" class="btn btn-danger w-100" id="lr-submit" disabled>
+                        <i class="bi bi-exclamation-octagon-fill"></i> Enregistrer le signalement
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0"><i class="bi bi-list-check text-danger"></i> Personnes signalées</h5>
+            </div>
+            <div class="card-body p-0">
+                {% if entrees %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Personne</th>
+                                <th>Motif</th>
+                                <th>Ajouté le</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for entree in entrees %}
+                            <tr class="{% if not entree.actif %}table-secondary{% endif %}">
+                                <td>
+                                    <strong>{{ entree.nom }} {{ entree.prenom }}</strong>
+                                    {% if entree.actif %}
+                                    <span class="badge bg-success ms-1">Actif</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary ms-1">Inactif</span>
+                                    {% endif %}
+                                    <div class="small text-muted">
+                                        {{ entree.categorie | label_categorie }}
+                                        {% if entree.classe %} — {{ entree.classe }}{% endif %}
+                                    </div>
+                                </td>
+                                <td style="white-space: pre-wrap; min-width: 14rem;">{{ entree.raison }}</td>
+                                <td class="text-nowrap">{{ entree.ajoute_le | format_date }}</td>
+                                <td class="text-end">
+                                    <form method="POST"
+                                          action="{{ url_for('liste_rouge.retirer_liste_rouge', entree_id=entree.id) }}"
+                                          onsubmit="return confirm('Retirer ce signalement ?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-success"
+                                                title="Retirer de la liste rouge">
+                                            <i class="bi bi-check2-circle"></i> Retirer
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-check2-circle fs-1 text-success d-block mb-2"></i>
+                    Aucune personne sur liste rouge.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-4 border-start border-4 border-info">
+            <div class="card-body">
+                <h6 class="mb-2"><i class="bi bi-calendar-check text-info"></i> Conservé d'une année scolaire à l'autre</h6>
+                <p class="text-muted mb-0 small">
+                    Le signalement est rattaché à la fiche de la personne, pas à sa classe ni à son année.
+                    La synchronisation de rentrée peut changer sa classe, désactiver un élève absent ou
+                    réactiver un élève de retour : le signalement reste en place. Retirez-le manuellement
+                    lorsque la situation est réglée.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const recherche = document.getElementById('lr-search');
+    const resultats = document.getElementById('lr-results');
+    const personneId = document.getElementById('lr-personne-id');
+    const selection = document.getElementById('lr-selected');
+    const bouton = document.getElementById('lr-submit');
+    if (!recherche || !resultats || !personneId || !selection || !bouton) return;
+
+    let minuterie = null;
+
+    function esc(valeur) {
+        return String(valeur == null ? '' : valeur)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function choisir(personne) {
+        personneId.value = personne.id;
+        recherche.value = personne.nom + ' ' + personne.prenom;
+        selection.innerHTML =
+            '<div class="alert alert-info py-2 mb-0">'
+            + '<strong>' + esc(personne.nom) + ' ' + esc(personne.prenom) + '</strong>'
+            + (personne.classe ? ' <span class="text-muted">(' + esc(personne.classe) + ')</span>' : '')
+            + (personne.liste_rouge
+                ? '<div class="small text-danger mt-1"><i class="bi bi-exclamation-triangle-fill"></i> Déjà signalé : le motif sera remplacé.</div>'
+                : '')
+            + '</div>';
+        selection.style.display = 'block';
+        resultats.style.display = 'none';
+        bouton.disabled = false;
+    }
+
+    recherche.addEventListener('input', function () {
+        const requete = this.value.replace(/\s+/g, ' ').trim();
+        clearTimeout(minuterie);
+        personneId.value = '';
+        bouton.disabled = true;
+        selection.style.display = 'none';
+        if (!requete) {
+            resultats.style.display = 'none';
+            return;
+        }
+        minuterie = setTimeout(function () {
+            fetch('/api/personnes?q=' + encodeURIComponent(requete))
+                .then(function (reponse) { return reponse.json(); })
+                .then(function (personnes) {
+                    resultats.innerHTML = '';
+                    if (!personnes.length) {
+                        resultats.innerHTML = '<div class="autocomplete-item"><em>Aucun résultat. '
+                            + '<a href="/personnes/ajouter">Ajouter une personne</a></em></div>';
+                    } else {
+                        personnes.forEach(function (personne) {
+                            const item = document.createElement('div');
+                            item.className = 'autocomplete-item';
+                            item.innerHTML = '<div class="name">' + esc(personne.nom) + ' ' + esc(personne.prenom)
+                                + (personne.liste_rouge ? ' <span class="badge bg-danger">Liste rouge</span>' : '')
+                                + '</div><div class="details">' + esc(personne.categorie_label || personne.categorie)
+                                + (personne.classe ? ' — ' + esc(personne.classe) : '') + '</div>';
+                            item.addEventListener('click', function () { choisir(personne); });
+                            resultats.appendChild(item);
+                        });
+                    }
+                    resultats.style.display = 'block';
+                })
+                .catch(function () {
+                    resultats.style.display = 'none';
+                });
+        }, 200);
+    });
+
+    document.addEventListener('click', function (evenement) {
+        if (!recherche.contains(evenement.target) && !resultats.contains(evenement.target)) {
+            resultats.style.display = 'none';
+        }
+    });
+
+    document.getElementById('formListeRouge').addEventListener('submit', function (evenement) {
+        if (!personneId.value) {
+            evenement.preventDefault();
+            alert('Sélectionnez une personne dans la liste.');
+        }
+    });
+})();
+</script>
+{% endblock %}
