@@ -5,12 +5,16 @@ import os
 import json
 import logging
 import re
-from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
+from fabsuite_core.schema import (
+    assert_min_schema_version,
+    get_schema_version,
+    stamp_schema_version,
+)
 
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026042801
+FABHOME_SCHEMA_VERSION = 2026120301
 
 
 def get_db():
@@ -129,7 +133,7 @@ def init_db():
             last_seen              TEXT    NOT NULL DEFAULT '',
             last_error             TEXT    NOT NULL DEFAULT '',
             background_url         TEXT    NOT NULL DEFAULT '',
-            background_opacity     INTEGER NOT NULL DEFAULT 15,
+            background_opacity     INTEGER NOT NULL DEFAULT 20,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
     ''')
@@ -254,7 +258,15 @@ def init_db():
     if 'background_url' not in suite_cols:
         conn.execute("ALTER TABLE suite_apps ADD COLUMN background_url TEXT NOT NULL DEFAULT ''")
     if 'background_opacity' not in suite_cols:
-        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 15')
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 20')
+
+    if get_schema_version(conn) < FABHOME_SCHEMA_VERSION:
+        # 1.11.0 utilisait 15 % par défaut : aligner une fois les apps encore
+        # sur cette valeur, sans toucher aux opacités choisies manuellement.
+        conn.execute(
+            'UPDATE suite_apps SET background_opacity=? '
+            'WHERE background_opacity=15',
+            (SUITE_BACKGROUND_OPACITY_DEFAULT,))
 
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
@@ -803,7 +815,7 @@ SUITE_DEFAULT_BACKGROUNDS = {
     'fabhome': '/static/img/apps/fabhome.svg',
 }
 SUITE_FALLBACK_BACKGROUND = '/static/img/apps/default.svg'
-SUITE_BACKGROUND_OPACITY_DEFAULT = 15
+SUITE_BACKGROUND_OPACITY_DEFAULT = 20
 SUITE_BACKGROUND_OPACITY_MAX = 50
 _SUITE_BACKGROUND_PATH = re.compile(
     r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')

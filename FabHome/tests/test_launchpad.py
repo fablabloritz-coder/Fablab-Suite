@@ -116,11 +116,11 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             app for app in self.models.get_suite_apps()
             if app['app_id'] == app_id)
 
-    def _set_background(self, app_id, url, opacity=15):
+    def _set_background(self, app_id, url, opacity=20):
         app = self._app(app_id)
         self.models.update_suite_app_background(app['id'], url, opacity)
         self.addCleanup(
-            self.models.update_suite_app_background, app['id'], '', 15)
+            self.models.update_suite_app_background, app['id'], '', 20)
 
     def _admin_client(self):
         """Client authentifié : les écritures /api exigent la session admin."""
@@ -302,7 +302,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('--launchpad-app-bg: url(', html)
         for app_id in ('fabtrack', 'pretgo', 'fabboard', 'fabinventory'):
             self.assertIn(f'/static/img/apps/{app_id}.svg', html)
-        self.assertIn('--launchpad-app-bg-opacity: 0.15', html)
+        self.assertIn('--launchpad-app-bg-opacity: 0.2', html)
 
     def test_custom_background_and_opacity_are_rendered(self):
         self._set_background(
@@ -314,7 +314,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
 
     def test_unsafe_background_path_falls_back_to_the_default(self):
         self._set_background(
-            'fabtrack', '/uploads/suite-bg/../secret.png', 15)
+            'fabtrack', '/uploads/suite-bg/../secret.png', 20)
         self.models.update_setting('home_mode', 'launchpad', 1)
         html = self._html()
         self.assertNotIn('secret.png', html)
@@ -323,7 +323,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_background_columns_exist_with_defaults(self):
         app = self._app('pretgo')
         self.assertEqual(app['background_url'], '')
-        self.assertEqual(app['background_opacity'], 15)
+        self.assertEqual(app['background_opacity'], 20)
 
     def test_background_columns_migrate_an_old_suite_apps_table(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -373,7 +373,49 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('background_url', columns)
         self.assertIn('background_opacity', columns)
         self.assertEqual(migrated['background_url'], '')
-        self.assertEqual(migrated['background_opacity'], 15)
+        self.assertEqual(migrated['background_opacity'], 20)
+
+    def test_existing_default_opacity_is_bumped_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'old-1.11.db')
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.execute(
+                    "INSERT INTO suite_apps (url, app_id, background_opacity) "
+                    "VALUES ('http://default.test', 'default', 15)")
+                conn.execute(
+                    "INSERT INTO suite_apps (url, app_id, background_opacity) "
+                    "VALUES ('http://custom.test', 'custom', 30)")
+                conn.execute('PRAGMA user_version = 2026042801')
+                conn.commit()
+                conn.close()
+
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                migrated = dict(conn.execute(
+                    "SELECT app_id, background_opacity FROM suite_apps"))
+                conn.execute(
+                    "UPDATE suite_apps SET background_opacity=15 "
+                    "WHERE app_id='custom'")
+                conn.commit()
+                conn.close()
+
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                refreshed = dict(conn.execute(
+                    "SELECT app_id, background_opacity FROM suite_apps"))
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+
+        self.assertEqual(migrated['default'], 20)
+        self.assertEqual(migrated['custom'], 30)
+        # La migration ne s'applique qu'une fois : un 15 % choisi ensuite
+        # n'est plus réaligné.
+        self.assertEqual(refreshed['custom'], 15)
 
     def test_registering_again_keeps_the_custom_background(self):
         app = self._app('fabtrack')
@@ -386,7 +428,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(
             refreshed['background_url'], '/uploads/suite-bg/keep.png')
         self.assertEqual(refreshed['background_opacity'], 25)
-        self.models.update_suite_app_background(refreshed['id'], '', 15)
+        self.models.update_suite_app_background(refreshed['id'], '', 20)
 
     def test_settings_expose_background_controls(self):
         page = self._html()
@@ -430,7 +472,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_background_upload_and_delete_round_trip(self):
         app = self._app('pretgo')
         self.addCleanup(
-            self.models.update_suite_app_background, app['id'], '', 15)
+            self.models.update_suite_app_background, app['id'], '', 20)
         client = self._admin_client()
         response = client.post(
             f'/api/suite/apps/{app["id"]}/background',
@@ -475,7 +517,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         low = client.put(url, json={'opacity': -8})
         self.assertEqual(low.status_code, 200)
         self.assertEqual(low.get_json()['background_opacity'], 0)
-        self.models.update_suite_app_background(app['id'], '', 15)
+        self.models.update_suite_app_background(app['id'], '', 20)
 
     def test_settings_modal_has_no_legacy_suite_tab(self):
         page = self._html()

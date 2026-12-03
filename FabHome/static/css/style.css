@@ -2294,17 +2294,17 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 .launchpad-app::before {
     background-image: var(--launchpad-app-bg, none);
     background-repeat: no-repeat;
-    background-position: right -14% center;
-    background-size: 74% auto;
-    opacity: var(--launchpad-app-bg-opacity, 0.15);
+    background-position: right -16% center;
+    background-size: 60% auto;
+    opacity: var(--launchpad-app-bg-opacity, 0.2);
 }
 
 .launchpad-app::after {
     background: linear-gradient(
         90deg,
         var(--fh-card-bg) 0%,
-        color-mix(in srgb, var(--fh-card-bg) 62%, transparent) 42%,
-        transparent 78%
+        color-mix(in srgb, var(--fh-card-bg) 70%, transparent) 46%,
+        transparent 86%
     );
 }
 
@@ -2334,7 +2334,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     border-radius: 8px;
     background-color: var(--fh-card-bg);
     background-position: center;
-    background-size: cover;
+    background-repeat: no-repeat;
+    background-size: contain;
 }
 
 .launchpad-bg-meta {

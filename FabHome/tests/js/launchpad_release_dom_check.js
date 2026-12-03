@@ -184,7 +184,12 @@ const apply = applyRenderer(
     updatedStale = stale;
   },
 );
-apply([{ id: 5, status: "running", version: "2.1.4", enabled: true }]);
+// FabHome n'a pas de carte dans le launchpad : il ne doit pas compter dans
+// le résumé. Sans carte correspondante, `qs` renvoie null pour son id.
+apply([
+  { id: 5, status: "running", version: "2.1.4", enabled: true },
+  { id: 1, app_id: "fabhome", status: "running", version: "1.11.1", enabled: true },
+]);
 const apps = {
   className: tile.className,
   label: tileLabel.textContent,
