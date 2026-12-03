@@ -470,8 +470,10 @@ Réglages par application, utiles pour lancer une application seule :
 Cinq scénarios, un par application : parcours anonyme, refus d'une action admin, connexion
 `admin` / `1234`, changement de mot de passe imposé et accès à l'administration. Fabtrack,
 PretGo et FabBoard enchaînent aussi un parcours métier : saisie d'une consommation, création
-d'un prêt et ajout d'une slide sur l'écran 2. Chaque app démarre sur un port libre avec une
-base temporaire ; aucune donnée réelle n'est utilisée.
+d'un prêt et ajout d'une slide sur l'écran 2. Un scénario supplémentaire est dédié à la page
+Administration → Liste rouge de PretGo : ajout et remplacement de motif, alerte au prêt avec
+confirmation par mot de passe administrateur, trace sur la fiche et retrait du signalement.
+Chaque app démarre sur un port libre avec une base temporaire ; aucune donnée réelle n'est utilisée.
 Les dépendances des cinq applications doivent être installées dans le même environnement
 (voir la commande d'installation détaillée dans `tests/e2e/README.md`).
 
@@ -494,7 +496,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 |---|---|---|
 | `tests.yml` | push sur `main`, pull request, manuel | Tests racine et garde-fou des notes de version en attente dès la PR, check requis `unittest (racine)` |
 | `fabinventory-tests.yml` | push sur `main` (FabInventory), pull request, manuel | Suites FabInventory, compilation des templates et parc 500 PC ; check requis `unittest FabInventory` |
-| `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin) et parcours métier Fabtrack / PretGo / FabBoard ; check requis `Cinq scénarios Playwright` |
+| `e2e.yml` | push sur `main`, pull request, manuel | Cinq scénarios Playwright (anonyme, action admin refusée, connexion, changement imposé, admin), parcours métier Fabtrack / PretGo / FabBoard et scénario dédié à la liste rouge PretGo ; check requis `Cinq scénarios Playwright` |
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
 | `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; avec `AUTO_RELEASE_TOKEN`, les workflows `pull_request` se déclenchent et la PR s'auto-merge, sinon les trois checks sont lancés en diagnostic |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
