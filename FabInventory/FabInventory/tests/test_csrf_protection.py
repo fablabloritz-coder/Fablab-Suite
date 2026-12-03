@@ -59,7 +59,7 @@ class CsrfProtectionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertIn("Formulaire expiré", response.get_data(as_text=True))
 
-    def test_connexion_avec_jeton_acceptee(self):
+    def _login(self):
         token = self._token()
         response = self.client.post(
             "/admin/login",
@@ -67,6 +67,39 @@ class CsrfProtectionTests(unittest.TestCase):
                 "username": "admin",
                 "password": "csrf-test-password",
                 "_csrf_token": token,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        return response
+
+    def test_connexion_avec_jeton_acceptee(self):
+        response = self._login()
+        self.assertEqual(response.headers["Location"], "/admin/")
+
+    def test_la_page_admin_porte_le_jeton_et_le_script(self):
+        self._login()
+        page = self.client.get("/admin/settings")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn('name="csrf-token"', html)
+        self.assertIn('name="_csrf_token"', html)
+        self.assertIn("X-CSRF-Token", html)
+
+    def test_changement_de_mot_de_passe_avec_jeton(self):
+        self._login()
+        page = self.client.get("/admin/settings")
+        match = re.search(
+            r'name="_csrf_token" value="([0-9a-f]{64})"',
+            page.get_data(as_text=True),
+        )
+        self.assertIsNotNone(match)
+        response = self.client.post(
+            "/admin/settings",
+            data={
+                "old_password": "csrf-test-password",
+                "new_password": "nouveau-mot-de-passe",
+                "confirm_password": "nouveau-mot-de-passe",
+                "_csrf_token": match.group(1),
             },
         )
         self.assertEqual(response.status_code, 302)

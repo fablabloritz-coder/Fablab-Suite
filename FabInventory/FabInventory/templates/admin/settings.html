@@ -20,6 +20,7 @@
         <div class="alert alert-danger small">{{ error }}</div>
         {% endif %}
         <form method="POST">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label">Mot de passe actuel</label>
             <input type="password" name="old_password" class="form-control" required autocomplete="current-password">

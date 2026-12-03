@@ -48,6 +48,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Dépendances du socle HTTP partagé
+        # `tests/test_security_common.py` importe Flask et le module partagé
+        # `fabsuite_core.auth` : les versions testées sont celles de FabHome.
+        run: python3 -m pip install --disable-pip-version-check -r FabHome/requirements.txt
+
       - name: Notes de version en attente
         # `--check` compare les commits de l'application depuis son dernier tag
         # a la version courante : une note ecrite pour cette version couvre la

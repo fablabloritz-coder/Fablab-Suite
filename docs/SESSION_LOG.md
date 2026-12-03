@@ -26,16 +26,18 @@ action imperative.
 **Vérifications**
 - `tests/test_security_common.py` : 9 tests (formulaire, en-tête, API, cookie
   absent, mode test, endpoint exempté, en-têtes, robots).
-- `FabInventory/tests/test_csrf_protection.py` : 6 tests (connexion avec et
-  sans jeton, API JSON, en-têtes, 404).
+- `FabInventory/tests/test_csrf_protection.py` : 8 tests (connexion avec et
+  sans jeton, page admin, changement de mot de passe, API JSON, en-têtes, 404).
 - Suites complètes : racine 344 tests, PretGo 85, FabHome 89, Fabtrack 111,
   FabBoard 108, FabInventory 42 modules.
 - Scripts CSRF extraits et validés par `node --check`.
+- Les appels API directs des tests Playwright portent le jeton, et le job
+  racine installe les dépendances Flask nécessaires au test partagé.
 
 **Risques / non couverts**
 - Le jeton des formulaires est injecté par JavaScript : sans JS, une écriture
-  affiche la page « Formulaire expiré ». La connexion FabInventory porte en
-  plus un jeton rendu côté serveur.
+  affiche la page « Formulaire expiré ». La connexion FabInventory et le
+  changement de mot de passe portent en plus un jeton rendu côté serveur.
 - Le contrôle ne s'applique pas aux requêtes sans cookie de session, pour ne
   pas casser les scripts d'inventaire et les appels inter-applications.
 

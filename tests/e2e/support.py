@@ -328,3 +328,11 @@ class SmokeRun:
                     f"{self.spec.admin_path} : marqueur "
                     f"{self.spec.admin_marker!r} absent"
                 )
+            # Les appels `context.request` du parcours métier ne passent pas
+            # par le navigateur : ils doivent porter le jeton CSRF comme le
+            # ferait le fetch de la page.
+            token = self.page.get_attribute(
+                'meta[name="csrf-token"]', "content"
+            )
+            assert token, "jeton CSRF absent de la page admin"
+            self.context.set_extra_http_headers({"X-CSRF-Token": token})
