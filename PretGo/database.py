@@ -134,6 +134,17 @@ def init_db():
     conn = get_db()
     cursor = conn.cursor()
 
+    # Tables présentes avant cette initialisation : sert à ne semer les
+    # données de référence qu'à la création de la base. Sans cette
+    # distinction, une catégorie supprimée par l'utilisateur réapparaîtrait à
+    # chaque redémarrage (le seed était rejoué à chaque init_db()).
+    tables_initiales = {
+        row['name']
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+
     cursor.executescript('''
         CREATE TABLE IF NOT EXISTS personnes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -404,7 +415,10 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
-    # Catégories de matériel par défaut
+    # Catégories de matériel par défaut : semées uniquement à la création de
+    # la table. Une catégorie supprimée par l'utilisateur ne doit pas revenir
+    # au prochain démarrage ; les bases antérieures reçoivent seulement le
+    # préfixe manquant des catégories encore présentes.
     categories_defaut = [
         ('Informatique', 'PC'),
         ('Audio/Vidéo', 'AV'),
@@ -415,11 +429,14 @@ def init_db():
         ('Réseau', 'NET'),
         ('Autre', 'DIV'),
     ]
-    for nom, prefixe in categories_defaut:
-        try:
-            cursor.execute('INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)', (nom, prefixe))
-        except sqlite3.IntegrityError:
-            # Mettre à jour le préfixe si la catégorie existe déjà sans préfixe
+    if 'categories_materiel' not in tables_initiales:
+        for nom, prefixe in categories_defaut:
+            cursor.execute(
+                'INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)',
+                (nom, prefixe)
+            )
+    else:
+        for nom, prefixe in categories_defaut:
             cursor.execute(
                 "UPDATE categories_materiel SET prefixe_inventaire = ? WHERE nom = ? AND (prefixe_inventaire IS NULL OR prefixe_inventaire = '')",
                 (prefixe, nom)
@@ -432,26 +449,22 @@ def init_db():
         ('agent', 'Agent', 'bi-person-badge', '#fef7e0', '#ea8600', 3),
         ('non_enseignant', 'Non enseignant', 'bi-person', '#f1f3f4', '#5f6368', 4),
     ]
-    for cle, libelle, icone, bg, txt, ordre in categories_personnes_defaut:
-        try:
+    if 'categories_personnes' not in tables_initiales:
+        for cle, libelle, icone, bg, txt, ordre in categories_personnes_defaut:
             cursor.execute(
                 '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
                    VALUES (?, ?, ?, ?, ?, ?)''',
                 (cle, libelle, icone, bg, txt, ordre)
             )
-        except sqlite3.IntegrityError:
-            pass
 
     # Lieux par défaut
     lieux_defaut = [
         'Salle informatique', 'CDI', 'Salle de réunion',
         'Bureau administratif', 'Atelier', 'Gymnase',
     ]
-    for nom_lieu in lieux_defaut:
-        try:
+    if 'lieux' not in tables_initiales:
+        for nom_lieu in lieux_defaut:
             cursor.execute('INSERT INTO lieux (nom) VALUES (?)', (nom_lieu,))
-        except sqlite3.IntegrityError:
-            pass
 
     # Paramètres par défaut
     parametres_defaut = {

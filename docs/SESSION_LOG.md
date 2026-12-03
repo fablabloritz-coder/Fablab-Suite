@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-03 — PretGo : les données de référence supprimées ne reviennent plus
+
+**Fonctionnel**
+- `init_db()` ne sème les catégories matériel, les catégories de personnes et
+  les lieux par défaut qu'à la création de leur table. Une catégorie
+  supprimée par l'administrateur (par exemple « Livres ») reste absente après
+  un redémarrage ou une mise à jour.
+- Les bases existantes conservent leurs données ; seul le préfixe manquant
+  des catégories matériel encore présentes est complété.
+
+**Vérifications**
+- `test_categories_persistantes` : 5 tests (base neuve, catégorie matériel
+  supprimée, catégorie ajoutée, catégorie personne supprimée, lieu supprimé).
+- Suite PretGo complète : 83 tests.
+
+**Risques / non couverts**
+- Le bouton de réinitialisation explicite des catégories (`routes/admin.py`)
+  continue de restaurer les valeurs par défaut : c'est son rôle.
+
+**Prochaine action**
+- Vérifier la PR et merger si les trois checks requis sont verts.
+
+---
+
 ## 2026-12-02 — FabInventory : PDF serveur des checklists d'importants
 
 **Fonctionnel**
