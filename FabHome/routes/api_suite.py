@@ -31,7 +31,6 @@ UPDATES_CACHE_SECONDS = 300
 
 # Illustrations de launchpad : stockage local, formats sûrs, 2 Mo maximum.
 SUITE_BG_MAX_BYTES = 2 * 1024 * 1024
-SUITE_BG_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
 
 APP_RELEASE_PREFIXES = {
     'fabtrack': 'fabtrack-v',
@@ -427,7 +426,15 @@ def api_suite_app_background_upload(app_id):
     if not upload or not upload.filename:
         return jsonify(error='Fichier manquant'), 400
     ext = os.path.splitext(upload.filename)[1].lower()
-    if ext not in SUITE_BG_EXTENSIONS:
+    # L'extension du nom de fichier ne sert qu'à choisir une constante : le
+    # nom final ne contient aucune donnée fournie par le client.
+    if ext == '.png':
+        suffix = '.png'
+    elif ext in ('.jpg', '.jpeg'):
+        suffix = '.jpg'
+    elif ext == '.webp':
+        suffix = '.webp'
+    else:
         return jsonify(error='Format non supporté (PNG, JPEG ou WebP)'), 400
     data = upload.read(SUITE_BG_MAX_BYTES + 1)
     if len(data) > SUITE_BG_MAX_BYTES:
@@ -435,8 +442,7 @@ def api_suite_app_background_upload(app_id):
     if not data or not _image_bytes_match_extension(data, ext):
         return jsonify(error='Fichier image invalide'), 400
 
-    slug = re.sub(r'[^a-z0-9-]+', '', (app.get('app_id') or '').lower()) or 'app'
-    name = f'{slug}-{uuid.uuid4().hex[:12]}{ext}'
+    name = 'launchpad-' + uuid.uuid4().hex + suffix
     bg_dir = _suite_bg_dir()
     os.makedirs(bg_dir, exist_ok=True)
     with open(os.path.join(bg_dir, name), 'wb') as handle:
