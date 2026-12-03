@@ -1,0 +1,301 @@
+"""Liste rouge : signalement, confirmation admin et continuité à la rentrée."""
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+os.environ['TESTING'] = '1'
+
+import database  # noqa: E402
+
+
+class ListeRougeTests(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='pretgo-liste-rouge-')
+        cls._orig_db = database.DATABASE_PATH
+        cls._orig_data = database.DATA_DIR
+        database.DATA_DIR = cls._tmpdir
+        database.DATABASE_PATH = os.path.join(cls._tmpdir, 'test.db')
+        database.init_db()
+
+        import app as app_module
+        app_module.app.config.update(TESTING=True, SECRET_KEY='test-liste-rouge')
+        cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        from routes import prets as prets_module
+        prets_module._LISTE_ROUGE_ECHECS.clear()
+        database.DATA_DIR = cls._orig_data
+        database.DATABASE_PATH = cls._orig_db
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        from routes import prets as prets_module
+        prets_module._LISTE_ROUGE_ECHECS.clear()
+
+        conn = database.get_db()
+        try:
+            conn.execute('DELETE FROM pret_materiels')
+            conn.execute('DELETE FROM prets')
+            conn.execute('DELETE FROM liste_rouge')
+            conn.execute('DELETE FROM personnes')
+            self.personne_id = conn.execute(
+                "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
+                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1)"
+            ).lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.client = self.app.test_client()
+        self.admin = self.app.test_client()
+        with self.admin.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['must_change_password'] = False
+
+    # ── helpers ─────────────────────────────────────────────
+
+    def _ajouter(self, raison='Matériel non restitué', personne_id=None):
+        return self.admin.post(
+            '/admin/liste-rouge/ajouter',
+            data={
+                'personne_id': str(personne_id or self.personne_id),
+                'raison': raison,
+            },
+            follow_redirects=True,
+        )
+
+    def _entree(self):
+        conn = database.get_db()
+        try:
+            return conn.execute(
+                'SELECT * FROM liste_rouge WHERE personne_id = ?',
+                (self.personne_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def _personne(self, personne_id=None):
+        conn = database.get_db()
+        try:
+            return conn.execute(
+                'SELECT * FROM personnes WHERE id = ?',
+                (personne_id or self.personne_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def _compter_prets(self):
+        conn = database.get_db()
+        try:
+            return conn.execute('SELECT COUNT(*) FROM prets').fetchone()[0]
+        finally:
+            conn.close()
+
+    def _dernier_pret(self):
+        conn = database.get_db()
+        try:
+            return conn.execute(
+                'SELECT * FROM prets ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def _creer_pret(self, mot_de_passe=None):
+        donnees = {
+            'personne_id': str(self.personne_id),
+            'linked_items_description[]': '',
+            'linked_items_materiel_id[]': '',
+            'free_text_items[]': 'Câble HDMI',
+            'duree_type': 'jours',
+            'duree_jours': '7',
+        }
+        if mot_de_passe is not None:
+            donnees['admin_password'] = mot_de_passe
+        return self.client.post('/nouveau-pret', data=donnees)
+
+    def _importer(self, contenu):
+        return self.admin.post(
+            '/personnes/importer',
+            data={
+                'fichier_csv': (io.BytesIO(contenu.encode('utf-8')), 'liste.csv'),
+                'mode': 'synchroniser',
+            },
+            content_type='multipart/form-data',
+            follow_redirects=True,
+        )
+
+    # ── gestion admin ───────────────────────────────────────
+
+    def test_page_admin_protegee(self):
+        reponse = self.client.get('/admin/liste-rouge')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('/admin/login', reponse.headers['Location'])
+
+    def test_ajout_affiche_nom_et_motif(self):
+        reponse = self._ajouter('Dégradation constatée')
+        self.assertEqual(reponse.status_code, 200)
+        texte = reponse.get_data(as_text=True)
+        self.assertIn('DUPONT Alice', texte)
+        self.assertIn('Dégradation constatée', texte)
+
+        entree = self._entree()
+        self.assertIsNotNone(entree)
+        self.assertEqual(entree['raison'], 'Dégradation constatée')
+
+    def test_motif_obligatoire(self):
+        reponse = self._ajouter('   ')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn('motif du signalement est obligatoire', reponse.get_data(as_text=True))
+        self.assertIsNone(self._entree())
+
+    def test_ajout_remplace_le_motif_existant(self):
+        self._ajouter('Premier motif')
+        self._ajouter('Motif corrigé')
+
+        entree = self._entree()
+        self.assertEqual(entree['raison'], 'Motif corrigé')
+
+        conn = database.get_db()
+        try:
+            total = conn.execute('SELECT COUNT(*) FROM liste_rouge').fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(total, 1)
+
+    def test_retrait(self):
+        self._ajouter()
+        entree = self._entree()
+        reponse = self.admin.post(
+            f"/admin/liste-rouge/retirer/{entree['id']}", follow_redirects=True
+        )
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIsNone(self._entree())
+        self.assertIn('retiré(e) de la liste rouge', reponse.get_data(as_text=True))
+
+    # ── confirmation au prêt ────────────────────────────────
+
+    def test_pret_liste_rouge_sans_mot_de_passe_refuse(self):
+        self._ajouter()
+        avant = self._compter_prets()
+        reponse = self._creer_pret()
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn('Emprunteur sur liste rouge', reponse.get_data(as_text=True))
+        self.assertEqual(self._compter_prets(), avant)
+
+    def test_pret_liste_rouge_mauvais_mot_de_passe_refuse(self):
+        self._ajouter()
+        avant = self._compter_prets()
+        reponse = self._creer_pret('mauvais-mot-de-passe')
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn(
+            'Mot de passe administrateur incorrect',
+            reponse.get_data(as_text=True),
+        )
+        self.assertEqual(self._compter_prets(), avant)
+
+    def test_pret_liste_rouge_confirme_avec_le_bon_mot_de_passe(self):
+        self._ajouter('Dégradation constatée')
+        reponse = self._creer_pret('1234')
+
+        self.assertEqual(reponse.status_code, 302)
+        pret = self._dernier_pret()
+        self.assertIsNotNone(pret)
+        self.assertEqual(pret['liste_rouge_override'], 1)
+        self.assertEqual(pret['liste_rouge_raison'], 'Dégradation constatée')
+
+        detail = self.client.get(f"/pret/{pret['id']}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn(
+            'Prêt confirmé par mot de passe administrateur',
+            detail.get_data(as_text=True),
+        )
+
+    def test_trop_de_tentatives_bloque_meme_le_bon_mot_de_passe(self):
+        self._ajouter()
+        for _ in range(5):
+            self._creer_pret('mauvais-mot-de-passe')
+
+        avant = self._compter_prets()
+        reponse = self._creer_pret('1234')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn(
+            'Trop de tentatives de confirmation',
+            reponse.get_data(as_text=True),
+        )
+        self.assertEqual(self._compter_prets(), avant)
+
+    def test_pret_sans_signalement_non_impacte(self):
+        reponse = self._creer_pret()
+        self.assertEqual(reponse.status_code, 302)
+        pret = self._dernier_pret()
+        self.assertIsNotNone(pret)
+        self.assertEqual(pret['liste_rouge_override'], 0)
+
+    def test_api_personnes_expose_le_signalement(self):
+        reponse = self.client.get('/api/personnes?q=Alice')
+        self.assertEqual(reponse.status_code, 200)
+        personne = reponse.get_json()[0]
+        self.assertFalse(personne['liste_rouge'])
+        self.assertNotIn('raison', personne)
+
+        self._ajouter('Motif privé')
+        reponse = self.client.get('/api/personnes?q=Alice')
+        personne = reponse.get_json()[0]
+        self.assertTrue(personne['liste_rouge'])
+        self.assertNotIn('Motif privé', reponse.get_data(as_text=True))
+
+    # ── continuité d'une année scolaire à l'autre ──────────
+
+    def test_rentree_conserve_le_signalement(self):
+        self._ajouter('Suivi disciplinaire')
+        identifiant = self.personne_id
+
+        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;5A\n')
+        personne = self._personne()
+        self.assertEqual(personne['id'], identifiant)
+        self.assertEqual(personne['classe'], '5A')
+        self.assertEqual(personne['actif'], 1)
+        self.assertIsNotNone(self._entree())
+
+        # Absente de la nouvelle liste : la fiche est désactivée, pas le signalement.
+        self._importer('nom;prenom;categorie;classe\nMARTIN;Bob;eleve;5B\n')
+        personne = self._personne()
+        self.assertEqual(personne['actif'], 0)
+        self.assertIsNotNone(self._entree())
+        page = self.admin.get('/admin/liste-rouge')
+        self.assertIn('Inactif', page.get_data(as_text=True))
+
+        # Retour l'année suivante : même fiche, même signalement.
+        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;4A\n')
+        personne = self._personne()
+        self.assertEqual(personne['id'], identifiant)
+        self.assertEqual(personne['actif'], 1)
+        self.assertEqual(personne['classe'], '4A')
+        self.assertEqual(self._entree()['raison'], 'Suivi disciplinaire')
+
+    def test_suppression_dune_personne_efface_son_signalement(self):
+        self._ajouter()
+        conn = database.get_db()
+        try:
+            conn.execute('DELETE FROM personnes WHERE id = ?', (self.personne_id,))
+            conn.commit()
+            restant = conn.execute('SELECT COUNT(*) FROM liste_rouge').fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(restant, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

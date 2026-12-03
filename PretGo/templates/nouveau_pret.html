@@ -70,6 +70,27 @@
                     </div>
                     {% endif %}
                 </div>
+                <div id="liste-rouge-alerte" class="alert alert-danger mt-2 mb-0" role="alert"
+                     {% if not liste_rouge_selected %}style="display:none"{% endif %}>
+                    <div class="d-flex align-items-start gap-2">
+                        <i class="bi bi-exclamation-octagon-fill fs-4"></i>
+                        <div class="flex-grow-1">
+                            <strong>Emprunteur sur liste rouge</strong>
+                            <p class="mb-2 small">
+                                Ce prêt reste possible, mais il doit être confirmé par un administrateur.
+                                Saisissez son mot de passe pour l'enregistrer.
+                            </p>
+                            <label class="form-label small fw-semibold" for="admin_password">Mot de passe administrateur</label>
+                            <input type="password" class="form-control" id="admin_password" name="admin_password"
+                                   autocomplete="current-password"
+                                   {% if not liste_rouge_selected %}disabled{% endif %}
+                                   {% if liste_rouge_selected %}required{% endif %}>
+                            <div class="form-text">
+                                Le motif du signalement est consultable dans Administration → Liste rouge.
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Étape 2 : Objets empruntés (multi-matériel) -->
@@ -887,6 +908,13 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
     }
 
     document.getElementById('btn-confirmer-pret').addEventListener('click', function() {
+        const alerte = document.getElementById('liste-rouge-alerte');
+        const champ = document.getElementById('admin_password');
+        if (alerte && alerte.style.display !== 'none' && champ && !champ.value.trim()) {
+            alert('Saisissez le mot de passe administrateur pour confirmer ce prêt en liste rouge.');
+            champ.focus();
+            return;
+        }
         document.getElementById('formNouveauPret').submit();
     });
 })();

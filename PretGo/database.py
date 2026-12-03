@@ -1,5 +1,5 @@
 """
-PretGo v1.12.1 — Module de gestion de la base de données SQLite.
+PretGo v1.13.0 — Module de gestion de la base de données SQLite.
 Toutes les données sont stockées localement dans le dossier 'data/'.
 """
 
@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026112601
+PRETGO_SCHEMA_VERSION = 2026120301
 
 
 def get_db():
@@ -161,6 +161,15 @@ def init_db():
             date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS liste_rouge (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            personne_id INTEGER NOT NULL UNIQUE,
+            raison TEXT NOT NULL,
+            ajoute_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            ajoute_par TEXT NOT NULL DEFAULT 'admin',
+            FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS prets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             personne_id INTEGER NOT NULL,
@@ -178,6 +187,8 @@ def init_db():
             annee_scolaire TEXT DEFAULT '',
             materiel_id INTEGER DEFAULT NULL,
             date_modification DATETIME DEFAULT NULL,
+            liste_rouge_override INTEGER DEFAULT 0,
+            liste_rouge_raison TEXT DEFAULT '',
             FOREIGN KEY (personne_id) REFERENCES personnes(id),
             FOREIGN KEY (materiel_id) REFERENCES inventaire(id)
         );
@@ -333,6 +344,8 @@ def init_db():
         ('annee_scolaire', "TEXT DEFAULT ''"),
         ('materiel_id', 'INTEGER DEFAULT NULL'),
         ('lieu_id', 'INTEGER DEFAULT NULL'),
+        ('liste_rouge_override', 'INTEGER DEFAULT 0'),
+        ('liste_rouge_raison', "TEXT DEFAULT ''"),
     ]:
         try:
             cursor.execute(f'ALTER TABLE prets ADD COLUMN {col} {default}')
@@ -402,6 +415,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_prets_materiel_id ON prets(materiel_id);
         CREATE INDEX IF NOT EXISTS idx_prets_lieu_id ON prets(lieu_id);
         CREATE INDEX IF NOT EXISTS idx_prets_retour_confirme ON prets(retour_confirme);
+        CREATE INDEX IF NOT EXISTS idx_liste_rouge_personne ON liste_rouge(personne_id);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_pret_id ON pret_materiels(pret_id);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_materiel_id ON pret_materiels(materiel_id);
         CREATE INDEX IF NOT EXISTS idx_reservations_materiel_date ON reservations(materiel_id, date_reservation);

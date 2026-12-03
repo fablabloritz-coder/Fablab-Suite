@@ -1,7 +1,9 @@
 """PretGo — Blueprint : prets"""
 import json
+import threading
+import time
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from database import get_setting
 from reservations_logic import (
     compute_expected_return_datetime,
@@ -10,10 +12,51 @@ from reservations_logic import (
 )
 from utils import (get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret,
                    appliquer_etat_materiel, normaliser_etat_materiel,
-                   TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
+                   verifier_mot_de_passe_admin, TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
 from datetime import datetime, timedelta
 
 bp = Blueprint('prets', __name__)
+
+# Confirmation liste rouge : 5 essais par minute et par adresse IP.
+_LISTE_ROUGE_ECHECS = {}
+_LISTE_ROUGE_LOCK = threading.Lock()
+_LISTE_ROUGE_MAX_ECHECS = 5
+_LISTE_ROUGE_FENETRE_SECONDES = 60
+
+
+def _entree_liste_rouge(conn, personne_id):
+    """Retourne le signalement actif d'une personne, ou None."""
+    try:
+        pid = int(personne_id)
+    except (TypeError, ValueError):
+        return None
+    return conn.execute(
+        'SELECT id, raison FROM liste_rouge WHERE personne_id = ?', (pid,)
+    ).fetchone()
+
+
+def _confirmation_liste_rouge_bloquee(ip):
+    maintenant = time.monotonic()
+    with _LISTE_ROUGE_LOCK:
+        essais = [
+            stamp for stamp in _LISTE_ROUGE_ECHECS.get(ip, [])
+            if maintenant - stamp < _LISTE_ROUGE_FENETRE_SECONDES
+        ]
+        if essais:
+            _LISTE_ROUGE_ECHECS[ip] = essais
+        else:
+            _LISTE_ROUGE_ECHECS.pop(ip, None)
+        return len(essais) >= _LISTE_ROUGE_MAX_ECHECS
+
+
+def _enregistrer_echec_confirmation(ip):
+    with _LISTE_ROUGE_LOCK:
+        _LISTE_ROUGE_ECHECS.setdefault(ip, []).append(time.monotonic())
+
+
+def _oublier_echecs_confirmation(ip):
+    with _LISTE_ROUGE_LOCK:
+        _LISTE_ROUGE_ECHECS.pop(ip, None)
 
 
 def _etat_retour_depuis_form(form, suffix=''):
@@ -280,9 +323,32 @@ def nouveau_pret():
         # ── Gestion de la durée (heures ou jours) ──
         duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type = _parse_duree(request.form)
 
+        entree_liste_rouge = _entree_liste_rouge(conn, personne_id)
+        blocage_liste_rouge = False
+        if entree_liste_rouge:
+            ip_client = request.remote_addr or '0.0.0.0'
+            if _confirmation_liste_rouge_bloquee(ip_client):
+                flash(
+                    'Trop de tentatives de confirmation. Réessayez dans une minute.',
+                    'danger',
+                )
+                blocage_liste_rouge = True
+            elif not verifier_mot_de_passe_admin(
+                request.form.get('admin_password', '')
+            ):
+                _enregistrer_echec_confirmation(ip_client)
+                flash(
+                    'Mot de passe administrateur incorrect : le prêt en liste rouge '
+                    "n'a pas été enregistré.",
+                    'danger',
+                )
+                blocage_liste_rouge = True
+            else:
+                _oublier_echecs_confirmation(ip_client)
+
         if not personne_id or not items:
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')
-        else:
+        elif not blocage_liste_rouge:
             # Protection contre la double soumission : vérification de disponibilité au moment de la soumission
             mat_ids = [mid for _, mid in items if mid]
             already_loaned = []
@@ -334,10 +400,13 @@ def nouveau_pret():
                     cursor = conn.execute(
                         '''INSERT INTO prets (personne_id, descriptif_objets, date_emprunt,
                            notes, duree_pret_jours, duree_pret_heures, type_duree, date_retour_prevue,
-                           classe_snapshot, annee_scolaire, lieu_id)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                           classe_snapshot, annee_scolaire, lieu_id,
+                           liste_rouge_override, liste_rouge_raison)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                         (personne_id, descriptif, now, notes, duree_pret_jours, duree_pret_heures,
-                         duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id)
+                         duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id,
+                         1 if entree_liste_rouge else 0,
+                         entree_liste_rouge['raison'] if entree_liste_rouge else '')
                     )
                     pret_id = cursor.lastrowid
 
@@ -361,6 +430,11 @@ def nouveau_pret():
                         )
 
                     conn.commit()
+                    if entree_liste_rouge:
+                        current_app.logger.warning(
+                            'liste_rouge : prêt %s confirmé pour personne=%s',
+                            pret_id, personne_id,
+                        )
                     flash('Prêt enregistré avec succès !', 'success')
                     return redirect(url_for('core.index'))
 
@@ -379,8 +453,15 @@ def nouveau_pret():
 
     duree_defaut = get_setting('duree_alerte_defaut', '7')
     unite_defaut = get_setting('duree_alerte_unite', 'jours')
+    personne_selectionnee = (
+        form_state['personne_id'] if form_state
+        else (reservation_prefill['personne_id'] if reservation_prefill else '')
+    )
     return render_template(
         'nouveau_pret.html',
+        liste_rouge_selected=bool(
+            _entree_liste_rouge(conn, personne_selectionnee)
+        ),
         personnes=personnes,
         categories=categories,
         inventaire=inventaire,

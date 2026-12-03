@@ -21,7 +21,9 @@ def api_personnes():
         like = f'%{q}%'
         prefix = f'{q}%'
         personnes = conn.execute('''
-            SELECT id, nom, prenom, categorie, classe, email
+            SELECT id, nom, prenom, categorie, classe, email,
+                   EXISTS(SELECT 1 FROM liste_rouge lr
+                          WHERE lr.personne_id = personnes.id) AS liste_rouge
             FROM personnes
             WHERE actif = 1 AND (
                 nom LIKE ? OR prenom LIKE ? OR classe LIKE ? OR email LIKE ?
@@ -41,7 +43,9 @@ def api_personnes():
         ''', (like, like, like, like, like, like, prefix, prefix, prefix, prefix)).fetchall()
     else:
         personnes = conn.execute('''
-            SELECT id, nom, prenom, categorie, classe, email
+            SELECT id, nom, prenom, categorie, classe, email,
+                   EXISTS(SELECT 1 FROM liste_rouge lr
+                          WHERE lr.personne_id = personnes.id) AS liste_rouge
             FROM personnes
             WHERE actif = 1
             ORDER BY nom, prenom
@@ -53,6 +57,7 @@ def api_personnes():
     result = []
     for p in personnes:
         d = dict(p)
+        d['liste_rouge'] = bool(d.get('liste_rouge'))
         d['categorie_label'] = cats.get(d['categorie'], d['categorie'].replace('_', ' ').title())
         result.append(d)
     return jsonify(result)

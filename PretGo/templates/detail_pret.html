@@ -183,6 +183,17 @@
                 </div>
                 {% endif %}
 
+                {% if pret.liste_rouge_override %}
+                <div class="row mb-3">
+                    <div class="col-4 text-muted">Liste rouge</div>
+                    <div class="col-8">
+                        <span class="badge bg-danger">
+                            <i class="bi bi-exclamation-octagon-fill"></i> Prêt confirmé par mot de passe administrateur
+                        </span>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if pret.date_modification %}
                 <div class="row mb-3">
                     <div class="col-4 text-muted">Dernière modification</div>

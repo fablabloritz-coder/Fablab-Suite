@@ -17,7 +17,11 @@ def personnes():
     page = request.args.get('page', 1, type=int)
     par_page = 50
 
-    query = 'SELECT * FROM personnes WHERE actif = 1'
+    query = '''SELECT p.*,
+                      CASE WHEN lr.personne_id IS NULL THEN 0 ELSE 1 END AS liste_rouge
+               FROM personnes p
+               LEFT JOIN liste_rouge lr ON lr.personne_id = p.id
+               WHERE p.actif = 1'''
     count_query = 'SELECT COUNT(*) FROM personnes WHERE actif = 1'
     params = []
     count_params = []

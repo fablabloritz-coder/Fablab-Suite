@@ -91,6 +91,7 @@ function initAutocomplete() {
                                 + '<div id="prets-actifs-zone"></div>';
                             selectedDiv.style.display = 'block';
                             resultsDiv.style.display = 'none';
+                            majAlerteListeRouge(!!personne.liste_rouge);
 
                             // Charger les emprunts actifs de cette personne
                             fetch('/api/personnes/' + personne.id + '/prets-actifs')
@@ -133,12 +134,25 @@ function initAutocomplete() {
     });
 }
 
+function majAlerteListeRouge(estSignalee) {
+    const alerte = document.getElementById('liste-rouge-alerte');
+    const champ = document.getElementById('admin_password');
+    if (!alerte) return;
+
+    alerte.style.display = estSignalee ? 'block' : 'none';
+    if (!champ) return;
+    champ.disabled = !estSignalee;
+    champ.required = !!estSignalee;
+    if (!estSignalee) champ.value = '';
+}
+
 function resetPersonne() {
     const searchInput = document.getElementById('personne-search');
     const searchBox = searchInput ? searchInput.closest('.search-box') : null;
     const personneIdInput = document.getElementById('personne_id');
     const selectedDiv = document.getElementById('personne-selected');
 
+    majAlerteListeRouge(false);
     personneIdInput.value = '';
     searchInput.value = '';
     if (searchBox) {
