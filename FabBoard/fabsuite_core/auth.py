@@ -26,6 +26,7 @@ import secrets
 import tempfile
 import threading
 import time
+from datetime import datetime, timezone
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -33,6 +34,7 @@ from flask import (
     Blueprint,
     Response,
     current_app,
+    g,
     jsonify,
     redirect,
     render_template_string,
@@ -48,6 +50,8 @@ DEFAULT_ADMIN_PASSWORD = "1234"
 MIN_PASSWORD_LENGTH = 6
 AUTH_FILENAME = "admin_auth.json"
 SESSION_SECRET_CONTEXT = "fabsuite-session"
+AUDIT_FILENAME = "audit.log"
+AUDIT_MAX_BYTES = 2 * 1024 * 1024
 
 # Limitation des tentatives de connexion : 5 échecs par IP et par minute.
 LOGIN_MAX_FAILURES = 5
@@ -56,6 +60,7 @@ LOGIN_WINDOW_SECONDS = 60
 _STORE_LOCK = threading.RLock()
 _FAILED_LOGINS = {}
 _FAILED_LOCK = threading.Lock()
+_AUDIT_LOCK = threading.Lock()
 
 # Méthodes qui modifient l'état : elles exigent un jeton CSRF quand la
 # requête porte un cookie de session.
@@ -204,6 +209,58 @@ class AdminAuth:
             return True, "Mot de passe modifié."
 
 
+class AuditLog:
+    """Journal JSONL append-only des actions sensibles, une ligne par événement.
+
+    Le fichier reste dans le dossier de données de l'application, avec les
+    mêmes droits restreints que le compte administrateur. Une seule rotation
+    est conservée (``audit.log.1``) pour borner la place occupée.
+    """
+
+    def __init__(self, data_dir, app_name):
+        self.data_dir = data_dir or "."
+        self.path = os.path.join(self.data_dir, AUDIT_FILENAME)
+        self.app_name = app_name
+
+    def record(self, event, **fields):
+        entry = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "app": self.app_name,
+            "event": event,
+        }
+        entry.update(
+            {key: value for key, value in fields.items() if value not in (None, "")}
+        )
+        try:
+            line = json.dumps(entry, ensure_ascii=False, sort_keys=True)
+            self._append(line + "\n")
+        except (OSError, TypeError, ValueError):
+            # Le journal ne doit jamais faire échouer une requête applicative.
+            current_app.logger.warning(
+                "Journal d'audit indisponible : %s", self.path, exc_info=True
+            )
+
+    def _append(self, line):
+        os.makedirs(self.data_dir, exist_ok=True)
+        with _AUDIT_LOCK:
+            try:
+                if os.path.getsize(self.path) >= AUDIT_MAX_BYTES:
+                    os.replace(self.path, self.path + ".1")
+            except OSError:
+                pass
+            fd = os.open(
+                self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
+            )
+            try:
+                os.write(fd, line.encode("utf-8"))
+            finally:
+                os.close(fd)
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 #  SESSION
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -302,6 +359,19 @@ def admin_required(view):
 
 def _client_ip():
     return request.remote_addr or "0.0.0.0"
+
+
+def _audit(event, **fields):
+    """Écrit un événement sans jamais inclure de secret ni de corps de requête."""
+    store = current_app.extensions.get("fabsuite_audit")
+    if store is None:
+        return
+    g.fabsuite_audit_done = True
+    payload = {"ip": _client_ip(), "method": request.method, "path": request.path}
+    if _is_logged_in():
+        payload["user"] = DEFAULT_ADMIN_USERNAME
+    payload.update(fields)
+    store.record(event, **payload)
 
 
 def _login_limited(ip):
@@ -555,6 +625,7 @@ def _build_blueprint(brand, login_redirect):
         if request.method == "POST":
             ip = _client_ip()
             if _login_limited(ip):
+                _audit("login_blocked")
                 error = "Trop de tentatives. Réessayez dans une minute."
             else:
                 username = request.form.get("username", "")
@@ -566,17 +637,20 @@ def _build_blueprint(brand, login_redirect):
                     session["must_change_password"] = (
                         _store().must_change_password()
                     )
+                    _audit("login_success")
                     if session["must_change_password"]:
                         return redirect(
                             url_for("fabsuite_admin.password", next=next_url)
                         )
                     return redirect(next_url)
                 _record_login_failure(ip)
+                _audit("login_failure")
                 error = "Identifiant ou mot de passe incorrect."
         return _render_login(brand, login_redirect, next_url, error)
 
     @bp.route("/logout")
     def logout():
+        _audit("logout")
         session.clear()
         return redirect(login_redirect)
 
@@ -595,14 +669,17 @@ def _build_blueprint(brand, login_redirect):
             new_password = request.form.get("new_password", "")
             confirm = request.form.get("confirm_password", "")
             if new_password != confirm:
+                _audit("password_change_failure", reason="mismatch")
                 error = "Les deux mots de passe ne correspondent pas."
             else:
                 ok, message = _store().change_password(
                     current_password, new_password
                 )
                 if ok:
+                    _audit("password_change")
                     session.pop("must_change_password", None)
                     return redirect(next_url)
+                _audit("password_change_failure")
                 error = message
 
         return _render_password(brand, next_url, error=error)
@@ -669,6 +746,7 @@ def init_admin_auth(
     app.config.setdefault("FRAME_ANCESTORS", _frame_ancestors_from_env())
 
     app.extensions["fabsuite_auth"] = store
+    app.extensions["fabsuite_audit"] = AuditLog(data_dir, app_name)
     app.register_blueprint(_build_blueprint(brand or app_name, login_redirect))
 
     @app.context_processor
@@ -729,6 +807,17 @@ def init_admin_auth(
         if not ancestors:
             response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        return response
+
+    @app.after_request
+    def _audit_admin_write(response):
+        """Trace les écritures d'administration sans doubler les événements d'auth."""
+        if (
+            request.method in CSRF_METHODS
+            and request.path.startswith("/admin/")
+            and not g.get("fabsuite_audit_done")
+        ):
+            _audit("admin_write", status=response.status_code)
         return response
 
     @app.route("/robots.txt")

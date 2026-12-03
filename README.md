@@ -374,6 +374,22 @@ En Docker, le fichier se trouve dans le volume de données de l'application : `F
 
 FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`. Pour les autres applications, le changement de mot de passe reste disponible depuis leur page d'administration.
 
+### Journal d'audit
+
+FabHome, Fabtrack, PretGo et FabBoard écrivent un journal JSONL dans
+`<data_dir>/audit.log` (droits `0600`, rotation à 2 Mo avec un seul fichier
+`audit.log.1`). Chaque ligne contient l'horodatage UTC, l'application,
+l'événement, l'IP, la méthode et le chemin ; l'utilisateur est ajouté quand il
+est connecté.
+
+Événements enregistrés : `login_success`, `login_failure`, `login_blocked`,
+`logout`, `password_change`, `password_change_failure` et `admin_write`
+(méthode, chemin et statut HTTP pour toute écriture sous `/admin`). Aucun mot
+de passe, jeton CSRF ni corps de formulaire n'est écrit.
+
+FabInventory possède déjà son propre journal d'audit en base SQLite, visible
+dans son administration ; il conserve ce mécanisme.
+
 ## Tests et intégration continue
 
 ### Tests unitaires
