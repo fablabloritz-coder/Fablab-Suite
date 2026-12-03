@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.11.1 — 2026-12-03
+
+#### Launchpad lisible dans les deux thèmes
+
+- L'opacité par défaut des illustrations passe à 20 % : les visuels restent discrets en thème sombre et deviennent lisibles en thème clair. Les applications encore réglées à 15 % par la version 1.11.0 sont alignées une seule fois ; les autres valeurs choisies sont conservées.
+- Les illustrations sont plus compactes et décalées à droite, avec un voile renforcé : le nom et la description ne croisent plus les traits.
+- Le compteur du launchpad ne compte plus que les cartes affichées (FabHome exclu), et les vignettes des réglages montrent l'illustration entière.
+
+---
+
 ### v1.11.0 — 2026-12-03
 
 #### Illustrations du launchpad

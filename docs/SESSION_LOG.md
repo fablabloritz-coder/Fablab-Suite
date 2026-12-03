@@ -6,6 +6,40 @@ action imperative.
 
 ---
 
+## 2026-12-03 — FabHome 1.11.1 : launchpad lisible dans les deux thèmes
+
+**Fonctionnel**
+- Opacité par défaut des illustrations portée de 15 % à 20 % ; migration
+  unique des valeurs 15 % héritées de 1.11.0, les autres réglages sont
+  conservés.
+- Illustrations réduites à 60 % de la largeur, décalées à droite, voile
+  renforcé : le nom et la description sont dégagés.
+- Le résumé du launchpad ne compte plus que les cartes affichées : FabHome
+  est exclu du dénominateur (3/4 au lieu de 4/5).
+- Vignettes des réglages en `contain` : l'illustration entière est visible.
+
+**Vérifications**
+- FabHome : 102 tests OK (dont la migration d'opacité 15 % → 20 % et le
+  compteur sans FabHome) ; `ruff check` et `node --check` OK.
+- Contrôle visuel navigateur après redémarrage, thèmes sombre et clair :
+  compteur 3/4, opacité 20 %, textes dégagés, vignettes entières.
+- À confirmer en CI : `release_notes_gen.py --check`,
+  `changelog_gen.py --check`, tests racine et cinq scénarios Playwright.
+
+**Risques / non couverts**
+- Contrôle visuel limité à Chromium desktop (1024 px) ; pas de test mobile
+  ni d'autre navigateur.
+- Les lignes de réglages restent à 127 px : la compacité de la modale est
+  laissée à une itération ultérieure.
+- Docker n'est pas disponible dans cet environnement : la validation de
+  l'image n'est pas faite.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, puis merger et laisser
+  `Auto release` poser `fabhome-v1.11.1`.
+
+---
+
 ## 2026-12-03 — FabHome 1.11.0 : illustrations du launchpad
 
 **Fonctionnel**

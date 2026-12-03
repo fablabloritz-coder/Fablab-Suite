@@ -2123,11 +2123,16 @@
         });
         var summary = qs('.launchpad-summary');
         if (summary) {
-            var enabled = (apps || []).filter(function (app) { return app.enabled; });
-            var online = enabled.filter(function (app) {
+            // Ne compter que les cartes réellement affichées : FabHome est
+            // exclu du launchpad et ne doit pas gonfler le dénominateur.
+            var visible = (apps || []).filter(function (app) {
+                return app.enabled
+                    && qs('.launchpad-app[data-suite-app-id="' + app.id + '"]');
+            });
+            var online = visible.filter(function (app) {
                 return app.status === 'running';
             }).length;
-            summary.textContent = online + '/' + enabled.length + ' en ligne';
+            summary.textContent = online + '/' + visible.length + ' en ligne';
         }
         launchpadUpdatedAt = new Date().toLocaleTimeString('fr-FR', {
             hour: '2-digit',
