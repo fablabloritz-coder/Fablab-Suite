@@ -40,7 +40,9 @@ jobs:
           python-version: "3.11"
 
       - name: Tests de cohérence version / notes / tags
-        run: python3 -m unittest discover -s tests -v
+        # Ce job ne dépend d'aucun paquet : la suite racine complète (qui
+        # importe Flask) tourne déjà dans Tests racine avec ses dépendances.
+        run: python3 -m unittest discover -s tests -p 'test_release_versions.py' -v
 
       - name: Changelogs README synchronises avec les notes
         run: |
