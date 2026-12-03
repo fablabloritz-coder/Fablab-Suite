@@ -42,8 +42,12 @@ services:
     volumes:
       - ./FabHome/data:/app/data
       - ./FabHome/icons:/app/static/icons
+    init: true
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       FLASK_DEBUG: "0"
     healthcheck:
@@ -73,8 +77,12 @@ services:
     volumes:
       - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/app/data
       - ${FABTRACK_UPLOADS_PATH:-./Fabtrack/docker-data/uploads}:/app/static/uploads
+    init: true
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
@@ -106,8 +114,12 @@ services:
     volumes:
       - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/app/data
       - ${PRETGO_UPLOADS_PATH:-./PretGo/docker-data/uploads/materiel}:/app/static/uploads/materiel
+    init: true
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
@@ -138,8 +150,12 @@ services:
       - "${FABBOARD_PORT:-5580}:5580"
     volumes:
       - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/app/data
+    init: true
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
@@ -173,8 +189,12 @@ services:
       - "${FABINVENTORY_PORT:-5590}:5590"
     volumes:
       - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/data
+    init: true
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

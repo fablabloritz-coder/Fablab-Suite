@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Conteneurs : utilisateur app, healthchecks et limites
+
+**Fonctionnel**
+- FabHome et FabInventory ne tournent plus en root : image avec utilisateur `app`,
+  `gosu`, entrypoint qui chown les volumes puis exécute le serveur sous `app`.
+- PretGo et FabInventory disposent d'un `HEALTHCHECK` (les trois autres en avaient déjà un).
+- `docker-compose.yml` : `init`, `no-new-privileges`, `pids_limit: 256` sur les cinq services.
+- README : section « Durcissement des conteneurs » avec les limites assumées
+  (`cap_drop` et `read_only` non activés).
+
+**Vérifications**
+- `sh -n` sur les deux nouveaux entrypoints.
+- `docker-compose.yml` chargé par PyYAML : cinq services, chacun avec `init`,
+  `security_opt` et `pids_limit`.
+- Docker et Podman absents de l'environnement : aucune image n'a pu être construite
+  ni démarrée. Le `HEALTHCHECK` et le passage à `app` restent à vérifier sur un hôte Docker.
+
+**Prochaine action**
+- Ajouter le journal d'audit des actions sensibles.
+
+---
+
 ## 2026-12-03 — Qualité : lint certain et couverture mesurée
 
 **Fonctionnel**
