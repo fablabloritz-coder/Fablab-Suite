@@ -119,6 +119,37 @@ class FabHomeApiTests(unittest.TestCase):
             'https://example.test/static/favicon.png',
         )
 
+    def test_get_groups_ne_charge_que_les_liens_de_la_page(self):
+        page2 = self.models.create_page('Page liens', profile_id=1)
+        groupe1 = self.models.create_group('Groupe page 1', page_id=1)
+        groupe2 = self.models.create_group('Groupe page 2', page_id=page2)
+        lien1 = self.models.create_link(
+            groupe1, 'Lien page 1', 'https://example.test/1')
+        lien2 = self.models.create_link(
+            groupe2, 'Lien page 2', 'https://example.test/2')
+        try:
+            ids = {
+                lien['id']
+                for groupe in self.models.get_groups(page_id=1)
+                for lien in groupe['links']
+            }
+            self.assertIn(lien1, ids)
+            self.assertNotIn(lien2, ids)
+
+            tous = {
+                lien['id']
+                for groupe in self.models.get_groups()
+                for lien in groupe['links']
+            }
+            self.assertIn(lien1, tous)
+            self.assertIn(lien2, tous)
+        finally:
+            self.models.delete_link(lien1)
+            self.models.delete_link(lien2)
+            self.models.delete_group(groupe1)
+            self.models.delete_group(groupe2)
+            self.models.delete_page(page2)
+
     def test_manifeste_fabsuite(self):
         reponse = self.client.get("/api/fabsuite/manifest")
         self.assertEqual(reponse.status_code, 200)

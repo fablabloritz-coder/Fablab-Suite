@@ -1201,12 +1201,15 @@ def api_stats_seuils():
         db.close()
 
 
-def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
-                          classe_id='', q=''):
+def _iter_depassements_periode(db, date_debut='', date_fin='', referent_id='',
+                               classe_id='', q=''):
     """Saisies au-dessus du seuil de leur epoque, filtrees par periode.
 
     Utilise l'historique des seuils (et non le seuil courant) : une saisie
     faite pendant une periode desactivee n'est donc jamais signalee.
+
+    Les lignes sont lues en flux : la timeline n'a besoin que des compteurs
+    et des 200 premieres lignes, pas de materialiser toute la periode.
     """
     from surface_checks import (COLONNES_QUANTITE, SEUIL_SURFACE_UNITAIRE_M2,
                                 depasse_seuil, normaliser_unite,
@@ -1233,6 +1236,21 @@ def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
         params.append(f'%{q}%')
 
     historique = get_seuils_alerte_historique(db)
+    # Ecarte en SQL les saisies qui ne peuvent pas depasser un seuil : les
+    # types sans historique ne sont surveilles que pour la surface par defaut.
+    # Le filtrage Python reste seul juge du seuil exact a la date.
+    types_avec_seuil = [
+        int(type_id) for type_id, entrees in historique.items()
+        if any(entree.get('valeur', 0) > 0 for entree in entrees or [])
+    ]
+    candidats = ['c.type_activite_id = ?'] * len(types_avec_seuil)
+    params_candidats = list(types_avec_seuil)
+    candidats.append(
+        "COALESCE(t.unite_defaut, '') IN ('m²', 'm2') AND c.surface_m2 > ?")
+    params_candidats.append(SEUIL_SURFACE_UNITAIRE_M2)
+    where += ' AND (' + ' OR '.join(candidats) + ')'
+    params.extend(params_candidats)
+
     rows = db.execute(f'''
         SELECT c.id, c.date_saisie, c.type_activite_id,
                c.poids_grammes, c.surface_m2, c.nb_feuilles,
@@ -1247,9 +1265,8 @@ def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
         LEFT JOIN referents r ON r.id = c.referent_id
         LEFT JOIN classes cl ON cl.id = c.classe_id
         WHERE {where}
-        ORDER BY c.date_saisie DESC''', params).fetchall()
+        ORDER BY c.date_saisie DESC''', params)
 
-    depassements = []
     for row in rows:
         unite = normaliser_unite(row['unite_defaut'])
         if unite not in COLONNES_QUANTITE:
@@ -1262,7 +1279,7 @@ def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
             unite, row['poids_grammes'], row['surface_m2'], row['nb_feuilles'])
         if not depasse_seuil(valeur, seuil):
             continue
-        depassements.append({
+        yield {
             'id': row['id'],
             'date_saisie': row['date_saisie'],
             'type': row['type_nom'],
@@ -1275,8 +1292,14 @@ def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
             'seuil': round(float(seuil), 4),
             'ecart': round(valeur - float(seuil), 2),
             'ratio': round(valeur / float(seuil), 2) if seuil else None,
-        })
-    return depassements
+        }
+
+
+def _depassements_periode(db, date_debut='', date_fin='', referent_id='',
+                          classe_id='', q=''):
+    """Version liste de ``_iter_depassements_periode`` pour les exports."""
+    return list(_iter_depassements_periode(
+        db, date_debut, date_fin, referent_id, classe_id, q))
 
 
 @bp.route('/api/stats/depassements')
@@ -1700,15 +1723,17 @@ def api_stats_timeline():
             JOIN classes cl ON c.classe_id=cl.id
             WHERE {w} GROUP BY cl.id ORDER BY count DESC LIMIT 10''', p).fetchall())
 
-        depassements = _depassements_periode(
-            db, dd, df, referent_id, classe_id, q)
         comptes = {}
-        for ligne in depassements:
+        depassements_rows = []
+        for ligne in _iter_depassements_periode(
+                db, dd, df, referent_id, classe_id, q):
             cle = _cle_periode(ligne['date_saisie'], gb)
             if cle not in comptes:
                 comptes[cle] = {'period': cle, 'count': 0, 'types': set()}
             comptes[cle]['count'] += 1
             comptes[cle]['types'].add(ligne['type'])
+            if len(depassements_rows) < 200:
+                depassements_rows.append(ligne)
         depassements_par_periode = [
             {'period': v['period'], 'count': v['count'],
              'types': sorted(v['types'])}
@@ -1738,7 +1763,7 @@ def api_stats_timeline():
             'timeline_papier': timeline_papier,
             'top_machines': top_machines, 'top_classes': top_classes,
             'depassements': depassements_par_periode,
-            'depassements_rows': depassements[:200],
+            'depassements_rows': depassements_rows,
             'seuils_periode': seuils_periode,
         })
     finally:

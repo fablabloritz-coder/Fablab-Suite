@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Campagne de charge FabHome et Fabtrack
+
+**Fonctionnel**
+- FabHome : `get_groups(page_id)` ne lit plus toute la table `links` ; la
+  jointure est limitée aux groupes de la page demandée. Sur 50 pages,
+  5 000 groupes et 50 000 liens, l'accueil passe de **156,7 ms à 21,6 ms**
+  (médiane in-process).
+- Fabtrack : `/api/stats/timeline` lit les dépassements en flux au lieu de
+  matérialiser toutes les lignes de la période. Les saisies qui ne peuvent
+  pas dépasser un seuil sont écartées en SQL : types ayant un seuil
+  historique, ou surface par défaut supérieure à 2 m². Sur 200 000
+  consommations, la timeline passe de **1 551,9 ms à 768,0 ms**.
+- Test FabHome : les liens d'une page ne fuient plus dans `get_groups(page_id)`.
+
+**Vérifications**
+- FabHome : 90 tests OK ; Fabtrack : suite complète OK.
+- `git diff --check` OK.
+- Mesures sur bases temporaires gonflées, CPython 3.15.2, client de test Flask.
+- CI `main` verte sur `a7ac330` (tous les jobs, dont Playwright et FabInventory).
+
+**Risques / non couverts**
+- Mesures in-process, sans réseau ni waitress ; la campagne n'a pas été
+  rejouée dans un conteneur (Docker absent de l'environnement).
+- Le gain Fabtrack dépend de la part de saisies hors seuil : si chaque type
+  a un seuil historique, le filtre SQL laisse passer toutes les lignes et
+  seul le streaming réduit la mémoire.
+
+**Prochaine action**
+- Vérifier les trois checks requis de la PR de performance, puis merger.
+
+---
+
 ## 2026-12-03 — Journal d'audit commun aux quatre applications
 
 **Fonctionnel**
