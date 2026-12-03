@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Qualité : lint certain et couverture mesurée
+
+**Fonctionnel**
+- Ruff analyse tout le dépôt dans le job racine avec les règles qui révèlent une
+  erreur certaine : nom indéfini, import cassé, syntaxe. Le formatage existant
+  n'est pas imposé.
+- La couverture des modules racine est mesurée à chaque passage et bloquée sous
+  60 % (`pyproject.toml`).
+- `requirements-dev.txt` épingle ruff et coverage.
+- Le lint a révélé un vrai défaut PretGo : `utils.py` utilisait `sqlite3.Row`
+  sans importer `sqlite3`. La détection de la colonne `reminder_kind` échouait
+  donc silencieusement et les rappels « retour sous 24h » étaient journalisés
+  comme des retards. Import ajouté et test de non-régression sur le type
+  journalisé.
+
+**Vérifications**
+- `ruff check .` : aucune erreur.
+- Tests racine sous coverage : succès, 64 % de couverture (seuil 60 %).
+- Suite PretGo complète : succès.
+
+**Prochaine action**
+- Durcir les conteneurs : utilisateur non root, healthcheck, limites.
+
+---
+
 ## 2026-12-03 — Dépendances : Dependabot, CodeQL et revue des PR
 
 **Fonctionnel**

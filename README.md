@@ -386,6 +386,22 @@ cd FabInventory/FabInventory && python3 tests/run_all.py # un processus par modu
 FabInventory passe par `tests/run_all.py` parce que `app.py` fige son chemin de base à l'import :
 lancer chaque module dans son propre processus garantit à chacun sa base temporaire isolée.
 
+### Lint et couverture
+
+Le job `unittest (racine)` installe `requirements-dev.txt`, lance ruff sur tout le dépôt puis
+mesure la couverture des modules racine. Seules les erreurs certaines sont bloquantes
+(`E9`, `F63`, `F7`, `F82`) : le formatage existant n'est pas imposé.
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/ruff check .
+modules=$(cd tests && ls test_*.py | grep -vx 'test_release_versions.py' | sed 's/\.py$//' | sort)
+PYTHONPATH="$PWD/tests" .venv/bin/coverage run -m unittest $modules
+.venv/bin/coverage report
+```
+
+Le seuil de couverture (60 %) et les modules mesurés sont définis dans `pyproject.toml`.
+
 ### Smoke test des cinq applications
 
 `smoke_test_apps.py` démarre chaque application, vérifie sa page d'accueil et son manifeste

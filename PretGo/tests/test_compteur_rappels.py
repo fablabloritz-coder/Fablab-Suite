@@ -224,6 +224,26 @@ class CompteurRappelsTests(unittest.TestCase):
                 break
         self.assertIn('Tentative: 3/12', corps)
 
+    def test_le_type_de_rappel_24h_est_journalise(self):
+        """La colonne reminder_kind existante doit recevoir le vrai type."""
+        self.conn.execute(
+            "UPDATE prets SET date_emprunt='2026-11-10 18:00:00' WHERE id=1"
+        )
+        self.conn.commit()
+
+        utils.envoyer_rappels_alertes_email(
+            self.conn, smtp_factory=MockSMTP,
+            now=datetime(2026, 11, 17, 12, 0),
+            inclure_retour_24h=True,
+        )
+        self.conn.commit()
+
+        ligne = self.conn.execute(
+            "SELECT reminder_kind FROM rappels_email_log ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        self.assertIsNotNone(ligne)
+        self.assertEqual(ligne['reminder_kind'], 'upcoming_24h')
+
     def test_la_reprise_supprime_les_blocked_redondants(self):
         self._log('sent', 1)
         # Trois lignes de blocage du meme episode (ancienne base).

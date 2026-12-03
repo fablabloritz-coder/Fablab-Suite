@@ -53,6 +53,14 @@ jobs:
         # `fabsuite_core.auth` : les versions testées sont celles de FabHome.
         run: python3 -m pip install --disable-pip-version-check -r FabHome/requirements.txt
 
+      - name: Outils de qualité
+        run: python3 -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Lint Python
+        # Erreurs certaines uniquement : nom indéfini, import casse, syntaxe.
+        # Le formatage du code existant n'est pas imposé par cette étape.
+        run: ruff check .
+
       - name: Notes de version en attente
         # `--check` compare les commits de l'application depuis son dernier tag
         # a la version courante : une note ecrite pour cette version couvre la
@@ -75,10 +83,13 @@ jobs:
       - name: Tests racine (hors controle des tags de release)
         # Controle des tags : voir l'entete du workflow et `Version
         # consistency`, seul endroit ou les tags de la release existent deja.
+        # La couverture est mesuree sur les modules racine testes ; le seuil
+        # est defini dans pyproject.toml.
         run: |
           set -euo pipefail
           modules=$(cd tests && ls test_*.py | grep -vx 'test_release_versions.py' | sed 's/\.py$//' | sort)
-          PYTHONPATH="$PWD/tests" python3 -m unittest $modules -v
+          PYTHONPATH="$PWD/tests" coverage run -m unittest $modules -v
+          coverage report
 
       - name: Verification syntaxique du JavaScript FabHome
         run: node --check FabHome/static/js/app.js
