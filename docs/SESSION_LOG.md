@@ -24,10 +24,11 @@ action imperative.
 - PretGo perd sa copie locale du contrôle CSRF au profit du module partagé.
 
 **Vérifications**
-- `tests/test_security_common.py` : 9 tests (formulaire, en-tête, API, cookie
-  absent, mode test, endpoint exempté, en-têtes, robots).
-- `FabInventory/tests/test_csrf_protection.py` : 8 tests (connexion avec et
-  sans jeton, page admin, changement de mot de passe, API JSON, en-têtes, 404).
+- `tests/test_security_common.py` : 10 tests (formulaire, en-tête, API, cookie
+  absent, mode test, endpoint exempté, en-têtes, robots, origines parentes).
+- `FabInventory/tests/test_csrf_protection.py` : 9 tests (connexion avec et
+  sans jeton, page admin, changement de mot de passe, API JSON, en-têtes, 404,
+  origines parentes).
 - Suites complètes : racine 344 tests, PretGo 85, FabHome 89, Fabtrack 111,
   FabBoard 108, FabInventory 42 modules.
 - Scripts CSRF extraits et validés par `node --check`.
@@ -38,8 +39,11 @@ action imperative.
 - Le jeton des formulaires est injecté par JavaScript : sans JS, une écriture
   affiche la page « Formulaire expiré ». La connexion FabInventory et le
   changement de mot de passe portent en plus un jeton rendu côté serveur.
-- Le contrôle ne s'applique pas aux requêtes sans cookie de session, pour ne
-  pas casser les scripts d'inventaire et les appels inter-applications.
+- Toute écriture exige un jeton, même sans cookie : seuls les endpoints
+  techniques explicitement exemptés (API inter-applications, portail
+  professeur, `/api/compare`) y échappent.
+- `FRAME_ANCESTORS` permet d'autoriser un parent (widget FabBoard) ; vide, la
+  CSP reste en même origine et `X-Frame-Options` reste posé.
 
 **Prochaine action**
 - Merger après les trois checks requis, puis ajouter Dependabot, CodeQL et le

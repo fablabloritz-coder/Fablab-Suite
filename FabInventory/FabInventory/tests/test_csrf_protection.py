@@ -106,7 +106,7 @@ class CsrfProtectionTests(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/admin/")
 
     def test_ecriture_api_sans_jeton_refusee_en_json(self):
-        self._token()
+        self._login()
         response = self.client.post(
             "/api/flag", json={"master_id": 1, "name": "Firefox"}
         )
@@ -124,6 +124,19 @@ class CsrfProtectionTests(unittest.TestCase):
         robots = self.client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)
         self.assertIn("Disallow: /", robots.get_data(as_text=True))
+
+    def test_origines_parentes_configurables(self):
+        anciennes = app.config["FRAME_ANCESTORS"]
+        try:
+            app.config["FRAME_ANCESTORS"] = ("http://127.0.0.1:5580",)
+            response = self.client.get("/")
+            self.assertIn(
+                "http://127.0.0.1:5580",
+                response.headers["Content-Security-Policy"],
+            )
+            self.assertNotIn("X-Frame-Options", response.headers)
+        finally:
+            app.config["FRAME_ANCESTORS"] = anciennes
 
     def test_page_404_personnalisee(self):
         response = self.client.get("/cette-page-n-existe-pas")

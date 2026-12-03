@@ -106,11 +106,13 @@ class SecurityCommonTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.get_json(), {"error": "Jeton CSRF manquant ou invalide"})
 
-    def test_sans_cookie_de_session_le_controle_ne_s_applique_pas(self):
-        # Les scripts d'inventaire et les appels inter-applications n'ont pas
-        # de session ambiante : ils gardent leur acces propre.
+    def test_ecriture_sans_cookie_refusee(self):
+        # Une ecriture publique ne doit pas etre declenchable depuis un autre
+        # site : l'absence de cookie n'est pas une autorisation.
         client = self._client()
-        self.assertEqual(client.post("/form").status_code, 200)
+        response = client.post("/form")
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("Formulaire expiré", response.get_data(as_text=True))
 
     def test_mode_test_desactive_le_controle(self):
         client = self._client(testing=True)
@@ -118,9 +120,22 @@ class SecurityCommonTests(unittest.TestCase):
         self.assertEqual(client.post("/form").status_code, 200)
 
     def test_endpoint_exempte_accepte_sans_jeton(self):
+        # Seules les integrations techniques explicitement listees echappent
+        # au controle, y compris sans cookie.
         client = self._client(exempt={"exempt_endpoint"})
-        self._token(client)
         self.assertEqual(client.post("/exempt").status_code, 200)
+
+    def test_origines_parentes_configurables(self):
+        client = self._client()
+        client.application.config["FRAME_ANCESTORS"] = (
+            "http://127.0.0.1:5580",
+        )
+        response = client.get("/")
+        self.assertIn(
+            "http://127.0.0.1:5580",
+            response.headers["Content-Security-Policy"],
+        )
+        self.assertNotIn("X-Frame-Options", response.headers)
 
 
 if __name__ == "__main__":

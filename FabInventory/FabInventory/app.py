@@ -190,6 +190,11 @@ def _parse_trusted_proxies(value):
 app.config["TRUSTED_PROXIES"] = _parse_trusted_proxies(
     os.environ.get("TRUSTED_PROXIES", "")
 )
+app.config["FRAME_ANCESTORS"] = tuple(
+    origin
+    for origin in os.environ.get("FRAME_ANCESTORS", "").replace(",", " ").split()
+    if origin
+)
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
@@ -224,9 +229,8 @@ def _csrf_value():
     return token
 
 
-@app.before_request
 def _protect_csrf():
-    """Refuse une ecriture sans jeton quand la requete porte un cookie de session."""
+    """Refuse une ecriture sans jeton, meme sans cookie de session."""
     if app.config.get("TESTING") or not app.config.get("CSRF_ENABLED", True):
         return None
     if request.method not in CSRF_METHODS:
@@ -237,9 +241,6 @@ def _protect_csrf():
         or endpoint.startswith("fabsuite")
         or endpoint == "static"
     ):
-        return None
-    cookie_name = app.config.get("SESSION_COOKIE_NAME", "session")
-    if cookie_name not in request.cookies:
         return None
     expected = session.get("_csrf_token")
     provided = request.form.get("_csrf_token") or request.headers.get(
@@ -287,11 +288,18 @@ def _compress_text_response(response):
 def _add_security_headers(response):
     """Pose les en-tetes de confidentialite et anti-cadrage sur chaque reponse."""
     response.headers.setdefault("Referrer-Policy", "same-origin")
-    response.headers.setdefault(
-        "Content-Security-Policy", "frame-ancestors 'none'"
-    )
+    ancestors = app.config.get("FRAME_ANCESTORS") or ()
+    if ancestors:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "frame-ancestors " + " ".join(["'self'", *ancestors]),
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy", "frame-ancestors 'none'"
+        )
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
 
@@ -1430,6 +1438,11 @@ def _require_admin_for_writes():
         return jsonify({"error": "Authentification admin requise"}), 401
     flash("Connectez-vous pour effectuer cette action.", "error")
     return redirect(url_for("admin_login"))
+
+
+# Le controle CSRF passe apres l'authentification : un anonyme recoit 401/302
+# avant tout controle de jeton, et un admin sans jeton recoit 403.
+app.before_request(_protect_csrf)
 
 
 _PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {"admin_settings", "admin_logout", "static"}

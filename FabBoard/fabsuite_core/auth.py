@@ -261,6 +261,14 @@ def _requested_next():
     return request.path
 
 
+def _frame_ancestors_from_env():
+    """Origines autorisées à intégrer l'application (vide : même origine)."""
+    raw = os.environ.get("FRAME_ANCESTORS", "")
+    return tuple(
+        origin for origin in raw.replace(",", " ").split() if origin
+    )
+
+
 def _wants_json():
     if request.path == "/api" or request.path.startswith("/api/"):
         return True
@@ -658,6 +666,7 @@ def init_admin_auth(
     app.config["SESSION_COOKIE_PATH"] = "/"
     if os.environ.get("COOKIE_SECURE", "0") == "1":
         app.config["SESSION_COOKIE_SECURE"] = True
+    app.config.setdefault("FRAME_ANCESTORS", _frame_ancestors_from_env())
 
     app.extensions["fabsuite_auth"] = store
     app.register_blueprint(_build_blueprint(brand or app_name, login_redirect))
@@ -671,12 +680,11 @@ def init_admin_auth(
         }
 
     def _protect_csrf():
-        """Refuse une écriture sans jeton quand un cookie de session existe.
+        """Refuse une écriture sans jeton, même sans cookie de session.
 
-        Le cookie SameSite=Lax couvre déjà le POST cross-site des navigateurs
-        modernes ; le jeton est la seconde barrière, indépendante du navigateur.
-        Une requête sans cookie de session (API inter-applications, script
-        d'inventaire) n'a pas de credentials ambiants à protéger.
+        Une écriture publique ne doit pas être déclenchable depuis un autre
+        site : l'absence de cookie n'est pas une autorisation. Les seules
+        exceptions sont les endpoints techniques explicitement listés.
         """
         if app.config.get("TESTING") or not app.config.get("CSRF_ENABLED", True):
             return None
@@ -688,9 +696,6 @@ def init_admin_auth(
             or endpoint.startswith("fabsuite.")
             or endpoint == "static"
         ):
-            return None
-        cookie_name = app.config.get("SESSION_COOKIE_NAME", "session")
-        if cookie_name not in request.cookies:
             return None
         expected = session.get("_csrf_token")
         provided = request.form.get("_csrf_token") or request.headers.get(
@@ -710,13 +715,19 @@ def init_admin_auth(
     def _add_security_headers(response):
         """En-têtes communs à toutes les réponses des applications de la suite."""
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        ancestors = app.config.get("FRAME_ANCESTORS") or ()
         response.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin"
         )
         response.headers.setdefault(
-            "Content-Security-Policy", "frame-ancestors 'self'"
+            "Content-Security-Policy",
+            "frame-ancestors 'self'"
+            + "".join(f" {origin}" for origin in ancestors),
         )
+        # X-Frame-Options ne sait pas exprimer plusieurs origines : dès qu'une
+        # liste est configurée, la CSP seule fait foi (navigateurs modernes).
+        if not ancestors:
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response
 
