@@ -20,6 +20,8 @@ action imperative.
 - `test_categories_persistantes` : 5 tests (base neuve, catégorie matériel
   supprimée, catégorie ajoutée, catégorie personne supprimée, lieu supprimé).
 - Suite PretGo complète : 83 tests.
+- Version PretGo 1.12.1 et note de release ; le tag `pretgo-v1.12.1` sera
+  créé par `Auto release` après la fusion.
 
 **Risques / non couverts**
 - Le bouton de réinitialisation explicite des catégories (`routes/admin.py`)

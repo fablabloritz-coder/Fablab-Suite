@@ -478,6 +478,14 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.12.1 — 2026-12-03
+
+#### Catégories supprimées conservées
+
+- Les catégories de matériel, les catégories de personnes et les lieux supprimés ne réapparaissent plus après un redémarrage ou une mise à jour : les valeurs par défaut ne sont semées qu'à la création de la base.
+
+---
+
 ### v1.12.0 — 2026-11-30
 
 #### Authentification unifiée et suite e2e
