@@ -24,7 +24,8 @@ import shutil
 import tempfile
 import threading
 from datetime import datetime, timedelta
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
+from flask import Flask, Response, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
+from markupsafe import Markup
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from urllib.parse import urlencode
@@ -189,6 +190,68 @@ def _parse_trusted_proxies(value):
 app.config["TRUSTED_PROXIES"] = _parse_trusted_proxies(
     os.environ.get("TRUSTED_PROXIES", "")
 )
+app.config["FRAME_ANCESTORS"] = tuple(
+    origin
+    for origin in os.environ.get("FRAME_ANCESTORS", "").replace(",", " ").split()
+    if origin
+)
+
+# ─── JETON CSRF ──────────────────────────────────────────────────────────────
+# Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
+# injecte ci-dessous. Le serveur refuse toute ecriture portant un cookie de
+# session sans jeton valide. Une requete sans cookie (script d'inventaire, API
+# inter-applications) garde son acces propre.
+CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_CSRF_EXEMPT_ENDPOINTS = {
+    "static",
+    "healthz",
+    "api_compare",
+    "api_prof_creer_demande",
+    "api_prof_annuler_demande",
+}
+
+_CSRF_SCRIPT = Markup("""<script>
+(function(){var m=document.querySelector('meta[name="csrf-token"]');if(!m)return;var t=m.getAttribute('content');
+function a(r){(r||document).querySelectorAll('form').forEach(function(f){if((f.getAttribute('method')||'get').toLowerCase()!=='post'||f.querySelector('input[name="_csrf_token"]'))return;var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=t;f.appendChild(i);});}
+function s(n){if(!n||n.nodeType!==1)return;if(n.tagName==='FORM')a(n.parentNode||document);else if(n.querySelectorAll)a(n);}
+a(document);if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(x){Array.prototype.forEach.call(x.addedNodes,s);});}).observe(document.documentElement,{childList:true,subtree:true});
+var of=window.fetch;if(of)window.fetch=function(i,o){o=o||{};var md=(o.method||(i&&i.method)||'GET').toUpperCase();if(md!=='GET'&&md!=='HEAD'&&md!=='OPTIONS'){var h=new Headers(o.headers||(i instanceof Request?i.headers:undefined));if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}return of.call(this,i,o);};
+function jq(){if(!window.jQuery||!window.jQuery.ajaxSetup)return false;window.jQuery.ajaxSetup({headers:{'X-CSRF-Token':t}});window.jQuery(document).on('ajaxSend',function(_e,x){x.setRequestHeader('X-CSRF-Token',t);});return true;}if(!jq())document.addEventListener('DOMContentLoaded',jq);})();
+</script>""")
+
+
+def _csrf_value():
+    """Retourne le jeton de la session, en le creant au premier rendu."""
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_hex(32)
+        session["_csrf_token"] = token
+    return token
+
+
+def _protect_csrf():
+    """Refuse une ecriture sans jeton, meme sans cookie de session."""
+    if app.config.get("TESTING") or not app.config.get("CSRF_ENABLED", True):
+        return None
+    if request.method not in CSRF_METHODS:
+        return None
+    endpoint = request.endpoint or ""
+    if (
+        endpoint in _CSRF_EXEMPT_ENDPOINTS
+        or endpoint.startswith("fabsuite")
+        or endpoint == "static"
+    ):
+        return None
+    expected = session.get("_csrf_token")
+    provided = request.form.get("_csrf_token") or request.headers.get(
+        "X-CSRF-Token"
+    )
+    if expected and provided and hmac.compare_digest(str(provided), str(expected)):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Jeton CSRF manquant ou invalide"}), 403
+    return render_template("csrf_error.html"), 403
+
 
 _COMPRESSIBLE_TYPES = ("text/", "application/json", "application/javascript", "image/svg+xml")
 
@@ -225,10 +288,25 @@ def _compress_text_response(response):
 def _add_security_headers(response):
     """Pose les en-tetes de confidentialite et anti-cadrage sur chaque reponse."""
     response.headers.setdefault("Referrer-Policy", "same-origin")
-    response.headers.setdefault(
-        "Content-Security-Policy", "frame-ancestors 'none'"
-    )
+    ancestors = app.config.get("FRAME_ANCESTORS") or ()
+    if ancestors:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "frame-ancestors " + " ".join(["'self'", *ancestors]),
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy", "frame-ancestors 'none'"
+        )
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    return Response("User-agent: *\nDisallow: /\n", mimetype="text/plain")
 
 
 DB_PATH = os.environ.get("DB_PATH", "/data/fabinventory.db")
@@ -1192,6 +1270,8 @@ def _inject_role():
     return {
         "is_admin": logged_in and role == ROLE_ADMIN,
         "is_technicien": logged_in and role == ROLE_TECHNICIEN,
+        "csrf_token": _csrf_value,
+        "csrf_script": _CSRF_SCRIPT,
     }
 
 
@@ -1201,6 +1281,21 @@ def forbidden(error):
     if request.path.startswith("/api/"):
         return jsonify({"error": "Action réservée aux administrateurs"}), 403
     return render_template("403.html"), 403
+
+
+@app.errorhandler(404)
+def not_found(error):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Ressource introuvable"}), 404
+    return render_template("404.html"), 404
+
+
+@app.errorhandler(500)
+def internal_error(error):
+    app.logger.exception("Erreur interne non geree")
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Erreur interne du serveur"}), 500
+    return render_template("500.html"), 500
 
 
 # ─── JOURNAL D'AUDIT ─────────────────────────────────────────────────────────
@@ -1343,6 +1438,11 @@ def _require_admin_for_writes():
         return jsonify({"error": "Authentification admin requise"}), 401
     flash("Connectez-vous pour effectuer cette action.", "error")
     return redirect(url_for("admin_login"))
+
+
+# Le controle CSRF passe apres l'authentification : un anonyme recoit 401/302
+# avant tout controle de jeton, et un admin sans jeton recoit 403.
+app.before_request(_protect_csrf)
 
 
 _PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {"admin_settings", "admin_logout", "static"}

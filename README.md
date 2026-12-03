@@ -485,6 +485,11 @@ local. Tableau des réglages réellement lus par le code (hors Docker) :
 | FabHome | 3000 | `PORT`, `FABHOME_APP_PORT` (prioritaire), `FABHOME_DB`, `FABHOME_DATA`, `FLASK_DEBUG` | Base `data/fabhome.db` et dossier `data/` par défaut, déplaçables par `FABHOME_DB`/`FABHOME_DATA` |
 | FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
 
+Les cinq applications lisent aussi `FRAME_ANCESTORS` (origines séparées par des espaces ou des
+virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
+`FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
+uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
+
 En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (variables du `.env`) :
 
 | Service | Hôte → conteneur | Variable du `.env` |

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FabHome">
+  <rect width="64" height="64" rx="14" fill="#2563eb"/>
+  <path d="M16 42V22h18v7H24v5h9v7h-9v1z" fill="#ffffff"/>
+  <circle cx="46" cy="24" r="6" fill="#ff6b35"/>
+</svg>

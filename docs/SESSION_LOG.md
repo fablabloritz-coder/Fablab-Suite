@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Socle HTTP commun : CSRF, en-têtes, robots et pages d'erreur
+
+**Fonctionnel**
+- Les quatre applications qui partagent `fabsuite_core` (FabHome, Fabtrack,
+  PretGo, FabBoard) refusent désormais toute écriture portant un cookie de
+  session sans jeton CSRF valide. Le jeton est injecté dans les formulaires et
+  les appels `fetch`/jQuery de même origine ; les API inter-applications et les
+  scripts sans cookie gardent leur accès.
+- En-têtes communs sur toutes les réponses : `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, CSP `frame-ancestors` et
+  `X-Robots-Tag: noindex, nofollow`. `/robots.txt` interdit l'indexation.
+- FabInventory applique le même contrôle avec ses propres exemptions (API
+  FabSuite, portail professeur, `/api/compare`), expose `robots.txt`, des pages
+  404/500 dédiées et les mêmes en-têtes.
+- Favicons ajoutés à FabHome et FabInventory ; Fabtrack réutilise son logo.
+- PretGo perd sa copie locale du contrôle CSRF au profit du module partagé.
+
+**Vérifications**
+- `tests/test_security_common.py` : 10 tests (formulaire, en-tête, API, cookie
+  absent, mode test, endpoint exempté, en-têtes, robots, origines parentes).
+- `FabInventory/tests/test_csrf_protection.py` : 9 tests (connexion avec et
+  sans jeton, page admin, changement de mot de passe, API JSON, en-têtes, 404,
+  origines parentes).
+- Suites complètes : racine 344 tests, PretGo 85, FabHome 89, Fabtrack 111,
+  FabBoard 108, FabInventory 42 modules.
+- Scripts CSRF extraits et validés par `node --check`.
+- Les appels API directs des tests Playwright portent le jeton, et le job
+  racine installe les dépendances Flask nécessaires au test partagé.
+
+**Risques / non couverts**
+- Le jeton des formulaires est injecté par JavaScript : sans JS, une écriture
+  affiche la page « Formulaire expiré ». La connexion FabInventory et le
+  changement de mot de passe portent en plus un jeton rendu côté serveur.
+- Toute écriture exige un jeton, même sans cookie : seuls les endpoints
+  techniques explicitement exemptés (API inter-applications, portail
+  professeur, `/api/compare`) y échappent.
+- `FRAME_ANCESTORS` permet d'autoriser un parent (widget FabBoard) ; vide, la
+  CSP reste en même origine et `X-Frame-Options` reste posé.
+
+**Prochaine action**
+- Merger après les trois checks requis, puis ajouter Dependabot, CodeQL et le
+  contrôle des dépendances.
+
+---
+
 ## 2026-12-03 — PretGo : les données de référence supprimées ne reviennent plus
 
 **Fonctionnel**

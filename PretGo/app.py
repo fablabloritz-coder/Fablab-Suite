@@ -21,7 +21,6 @@ from routes import APP_VERSION, register_blueprints
 from scheduler import email_scheduler
 import os
 import gzip
-import secrets
 
 # ============================================================
 #  CRÉATION DE L'APPLICATION
@@ -89,38 +88,12 @@ CSRF_EXEMPT_ENDPOINTS = {
 }
 
 
-def _generate_csrf_token():
-    """Génère ou récupère le token CSRF de la session."""
-    if '_csrf_token' not in session:
-        session['_csrf_token'] = secrets.token_hex(32)
-    return session['_csrf_token']
-
-
-@app.before_request
-def _csrf_protect():
-    """Valide le token CSRF sur toutes les requêtes POST (sauf API exemptées)."""
-    if request.method == 'POST':
-        if app.config.get('TESTING'):
-            return
-        if request.endpoint in CSRF_EXEMPT_ENDPOINTS:
-            return
-        token = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
-        if not token or token != session.get('_csrf_token'):
-            abort(403)
-
-
 @app.before_request
 def _auto_backup_check():
     """Déclenche le check de backup automatique (throttlé à 5 min)."""
     if app.config.get('TESTING') or request.path.startswith('/static'):
         return
     check_and_run_backup(app)
-
-
-@app.context_processor
-def inject_csrf():
-    """Rend le token CSRF disponible dans tous les templates."""
-    return {'csrf_token': _generate_csrf_token}
 
 
 @app.after_request
@@ -179,6 +152,7 @@ init_admin_auth(
     login_redirect='/',
     legacy_hash=_legacy_hash,
     legacy_must_change=_legacy_must_change,
+    csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
 )
 
 # Le marqueur evite de reimporter l'ancien hash apres une reinitialisation
