@@ -1,7 +1,8 @@
 # Tests de fumée navigateur
 
-Cinq scénarios Playwright, un par application. Chaque test démarre l'app sur un
-port libre avec un dossier de données temporaire, puis vérifie :
+Cinq scénarios de fumée Playwright, un par application, plus un scénario dédié
+à la liste rouge PretGo. Chaque test démarre l'app sur un port libre avec un
+dossier de données temporaire, puis vérifie :
 
 1. les pages publiques (parcours anonyme) ;
 2. le refus d'une action d'administration sans session ;
@@ -35,6 +36,15 @@ contrôle la même liste dans la checklist globale du parc. Les données minimal
 (préparateur, type d'activité, personne, master source avec deux logiciels)
 sont créées dans la même base temporaire ; FabBoard utilise ses gabarits par
 défaut.
+
+Le scénario `test_liste_rouge.py` est consacré à la page Administration →
+Liste rouge de PretGo. Il vérifie le refus d'accès sans session, l'ajout d'un
+signalement par autocomplétion, le remplacement du motif sans doublon,
+l'alerte au prêt et la confirmation par le mot de passe administrateur (mot de
+passe vide puis valide), la trace sur la fiche du prêt, le retrait du
+signalement et la disparition de l'alerte. Les refus serveur (motif
+obligatoire, mauvais mot de passe, limitation des tentatives, API sans motif)
+restent couverts par `PretGo/tests/test_liste_rouge.py`.
 
 Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
 HTML et les journaux sont écrits dans `artifacts/e2e/`.
@@ -80,7 +90,7 @@ plus récent et ne remplace pas `install-deps` quand sudo est disponible.
 .venv/bin/python tests/e2e/run_smoke.py
 ```
 
-Le code de sortie vaut `0` si les cinq scénarios passent, `1` sinon.
+Le code de sortie vaut `0` si tous les scénarios passent, `1` sinon.
 
 ## CI
 

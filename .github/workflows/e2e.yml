@@ -6,7 +6,10 @@ name: Tests e2e navigateur
 # de mot de passe imposé et l'accès à l'administration. FabHome termine par la
 # bascule grille/launchpad et le rafraîchissement des statuts (succès, échec
 # réseau, heure conservée). Fabtrack, PretGo et FabBoard terminent par un
-# parcours métier (saisie, prêt, ajout de slide).
+# parcours métier (saisie, prêt, ajout de slide). Un sixième test est dédié à
+# la liste rouge PretGo (ajout, alerte et confirmation administrateur, trace,
+# retrait). Le nom du job reste « Cinq scénarios Playwright » : c'est le check
+# requis par la protection de main.
 #
 # Les captures d'échec (PNG, HTML, console, fin du journal serveur) sont
 # publiées dans un artefact pour pouvoir diagnostiquer une PR sans relancer le
