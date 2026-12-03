@@ -1,0 +1,24 @@
+name: Revue des dependances
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  dependency-review:
+    name: Dependances vulnerables
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Revue du diff de dependances
+        uses: actions/dependency-review-action@v4
+        with:
+          # Une vulnerabilite haute ou critique dans une dependance ajoutee ou
+          # mise a jour bloque la PR. Les alertes Dependabot couvrent le reste.
+          fail-on-severity: high

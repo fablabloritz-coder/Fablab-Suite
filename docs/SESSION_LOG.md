@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Dépendances : Dependabot, CodeQL et revue des PR
+
+**Fonctionnel**
+- Dependabot suit les dépendances Python des cinq applications, de la racine
+  et des tests e2e, ainsi que les images Docker et les GitHub Actions. Les
+  correctifs et mineures sont groupés par application ; les majeures restent
+  des PR distinctes.
+- CodeQL analyse le Python et le JavaScript sur chaque PR, sur `main` et une
+  fois par semaine.
+- La revue des dépendances bloque une PR qui introduit ou met à jour une
+  dépendance vulnérable de sévérité haute ou critique.
+
+**Vérifications**
+- Fichiers YAML relus et chargés sans erreur.
+- Aucun test applicatif modifié : ces workflows ne changent pas le code.
+
+**Risques / non couverts**
+- CodeQL et Dependabot sont fournis par GitHub : leur première exécution réelle
+  aura lieu après la fusion. Les alertes de sécurité restent à traiter dans
+  l'onglet Security, elles ne bloquent pas une PR existante.
+
+**Prochaine action**
+- Ajouter le lint et la mesure de couverture au socle de qualité.
+
+---
+
 ## 2026-12-03 — Socle HTTP commun : CSRF, en-têtes, robots et pages d'erreur
 
 **Fonctionnel**
