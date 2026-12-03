@@ -6,6 +6,45 @@ action imperative.
 
 ---
 
+## 2026-12-03 — Socle HTTP commun : CSRF, en-têtes, robots et pages d'erreur
+
+**Fonctionnel**
+- Les quatre applications qui partagent `fabsuite_core` (FabHome, Fabtrack,
+  PretGo, FabBoard) refusent désormais toute écriture portant un cookie de
+  session sans jeton CSRF valide. Le jeton est injecté dans les formulaires et
+  les appels `fetch`/jQuery de même origine ; les API inter-applications et les
+  scripts sans cookie gardent leur accès.
+- En-têtes communs sur toutes les réponses : `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, CSP `frame-ancestors` et
+  `X-Robots-Tag: noindex, nofollow`. `/robots.txt` interdit l'indexation.
+- FabInventory applique le même contrôle avec ses propres exemptions (API
+  FabSuite, portail professeur, `/api/compare`), expose `robots.txt`, des pages
+  404/500 dédiées et les mêmes en-têtes.
+- Favicons ajoutés à FabHome et FabInventory ; Fabtrack réutilise son logo.
+- PretGo perd sa copie locale du contrôle CSRF au profit du module partagé.
+
+**Vérifications**
+- `tests/test_security_common.py` : 9 tests (formulaire, en-tête, API, cookie
+  absent, mode test, endpoint exempté, en-têtes, robots).
+- `FabInventory/tests/test_csrf_protection.py` : 6 tests (connexion avec et
+  sans jeton, API JSON, en-têtes, 404).
+- Suites complètes : racine 344 tests, PretGo 85, FabHome 89, Fabtrack 111,
+  FabBoard 108, FabInventory 42 modules.
+- Scripts CSRF extraits et validés par `node --check`.
+
+**Risques / non couverts**
+- Le jeton des formulaires est injecté par JavaScript : sans JS, une écriture
+  affiche la page « Formulaire expiré ». La connexion FabInventory porte en
+  plus un jeton rendu côté serveur.
+- Le contrôle ne s'applique pas aux requêtes sans cookie de session, pour ne
+  pas casser les scripts d'inventaire et les appels inter-applications.
+
+**Prochaine action**
+- Merger après les trois checks requis, puis ajouter Dependabot, CodeQL et le
+  contrôle des dépendances.
+
+---
+
 ## 2026-12-03 — PretGo : les données de référence supprimées ne reviennent plus
 
 **Fonctionnel**

@@ -31,6 +31,7 @@ from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
+    Response,
     current_app,
     jsonify,
     redirect,
@@ -39,6 +40,7 @@ from flask import (
     session,
     url_for,
 )
+from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DEFAULT_ADMIN_USERNAME = "admin"
@@ -54,6 +56,10 @@ LOGIN_WINDOW_SECONDS = 60
 _STORE_LOCK = threading.RLock()
 _FAILED_LOGINS = {}
 _FAILED_LOCK = threading.Lock()
+
+# Méthodes qui modifient l'état : elles exigent un jeton CSRF quand la
+# requête porte un cookie de session.
+CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -256,7 +262,7 @@ def _requested_next():
 
 
 def _wants_json():
-    if request.path.startswith("/api/"):
+    if request.path == "/api" or request.path.startswith("/api/"):
         return True
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return True
@@ -403,6 +409,76 @@ _PASSWORD_TEMPLATE = """<!doctype html>
   <a class="logout" href="{{ logout_url }}">Se déconnecter</a>
 </main></body></html>
 """
+
+_CSRF_ERROR_TEMPLATE = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formulaire expiré — {{ brand }}</title><style>{{ style }}</style></head>
+<body><main class="card">
+  <h1>Formulaire expiré</h1>
+  <p class="sub">La page a été ouverte trop longtemps ou le jeton de sécurité manque.</p>
+  <p class="sub">Rechargez la page puis réessayez.</p>
+  <a class="back" href="/">← Retour à l'application</a>
+</main></body></html>
+"""
+
+# Injecté dans les pages : ajoute le jeton aux formulaires et aux appels
+# fetch/jQuery de même origine. Le serveur reste seul juge de la validité.
+_CSRF_SCRIPT = Markup("""<script>
+(function () {
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (!meta) return;
+  var token = meta.getAttribute('content');
+  function inject(root) {
+    (root || document).querySelectorAll('form').forEach(function (form) {
+      var method = (form.getAttribute('method') || 'get').toLowerCase();
+      if (method !== 'post' || form.querySelector('input[name="_csrf_token"]')) return;
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = '_csrf_token';
+      input.value = token;
+      form.appendChild(input);
+    });
+  }
+  function scan(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (node.tagName === 'FORM') inject(node.parentNode || document);
+    else if (node.querySelectorAll) inject(node);
+  }
+  inject(document);
+  if (window.MutationObserver) {
+    new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        Array.prototype.forEach.call(m.addedNodes, scan);
+      });
+    }).observe(document.documentElement, {childList: true, subtree: true});
+  }
+  var originalFetch = window.fetch;
+  if (originalFetch) {
+    window.fetch = function (input, init) {
+      init = init || {};
+      var method = (init.method || (input && input.method) || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+        var headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+        if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
+        init.headers = headers;
+      }
+      return originalFetch.call(this, input, init);
+    };
+  }
+  function setupJQuery() {
+    if (!window.jQuery || !window.jQuery.ajaxSetup) return false;
+    window.jQuery.ajaxSetup({headers: {'X-CSRF-Token': token}});
+    window.jQuery(document).on('ajaxSend', function (_event, xhr) {
+      xhr.setRequestHeader('X-CSRF-Token', token);
+    });
+    return true;
+  }
+  if (!setupJQuery()) {
+    document.addEventListener('DOMContentLoaded', setupJQuery);
+  }
+})();
+</script>""")
 
 
 def _csrf_value():
@@ -557,12 +633,18 @@ def init_admin_auth(
     login_redirect="/",
     legacy_hash=None,
     legacy_must_change=None,
+    csrf_exempt_endpoints=None,
 ):
     """Installe le compte administrateur commun sur une application Flask.
 
     ``legacy_hash`` / ``legacy_must_change`` servent uniquement à reprendre un
     mot de passe existant lors d'une migration (PretGo).
+
+    ``csrf_exempt_endpoints`` liste les endpoints qui ne peuvent pas porter de
+    jeton (API inter-applications, par exemple). Les endpoints du blueprint
+    ``fabsuite`` et ``static`` sont toujours exemptés.
     """
+    csrf_exempt = frozenset(csrf_exempt_endpoints or ())
     store = AdminAuth(data_dir)
     store.ensure_account(
         legacy_hash=legacy_hash, legacy_must_change=legacy_must_change
@@ -582,6 +664,67 @@ def init_admin_auth(
 
     @app.context_processor
     def _inject_admin_context():
-        return {"is_admin": _is_logged_in()}
+        return {
+            "is_admin": _is_logged_in(),
+            "csrf_token": _csrf_value,
+            "csrf_script": _CSRF_SCRIPT,
+        }
 
+    def _protect_csrf():
+        """Refuse une écriture sans jeton quand un cookie de session existe.
+
+        Le cookie SameSite=Lax couvre déjà le POST cross-site des navigateurs
+        modernes ; le jeton est la seconde barrière, indépendante du navigateur.
+        Une requête sans cookie de session (API inter-applications, script
+        d'inventaire) n'a pas de credentials ambiants à protéger.
+        """
+        if app.config.get("TESTING") or not app.config.get("CSRF_ENABLED", True):
+            return None
+        if request.method not in CSRF_METHODS:
+            return None
+        endpoint = request.endpoint or ""
+        if (
+            endpoint in csrf_exempt
+            or endpoint.startswith("fabsuite.")
+            or endpoint == "static"
+        ):
+            return None
+        cookie_name = app.config.get("SESSION_COOKIE_NAME", "session")
+        if cookie_name not in request.cookies:
+            return None
+        expected = session.get("_csrf_token")
+        provided = request.form.get("_csrf_token") or request.headers.get(
+            "X-CSRF-Token"
+        )
+        if expected and provided and hmac.compare_digest(
+            str(provided), str(expected)
+        ):
+            return None
+        if _wants_json():
+            return jsonify(error="Jeton CSRF manquant ou invalide"), 403
+        return render_template_string(
+            _CSRF_ERROR_TEMPLATE, style=_BASE_STYLE, brand=brand or app_name
+        ), 403
+
+    @app.after_request
+    def _add_security_headers(response):
+        """En-têtes communs à toutes les réponses des applications de la suite."""
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy", "frame-ancestors 'self'"
+        )
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        return response
+
+    @app.route("/robots.txt")
+    def _fabsuite_robots():
+        return Response(
+            "User-agent: *\nDisallow: /\n", mimetype="text/plain"
+        )
+
+    app.before_request(_protect_csrf)
     app.before_request(_enforce_password_change)

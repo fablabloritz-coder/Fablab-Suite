@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FabInventory">
+  <rect width="64" height="64" rx="14" fill="#0d9488"/>
+  <path d="M16 42V22h18v7H24v5h9v7h-9v1z" fill="#ffffff"/>
+  <rect x="38" y="22" width="10" height="20" rx="2" fill="#ffffff"/>
+</svg>
