@@ -21,7 +21,7 @@ action imperative.
 **Vérifications**
 - Test PowerShell FabInventory ciblé OK sous Windows PowerShell 5.1 sans
   variable d'environnement.
-- `python tests/run_root_tests_docker.py` : 346 tests OK, 3 ignorés.
+- `python tests/run_root_tests_docker.py` : 346 tests OK, aucun ignoré.
 - Avant la correction du `PATH`, le même conteneur root donnait 6 échecs et
   1 erreur ; le lanceur non-root les élimine.
 
