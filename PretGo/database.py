@@ -1,5 +1,5 @@
 """
-PretGo v1.13.2 — Module de gestion de la base de données SQLite.
+PretGo v1.13.3 — Module de gestion de la base de données SQLite.
 Toutes les données sont stockées localement dans le dossier 'data/'.
 """
 
@@ -172,6 +172,7 @@ def init_db():
 
         CREATE TABLE IF NOT EXISTS liste_rouge_tentatives (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            -- `ip` contient une empreinte HMAC, jamais l'adresse brute.
             ip TEXT NOT NULL,
             echec_at REAL NOT NULL
         );

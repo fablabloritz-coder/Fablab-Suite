@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.13.3",
+      "date": "2026-12-04",
+      "title": "Empreinte des IP et purge des tentatives liste rouge",
+      "notes": [
+        "Les tentatives de confirmation en liste rouge sont indexées par une empreinte HMAC de l'adresse IP : la table ne contient plus d'adresse brute.",
+        "Les échecs expirés sont purgés même lorsque la limite de cinq tentatives est déjà atteinte ; la remise à zéro après un mot de passe correct est conservée.",
+        "Aucun changement d'interface : les tentatives déjà enregistrées expirent dans la minute."
+      ]
+    },
+    {
       "version": "1.13.2",
       "date": "2026-12-04",
       "title": "Limitation des tentatives liste rouge persistante",
@@ -280,15 +290,6 @@
       "notes": [
         "<strong>Nouveaux modes de rappel</strong> — gestion plus fine des relances selon le contexte de prêt.",
         "<strong>Stabilité opérationnelle</strong> — renforcement du comportement des rappels en exécution réelle."
-      ]
-    },
-    {
-      "version": "1.6.2",
-      "date": "2026-04-28",
-      "title": "Fiabilité popup et migrations SQLite",
-      "notes": [
-        "<strong>Popup de nouveautés robuste</strong> — rafraichissement fiable du contenu release-notes.",
-        "<strong>Migrations durcies</strong> — suivi schéma SQLite plus strict pour éviter les régressions de MAJ."
       ]
     }
   ],

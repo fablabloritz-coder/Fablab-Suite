@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-04 — PretGo 1.13.3 : empreinte IP et purge des tentatives
+
+**Fonctionnel**
+- Les échecs de confirmation en liste rouge sont indexés par une empreinte
+  HMAC-SHA256 de l'adresse IP : la table ne contient plus l'adresse brute.
+- Les échecs expirés sont purgés pour toutes les IP même lorsque la limite de
+  cinq tentatives est déjà atteinte ; un bon mot de passe efface toujours le
+  compteur.
+- Aucun changement d'interface ni de schéma : la colonne `ip` est réutilisée
+  et documentée comme empreinte. Les lignes de l'ancienne version expirent au
+  plus tard après la fenêtre de 60 s.
+
+**Vérifications**
+- PretGo : 104 tests OK, dont deux nouveaux (empreinte stockée, purge globale
+  des échecs expirés).
+- E2E liste rouge OK.
+- `ruff check`, `py_compile`, `release_notes_gen --check`,
+  `changelog_gen --check` et `release_publish --check` OK.
+
+**Risques / non couverts**
+- La clé HMAC est le secret Flask : une rotation du secret réinitialise les
+  compteurs en cours (fenêtre de 60 s).
+- Le hachage ne change pas la limite partagée par plusieurs postes derrière un
+  même NAT.
+
+**Prochaine action**
+- Pousser la branche, attendre les trois checks requis, merger, puis laisser
+  `auto-release` créer `pretgo-v1.13.3`.
+
+---
+
 ## 2026-12-04 — PretGo 1.13.2 : limite liste rouge persistante
 
 **Fonctionnel**
