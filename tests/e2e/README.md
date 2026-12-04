@@ -46,6 +46,11 @@ signalement et la disparition de l'alerte. Les refus serveur (motif
 obligatoire, mauvais mot de passe, limitation des tentatives, API sans motif)
 restent couverts par `PretGo/tests/test_liste_rouge.py`.
 
+Chaque scénario échoue aussi si la page laisse une exception JavaScript non
+capturée (`pageerror`), même lorsque le parcours visible réussit. Le parcours
+PretGo vérifie en plus que les deux sélecteurs de couleur mettent à jour
+l'aperçu du thème et les codes hexadécimaux.
+
 Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
 HTML et les journaux sont écrits dans `artifacts/e2e/`.
 

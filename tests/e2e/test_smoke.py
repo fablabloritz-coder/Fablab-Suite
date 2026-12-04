@@ -40,6 +40,7 @@ class SmokeTests(unittest.TestCase):
             business = BUSINESS_FLOWS.get(key)
             if business is not None:
                 business(run)
+            run.assert_no_page_errors()
 
     def test_fabhome(self):
         self._run("fabhome")
