@@ -8,7 +8,8 @@
         "Catalogue : chaque import ajoute les logiciels decouverts a une table dediee software_catalog, une ligne par nom normalise, avec la derniere version, l'editeur, la categorie et les dates de premiere et de derniere detection.",
         "Preparation : la creation d'une liste de preparation peut piocher dans tout le catalogue, y compris les logiciels absents des derniers scans ; les icones et le nombre de masters actuels sont affiches.",
         "Checklist : le champ d'ajout d'un logiciel propose les entrees du catalogue ; migration 13 idempotente, reprise de l'historique et catalogue distinct du portail de demandes."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.7.0"
     },
     {
       "version": "2.6.0",
