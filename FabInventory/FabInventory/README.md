@@ -9,6 +9,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Script de collecte téléchargeable** : depuis l'accueil, téléchargez un script PowerShell prêt à l'emploi (Windows PowerShell 5.1 et PowerShell 7+)
 - **Export dual automatique** : le script génère un **.html** (import FabInventory) et un **.csv** (exploitation bureautique)
 - **JSON enrichi schema 3** : système, disques, réseau, services automatiques et logiciels sont sérialisés par `ConvertTo-Json`, avec repli HTML pour les anciens rapports
+- **Icônes des applications** : le script joint l'icône déclarée par Windows (registre, manifeste AppX ou exécutable du dossier) en PNG 32×32 ; les fiches master et le détail d'un scan l'affichent à côté du nom, avec un repli générique.
 - **Fenêtre de sauvegarde** : l'utilisateur choisit le dossier + le nom du fichier via une fenêtre Windows ; `-OutputPath`, `-OutputDirectory` et `-NoGui` permettent l'automatisation
 - **Import HTML** : uploadez les fichiers générés par le script d'inventaire
 - **Import sécurisé par identité** : avant toute écriture, la série, le fabricant et le domaine du fichier sont comparés au dernier scan du master. Une série connue et différente est refusée par défaut (message clair et renvoi vers la mise à jour ciblée) ; l'aperçu permet de confirmer explicitement un « poste réimaginé ».
@@ -177,9 +178,10 @@ python app.py
 Le script servi par `/download/master-script` est la source unique :
 `static/downloads/inventaire_master.ps1`. Il collecte le registre machine et
 utilisateur, les applications AppX, les dossiers Program Files, les disques,
-le réseau, les services automatiques et les informations système.
+le réseau, les services automatiques et les informations système. Il joint
+aussi l'icône des applications quand Windows en expose une.
 
-La version courante (`3.2.0`) et l'empreinte SHA256 du script sont affichées
+La version courante (`3.3.0`) et l'empreinte SHA256 du script sont affichées
 sur le dashboard. Un scan produit par une version antérieure (ou sans version)
 porte le badge « scan avec un script ancien » sur la fiche master et sur
 `/sante`.
@@ -294,6 +296,16 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.6.0 — 2026-12-04
+
+#### Icones des applications dans l'inventaire
+
+- Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.
+- Stockage : les icones sont conservees une seule fois par nom normalise dans la table `software_icons` (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
+- Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
+
+---
 
 ### v2.5.0 — 2026-12-02
 

@@ -392,7 +392,8 @@ function renderSw() {
     const isImp = flag.important == 1;
     if (isImp) impCount++;
 
-    const matchSearch = !q || JSON.stringify(s).toLowerCase().includes(q);
+    const searchable = Object.assign({}, s, {icon: ''});
+    const matchSearch = !q || JSON.stringify(searchable).toLowerCase().includes(q);
     const matchFilter = !showImportantOnly || isImp;
     const swCategory = ['main','update','plugin','addon','composant','doublon'].includes(s.cat) ? s.cat : 'main';
     const matchCategory = categoryFilters[swCategory] === true;
@@ -407,7 +408,7 @@ function renderSw() {
 
     html += '<tr style="'+rowStar+'">' +
       '<td class="text-center"><input type="checkbox" class="form-check-input" '+(isImp?'checked':'')+' data-action="important" data-sw="'+esc(key)+'" style="border-color:#f59e0b;accent-color:#f59e0b"></td>' +
-      '<td style="font-weight:'+(isImp?'600':'400')+'">'+esc(s.n)+'</td>' +
+      '<td style="font-weight:'+(isImp?'600':'400')+'"><span class="software-name">'+swIcon(s)+'<span>'+esc(s.n)+'</span></span></td>' +
       '<td><small class="text-muted">'+esc(s.v)+'</small></td>' +
       '<td><small class="text-muted">'+esc(s.e)+'</small></td>' +
       '<td><small class="text-muted">'+esc(s.d)+'</small></td>' +
@@ -426,6 +427,14 @@ function renderSw() {
 }
 
 function esc(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : '—'; }
+
+function swIcon(s) {
+  const src = s && typeof s.icon === 'string' ? s.icon : '';
+  if (src.indexOf('data:image/png;base64,') === 0) {
+    return '<img src="'+esc(src)+'" alt="" class="software-icon" loading="lazy">';
+  }
+  return '<i class="bi bi-app software-icon software-icon-fallback" aria-hidden="true"></i>';
+}
 
 function filterSw() { renderSw(); }
 function toggleImportant() {

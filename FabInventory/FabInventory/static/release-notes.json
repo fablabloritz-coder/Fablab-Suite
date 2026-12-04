@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.6.0",
+      "date": "2026-12-04",
+      "title": "Icones des applications dans l'inventaire",
+      "notes": [
+        "Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.",
+        "Stockage : les icones sont conservees une seule fois par nom normalise dans la table software_icons (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.",
+        "Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas."
+      ]
+    },
+    {
       "version": "2.5.0",
       "date": "2026-12-02",
       "title": "Categorie d'inventaire pilotee par le catalogue",

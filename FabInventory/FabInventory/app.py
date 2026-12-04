@@ -33,11 +33,11 @@ from urllib.parse import urlencode
 from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
-CURRENT_SCRIPT_VERSION = "3.2.0"
+CURRENT_SCRIPT_VERSION = "3.3.0"
 
 # Categories logicielles reconnues, partagees par l'import, les filtres et
 # l'API. `plugin` et `addon` distinguent les extensions des composants
@@ -362,12 +362,23 @@ def _safe_filename(value, fallback="master"):
     return cleaned[:80] or fallback
 
 
+def _strip_software_icons(software_list):
+    """Retire les icones d'un scan avant empreinte et stockage."""
+    cleaned = []
+    for item in software_list or []:
+        if isinstance(item, dict):
+            cleaned.append({key: value for key, value in item.items() if key != "icon"})
+        else:
+            cleaned.append(item)
+    return cleaned
+
+
 def _snapshot_content_hash(pc_name, scan_date, software, sys_info, disks=None, network=None, services=None):
     """Empreinte canonique d'un import, pour ignorer un fichier strictement identique."""
     payload = {
         "pc": _master_key(pc_name),
         "date": str(scan_date or "").strip(),
-        "software": software or [],
+        "software": _strip_software_icons(software),
         "sys": sys_info or {},
         "disks": disks or [],
         "network": network or [],
@@ -417,7 +428,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 def _migrate_1_core_schema(db):
@@ -1004,6 +1015,20 @@ def _migrate_11_catalog_inventory_category(db):
         )
 
 
+def _migrate_12_software_icons(db):
+    """Icones des applications, une ligne par nom normalise."""
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS software_icons (
+            software_name_norm TEXT PRIMARY KEY,
+            software_name TEXT NOT NULL DEFAULT '',
+            icon TEXT NOT NULL DEFAULT '',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+
+
 _SCHEMA_MIGRATIONS = [
     (1, "tables de base", _migrate_1_core_schema),
     (2, "dates de scan", _migrate_2_snapshot_dates),
@@ -1016,6 +1041,7 @@ _SCHEMA_MIGRATIONS = [
     (9, "logiciels ajoutes a la main", _migrate_9_software_manual),
     (10, "listes de preparation", _migrate_10_preparation_lists),
     (11, "categorie d'inventaire du catalogue", _migrate_11_catalog_inventory_category),
+    (12, "icones des logiciels", _migrate_12_software_icons),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -3995,6 +4021,58 @@ def _upsert_snapshot_software_index(db, snapshot_id, master_id, software_list):
         )
 
 
+def _store_software_icons(db, software_list):
+    """Conserve la derniere icone connue par nom normalise."""
+    rows = []
+    for item in software_list or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("n", "") or "").strip()
+        icon = str(item.get("icon", "") or "").strip()
+        if not name or not icon.startswith("data:image/png;base64,"):
+            continue
+        norm = _normalize_software_name(name)
+        if not norm:
+            continue
+        rows.append((norm, name, icon))
+    if not rows:
+        return
+    db.executemany(
+        """
+        INSERT INTO software_icons (software_name_norm, software_name, icon, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(software_name_norm) DO UPDATE SET
+            software_name = excluded.software_name,
+            icon = excluded.icon,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        rows,
+    )
+
+
+def _software_icon_map(db):
+    return {
+        row["software_name_norm"]: row["icon"]
+        for row in db.execute(
+            "SELECT software_name_norm, icon FROM software_icons"
+        ).fetchall()
+    }
+
+
+def _attach_software_icons(db, software_list):
+    """Ajoute l'icone connue a chaque logiciel, sans modifier le snapshot."""
+    icons = _software_icon_map(db)
+    if not icons:
+        return
+    for item in software_list or []:
+        if not isinstance(item, dict):
+            continue
+        norm = _normalize_software_name(str(item.get("n", "") or ""))
+        icon = icons.get(norm)
+        if icon:
+            item["icon"] = icon
+
+
 FOLLOWUP_STATUSES = ("pending", "intentional", "to_install")
 FOLLOWUP_STATUS_LABELS = {
     "pending": "À vérifier",
@@ -4151,6 +4229,8 @@ def _insert_snapshot(db, master_id, scan_date, scan_date_iso, content_hash,
     previous_snapshot = db.execute(
         "SELECT * FROM latest_snapshots WHERE master_id = ?", (master_id,)
     ).fetchone()
+    _store_software_icons(db, software)
+    software = _strip_software_icons(software)
     cur = db.execute("""
         INSERT INTO snapshots (master_id, scan_date, scan_date_iso, content_hash, os_info, cpu_info, ram_go,
             fabricant, num_serie, domaine, software_json, disks_json, network_json, services_json,
@@ -5926,6 +6006,8 @@ def master_detail(master_id):
             }
         )
 
+    _attach_software_icons(db, software)
+
     # Get flags
     flags = {}
     for row in db.execute("SELECT * FROM software_flags WHERE master_id = ?", (master_id,)).fetchall():
@@ -7436,6 +7518,7 @@ def snapshot_detail(snap_id):
         flash("Snapshot introuvable", "error")
         return redirect(url_for("index"))
     software = _load_json_list(snap["software_json"])
+    _attach_software_icons(db, software)
     disks = _load_json_list(snap["disks_json"])
     network = _load_json_list(snap["network_json"])
     services = _load_json_list(snap["services_json"]) if "services_json" in snap.keys() else []
