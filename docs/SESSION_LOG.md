@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-04 — Portabilité des tests racine et PowerShell
+
+**Fonctionnel**
+- FabInventory détecte `powershell`/`powershell.exe` après `pwsh` : le test du
+  parseur et de l'autotest tourne sous Windows PowerShell 5.1 sans variable
+  `FABINVENTORY_PWSH`.
+- `tests/run_root_tests_docker.py` copie le dépôt dans un conteneur Linux
+  Python 3.11, crée un utilisateur non-root et lance la même sélection que la
+  CI racine (hors `test_release_versions.py`).
+- Le conteneur conserve le `PATH` hérité pour que les faux `docker` et
+  `systemctl` injectés par les tests restent visibles dans le shell de login.
+
+**Vérifications**
+- Test PowerShell FabInventory ciblé OK sous Windows PowerShell 5.1 sans
+  variable d'environnement.
+- `python tests/run_root_tests_docker.py` : 346 tests OK, 3 ignorés.
+- Avant la correction du `PATH`, le même conteneur root donnait 6 échecs et
+  1 erreur ; le lanceur non-root les élimine.
+
+**Risques / non couverts**
+- Docker Desktop doit être démarré ; le lanceur ne remplace pas le runner
+  Ubuntu de la CI, il fournit une exécution locale reproductible.
+- Les helpers shell natifs restent inutilisables dans Git Bash/WSL sur ce
+  poste ; la voie Docker est la solution documentée.
+
+**Prochaine action**
+- Pousser la branche de portabilité, attendre les trois checks requis et
+  merger.
+
+---
+
 ## 2026-12-04 — PretGo 1.13.3 : empreinte IP et purge des tentatives
 
 **Fonctionnel**
