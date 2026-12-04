@@ -105,9 +105,9 @@ class ScriptVersionTests(unittest.TestCase):
         self.assertEqual(match.group(1), CURRENT_SCRIPT_VERSION)
 
     def test_comparaison_des_versions(self):
-        for value in ("3.0.9", "3.0", "3.1.0", "3.1", "v3.1.0", "3.1.9", "2.9.9", "", None, "inconnue"):
+        for value in ("3.0.9", "3.0", "3.1.0", "3.1", "v3.1.0", "3.1.9", "3.2.0", "3.2.9", "2.9.9", "", None, "inconnue"):
             self.assertTrue(_is_old_script_version(value), value)
-        for value in ("3.2.0", "3.2", "v3.2.0", "3.2.1", "4.0"):
+        for value in ("3.3.0", "3.3", "v3.3.0", "3.3.1", "4.0"):
             self.assertFalse(_is_old_script_version(value), value)
 
     def test_fiche_master_signale_un_script_ancien(self):

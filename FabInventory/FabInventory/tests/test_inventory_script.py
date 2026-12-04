@@ -32,6 +32,7 @@ from app import (  # noqa: E402
 )
 
 SCRIPT_PATH = _APP_DIR / "static" / "downloads" / "inventaire_master.ps1"
+ICON_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZ1GAAAAAElFTkSuQmCC"
 
 
 def _payload(include_enriched=True):
@@ -41,7 +42,7 @@ def _payload(include_enriched=True):
         "pcName": "PC-SCRIPT",
         "date": "26/11/2026 21:00",
         "software": [
-            {"n": 'Guillemet " & <tag>', "v": "1.0", "e": "Atelier", "d": "12/03/2024", "s": 12.5, "src": "Registre"},
+            {"n": 'Guillemet " & <tag>', "v": "1.0", "e": "Atelier", "d": "12/03/2024", "s": 12.5, "src": "Registre", "icon": ICON_DATA},
             {"n": "Fin </script> test", "v": "2.0", "e": "Test", "d": "-", "s": 0, "src": "Dossier"},
         ],
     }
@@ -166,6 +167,33 @@ class InventoryScriptContractTests(unittest.TestCase):
         self.assertIsNotNone(parsed)
         self.assertEqual(parsed["software"][1]["n"], "Fin </script> test")
 
+    def test_icone_stockee_dans_la_table_et_affichee_dans_les_vues(self):
+        payload = _payload()
+        response = self.client.post(
+            "/upload",
+            data={"file": (io.BytesIO(_html(payload).encode("utf-8")), "poste.html")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 302)
+
+        with app.app_context():
+            db = get_db()
+            master_id = db.execute("SELECT id FROM masters").fetchone()["id"]
+            snapshot = db.execute("SELECT id, software_json FROM snapshots").fetchone()
+            stored = json.loads(snapshot["software_json"])
+            self.assertNotIn("icon", stored[0])
+            icons = {
+                row["icon"]
+                for row in db.execute("SELECT icon FROM software_icons").fetchall()
+            }
+            self.assertIn(ICON_DATA, icons)
+            snapshot_id = snapshot["id"]
+
+        for url in (f"/master/{master_id}", f"/snapshot/{snapshot_id}"):
+            page = self.client.get(url).get_data(as_text=True)
+            self.assertIn(ICON_DATA, page)
+            self.assertIn("software-icon", page)
+
     def test_empreinte_reste_compatible_avec_les_anciens_rapports(self):
         common = ("PC-SCRIPT", "26/11/2026 21:00", [{"n": "Firefox"}], {"os": "Windows 11"}, [], [])
         self.assertEqual(
@@ -246,6 +274,15 @@ class InventoryScriptContractTests(unittest.TestCase):
         if mirror.is_file():
             self.assertEqual(mirror.read_bytes(), SCRIPT_PATH.read_bytes(), "le miroir usb_v3 a diverge")
 
+    def test_script_recupere_les_icones_des_applications(self):
+        script = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertIn('$script:ScriptVersion = "3.3.0"', script)
+        self.assertIn("DisplayIcon", script)
+        self.assertIn("Get-SoftwareIcon", script)
+        self.assertIn("Get-AppxIconPath", script)
+        self.assertIn("[System.Drawing.Icon]::ExtractAssociatedIcon", script)
+        self.assertIn("data:image/png;base64,", script)
+
     def test_parseur_powershell_et_autotest_si_disponible(self):
         pwsh = (
             os.environ.get("FABINVENTORY_PWSH")
@@ -292,6 +329,13 @@ class InventoryScriptContractTests(unittest.TestCase):
         self.assertIsNotNone(parsed)
         self.assertEqual(len(parsed["services"]), 2)
         self.assertGreaterEqual(len(parsed["software"]), 3)
+        self.assertTrue(
+            any(
+                str(item.get("icon", "")).startswith("data:image/png;base64,")
+                for item in parsed["software"]
+            ),
+            "le self-test doit serialiser une icone",
+        )
 
 
 if __name__ == "__main__":

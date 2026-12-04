@@ -142,7 +142,16 @@
       <tbody>
         {% for s in software %}
         <tr>
-          <td>{{ s.n or '—' }}</td>
+          <td>
+            <span class="software-name">
+              {% if s.icon is string and s.icon.startswith('data:image/png;base64,') %}
+              <img src="{{ s.icon }}" alt="" class="software-icon" loading="lazy">
+              {% else %}
+              <i class="bi bi-app software-icon software-icon-fallback" aria-hidden="true"></i>
+              {% endif %}
+              <span>{{ s.n or '—' }}</span>
+            </span>
+          </td>
           <td><small class="text-muted">{{ s.v or '—' }}</small></td>
           <td><small class="text-muted">{{ s.e or '—' }}</small></td>
           <td><small class="text-muted">{{ s.d or '—' }}</small></td>

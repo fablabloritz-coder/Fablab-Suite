@@ -1,5 +1,17 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-12-04 (icônes des applications).** Le script PowerShell
+> 3.3.0 joint à chaque logiciel une icône PNG 32×32 en data URI, lue depuis
+> `DisplayIcon` du registre, le logo du manifeste AppX ou l'exécutable du
+> dossier ; le cache évite les lectures répétées et l'autotest Windows vérifie
+> une icône réelle. L'import retire l'icône du `software_json` et de l'empreinte
+> du scan, puis la conserve une seule fois par nom normalisé dans
+> `software_icons` (migration 12), ce qui évite de dupliquer les logos dans
+> chaque snapshot. Les fiches master et le détail d'un scan affichent l'icône
+> avec un repli générique ; le CSV, les anciens rapports et le schéma 3 restent
+> compatibles. Suite FabInventory : 42 modules, 277 tests. Les tests racine de
+> sauvegarde/SSH restent dépendants de `systemd` et des outils Ubuntu.
+
 > **Mise à jour 2026-11-28 (confidentialité des lectures et limitation des connexions).**
 > `staff_required` protège `/reseau`, `/rapports`, les deux exports de rapports,
 > `/master/<id>/export` et `/snapshot/<id>`. La note de licence

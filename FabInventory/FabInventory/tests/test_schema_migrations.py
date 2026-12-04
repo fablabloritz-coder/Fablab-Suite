@@ -148,6 +148,7 @@ class SchemaMigrationTests(unittest.TestCase):
                     "preparation_list_items",
                     "deleted_items",
                     "logiciel_aliases",
+                    "software_icons",
                 }
             )
             self.assertIn("software_name_norm", _colonnes(db, "software_index"))
@@ -254,6 +255,7 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertEqual(len(norms), 3)
             self.assertIn("software_category", _colonnes(db, "software_index"))
             self.assertIn("logiciel_aliases", _tables(db))
+            self.assertIn("software_icons", _tables(db))
             # Les donnees historiques sont intactes.
             self.assertEqual(
                 db.execute("SELECT COUNT(*) AS c FROM masters").fetchone()["c"], 1

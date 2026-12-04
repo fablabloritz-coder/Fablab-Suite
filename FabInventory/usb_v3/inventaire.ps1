@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Collecte le materiel, les disques, le reseau, les services automatiques et
-    les logiciels installes, puis produit :
+    les logiciels installes (avec leur icone quand Windows en expose une), puis
+    produit :
       - un rapport HTML autonome (consultation, recherche, notes, comparaison) ;
       - un CSV a cote du HTML ;
       - un bloc JSON schema 3 lisible par FabInventory.
@@ -59,10 +60,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
-$script:ScriptVersion = "3.2.0"
+$script:ScriptVersion = "3.3.0"
 $script:Warnings = New-Object System.Collections.Generic.List[string]
 $script:FormsReady = $false
 $script:RunningOnWindows = ($env:OS -eq "Windows_NT")
+$script:IconCache = @{}
+$script:IconSupportChecked = $false
+$script:IconSupportAvailable = $false
 
 function Add-Warning {
     param([string]$Message)
@@ -166,6 +170,98 @@ function Test-UpdateName {
     return (Get-SoftwareCategory -Name $Name -Editor "") -eq "update"
 }
 
+function Get-SoftwareIcon {
+    param([string]$IconPath)
+
+    $raw = Get-Text $IconPath
+    if ([string]::IsNullOrWhiteSpace($raw)) { return "" }
+    if (-not $script:RunningOnWindows) { return "" }
+
+    # DisplayIcon vaut souvent "C:\...\app.exe,0" ou "C:\...\app.ico".
+    $candidate = $raw.Trim()
+    if ($candidate.StartsWith('"')) {
+        $end = $candidate.IndexOf('"', 1)
+        if ($end -gt 1) { $candidate = $candidate.Substring(1, $end - 1) }
+    }
+    else {
+        $comma = $candidate.LastIndexOf(",")
+        if ($comma -gt 1) {
+            $suffix = $candidate.Substring($comma + 1).Trim()
+            if ($suffix -match "^-?\d+$") {
+                $candidate = $candidate.Substring(0, $comma)
+            }
+        }
+    }
+    $candidate = [Environment]::ExpandEnvironmentVariables($candidate.Trim().Trim('"'))
+    if ([string]::IsNullOrWhiteSpace($candidate)) { return "" }
+    if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { return "" }
+
+    $cacheKey = $candidate.ToLowerInvariant()
+    if ($script:IconCache.ContainsKey($cacheKey)) {
+        return $script:IconCache[$cacheKey]
+    }
+
+    if (-not $script:IconSupportChecked) {
+        $script:IconSupportChecked = $true
+        try {
+            Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+            $script:IconSupportAvailable = $true
+        }
+        catch {
+            $script:IconSupportAvailable = $false
+            Add-Warning "Icones des logiciels indisponibles : $($_.Exception.Message)"
+        }
+    }
+    if (-not $script:IconSupportAvailable) {
+        $script:IconCache[$cacheKey] = ""
+        return ""
+    }
+
+    $data = ""
+    $icon = $null
+    $bitmap = $null
+    $stream = $null
+    $image = $null
+    try {
+        $extension = [IO.Path]::GetExtension($candidate).ToLowerInvariant()
+        $imageExtensions = @(".png", ".jpg", ".jpeg", ".bmp", ".gif")
+        if ($extension -eq ".ico") {
+            $icon = New-Object -TypeName System.Drawing.Icon -ArgumentList @($candidate, 32, 32)
+            $bitmap = $icon.ToBitmap()
+        }
+        elseif ($imageExtensions -contains $extension) {
+            $image = [System.Drawing.Image]::FromFile($candidate)
+            $bitmap = New-Object -TypeName System.Drawing.Bitmap -ArgumentList @($image, 32, 32)
+        }
+        else {
+            $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($candidate)
+            if ($null -ne $icon) { $bitmap = $icon.ToBitmap() }
+        }
+        if ($null -ne $bitmap) {
+            if ($bitmap.Width -gt 32 -or $bitmap.Height -gt 32) {
+                $scaled = New-Object -TypeName System.Drawing.Bitmap -ArgumentList @($bitmap, 32, 32)
+                $bitmap.Dispose()
+                $bitmap = $scaled
+            }
+            $stream = New-Object System.IO.MemoryStream
+            $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+            $data = "data:image/png;base64," + [Convert]::ToBase64String($stream.ToArray())
+        }
+    }
+    catch {
+        $data = ""
+    }
+    finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $bitmap) { $bitmap.Dispose() }
+        if ($null -ne $icon) { $icon.Dispose() }
+        if ($null -ne $image) { $image.Dispose() }
+    }
+
+    $script:IconCache[$cacheKey] = $data
+    return $data
+}
+
 function New-SoftwareRecord {
     param(
         [string]$Name,
@@ -173,11 +269,12 @@ function New-SoftwareRecord {
         [string]$Editor,
         $InstallDate,
         $SizeMb,
-        [string]$Source
+        [string]$Source,
+        [string]$IconPath = ""
     )
     $cleanName = Get-Text $Name
     $cleanEditor = Get-Text $Editor
-    return [ordered]@{
+    $record = [ordered]@{
         n   = $cleanName
         v   = Get-Text $Version
         e   = $cleanEditor
@@ -186,6 +283,9 @@ function New-SoftwareRecord {
         src = Get-Text $Source
         cat = Get-SoftwareCategory -Name $cleanName -Editor $cleanEditor
     }
+    $icon = Get-SoftwareIcon -IconPath $IconPath
+    if ($icon) { $record["icon"] = $icon }
+    return $record
 }
 
 function Get-CimData {
@@ -413,10 +513,64 @@ function Get-RegistrySoftware {
                 -Editor (Get-Text $item.Publisher) `
                 -InstallDate $item.InstallDate `
                 -SizeMb $sizeMb `
-                -Source $SourceLabel
+                -Source $SourceLabel `
+                -IconPath (Get-Text $item.DisplayIcon)
         }
     }
     return @($items)
+}
+
+function Get-AppxIconPath {
+    param($Package)
+
+    $location = Get-Text $Package.InstallLocation
+    if ([string]::IsNullOrWhiteSpace($location)) { return "" }
+    $manifest = Join-Path $location "AppxManifest.xml"
+    if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { return "" }
+
+    $logo = ""
+    try {
+        [xml]$document = Get-Content -LiteralPath $manifest -Raw -ErrorAction Stop
+        $visual = $document.SelectSingleNode("//*[local-name()='VisualElements']")
+        if ($null -ne $visual) {
+            foreach ($attribute in @("Square44x44Logo", "Square150x150Logo", "Logo")) {
+                $logo = Get-Text $visual.GetAttribute($attribute)
+                if ($logo) { break }
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($logo)) {
+            $properties = $document.SelectSingleNode("//*[local-name()='Properties']")
+            if ($null -ne $properties) {
+                $logo = Get-Text $properties.GetAttribute("Logo")
+                if ([string]::IsNullOrWhiteSpace($logo)) {
+                    $logoNode = $properties.SelectSingleNode("*[local-name()='Logo']")
+                    if ($null -ne $logoNode) { $logo = Get-Text $logoNode.InnerText }
+                }
+            }
+        }
+    }
+    catch { return "" }
+
+    if ([string]::IsNullOrWhiteSpace($logo)) { return "" }
+    $logo = $logo.Replace("/", "\")
+    $path = Join-Path $location $logo
+    if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+
+    $directory = [IO.Path]::GetDirectoryName($path)
+    $base = [IO.Path]::GetFileNameWithoutExtension($path)
+    $extension = [IO.Path]::GetExtension($path)
+    if ([string]::IsNullOrWhiteSpace($directory) -or -not (Test-Path -LiteralPath $directory -PathType Container)) {
+        return ""
+    }
+    try {
+        $candidate = Get-ChildItem -LiteralPath $directory -File -ErrorAction Stop |
+            Where-Object { $_.Name.StartsWith($base) -and $_.Extension -eq $extension } |
+            Sort-Object Length |
+            Select-Object -First 1
+        if ($candidate) { return $candidate.FullName }
+    }
+    catch { }
+    return ""
 }
 
 function Get-AppxSoftware {
@@ -448,7 +602,8 @@ function Get-AppxSoftware {
             -Editor (Get-Text $package.PublisherDisplayName) `
             -InstallDate "" `
             -SizeMb 0 `
-            -Source "AppX"
+            -Source "AppX" `
+            -IconPath (Get-AppxIconPath -Package $package)
     }
     return @($items)
 }
@@ -481,13 +636,28 @@ function Get-FolderSoftware {
         }
         foreach ($folder in $folders) {
             if ($count -ge $maxItems) { break }
+            $iconPath = ""
+            $direct = Join-Path $folder.FullName ($folder.Name + ".exe")
+            if (Test-Path -LiteralPath $direct -PathType Leaf) {
+                $iconPath = $direct
+            }
+            else {
+                try {
+                    $executable = Get-ChildItem -LiteralPath $folder.FullName -Filter "*.exe" -File -ErrorAction SilentlyContinue |
+                        Sort-Object Length -Descending |
+                        Select-Object -First 1
+                    if ($executable) { $iconPath = $executable.FullName }
+                }
+                catch { }
+            }
             $items += New-SoftwareRecord `
                 -Name $folder.Name `
                 -Version "(dossier)" `
                 -Editor "" `
                 -InstallDate "" `
                 -SizeMb 0 `
-                -Source "Dossier"
+                -Source "Dossier" `
+                -IconPath $iconPath
             $count++
         }
         if ($count -ge $maxItems) {
@@ -522,6 +692,9 @@ function Merge-Software {
         if (($existing.d -eq "-" -or $existing.d -eq "") -and $record.d -ne "-") {
             $existing.d = $record.d
         }
+        if ((-not $existing.icon) -and $record.icon) {
+            $existing["icon"] = $record.icon
+        }
     }
 
     $unique = @($byName.Values)
@@ -543,6 +716,7 @@ function Merge-Software {
             if (($long.e -eq "" -or $long.e -eq "-") -and $short.e -ne "") { $long.e = $short.e }
             if ($long.s -eq 0 -and $short.s -gt 0) { $long.s = $short.s }
             if (($long.d -eq "" -or $long.d -eq "-") -and $short.d -ne "-") { $long.d = $short.d }
+            if ((-not $long.icon) -and $short.icon) { $long["icon"] = $short.icon }
             break
         }
     }
@@ -603,15 +777,22 @@ function Get-InventoryPayload {
 }
 
 function New-SelfTestPayload {
+    $iconTestPath = ""
+    try { $iconTestPath = [string](Get-Process -Id $PID).Path } catch { }
     $software = @(
         (New-SoftwareRecord -Name "Autodesk Revit 2024" -Version "24.2.1" -Editor "Autodesk" -InstallDate "20240312" -SizeMb 8420.5 -Source "Registre"),
         (New-SoftwareRecord -Name "Guillemet `" & <tag>" -Version "1.0 <beta>" -Editor "Atelier & Cie" -InstallDate "2024-04-05" -SizeMb 12.25 -Source "Utilisateur"),
         (New-SoftwareRecord -Name "Fin </script> test" -Version "2.0" -Editor "Test" -InstallDate "" -SizeMb 0 -Source "Dossier"),
         (New-SoftwareRecord -Name "Microsoft Visual C++ 2015-2022 Redistributable" -Version "14.38.33130" -Editor "Microsoft" -InstallDate "20240101" -SizeMb 25.1 -Source "Registre"),
         (New-SoftwareRecord -Name "Adobe Photoshop Camera Raw plug-in" -Version "16.0" -Editor "Adobe" -InstallDate "20240101" -SizeMb 120.0 -Source "Registre"),
-        (New-SoftwareRecord -Name "Autodesk Revit 2026 - Add-in Manager" -Version "2026" -Editor "Autodesk" -InstallDate "20240101" -SizeMb 45.0 -Source "Registre")
+        (New-SoftwareRecord -Name "Autodesk Revit 2026 - Add-in Manager" -Version "2026" -Editor "Autodesk" -InstallDate "20240101" -SizeMb 45.0 -Source "Registre"),
+        (New-SoftwareRecord -Name "Icone du processus courant" -Version "1.0" -Editor "Windows" -InstallDate "" -SizeMb 0 -Source "Registre" -IconPath $iconTestPath)
     )
     $software = Merge-Software -Records $software
+    # PNG 1x1 : verifie que l'icone traverse ConvertTo-Json et le bloc HTML.
+    if ($software.Count -gt 0) {
+        $software[0]["icon"] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZ1GAAAAAElFTkSuQmCC"
+    }
 
     return [ordered]@{
         schema         = 3
@@ -1161,6 +1342,11 @@ function Write-InventoryFiles {
     if (@($parsed.software).Count -ne @($Payload.software).Count) {
         throw "Le bloc inventoryData ne restitue pas tous les logiciels."
     }
+    $sourceIcons = @($Payload.software | Where-Object { $_.icon }).Count
+    $parsedIcons = @($parsed.software | Where-Object { $_.icon }).Count
+    if ($sourceIcons -ne $parsedIcons) {
+        throw "Le bloc inventoryData ne restitue pas toutes les icones."
+    }
 
     $csvRows = @($Payload.software | ForEach-Object {
         [PSCustomObject]@{
@@ -1196,6 +1382,7 @@ function Write-InventoryFiles {
         json_bytes = [Text.Encoding]::UTF8.GetByteCount($json)
         html_path  = $HtmlPath
         csv_path   = $CsvPath
+        icon_count = $sourceIcons
     }
 }
 
@@ -1246,6 +1433,9 @@ try {
     Write-Host "  Rapport : $($result.html_path)" -ForegroundColor Green
     Write-Host "  CSV     : $($result.csv_path)" -ForegroundColor Green
     Write-Host "  Logiciels : $($payload.software.Count)" -ForegroundColor Green
+    if ($result.icon_count -gt 0) {
+        Write-Host "  Icones    : $($result.icon_count)" -ForegroundColor Green
+    }
     if ($payload.warnings.Count -gt 0) {
         Write-Host "  Avertissements : $($payload.warnings.Count) (visibles dans le rapport)" -ForegroundColor Yellow
     }
