@@ -21,6 +21,13 @@ sys.path.insert(0, str(ROOT))
 
 import suite_backup
 
+from support_env import BASH, exiger_shell_posix
+
+
+def setUpModule():
+    """Les tests pilotent `fabsuite-ubuntu.sh` : environnement POSIX requis."""
+    exiger_shell_posix()
+
 
 def _ecrire_faux_transport(faux_bin, transport, code=0):
     """Unique generateur de faux transport (mail/sendmail).
@@ -312,7 +319,7 @@ class HelperIntegrationTest(unittest.TestCase):
             env["NON_INTERACTIVE"] = "1"
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "backup",
                     "--env-file",
@@ -321,7 +328,7 @@ class HelperIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
 
@@ -400,7 +407,7 @@ class UpdateSnapshotTest(unittest.TestCase):
         env.update(extras or {})
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 "update",
                 "--env-file",
@@ -409,7 +416,7 @@ class UpdateSnapshotTest(unittest.TestCase):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -610,7 +617,7 @@ class RestoreTest(unittest.TestCase):
                 str(self.dest),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         self.assertEqual(processus.returncode, 0, processus.stderr)
@@ -632,7 +639,7 @@ class RestoreTest(unittest.TestCase):
                 str(destination),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -700,7 +707,7 @@ class RestoreTest(unittest.TestCase):
                 "Fabtrack/data",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -731,7 +738,7 @@ class RestoreTest(unittest.TestCase):
                 str(snapshot.directory),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         self.assertEqual(processus.returncode, 0, processus.stderr)
@@ -890,7 +897,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
             env["HOME"] = str(racine / "home")
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "restore",
                     "--snapshot",
@@ -903,7 +910,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = processus.stdout + processus.stderr
@@ -918,7 +925,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
             cible = racine / "restauration-ciblee"
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "restore",
                     "--snapshot",
@@ -933,7 +940,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = processus.stdout + processus.stderr
@@ -947,7 +954,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
             # L'action helper utilisee par le GUI liste les volumes du snapshot.
             listing = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "volumes",
                     "--snapshot",
@@ -958,7 +965,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = listing.stdout + listing.stderr
@@ -969,7 +976,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
 
             verification = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "verify",
                     "--snapshot",
@@ -980,7 +987,7 @@ class HelperRestoreIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = verification.stdout + verification.stderr
@@ -1046,7 +1053,7 @@ class VerifyTest(unittest.TestCase):
                 str(snapshot.directory),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -1126,7 +1133,7 @@ class VerifyTest(unittest.TestCase):
                 "--all",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -1148,7 +1155,7 @@ class VerifyTest(unittest.TestCase):
                 "--all",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -1240,12 +1247,12 @@ class RotationTest(unittest.TestCase):
         ]
 
         premier = subprocess.run(
-            commande + ["01"], capture_output=True, text=True, env=env, timeout=60
+            commande + ["01"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60
         )
         self.assertEqual(premier.returncode, 0, premier.stdout + premier.stderr)
 
         second = subprocess.run(
-            commande + ["02"], capture_output=True, text=True, env=env, timeout=60
+            commande + ["02"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60
         )
         sortie = second.stdout + second.stderr
         self.assertEqual(second.returncode, 0, sortie)
@@ -1321,7 +1328,7 @@ class HelperWiringTest(unittest.TestCase):
         self.assertIn("verify-degrade", script)
 
         if shutil.which("bash"):
-            subprocess.run(["bash", "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True)
+            subprocess.run([BASH, "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True)
 
 
 class CleanupSafeHardeningTest(unittest.TestCase):
@@ -1391,7 +1398,7 @@ run_cleanup_safe
 echo CODE:$?
 '''
             resultat = subprocess.run(
-                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+                [BASH, "-c", commande], capture_output=True, text=True, encoding="utf-8", timeout=30
             )
             backup_appele = journal.exists()
 
@@ -1419,7 +1426,7 @@ run_cleanup_safe
 echo CODE:$?
 '''
             resultat = subprocess.run(
-                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+                [BASH, "-c", commande], capture_output=True, text=True, encoding="utf-8", timeout=30
             )
             backup_appele = backup_log.exists()
             docker_appele = docker_log.exists()
@@ -1452,7 +1459,7 @@ run_cleanup_safe
 echo CODE:$?
 '''
             resultat = subprocess.run(
-                ["bash", "-c", commande], capture_output=True, text=True, timeout=30
+                [BASH, "-c", commande], capture_output=True, text=True, encoding="utf-8", timeout=30
             )
             supprimes = (
                 docker_log.read_text(encoding="utf-8").splitlines()
@@ -1522,7 +1529,7 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                 with self.subTest(action=action):
                     processus = subprocess.run(
                         [
-                            "bash",
+                            BASH,
                             str(installer / "fabsuite-ubuntu.sh"),
                             action,
                             *extra_args,
@@ -1532,7 +1539,7 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                         cwd=installer,
                         env=env,
                         capture_output=True,
-                        text=True,
+                        text=True, encoding="utf-8",
                         timeout=60,
                     )
                     sortie = processus.stdout + processus.stderr
@@ -1618,7 +1625,7 @@ class HelperVerifyTimerTest(unittest.TestCase):
             env["FAKE_SYSTEMCTL_LOG"] = str(journal)
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "install-verify-timer",
                     "--env-file",
@@ -1627,7 +1634,7 @@ class HelperVerifyTimerTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = processus.stdout + processus.stderr
@@ -1667,7 +1674,7 @@ class HelperVerifyTimerTest(unittest.TestCase):
             # (donc rotation deja appliquee par le module).
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "install-backup-timer",
                     "--env-file",
@@ -1676,7 +1683,7 @@ class HelperVerifyTimerTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             sortie = processus.stdout + processus.stderr
@@ -1817,7 +1824,7 @@ class HelperTimersEnvFileTest(unittest.TestCase):
     def _installer(self, contexte, action):
         processus = subprocess.run(
             [
-                "bash",
+                BASH,
                 str(contexte["installer"] / "fabsuite-ubuntu.sh"),
                 action,
                 "--env-file",
@@ -1826,7 +1833,7 @@ class HelperTimersEnvFileTest(unittest.TestCase):
             cwd=contexte["installer"],
             env=contexte["env"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = processus.stdout + processus.stderr
@@ -1858,7 +1865,7 @@ class HelperTimersEnvFileTest(unittest.TestCase):
             cwd=contexte["install"],
             env=dict(contexte["env"]),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         return resultat.returncode, resultat.stdout + resultat.stderr
@@ -1871,7 +1878,7 @@ class HelperTimersEnvFileTest(unittest.TestCase):
             cwd=contexte["install"],
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         sortie = resultat.stdout + resultat.stderr
@@ -2034,7 +2041,7 @@ class HelperClearMarkersTest(unittest.TestCase):
     def _clear(self, installer, env_file, env):
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 "clear-markers",
                 "--env-file",
@@ -2043,7 +2050,7 @@ class HelperClearMarkersTest(unittest.TestCase):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -2071,7 +2078,7 @@ class HelperClearMarkersTest(unittest.TestCase):
                     f"FabHome|data|{source}",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=60,
             )
             self.assertEqual(
@@ -2230,7 +2237,7 @@ class HelperTimerUnitDirTest(unittest.TestCase):
     def _lancer(self, contexte, action, env_file=None):
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(contexte["installer"] / "fabsuite-ubuntu.sh"),
                 action,
                 "--env-file",
@@ -2239,7 +2246,7 @@ class HelperTimerUnitDirTest(unittest.TestCase):
             cwd=contexte["installer"],
             env=contexte["env"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -2406,7 +2413,7 @@ class HelperDisableTimerTest(unittest.TestCase):
     def _lancer(self, contexte, action, env_file=None):
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(contexte["installer"] / "fabsuite-ubuntu.sh"),
                 action,
                 "--env-file",
@@ -2415,7 +2422,7 @@ class HelperDisableTimerTest(unittest.TestCase):
             cwd=contexte["installer"],
             env=contexte["env"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -2608,7 +2615,7 @@ class HelperNotifyFailureTest(unittest.TestCase):
         return subprocess.run(
             [
                 # Chemin absolu : certains tests fixent un PATH isole sans bash.
-                shutil.which("bash") or "bash",
+                shutil.which("bash") or BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 "notify-failure",
                 "--notify-service",
@@ -2621,14 +2628,14 @@ class HelperNotifyFailureTest(unittest.TestCase):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
     def _reset(self, installer, env_file, env, service="backup"):
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 "notify-reset",
                 "--notify-service",
@@ -2639,14 +2646,14 @@ class HelperNotifyFailureTest(unittest.TestCase):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
     def _status(self, installer, env_file, env):
         return subprocess.run(
             [
-                "bash",
+                BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 "notify-status",
                 "--env-file",
@@ -2655,7 +2662,7 @@ class HelperNotifyFailureTest(unittest.TestCase):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3207,7 +3214,7 @@ class HelperNotifyFailureTest(unittest.TestCase):
             ],
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         return processus, journal
@@ -3336,7 +3343,7 @@ class HelperNotifyFailureTest(unittest.TestCase):
             ],
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
         return set(processus.stdout.split())
@@ -3816,7 +3823,7 @@ class CopyOffsiteTest(unittest.TestCase):
                 str(self.cible),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3841,7 +3848,7 @@ class CopyOffsiteTest(unittest.TestCase):
                 str(self.cible),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3865,7 +3872,7 @@ class CopyOffsiteTest(unittest.TestCase):
                 str(snapshot),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3930,7 +3937,7 @@ class DrillTest(unittest.TestCase):
                 str(self.dest),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3953,7 +3960,7 @@ class DrillTest(unittest.TestCase):
                 str(vide),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -3973,7 +3980,7 @@ class DrillTest(unittest.TestCase):
                 str(snapshot),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -4054,7 +4061,7 @@ class ReportTest(unittest.TestCase):
                 str(self.cible),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -4148,7 +4155,7 @@ class StaleMarkerTest(unittest.TestCase):
                 "7",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -4169,7 +4176,7 @@ class StaleMarkerTest(unittest.TestCase):
                 str(self.dest),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -4235,7 +4242,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             env.pop("FABSUITE_BACKUP_COPY_DIR", None)
             processus = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(installer / "fabsuite-ubuntu.sh"),
                     "backup",
                     "--env-file",
@@ -4244,7 +4251,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
                 cwd=installer,
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=120,
             )
 
@@ -4284,7 +4291,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
 
         if shutil.which("bash"):
             subprocess.run(
-                ["bash", "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True
+                [BASH, "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True
             )
 
 

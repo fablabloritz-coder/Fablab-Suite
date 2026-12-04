@@ -399,8 +399,11 @@ python3 -m unittest discover -s tests                     # racine : versions, n
 python3 -m unittest discover -s tests -p 'contract_*.py'  # contrat FabSuite (copies de fabsuite_core)
 ```
 
-Sur Windows sans WSL, `python tests/run_root_tests_docker.py` copie le dépôt dans un conteneur
-Python 3.11 non-root et lance la même sélection (Docker Desktop requis).
+Sur Windows, utiliser `python` (ou le lanceur `py -3`) : le raccourci `python3` du Microsoft
+Store n'exécute rien. Les modules qui pilotent `fabsuite-ubuntu.sh` (helpers de sauvegarde,
+timers) sont sautés avec un message explicite, car ces scripts attendent des chemins POSIX et
+`python3` ; `python tests/run_root_tests_docker.py` copie le dépôt dans un conteneur Python 3.11
+non-root et lance la même sélection (Docker Desktop requis).
 
 `tests/test_requirements_consistency.py` compare les versions exactes partagées par les cinq
 applications, y compris celles héritées d'un fichier de contraintes : le job Playwright installe

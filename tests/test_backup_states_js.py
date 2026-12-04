@@ -17,6 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from support_env import BASH, exiger_bash_posix, exiger_shell_posix
 from tests.test_suite_backup import (
     _faux_sudo,
     _faux_systemctl,
@@ -50,7 +51,7 @@ class BackupStatesJsTest(unittest.TestCase):
             [NODE, str(DRIVER), str(APP)],
             cwd=str(ROOT),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=120,
         )
         if proc.returncode != 0:
@@ -306,7 +307,7 @@ class _HarnaisHelper:
     def lancer(self, action, *args):
         return subprocess.run(
             [
-                shutil.which("bash"),
+                BASH,
                 str(self.installer / "fabsuite-ubuntu.sh"),
                 action,
                 *args,
@@ -316,7 +317,7 @@ class _HarnaisHelper:
             cwd=str(self.installer),
             env=self.env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
 
@@ -339,7 +340,7 @@ def _rendre(racine, reponses):
         [NODE, str(DRIVER), str(APP), str(payload)],
         cwd=str(ROOT),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
         timeout=120,
     )
     if proc.returncode != 0:
@@ -365,8 +366,7 @@ class EtatsReelsRendTest(unittest.TestCase):
     def setUpClass(cls):
         if not NODE:
             raise unittest.SkipTest("node introuvable")
-        if not shutil.which("bash"):
-            raise unittest.SkipTest("bash indisponible")
+        exiger_bash_posix()
 
         cls._tmp = tempfile.TemporaryDirectory()
         cls.harnais = _HarnaisHelper(Path(cls._tmp.name))
@@ -485,8 +485,7 @@ class TimersDesactivesRendTest(unittest.TestCase):
     def setUpClass(cls):
         if not NODE:
             raise unittest.SkipTest("node introuvable")
-        if not shutil.which("bash"):
-            raise unittest.SkipTest("bash indisponible")
+        exiger_shell_posix()
 
         cls._tmp = tempfile.TemporaryDirectory()
         racine = Path(cls._tmp.name)
@@ -644,8 +643,7 @@ class TimersInstallesRendTest(unittest.TestCase):
     def setUpClass(cls):
         if not NODE:
             raise unittest.SkipTest("node introuvable")
-        if not shutil.which("bash"):
-            raise unittest.SkipTest("bash indisponible")
+        exiger_shell_posix()
 
         cls._tmp = tempfile.TemporaryDirectory()
         racine = Path(cls._tmp.name)

@@ -51,7 +51,7 @@ class PendingNotesTests(unittest.TestCase):
     def _git(self, cwd, *args):
         subprocess.run(
             ["git", *GIT_IDENTITY, *args], cwd=cwd, check=True,
-            capture_output=True, text=True,
+            capture_output=True, text=True, encoding="utf-8",
         )
 
     def _pending(self, app):
