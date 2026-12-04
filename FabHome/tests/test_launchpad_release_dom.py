@@ -54,6 +54,13 @@ class LaunchpadReleaseDomTest(unittest.TestCase):
         self.assertTrue(no_url["linkHidden"])
         self.assertEqual(no_url["linkHref"], "")
 
+        fabhome = self.payload["selfUpdate"]
+        self.assertFalse(fabhome["hidden"])
+        self.assertEqual(fabhome["rows"], 1)
+        self.assertEqual(fabhome["name"], "FabHome")
+        self.assertEqual(fabhome["version"], "v1.16.0")
+        self.assertIn("/releases/tag/fabhome-v1.16.0", fabhome["linkHref"])
+
     def test_app_tile_refreshes_status_version_and_summary(self):
         apps = self.payload["apps"]
         self.assertEqual(apps["className"], "launchpad-app launchpad-status-success")

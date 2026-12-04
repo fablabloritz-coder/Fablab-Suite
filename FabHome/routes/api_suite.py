@@ -16,7 +16,7 @@ from urllib.request import urlopen, Request
 from flask import Blueprint, Response, jsonify, request
 
 import models
-from routes import favicon
+from routes import APP_VERSION, favicon
 
 bp = Blueprint('api_suite', __name__)
 logger = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ UPDATES_CACHE_SECONDS = 300
 SUITE_BG_MAX_BYTES = 2 * 1024 * 1024
 
 APP_RELEASE_PREFIXES = {
+    'fabhome': 'fabhome-v',
     'fabtrack': 'fabtrack-v',
     'pretgo': 'pretgo-v',
     'fabboard': 'fabboard-v',
@@ -371,9 +372,15 @@ def api_suite_list():
 
 @bp.route('/api/suite/updates')
 def api_suite_updates():
-    """Compare les apps installées aux dernières releases GitHub."""
+    """Compare FabHome et les apps installées aux dernières releases GitHub."""
+    suite_apps = models.get_suite_apps()
+    fabhome = next(
+        (app for app in suite_apps
+         if (app.get('app_id') or '').strip() == models.LAUNCHPAD_SELF_APP_ID),
+        {},
+    )
     apps = [
-        app for app in models.get_suite_apps()
+        app for app in suite_apps
         if app.get('enabled')
         and (app.get('app_id') or '').strip() != models.LAUNCHPAD_SELF_APP_ID
     ]
@@ -393,8 +400,16 @@ def api_suite_updates():
         logger.warning("Vérification des mises à jour GitHub impossible: %s", exc)
         error = 'GitHub est momentanément inaccessible.'
 
+    # FabHome n'a pas de carte launchpad : cette entrée n'alimente que le
+    # statut de la suite et la liste des releases disponibles.
+    self_update = {
+        'id': fabhome.get('id'),
+        'app_id': models.LAUNCHPAD_SELF_APP_ID,
+        'name': fabhome.get('name') or 'FabHome',
+        'version': APP_VERSION,
+    }
     payload = _build_updates_payload(
-        apps, releases, checked_at=checked_at, error=error)
+        apps + [self_update], releases, checked_at=checked_at, error=error)
     response = jsonify(payload)
     response.headers['Cache-Control'] = 'no-store'
     return response

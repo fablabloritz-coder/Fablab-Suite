@@ -149,6 +149,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.15.0 — 2026-12-04
+
+#### Mise à jour FabHome dans le launchpad
+
+- Launchpad : la vérification GitHub inclut maintenant les releases fabhome-v*. Une mise à jour de FabHome apparaît dans le statut de la suite et dans la liste des mises à jour disponibles, sans carte ni bouton dédié.
+- Affichage : la release FabHome est présentée comme celle des autres applications (nom, version, extrait, lien) et compte dans le libellé « n mises à jour disponibles ».
+
+---
+
 ### v1.14.0 — 2026-12-04
 
 #### Launchpad en média object

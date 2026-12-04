@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.15.0",
+      "date": "2026-12-04",
+      "title": "Mise à jour FabHome dans le launchpad",
+      "notes": [
+        "Launchpad : la vérification GitHub inclut maintenant les releases fabhome-v*. Une mise à jour de FabHome apparaît dans le statut de la suite et dans la liste des mises à jour disponibles, sans carte ni bouton dédié.",
+        "Affichage : la release FabHome est présentée comme celle des autres applications (nom, version, extrait, lien) et compte dans le libellé « n mises à jour disponibles »."
+      ]
+    },
+    {
       "version": "1.14.0",
       "date": "2026-12-04",
       "title": "Launchpad en média object",
