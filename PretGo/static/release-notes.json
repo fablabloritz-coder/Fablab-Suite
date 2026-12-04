@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.13.2",
+      "date": "2026-12-04",
+      "title": "Limitation des tentatives liste rouge persistante",
+      "notes": [
+        "Les échecs de confirmation d'un prêt en liste rouge sont enregistrés dans SQLite, par adresse IP, sur une fenêtre de 60 secondes.",
+        "Un redémarrage de PretGo ne remet plus le compteur à zéro : cinq échecs bloquent toujours le bon mot de passe pendant la minute.",
+        "Les échecs expirés sont purgés et un mot de passe correct efface le compteur ; aucun changement d'interface."
+      ]
+    },
+    {
       "version": "1.13.1",
       "date": "2026-12-03",
       "title": "Aperçu du thème sans erreur JavaScript",
@@ -278,15 +288,6 @@
       "notes": [
         "<strong>Popup de nouveautés robuste</strong> — rafraichissement fiable du contenu release-notes.",
         "<strong>Migrations durcies</strong> — suivi schéma SQLite plus strict pour éviter les régressions de MAJ."
-      ]
-    },
-    {
-      "version": "1.6.0",
-      "date": "2026-04-28",
-      "title": "Conversion réservation et calendrier",
-      "notes": [
-        "<strong>Conversion réservation vers prêt</strong> — flux de transformation clarifié pour l'admin.",
-        "<strong>Vue calendrier réservation</strong> — meilleure visualisation des périodes et conflits potentiels."
       ]
     }
   ],

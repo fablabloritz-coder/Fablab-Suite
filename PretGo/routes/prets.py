@@ -1,6 +1,5 @@
 """PretGo — Blueprint : prets"""
 import json
-import threading
 import time
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
@@ -18,8 +17,6 @@ from datetime import datetime, timedelta
 bp = Blueprint('prets', __name__)
 
 # Confirmation liste rouge : 5 essais par minute et par adresse IP.
-_LISTE_ROUGE_ECHECS = {}
-_LISTE_ROUGE_LOCK = threading.Lock()
 _LISTE_ROUGE_MAX_ECHECS = 5
 _LISTE_ROUGE_FENETRE_SECONDES = 60
 
@@ -35,28 +32,36 @@ def _entree_liste_rouge(conn, personne_id):
     ).fetchone()
 
 
-def _confirmation_liste_rouge_bloquee(ip):
-    maintenant = time.monotonic()
-    with _LISTE_ROUGE_LOCK:
-        essais = [
-            stamp for stamp in _LISTE_ROUGE_ECHECS.get(ip, [])
-            if maintenant - stamp < _LISTE_ROUGE_FENETRE_SECONDES
-        ]
-        if essais:
-            _LISTE_ROUGE_ECHECS[ip] = essais
-        else:
-            _LISTE_ROUGE_ECHECS.pop(ip, None)
-        return len(essais) >= _LISTE_ROUGE_MAX_ECHECS
+def _purger_echecs_expires(conn, maintenant):
+    conn.execute(
+        'DELETE FROM liste_rouge_tentatives WHERE echec_at < ?',
+        (maintenant - _LISTE_ROUGE_FENETRE_SECONDES,),
+    )
 
 
-def _enregistrer_echec_confirmation(ip):
-    with _LISTE_ROUGE_LOCK:
-        _LISTE_ROUGE_ECHECS.setdefault(ip, []).append(time.monotonic())
+def _confirmation_liste_rouge_bloquee(conn, ip):
+    maintenant = time.time()
+    _purger_echecs_expires(conn, maintenant)
+    total = conn.execute(
+        'SELECT COUNT(*) FROM liste_rouge_tentatives WHERE ip = ?',
+        (ip,),
+    ).fetchone()[0]
+    return total >= _LISTE_ROUGE_MAX_ECHECS
 
 
-def _oublier_echecs_confirmation(ip):
-    with _LISTE_ROUGE_LOCK:
-        _LISTE_ROUGE_ECHECS.pop(ip, None)
+def _enregistrer_echec_confirmation(conn, ip):
+    maintenant = time.time()
+    _purger_echecs_expires(conn, maintenant)
+    conn.execute(
+        'INSERT INTO liste_rouge_tentatives (ip, echec_at) VALUES (?, ?)',
+        (ip, maintenant),
+    )
+    conn.commit()
+
+
+def _oublier_echecs_confirmation(conn, ip):
+    conn.execute('DELETE FROM liste_rouge_tentatives WHERE ip = ?', (ip,))
+    conn.commit()
 
 
 def _etat_retour_depuis_form(form, suffix=''):
@@ -327,7 +332,7 @@ def nouveau_pret():
         blocage_liste_rouge = False
         if entree_liste_rouge:
             ip_client = request.remote_addr or '0.0.0.0'
-            if _confirmation_liste_rouge_bloquee(ip_client):
+            if _confirmation_liste_rouge_bloquee(conn, ip_client):
                 flash(
                     'Trop de tentatives de confirmation. Réessayez dans une minute.',
                     'danger',
@@ -336,7 +341,7 @@ def nouveau_pret():
             elif not verifier_mot_de_passe_admin(
                 request.form.get('admin_password', '')
             ):
-                _enregistrer_echec_confirmation(ip_client)
+                _enregistrer_echec_confirmation(conn, ip_client)
                 flash(
                     'Mot de passe administrateur incorrect : le prêt en liste rouge '
                     "n'a pas été enregistré.",
@@ -344,7 +349,7 @@ def nouveau_pret():
                 )
                 blocage_liste_rouge = True
             else:
-                _oublier_echecs_confirmation(ip_client)
+                _oublier_echecs_confirmation(conn, ip_client)
 
         if not personne_id or not items:
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')

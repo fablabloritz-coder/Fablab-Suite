@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.13.2 — 2026-12-04
+
+#### Limitation des tentatives liste rouge persistante
+
+- Les échecs de confirmation d'un prêt en liste rouge sont enregistrés dans SQLite, par adresse IP, sur une fenêtre de 60 secondes.
+- Un redémarrage de PretGo ne remet plus le compteur à zéro : cinq échecs bloquent toujours le bon mot de passe pendant la minute.
+- Les échecs expirés sont purgés et un mot de passe correct efface le compteur ; aucun changement d'interface.
+
+---
+
 ### v1.13.1 — 2026-12-03
 
 #### Aperçu du thème sans erreur JavaScript
