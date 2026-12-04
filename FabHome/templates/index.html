@@ -761,7 +761,17 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Illustrations des applications</label>
-                                <div class="form-text mb-2">Une image de fond discrète illustre chaque carte du launchpad. L'opacité se règle application par application.</div>
+                                <div class="form-text mb-2">Une image de fond plein cadre illustre chaque carte du launchpad. L'opacité se règle application par application ; le vignettage assombrit les bords pour détacher l'image.</div>
+                                <div class="mb-2">
+                                    <label class="form-label mb-1" for="launchpad-vignette">Vignettage des illustrations</label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="range" class="form-range" id="launchpad-vignette"
+                                               name="launchpad_vignette" min="0" max="80" step="5"
+                                               value="{{ settings.get('launchpad_vignette', '45') }}"
+                                               data-launchpad-vignette>
+                                        <output data-launchpad-vignette-value>{{ settings.get('launchpad_vignette', '45') }} %</output>
+                                    </div>
+                                </div>
                                 {% if launchpad_apps %}
                                 <ul class="launchpad-bg-list">
                                     {% for app in launchpad_apps %}

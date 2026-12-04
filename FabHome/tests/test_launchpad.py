@@ -304,6 +304,22 @@ class FabHomeLaunchpadTests(unittest.TestCase):
             self.assertIn(f'/static/img/apps/{app_id}.svg', html)
         self.assertIn('--launchpad-app-bg-opacity: 0.2', html)
 
+    def test_launchpad_exposes_default_vignette(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('--launchpad-app-vignette: 0.45', html)
+
+    def test_launchpad_vignette_follows_the_setting(self):
+        self.models.update_setting('launchpad_vignette', '60', 1)
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('--launchpad-app-vignette: 0.6', html)
+
+    def test_vignette_is_clamped(self):
+        self.assertEqual(self.models.clamp_suite_vignette(120), 80)
+        self.assertEqual(self.models.clamp_suite_vignette(-5), 0)
+        self.assertEqual(self.models.clamp_suite_vignette('x'), 45)
+
     def test_custom_background_and_opacity_are_rendered(self):
         self._set_background(
             'fabtrack', '/uploads/suite-bg/capture.png', 30)
