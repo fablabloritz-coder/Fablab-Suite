@@ -301,7 +301,10 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         html = self._html()
         self.assertIn('--launchpad-app-bg: url(', html)
         for app_id in ('fabtrack', 'pretgo', 'fabboard', 'fabinventory'):
-            self.assertIn(f'/static/img/apps/{app_id}.svg', html)
+            self.assertIn(f'/static/img/apps/{app_id}.webp', html)
+            self.assertTrue(os.path.isfile(os.path.join(
+                os.path.dirname(__file__), '..', 'static', 'img', 'apps',
+                f'{app_id}.webp')))
         self.assertIn('--launchpad-app-bg-opacity: 0.2', html)
 
     def test_launchpad_exposes_default_vignette(self):
@@ -334,7 +337,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.models.update_setting('home_mode', 'launchpad', 1)
         html = self._html()
         self.assertNotIn('secret.png', html)
-        self.assertIn('/static/img/apps/fabtrack.svg', html)
+        self.assertIn('/static/img/apps/fabtrack.webp', html)
 
     def test_background_columns_exist_with_defaults(self):
         app = self._app('pretgo')
@@ -451,7 +454,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-app-bg-row', page)
         self.assertIn('data-app-bg-file', page)
         self.assertIn('data-app-bg-opacity', page)
-        self.assertIn('/static/img/apps/fabtrack.svg', page)
+        self.assertIn('/static/img/apps/fabtrack.webp', page)
 
     def test_background_upload_requires_admin(self):
         app = self._app('fabtrack')
@@ -518,7 +521,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         removed_payload = removed.get_json()
         self.assertFalse(removed_payload['background_custom'])
         self.assertIn(
-            '/static/img/apps/pretgo.svg', removed_payload['background_url'])
+            '/static/img/apps/pretgo.webp', removed_payload['background_url'])
         self.assertFalse(os.path.isfile(path))
 
     def test_background_opacity_validation(self):
