@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.13.0",
+      "date": "2026-12-04",
+      "title": "Illustrations définitives du launchpad",
+      "notes": [
+        "Les cartes du launchpad affichent les illustrations définitives livrées avec FabHome : Fabtrack (suivi des consommations), PretGo (prêt de matériel), FabBoard (écran d'atelier) et FabInventory (parc logiciel).",
+        "Les images sont incluses dans l'installation et servent de visuel par défaut ; un upload personnalisé continue de les remplacer, et « Retirer » rétablit le nouveau visuel.",
+        "Fichiers WebP 1200×561 px, moins de 100 Ko chacun : le launchpad reste net sans alourdir le chargement."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.13.0"
+    },
+    {
       "version": "1.12.0",
       "date": "2026-12-04",
       "title": "Illustrations du launchpad plein cadre et vignettage",
