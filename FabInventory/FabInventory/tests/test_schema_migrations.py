@@ -149,6 +149,7 @@ class SchemaMigrationTests(unittest.TestCase):
                     "deleted_items",
                     "logiciel_aliases",
                     "software_icons",
+                    "software_catalog",
                 }
             )
             self.assertIn("software_name_norm", _colonnes(db, "software_index"))
@@ -256,6 +257,15 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertIn("software_category", _colonnes(db, "software_index"))
             self.assertIn("logiciel_aliases", _tables(db))
             self.assertIn("software_icons", _tables(db))
+            self.assertIn("software_catalog", _tables(db))
+            catalog = {
+                row["software_name_norm"]: row["software_name"]
+                for row in db.execute(
+                    "SELECT software_name_norm, software_name FROM software_catalog"
+                ).fetchall()
+            }
+            self.assertEqual(catalog.get("office"), "Microsoft Office LTSC 2021")
+            self.assertEqual(len(catalog), 3)
             # Les donnees historiques sont intactes.
             self.assertEqual(
                 db.execute("SELECT COUNT(*) AS c FROM masters").fetchone()["c"], 1

@@ -19,6 +19,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Cases à cocher** : marquez les logiciels importants (sauvegardé en base)
 - **Export des importants** : chaque fiche master exporte en CSV la liste complète ou uniquement les logiciels marqués importants (`/master/<id>/export/importants.csv`) et propose la même liste en checklist imprimable avec cases à cocher (`/master/<id>/export/importants/checklist`). La checklist est aussi téléchargeable en PDF généré côté serveur (`/master/<id>/export/importants/pdf`), sans passer par l'impression du navigateur.
 - **Préparation depuis l'inventaire** : « Préparer un master » sélectionne des logiciels du dernier scan ou ajoutés à la main, applique des listes enregistrées et permet d'enregistrer une checklist sous un nom réutilisable. Depuis la checklist des importants d'un master, « Générer la préparation » crée ou complète la liste du même poste avec ces logiciels, leurs notes et leur licence, sans doublon (`POST /master/<id>/roadmap/from-importants`).
+- **Catalogue des logiciels découverts** : chaque import alimente une base dédupliquée par nom normalisé (dernière version, éditeur, catégorie, icône et dates de détection). La création d'une liste de préparation et l'ajout à une checklist peuvent piocher dans ce catalogue, y compris les logiciels absents des derniers scans ; migration 13 idempotente.
 - **Notes** : ajoutez des notes par logiciel (licence, salle, remarques)
 - **Couverture logicielle fiable** : les noms sont normalisés (casse, accents, préfixes d'éditeur, suffixes d'édition/version) et complétés par des alias gérés dans le catalogue. « Java » ne compte plus « JavaScript », « Office » ne compte plus « OpenOffice », « Visual Studio » ne compte plus « Visual Studio Code ».
 - **Catégorie d'inventaire pilotée par le catalogue** : chaque logiciel du catalogue (ou un de ses alias) peut imposer sa catégorie à l'import — application principale, mise à jour, plugin, add-on ou composant — au lieu de dépendre des seuls mots-clés du nom collecté. Migration 11 idempotente.
@@ -296,6 +297,16 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.7.0 — 2026-12-04
+
+#### Catalogue des logiciels decouverts
+
+- Catalogue : chaque import ajoute les logiciels decouverts a une table dediee software_catalog, une ligne par nom normalise, avec la derniere version, l'editeur, la categorie et les dates de premiere et de derniere detection.
+- Preparation : la creation d'une liste de preparation peut piocher dans tout le catalogue, y compris les logiciels absents des derniers scans ; les icones et le nombre de masters actuels sont affiches.
+- Checklist : le champ d'ajout d'un logiciel propose les entrees du catalogue ; migration 13 idempotente, reprise de l'historique et catalogue distinct du portail de demandes.
+
+---
 
 ### v2.6.0 — 2026-12-04
 

@@ -53,6 +53,7 @@ class RoadmapFeaturesTests(unittest.TestCase):
         db = sqlite3.connect(os.environ["DB_PATH"])
         db.execute("DELETE FROM roadmap_items")
         db.execute("DELETE FROM roadmap_minimal_pack")
+        db.execute("DELETE FROM software_catalog")
         db.execute("DELETE FROM software_index")
         db.execute("DELETE FROM software_flags")
         db.execute("DELETE FROM snapshots")

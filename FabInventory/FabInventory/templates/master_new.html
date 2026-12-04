@@ -105,25 +105,38 @@
       </div>
       <div class="card-body">
         <p class="text-muted small mb-3">
-          <i class="bi bi-info-circle me-1"></i>Selectionnez des logiciels presents dans le dernier scan des masters inventories
-          (ou ajoutes a la main). Ils seront ajoutes a la checklist avec l'origine « inventory ».
+          <i class="bi bi-info-circle me-1"></i>Selectionnez des logiciels decouverts par FabInventory (catalogue persistant,
+          y compris ceux absents du dernier scan) ou ajoutes a la main. Ils seront ajoutes a la checklist avec l'origine « inventory ».
         </p>
         <input type="text" id="inventorySoftwareFilter" class="form-control form-control-sm mb-2" placeholder="Filtrer les logiciels deja analyses...">
+        {% set category_labels = {'main': 'Application', 'update': 'Mise a jour', 'plugin': 'Plugin', 'addon': 'Add-on', 'composant': 'Composant', 'doublon': 'Doublon'} %}
         {% if software_choices %}
         <div id="inventorySoftwareList" style="max-height:340px;overflow:auto;border:1px solid var(--fi-border);border-radius:8px">
           {% for item in software_choices %}
           <label class="inventory-software-row d-flex align-items-center gap-2 px-3 py-2 border-bottom"
-                 data-search="{{ (item.name ~ ' ' ~ item.editor)|lower }}" style="cursor:pointer;margin:0">
+                 data-search="{{ (item.name ~ ' ' ~ item.editor ~ ' ' ~ item.category ~ ' ' ~ item.version)|lower }}" style="cursor:pointer;margin:0">
             <input class="form-check-input m-0" type="checkbox" name="inventory_software[]" value="{{ item.name }}">
+            {% if item.icon and item.icon.startswith('data:image/png;base64,') %}
+            <img src="{{ item.icon }}" alt="" class="software-icon" loading="lazy">
+            {% else %}
+            <i class="bi bi-app software-icon software-icon-fallback" aria-hidden="true"></i>
+            {% endif %}
             <span style="font-size:.86rem;font-weight:600">{{ item.name }}</span>
             {% if item.editor %}<span class="text-muted" style="font-size:.78rem">{{ item.editor }}</span>{% endif %}
+            {% if item.category and item.category != 'main' %}
+            <span class="badge rounded-pill" style="background:#eef2ff;color:#3730a3;font-size:.66rem">{{ category_labels.get(item.category, item.category) }}</span>
+            {% endif %}
+            {% if item.master_count %}
             <span class="badge rounded-pill ms-auto" style="background:#f1f5f9;color:var(--fi-text-muted);font-size:.68rem">{{ item.master_count }} master(s)</span>
+            {% else %}
+            <span class="badge rounded-pill ms-auto" style="background:#fef3c7;color:#92400e;font-size:.68rem" title="Plus present dans le dernier scan">historique</span>
+            {% endif %}
           </label>
           {% endfor %}
         </div>
         <p class="text-muted small mt-2 mb-0" id="inventorySoftwareEmpty" hidden>Aucun logiciel ne correspond a ce filtre.</p>
         {% else %}
-        <p class="text-muted mb-0">Aucun logiciel analyse pour le moment : importez un scan ou utilisez les lignes libres ci-dessous.</p>
+        <p class="text-muted mb-0">Aucun logiciel decouvert pour le moment : importez un scan ou utilisez les lignes libres ci-dessous.</p>
         {% endif %}
       </div>
     </div>
