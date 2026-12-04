@@ -8,7 +8,8 @@
         "Les tentatives de confirmation en liste rouge sont indexées par une empreinte HMAC de l'adresse IP : la table ne contient plus d'adresse brute.",
         "Les échecs expirés sont purgés même lorsque la limite de cinq tentatives est déjà atteinte ; la remise à zéro après un mot de passe correct est conservée.",
         "Aucun changement d'interface : les tentatives déjà enregistrées expirent dans la minute."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.3"
     },
     {
       "version": "1.13.2",
