@@ -2044,23 +2044,48 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     --launchpad-app-color: #38BDF8;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0;
     height: 100%;
     min-height: 230px;
-    padding: 20px;
+    padding: 0 0 18px;
     border: 1px solid var(--fh-card-border);
     border-radius: 20px;
     background-color: var(--fh-card-bg);
-    background-image: linear-gradient(
-        155deg,
-        color-mix(in srgb, var(--launchpad-app-color) 14%, transparent),
-        transparent 68%
-    );
     position: relative;
     color: var(--fh-text);
     text-decoration: none;
     overflow: hidden;
     transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.launchpad-app-media {
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 1200 / 561;
+    border-bottom: 1px solid var(--fh-card-border);
+    background-color: color-mix(
+        in srgb,
+        var(--launchpad-app-color) calc(var(--launchpad-app-bg-opacity, 0.2) * 26%),
+        var(--fh-card-bg)
+    );
+    background-image: var(--launchpad-app-bg, none);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.45) * 0.6));
+}
+
+.launchpad-app-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        rgb(11 15 23 / calc(0.2 + var(--launchpad-app-bg-opacity, 0.2) * 0.6)) 0%,
+        transparent 34%
+    );
+    pointer-events: none;
 }
 
 .launchpad-app-link {
@@ -2102,6 +2127,14 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     gap: 0.75rem;
 }
 
+.launchpad-app > .launchpad-app-top {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    left: 16px;
+    z-index: 3;
+}
+
 .launchpad-app-badges {
     display: flex;
     flex-direction: column;
@@ -2117,7 +2150,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     padding: 0.2rem 0.45rem;
     border: 1px solid color-mix(in srgb, var(--badge-tone) 35%, transparent);
     border-radius: 999px;
-    background: color-mix(in srgb, var(--badge-tone) 9%, transparent);
+    background: rgb(11 15 23 / 0.68);
+    backdrop-filter: blur(10px);
     color: var(--badge-tone);
     font-size: 0.6rem;
     font-weight: 700;
@@ -2163,11 +2197,9 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         transparent
     );
     border-radius: 14px;
-    background: color-mix(
-        in srgb,
-        var(--launchpad-app-color) 16%,
-        transparent
-    );
+    background: rgb(11 15 23 / 0.62);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.28);
     color: var(--launchpad-app-color);
     font-size: 1.3rem;
 }
@@ -2190,9 +2222,11 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     align-items: center;
     gap: 0.35rem;
     padding: 0.3rem 0.55rem;
-    border: 1px solid var(--fh-card-border);
+    border: 1px solid rgb(255 255 255 / 0.18);
     border-radius: 999px;
-    background: color-mix(in srgb, var(--fh-bg) 72%, transparent);
+    background: rgb(11 15 23 / 0.68);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.22);
     color: var(--fh-text-muted);
     font-size: 0.66rem;
     font-weight: 700;
@@ -2215,7 +2249,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 .launchpad-status-offline .launchpad-app-status { color: #FB7185; }
 
 .launchpad-app-name {
-    margin: 0;
+    margin: 16px 20px 0;
     font-size: 1.18rem;
     font-weight: 700;
     line-height: 1.2;
@@ -2223,8 +2257,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 .launchpad-app-description {
     display: -webkit-box;
-    max-width: 32ch;
-    margin: 0;
+    max-width: none;
+    margin: 0.35rem 20px 0;
     overflow: hidden;
     color: var(--fh-text-muted);
     font-size: 0.82rem;
@@ -2238,7 +2272,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-top: auto;
+    margin: auto 20px 0;
     color: var(--fh-text-muted);
     font-size: 0.72rem;
 }
@@ -2282,40 +2316,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     transform: translateX(2px);
 }
 
-/* Illustration de fond : couche décorative derrière le contenu de la carte.
-   L'image couvre toute la carte ; un voile horizontal garde le texte lisible
-   à gauche et un vignettage réglable assombrit les bords. */
-.launchpad-app::before,
-.launchpad-app::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-}
-
-.launchpad-app::before {
-    background-image: var(--launchpad-app-bg, none);
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: cover;
-    opacity: var(--launchpad-app-bg-opacity, 0.2);
-}
-
-.launchpad-app::after {
-    background:
-        linear-gradient(
-            90deg,
-            var(--fh-card-bg) 0%,
-            color-mix(in srgb, var(--fh-card-bg) 55%, transparent) 32%,
-            transparent 68%
-        ),
-        radial-gradient(
-            ellipse at center,
-            transparent 38%,
-            rgb(0 0 0 / var(--launchpad-app-vignette, 0.45)) 100%
-        );
-}
+/* Le visuel est un média en haut de carte : l'image entière reste visible et
+   le texte vit sur le fond uni, sous l'image. */
 
 .launchpad-bg-list {
     display: grid;
