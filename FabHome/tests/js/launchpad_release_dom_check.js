@@ -143,6 +143,30 @@ const noUrl = {
   linkHref: noUrlLink.href,
 };
 
+/* FabHome n'a pas de carte : sa release doit tout de même être listée. */
+const selfStage = makeStage();
+selfStage.render([
+  {
+    status: "update_available",
+    latest: "1.16.0",
+    app_id: "fabhome",
+    name: "FabHome",
+    release_url: "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.16.0",
+    release_excerpt: "Mise à jour de FabHome.",
+  },
+]);
+const selfRow = selfStage.list.items[0];
+const selfName = selfRow.querySelector("[data-launchpad-release-app]");
+const selfVersion = selfRow.querySelector("[data-launchpad-release-version]");
+const selfLink = selfRow.querySelector("[data-launchpad-release-link]");
+const selfUpdate = {
+  hidden: selfStage.panel.hidden,
+  rows: selfStage.list.items.length,
+  name: selfName.textContent,
+  version: selfVersion.textContent,
+  linkHref: selfLink.href,
+};
+
 /* ── applyLaunchpadApps : statut, version et résumé rafraîchis ── */
 const applySource = extractFunction(source, "applyLaunchpadApps");
 const applyRenderer = vm.runInNewContext(
@@ -199,4 +223,4 @@ const apps = {
   stale: updatedStale,
 };
 
-process.stdout.write(JSON.stringify({ visible, hidden, noUrl, apps }) + "\n");
+process.stdout.write(JSON.stringify({ visible, hidden, noUrl, apps, selfUpdate }) + "\n");

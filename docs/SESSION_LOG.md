@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-04 — FabHome 1.15.0 : mise à jour FabHome dans le launchpad
+
+**Fonctionnel**
+- `/api/suite/updates` inclut désormais les releases `fabhome-v*` et une
+  entrée FabHome basée sur `APP_VERSION`, même si FabHome n'a pas de carte
+  dans le launchpad.
+- Une mise à jour FabHome est comptée dans le libellé de la suite et sa
+  release apparaît dans la liste des mises à jour disponibles, avec le même
+  rendu que les autres applications (nom, version, extrait, lien). Aucun
+  bouton ni illustration FabHome n'est ajouté au launchpad.
+- Les tests couvrent l'entrée FabHome dans l'API, l'absence de carte et la
+  ligne de release dans le rendu DOM.
+
+**Vérifications**
+- FabHome : 106 tests OK sous Docker avec Node, y compris les tests DOM.
+- `changelog_gen --check` et `release_notes_gen --check` à 0.
+- `release_publish --check` non exécutable dans le conteneur Docker (tags Git
+  absents du montage) ; la CI `Version consistency` le couvre après le tag.
+
+**Risques / non couverts**
+- Le rendu de la ligne FabHome n'a pas été inspecté visuellement dans un
+  navigateur ; les tests DOM vérifient le nom, la version, le lien et le texte.
+- La vérification dépend de la disponibilité de l'API GitHub ; en cas d'échec,
+  le statut reste « Vérification impossible », comportement existant.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, merger et laisser
+  l'auto-release publier `fabhome-v1.15.0`.
+
+---
+
 ## 2026-12-04 — FabHome 1.13.0 : illustrations définitives du launchpad
 
 **Fonctionnel**

@@ -775,8 +775,46 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(apps['fabtrack']['latest'], '2.15.0')
         self.assertEqual(apps['fabtrack']['status'], 'update_available')
         self.assertEqual(apps['pretgo']['status'], 'update_available')
-        self.assertNotIn('fabhome', apps)
+        self.assertIn('fabhome', apps)
+        self.assertEqual(apps['fabhome']['status'], 'up_to_date')
+        self.assertEqual(apps['fabhome']['installed'], api_suite.APP_VERSION)
         self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
+
+    def test_fabhome_release_is_shown_without_a_launchpad_card(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        parts = [int(part) for part in api_suite.APP_VERSION.split('.')]
+        latest = f'{parts[0]}.{parts[1] + 1}.0'
+        release_url = (
+            'https://github.com/fablabloritz-coder/Fablab-Suite/'
+            f'releases/tag/fabhome-v{latest}'
+        )
+        releases = self._releases(
+            {'fabhome': latest},
+            bodies={'fabhome': '<p>Mise à jour de FabHome.</p>'},
+            html_urls={'fabhome': release_url},
+        )
+        with patch.object(
+            api_suite, '_fetch_github_releases', return_value=releases
+        ):
+            response = self.client.get('/api/suite/updates?refresh=1')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        apps = {app['app_id']: app for app in payload['apps']}
+        self.assertEqual(payload['label'], '1 mise à jour disponible')
+        self.assertEqual(apps['fabhome']['installed'], api_suite.APP_VERSION)
+        self.assertEqual(apps['fabhome']['latest'], latest)
+        self.assertEqual(apps['fabhome']['status'], 'update_available')
+        self.assertEqual(apps['fabhome']['release_url'], release_url)
+        self.assertIn('FabHome', apps['fabhome']['release_excerpt'])
+
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        page = self._html()
+        self.assertNotIn(
+            f'data-suite-app-id="{apps["fabhome"]["id"]}"', page)
 
     def test_updates_report_suite_up_to_date(self):
         import routes.api_suite as api_suite
