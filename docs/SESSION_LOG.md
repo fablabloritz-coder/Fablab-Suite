@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-04 — FabHome 1.12.0 : illustrations plein cadre et auto-release
+
+**Fonctionnel**
+- L'illustration de fond du launchpad couvre toute la carte (`cover`, cadrage
+  centre) au lieu d'un bandeau collé à droite ; la description est limitée à
+  deux lignes (`32ch`) pour laisser le milieu au visuel.
+- Un vignettage réglable assombrit les bords de l'image : 45 % par défaut,
+  de 0 à 80 % dans Réglages → Apparence ; la valeur est bornée côté serveur.
+- Les tests DOM FabHome décodent les sorties Node en UTF-8 sous Windows.
+
+**Vérifications**
+- PR #111 mergée en `merge` (`bc9117f`), trois checks requis verts.
+- FabHome : 105 tests OK sous Linux (Docker, 9 skips) ; racine : 220 tests OK
+  (14 skips) ; `test_release_versions` : 5 OK.
+- `release_notes_gen --check`, `changelog_gen --check` et
+  `release_publish --check` OK pour les cinq applications.
+- Première validation de la chaîne auto-release : tag `fabhome-v1.12.0` posé
+  et release publiée automatiquement ; `Version consistency` et
+  `GitHub release` verts.
+
+**Risques / non couverts**
+- Le rendu a été contrôlé sur une mire 1200×560 dans le navigateur de la
+  session ; le thème clair et un écran réel restent à vérifier visuellement.
+- Le test FabHome local échoue sans `psutil` (`/api/health` → 501) ; la suite
+  Docker et la CI sont vertes.
+
+**Prochaine action**
+- Remplacer les SVG d'illustration par les images définitives 1200×560 et
+  ajuster `SUITE_DEFAULT_BACKGROUNDS`.
+
+---
+
 ## 2026-12-04 — Portabilité des tests racine et PowerShell
 
 **Fonctionnel**
