@@ -6,6 +6,40 @@ action imperative.
 
 ---
 
+## 2026-12-04 — Validation Docker des cinq images
+
+**Fonctionnel**
+- Aucun changement de code : validation de `docker compose build` puis
+  `docker compose up -d` sur Docker Desktop (CLI 29.2.1, Compose v5.0.2).
+- Les cinq conteneurs sont passés `healthy` ; les endpoints `/` et
+  `/api/fabsuite/health` répondent 200, et les manifestes exposent les
+  versions 1.11.1, 2.17.0, 1.13.1, 3.11.1 et 2.5.0.
+- Les processus applicatifs tournent sous l'utilisateur `app` (UID 100) ;
+  `init`, `no-new-privileges`, `pids_limit: 256` et les limites mémoire
+  sont appliqués.
+
+**Vérifications**
+- `docker compose --env-file <temporaire> build` : cinq images construites.
+- `docker compose up -d` : cinq conteneurs `healthy` ; FabHome 3001,
+  Fabtrack 5555, PretGo 5000, FabBoard 5580, FabInventory 5590.
+- `curl` des cinq manifestes : HTTP 200 et versions attendues.
+- Aucune trace d'erreur dans les journaux ; `docker compose down --rmi local`
+  a supprimé conteneurs, réseau et images de validation.
+- `git status` propre.
+
+**Risques / non couverts**
+- Validation sur les données de développement montées par le compose ;
+  aucun test de restauration de volume ni de montée en charge dans les
+  conteneurs.
+- Le fichier d'environnement de validation était temporaire et n'a pas été
+  conservé ; un `.env` reste nécessaire pour `docker compose up`.
+
+**Prochaine action**
+- Aucune : les images sont validées ; conserver un `.env` local pour les
+  prochains démarrages.
+
+---
+
 ## 2026-12-04 — Tests e2e : exceptions JavaScript et aperçu du thème
 
 **Fonctionnel**
@@ -28,7 +62,8 @@ action imperative.
 **Risques / non couverts**
 - L'assertion `pageerror` peut révéler des erreurs JavaScript préexistantes
   dans les autres applications lors du premier passage CI.
-- Docker absent : aucune image validée.
+- Docker Desktop était disponible sur le poste Windows : les cinq images ont
+  été construites et validées (voir l'entrée « Validation Docker »).
 
 **Prochaine action**
 - Pousser la branche, attendre les trois checks requis, puis merger.
