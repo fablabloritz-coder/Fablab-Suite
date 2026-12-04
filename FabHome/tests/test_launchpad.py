@@ -264,6 +264,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         html = self._html()
         self.assertIn('class="homepage homepage--launchpad"', html)
         self.assertIn('class="launchpad-apps"', html)
+        self.assertIn('class="launchpad-app-media"', html)
         self.assertIn('data-suite-app-id=', html)
         self.assertIn('class="launchpad-summary"', html)
         self.assertIn('data-launchpad-refresh', html)

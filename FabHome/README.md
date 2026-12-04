@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.14.0 — 2026-12-04
+
+#### Launchpad en média object
+
+- Les cartes du launchpad reprennent la maquette Media Object : l'illustration entière (ratio 1200×561) occupe le haut de la carte, le texte reposant sur un fond uni en dessous.
+- L'icône de l'application et les badges En ligne / À jour restent en surimpression sur l'image, avec un fond translucide pour rester lisibles.
+- Les réglages d'opacité et de vignette continuent de s'appliquer au média, et les illustrations personnalisées restent prises en charge.
+- Le texte utilise toute la largeur de la carte et la description reste limitée à deux lignes.
+
+---
+
 ### v1.13.0 — 2026-12-04
 
 #### Illustrations définitives du launchpad

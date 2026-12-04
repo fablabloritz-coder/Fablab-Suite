@@ -1,5 +1,5 @@
 """
-FabHome v1.7.1 — Enregistrement des blueprints.
+FabHome v1.14.0 — Enregistrement des blueprints.
 """
 
 from flask import session
@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.13.0"
+APP_VERSION = "1.14.0"
 
 
 def get_current_profile_id():
