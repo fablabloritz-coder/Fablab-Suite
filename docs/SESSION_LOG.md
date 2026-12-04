@@ -6,6 +6,41 @@ action imperative.
 
 ---
 
+## 2026-12-04 — FabHome 1.13.0 : illustrations définitives du launchpad
+
+**Fonctionnel**
+- Les quatre cartes du launchpad utilisent les visuels définitifs fournis
+  (Fabtrack, PretGo, FabBoard, FabInventory : scènes d'atelier et interfaces),
+  recompressés en WebP 1200×561 sous 100 Ko chacun.
+- Les images vivent dans `FabHome/static/img/apps/` et sont livrées avec
+  l'application : les fonds par défaut pointent vers elles à l'installation.
+  Un upload personnalisé les remplace toujours, et « Retirer » rétablit le
+  nouveau visuel.
+- Les anciens SVG des quatre apps sont supprimés ; `fabhome.svg` et
+  `default.svg` restent les secours.
+
+**Vérifications**
+- PR #113 mergée en `merge` (`26b1fb7`), trois checks requis verts.
+- FabHome : 105 tests OK sous Linux (Docker, 9 skips node) ; racine : 220 tests
+  OK (14 skips) ; le test du launchpad vérifie aussi l'existence des fichiers.
+- `release_notes_gen --check`, `changelog_gen --check` et
+  `release_publish --check` à 0 ; `APP_VERSION`, tête des notes et tag
+  `fabhome-v1.13.0` alignés.
+- Auto-release : tag posé et release publiée ; `Version consistency` verte.
+
+**Risques / non couverts**
+- Le rendu des cartes n'a pas été revu dans le navigateur après intégration :
+  les images ont été inspectées et leur présence est testée, mais le cadrage
+  réel dans la carte reste à contrôler visuellement.
+- Aucun visuel FabHome dédié n'était fourni ; FabHome n'apparaît pas dans le
+  launchpad et conserve son SVG de secours.
+
+**Prochaine action**
+- Contrôler les quatre cartes dans les deux thèmes et fournir un visuel
+  FabHome si son SVG de secours doit aussi être remplacé.
+
+---
+
 ## 2026-12-04 — FabHome 1.12.0 : illustrations plein cadre et auto-release
 
 **Fonctionnel**
