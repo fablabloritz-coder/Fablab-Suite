@@ -132,6 +132,7 @@ class SmokeRun:
         self.context = None
         self.page = None
         self.console: list[str] = []
+        self.page_errors: list[str] = []
         self.failed = False
 
     @property
@@ -154,10 +155,7 @@ class SmokeRun:
                     f"[{msg.type}] {msg.text}"
                 ),
             )
-            self.page.on(
-                "pageerror",
-                lambda exc: self.console.append(f"[pageerror] {exc}"),
-            )
+            self.page.on("pageerror", self._record_page_error)
         except Exception:
             self.server.stop(cleanup=True)
             raise
@@ -215,6 +213,22 @@ class SmokeRun:
             "\n".join(details), encoding="utf-8"
         )
         print(f"[e2e] échec capturé : {prefix}.png")
+
+    def _record_page_error(self, exc) -> None:
+        message = str(exc)
+        self.page_errors.append(message)
+        self.console.append(f"[pageerror] {message}")
+
+    def assert_no_page_errors(self) -> None:
+        """Échoue si le navigateur a laissé une exception JavaScript."""
+        if not self.page_errors:
+            return
+        details = "\n".join(f"  - {error}" for error in self.page_errors)
+        url = self.page.url if self.page is not None else "?"
+        raise AssertionError(
+            f"{self.spec.key} : exception(s) JavaScript non capturée(s) "
+            f"sur {url} :\n{details}"
+        )
 
     def dismiss_updates(self) -> None:
         """Ferme le modal des notes de version qui masque les contrôles."""

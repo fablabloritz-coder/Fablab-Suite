@@ -48,6 +48,7 @@ class ListeRougeTests(unittest.TestCase):
             self._pret_avec_confirmation(run)
             self._retrait(run)
             self._pret_sans_confirmation(run)
+            run.assert_no_page_errors()
 
     def _accepter_dialogue(self, dialog) -> None:
         self.dialogs.append(dialog.message)

@@ -6,6 +6,7 @@ une disposition Bento réduite puis déplace une carte, un widget autonome et un
 groupe non placé de la palette par glisser-déposer, et réordonne les liens
 d'une carte,
 Fabtrack y crée un préparateur et un type d'activité, PretGo une personne.
+PretGo vérifie aussi l'aperçu du thème avant de créer un prêt.
 FabBoard utilise ses gabarits par défaut.
 """
 
@@ -739,7 +740,35 @@ def fabtrack(run: "SmokeRun") -> None:
 
 
 def pretgo(run: "SmokeRun") -> None:
-    """Créer un prêt en sélectionnant une personne et un objet en texte libre."""
+    """Vérifier l'aperçu du thème puis créer un prêt."""
+    with run.step("apercu-theme"):
+        page = run.page
+        page.goto(run.base + "/admin/reglages", wait_until="domcontentloaded")
+        page.wait_for_selector("#theme-preview", state="visible")
+        run.dismiss_updates()
+        page.eval_on_selector(
+            'input[name="theme_couleur_primaire"]',
+            "el => { el.value = '#123456';"
+            " el.dispatchEvent(new Event('input', {bubbles: true})); }",
+        )
+        page.eval_on_selector(
+            'input[name="theme_couleur_navbar"]',
+            "el => { el.value = '#abcdef';"
+            " el.dispatchEvent(new Event('input', {bubbles: true})); }",
+        )
+        assert page.locator("#color_hex_1").inner_text() == "#123456", (
+            "le code hexadécimal de la couleur principale ne suit pas le sélecteur"
+        )
+        assert page.locator("#color_hex_2").inner_text() == "#abcdef", (
+            "le code hexadécimal de la navbar ne suit pas le sélecteur"
+        )
+        gradient = page.locator("#theme-preview").evaluate(
+            "el => getComputedStyle(el).backgroundImage"
+        )
+        assert "rgb(18, 52, 86)" in gradient and "rgb(171, 205, 239)" in gradient, (
+            f"l'aperçu du thème ne suit pas les deux couleurs : {gradient!r}"
+        )
+
     marker = _marker("E2E Prêt")
     with run.step("creation-pret"):
         page = run.page

@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-04 — Tests e2e : exceptions JavaScript et aperçu du thème
+
+**Fonctionnel**
+- Le harnais Playwright retient chaque `pageerror` et fait échouer le scénario
+  à la fin, même si le parcours visible a réussi : une exception JavaScript
+  non capturée ne peut plus passer inaperçue (régression PretGo 1.13.1).
+- Le parcours PretGo vérifie l'aperçu du thème dans `/admin/reglages` : les
+  deux sélecteurs mettent à jour les codes hexadécimaux et le dégradé.
+- README e2e : le contrôle `pageerror` et l'étape d'aperçu sont documentés.
+
+**Vérifications**
+- PretGo : 99 tests OK.
+- E2E : PretGo, Fabtrack, FabBoard et liste rouge OK ; FabHome OK au second
+  passage (premier clic instable sur la modale Bento, non reproduit).
+- FabInventory : non exécuté localement, `fpdf` absent de l'environnement.
+- Racine : non exécutée localement, les tests d'exploitation passent par
+  WSL/bash, indisponible sur ce poste Windows ; la CI Linux les rejoue.
+- `git diff --check` OK.
+
+**Risques / non couverts**
+- L'assertion `pageerror` peut révéler des erreurs JavaScript préexistantes
+  dans les autres applications lors du premier passage CI.
+- Docker absent : aucune image validée.
+
+**Prochaine action**
+- Pousser la branche, attendre les trois checks requis, puis merger.
+
+---
+
 ## 2026-12-03 — PretGo 1.13.1 : aperçu du thème sans erreur JavaScript
 
 **Fonctionnel**
