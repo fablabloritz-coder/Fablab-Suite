@@ -247,7 +247,12 @@ class InventoryScriptContractTests(unittest.TestCase):
             self.assertEqual(mirror.read_bytes(), SCRIPT_PATH.read_bytes(), "le miroir usb_v3 a diverge")
 
     def test_parseur_powershell_et_autotest_si_disponible(self):
-        pwsh = os.environ.get("FABINVENTORY_PWSH") or shutil.which("pwsh")
+        pwsh = (
+            os.environ.get("FABINVENTORY_PWSH")
+            or shutil.which("pwsh")
+            or shutil.which("powershell")
+            or shutil.which("powershell.exe")
+        )
         if not pwsh:
             self.skipTest("PowerShell absent : validation Windows a faire sur un poste")
         parse = subprocess.run(

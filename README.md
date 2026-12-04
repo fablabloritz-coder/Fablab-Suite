@@ -399,6 +399,9 @@ python3 -m unittest discover -s tests                     # racine : versions, n
 python3 -m unittest discover -s tests -p 'contract_*.py'  # contrat FabSuite (copies de fabsuite_core)
 ```
 
+Sur Windows sans WSL, `python tests/run_root_tests_docker.py` copie le dépôt dans un conteneur
+Python 3.11 non-root et lance la même sélection (Docker Desktop requis).
+
 `tests/test_requirements_consistency.py` compare les versions exactes partagées par les cinq
 applications, y compris celles héritées d'un fichier de contraintes : le job Playwright installe
 tous les `requirements.txt` dans un même environnement, où deux pins divergents sont refusés par pip.
