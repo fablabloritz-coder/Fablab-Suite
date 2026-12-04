@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.13.3 — 2026-12-04
+
+#### Empreinte des IP et purge des tentatives liste rouge
+
+- Les tentatives de confirmation en liste rouge sont indexées par une empreinte HMAC de l'adresse IP : la table ne contient plus d'adresse brute.
+- Les échecs expirés sont purgés même lorsque la limite de cinq tentatives est déjà atteinte ; la remise à zéro après un mot de passe correct est conservée.
+- Aucun changement d'interface : les tentatives déjà enregistrées expirent dans la minute.
+
+---
+
 ### v1.13.2 — 2026-12-04
 
 #### Limitation des tentatives liste rouge persistante

@@ -1,4 +1,6 @@
 """PretGo — Blueprint : prets"""
+import hashlib
+import hmac
 import json
 import time
 
@@ -16,7 +18,7 @@ from datetime import datetime, timedelta
 
 bp = Blueprint('prets', __name__)
 
-# Confirmation liste rouge : 5 essais par minute et par adresse IP.
+# Confirmation liste rouge : 5 essais par minute et par empreinte d'IP.
 _LISTE_ROUGE_MAX_ECHECS = 5
 _LISTE_ROUGE_FENETRE_SECONDES = 60
 
@@ -32,11 +34,21 @@ def _entree_liste_rouge(conn, personne_id):
     ).fetchone()
 
 
+def _ip_key(ip):
+    """Empreinte HMAC de l'IP : aucune adresse brute n'est stockée."""
+    secret = current_app.secret_key
+    if isinstance(secret, str):
+        secret = secret.encode('utf-8')
+    return hmac.new(secret, ip.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
 def _purger_echecs_expires(conn, maintenant):
-    conn.execute(
+    cursor = conn.execute(
         'DELETE FROM liste_rouge_tentatives WHERE echec_at < ?',
         (maintenant - _LISTE_ROUGE_FENETRE_SECONDES,),
     )
+    if cursor.rowcount:
+        conn.commit()
 
 
 def _confirmation_liste_rouge_bloquee(conn, ip):
@@ -44,7 +56,7 @@ def _confirmation_liste_rouge_bloquee(conn, ip):
     _purger_echecs_expires(conn, maintenant)
     total = conn.execute(
         'SELECT COUNT(*) FROM liste_rouge_tentatives WHERE ip = ?',
-        (ip,),
+        (_ip_key(ip),),
     ).fetchone()[0]
     return total >= _LISTE_ROUGE_MAX_ECHECS
 
@@ -54,13 +66,15 @@ def _enregistrer_echec_confirmation(conn, ip):
     _purger_echecs_expires(conn, maintenant)
     conn.execute(
         'INSERT INTO liste_rouge_tentatives (ip, echec_at) VALUES (?, ?)',
-        (ip, maintenant),
+        (_ip_key(ip), maintenant),
     )
     conn.commit()
 
 
 def _oublier_echecs_confirmation(conn, ip):
-    conn.execute('DELETE FROM liste_rouge_tentatives WHERE ip = ?', (ip,))
+    conn.execute(
+        'DELETE FROM liste_rouge_tentatives WHERE ip = ?', (_ip_key(ip),)
+    )
     conn.commit()
 
 

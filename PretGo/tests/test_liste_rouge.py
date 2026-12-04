@@ -107,6 +107,12 @@ class ListeRougeTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def _cle_ip(self, ip='127.0.0.1'):
+        from routes import prets as prets_module
+
+        with self.app.app_context():
+            return prets_module._ip_key(ip)
+
     def _creer_pret(self, mot_de_passe=None):
         donnees = {
             'personne_id': str(self.personne_id),
@@ -267,7 +273,7 @@ class ListeRougeTests(unittest.TestCase):
             conn.executemany(
                 'INSERT INTO liste_rouge_tentatives (ip, echec_at) '
                 'VALUES (?, ?)',
-                [('127.0.0.1', time.time() - 120) for _ in range(5)],
+                [(self._cle_ip(), time.time() - 120) for _ in range(5)],
             )
             conn.commit()
         finally:
@@ -292,6 +298,45 @@ class ListeRougeTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(total, 0)
+
+    def test_ip_stockee_sous_forme_empreinte(self):
+        self._ajouter()
+        self._creer_pret('mauvais-mot-de-passe')
+
+        conn = database.get_db()
+        try:
+            ip_stockee = conn.execute(
+                'SELECT ip FROM liste_rouge_tentatives'
+            ).fetchone()[0]
+        finally:
+            conn.close()
+
+        self.assertNotEqual(ip_stockee, '127.0.0.1')
+        self.assertRegex(ip_stockee, r'^[0-9a-f]{64}$')
+
+    def test_echecs_expires_purges_pour_toutes_les_ips(self):
+        self._ajouter()
+        conn = database.get_db()
+        try:
+            conn.execute(
+                'INSERT INTO liste_rouge_tentatives (ip, echec_at) '
+                'VALUES (?, ?)',
+                ('empreinte-expiree', time.time() - 120),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        self._creer_pret('mauvais-mot-de-passe')
+
+        conn = database.get_db()
+        try:
+            total = conn.execute(
+                'SELECT COUNT(*) FROM liste_rouge_tentatives'
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(total, 1)
 
     def test_pret_sans_signalement_non_impacte(self):
         reponse = self._creer_pret()
