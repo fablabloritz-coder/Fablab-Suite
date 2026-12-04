@@ -27,6 +27,8 @@ if "paramiko" not in sys.modules:
 
 import fabsuite_ssh_gui
 
+from support_env import BASH, exiger_bash_posix, exiger_shell_posix
+
 
 class GuiBackupRestoreTest(unittest.TestCase):
     def setUp(self):
@@ -2970,8 +2972,7 @@ class HelperCommandQuotingTest(unittest.TestCase):
     """`_helper_command` conserve exactement les arguments pieges."""
 
     def test_restore_conserve_les_chemins_avec_espaces_et_quotes(self):
-        if not shutil.which("bash"):
-            self.skipTest("bash indisponible")
+        exiger_bash_posix()
 
         with tempfile.TemporaryDirectory() as tmp:
             racine = Path(tmp)
@@ -3004,10 +3005,10 @@ class HelperCommandQuotingTest(unittest.TestCase):
             env["ARGS_LOG"] = str(journal)
             env["ENV_LOG"] = str(env_journal)
             processus = subprocess.run(
-                ["bash", "-lc", commande],
+                [BASH, "-lc", commande],
                 env=env,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=30,
             )
 
@@ -3024,8 +3025,9 @@ class HelperCommandQuotingTest(unittest.TestCase):
 
 def _exiger_support_integration():
     """Saute si le harnais POSIX ne peut pas reproduire le refus de preflight."""
-    if not shutil.which("bash"):
-        raise unittest.SkipTest("bash indisponible")
+    exiger_bash_posix()
+    if not hasattr(os, "geteuid"):
+        raise unittest.SkipTest("geteuid POSIX indisponible sous Windows")
     if os.geteuid() == 0:
         raise unittest.SkipTest("root ignore le bit d'ecriture POSIX")
 
@@ -3081,7 +3083,7 @@ def _lancer_helper(env, installer, destination, *args):
         return subprocess.run(
             [
                 "sudo",
-                "bash",
+                BASH,
                 str(installer / "fabsuite-ubuntu.sh"),
                 *args,
                 "--env-file",
@@ -3090,7 +3092,7 @@ def _lancer_helper(env, installer, destination, *args):
             cwd=installer,
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
     finally:
@@ -3407,7 +3409,7 @@ class _CanalLocal:
     def exec_command(self, commande):
         self.commandes.append(commande)
         processus = subprocess.run(
-            ["bash", "-c", commande],
+            [BASH, "-c", commande],
             cwd=self._cwd,
             env=self._env,
             capture_output=True,
@@ -3521,7 +3523,7 @@ class _CanalCoupure(_CanalLocal):
             return
         self.commandes.append(commande)
         self.procede = subprocess.Popen(
-            ["bash", "-c", commande],
+            [BASH, "-c", commande],
             cwd=self._cwd,
             env=self._env,
             stdout=subprocess.DEVNULL,
@@ -3556,8 +3558,7 @@ class GuiHelperIntegrationTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not shutil.which("bash"):
-            self.skipTest("bash indisponible")
+        exiger_shell_posix()
         self._dossier = tempfile.TemporaryDirectory()
         self.racine = Path(self._dossier.name)
         # HOME du faux serveur : le helper doit pouvoir y ecrire si besoin.

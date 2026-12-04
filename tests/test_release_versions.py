@@ -54,7 +54,7 @@ def git_tags():
             ["git", "tag", "--list"],
             cwd=ROOT,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             check=False,
         )
     except OSError as exc:

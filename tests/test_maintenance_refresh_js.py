@@ -23,7 +23,7 @@ class MaintenanceRefreshJsTest(unittest.TestCase):
             [NODE, str(DRIVER), str(APP)],
             cwd=str(ROOT),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=30,
         )
         if proc.returncode != 0:

@@ -23,6 +23,7 @@ if "paramiko" not in sys.modules:
     sys.modules["paramiko"] = types.ModuleType("paramiko")
 
 import fabsuite_ssh_gui
+from support_env import BASH, exiger_shell_posix
 
 
 class MaintenanceBackendTest(unittest.TestCase):
@@ -297,6 +298,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
 class MaintenanceHelperReadonlyTest(unittest.TestCase):
     def test_report_snapshots_et_logs_ne_modifient_pas_env_ni_arborescence(self):
+        exiger_shell_posix()
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             install = tmp_path / "install"
@@ -353,7 +355,7 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
             for libelle, arguments in commandes:
                 resultat = subprocess.run(
                     [
-                        "bash",
+                        BASH,
                         str(ROOT / "fabsuite-ubuntu.sh"),
                         *arguments,
                         "--env-file",
@@ -361,7 +363,7 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
                     ],
                     cwd=str(ROOT),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                     timeout=30,
                     env=environnement,
                 )
@@ -396,11 +398,12 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
                 )
 
     def test_report_env_absent_ne_cree_rien(self):
+        exiger_shell_posix()
         with tempfile.TemporaryDirectory() as tmp:
             env_absent = Path(tmp) / "absent.env"
             resultat = subprocess.run(
                 [
-                    "bash",
+                    BASH,
                     str(ROOT / "fabsuite-ubuntu.sh"),
                     "report",
                     "--env-file",
@@ -408,7 +411,7 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
                 ],
                 cwd=str(ROOT),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
                 timeout=30,
             )
 
