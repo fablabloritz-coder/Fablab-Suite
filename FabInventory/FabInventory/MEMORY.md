@@ -1,5 +1,14 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-12-04 (catalogue des logiciels découverts).** Chaque
+> import alimente `software_catalog` (migration 13), une ligne par nom
+> normalisé avec la dernière version, l'éditeur, la catégorie et les dates de
+> première/dernière détection. La création d'une liste de préparation et
+> l'ajout à une checklist lisent ce catalogue, y compris les logiciels absents
+> des derniers scans, avec l'icône et le nombre de masters actuels. Le
+> catalogue reste distinct du catalogue de demandes professeurs. Suite
+> FabInventory : 43 modules, 282 tests.
+>
 > **Mise à jour 2026-12-04 (icônes des applications).** Le script PowerShell
 > 3.3.0 joint à chaque logiciel une icône PNG 32×32 en data URI, lue depuis
 > `DisplayIcon` du registre, le logo du manifeste AppX ou l'exécutable du

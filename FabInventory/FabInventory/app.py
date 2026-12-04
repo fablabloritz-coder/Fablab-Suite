@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -428,7 +428,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 def _migrate_1_core_schema(db):
@@ -1029,6 +1029,59 @@ def _migrate_12_software_icons(db):
     )
 
 
+def _migrate_13_software_catalog(db):
+    """Catalogue technique des logiciels decouverts, une ligne par nom."""
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS software_catalog (
+            software_name_norm TEXT PRIMARY KEY,
+            software_name TEXT NOT NULL DEFAULT '',
+            software_version TEXT DEFAULT '',
+            software_editor TEXT DEFAULT '',
+            software_category TEXT DEFAULT 'main',
+            first_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_software_catalog_name
+            ON software_catalog(software_name COLLATE NOCASE);
+        """
+    )
+    # Reprise de l'historique : l'index contient deja tous les scans. Le
+    # ROW_NUMBER retient la ligne la plus recente pour le nom, les agregats
+    # gardent la premiere et la derniere date de detection.
+    db.execute(
+        """
+        INSERT OR IGNORE INTO software_catalog (
+            software_name_norm, software_name, software_version,
+            software_editor, software_category, first_seen_at, last_seen_at
+        )
+        SELECT software_name_norm, software_name, software_version,
+               software_editor, software_category, first_seen_at, last_seen_at
+        FROM (
+            SELECT si.software_name_norm AS software_name_norm,
+                   si.software_name AS software_name,
+                   COALESCE(si.software_version, '') AS software_version,
+                   COALESCE(si.software_editor, '') AS software_editor,
+                   COALESCE(NULLIF(si.software_category, ''), 'main') AS software_category,
+                   MIN(COALESCE(s.created_at, CURRENT_TIMESTAMP)) OVER (
+                       PARTITION BY si.software_name_norm
+                   ) AS first_seen_at,
+                   MAX(COALESCE(s.created_at, CURRENT_TIMESTAMP)) OVER (
+                       PARTITION BY si.software_name_norm
+                   ) AS last_seen_at,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY si.software_name_norm
+                       ORDER BY s.created_at DESC, si.id DESC
+                   ) AS rang
+            FROM software_index si
+            JOIN snapshots s ON s.id = si.snapshot_id
+            WHERE COALESCE(si.software_name_norm, '') <> ''
+        )
+        WHERE rang = 1
+        """
+    )
+
+
 _SCHEMA_MIGRATIONS = [
     (1, "tables de base", _migrate_1_core_schema),
     (2, "dates de scan", _migrate_2_snapshot_dates),
@@ -1042,6 +1095,7 @@ _SCHEMA_MIGRATIONS = [
     (10, "listes de preparation", _migrate_10_preparation_lists),
     (11, "categorie d'inventaire du catalogue", _migrate_11_catalog_inventory_category),
     (12, "icones des logiciels", _migrate_12_software_icons),
+    (13, "catalogue des logiciels decouverts", _migrate_13_software_catalog),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -3993,6 +4047,54 @@ def _manual_software_rows(db, master_id):
     ).fetchall()
 
 
+def _upsert_software_catalog(db, rows, seen_at=None):
+    """Met a jour le catalogue technique des logiciels decouverts.
+
+    Une ligne par nom normalise : la derniere version et le dernier editeur
+    non vides sont conserves, et les dates encadrent la premiere et la
+    derniere detection.
+    """
+    entries = [
+        (norm, name, version, editor, category or "main")
+        for norm, name, version, editor, category in rows
+        if norm and name
+    ]
+    if not entries:
+        return
+    moment = seen_at or datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    db.executemany(
+        """
+        INSERT INTO software_catalog (
+            software_name_norm, software_name, software_version,
+            software_editor, software_category, first_seen_at, last_seen_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(software_name_norm) DO UPDATE SET
+            software_name = excluded.software_name,
+            software_version = CASE
+                WHEN excluded.software_version <> ''
+                THEN excluded.software_version
+                ELSE software_catalog.software_version
+            END,
+            software_editor = CASE
+                WHEN excluded.software_editor <> ''
+                THEN excluded.software_editor
+                ELSE software_catalog.software_editor
+            END,
+            software_category = CASE
+                WHEN excluded.software_category <> ''
+                THEN excluded.software_category
+                ELSE software_catalog.software_category
+            END,
+            first_seen_at = MIN(software_catalog.first_seen_at, excluded.first_seen_at),
+            last_seen_at = MAX(software_catalog.last_seen_at, excluded.last_seen_at)
+        """,
+        [
+            (norm, name, version, editor, category, moment, moment)
+            for norm, name, version, editor, category in entries
+        ],
+    )
+
+
 def _upsert_snapshot_software_index(db, snapshot_id, master_id, software_list):
     db.execute("DELETE FROM software_index WHERE snapshot_id = ?", (snapshot_id,))
 
@@ -4018,6 +4120,14 @@ def _upsert_snapshot_software_index(db, snapshot_id, master_id, software_list):
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
+        )
+        _upsert_software_catalog(
+            db,
+            [
+                (row[3], row[2], row[4], row[5], row[7])
+                for row in rows
+                if row[3]
+            ],
         )
 
 
@@ -4319,53 +4429,127 @@ def _apply_minimal_pack_to_master(db, master_id):
 
 
 def _inventory_software_choices(db):
-    """Logiciels du dernier scan de chaque master inventorie.
+    """Catalogue persistant des logiciels decouverts, plus les ajouts manuels.
 
-    Les variantes de nom sont regroupees par cle normalisee. Les logiciels
-    ajoutes a la main sont inclus : ils font partie de l'inventaire connu et
-    doivent pouvoir etre selectionnes pour une preparation.
+    `software_catalog` conserve une ligne par nom normalise, meme quand le
+    logiciel n'apparait plus dans le dernier scan. Les variantes de nom sont
+    regroupees et le nombre de masters vient du dernier scan.
     """
     grouped = {}
 
-    def add(name, editor, master_id):
+    def add(norm, name, editor, master_id=None, version="", category=""):
         label = str(name or "").strip()
         if not label:
             return
-        key = _normalize_software_name(label)
+        key = norm or _normalize_software_name(label)
+        if not key:
+            return
         item = grouped.setdefault(
             key,
-            {"names": [], "editors": [], "masters": set()},
+            {
+                "names": [],
+                "editors": [],
+                "masters": set(),
+                "version": "",
+                "category": "",
+                "icon": "",
+                "last_seen_at": "",
+            },
         )
         item["names"].append(label)
         editor_label = str(editor or "").strip()
         if editor_label and editor_label not in item["editors"]:
             item["editors"].append(editor_label)
-        item["masters"].add(master_id)
+        if master_id is not None:
+            item["masters"].add(master_id)
+        if version and not item["version"]:
+            item["version"] = str(version)
+        if category and not item["category"]:
+            item["category"] = str(category)
 
     for row in db.execute(
         """
         SELECT si.master_id AS master_id,
                si.software_name AS software_name,
-               si.software_editor AS software_editor
+               si.software_name_norm AS software_name_norm,
+               si.software_version AS software_version,
+               si.software_editor AS software_editor,
+               si.software_category AS software_category
         FROM software_index si
         JOIN masters m ON m.id = si.master_id
         WHERE m.workflow_type = 'inventory'
           AND si.snapshot_id IN (SELECT id FROM latest_snapshots)
         """
     ).fetchall():
-        add(row["software_name"], row["software_editor"], row["master_id"])
+        add(
+            row["software_name_norm"],
+            row["software_name"],
+            row["software_editor"],
+            row["master_id"],
+            row["software_version"],
+            row["software_category"],
+        )
 
     for row in db.execute(
         """
         SELECT sm.master_id AS master_id,
                sm.software_name AS software_name,
-               sm.software_editor AS software_editor
+               sm.software_version AS software_version,
+               sm.software_editor AS software_editor,
+               sm.software_category AS software_category
         FROM software_manual sm
         JOIN masters m ON m.id = sm.master_id
         WHERE m.workflow_type = 'inventory'
         """
     ).fetchall():
-        add(row["software_name"], row["software_editor"], row["master_id"])
+        add(
+            "",
+            row["software_name"],
+            row["software_editor"],
+            row["master_id"],
+            row["software_version"],
+            row["software_category"],
+        )
+
+    for row in db.execute(
+        """
+        SELECT sc.software_name_norm AS software_name_norm,
+               sc.software_name AS software_name,
+               sc.software_version AS software_version,
+               sc.software_editor AS software_editor,
+               sc.software_category AS software_category,
+               sc.last_seen_at AS last_seen_at,
+               COALESCE(si.icon, '') AS icon
+        FROM software_catalog sc
+        LEFT JOIN software_icons si
+               ON si.software_name_norm = sc.software_name_norm
+        WHERE COALESCE(sc.software_name_norm, '') <> ''
+        """
+    ).fetchall():
+        norm = row["software_name_norm"]
+        item = grouped.get(norm)
+        if item is None:
+            add(
+                norm,
+                row["software_name"],
+                row["software_editor"],
+                None,
+                row["software_version"],
+                row["software_category"],
+            )
+            item = grouped[norm]
+        if not item["version"]:
+            item["version"] = row["software_version"] or ""
+        if not item["category"]:
+            item["category"] = row["software_category"] or ""
+        if not item["icon"]:
+            item["icon"] = row["icon"] or ""
+        if not item["last_seen_at"]:
+            item["last_seen_at"] = row["last_seen_at"] or ""
+        # Le catalogue porte le nom le plus recent ; les variantes du dernier
+        # scan restent disponibles pour l'affichage.
+        if row["software_name"] and row["software_name"] not in item["names"]:
+            item["names"].append(row["software_name"])
 
     choices = []
     for item in grouped.values():
@@ -4374,6 +4558,10 @@ def _inventory_software_choices(db):
                 "name": _parc_display_name(item["names"]),
                 "editor": item["editors"][0] if item["editors"] else "",
                 "master_count": len(item["masters"]),
+                "version": item["version"],
+                "category": item["category"] or "main",
+                "icon": item["icon"],
+                "last_seen_at": item["last_seen_at"],
             }
         )
     choices.sort(key=lambda item: item["name"].casefold())
@@ -6560,6 +6748,7 @@ def master_roadmap(master_id):
         master=master,
         roadmap_items=roadmap_items,
         preparation_lists=_preparation_list_rows(db),
+        software_choices=_inventory_software_choices(db),
     )
 
 

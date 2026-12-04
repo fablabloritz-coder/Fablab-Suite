@@ -69,6 +69,7 @@ class MetaGuardTests(unittest.TestCase):
             }
             self.assertIn("software_followups", tables)
             self.assertIn("software_icons", tables)
+            self.assertIn("software_catalog", tables)
             self.assertIn(
                 "ux_software_followups_active",
                 {
