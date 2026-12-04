@@ -808,10 +808,10 @@ LAUNCHPAD_APP_ORDER = (
 # Illustrations livrées avec FabHome : chaque carte du launchpad illustre le
 # rôle de l'application. Un upload remplace l'image sans changer la carte.
 SUITE_DEFAULT_BACKGROUNDS = {
-    'fabtrack': '/static/img/apps/fabtrack.svg',
-    'pretgo': '/static/img/apps/pretgo.svg',
-    'fabboard': '/static/img/apps/fabboard.svg',
-    'fabinventory': '/static/img/apps/fabinventory.svg',
+    'fabtrack': '/static/img/apps/fabtrack.webp',
+    'pretgo': '/static/img/apps/pretgo.webp',
+    'fabboard': '/static/img/apps/fabboard.webp',
+    'fabinventory': '/static/img/apps/fabinventory.webp',
     'fabhome': '/static/img/apps/fabhome.svg',
 }
 SUITE_FALLBACK_BACKGROUND = '/static/img/apps/default.svg'

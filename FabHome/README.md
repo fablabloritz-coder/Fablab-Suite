@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.13.0 — 2026-12-04
+
+#### Illustrations définitives du launchpad
+
+- Les cartes du launchpad affichent les illustrations définitives livrées avec FabHome : Fabtrack (suivi des consommations), PretGo (prêt de matériel), FabBoard (écran d'atelier) et FabInventory (parc logiciel).
+- Les images sont incluses dans l'installation et servent de visuel par défaut ; un upload personnalisé continue de les remplacer, et « Retirer » rétablit le nouveau visuel.
+- Fichiers WebP 1200×561 px, moins de 100 Ko chacun : le launchpad reste net sans alourdir le chargement.
+
+---
+
 ### v1.12.0 — 2026-12-04
 
 #### Illustrations du launchpad plein cadre et vignettage
