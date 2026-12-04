@@ -1,5 +1,5 @@
 """
-PretGo v1.13.0 — Module de gestion de la base de données SQLite.
+PretGo v1.13.2 — Module de gestion de la base de données SQLite.
 Toutes les données sont stockées localement dans le dossier 'data/'.
 """
 
@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120301
+PRETGO_SCHEMA_VERSION = 2026120401
 
 
 def get_db():
@@ -169,6 +169,16 @@ def init_db():
             ajoute_par TEXT NOT NULL DEFAULT 'admin',
             FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
         );
+
+        CREATE TABLE IF NOT EXISTS liste_rouge_tentatives (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT NOT NULL,
+            echec_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_liste_rouge_tentatives_ip
+            ON liste_rouge_tentatives(ip, echec_at);
+        CREATE INDEX IF NOT EXISTS idx_liste_rouge_tentatives_echec
+            ON liste_rouge_tentatives(echec_at);
 
         CREATE TABLE IF NOT EXISTS prets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

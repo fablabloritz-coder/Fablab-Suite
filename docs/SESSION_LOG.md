@@ -6,6 +6,40 @@ action imperative.
 
 ---
 
+## 2026-12-04 — PretGo 1.13.2 : limite liste rouge persistante
+
+**Fonctionnel**
+- Les échecs de confirmation d'un prêt en liste rouge sont enregistrés dans
+  SQLite (`liste_rouge_tentatives`), par adresse IP, sur une fenêtre de 60 s.
+- Un redémarrage de PretGo ne réinitialise plus le compteur : cinq échecs
+  bloquent toujours le bon mot de passe pendant la minute.
+- Les échecs expirés sont purgés à chaque contrôle et un mot de passe correct
+  efface le compteur. Aucun changement d'interface.
+- Schéma SQLite `2026120401` : la table est créée de façon idempotente sur une
+  base existante.
+
+**Vérifications**
+- PretGo : 102 tests OK, dont trois nouveaux (persistance après réouverture,
+  expiration des échecs, effacement après un bon mot de passe).
+- E2E PretGo : parcours de fumée et scénario liste rouge OK.
+- Migration Docker réelle : base `2026120301` sans la table, conteneur
+  reconstruit, healthcheck `healthy`, schéma passé à `2026120401` et table
+  créée ; HTTP 200 sur `/`.
+- `ruff check`, `py_compile`, `release_notes_gen --check` et
+  `changelog_gen --check` OK ; note 1.13.2 sans `url` avant le tag.
+
+**Risques / non couverts**
+- La fenêtre s'appuie sur l'heure système ; un changement d'heure brutal peut
+  avancer ou retarder l'expiration.
+- Le compteur est par adresse IP ; plusieurs postes derrière un même NAT
+  partagent la limite de cinq échecs par minute.
+
+**Prochaine action**
+- Pousser la branche, attendre les trois checks requis, merger, puis laisser
+  `auto-release` créer `pretgo-v1.13.2`.
+
+---
+
 ## 2026-12-04 — Validation Docker des cinq images
 
 **Fonctionnel**

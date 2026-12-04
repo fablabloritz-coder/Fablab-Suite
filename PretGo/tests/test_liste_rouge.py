@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,21 +33,17 @@ class ListeRougeTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        from routes import prets as prets_module
-        prets_module._LISTE_ROUGE_ECHECS.clear()
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
-        from routes import prets as prets_module
-        prets_module._LISTE_ROUGE_ECHECS.clear()
-
         conn = database.get_db()
         try:
             conn.execute('DELETE FROM pret_materiels')
             conn.execute('DELETE FROM prets')
             conn.execute('DELETE FROM liste_rouge')
+            conn.execute('DELETE FROM liste_rouge_tentatives')
             conn.execute('DELETE FROM personnes')
             self.personne_id = conn.execute(
                 "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
@@ -235,6 +232,66 @@ class ListeRougeTests(unittest.TestCase):
             reponse.get_data(as_text=True),
         )
         self.assertEqual(self._compter_prets(), avant)
+
+    def test_limite_persiste_apres_reouverture_de_la_base(self):
+        """Un redémarrage ne remet pas le compteur à zéro."""
+        self._ajouter()
+        for _ in range(5):
+            self._creer_pret('mauvais-mot-de-passe')
+
+        conn = database.get_db()
+        try:
+            total = conn.execute(
+                'SELECT COUNT(*) FROM liste_rouge_tentatives'
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(total, 5)
+
+        # Simule le redémarrage : la base est rouverte et réinitialisée de
+        # façon idempotente, sans vider la table des tentatives.
+        database.init_db()
+        avant = self._compter_prets()
+        reponse = self._creer_pret('1234')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn(
+            'Trop de tentatives de confirmation',
+            reponse.get_data(as_text=True),
+        )
+        self.assertEqual(self._compter_prets(), avant)
+
+    def test_echecs_expires_ne_bloquent_plus(self):
+        self._ajouter()
+        conn = database.get_db()
+        try:
+            conn.executemany(
+                'INSERT INTO liste_rouge_tentatives (ip, echec_at) '
+                'VALUES (?, ?)',
+                [('127.0.0.1', time.time() - 120) for _ in range(5)],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        reponse = self._creer_pret('1234')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIsNotNone(self._dernier_pret())
+
+    def test_bon_mot_de_passe_efface_les_echecs(self):
+        self._ajouter()
+        for _ in range(4):
+            self._creer_pret('mauvais-mot-de-passe')
+
+        reponse = self._creer_pret('1234')
+        self.assertEqual(reponse.status_code, 302)
+        conn = database.get_db()
+        try:
+            total = conn.execute(
+                'SELECT COUNT(*) FROM liste_rouge_tentatives'
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(total, 0)
 
     def test_pret_sans_signalement_non_impacte(self):
         reponse = self._creer_pret()
