@@ -817,6 +817,8 @@ SUITE_DEFAULT_BACKGROUNDS = {
 SUITE_FALLBACK_BACKGROUND = '/static/img/apps/default.svg'
 SUITE_BACKGROUND_OPACITY_DEFAULT = 20
 SUITE_BACKGROUND_OPACITY_MAX = 50
+SUITE_VIGNETTE_DEFAULT = 45
+SUITE_VIGNETTE_MAX = 80
 _SUITE_BACKGROUND_PATH = re.compile(
     r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
 
@@ -857,6 +859,15 @@ def clamp_suite_background_opacity(value):
     except (TypeError, ValueError):
         return SUITE_BACKGROUND_OPACITY_DEFAULT
     return max(0, min(SUITE_BACKGROUND_OPACITY_MAX, opacity))
+
+
+def clamp_suite_vignette(value):
+    """Vignettage entier borné, appliqué aux illustrations du launchpad."""
+    try:
+        vignette = int(round(float(value)))
+    except (TypeError, ValueError):
+        return SUITE_VIGNETTE_DEFAULT
+    return max(0, min(SUITE_VIGNETTE_MAX, vignette))
 
 
 def _launchpad_app_view(app):

@@ -838,6 +838,7 @@
             var settingsBody = {
                 title: f.elements.title.value,
                 home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
+                launchpad_vignette: f.elements.launchpad_vignette ? f.elements.launchpad_vignette.value : '45',
                 theme: f.elements.theme.value,
                 background_url: f.elements.background_url.value,
                 search_provider: f.elements.search_provider.value,
@@ -2403,6 +2404,15 @@
     }
 
     /* -- Illustrations des cartes FabSuite -- */
+    var vignetteSlider = qs('[data-launchpad-vignette]');
+    if (vignetteSlider) {
+        var vignetteOutput = qs('[data-launchpad-vignette-value]');
+        var syncVignette = function () {
+            if (vignetteOutput) vignetteOutput.textContent = vignetteSlider.value + ' %';
+        };
+        vignetteSlider.addEventListener('input', syncVignette);
+        syncVignette();
+    }
     function applySuiteAppBackground(appId, url, opacity) {
         var tile = qs('.launchpad-app[data-suite-app-id="' + appId + '"]');
         if (!tile) return;

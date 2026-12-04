@@ -82,13 +82,16 @@ def api_update_settings():
             return jsonify(error='Données manquantes'), 400
         if 'home_mode' in data and str(data.get('home_mode')) not in ('grid', 'launchpad'):
             return jsonify(error='home_mode invalide'), 400
+        if 'launchpad_vignette' in data:
+            data['launchpad_vignette'] = models.clamp_suite_vignette(
+                data['launchpad_vignette'])
         profile_id = get_current_profile_id()
         allowed = {'title', 'theme', 'background_url',
                    'search_provider', 'grid_cols', 'grid_rows',
                    'caldav_url', 'caldav_username', 'caldav_password', 'camera_urls',
                    'refresh_interval',
                    'custom_accent', 'custom_bg', 'custom_card_bg', 'custom_text',
-                   'home_mode'}
+                   'home_mode', 'launchpad_vignette'}
         for k, v in data.items():
             if k in allowed:
                 models.update_setting(k, str(v)[:500], profile_id)

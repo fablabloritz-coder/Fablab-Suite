@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.12.0 — 2026-12-04
+
+#### Illustrations du launchpad plein cadre et vignettage
+
+- L'illustration de fond couvre desormais toute la carte du launchpad (cadrage centre, cover), au lieu d'un bandeau colle a droite.
+- La description des applications est limitee a deux lignes pour laisser plus de place au visuel.
+- Un vignettage reglable assombrit les bords de l'image : 45 % par defaut, de 0 a 80 % dans Reglages > Apparence.
+- Pour un rendu net, prevoir une image d'environ 1200x560 px (ratio 2:1), WebP ou JPEG, moins de 2 Mo.
+
+---
+
 ### v1.11.1 — 2026-12-03
 
 #### Launchpad lisible dans les deux thèmes

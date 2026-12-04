@@ -23,7 +23,7 @@ class LaunchpadReleaseDomTest(unittest.TestCase):
             [NODE, str(DRIVER), str(APP)],
             cwd=str(APP_DIR),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=30,
         )
         if process.returncode != 0:

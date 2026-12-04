@@ -23,7 +23,7 @@ class LaunchpadUpdateTimeoutTest(unittest.TestCase):
             [NODE, str(DRIVER), str(APP)],
             cwd=str(APP_DIR),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=20,
         )
         if process.returncode != 0:

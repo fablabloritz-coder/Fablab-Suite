@@ -1628,6 +1628,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 /* Le launchpad n'impose plus de hauteur à la grille : les cartes Bento
    prennent leur hauteur de contenu et la page défile (même base que la grille). */
 .launchpad {
+    --launchpad-app-vignette: 0.45;
     width: 100%;
     max-width: 95vw;
     min-width: 0;
@@ -2222,6 +2223,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 .launchpad-app-description {
     display: -webkit-box;
+    max-width: 32ch;
     margin: 0;
     overflow: hidden;
     color: var(--fh-text-muted);
@@ -2280,8 +2282,9 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     transform: translateX(2px);
 }
 
-/* Illustration de fond : couche décorative derrière le contenu de la carte,
-   avec un voile dégradé à gauche pour garder le texte lisible. */
+/* Illustration de fond : couche décorative derrière le contenu de la carte.
+   L'image couvre toute la carte ; un voile horizontal garde le texte lisible
+   à gauche et un vignettage réglable assombrit les bords. */
 .launchpad-app::before,
 .launchpad-app::after {
     content: "";
@@ -2294,18 +2297,24 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 .launchpad-app::before {
     background-image: var(--launchpad-app-bg, none);
     background-repeat: no-repeat;
-    background-position: right -16% center;
-    background-size: 60% auto;
+    background-position: center;
+    background-size: cover;
     opacity: var(--launchpad-app-bg-opacity, 0.2);
 }
 
 .launchpad-app::after {
-    background: linear-gradient(
-        90deg,
-        var(--fh-card-bg) 0%,
-        color-mix(in srgb, var(--fh-card-bg) 70%, transparent) 46%,
-        transparent 86%
-    );
+    background:
+        linear-gradient(
+            90deg,
+            var(--fh-card-bg) 0%,
+            color-mix(in srgb, var(--fh-card-bg) 55%, transparent) 32%,
+            transparent 68%
+        ),
+        radial-gradient(
+            ellipse at center,
+            transparent 38%,
+            rgb(0 0 0 / var(--launchpad-app-vignette, 0.45)) 100%
+        );
 }
 
 .launchpad-bg-list {
