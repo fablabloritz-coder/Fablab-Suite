@@ -3,6 +3,7 @@
 import sqlite3
 
 from flask import Blueprint, request, jsonify
+from fabsuite_core.auth import admin_required
 from models import get_db, init_db
 
 bp = Blueprint('api_reference', __name__)
@@ -83,6 +84,7 @@ def api_reference():
 # ── Types d'activité ──
 
 @bp.route('/api/types_activite', methods=['POST'])
+@admin_required
 def api_add_type_activite():
     data = request.get_json(); db = get_db()
     try:
@@ -103,6 +105,7 @@ def api_add_type_activite():
         db.close()
 
 @bp.route('/api/types_activite/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_type_activite(id):
     data = request.get_json(); db = get_db()
     try:
@@ -117,6 +120,7 @@ def api_update_type_activite(id):
         db.close()
 
 @bp.route('/api/types_activite/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_type_activite(id):
     db = get_db()
     try:
@@ -131,6 +135,7 @@ def api_delete_type_activite(id):
 # ── Machines ──
 
 @bp.route('/api/machines', methods=['POST'])
+@admin_required
 def api_add_machine():
     data = request.get_json(); db = get_db()
     try:
@@ -154,6 +159,7 @@ def api_add_machine():
         db.close()
 
 @bp.route('/api/machines/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_machine(id):
     data = request.get_json(); db = get_db()
     try:
@@ -177,6 +183,7 @@ def api_update_machine(id):
         db.close()
 
 @bp.route('/api/machines/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_machine(id):
     db = get_db()
     try:
@@ -191,6 +198,7 @@ def api_delete_machine(id):
 # ── Matériaux ──
 
 @bp.route('/api/materiaux', methods=['POST'])
+@admin_required
 def api_add_materiau():
     data = request.get_json(); db = get_db()
     try:
@@ -212,6 +220,7 @@ def api_add_materiau():
         db.close()
 
 @bp.route('/api/materiaux/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_materiau(id):
     db = get_db()
     try:
@@ -223,6 +232,7 @@ def api_delete_materiau(id):
         db.close()
 
 @bp.route('/api/materiaux/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_materiau(id):
     data = request.get_json(); db = get_db()
     try:
@@ -249,6 +259,7 @@ def api_update_materiau(id):
 
 
 @bp.route('/api/compat/matrix-cell', methods=['PUT'])
+@admin_required
 def api_update_matrix_cell():
     data = request.get_json() or {}
     db = get_db()
@@ -301,6 +312,7 @@ def api_update_matrix_cell():
 # ── Classes ──
 
 @bp.route('/api/classes', methods=['POST'])
+@admin_required
 def api_add_classe():
     data = request.get_json(); db = get_db()
     try:
@@ -318,6 +330,7 @@ def api_add_classe():
         db.close()
 
 @bp.route('/api/classes/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_classe(id):
     db = get_db()
     try:
@@ -329,6 +342,7 @@ def api_delete_classe(id):
         db.close()
 
 @bp.route('/api/classes/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_classe(id):
     data = request.get_json(); db = get_db()
     try:
@@ -345,6 +359,7 @@ def api_update_classe(id):
 # ── Référents ──
 
 @bp.route('/api/referents', methods=['POST'])
+@admin_required
 def api_add_referent():
     data = request.get_json(); db = get_db()
     try:
@@ -364,6 +379,7 @@ def api_add_referent():
         db.close()
 
 @bp.route('/api/referents/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_referent(id):
     data = request.get_json(); db = get_db()
     try:
@@ -377,6 +393,7 @@ def api_update_referent(id):
         db.close()
 
 @bp.route('/api/referents/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_referent(id):
     db = get_db()
     try:
@@ -391,6 +408,7 @@ def api_delete_referent(id):
 # ── Préparateurs ──
 
 @bp.route('/api/preparateurs', methods=['POST'])
+@admin_required
 def api_add_preparateur():
     data = request.get_json(); db = get_db()
     try:
@@ -408,6 +426,7 @@ def api_add_preparateur():
         db.close()
 
 @bp.route('/api/preparateurs/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_preparateur(id):
     db = get_db()
     try:
@@ -419,6 +438,7 @@ def api_delete_preparateur(id):
         db.close()
 
 @bp.route('/api/preparateurs/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_preparateur(id):
     data = request.get_json(); db = get_db()
     try:
@@ -457,6 +477,7 @@ def api_usage_count(entity, id):
         db.close()
 
 @bp.route('/api/<entity>/<int:id>/replace-and-delete', methods=['POST'])
+@admin_required
 def api_replace_and_delete(entity, id):
     """Remplace toutes les références puis désactive l'élément."""
     col = ENTITY_FK_MAP.get(entity)
@@ -494,6 +515,7 @@ def api_replace_and_delete(entity, id):
 # ── Suppression de masse ──
 
 @bp.route('/api/<entity>/mass-delete', methods=['POST'])
+@admin_required
 def api_mass_delete(entity):
     """Supprime (désactive) plusieurs éléments à la fois."""
     allowed = {'machines','materiaux','classes','referents','preparateurs','types_activite'}

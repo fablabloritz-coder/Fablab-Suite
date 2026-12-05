@@ -1,6 +1,7 @@
 """Routes API consommations — CRUD, batch, statistiques, export/import CSV."""
 
 from flask import Blueprint, request, jsonify, Response
+from fabsuite_core.auth import admin_required
 from models import (get_db, get_historique_seuils_affiche, get_seuils_alerte,
                     get_seuils_alerte_historique, list_school_years,
                     seuil_depuis_historique, set_seuils_alerte)
@@ -722,6 +723,7 @@ def api_get_consommation(id):
 
 
 @bp.route('/api/consommations', methods=['POST'])
+@admin_required
 def api_create_consommation():
     data = request.get_json(); db = get_db()
     try:
@@ -808,6 +810,7 @@ def api_create_consommation():
 
 
 @bp.route('/api/consommations/batch', methods=['POST'])
+@admin_required
 def api_create_consommation_batch():
     """Crée plusieurs consommations en une seule requête (multi-action saisie)."""
     data = request.get_json()
@@ -920,6 +923,7 @@ def api_create_consommation_batch():
 
 
 @bp.route('/api/consommations/<int:id>/surface', methods=['PUT'])
+@admin_required
 def api_update_consommation_surface(id):
     """Corrige la surface d'une saisie existante (et elle seule).
 
@@ -956,6 +960,7 @@ def api_update_consommation_surface(id):
 
 
 @bp.route('/api/consommations/<int:id>', methods=['DELETE'])
+@admin_required
 def api_delete_consommation(id):
     db = get_db()
     try:
@@ -968,6 +973,7 @@ def api_delete_consommation(id):
 
 
 @bp.route('/api/consommations/<int:id>', methods=['PUT'])
+@admin_required
 def api_update_consommation(id):
     data = request.get_json(); db = get_db()
     try:
@@ -1153,28 +1159,13 @@ def api_stats_school_years():
         db.close()
 
 
-@bp.route('/api/stats/seuils', methods=['GET', 'PUT'])
+@bp.route('/api/stats/seuils', methods=['GET'])
 def api_stats_seuils():
-    """Seuils d'alerte par categorie d'activite (unites g, m2 et feuilles).
-
-    GET : liste des categories et de leur seuil configure.
-    PUT : enregistre {"seuils": {"<type_id>": valeur}} ; une valeur vide ou
-    nulle desactive le seuil de la categorie.
-    """
+    """Liste les categories d'activite et leur seuil d'alerte configure."""
     from surface_checks import UNITES_QUANTITE, normaliser_unite
 
     db = get_db()
     try:
-        if request.method == 'PUT':
-            data = request.get_json(silent=True) or {}
-            seuils = data.get('seuils')
-            if not isinstance(seuils, dict):
-                return jsonify({
-                    'success': False,
-                    'error': 'Format attendu : {"seuils": {"<type_id>": valeur}}',
-                }), 400
-            set_seuils_alerte(db, seuils, depuis=data.get('depuis'))
-
         seuils = get_seuils_alerte(db)
         historique = get_seuils_alerte_historique(db)
         categories = []
@@ -1199,6 +1190,28 @@ def api_stats_seuils():
         return jsonify({'success': True, 'categories': categories})
     finally:
         db.close()
+
+
+@bp.route('/api/stats/seuils', methods=['PUT'])
+@admin_required
+def api_stats_seuils_put():
+    """Enregistre les seuils d'alerte par categorie d'activite.
+
+    Une valeur vide ou nulle desactive le seuil de la categorie.
+    """
+    data = request.get_json(silent=True) or {}
+    seuils = data.get('seuils')
+    if not isinstance(seuils, dict):
+        return jsonify({
+            'success': False,
+            'error': 'Format attendu : {"seuils": {"<type_id>": valeur}}',
+        }), 400
+    db = get_db()
+    try:
+        set_seuils_alerte(db, seuils, depuis=data.get('depuis'))
+    finally:
+        db.close()
+    return api_stats_seuils()
 
 
 def _iter_depassements_periode(db, date_debut='', date_fin='', referent_id='',
@@ -1849,6 +1862,7 @@ def api_download_template(entity):
 # ── Import CSV ──
 
 @bp.route('/api/import/<entity>', methods=['POST'])
+@admin_required
 def api_import_csv(entity):
     """Import en masse depuis un fichier CSV."""
     if 'file' not in request.files:

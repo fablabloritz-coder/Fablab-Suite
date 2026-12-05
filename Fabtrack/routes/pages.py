@@ -76,6 +76,7 @@ def etat_machines():
 
 
 @bp.route('/setup')
+@admin_required
 def setup():
     status = get_setup_status()
     if not status['needs_setup']:

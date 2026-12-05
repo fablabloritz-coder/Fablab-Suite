@@ -595,6 +595,16 @@ Depuis la page **Export** :
 
 ---
 
+### v2.18.0 — 2026-12-05
+
+#### Écritures réservées à l'administrateur
+
+- Toutes les écritures Fabtrack (consommations, référentiels, missions, stock, configuration et sauvegardes) demandent désormais une session administrateur ; les lectures et la page de saisie restent publiques.
+- Les écritures anonymes reçoivent une réponse 401 en JSON, y compris sous /missions/api et /stock/api ; les pages protégées redirigent vers la connexion.
+- La page /setup est protégée : après une installation neuve, se connecter avec le compte admin puis changer le mot de passe avant de choisir le pack de démarrage.
+
+---
+
 ### v2.17.0 — 2026-12-02
 
 #### Auteur des étapes dans les exports

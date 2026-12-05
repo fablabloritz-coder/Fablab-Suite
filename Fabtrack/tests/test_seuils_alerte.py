@@ -20,6 +20,7 @@ if _APP_DIR not in sys.path:
 
 import app as app_module  # noqa: E402
 import models  # noqa: E402
+from auth_support import login_admin  # noqa: E402
 
 # Donnees de reference rejouees avant chaque test :
 # (date, cle de type, surface_m2, longueur_mm, largeur_mm, poids_g, feuilles)
@@ -55,6 +56,7 @@ class SeuilsAlerteTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         app_module._db_initialized = True
         cls.client = app_module.app.test_client()
+        login_admin(cls.client)
 
     @classmethod
     def tearDownClass(cls):

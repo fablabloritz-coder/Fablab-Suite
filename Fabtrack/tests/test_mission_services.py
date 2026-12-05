@@ -16,6 +16,7 @@ import unittest
 
 import app as app_module
 import models
+from auth_support import login_admin
 
 
 class MissionServicesApiTests(unittest.TestCase):
@@ -30,6 +31,7 @@ class MissionServicesApiTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         app_module._db_initialized = True
         cls.client = app_module.app.test_client()
+        login_admin(cls.client)
 
     @classmethod
     def tearDownClass(cls):
