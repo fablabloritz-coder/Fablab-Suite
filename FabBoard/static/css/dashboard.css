@@ -27,6 +27,50 @@
     background: #0b1120;
 }
 
+/* ========== BANDEAU D'ÉTAT (NON BLOQUANT) ========== */
+/*
+ * Barre fixe au-dessus des slides, sous l'overlay prioritaire (z-index 1000).
+ * Le conteneur est décalé de la hauteur réelle du bandeau : celui-ci ne
+ * recouvre jamais le contenu, même quand le message passe sur deux lignes.
+ */
+.status-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 1.1rem;
+    background: rgba(15, 23, 42, 0.96);
+    border-bottom: 2px solid #f59e0b;
+    color: #f8fafc;
+    font-size: clamp(0.9rem, calc(1.5 * var(--lw, 1vw)), 1.4rem);
+    line-height: 1.25;
+    pointer-events: none;
+}
+
+.status-banner[hidden] {
+    display: none;
+}
+
+.status-banner i {
+    color: #fbbf24;
+    flex: 0 0 auto;
+}
+
+.status-banner-until {
+    margin-left: auto;
+    color: #cbd5e1;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.dashboard-tv.status-banner-active #dashboard-container {
+    padding-top: var(--status-banner-height, 0px);
+}
+
 /* ========== ORIENTATION PAR ÉCRAN ========== */
 /*
  * Rotation logicielle : le matériel reste en paysage côté OS (TV/moniteur

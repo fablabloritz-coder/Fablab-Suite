@@ -117,6 +117,21 @@ def _load_pause_schedule(raw_value):
     return schedule
 
 
+def _parse_banner_until(raw_value):
+    """Parse l'échéance locale du bandeau (datetime-local).
+
+    Retourne (datetime|None, valide). Une valeur absente est valide et sans
+    échéance ; une valeur illisible rend le bandeau inactif côté API.
+    """
+    raw = (raw_value or '').strip()
+    if not raw:
+        return None, True
+    try:
+        return datetime.fromisoformat(raw), True
+    except ValueError:
+        return None, False
+
+
 # ============================================================
 # HEURE SERVEUR
 # ============================================================
@@ -309,6 +324,49 @@ def update_parametre(cle):
     except Exception as e:
         db.rollback()
         return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@bp.route('/api/display/status-banner')
+def display_status_banner():
+    """Bandeau d'état manuel : message court avec échéance facultative.
+
+    Le bandeau ne bloque pas les slides : le dashboard le rend dans une barre
+    fixe et décale le contenu de sa hauteur. L'échéance est évaluée côté
+    serveur, donc tous les écrans s'accordent même si leur horloge dérive.
+    """
+    db = get_db()
+    try:
+        rows = db.execute(
+            "SELECT cle, valeur FROM parametres WHERE cle IN "
+            "('status_banner_enabled', 'status_banner_message', 'status_banner_until')"
+        ).fetchall()
+        params = {r['cle']: r['valeur'] for r in rows}
+
+        message = (params.get('status_banner_message') or '').strip()
+        enabled = _is_truthy(params.get('status_banner_enabled', '0'))
+        until, until_valid = _parse_banner_until(params.get('status_banner_until'))
+        now = datetime.now()
+
+        active = bool(enabled and message and until_valid)
+        if active and until is not None and until <= now:
+            active = False
+
+        payload = {
+            'success': True,
+            'active': active,
+            'message': message if active else '',
+            'until': until.isoformat() if (active and until) else None,
+            'until_label': '',
+        }
+        if active and until is not None:
+            if until.date() == now.date():
+                payload['until_label'] = f"Jusqu'à {until.strftime('%H:%M')}"
+            else:
+                payload['until_label'] = f"Jusqu'au {until.strftime('%d/%m à %H:%M')}"
+
+        return jsonify(payload)
     finally:
         db.close()
 

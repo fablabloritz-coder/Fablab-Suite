@@ -723,6 +723,8 @@ function hideOverrideOverlay() {
 }
 
 async function refreshDisplayOverride() {
+    // Le bandeau d'état suit le même battement que l'override prioritaire.
+    refreshStatusBanner();
     try {
         const response = await fetch('/api/display/override-status', {
             headers: { 'Content-Type': 'application/json' }
@@ -763,6 +765,60 @@ function startDisplayOverridePolling() {
         refreshDisplayOverride();
     }, 5000);
 }
+
+// ========== BANDEAU D'ÉTAT (NON BLOQUANT) ==========
+function renderStatusBanner(data) {
+    const banner = document.getElementById('status-banner');
+    if (!banner) return;
+
+    const textEl = document.getElementById('status-banner-text');
+    const untilEl = document.getElementById('status-banner-until');
+    const active = !!(data && data.active && data.message);
+
+    if (!active) {
+        banner.hidden = true;
+        document.body.classList.remove('status-banner-active');
+        document.documentElement.style.removeProperty('--status-banner-height');
+        return;
+    }
+
+    if (textEl) textEl.textContent = data.message;
+    if (untilEl) {
+        untilEl.textContent = data.until_label || '';
+        untilEl.hidden = !data.until_label;
+    }
+
+    banner.hidden = false;
+    document.body.classList.add('status-banner-active');
+    requestAnimationFrame(() => {
+        document.documentElement.style.setProperty(
+            '--status-banner-height', `${banner.offsetHeight}px`
+        );
+    });
+}
+
+async function refreshStatusBanner() {
+    try {
+        const response = await fetch('/api/display/status-banner', {
+            headers: { 'Content-Type': 'application/json' }
+        });
+        if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+        }
+        renderStatusBanner(await response.json());
+    } catch (error) {
+        console.error('Erreur verification bandeau etat:', error);
+    }
+}
+
+window.addEventListener('resize', () => {
+    const banner = document.getElementById('status-banner');
+    if (banner && !banner.hidden) {
+        document.documentElement.style.setProperty(
+            '--status-banner-height', `${banner.offsetHeight}px`
+        );
+    }
+});
 
 function renderEmptyWidget(position) {
     return `

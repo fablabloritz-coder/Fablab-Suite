@@ -164,6 +164,45 @@ function setupEventListeners() {
     if (saveEcransButton) {
         saveEcransButton.addEventListener('click', saveParametres);
     }
+
+    const saveStatusBannerButton = document.getElementById('btn-save-status-banner');
+    if (saveStatusBannerButton) {
+        saveStatusBannerButton.addEventListener('click', saveStatusBanner);
+    }
+}
+
+async function saveStatusBanner() {
+    const enabled = document.getElementById('param-status-banner-enabled')?.checked ? '1' : '0';
+    const message = (document.getElementById('param-status-banner-message')?.value || '').trim();
+    let until = (document.getElementById('param-status-banner-until')?.value || '').trim();
+    if (until.length > 16) {
+        until = until.slice(0, 16);
+    }
+
+    if (enabled === '1' && !message) {
+        showToast('Saisissez un message pour afficher le bandeau', 'warning');
+        return;
+    }
+
+    try {
+        await Promise.all([
+            apiCall('/api/parametres/status_banner_enabled', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: enabled }),
+            }),
+            apiCall('/api/parametres/status_banner_message', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: message }),
+            }),
+            apiCall('/api/parametres/status_banner_until', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: until }),
+            }),
+        ]);
+        showToast('Bandeau d\'état enregistré', 'success');
+    } catch (error) {
+        showToast(`Erreur sauvegarde: ${error.message}`, 'error');
+    }
 }
 
 function updateTextScaleBadges() {
@@ -293,6 +332,22 @@ async function loadParametres() {
         if (urlEcran1) urlEcran1.textContent = `${baseUrl}/`;
         const urlEcran2 = document.getElementById('param-ecran-2-url');
         if (urlEcran2) urlEcran2.textContent = `${baseUrl}/ecran/2`;
+
+        const bannerEnabledEl = document.getElementById('param-status-banner-enabled');
+        if (bannerEnabledEl) {
+            bannerEnabledEl.checked = String(params.status_banner_enabled || '0') === '1';
+        }
+
+        const bannerMessageEl = document.getElementById('param-status-banner-message');
+        if (bannerMessageEl) {
+            bannerMessageEl.value = params.status_banner_message || '';
+        }
+
+        const bannerUntilEl = document.getElementById('param-status-banner-until');
+        if (bannerUntilEl) {
+            const untilValue = (params.status_banner_until || '').trim();
+            bannerUntilEl.value = untilValue.length > 16 ? untilValue.slice(0, 16) : untilValue;
+        }
 
         toggleDisplayOverrideMode();
         togglePauseMode();
