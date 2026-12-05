@@ -20,6 +20,7 @@ if _APP_DIR not in sys.path:
 
 import app as app_module  # noqa: E402
 import models  # noqa: E402
+from auth_support import login_admin  # noqa: E402
 
 # 300 x 200 mm = 0,06 m2 par piece.
 SURFACE_PIECE = 0.06
@@ -51,6 +52,7 @@ class StatsAnneeScolaireTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         app_module._db_initialized = True
         cls.client = app_module.app.test_client()
+        login_admin(cls.client)
 
         cls.debut, cls.fin = models.default_school_year_bounds()
         cls.debut_precedent = models._shift_years(cls.debut, -1)

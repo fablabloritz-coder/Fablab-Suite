@@ -48,6 +48,18 @@ secrets affichables par l'ancienne interface ont pu être exposés : les
 renouveler (CalDAV, Pi-hole, AdGuard, Plex, Proxmox, etc.) puis les ressaisir
 dans FabHome, Réglages → Connexions et Services.
 
+## Écritures Fabtrack
+
+Depuis Fabtrack 2.18.0, toutes les écritures HTTP (`POST`, `PUT`, `PATCH`,
+`DELETE`) demandent une session administrateur, y compris sous
+`/missions/api/*` et `/stock/api/*`, ainsi que `/api/setup/apply` et la page
+`/setup`. Les lectures, la page de saisie et les exports restent publics.
+
+Une écriture anonyme reçoit une réponse `401` en JSON pour les API ; une page
+protégée redirige vers `/admin/login`. La récupération du compte reste la
+suppression de `data/admin_auth.json`, qui rétablit `admin` / `1234` au
+prochain démarrage.
+
 ## Bonnes pratiques pour les contributeurs
 
 - Ne jamais committer de secret, de jeton, de mot de passe ou de donnée réelle.

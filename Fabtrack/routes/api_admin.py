@@ -123,6 +123,7 @@ def _save_uploaded_image(file_obj, entity='general', entity_id='0'):
 # ── Upload image ──
 
 @bp.route('/api/upload-image', methods=['POST'])
+@admin_required
 def api_upload_image():
     """Upload une image et retourne le chemin relatif."""
     if 'file' not in request.files:
@@ -280,6 +281,7 @@ def api_setup_status():
 
 
 @bp.route('/api/setup/apply', methods=['POST'])
+@admin_required
 def api_setup_apply():
     data = request.get_json() or {}
     try:
@@ -319,6 +321,7 @@ def api_school_year_put():
 # ── Statut machines ──
 
 @bp.route('/api/machines/<int:id>/statut', methods=['PUT'])
+@admin_required
 def api_update_machine_statut(id):
     """Met à jour le statut d'une machine, notes, raison de réparation."""
     data = request.get_json()
@@ -417,6 +420,7 @@ def api_get_custom_values(entity_type, entity_id):
         db.close()
 
 @bp.route('/api/custom-field-values/<entity_type>/<int:entity_id>', methods=['POST'])
+@admin_required
 def api_save_custom_values(entity_type, entity_id):
     data = request.get_json(); db = get_db()
     try:

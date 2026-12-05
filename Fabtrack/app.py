@@ -3,7 +3,7 @@ FabTrack v2.7.0 — Application Flask principale
 Suivi de consommation pour Fablab (Loritz)
 """
 
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, session
 from models import get_db, init_db, DATA_DIR, FABTRACK_SCHEMA_VERSION
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
@@ -59,6 +59,27 @@ init_admin_auth(
     brand='Fabtrack',
     login_redirect='/',
 )
+
+
+_API_WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
+
+
+@app.before_request
+def _api_writes_require_admin_json():
+    """Répond 401 en JSON aux écritures API, y compris sous /missions et /stock.
+
+    ``admin_required`` protège déjà chaque vue ; ce garde central garantit le
+    format de réponse attendu par les appels fetch de ces préfixes d'API.
+    """
+    if request.method not in _API_WRITE_METHODS:
+        return None
+    if '/api/' not in request.path:
+        return None
+    if request.endpoint and request.endpoint.startswith('fabsuite.'):
+        return None
+    if session.get('admin_logged_in'):
+        return None
+    return jsonify(error="Authentification administrateur requise"), 401
 
 
 # ── Init DB au premier request ──

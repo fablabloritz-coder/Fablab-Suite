@@ -1,6 +1,7 @@
 """Routes du module Stock — CRUD articles, mouvements, catégories, fournisseurs, inventaire."""
 
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
+from fabsuite_core.auth import admin_required
 from models import get_db, init_db
 from datetime import datetime
 
@@ -453,6 +454,7 @@ def api_stock_article(article_id):
 
 
 @bp.route('/api/articles', methods=['POST'])
+@admin_required
 def api_stock_add_article():
     """Crée un article (JSON ou formulaire)."""
     db = get_db()
@@ -507,6 +509,7 @@ def api_stock_add_article():
 
 
 @bp.route('/api/articles/<int:article_id>', methods=['PUT', 'POST'])
+@admin_required
 def api_stock_update_article(article_id):
     """Met à jour un article."""
     db = get_db()
@@ -550,6 +553,7 @@ def api_stock_update_article(article_id):
 
 
 @bp.route('/api/articles/<int:article_id>/archiver', methods=['POST'])
+@admin_required
 def api_stock_archive_article(article_id):
     """Archive (soft delete) un article."""
     db = get_db()
@@ -569,6 +573,7 @@ def api_stock_archive_article(article_id):
 # ============================================================
 
 @bp.route('/api/mouvements', methods=['POST'])
+@admin_required
 def api_stock_add_mouvement():
     """Crée un mouvement de stock (entrée ou sortie)."""
     db = get_db()
@@ -621,6 +626,7 @@ def api_stock_add_mouvement():
 
 
 @bp.route('/api/mouvements/rapide', methods=['POST'])
+@admin_required
 def api_stock_mouvement_rapide():
     """Mouvement rapide en JSON (depuis modal stock)."""
     data = request.get_json()
@@ -635,6 +641,7 @@ def api_stock_mouvement_rapide():
 # ============================================================
 
 @bp.route('/api/inventaire/valider', methods=['POST'])
+@admin_required
 def api_stock_validate_inventaire():
     """Valide un inventaire physique — crée des ajustements pour les écarts."""
     db = get_db()
@@ -748,6 +755,7 @@ def api_stock_fournisseur(fourn_id):
 
 
 @bp.route('/api/fournisseurs', methods=['POST'])
+@admin_required
 def api_stock_add_fournisseur():
     db = get_db()
     try:
@@ -786,6 +794,7 @@ def api_stock_add_fournisseur():
 
 
 @bp.route('/api/fournisseurs/<int:fourn_id>', methods=['PUT', 'POST'])
+@admin_required
 def api_stock_update_fournisseur(fourn_id):
     db = get_db()
     try:
@@ -821,6 +830,7 @@ def api_stock_update_fournisseur(fourn_id):
 
 
 @bp.route('/api/fournisseurs/<int:fourn_id>/archiver', methods=['POST'])
+@admin_required
 def api_stock_archive_fournisseur(fourn_id):
     db = get_db()
     try:
