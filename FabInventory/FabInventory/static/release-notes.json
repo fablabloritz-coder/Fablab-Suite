@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "2.9.0",
+      "date": "2026-12-05",
+      "title": "Checklists filtrables et icônes agrandies",
+      "notes": [
+        "Checklist d'un master : filtres licence, catégorie et note, bouton « Tout décocher » et dernier usage mémorisé par poste ; le PDF reprend les filtres actifs.",
+        "Icônes : un clic sur le logo d'un logiciel, dans la fiche master ou le détail d'un scan, l'ouvre en grand.",
+        "Tests navigateur FabInventory : décision groupée d'une absence, enregistrement global, checklist d'installation, tout décocher et usage mémorisé.",
+        "CI : un job pwsh analyse le script PowerShell livré et exécute son self-test réel ; sans PowerShell, le job échoue au lieu d'ignorer le test.",
+        "Documentation : commandes et jobs de test FabInventory mis à jour."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.9.0"
+    },
+    {
       "version": "2.8.0",
       "date": "2026-12-05",
       "title": "Absences groupées et checklists par usage",

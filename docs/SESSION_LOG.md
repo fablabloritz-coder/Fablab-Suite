@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabInventory 2.9.0 : checklists filtrables et icônes agrandies
+
+**Fonctionnel**
+- Checklist d'un master : filtres licence, catégorie et note (le PDF reprend
+  les filtres actifs), bouton « Tout décocher » et mémorisation du dernier
+  usage par master dans le navigateur.
+- Icônes : un clic sur le logo d'un logiciel, dans la fiche master ou le détail
+  d'un scan, l'ouvre en grand dans une boîte de dialogue native.
+- Parcours Playwright FabInventory : décision groupée d'une absence dans
+  l'aperçu, enregistrement global dans la file, checklist « à installer »,
+  tout décocher et réouverture du dernier usage.
+- CI : job `Script PowerShell (pwsh)` qui exige PowerShell, analyse le script
+  livré et exécute son self-test réel.
+
+**Vérifications**
+- `python tests/run_all.py` sous Docker Python 3.11 : 43 modules OK (le test
+  PowerShell reste ignoré dans l'image, `pwsh` absent).
+- `test_fabinventory` Playwright exécuté localement : OK (24 s).
+- Self-test PowerShell réel sous Windows PowerShell 5.1 : 7 logiciels,
+  2 icônes, HTML et CSV générés.
+- Notes de version et changelog à jour ; tag absent avant publication.
+
+**Prochaine action**
+- Publier `fabinventory-v2.9.0` après merge de la PR.
+
+---
+
 ## 2026-12-05 — FabInventory 2.8.0 : absences groupées et checklists par usage
 
 **Fonctionnel**

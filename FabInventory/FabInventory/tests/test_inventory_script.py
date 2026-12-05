@@ -193,6 +193,8 @@ class InventoryScriptContractTests(unittest.TestCase):
             page = self.client.get(url).get_data(as_text=True)
             self.assertIn(ICON_DATA, page)
             self.assertIn("software-icon", page)
+            self.assertIn("data-icon-preview", page)
+            self.assertIn("software_icon_preview.js", page)
 
     def test_empreinte_reste_compatible_avec_les_anciens_rapports(self):
         common = ("PC-SCRIPT", "26/11/2026 21:00", [{"n": "Firefox"}], {"os": "Windows 11"}, [], [])
@@ -296,6 +298,11 @@ class InventoryScriptContractTests(unittest.TestCase):
             or shutil.which("powershell.exe")
         )
         if not pwsh:
+            if os.environ.get("FABINVENTORY_REQUIRE_PWSH") == "1":
+                self.fail(
+                    "PowerShell (pwsh) est requis par FABINVENTORY_REQUIRE_PWSH "
+                    "mais reste introuvable dans le PATH"
+                )
             self.skipTest("PowerShell absent : validation Windows a faire sur un poste")
         parse = subprocess.run(
             [

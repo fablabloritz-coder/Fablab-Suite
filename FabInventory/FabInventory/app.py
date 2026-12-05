@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -4205,6 +4205,29 @@ CHECKLIST_USAGE_FILENAMES = {
     "pending": "A-Verifier",
 }
 
+# Filtres complementaires de la checklist des importants. Les absences n'ont
+# pas de licence, de categorie ni de note fiable : les filtres ne s'appliquent
+# donc qu'a la liste des logiciels importants.
+CHECKLIST_LICENSE_LABELS = {
+    "all": "Toutes licences",
+    "licensed": "Sous licence",
+    "unlicensed": "Sans licence",
+}
+CHECKLIST_CATEGORY_LABELS = {
+    "all": "Toutes catégories",
+    "main": "Principal",
+    "update": "Mise à jour",
+    "plugin": "Plugin",
+    "addon": "Add-on",
+    "composant": "Composant",
+    "doublon": "Doublon",
+}
+CHECKLIST_NOTE_LABELS = {
+    "all": "Toutes notes",
+    "with": "Avec note",
+    "without": "Sans note",
+}
+
 
 def _active_followups(db, master_id):
     return db.execute(
@@ -6654,6 +6677,76 @@ def _master_checklist_rows(db, master_id, usage):
     ]
 
 
+def _checklist_filter_choice(args, name, labels):
+    """Valeur de filtre valide, repliee sur « toutes » sinon."""
+    value = (args.get(name) or "all").strip().lower()
+    return value if value in labels else "all"
+
+
+def _checklist_filters(args):
+    return {
+        "license": _checklist_filter_choice(
+            args, "license", CHECKLIST_LICENSE_LABELS
+        ),
+        "category": _checklist_filter_choice(
+            args, "category", CHECKLIST_CATEGORY_LABELS
+        ),
+        "note": _checklist_filter_choice(args, "note", CHECKLIST_NOTE_LABELS),
+    }
+
+
+def _filter_checklist_rows(rows, filters):
+    """Applique les filtres licence, categorie et note aux lignes importants."""
+    filtered = rows
+    if filters["license"] != "all":
+        wants_licensed = filters["license"] == "licensed"
+        filtered = [
+            row for row in filtered
+            if bool(_row_value(row, "is_licensed", 0)) == wants_licensed
+        ]
+    if filters["category"] != "all":
+        filtered = [
+            row for row in filtered
+            if str(_row_value(row, "software_category", "") or "")
+            == filters["category"]
+        ]
+    if filters["note"] != "all":
+        wants_note = filters["note"] == "with"
+        filtered = [
+            row for row in filtered
+            if bool(str(_row_value(row, "note", "") or "").strip())
+            == wants_note
+        ]
+    return filtered
+
+
+def _checklist_filter_summary(filters):
+    parts = []
+    if filters["license"] != "all":
+        parts.append(CHECKLIST_LICENSE_LABELS[filters["license"]])
+    if filters["category"] != "all":
+        parts.append(CHECKLIST_CATEGORY_LABELS[filters["category"]])
+    if filters["note"] != "all":
+        parts.append(CHECKLIST_NOTE_LABELS[filters["note"]])
+    return " · ".join(parts)
+
+
+def _checklist_selection(db, master_id, args):
+    """Usage, lignes et filtres de la checklist, avec repli sur les defauts."""
+    usage = (args.get("usage") or "importants").strip().lower()
+    if usage not in CHECKLIST_USAGE_LABELS:
+        usage = "importants"
+    filters = _checklist_filters(args)
+    software_rows = _master_checklist_rows(db, master_id, usage)
+    filters_summary = ""
+    if usage == "importants":
+        software_rows = _filter_checklist_rows(software_rows, filters)
+        filters_summary = _checklist_filter_summary(filters)
+    else:
+        filters = _checklist_filters({})
+    return usage, software_rows, filters, filters_summary
+
+
 @app.route("/master/<int:master_id>/export/importants/checklist")
 @staff_required
 def master_export_importants_checklist(master_id):
@@ -6667,13 +6760,16 @@ def master_export_importants_checklist(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
-    usage = (request.args.get("usage") or "importants").strip().lower()
-    if usage not in CHECKLIST_USAGE_LABELS:
-        usage = "importants"
-    software_rows = _master_checklist_rows(db, master_id, usage)
+    usage, software_rows, filters, filters_summary = _checklist_selection(
+        db, master_id, request.args
+    )
     scan_date = next(
         (row["scan_date"] for row in software_rows if row["scan_date"]), ""
     )
+    pdf_args = {"usage": usage}
+    for key in ("license", "category", "note"):
+        if filters[key] != "all":
+            pdf_args[key] = filters[key]
     return render_template(
         "master_importants_checklist.html",
         master=master,
@@ -6683,6 +6779,14 @@ def master_export_importants_checklist(master_id):
         usage=usage,
         usage_label=CHECKLIST_USAGE_LABELS[usage],
         usage_labels=CHECKLIST_USAGE_LABELS,
+        filters=filters,
+        filters_summary=filters_summary,
+        license_labels=CHECKLIST_LICENSE_LABELS,
+        category_labels=CHECKLIST_CATEGORY_LABELS,
+        note_labels=CHECKLIST_NOTE_LABELS,
+        pdf_url=url_for(
+            "master_export_importants_pdf", master_id=master_id, **pdf_args
+        ),
     )
 
 
@@ -6699,14 +6803,19 @@ def master_export_importants_pdf(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
-    usage = (request.args.get("usage") or "importants").strip().lower()
-    if usage not in CHECKLIST_USAGE_LABELS:
-        usage = "importants"
-    software_rows = _master_checklist_rows(db, master_id, usage)
+    usage, software_rows, filters, filters_summary = _checklist_selection(
+        db, master_id, request.args
+    )
     scan_date = next(
         (row["scan_date"] for row in software_rows if row["scan_date"]), ""
     )
     usage_label = CHECKLIST_USAGE_LABELS[usage]
+    summary = (
+        f"{len(software_rows)} logiciel"
+        f"{'s' if len(software_rows) != 1 else ''} - {usage_label}"
+    )
+    if filters_summary:
+        summary += f" · {filters_summary}"
     content = build_master_checklist_pdf(
         master_name=master["pc_name"],
         label=master["label"],
@@ -6714,10 +6823,7 @@ def master_export_importants_pdf(master_id):
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
         software_rows=software_rows,
         title=f"Checklist - {usage_label}",
-        summary=(
-            f"{len(software_rows)} logiciel"
-            f"{'s' if len(software_rows) != 1 else ''} - {usage_label}"
-        ),
+        summary=summary,
     )
     filename = (
         f"FabInventory-{_safe_filename(master['pc_name'])}"

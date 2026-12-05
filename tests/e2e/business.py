@@ -1092,6 +1092,115 @@ def fabinventory(run: "SmokeRun") -> None:
             "la checklist globale ne contient pas exactement une case"
         )
 
+    with run.step("absences-et-usage"):
+        page = run.page
+        base = run.base
+
+        # Un nouveau scan sans Firefox cree une absence. La decision se prend
+        # en groupe dans l'apercu, puis se retrouve dans la file des absences.
+        updated_scan = {
+            "pcName": "PC-E2E-CATALOGUE",
+            "date": "03/12/2026 11:00",
+            "software": [
+                {
+                    "n": "Blender E2E",
+                    "v": "4.3",
+                    "e": "Blender Foundation",
+                    "src": "Registre",
+                    "cat": "main",
+                },
+            ],
+        }
+        updated_path = run.server.data_dir / "inventaire-absences.html"
+        updated_path.write_text(
+            '<html><body><span class="label">OS</span>'
+            "<span>Windows 11</span>"
+            '<script id="inventoryData" type="application/json">'
+            f"{json.dumps(updated_scan)}"
+            "</script></body></html>",
+            encoding="utf-8",
+        )
+
+        page.goto(
+            base + f"/master/{master_id}/update",
+            wait_until="domcontentloaded",
+        )
+        page.set_input_files('input[name="file"]', str(updated_path))
+        page.click('button:has-text("Comparer avant mise a jour")')
+        page.wait_for_selector(".bulk-followup-row")
+        page.locator(".bulk-followup-row").first.check()
+        page.select_option("#bulkFollowupDecision", "to_install")
+        page.click("#bulkFollowupApply")
+        page.locator('button:has-text("Confirmer la mise a jour")').click()
+        page.wait_for_function(
+            "() => /^\\/master\\/\\d+$/.test(window.location.pathname)"
+        )
+        page.wait_for_load_state("domcontentloaded")
+
+        page.goto(
+            base + f"/master/{master_id}/absences",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        followup_row = page.locator("tr").filter(has_text="Firefox E2E")
+        assert followup_row.count() == 1, "l'absence Firefox E2E est introuvable"
+        followup_row.locator('input[name="followup_ids"]').check()
+        followup_row.locator('select[name^="status_"]').select_option("pending")
+        page.locator('button:has-text("Enregistrer la sélection")').click()
+        page.wait_for_load_state("domcontentloaded")
+        run.dismiss_updates()
+        assert "1 décision(s) enregistrée(s)" in page.content(), (
+            "l'enregistrement groupe des absences n'a pas confirme la décision"
+        )
+
+        followup_row = page.locator("tr").filter(has_text="Firefox E2E")
+        followup_row.locator('input[name="followup_ids"]').check()
+        followup_row.locator('select[name^="status_"]').select_option("to_install")
+        page.locator('button:has-text("Enregistrer la sélection")').click()
+        page.wait_for_load_state("domcontentloaded")
+        run.dismiss_updates()
+
+        page.goto(
+            base + f"/master/{master_id}/export/importants/checklist"
+            "?usage=to_install",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        body = page.content()
+        assert "Absences à installer" in body, (
+            "la checklist ne reprend pas l'usage des absences à installer"
+        )
+        assert "Firefox E2E" in body, (
+            "l'absence à installer n'apparait pas dans la checklist"
+        )
+        assert "Blender E2E" not in body, (
+            "un logiciel present dans le scan apparait dans les absences"
+        )
+        boxes = page.locator('input[type="checkbox"]')
+        assert boxes.count() == 1, (
+            "la checklist des absences ne contient pas exactement une case"
+        )
+        boxes.first.check()
+        page.click("#checklistUncheckAll")
+        assert not boxes.first.is_checked(), "Tout décocher laisse une case cochée"
+
+        pdf_link = page.locator('a:has-text("Télécharger le PDF")')
+        assert "usage=to_install" in (pdf_link.get_attribute("href") or ""), (
+            "le lien PDF ne reprend pas l'usage courant"
+        )
+
+        # Le dernier usage choisi est memorise par master : revenir a la
+        # checklist sans parametre rouvre directement les absences.
+        page.goto(
+            base + f"/master/{master_id}/export/importants/checklist",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_function(
+            "() => window.location.search.includes('usage=to_install')"
+        )
+
 
 BUSINESS_FLOWS = {
     "fabhome": fabhome,
