@@ -51,7 +51,52 @@ def _run(app_module):
     )
 
 
-if APP == "fabhome":
+# Quatre tuiles reconnues pour la régression visuelle du launchpad : leurs
+# illustrations par défaut (static/img/apps/<app>.webp) et leurs libellés sont
+# figés pour que les captures de référence restent stables. Les versions sont
+# volontairement neutres : une vraie montée de version ne doit pas casser les
+# références. Les URLs ne répondent pas : statut « Hors ligne » et favicon
+# retiré, sans attente réseau.
+VISUAL_APPS = [
+    {
+        "app": "fabtrack",
+        "name": "Fabtrack",
+        "version": "1.0.0",
+        "status": "running",
+        "description": "Machines et production",
+        "icon": "bi-activity",
+        "color": "#F59E0B",
+    },
+    {
+        "app": "pretgo",
+        "name": "PretGo",
+        "version": "1.0.0",
+        "status": "running",
+        "description": "Prêts de matériel",
+        "icon": "bi-calendar-check",
+        "color": "#F472B6",
+    },
+    {
+        "app": "fabboard",
+        "name": "FabBoard",
+        "version": "1.0.0",
+        "status": "running",
+        "description": "Affichage atelier",
+        "icon": "bi-display",
+        "color": "#A78BFA",
+    },
+    {
+        "app": "fabinventory",
+        "name": "FabInventory",
+        "version": "1.0.0",
+        "status": "running",
+        "description": "Inventaire IT",
+        "icon": "bi-database",
+        "color": "#34D399",
+    },
+]
+
+if APP in ("fabhome", "fabhome_visual"):
     os.environ["FABHOME_DATA"] = DATA_DIR
     os.environ["FABHOME_DB"] = os.path.join(DATA_DIR, "fabhome.db")
     os.environ["FABHOME_SECRET"] = BASE_SECRET
@@ -61,18 +106,24 @@ if APP == "fabhome":
     # Le launchpad exclut volontairement FabHome de ses propres raccourcis :
     # utiliser app_id="fabhome" rendrait la tuile invisible.
     models.init_db()
-    models.create_suite_app(
-        f"http://127.0.0.1:{PORT}",
-        {
-            "app": "e2e",
-            "name": "E2E",
-            "version": "e2e",
-            "status": "running",
-            "description": "Hub E2E",
-            "icon": "bi-house-heart",
-            "color": "#fd7e14",
-        },
-    )
+    if APP == "fabhome_visual":
+        for visual_app in VISUAL_APPS:
+            models.create_suite_app(
+                f"http://127.0.0.1:9/{visual_app['app']}", visual_app
+            )
+    else:
+        models.create_suite_app(
+            f"http://127.0.0.1:{PORT}",
+            {
+                "app": "e2e",
+                "name": "E2E",
+                "version": "e2e",
+                "status": "running",
+                "description": "Hub E2E",
+                "icon": "bi-house-heart",
+                "color": "#fd7e14",
+            },
+        )
 
     import app as app_module
 

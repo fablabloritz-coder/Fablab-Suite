@@ -1,7 +1,8 @@
 # Tests de fumée navigateur
 
 Cinq scénarios de fumée Playwright, un par application, plus un scénario dédié
-à la liste rouge PretGo. Chaque test démarre l'app sur un port libre avec un
+à la liste rouge PretGo et un scénario de régression visuelle du launchpad
+FabHome. Chaque test démarre l'app sur un port libre avec un
 dossier de données temporaire, puis vérifie :
 
 1. les pages publiques (parcours anonyme) ;
@@ -51,8 +52,27 @@ capturée (`pageerror`), même lorsque le parcours visible réussit. Le parcours
 PretGo vérifie en plus que les deux sélecteurs de couleur mettent à jour
 l'aperçu du thème et les codes hexadécimaux.
 
+Le scénario `test_visual_regression.py` couvre les réglages d'illustration du
+launchpad côté administration et leur rendu. Il bascule l'accueil en launchpad,
+déplace les trois curseurs (vignettage, flou, voile) en vérifiant l'aperçu live,
+enregistre, contrôle le flou calculé sur l'illustration, recharge la page et
+relit les curseurs depuis la base. Il capture ensuite `.launchpad-apps` en
+desktop sombre, desktop clair et mobile 390 px, puis compare chaque image à sa
+référence dans `tests/e2e/snapshots/fabhome-launchpad/`.
+
+La comparaison est tolérante : les deux images sont ramenées à 320 px de large
+et un pixel ne compte comme différent qu'au-delà de 18 niveaux par canal ;
+l'échec demande plus de 2 % de pixels différents ou un écart moyen supérieur à
+6. Cette marge absorbe les variations d'antialiasing et de polices, sans
+masquer un changement de thème, de flou, de voile, de vignettage ou de mise en
+page. Les animations et transitions sont coupées et les éléments fixes
+(en-tête système, bouton d'édition, toasts) masqués avant la capture ; les
+quatre tuiles viennent de `server.py`, avec des versions figées pour ne pas
+casser les références à chaque montée de version.
+
 Aucune base réelle n'est utilisée. En cas d'échec, une capture pleine page, le
-HTML et les journaux sont écrits dans `artifacts/e2e/`.
+HTML et les journaux sont écrits dans `artifacts/e2e/` ; pour la régression
+visuelle, l'image obtenue et la différence sont écrites dans le même dossier.
 
 ## Installation
 
@@ -96,6 +116,24 @@ plus récent et ne remplace pas `install-deps` quand sudo est disponible.
 ```
 
 Le code de sortie vaut `0` si tous les scénarios passent, `1` sinon.
+
+## Régénérer les références visuelles
+
+Les références doivent être produites avec la même version de Chromium que la
+CI (`playwright==1.65.2`). L'image Docker officielle Playwright la fournit :
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work \
+  -e FABSUITE_UPDATE_SNAPSHOTS=1 \
+  mcr.microsoft.com/playwright/python:v1.65.2-noble \
+  bash -lc "pip install -q -r FabHome/requirements.txt \
+    -r tests/e2e/requirements.txt \
+    && cd tests/e2e && python -m unittest -v test_visual_regression"
+```
+
+Sans `FABSUITE_UPDATE_SNAPSHOTS=1`, la même commande vérifie les références
+existantes sans les modifier. Une référence absente fait échouer le test : elle
+ne doit jamais être créée silencieusement en CI.
 
 ## CI
 
