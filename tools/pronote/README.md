@@ -250,7 +250,7 @@ Options principales :
 | `--file eleves.txt` | Traite une liste, un élève par ligne. |
 | `--json` | Sortie compacte pour une intégration. |
 | `--menu` | Ajoute le menu de la cantine du jour si le compte y a accès. |
-| `--debug` / `--raw` | Affiche la structure des réponses EDT, la ressource envoyée et l'onglet qui a répondu. Sortie sur stderr, sans identifiant Pronote. |
+| `--debug` / `--raw` | Affiche la structure des réponses EDT, la ressource envoyée, l'onglet qui a répondu et le calcul de fin. Sortie sur stderr, sans identifiant Pronote. |
 
 Le fichier `eleves.txt` accepte :
 
@@ -285,6 +285,10 @@ Si plusieurs élèves portent le même nom, le script ne choisit pas au hasard :
 il liste les candidats et demande `--class` (ou un nom plus précis). Si un nom
 n'est pas trouvé, il propose des orthographes proches.
 
+La sortie normale ne contient que l'élève, sa classe, le cours en cours ou le
+prochain cours. Les informations de diagnostic (onglet essayé, structures,
+identifiants masqués) ne sortent qu'avec `--debug`/`--raw`, sur stderr.
+
 ### Comment l'emploi du temps est lu
 
 Le compte vie scolaire n'a pas de méthode `lessons()` dans `pronotepy` 2.15.7.
@@ -294,23 +298,43 @@ Le compte vie scolaire n'a pas de méthode `lessons()` dans `pronotepy` 2.15.7.
 - **liste des élèves d'une classe ou d'un groupe** : `ListeRessources`, onglet `105`,
   payload `{"classe": {"N": id, "G": 1|2}, "periode": {"N": id, "G": 1}}`
   (`G=1` pour une classe, `G=2` pour un groupe) ;
-- **emploi du temps d'un élève** : `PageEmploiDuTemps`, onglet **`171`**
+- **emploi du temps d'un élève** : `PageEmploiDuTemps`, onglet **`60`** en
+  premier (c'est le seul qui répond sur notre serveur), puis `16`, puis `171`
   (`{NOTSpace.SCHOOL_LIFE}` dans Blocksnote), avec
   `ressource = {"G": 4, "N": id}` et les **semaines complètes
   lundi-dimanche** couvrant la fenêtre de 14 jours, comme Blocksnote ; les deux
   casses `ressource`/`Ressource` et `dateDebut`/`DateDebut` sont envoyées ;
-- **repli** : onglet `16`, puis onglet `60` si les précédents sont refusés ou
-  renvoient une liste vide ;
+- **pas de conclusion prématurée** : les semaines et les onglets sont essayés
+  avant de conclure qu'il n'y a aucun cours ;
 - **repli de fenêtre** : si les dates ne donnent rien, l'outil essaie aussi
   `numeroSemaine`/`NumeroSemaine` ;
 - **menu** : `PageMenus`, onglet `10`, seulement avec `--menu`.
 
 Le 05/12/2026 au soir, le premier essai réel a bien connecté le compte et trouvé
-l'élève, mais l'EDT est revenu vide. `--debug`/`--raw` a été ajouté pour voir si
-la réponse est vide, refusée, sans `ListeCours` ou remplie de cours hors fenêtre,
-et pour vérifier que l'identifiant envoyé est bien celui de l'élève. Le debug
-n'affiche jamais la valeur d'un identifiant Pronote : seulement sa présence, sa
-longueur et le fait qu'il soit ou non identique à celui de la classe.
+l'élève, mais les onglets 171 et 16 renvoyaient une `ListeCours` vide. Le debug a
+montré que l'onglet **60** renvoie les cours (36, 29 et 31 sur les trois semaines
+testées) et que `ListeCours` n'est **pas triée** : le premier élément peut être
+un cours du vendredi alors que la semaine contient des cours du lundi. L'outil
+trie donc tous les cours sur `DateDuCours` avant de chercher le cours en cours ou
+le prochain, et filtre la fenêtre élément par élément. Le debug n'affiche jamais
+la valeur d'un identifiant Pronote : seulement sa présence, sa longueur et le
+fait qu'il soit ou non identique à celui de la classe.
+
+Les contenus d'un cours sont dans `ListeContenus` : `G=16` est la matière,
+`G=3` le professeur, `G=17` la salle et `G=2` un groupe. Le champ `place` du
+cours est un **créneau global dans la semaine**, pas une salle ; la salle est le
+contenu `G=17`. La durée `duree` est un nombre de créneaux : avec
+`PlacesParHeure=2`, `duree=6` vaut 3 heures. La fin exacte vient de
+`DateDuCoursFin` si elle est fournie, sinon de `ListeHeuresFin`, et en dernier
+recours de `duree / PlacesParHeure`. Le debug affiche la grille trouvée et la fin
+calculée.
+
+Les libellés de matière, professeur et salle sont déjà dans `ListeContenus.L` :
+aucun appel `ListeRessources` supplémentaire n'est nécessaire pour les afficher.
+
+Les champs `absences` et `recreations` renvoyés par l'onglet 60 ne sont pas
+encore exploités : ils ne changent pas le calcul du cours en cours ou du
+prochain cours.
 
 La période utilisée pour les listes est celle qui contient la date demandée
 (par exemple Trimestre 2), pas systématiquement la première période de l'année.
@@ -365,7 +389,7 @@ Exemple :
       "next": null,
       "canceled": [],
       "message": "En cours.",
-      "edt": { "status": "ok", "tab": 171 }
+      "edt": { "status": "ok", "tab": 60 }
     }
   ]
 }
@@ -384,10 +408,9 @@ Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours)
 
 ### Limites de `whereis.py`
 
-- L'onglet **171** pour la vie scolaire vient de Blocksnote
-  (`NOTSpace.SCHOOL_LIFE`). La connexion et la recherche ont été validées sur
-  notre serveur, mais le premier essai a renvoyé un EDT vide ; `--debug` sert à
-  identifier la cause (fenêtre, ressource, onglet ou structure).
+- Les onglets **171** et **16** renvoient une liste vide sur notre serveur ;
+  l'onglet **60** est donc essayé en premier. Les autres restent en repli pour
+  les établissements qui les exposent.
 - Les endpoints globaux d'élèves ne sont pas documentés officiellement. S'ils
   sont refusés, le parcours des 736 classes/groupes reste le repli, avec le coût associé.
 - `--menu` dépend des droits du compte sur `PageMenus` onglet 10 ; un refus est
@@ -564,11 +587,13 @@ bloque.
   partiellement. La direction n'est **pas** couverte par ses classes de compte ;
   ce diagnostic utilise son transport bas niveau et des requêtes direction.
 - L'emploi du temps d'un **autre élève** n'est pas une fonction officielle de
-  `pronotepy`. `whereis.py` utilise la requête interne `PageEmploiDuTemps` onglet
-  171, avec repli sur l'onglet 16 ; elle peut être refusée selon les droits.
+  `pronotepy`. `whereis.py` utilise la requête interne `PageEmploiDuTemps`
+  onglet **60** (le seul qui répond sur notre serveur), avec repli sur les
+  onglets 16 et 171 ; elle peut être refusée selon les droits.
 - `whereis.py` n'a pas été exécuté sur le serveur de l'établissement depuis ce
-  dépôt : le `.env` et les secrets restent locaux. La première exécution réelle
-  doit confirmer l'onglet 171 et le format des listes de classes.
+  dépôt : le `.env` et les secrets restent locaux. Le debug réel du 05/12/2026 a
+  confirmé l'onglet 60, les 36/29/31 cours et l'absence de tri de `ListeCours` ;
+  il reste à valider la sortie normale et le calcul de fin sur un élève réel.
 - En direction, l'onglet emploi du temps 60 est documenté par Blocksnote et le
   roster `ListeRessources` 105 par pronotepy, mais pas par la documentation
   officielle. Le menu (`PageMenus` 10) n'est pas prouvé pour la direction : il

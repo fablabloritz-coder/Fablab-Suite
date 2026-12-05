@@ -44,6 +44,17 @@ STUDENT_TIMETABLE_TAB = 16
 DIRECTION_TIMETABLE_TAB = 60
 ROSTER_TAB = 105
 MENUS_TAB = 10
+TIMETABLE_TABS_IN_ORDER = (
+    DIRECTION_TIMETABLE_TAB,
+    STUDENT_TIMETABLE_TAB,
+    SCHOOL_LIFE_TIMETABLE_TAB,
+)
+CONTENT_KINDS = {
+    2: "groupe",
+    3: "professeur",
+    16: "matiere",
+    17: "salle",
+}
 SEARCH_WINDOW_DAYS = 14
 SEARCH_WINDOW_WEEKS = 3
 DEFAULT_SEATS_PER_HOUR = 2.0
@@ -946,14 +957,15 @@ def debug_first_lesson(raw: dict[str, Any]) -> str:
     """Montre les champs utiles du premier cours, jamais les noms ni les ids."""
     keys = ", ".join(str(key) for key in list(raw.keys())[:16])
     contents = elements(raw.get("ListeContenus"))
-    kinds: list[int] = []
+    kinds: list[str] = []
     for content in contents:
         if not isinstance(content, dict):
             continue
         try:
-            kinds.append(int(content.get("G", -1)))
+            kind = int(content.get("G", -1))
         except (TypeError, ValueError):
-            kinds.append(-1)
+            kind = -1
+        kinds.append(f"{kind}({CONTENT_KINDS.get(kind, 'inconnu')})")
     return (
         f"cles=[{keys}] DateDuCours={probe._value(raw.get('DateDuCours'))!r} "
         f"duree={raw.get('duree')!r} place={raw.get('place')!r} "
@@ -1078,13 +1090,15 @@ def fetch_timetable(
             )
         if not sid:
             info("  [debug] ALERTE : aucun identifiant eleve a envoyer.")
+        info(
+            f"  [debug] grille : places/heure={seats:g} ; "
+            f"ListeHeuresFin={len(end_times)}"
+        )
 
     attempts: list[TimetableAttempt] = []
-    for tab in (
-        SCHOOL_LIFE_TIMETABLE_TAB,
-        STUDENT_TIMETABLE_TAB,
-        DIRECTION_TIMETABLE_TAB,
-    ):
+    # L'onglet 60 est le seul qui repond sur notre serveur ; les autres sont
+    # conserves en repli pour les etablissements qui les exposent.
+    for tab in TIMETABLE_TABS_IN_ORDER:
         for form in ("dates", "semaine"):
             collected: list[Lesson] = []
             for start, end in week_ranges(day):
@@ -1155,6 +1169,14 @@ def fetch_timetable(
                 if not raw_lessons and isinstance(raw_value, dict):
                     if "DateDuCours" in raw_value:
                         raw_lessons = [raw_value]
+                # Pronote ne trie pas ListeCours : on trie sur la date reelle
+                # avant tout diagnostic ou filtrage.
+                raw_lessons.sort(
+                    key=lambda item: probe._parse_pronote_datetime(
+                        item.get("DateDuCours")
+                    )
+                    or dt.datetime.min
+                )
                 if debug:
                     info(
                         f"  [debug]   {course_key}={debug_shape(raw_value)} "
@@ -1170,6 +1192,8 @@ def fetch_timetable(
                     attempts.append(TimetableAttempt(tab, form, "empty"))
                     continue
 
+                # duree est un nombre de creneaux (1 / PlacesParHeure heure),
+                # pas des minutes. lesson_from_raw utilise ListeHeuresFin.
                 lessons = [
                     lesson
                     for raw in raw_lessons
@@ -1183,6 +1207,17 @@ def fetch_timetable(
                     )
                     continue
 
+                lessons.sort(key=lambda item: item.start)
+                if debug:
+                    first = lessons[0]
+                    finish = f"{first.end:%H:%M}" if first.end else "?"
+                    info(
+                        "  [debug]   fin calculee : "
+                        f"{first.start:%H:%M}-{finish} "
+                        f"(place={raw_lessons[0].get('place')!r}, "
+                        f"duree={raw_lessons[0].get('duree')!r})"
+                    )
+
                 in_window = [
                     lesson
                     for lesson in lessons
@@ -1195,10 +1230,10 @@ def fetch_timetable(
                         )
                     )
                     if debug:
-                        first = lessons[0]
                         info(
                             "  [debug]   cours lus mais hors fenetre : "
-                            f"premier={first.start.date()} {first.start:%H:%M}, "
+                            f"plus tot={lessons[0].start.date()} {lessons[0].start:%H:%M}, "
+                            f"plus tard={lessons[-1].start.date()} {lessons[-1].start:%H:%M}, "
                             f"fenetre={day}..{end_day}"
                         )
                     continue
@@ -1291,18 +1326,21 @@ def lesson_from_raw(
     end = probe._parse_pronote_datetime(raw.get("DateDuCoursFin"))
     if end is None and end_times:
         # Meme calcul que pronotepy : place de fin dans ListeHeuresFin.
+        # "place" est un creneau global dans la semaine, pas une salle ; la
+        # salle est le contenu ListeContenus de type 17.
         try:
             place = int(raw.get("place"))
             duration = int(raw.get("duree"))
             end_place = (place % (len(end_times) - 1)) + duration - 1
             end_time = place_to_time(end_times, end_place)
-            if end_time is not None:
+            if end_time is not None and end_time > start.time():
                 end = start.replace(hour=end_time.hour, minute=end_time.minute)
         except (TypeError, ValueError):
             end = None
     if end is None:
         duration = raw.get("duree")
         try:
+            # duree est un nombre de creneaux : 6 avec 2 creneaux/heure = 3 h.
             if duration is not None and seats > 0:
                 end = start + dt.timedelta(minutes=float(duration) / seats * 60)
         except (TypeError, ValueError):
@@ -1349,6 +1387,7 @@ def lesson_from_raw(
 def summarize_lessons(
     lessons: list[Lesson], at_dt: dt.datetime
 ) -> tuple[list[Lesson], Optional[Lesson], list[Lesson]]:
+    lessons = sorted(lessons, key=lambda item: item.start)
     current = [
         lesson
         for lesson in lessons
@@ -1437,24 +1476,22 @@ def result_for_hit(
 
     if timetable.status == "empty":
         result.status = "no_lesson"
-        result.message = (
-            f"Reponse EDT vide (onglet {timetable.tab}) : aucun cours "
-            f"dans les {SEARCH_WINDOW_DAYS} prochains jours."
-        )
+        result.message = f"Aucun cours prevu dans les {SEARCH_WINDOW_DAYS} prochains jours."
         return result
     if timetable.status == "outside_window":
         result.status = "error"
-        result.message = (
-            "Reponse EDT non vide, mais aucun cours dans la fenetre "
-            f"({timetable.detail}). Les dates demandees sont peut-etre "
-            "refusees ou decalees par le serveur."
-        )
+        result.message = "Aucun cours exploitable dans la fenetre demandee."
         return result
     if timetable.status != "ok":
         result.status = "error"
+        reasons = {
+            "refused": "acces refuse",
+            "no_liste": "structure inattendue",
+            "parse_error": "cours illisibles",
+        }
         result.message = (
-            f"Emploi du temps indisponible ({timetable.status} : "
-            f"{timetable.detail or 'aucune reponse exploitable'})."
+            "Emploi du temps indisponible "
+            f"({reasons.get(timetable.status, 'aucune reponse exploitable')})."
         )
         return result
 
@@ -1709,9 +1746,6 @@ def print_result(result: QueryResult, day: dt.date) -> None:
         print(f"\n{result.student} - {result.class_name}")
     else:
         print(f"\n{result.query} :")
-
-    if result.edt_status == "ok":
-        print(f"  EDT : lu avec l'onglet {result.edt_tab}")
 
     if result.status == "in_class":
         print("  En cours :")
