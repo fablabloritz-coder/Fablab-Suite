@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "2.10.0",
+      "date": "2026-12-05",
+      "title": "Checklists enrichies, historique et navigation des icônes",
+      "notes": [
+        "Checklist d'un master : filtres licence, catégorie et note étendus aux absences, avec PDF et CSV alignés sur la sélection.",
+        "Export CSV de la checklist filtrée, avec les mêmes lignes que la page et le PDF.",
+        "Dernier usage de checklist mémorisé côté serveur : tous les navigateurs du staff retrouvent le même choix par master.",
+        "Enregistrement des checklists cochées et page d'historique staff réunissant les checklists et les décisions d'absence.",
+        "Aperçu des icônes : navigation clavier précédent/suivant entre les logos de la page."
+      ]
+    },
+    {
       "version": "2.9.0",
       "date": "2026-12-05",
       "title": "Checklists filtrables et icônes agrandies",

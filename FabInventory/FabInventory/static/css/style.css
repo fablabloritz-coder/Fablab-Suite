@@ -680,6 +680,13 @@ tr.row-done td:first-child {
   object-fit: contain;
 }
 
+.software-icon-dialog-hint {
+  margin: .7rem 0 0;
+  color: var(--fi-text-muted);
+  font-size: .78rem;
+  text-align: center;
+}
+
 .empty-state-icon {
   font-size: 4rem;
   color: var(--fi-text-light);

@@ -17,9 +17,16 @@
       Décisions prises après un scan. L’inventaire et les anciens scans ne sont pas modifiés.
     </div>
   </div>
-  <a href="/master/{{ master.id }}" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-arrow-left me-1"></i>Retour au master
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    {% if show_metadata %}
+    <a href="{{ history_url }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-clock-history me-1"></i>Historique
+    </a>
+    {% endif %}
+    <a href="/master/{{ master.id }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Retour au master
+    </a>
+  </div>
 </div>
 
 <div class="row g-3 mb-4">
@@ -43,8 +50,44 @@
   </div>
 </div>
 
+{% if show_metadata %}
+<form method="get" action="/master/{{ master.id }}/absences" class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-3 d-flex flex-wrap align-items-end gap-2">
+    <div>
+      <label class="form-label mb-1" for="followupLicense">Licence</label>
+      <select class="form-select form-select-sm" id="followupLicense" name="license">
+        {% for key, label in license_labels.items() %}
+        <option value="{{ key }}" {% if key == filters.license %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label mb-1" for="followupCategory">Catégorie</label>
+      <select class="form-select form-select-sm" id="followupCategory" name="category">
+        {% for key, label in category_labels.items() %}
+        <option value="{{ key }}" {% if key == filters.category %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label mb-1" for="followupNote">Note</label>
+      <select class="form-select form-select-sm" id="followupNote" name="note">
+        {% for key, label in note_labels.items() %}
+        <option value="{{ key }}" {% if key == filters.note %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-sm btn-primary">Filtrer</button>
+    <a href="/master/{{ master.id }}/absences" class="btn btn-sm btn-outline-secondary">Réinitialiser</a>
+    <span class="small text-muted ms-auto">
+      {{ followups|length }} absence{{ 's' if followups|length != 1 }}{% if filters_summary %} · {{ filters_summary }}{% endif %}
+    </span>
+  </div>
+</form>
+{% endif %}
+
 {% if followups %}
-<form method="post" action="/master/{{ master.id }}/absences" id="followupBatchForm">
+<form method="post" action="{{ back_url }}" id="followupBatchForm">
   <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 <div class="card border-0 shadow-sm">
   <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -74,6 +117,11 @@
           <th>Dernière présence</th>
           <th>Détecté le</th>
           <th>Statut</th>
+          {% if show_metadata %}
+          <th>Catégorie</th>
+          <th>Licence</th>
+          <th>Note</th>
+          {% endif %}
           <th style="min-width:260px">Décision</th>
         </tr>
       </thead>
@@ -107,6 +155,13 @@
             <span class="badge bg-warning text-dark">À vérifier</span>
             {% endif %}
           </td>
+          {% if show_metadata %}
+          <td>
+            {{ category_labels.get(followup.software_category, followup.software_category or '—') }}
+          </td>
+          <td>{{ license_type_labels.get(followup.license_type, followup.license_type or '—') }}</td>
+          <td class="small">{{ followup.note or '' }}</td>
+          {% endif %}
           <td>
             <select name="status_{{ followup.id }}" class="form-select form-select-sm"
                     aria-label="Statut de {{ followup.software_name }}">
@@ -139,6 +194,7 @@
   « À installer » crée une tâche ponctuelle pour ce master. Elle se ferme automatiquement
   lorsqu’un scan ultérieur retrouve le logiciel. « Retiré volontairement » conserve la décision
   sans créer de tâche.
+  {% if show_metadata %}Chaque décision et chaque checklist enregistrée restent consultables dans l’historique du master.{% endif %}
 </div>
 
 {% endblock %}

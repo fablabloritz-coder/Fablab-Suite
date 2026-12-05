@@ -28,6 +28,11 @@
       <a class="btn btn-outline-warning btn-sm" href="/master/{{ master.id }}/absences" title="Suivi des logiciels absents">
         <i class="bi bi-list-check me-1"></i>Absences{% if followup_counts.total %} ({{ followup_counts.total }}){% endif %}
       </a>
+      {% if is_admin or is_technicien %}
+      <a class="btn btn-outline-secondary btn-sm" href="/master/{{ master.id }}/historique" title="Historique des checklists et des décisions">
+        <i class="bi bi-clock-history me-1"></i>Historique
+      </a>
+      {% endif %}
       <a class="btn btn-outline-primary btn-sm" href="/master/{{ master.id }}/evolution" title="Comparer deux scans">
         <i class="bi bi-arrow-left-right me-1"></i>Évolution
       </a>
@@ -319,6 +324,7 @@
     <button type="button" class="btn-close" data-icon-close aria-label="Fermer"></button>
   </div>
   <img class="software-icon-large" alt="">
+  <p class="software-icon-dialog-hint">← → pour parcourir les icônes</p>
 </dialog>
 
 <!-- Edit Modal -->

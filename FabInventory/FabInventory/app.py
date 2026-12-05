@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -428,7 +428,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def _migrate_1_core_schema(db):
@@ -1029,6 +1029,34 @@ def _migrate_12_software_icons(db):
     )
 
 
+def _migrate_14_checklist_state(db):
+    """Dernier usage de checklist et historique des checklists enregistrees."""
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS checklist_preferences (
+            master_id INTEGER PRIMARY KEY,
+            usage TEXT NOT NULL DEFAULT 'importants',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (master_id) REFERENCES masters(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS checklist_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            master_id INTEGER NOT NULL,
+            usage TEXT NOT NULL DEFAULT 'importants',
+            filters_summary TEXT DEFAULT '',
+            item_count INTEGER DEFAULT 0,
+            checked_count INTEGER DEFAULT 0,
+            checked_json TEXT DEFAULT '[]',
+            created_by TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (master_id) REFERENCES masters(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_checklist_runs_master
+            ON checklist_runs(master_id, created_at DESC, id DESC);
+        """
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1096,6 +1124,7 @@ _SCHEMA_MIGRATIONS = [
     (11, "categorie d'inventaire du catalogue", _migrate_11_catalog_inventory_category),
     (12, "icones des logiciels", _migrate_12_software_icons),
     (13, "catalogue des logiciels decouverts", _migrate_13_software_catalog),
+    (14, "preferences et historique de checklist", _migrate_14_checklist_state),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1411,6 +1440,7 @@ AUDIT_ACTION_LABELS = {
     "pack_update": "Modification du pack minimal",
     "pack_delete": "Retrait du pack minimal",
     "followup": "Décision d'absence",
+    "checklist_save": "Enregistrement de checklist",
     "settings": "Paramètres",
     "account_create": "Création de compte",
     "account_password": "Mot de passe de compte",
@@ -4191,6 +4221,13 @@ FOLLOWUP_STATUS_LABELS = {
     "resolved": "Résolu",
 }
 FOLLOWUP_STATUS_ORDER = {"to_install": 0, "pending": 1, "intentional": 2, "resolved": 3}
+LICENSE_TYPE_LABELS = {
+    "": "—",
+    "reseau": "Réseau",
+    "fichier_local": "Fichier local",
+    "numero_serie_contrat": "Numéro série / contrat",
+    "mot_de_passe": "Mot de passe",
+}
 
 # Usages de la checklist d'un master : logiciels marques importants, ou
 # absences a installer / a verifier. Le choix reste dans l'URL (`usage`).
@@ -4205,9 +4242,9 @@ CHECKLIST_USAGE_FILENAMES = {
     "pending": "A-Verifier",
 }
 
-# Filtres complementaires de la checklist des importants. Les absences n'ont
-# pas de licence, de categorie ni de note fiable : les filtres ne s'appliquent
-# donc qu'a la liste des logiciels importants.
+# Filtres complementaires de la checklist. Les absences sont enrichies avec
+# les metadonnees de leur dernier scan et de leur flag logiciel ; le meme
+# filtre s'applique donc aux importants comme aux absences.
 CHECKLIST_LICENSE_LABELS = {
     "all": "Toutes licences",
     "licensed": "Sous licence",
@@ -4230,21 +4267,49 @@ CHECKLIST_NOTE_LABELS = {
 
 
 def _active_followups(db, master_id):
-    return db.execute(
+    """Absences actives, enrichies pour les filtres et la checklist.
+
+    La categorie vient du dernier snapshot ou le logiciel a ete vu ; la
+    licence et la note viennent du flag du master. Ces champs ne sont rendus
+    que sur les pages staff.
+    """
+    rows = db.execute(
         """
-        SELECT *
-        FROM software_followups
-        WHERE master_id = ? AND status <> 'resolved'
-        ORDER BY CASE status
+        SELECT f.*,
+               COALESCE(sf.is_licensed, 0) AS is_licensed,
+               COALESCE(sf.license_type, '') AS flag_license_type,
+               COALESCE(sf.note, '') AS flag_note,
+               COALESCE((
+                   SELECT si.software_category
+                   FROM software_index si
+                   WHERE si.snapshot_id = f.last_seen_snapshot_id
+                     AND si.software_name = f.software_name
+                   ORDER BY si.id DESC
+                   LIMIT 1
+               ), '') AS software_category
+        FROM software_followups f
+        LEFT JOIN software_flags sf
+            ON sf.master_id = f.master_id
+           AND sf.software_name = f.software_name
+        WHERE f.master_id = ? AND f.status <> 'resolved'
+        ORDER BY CASE f.status
                      WHEN 'to_install' THEN 0
                      WHEN 'pending' THEN 1
                      WHEN 'intentional' THEN 2
                      ELSE 3
                  END,
-                 software_name COLLATE NOCASE
+                 f.software_name COLLATE NOCASE
         """,
         (master_id,),
     ).fetchall()
+    enriched = []
+    for row in rows:
+        entry = dict(row)
+        entry["note"] = row["flag_note"] or ""
+        entry["license_type"] = row["flag_license_type"] or ""
+        entry["software_category"] = row["software_category"] or ""
+        enriched.append(entry)
+    return enriched
 
 
 def _followup_counts(followups):
@@ -6359,6 +6424,14 @@ def master_followups(master_id):
         flash("Master inventorie introuvable", "error")
         return redirect(url_for("index"))
 
+    show_metadata = bool(session.get("admin_logged_in"))
+    filters = _checklist_filters(request.args if show_metadata else {})
+    back_args = {
+        key: filters[key]
+        for key in ("license", "category", "note")
+        if show_metadata and filters[key] != "all"
+    }
+
     if request.method == "POST":
         selected_ids = []
         for raw in request.form.getlist("followup_ids"):
@@ -6407,7 +6480,9 @@ def master_followups(master_id):
                 flash(message, "success")
             else:
                 flash("Aucune décision d'absence valide à enregistrer", "error")
-            return redirect(url_for("master_followups", master_id=master_id))
+            return redirect(
+                url_for("master_followups", master_id=master_id, **back_args)
+            )
 
         # Compatibilite : ancien formulaire a une seule decision.
         followup_id = request.form.get("followup_id", type=int)
@@ -6431,15 +6506,32 @@ def master_followups(master_id):
             )
             db.commit()
             flash("Décision enregistrée", "success")
-        return redirect(url_for("master_followups", master_id=master_id))
+        return redirect(
+            url_for("master_followups", master_id=master_id, **back_args)
+        )
 
     followups = _active_followups(db, master_id)
+    filters_summary = ""
+    if show_metadata:
+        followups = _filter_checklist_rows(followups, filters)
+        filters_summary = _checklist_filter_summary(filters)
     return render_template(
         "master_followups.html",
         master=master,
         followups=followups,
         counts=_followup_counts(followups),
         status_labels=FOLLOWUP_STATUS_LABELS,
+        show_metadata=show_metadata,
+        filters=filters,
+        filters_summary=filters_summary,
+        license_labels=CHECKLIST_LICENSE_LABELS,
+        license_type_labels=LICENSE_TYPE_LABELS,
+        category_labels=CHECKLIST_CATEGORY_LABELS,
+        note_labels=CHECKLIST_NOTE_LABELS,
+        back_url=url_for(
+            "master_followups", master_id=master_id, **back_args
+        ),
+        history_url=url_for("master_history", master_id=master_id),
     )
 
 
@@ -6668,8 +6760,10 @@ def _master_checklist_rows(db, master_id, usage):
             "software_version": row["old_version"],
             "software_editor": row["old_editor"],
             "software_source": row["old_source"],
-            "software_category": "",
-            "note": "",
+            "software_category": row.get("software_category", ""),
+            "is_licensed": bool(row.get("is_licensed", 0)),
+            "license_type": row.get("license_type", ""),
+            "note": row.get("note", ""),
             "scan_date": row["last_missing_date"] or "",
         }
         for row in _active_followups(db, master_id)
@@ -6696,7 +6790,7 @@ def _checklist_filters(args):
 
 
 def _filter_checklist_rows(rows, filters):
-    """Applique les filtres licence, categorie et note aux lignes importants."""
+    """Applique les filtres licence, categorie et note aux lignes de checklist."""
     filtered = rows
     if filters["license"] != "all":
         wants_licensed = filters["license"] == "licensed"
@@ -6731,6 +6825,33 @@ def _checklist_filter_summary(filters):
     return " · ".join(parts)
 
 
+def _saved_checklist_usage(db, master_id):
+    """Dernier usage enregistre cote serveur, « importants » par defaut."""
+    row = db.execute(
+        "SELECT usage FROM checklist_preferences WHERE master_id = ?",
+        (master_id,),
+    ).fetchone()
+    usage = row["usage"] if row else ""
+    return usage if usage in CHECKLIST_USAGE_LABELS else "importants"
+
+
+def _save_checklist_usage(db, master_id, usage):
+    """Memorise le dernier usage pour tous les navigateurs du staff."""
+    if usage not in CHECKLIST_USAGE_LABELS:
+        return False
+    db.execute(
+        """
+        INSERT INTO checklist_preferences (master_id, usage, updated_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(master_id) DO UPDATE SET
+            usage = excluded.usage,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (master_id, usage),
+    )
+    return True
+
+
 def _checklist_selection(db, master_id, args):
     """Usage, lignes et filtres de la checklist, avec repli sur les defauts."""
     usage = (args.get("usage") or "importants").strip().lower()
@@ -6738,13 +6859,8 @@ def _checklist_selection(db, master_id, args):
         usage = "importants"
     filters = _checklist_filters(args)
     software_rows = _master_checklist_rows(db, master_id, usage)
-    filters_summary = ""
-    if usage == "importants":
-        software_rows = _filter_checklist_rows(software_rows, filters)
-        filters_summary = _checklist_filter_summary(filters)
-    else:
-        filters = _checklist_filters({})
-    return usage, software_rows, filters, filters_summary
+    software_rows = _filter_checklist_rows(software_rows, filters)
+    return usage, software_rows, filters, _checklist_filter_summary(filters)
 
 
 @app.route("/master/<int:master_id>/export/importants/checklist")
@@ -6760,16 +6876,37 @@ def master_export_importants_checklist(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
+    # Le dernier usage est memorise cote serveur : un autre navigateur du
+    # staff retrouve la meme checklist. Un usage explicite met a jour le choix ;
+    # sans parametre, on redirige vers le choix memorise pour garder une URL
+    # partageable et un lien PDF coherent.
+    raw_usage = (request.args.get("usage") or "").strip().lower()
+    if raw_usage in CHECKLIST_USAGE_LABELS:
+        _save_checklist_usage(db, master_id, raw_usage)
+        db.commit()
+    elif not raw_usage:
+        saved_usage = _saved_checklist_usage(db, master_id)
+        if saved_usage != "importants":
+            redirect_args = request.args.to_dict(flat=True)
+            redirect_args["usage"] = saved_usage
+            return redirect(
+                url_for(
+                    "master_export_importants_checklist",
+                    master_id=master_id,
+                    **redirect_args,
+                )
+            )
+
     usage, software_rows, filters, filters_summary = _checklist_selection(
         db, master_id, request.args
     )
     scan_date = next(
         (row["scan_date"] for row in software_rows if row["scan_date"]), ""
     )
-    pdf_args = {"usage": usage}
+    export_args = {"usage": usage}
     for key in ("license", "category", "note"):
         if filters[key] != "all":
-            pdf_args[key] = filters[key]
+            export_args[key] = filters[key]
     return render_template(
         "master_importants_checklist.html",
         master=master,
@@ -6782,10 +6919,223 @@ def master_export_importants_checklist(master_id):
         filters=filters,
         filters_summary=filters_summary,
         license_labels=CHECKLIST_LICENSE_LABELS,
+        license_type_labels=LICENSE_TYPE_LABELS,
         category_labels=CHECKLIST_CATEGORY_LABELS,
         note_labels=CHECKLIST_NOTE_LABELS,
         pdf_url=url_for(
-            "master_export_importants_pdf", master_id=master_id, **pdf_args
+            "master_export_importants_pdf", master_id=master_id, **export_args
+        ),
+        csv_url=url_for(
+            "master_export_importants_checklist_csv",
+            master_id=master_id,
+            **export_args,
+        ),
+        save_url=url_for(
+            "master_export_importants_checklist_save",
+            master_id=master_id,
+            **export_args,
+        ),
+        history_url=url_for("master_history", master_id=master_id),
+    )
+
+
+@app.route("/master/<int:master_id>/export/importants/checklist.csv")
+@staff_required
+def master_export_importants_checklist_csv(master_id):
+    """Checklist filtree en CSV, avec les memes lignes que la page."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    usage, software_rows, _filters, _summary = _checklist_selection(
+        db, master_id, request.args
+    )
+    data = [
+        [
+            "",
+            row["software_name"],
+            row["software_version"] or "",
+            row["software_editor"] or "",
+            row["software_source"] or "",
+            CHECKLIST_CATEGORY_LABELS.get(
+                _row_value(row, "software_category", ""),
+                _row_value(row, "software_category", ""),
+            ),
+            "oui" if bool(_row_value(row, "is_licensed", 0)) else "non",
+            LICENSE_TYPE_LABELS.get(
+                _row_value(row, "license_type", ""),
+                _row_value(row, "license_type", ""),
+            ),
+            _row_value(row, "note", ""),
+            _row_value(row, "scan_date", ""),
+        ]
+        for row in software_rows
+    ]
+    filename = (
+        f"FabInventory-{_safe_filename(master['pc_name'])}"
+        f"-{CHECKLIST_USAGE_FILENAMES[usage]}.csv"
+    )
+    return _csv_response(
+        data,
+        [
+            "fait",
+            "logiciel",
+            "version",
+            "editeur",
+            "source",
+            "categorie",
+            "sous_licence",
+            "type_licence",
+            "note",
+            "derniere_detection",
+        ],
+        filename,
+    )
+
+
+@app.route(
+    "/master/<int:master_id>/export/importants/checklist/save",
+    methods=["POST"],
+)
+@staff_required
+def master_export_importants_checklist_save(master_id):
+    """Enregistre une checklist avec les cases cochees dans l'historique."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    usage, software_rows, filters, filters_summary = _checklist_selection(
+        db, master_id, request.form
+    )
+    allowed = {row["software_name"] for row in software_rows}
+    try:
+        checked = json.loads(request.form.get("checked_json") or "[]")
+    except (TypeError, ValueError):
+        checked = []
+    if not isinstance(checked, list):
+        checked = []
+    checked_names = []
+    seen = set()
+    for raw_name in checked[:500]:
+        name = str(raw_name or "").strip()
+        key = name.casefold()
+        if name and name in allowed and key not in seen:
+            checked_names.append(name)
+            seen.add(key)
+
+    usage_label = CHECKLIST_USAGE_LABELS[usage]
+    db.execute(
+        """
+        INSERT INTO checklist_runs
+        (master_id, usage, filters_summary, item_count, checked_count,
+         checked_json, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            master_id,
+            usage,
+            filters_summary,
+            len(software_rows),
+            len(checked_names),
+            json.dumps(checked_names, ensure_ascii=False),
+            session.get("admin_username") or "",
+        ),
+    )
+    summary = f"{len(checked_names)}/{len(software_rows)} coche(s)"
+    if filters_summary:
+        summary += f" · {filters_summary}"
+    _audit(
+        db,
+        "checklist_save",
+        "master",
+        master_id,
+        usage_label,
+        summary,
+    )
+    db.commit()
+    flash(
+        f"Checklist « {usage_label} » enregistrée dans l'historique.",
+        "success",
+    )
+    redirect_args = {"usage": usage}
+    for key in ("license", "category", "note"):
+        if filters[key] != "all":
+            redirect_args[key] = filters[key]
+    return redirect(
+        url_for(
+            "master_export_importants_checklist",
+            master_id=master_id,
+            **redirect_args,
+        )
+    )
+
+
+@app.route("/master/<int:master_id>/historique")
+@staff_required
+def master_history(master_id):
+    """Historique staff : checklists enregistrees et decisions d'absence."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    runs = []
+    for row in db.execute(
+        "SELECT * FROM checklist_runs WHERE master_id = ? "
+        "ORDER BY created_at DESC, id DESC LIMIT 50",
+        (master_id,),
+    ).fetchall():
+        entry = dict(row)
+        try:
+            names = json.loads(row["checked_json"] or "[]")
+        except (TypeError, ValueError):
+            names = []
+        if not isinstance(names, list):
+            names = []
+        entry["checked_names"] = [
+            str(name) for name in names if str(name).strip()
+        ][:500]
+        entry["usage_label"] = CHECKLIST_USAGE_LABELS.get(
+            row["usage"], row["usage"]
+        )
+        runs.append(entry)
+
+    decisions = []
+    for row in db.execute(
+        "SELECT * FROM audit_log "
+        "WHERE target_type = 'master' AND CAST(target_id AS INTEGER) = ? "
+        "AND action IN ('followup', 'checklist_save') "
+        "ORDER BY created_at DESC, id DESC LIMIT 100",
+        (master_id,),
+    ).fetchall():
+        entry = dict(row)
+        entry["action_label"] = AUDIT_ACTION_LABELS.get(
+            row["action"], row["action"]
+        )
+        decisions.append(entry)
+
+    return render_template(
+        "master_history.html",
+        master=master,
+        runs=runs,
+        decisions=decisions,
+        absences_url=url_for("master_followups", master_id=master_id),
+        checklist_url=url_for(
+            "master_export_importants_checklist", master_id=master_id
         ),
     )
 

@@ -150,6 +150,8 @@ class SchemaMigrationTests(unittest.TestCase):
                     "logiciel_aliases",
                     "software_icons",
                     "software_catalog",
+                    "checklist_preferences",
+                    "checklist_runs",
                 }
             )
             self.assertIn("software_name_norm", _colonnes(db, "software_index"))

@@ -1183,6 +1183,16 @@ def fabinventory(run: "SmokeRun") -> None:
             "la checklist des absences ne contient pas exactement une case"
         )
         boxes.first.check()
+        page.click("#checklistSave")
+        page.wait_for_load_state("domcontentloaded")
+        run.dismiss_updates()
+        flash = page.locator(".flash-success").last
+        assert "enregistrée dans l'historique" in flash.inner_text(), (
+            "l'enregistrement de la checklist n'a pas confirmé l'historique"
+        )
+
+        boxes = page.locator('input[type="checkbox"]')
+        boxes.first.check()
         page.click("#checklistUncheckAll")
         assert not boxes.first.is_checked(), "Tout décocher laisse une case cochée"
 
@@ -1190,8 +1200,26 @@ def fabinventory(run: "SmokeRun") -> None:
         assert "usage=to_install" in (pdf_link.get_attribute("href") or ""), (
             "le lien PDF ne reprend pas l'usage courant"
         )
+        csv_link = page.locator('a:has-text("Télécharger le CSV")')
+        assert "usage=to_install" in (csv_link.get_attribute("href") or ""), (
+            "le lien CSV ne reprend pas l'usage courant"
+        )
 
-        # Le dernier usage choisi est memorise par master : revenir a la
+        page.goto(
+            base + f"/master/{master_id}/historique",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        history = page.content()
+        assert "Firefox E2E" in history, (
+            "l'historique ne reprend pas la checklist enregistrée"
+        )
+        assert "Absences à installer" in history, (
+            "l'historique ne reprend pas l'usage enregistré"
+        )
+
+        # Le dernier usage choisi est memorise cote serveur : revenir a la
         # checklist sans parametre rouvre directement les absences.
         page.goto(
             base + f"/master/{master_id}/export/importants/checklist",
