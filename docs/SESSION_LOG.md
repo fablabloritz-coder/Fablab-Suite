@@ -29,7 +29,7 @@ action imperative.
 - Notes de version et changelog à jour ; tag absent avant publication.
 
 **Prochaine action**
-- Publier `fabinventory-v2.9.0` après merge de la PR.
+- Aucune : `fabinventory-v2.9.0` publiée après merge de la PR #132.
 
 ---
 
