@@ -23,17 +23,25 @@ action imperative.
   applicatif : versions des applications inchangées.
 
 **Vérifications**
-- Scénario visuel exécuté deux fois dans l'image Playwright 1.65.2 : création
-  des références, puis comparaison à 0,00 % de pixels différents et écart
-  moyen 0,00.
+- Scénario visuel exécuté dans l'image Playwright 1.65.2 puis sur le runner :
+  création des références, puis comparaison à 0,00 % de pixels différents et
+  écart moyen 0,00.
+- Premier passage CI instructif : le runner (Ubuntu 26.04) rend le texte
+  différemment de l'image Playwright 24.04 (2,86 % de pixels, écart moyen
+  2,27). Les références sont désormais produites sur le runner via
+  `workflow_dispatch` +`update_snapshots` (artefact committé) et la
+  comparaison applique un flou de rayon 2.
+- Pillow passé de 11.3.0 à 13.0.0 : la revue des dépendances refusait la
+  11.3.0 pour une vulnérabilité haute.
 - Scénario FabHome existant (`test_smoke.SmokeTests.test_fabhome`) rejoué :
   succès, aucun impact du nouveau branchement de `server.py`.
 - Captures inspectées : quatre tuiles, flou 5 px, voile 22 %, vignettage 55 %,
   thème clair et carte mobile 64 px sans bandeau illustré.
 
 **Risques / non couverts**
-- La comparaison vise le rendu Chromium : un changement volontaire de design
-  demande de régénérer les références avec `FABSUITE_UPDATE_SNAPSHOTS=1`.
+- Le rendu dépend de l'image du runner : une bascule d'Ubuntu ou de Chromium
+  demande de régénérer les références avec `update_snapshots` depuis le
+  workflow e2e (commande locale équivalente dans `tests/e2e/README.md`).
 - L'idée « flou et voile par application » reste non implémentée : aucun besoin
   exprimé, et l'opacité se règle déjà application par application.
 
