@@ -149,6 +149,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.16.1 — 2026-12-05
+
+#### Correction du launchpad mobile
+
+- Mobile : les cartes du launchpad reprennent leur disposition compacte sans vignette d'illustration résiduelle ; l'image n'est plus insérée comme une cellule supplémentaire dans la grille.
+- Le voile coloré, le flou et le cadrage PretGo restent actifs sur les cartes illustrées à partir de 769 px.
+
+---
+
 ### v1.16.0 — 2026-12-05
 
 #### Voile coloré et flou sur le launchpad

@@ -2515,6 +2515,11 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         border-radius: 16px;
     }
 
+    /* La disposition compacte utilise l'icône, pas le bandeau illustré. */
+    .launchpad-app-media {
+        display: none;
+    }
+
     .launchpad-app-top {
         display: contents;
     }
