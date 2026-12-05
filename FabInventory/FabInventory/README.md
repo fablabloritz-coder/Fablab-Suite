@@ -17,7 +17,8 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Dashboard** : vue d'ensemble de tous les masters avec statistiques
 - **Détail par master** : liste complète des logiciels avec tri, recherche, filtrage
 - **Cases à cocher** : marquez les logiciels importants (sauvegardé en base)
-- **Export des importants** : chaque fiche master exporte en CSV la liste complète ou uniquement les logiciels marqués importants (`/master/<id>/export/importants.csv`) et propose la même liste en checklist imprimable avec cases à cocher (`/master/<id>/export/importants/checklist`). La checklist choisit son usage — logiciels importants, absences à installer ou absences à vérifier (`?usage=to_install`, `?usage=pending`) — et filtre les importants comme les absences par licence, catégorie ou présence d'une note. « Tout décocher » vide les cases, le dernier usage est mémorisé côté serveur par master pour tous les navigateurs du staff, et « Enregistrer la checklist » conserve les cases cochées dans l'historique (`/master/<id>/historique`). Le PDF généré côté serveur (`/master/<id>/export/importants/pdf`) et le CSV (`/master/<id>/export/importants/checklist.csv`) reprennent les mêmes choix, sans passer par l'impression du navigateur ; migration 14 idempotente.
+- **Export des importants** : chaque fiche master exporte en CSV la liste complète ou uniquement les logiciels marqués importants (`/master/<id>/export/importants.csv`) et propose la même liste en checklist imprimable avec cases à cocher (`/master/<id>/export/importants/checklist`). La checklist choisit son usage — logiciels importants, absences à installer ou absences à vérifier (`?usage=to_install`, `?usage=pending`) — et filtre les importants comme les absences par licence, catégorie ou présence d'une note. « Tout décocher » vide les cases, le dernier usage est mémorisé côté serveur pour chaque compte staff, et « Enregistrer la checklist » conserve les cases cochées dans l'historique (`/master/<id>/historique`). Le PDF généré côté serveur (`/master/<id>/export/importants/pdf`) et le CSV (`/master/<id>/export/importants/checklist.csv`) reprennent les mêmes choix, sans passer par l'impression du navigateur ; migration 15 idempotente.
+- **Historique exploitable** : la page `/master/<id>/historique` recherche les checklists et décisions par logiciel, usage, action, utilisateur ou date, pagine chaque section, et s'exporte en CSV ou PDF avec le filtre courant. La checklist regroupe ses lignes par catégorie repliable, se parcourt au clavier (flèches, Début/Fin, `Alt+S` pour enregistrer) et affiche une aide clavier ; les tableaux défilables acceptent aussi les flèches horizontales.
 - **Préparation depuis l'inventaire** : « Préparer un master » sélectionne des logiciels du dernier scan ou ajoutés à la main, applique des listes enregistrées et permet d'enregistrer une checklist sous un nom réutilisable. Depuis la checklist des importants d'un master, « Générer la préparation » crée ou complète la liste du même poste avec ces logiciels, leurs notes et leur licence, sans doublon (`POST /master/<id>/roadmap/from-importants`). La checklist rappelle son usage et renvoie vers « Préparer un master ».
 - **Catalogue des logiciels découverts** : chaque import alimente une base dédupliquée par nom normalisé (dernière version, éditeur, catégorie, icône et dates de détection). La création d'une liste de préparation et l'ajout à une checklist peuvent piocher dans ce catalogue, y compris les logiciels absents des derniers scans ; migration 13 idempotente.
 - **Notes** : ajoutez des notes par logiciel (licence, salle, remarques)
@@ -299,6 +300,18 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.11.0 — 2026-12-05
+
+#### Historique filtrable, checklists groupées et clavier
+
+- Historique : recherche par logiciel, usage, action, utilisateur ou date, pagination indépendante des checklists et des décisions, exports CSV et PDF filtrés.
+- Le dernier usage de checklist est désormais mémorisé par compte staff, et non plus partagé par master entre tous les navigateurs.
+- Checklist : regroupement repliable par catégorie, bouton tout déplier/replier, et colonnes toujours complètes à l'impression.
+- Aide clavier : flèches et Début/Fin entre les cases, Alt+S pour enregistrer, et flèches gauche/droite sur les tableaux défilables.
+- Les exports de l'historique sont protégés comme le reste des lectures staff et testés avec les rôles admin et technicien.
+
+---
 
 ### v2.10.0 — 2026-12-05
 

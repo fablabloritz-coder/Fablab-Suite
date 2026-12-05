@@ -81,8 +81,9 @@ def _render(
     headings: tuple[str, ...],
     widths: tuple[float, ...],
     rows: list[list[str]],
+    orientation: str = "P",
 ) -> bytes:
-    pdf = _ChecklistPDF(orientation="P", unit="mm", format="A4")
+    pdf = _ChecklistPDF(orientation=orientation, unit="mm", format="A4")
     pdf.set_margins(PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM)
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.set_compression(False)
@@ -216,4 +217,24 @@ def build_parc_checklist_pdf(*, generated_at: str, importants) -> bytes:
         headings=("Fait", "Logiciel", "Versions", "Masters", "Licence", "Notes"),
         widths=(9, 55, 50, 18, 30, 28),
         rows=rows,
+    )
+
+
+def build_history_pdf(*, master_name: str, generated_at: str, query: str, rows) -> bytes:
+    """PDF paysage de l'historique filtre d'un master."""
+    subtitle = f"{master_name}\nGénéré le {generated_at}"
+    if query:
+        subtitle += f"\nRecherche : {query}"
+    report_rows = [list(row) for row in rows]
+    if not report_rows:
+        report_rows = [["", "", "Aucune entrée pour ce filtre", "", "", ""]]
+    count = len(rows)
+    return _render(
+        title="Historique du master",
+        subtitle=subtitle,
+        summary=f"{count} entrée{'s' if count != 1 else ''}",
+        headings=("Horodatage", "Type", "Résumé", "Logiciel", "Détail", "Utilisateur"),
+        widths=(32, 24, 58, 42, 99, 22),
+        rows=report_rows,
+        orientation="L",
     )

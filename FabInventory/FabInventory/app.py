@@ -30,10 +30,14 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from urllib.parse import urlencode
 
-from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
+from pdf_export import (
+    build_history_pdf,
+    build_master_checklist_pdf,
+    build_parc_checklist_pdf,
+)
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -428,7 +432,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def _migrate_1_core_schema(db):
@@ -1057,6 +1061,39 @@ def _migrate_14_checklist_state(db):
     )
 
 
+def _migrate_15_checklist_user_preferences(db):
+    """Reconstruit les preferences de checklist par compte staff.
+
+    La version 14 ne stockait qu'un choix par master, partage par tous les
+    navigateurs. Une preference partagee ne peut pas etre attribuee a un compte
+    precis : la table est recreee avec une cle ``(master_id, user_key)`` et les
+    anciens choix sont abandonnes, chaque compte repartant de « importants ».
+    """
+    columns = {
+        row["name"]
+        for row in db.execute("PRAGMA table_info(checklist_preferences)").fetchall()
+    }
+    if "user_key" in columns:
+        return
+    db.executescript(
+        """
+        DROP TABLE IF EXISTS checklist_preferences_user;
+        CREATE TABLE checklist_preferences_user (
+            master_id INTEGER NOT NULL,
+            user_key TEXT NOT NULL DEFAULT '',
+            usage TEXT NOT NULL DEFAULT 'importants',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (master_id, user_key),
+            FOREIGN KEY (master_id) REFERENCES masters(id) ON DELETE CASCADE
+        );
+        """
+    )
+    db.execute("DROP TABLE IF EXISTS checklist_preferences")
+    db.execute(
+        "ALTER TABLE checklist_preferences_user RENAME TO checklist_preferences"
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1125,6 +1162,7 @@ _SCHEMA_MIGRATIONS = [
     (12, "icones des logiciels", _migrate_12_software_icons),
     (13, "catalogue des logiciels decouverts", _migrate_13_software_catalog),
     (14, "preferences et historique de checklist", _migrate_14_checklist_state),
+    (15, "preferences de checklist par compte", _migrate_15_checklist_user_preferences),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -4265,6 +4303,11 @@ CHECKLIST_NOTE_LABELS = {
     "without": "Sans note",
 }
 
+# Pagination de l'historique staff. Les deux sections ont leur propre page pour
+# qu'une longue liste de decisions ne vide pas celle des checklists.
+CHECKLIST_HISTORY_RUNS_PER_PAGE = 8
+CHECKLIST_HISTORY_DECISIONS_PER_PAGE = 12
+
 
 def _active_followups(db, master_id):
     """Absences actives, enrichies pour les filtres et la checklist.
@@ -6826,28 +6869,29 @@ def _checklist_filter_summary(filters):
 
 
 def _saved_checklist_usage(db, master_id):
-    """Dernier usage enregistre cote serveur, « importants » par defaut."""
+    """Dernier usage enregistre pour le compte connecte."""
     row = db.execute(
-        "SELECT usage FROM checklist_preferences WHERE master_id = ?",
-        (master_id,),
+        "SELECT usage FROM checklist_preferences "
+        "WHERE master_id = ? AND user_key = ?",
+        (master_id, _get_admin_user()),
     ).fetchone()
     usage = row["usage"] if row else ""
     return usage if usage in CHECKLIST_USAGE_LABELS else "importants"
 
 
 def _save_checklist_usage(db, master_id, usage):
-    """Memorise le dernier usage pour tous les navigateurs du staff."""
+    """Memorise le dernier usage du compte staff connecte."""
     if usage not in CHECKLIST_USAGE_LABELS:
         return False
     db.execute(
         """
-        INSERT INTO checklist_preferences (master_id, usage, updated_at)
-        VALUES (?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(master_id) DO UPDATE SET
+        INSERT INTO checklist_preferences (master_id, user_key, usage, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(master_id, user_key) DO UPDATE SET
             usage = excluded.usage,
             updated_at = CURRENT_TIMESTAMP
         """,
-        (master_id, usage),
+        (master_id, _get_admin_user(), usage),
     )
     return True
 
@@ -6876,10 +6920,9 @@ def master_export_importants_checklist(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
-    # Le dernier usage est memorise cote serveur : un autre navigateur du
-    # staff retrouve la meme checklist. Un usage explicite met a jour le choix ;
-    # sans parametre, on redirige vers le choix memorise pour garder une URL
-    # partageable et un lien PDF coherent.
+    # Le dernier usage est memorise cote serveur pour le compte connecte. Un
+    # usage explicite met a jour ce choix ; sans parametre, on redirige vers le
+    # choix memorise pour garder une URL partageable et un lien PDF coherent.
     raw_usage = (request.args.get("usage") or "").strip().lower()
     if raw_usage in CHECKLIST_USAGE_LABELS:
         _save_checklist_usage(db, master_id, raw_usage)
@@ -7017,6 +7060,7 @@ def master_export_importants_checklist_save(master_id):
     usage, software_rows, filters, filters_summary = _checklist_selection(
         db, master_id, request.form
     )
+    _save_checklist_usage(db, master_id, usage)
     allowed = {row["software_name"] for row in software_rows}
     try:
         checked = json.loads(request.form.get("checked_json") or "[]")
@@ -7080,23 +7124,32 @@ def master_export_importants_checklist_save(master_id):
     )
 
 
-@app.route("/master/<int:master_id>/historique")
-@staff_required
-def master_history(master_id):
-    """Historique staff : checklists enregistrees et decisions d'absence."""
-    db = get_db()
-    master = db.execute(
-        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
-        (master_id,),
-    ).fetchone()
-    if not master:
-        flash("Master introuvable", "error")
-        return redirect(url_for("index"))
+def _history_search_query(args):
+    """Recherche libre de l'historique, bornee pour rester une URL courte."""
+    return " ".join((args.get("q") or "").split())[:80]
 
+
+def _history_search_key(value):
+    """Cle de recherche insensible a la casse et aux accents."""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return " ".join(text.casefold().split())
+
+
+def _history_matches(values, terms):
+    if not terms:
+        return True
+    haystack = _history_search_key(" ".join(str(value or "") for value in values))
+    return all(term in haystack for term in terms)
+
+
+def _checklist_history_entries(db, master_id, query):
+    """Checklists et decisions filtrees par la recherche, sans pagination."""
+    terms = _history_search_key(query).split()
     runs = []
     for row in db.execute(
         "SELECT * FROM checklist_runs WHERE master_id = ? "
-        "ORDER BY created_at DESC, id DESC LIMIT 50",
+        "ORDER BY created_at DESC, id DESC",
         (master_id,),
     ).fetchall():
         entry = dict(row)
@@ -7112,32 +7165,174 @@ def master_history(master_id):
         entry["usage_label"] = CHECKLIST_USAGE_LABELS.get(
             row["usage"], row["usage"]
         )
-        runs.append(entry)
+        if _history_matches(
+            (
+                entry["usage_label"],
+                entry["filters_summary"],
+                entry["created_by"],
+                entry["created_at"],
+                " ".join(entry["checked_names"]),
+            ),
+            terms,
+        ):
+            runs.append(entry)
 
     decisions = []
     for row in db.execute(
         "SELECT * FROM audit_log "
         "WHERE target_type = 'master' AND CAST(target_id AS INTEGER) = ? "
         "AND action IN ('followup', 'checklist_save') "
-        "ORDER BY created_at DESC, id DESC LIMIT 100",
+        "ORDER BY created_at DESC, id DESC",
         (master_id,),
     ).fetchall():
         entry = dict(row)
         entry["action_label"] = AUDIT_ACTION_LABELS.get(
             row["action"], row["action"]
         )
-        decisions.append(entry)
+        if _history_matches(
+            (
+                entry["action_label"],
+                entry["action"],
+                entry["summary"],
+                entry["target_label"],
+                entry["username"],
+                entry["created_at"],
+            ),
+            terms,
+        ):
+            decisions.append(entry)
+    return runs, decisions
 
+
+def _history_page(items, args, key, per_page):
+    """Tranche une liste et renvoie aussi la page courante et le total."""
+    pages = max(1, (len(items) + per_page - 1) // per_page)
+    page = min(max(args.get(key, type=int) or 1, 1), pages)
+    start = (page - 1) * per_page
+    return items[start:start + per_page], page, pages
+
+
+def _history_export_rows(runs, decisions):
+    """Lignes communes au CSV et au PDF de l'historique."""
+    rows = []
+    for run in runs:
+        rows.append([
+            run["created_at"],
+            "Checklist",
+            f"{run['usage_label']} ({run['checked_count']}/{run['item_count']})",
+            ", ".join(run["checked_names"]),
+            run["filters_summary"] or "",
+            run["created_by"] or "",
+        ])
+    for entry in decisions:
+        rows.append([
+            entry["created_at"],
+            "Décision",
+            entry["action_label"],
+            entry["target_label"] or "",
+            entry["summary"] or "",
+            entry["username"] or "",
+        ])
+    rows.sort(key=lambda row: str(row[0] or ""), reverse=True)
+    return rows
+
+
+@app.route("/master/<int:master_id>/historique")
+@staff_required
+def master_history(master_id):
+    """Historique staff : checklists enregistrees et decisions d'absence."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    query = _history_search_query(request.args)
+    all_runs, all_decisions = _checklist_history_entries(db, master_id, query)
+    runs, runs_page, runs_pages = _history_page(
+        all_runs, request.args, "runs_page", CHECKLIST_HISTORY_RUNS_PER_PAGE
+    )
+    decisions, decisions_page, decisions_pages = _history_page(
+        all_decisions,
+        request.args,
+        "decisions_page",
+        CHECKLIST_HISTORY_DECISIONS_PER_PAGE,
+    )
+    export_args = {"q": query} if query else {}
     return render_template(
         "master_history.html",
         master=master,
         runs=runs,
+        runs_total=len(all_runs),
+        runs_page=runs_page,
+        runs_pages=runs_pages,
         decisions=decisions,
+        decisions_total=len(all_decisions),
+        decisions_page=decisions_page,
+        decisions_pages=decisions_pages,
+        search_query=query,
+        csv_url=url_for("master_history_csv", master_id=master_id, **export_args),
+        pdf_url=url_for("master_history_pdf", master_id=master_id, **export_args),
         absences_url=url_for("master_followups", master_id=master_id),
         checklist_url=url_for(
             "master_export_importants_checklist", master_id=master_id
         ),
     )
+
+
+@app.route("/master/<int:master_id>/historique.csv")
+@staff_required
+def master_history_csv(master_id):
+    """Export CSV de l'historique filtre, sans pagination."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    query = _history_search_query(request.args)
+    runs, decisions = _checklist_history_entries(db, master_id, query)
+    filename = (
+        f"FabInventory-{_safe_filename(master['pc_name'])}-Historique.csv"
+    )
+    return _csv_response(
+        _history_export_rows(runs, decisions),
+        ["horodatage", "type", "resume", "logiciel", "detail", "utilisateur"],
+        filename,
+    )
+
+
+@app.route("/master/<int:master_id>/historique.pdf")
+@staff_required
+def master_history_pdf(master_id):
+    """Export PDF de l'historique filtre, sans pagination."""
+    db = get_db()
+    master = db.execute(
+        "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
+        (master_id,),
+    ).fetchone()
+    if not master:
+        flash("Master introuvable", "error")
+        return redirect(url_for("index"))
+
+    query = _history_search_query(request.args)
+    runs, decisions = _checklist_history_entries(db, master_id, query)
+    content = build_history_pdf(
+        master_name=master["pc_name"],
+        generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        query=query,
+        rows=_history_export_rows(runs, decisions),
+    )
+    filename = (
+        f"FabInventory-{_safe_filename(master['pc_name'])}-Historique.pdf"
+    )
+    return _pdf_response(content, filename)
 
 
 @app.route("/master/<int:master_id>/export/importants/pdf")

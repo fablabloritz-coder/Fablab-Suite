@@ -1178,6 +1178,20 @@ def fabinventory(run: "SmokeRun") -> None:
         assert "Blender E2E" not in body, (
             "un logiciel present dans le scan apparait dans les absences"
         )
+        assert page.locator("details.keyboard-help").count() == 1, (
+            "l'aide clavier de la checklist est absente"
+        )
+        group = page.locator(".checklist-group-toggle").first
+        assert group.count() == 1, "le regroupement par categorie est absent"
+        group.click()
+        grouped_row = page.locator('tr[data-checklist-group="1"]').first
+        assert grouped_row.is_hidden(), (
+            "le groupe de categorie ne se replie pas"
+        )
+        page.click("#checklistToggleGroups")
+        assert grouped_row.is_visible(), (
+            "le bouton Tout deplier ne restaure pas les lignes"
+        )
         boxes = page.locator('input[type="checkbox"]')
         assert boxes.count() == 1, (
             "la checklist des absences ne contient pas exactement une case"
@@ -1195,6 +1209,15 @@ def fabinventory(run: "SmokeRun") -> None:
         boxes.first.check()
         page.click("#checklistUncheckAll")
         assert not boxes.first.is_checked(), "Tout décocher laisse une case cochée"
+
+        # Raccourci d'enregistrement : Alt+S soumet le formulaire de checklist.
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            page.keyboard.press("Alt+s")
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        assert "enregistrée dans l'historique" in page.content(), (
+            "Alt+S n'a pas enregistré la checklist"
+        )
 
         pdf_link = page.locator('a:has-text("Télécharger le PDF")')
         assert "usage=to_install" in (pdf_link.get_attribute("href") or ""), (
@@ -1217,6 +1240,42 @@ def fabinventory(run: "SmokeRun") -> None:
         )
         assert "Absences à installer" in history, (
             "l'historique ne reprend pas l'usage enregistré"
+        )
+        assert page.locator("#historySearch").count() == 1, (
+            "la recherche de l'historique est absente"
+        )
+        assert page.locator(".table-responsive").first.get_attribute(
+            "tabindex"
+        ) == "0", "le tableau de l'historique n'est pas accessible au clavier"
+        csv_history = page.locator('a[href*="historique.csv"]')
+        pdf_history = page.locator('a[href*="historique.pdf"]')
+        assert csv_history.count() == 1 and pdf_history.count() == 1, (
+            "les exports de l'historique sont absents"
+        )
+
+        page.fill("#historySearch", "Firefox")
+        page.locator('#historySearch').press("Enter")
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        assert "q=Firefox" in page.url, "la recherche n'a pas filtré l'historique"
+        assert "Firefox E2E" in page.content(), (
+            "le résultat filtré ne reprend pas la checklist"
+        )
+        assert "q=Firefox" in (
+            page.locator('a[href*="historique.csv"]').get_attribute("href") or ""
+        ), "le CSV ne reprend pas la recherche"
+        assert "q=Firefox" in (
+            page.locator('a[href*="historique.pdf"]').get_attribute("href") or ""
+        ), "le PDF ne reprend pas la recherche"
+
+        page.goto(
+            base + f"/master/{master_id}/historique?q=introuvable",
+            wait_until="domcontentloaded",
+        )
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        assert "Aucun résultat" in page.content(), (
+            "l'historique ne signale pas l'absence de résultat"
         )
 
         # Le dernier usage choisi est memorise cote serveur : revenir a la

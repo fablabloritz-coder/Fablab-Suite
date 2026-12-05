@@ -200,6 +200,47 @@
     }
 })();
 </script>
+<script>
+(function () {
+  function setupTable(box) {
+    if (box.hasAttribute('tabindex')) return;
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('role', 'region');
+    if (!box.hasAttribute('aria-label') && !box.hasAttribute('aria-labelledby')) {
+      box.setAttribute('aria-label', 'Tableau défilable');
+    }
+    box.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Home End');
+    box.title = 'Flèches gauche/droite pour faire défiler le tableau';
+    box.addEventListener('keydown', function (event) {
+      // Ne pas voler les flèches d'un champ ou d'un contrôle placé dans le
+      // tableau (sélecteur de décision, case à cocher, lien, résumé).
+      if (event.target !== box) {
+        var tag = (event.target.tagName || '').toLowerCase();
+        if (['input', 'select', 'textarea', 'button', 'a', 'summary'].indexOf(tag) >= 0) {
+          return;
+        }
+      }
+      if (event.key === 'ArrowLeft') {
+        box.scrollLeft -= 48;
+      } else if (event.key === 'ArrowRight') {
+        box.scrollLeft += 48;
+      } else if (event.key === 'Home') {
+        box.scrollLeft = 0;
+      } else if (event.key === 'End') {
+        box.scrollLeft = box.scrollWidth;
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+  }
+
+  Array.prototype.forEach.call(
+    document.querySelectorAll('.table-responsive'),
+    setupTable
+  );
+})();
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

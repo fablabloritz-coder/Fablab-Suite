@@ -115,6 +115,67 @@
   .license { width: 12%; }
   .masters { width: 9%; text-align: center; }
   .note { min-height: 14px; }
+  .checklist-group-head td {
+    padding: 0;
+    background: #eaf1ff;
+  }
+  .checklist-group-toggle {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 7px;
+    border: 0;
+    padding: 6px 8px;
+    background: transparent;
+    color: #163770;
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .checklist-group-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .checklist-group-chevron {
+    width: 1em;
+    color: var(--accent);
+  }
+  .checklist-group-count {
+    margin-left: auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #d5e3ff;
+    color: #163770;
+    font-size: 9px;
+  }
+  .keyboard-help {
+    max-width: 210mm;
+    margin: 6px auto 0;
+    padding: 0 2mm;
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .keyboard-help summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .keyboard-help ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    line-height: 1.55;
+  }
+  .keyboard-help kbd {
+    padding: 0 4px;
+    border: 1px solid #b8c4d6;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 9.5px;
+  }
   .empty {
     padding: 16px;
     text-align: center;
@@ -140,6 +201,7 @@
     @page { size: A4 portrait; margin: 9mm; }
     body { background: #fff; }
     .no-print { display: none !important; }
+    tr[hidden] { display: table-row !important; }
     .sheet {
       width: auto;
       min-height: auto;
