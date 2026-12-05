@@ -1,0 +1,2 @@
+# Diagnostic Pronote uniquement — ne fait pas partie des dependances des applications.
+pronotepy>=2.15.7,<3
