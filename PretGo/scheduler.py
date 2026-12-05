@@ -26,7 +26,7 @@ class EmailReminderScheduler:
             return  # Déjà en cours d'exécution
         
         from database import get_db, get_setting
-        from utils import envoyer_rappels_alertes_email
+        from utils import envoyer_rappels_alertes_email, envoyer_rappels_reservations_email
         
         # Créer le scheduler
         self.scheduler = BackgroundScheduler()
@@ -59,13 +59,27 @@ class EmailReminderScheduler:
                             mode=get_setting('rappel_email_scheduler_mode', '', conn=conn),
                         )
                         stats = envoyer_rappels_alertes_email(conn, mode=scheduler_mode)
+
+                        # Les rappels de réservation ont leur propre journal et
+                        # leur propre interrupteur : une panne de l'un ne doit
+                        # pas empêcher l'autre de partir.
+                        try:
+                            stats_reservations = envoyer_rappels_reservations_email(conn)
+                        except Exception as e:
+                            stats_reservations = {}
+                            _log.error(
+                                'Erreur rappels réservation: %s', str(e)[:200]
+                            )
+
                         conn.commit()
                         conn.close()
                         
                         msg = (
                             f"Rappels email: {stats.get('envoyes', 0)} envoyés, "
                             f"{stats.get('echecs', 0)} erreurs, "
-                            f"monitoring={'ok' if stats.get('reference_notified') else 'off/ko'}"
+                            f"monitoring={'ok' if stats.get('reference_notified') else 'off/ko'}; "
+                            f"réservations: {stats_reservations.get('envoyes', 0)} envoyées, "
+                            f"{stats_reservations.get('echecs', 0)} erreurs"
                         )
                         _log.info(msg)
                     except Exception as e:

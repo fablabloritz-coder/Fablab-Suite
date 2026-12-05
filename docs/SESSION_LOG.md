@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-05 — PretGo 1.17.0 : rappel de réservation J-1
+
+**Fonctionnel**
+- Une réservation confirmée dont le retrait est prévu demain reçoit un
+  email la veille, avec un interrupteur et un template dédiés.
+- L'envoi réutilise le SMTP, le rendu HTML, la signature et l'heure du
+  scheduler existants, mais journalise dans `reservations_rappels_log` :
+  un seul email par réservation, même si le scheduler repasse.
+- Les réservations annulées, expirées, en demande, converties en prêt ou
+  sans email valide sont ignorées. Les rappels de retard et leur compteur
+  restent inchangés.
+- Réglages Admin → « Rappel de réservation (J-1) » ; un échec SMTP est
+  journalisé et n'est pas retenté (au plus un envoi par réservation).
+
+**Vérifications**
+- `cd PretGo && python -m unittest discover -s tests` : 130 tests OK,
+  dont 11 nouveaux (`tests/test_rappel_reservation.py`).
+- `python -m py_compile` et `ruff check` sur les fichiers modifiés : OK.
+- Notes de version et changelog à jour.
+
+**Prochaine action**
+- FabBoard : widget « Prêts PretGo » conditionnel (piste 7).
+
+---
+
 ## 2026-12-05 — FabBoard 3.14.0 : planning d'affichage par slide
 
 **Fonctionnel**

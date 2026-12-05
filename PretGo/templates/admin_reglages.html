@@ -592,6 +592,59 @@
                 </div>
             </div>
 
+            <!-- ════ SOUS-SECTION : RAPPEL DE RÉSERVATION J-1 ════ -->
+            <div class="card border-0 shadow-sm mt-4">
+                <div class="card-header bg-light py-3 px-4">
+                    <h6 class="mb-0"><i class="bi bi-calendar-check"></i> Rappel de réservation (J-1)</h6>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-3">
+                        Envoie un email la veille du retrait aux réservations confirmées, avec le même SMTP,
+                        la même signature et le même rendu HTML que les rappels de prêt. Un seul email est
+                        tenté par réservation, même si le scheduler repasse. Cet interrupteur est indépendant
+                        de « Activer les rappels email » ci-dessus, qui concerne les retards de prêt.
+                    </p>
+                    <form method="POST" action="{{ url_for('admin.admin_reglages') }}">
+                        <input type="hidden" name="action" value="reservation_rappel_settings">
+
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" role="switch"
+                                   id="reservation_rappel_active" name="reservation_rappel_active"
+                                   {{ 'checked' if reservation_rappel_active == '1' }}>
+                            <label class="form-check-label fw-bold" for="reservation_rappel_active">
+                                Activer le rappel de réservation
+                            </label>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="reservation_rappel_subject">Sujet</label>
+                            <input type="text" class="form-control" id="reservation_rappel_subject"
+                                   name="reservation_rappel_subject" value="{{ reservation_rappel_subject }}">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="reservation_rappel_template">Template d'email</label>
+                            <textarea class="form-control" id="reservation_rappel_template"
+                                      name="reservation_rappel_template" rows="6">{{ reservation_rappel_template }}</textarea>
+                            <small class="text-muted d-block mt-2">
+                                <strong>Variables disponibles :</strong>
+                                <code>{nom}</code>, <code>{prenom}</code>, <code>{objets}</code>,
+                                <code>{date_reservation}</code>, <code>{notes}</code>
+                            </small>
+                        </div>
+
+                        <p class="text-muted small mb-3">
+                            L'envoi suit l'heure et les jours du scheduler ci-dessous. Si le scheduler est
+                            désactivé, aucun rappel de réservation n'est envoyé.
+                        </p>
+
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-save"></i> Enregistrer le rappel de réservation
+                        </button>
+                    </form>
+                </div>
+            </div>
+
             <!-- ════ SOUS-SECTION : SCHEDULER AUTOMATIQUE ════ -->
             <div class="card border-0 shadow-sm mt-4">
                 <div class="card-header bg-light py-3 px-4">

@@ -64,6 +64,7 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 - **Tentatives de rappel** : suivi du nombre de relances par prêt (max configurable, par défaut 3)
 - **Anti-spam** : blocage automatique après limite de tentatives pour éviter la surcharge
 - **Template configurable** : personnalisez le corps du rappel avec variables (`{nom}`, `{prenom}`, `{depassement}`, etc.)
+- **Rappel de réservation J-1** : un email la veille du retrait aux réservations confirmées, avec son interrupteur et son journal dédiés ; un seul envoi par réservation, sans toucher aux rappels de retard
 - **Historique complet** : dashboard d'administration avec filtres (statut, date) et export CSV
 - **FabHome Integration** : notifications centralisées dans le hub FabHome (alertes en temps réel)
 - **Tracking robuste** : tentative N/M, statuts détaillés (Envoyé / Erreur / Bloqué), messages d'erreur SMTP stockés
@@ -477,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.17.0 — 2026-12-05
+
+#### Rappel de réservation la veille du retrait
+
+- Une réservation confirmée dont le retrait est prévu demain reçoit un rappel email la veille, avec un interrupteur dédié dans Admin → Réglages.
+- L'envoi réutilise le SMTP, le rendu HTML, la signature et l'heure du scheduler existants, mais tient son propre journal : un seul email par réservation, même si le scheduler repasse.
+- Les réservations annulées, expirées, en demande, déjà converties en prêt ou sans email valide sont ignorées ; les rappels de retard et leur compteur ne changent pas.
+
+---
 
 ### v1.16.0 — 2026-12-05
 

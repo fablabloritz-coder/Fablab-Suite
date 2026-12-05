@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.17.0",
+      "date": "2026-12-05",
+      "title": "Rappel de réservation la veille du retrait",
+      "notes": [
+        "Une réservation confirmée dont le retrait est prévu demain reçoit un rappel email la veille, avec un interrupteur dédié dans Admin → Réglages.",
+        "L'envoi réutilise le SMTP, le rendu HTML, la signature et l'heure du scheduler existants, mais tient son propre journal : un seul email par réservation, même si le scheduler repasse.",
+        "Les réservations annulées, expirées, en demande, déjà converties en prêt ou sans email valide sont ignorées ; les rappels de retard et leur compteur ne changent pas."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.17.0"
+    },
+    {
       "version": "1.16.0",
       "date": "2026-12-05",
       "title": "Relance manuelle d'un rappel",
@@ -282,17 +293,6 @@
       "notes": [
         "<strong>Texte libre optionnel</strong> — un prêt peut être enregistré uniquement avec l'inventaire lié.",
         "<strong>Modification de prêt fiabilisée</strong> — plus d'erreur 500 à l'enregistrement d'une modification."
-      ]
-    },
-    {
-      "version": "1.8.0",
-      "date": "2026-06-24",
-      "title": "Séparation inventaire/texte libre et douchette optimisée",
-      "notes": [
-        "<strong>Saisie divisée en deux zones</strong> — création et modification de prêt proposent maintenant une zone inventaire lié et une zone texte libre.",
-        "<strong>Réglage douchette configurable</strong> — nouvel élément admin pour contrôler la validation automatique sur Entrée/Tab.",
-        "<strong>Auto-validation sur correspondance exacte</strong> — si un numéro d'inventaire ou série existe exactement une seule fois, le matériel est validé automatiquement (scan ou frappe manuelle).",
-        "<strong>Liste déroulante robustifiée</strong> — suppression des cas où la liste réapparaît après un scan en raison de réponses API asynchrones tardives."
       ]
     }
   ],
