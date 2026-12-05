@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabBoard 3.14.0 : planning d'affichage par slide
+
+**Fonctionnel**
+- Chaque slide peut être limitée à certains jours et à une plage horaire,
+  avec une priorité. Les plages qui passent minuit sont acceptées.
+- Planning désactivé par défaut : une slide sans restriction continue à
+  tourner normalement ; les slides planifiées hors plage sont sautées.
+- Slide de repli obligatoire par écran dès qu'une slide est planifiée. Elle
+  ne participe pas au cycle normal et n'apparaît que si aucune autre slide
+  ne s'applique : l'écran ne reste jamais vide.
+- Sélection côté serveur (`/api/display/slides`), donc le changement
+  s'applique en fin de cycle sans rechargement de page.
+
+**Vérifications**
+- `cd FabBoard && python -m unittest discover -s tests` : 142 tests OK,
+  dont 23 nouveaux (`tests/test_planning_slides.py`).
+- `node --check` sur `slides.js`, `dashboard.js` et `parametres.js` : OK.
+- `ruff check` sur les fichiers Python modifiés : OK ; notes et changelog à jour.
+
+**Prochaine action**
+- PretGo : rappel de réservation avant retrait (piste 6).
+
+---
+
 ## 2026-12-05 — FabBoard 3.13.0 : bandeau d'état manuel
 
 **Fonctionnel**

@@ -5,6 +5,7 @@ Dashboard data, paramètres, thème, météo, GIF resolver, heure serveur
 
 from flask import Blueprint, request, jsonify
 from models import get_db, get_theme, update_theme
+from planning import lire_planning, planning_configure
 from datetime import datetime, timedelta
 import json
 import re
@@ -313,6 +314,32 @@ def update_parametre(cle):
     try:
         data = request.get_json()
         valeur = data.get('valeur', '')
+
+        if cle in ('slide_repli_1', 'slide_repli_2'):
+            ecran = int(cle[-1])
+            try:
+                repli_id = int(valeur)
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Slide de repli invalide'}), 400
+
+            if repli_id == 0:
+                slides = db.execute(
+                    'SELECT planning_json FROM slides WHERE actif = 1 AND ecran = ?',
+                    (ecran,),
+                ).fetchall()
+                if any(planning_configure(lire_planning(s['planning_json'])) for s in slides):
+                    return jsonify({
+                        'error': 'Impossible de retirer la slide de repli : '
+                                 'des slides de cet écran ont un planning.'
+                    }), 400
+            else:
+                slide = db.execute(
+                    'SELECT id, actif, ecran FROM slides WHERE id = ?', (repli_id,)
+                ).fetchone()
+                if not slide or slide['actif'] != 1 or int(slide['ecran']) != ecran:
+                    return jsonify({
+                        'error': 'La slide de repli doit être une slide active de cet écran'
+                    }), 400
 
         db.execute('''
             INSERT INTO parametres (cle, valeur) VALUES (?, ?)

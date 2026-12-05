@@ -255,12 +255,10 @@ function applyScreenOrientation(orientation) {
 // ========== SLIDES ==========
 async function loadSlides() {
     try {
-        const response = await apiCall('/api/slides');
-        // Chaque écran ne charge que ses propres slides : cycle, sources et
-        // widgets sont indépendants d'une fenêtre à l'autre.
-        slides = response.data.filter(
-            s => s.actif === 1 && ecranDe(s.ecran) === currentEcran
-        );
+        // Le serveur applique le planning (jours, plage, priorité) et la slide
+        // de repli de cet écran : le cycle reçu est directement affichable.
+        const response = await apiCall(`/api/display/slides?ecran=${currentEcran}`);
+        slides = (response.data || []).filter(s => s.actif === 1);
         
         if (slides.length === 0) {
             console.warn('Aucune slide active pour l\'écran ' + currentEcran);

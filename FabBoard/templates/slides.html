@@ -137,6 +137,66 @@
                             Chaque écran ouvre sa propre URL : <code>/</code> et <code>/ecran/2</code>.
                         </div>
                     </div>
+
+                    <hr>
+                    <h6 class="mb-3"><i class="bi bi-calendar-week"></i> Planning d'affichage</h6>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="slidePlanningEnabled" onchange="togglePlanningFields()">
+                        <label class="form-check-label" for="slidePlanningEnabled">
+                            Activer le planning de cette slide
+                        </label>
+                    </div>
+                    <div id="slidePlanningFields" style="display:none;">
+                        <label class="form-label">Jours</label>
+                        <div class="d-flex flex-wrap gap-3 mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay1" value="1">
+                                <label class="form-check-label" for="slidePlanningDay1">Lun</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay2" value="2">
+                                <label class="form-check-label" for="slidePlanningDay2">Mar</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay3" value="3">
+                                <label class="form-check-label" for="slidePlanningDay3">Mer</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay4" value="4">
+                                <label class="form-check-label" for="slidePlanningDay4">Jeu</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay5" value="5">
+                                <label class="form-check-label" for="slidePlanningDay5">Ven</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay6" value="6">
+                                <label class="form-check-label" for="slidePlanningDay6">Sam</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input slide-planning-day" type="checkbox" id="slidePlanningDay7" value="7">
+                                <label class="form-check-label" for="slidePlanningDay7">Dim</label>
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label for="slidePlanningStart" class="form-label">Début</label>
+                                <input type="time" class="form-control" id="slidePlanningStart">
+                            </div>
+                            <div class="col-6">
+                                <label for="slidePlanningEnd" class="form-label">Fin</label>
+                                <input type="time" class="form-control" id="slidePlanningEnd">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="slidePlanningPriority" class="form-label">Priorité</label>
+                            <input type="number" class="form-control" id="slidePlanningPriority" min="0" max="100" value="0">
+                            <div class="form-text">
+                                La priorité la plus haute passe d'abord. Sans jour ni heure, la slide reste toujours affichée.
+                                Dès qu'une slide de l'écran est planifiée, définissez sa slide de repli dans Paramètres → Écrans.
+                            </div>
+                        </div>
+                    </div>
                     
                     <div class="mb-3">
                         <div class="form-check form-switch">

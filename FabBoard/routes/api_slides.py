@@ -12,9 +12,54 @@ from models import (
 from datetime import datetime
 import json
 
+from planning import (
+    lire_planning, normaliser_planning, planning_configure, resoudre_cycle,
+)
+
 bp = Blueprint('api_slides', __name__)
 
 ECRANS_VALIDES = (1, 2)
+
+
+def _cle_repli(ecran):
+    return f'slide_repli_{ecran}'
+
+
+def _lire_repli(db, ecran):
+    row = db.execute(
+        'SELECT valeur FROM parametres WHERE cle = ?', (_cle_repli(ecran),)
+    ).fetchone()
+    try:
+        return int(row['valeur']) if row else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _planning_ecran_actif(db, ecran):
+    """Vrai si au moins une slide active de l'écran a un planning."""
+    rows = db.execute(
+        'SELECT planning_json FROM slides WHERE actif = 1 AND ecran = ?', (ecran,)
+    ).fetchall()
+    return any(planning_configure(lire_planning(r['planning_json'])) for r in rows)
+
+
+def _valider_repli(db, planning, ecran, slide_id=None):
+    """Le repli est obligatoire dès qu'une slide de l'écran est planifiée."""
+    if not planning_configure(planning):
+        return None
+
+    repli_id = _lire_repli(db, ecran)
+    repli = db.execute(
+        'SELECT id, actif, ecran FROM slides WHERE id = ?', (repli_id,)
+    ).fetchone() if repli_id else None
+    if not repli or repli['actif'] != 1 or int(repli['ecran']) != ecran:
+        return (
+            f"Définissez d'abord une slide de repli valide pour l'écran {ecran} "
+            "(Paramètres → Écrans) avant d'activer un planning."
+        )
+    if slide_id is not None and repli_id == slide_id:
+        return 'Une slide ne peut pas être sa propre slide de repli.'
+    return None
 
 
 def _parse_ecran(value, default=1):
@@ -87,12 +132,20 @@ def create_slide():
         if ecran_invalide:
             return jsonify({'error': 'Écran invalide (1 ou 2)'}), 400
 
+        try:
+            planning = normaliser_planning(data.get('planning'))
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
+        erreur_repli = _valider_repli(db, planning, ecran)
+        if erreur_repli:
+            return jsonify({'error': erreur_repli}), 400
+
         max_ordre = db.execute('SELECT MAX(ordre) as max FROM slides').fetchone()['max']
         ordre = (max_ordre or 0) + 1
 
         cursor = db.execute('''
-            INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, layout_config_json, ecran)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, layout_config_json, planning_json, ecran)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             data['nom'],
             data['layout_id'],
@@ -103,6 +156,7 @@ def create_slide():
             data.get('fond_valeur', ''),
             data.get('layout_ratio', 60),
             layout_config_json,
+            json.dumps(planning),
             ecran
         ))
 
@@ -146,6 +200,17 @@ def update_slide(id):
         if ecran_invalide:
             return jsonify({'error': 'Écran invalide (1 ou 2)'}), 400
 
+        if 'planning' in data:
+            try:
+                planning = normaliser_planning(data.get('planning'))
+            except ValueError as e:
+                return jsonify({'error': str(e)}), 400
+        else:
+            planning = lire_planning(existing['planning_json'])
+        erreur_repli = _valider_repli(db, planning, ecran, slide_id=id)
+        if erreur_repli:
+            return jsonify({'error': erreur_repli}), 400
+
         layout_id = data.get('layout_id', existing['layout_id'])
         layout = db.execute(
             'SELECT colonnes, lignes, grille_json FROM layouts WHERE id = ?',
@@ -168,11 +233,29 @@ def update_slide(id):
         else:
             layout_config_json = existing['layout_config_json'] or '{}'
 
+        # Une slide de repli ne peut pas être déplacée ou désactivée tant que
+        # des slides de son écran ont un planning : le repli deviendrait mort.
+        if _lire_repli(db, ecran_courant) == id:
+            devient_inactive = data.get('actif', existing['actif']) != 1
+            if (ecran != ecran_courant or devient_inactive) and _planning_ecran_actif(db, ecran_courant):
+                return jsonify({
+                    'error': 'Choisissez une autre slide de repli avant de déplacer '
+                             'ou désactiver celle-ci.'
+                }), 400
+
+        # La slide change d'écran : son ancien écran ne doit pas la garder
+        # comme repli, sinon le repli devient invalide en silence.
+        if ecran != ecran_courant:
+            db.execute(
+                "UPDATE parametres SET valeur = '0' WHERE cle = ? AND valeur = ?",
+                (_cle_repli(ecran_courant), str(id)),
+            )
+
         db.execute('''
             UPDATE slides SET
                 nom = ?, layout_id = ?, temps_affichage = ?, actif = ?,
                 fond_type = ?, fond_valeur = ?, layout_ratio = ?,
-                layout_config_json = ?, ecran = ?,
+                layout_config_json = ?, planning_json = ?, ecran = ?,
                 updated_at = datetime('now','localtime')
             WHERE id = ?
         ''', (
@@ -184,6 +267,7 @@ def update_slide(id):
             data.get('fond_valeur', existing['fond_valeur'] or ''),
             data.get('layout_ratio', existing['layout_ratio'] if existing['layout_ratio'] is not None else 60),
             layout_config_json,
+            json.dumps(planning),
             ecran,
             id
         ))
@@ -225,10 +309,24 @@ def delete_slide(id):
     """Supprime une slide."""
     db = get_db()
     try:
-        result = db.execute('DELETE FROM slides WHERE id = ?', (id,))
-        db.commit()
-        if result.rowcount == 0:
+        existing = db.execute('SELECT * FROM slides WHERE id = ?', (id,)).fetchone()
+        if not existing:
             return jsonify({'error': 'Slide non trouvée'}), 404
+
+        ecran = _parse_ecran(existing['ecran'], 1)[0]
+        if _lire_repli(db, ecran) == id and _planning_ecran_actif(db, ecran):
+            return jsonify({
+                'error': 'Choisissez une autre slide de repli avant de supprimer celle-ci.'
+            }), 400
+
+        db.execute('DELETE FROM slides WHERE id = ?', (id,))
+        # Supprimer une slide de repli ne doit pas laisser un identifiant mort.
+        db.execute(
+            "UPDATE parametres SET valeur = '0' "
+            "WHERE cle IN ('slide_repli_1', 'slide_repli_2') AND valeur = ?",
+            (str(id),),
+        )
+        db.commit()
         return jsonify({'success': True})
     except Exception as e:
         db.rollback()
@@ -256,6 +354,34 @@ def reorder_slides():
         return jsonify({'error': str(e)}), 500
     finally:
         db.close()
+
+
+@bp.route('/api/display/slides')
+def display_slides():
+    """Slides à afficher maintenant pour un écran (planning + repli)."""
+    ecran, ecran_invalide = _parse_ecran(request.args.get('ecran'), 1)
+    if ecran_invalide:
+        return jsonify({'error': 'Écran invalide (1 ou 2)'}), 400
+
+    db = get_db()
+    try:
+        repli_id = _lire_repli(db, ecran)
+    finally:
+        db.close()
+
+    slides = [
+        s for s in get_all_slides()
+        if _parse_ecran(s.get('ecran'), 1)[0] == ecran
+    ]
+    cycle, repli_utilise, planning_actif = resoudre_cycle(
+        slides, repli_id, datetime.now()
+    )
+    return jsonify({
+        'success': True,
+        'data': cycle,
+        'planning_actif': planning_actif,
+        'repli_utilise': repli_utilise,
+    })
 
 
 @bp.route('/api/slides/all', methods=['DELETE'])
