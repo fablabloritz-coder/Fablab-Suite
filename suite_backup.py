@@ -521,10 +521,19 @@ def _copier_source(source: Path, staging: Path) -> None:
 def _archiver(source: Source, archive: Path) -> None:
     """Archive une copie coherente des donnees, sans -wal/-shm."""
     with tempfile.TemporaryDirectory(prefix="fabsuite-archive-") as tmp:
-        staging = Path(tmp)
-        _copier_source(source.path, staging)
+        racine = Path(tmp)
+        if source.path.is_file():
+            # Une source fichier est un volume : l'archive garde le membre
+            # `App/role`, pas `App/role/nom-du-fichier`.
+            volume = racine / "volume"
+            _copier_fichier(source.path, volume)
+            cible = volume
+        else:
+            cible = racine / "volume"
+            cible.mkdir()
+            _copier_source(source.path, cible)
         with tarfile.open(archive, "w:gz") as tar:
-            tar.add(staging, arcname=f"{source.app}/{source.role}")
+            tar.add(cible, arcname=f"{source.app}/{source.role}")
 
 
 def creer_snapshot(
