@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Historique — {{ master.pc_name }} — FabInventory{% endblock %}
+{% block content %}
+
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="/master/{{ master.id }}">{{ master.pc_name }}</a></li>
+    <li class="breadcrumb-item active">Historique</li>
+  </ol>
+</nav>
+
+<div class="page-header">
+  <div>
+    <h2><i class="bi bi-clock-history"></i>Historique — {{ master.pc_name }}</h2>
+    <div class="text-muted small mt-1">
+      Checklists enregistrées et décisions prises sur les absences. Les snapshots ne sont jamais modifiés.
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ absences_url }}" class="btn btn-outline-warning btn-sm">
+      <i class="bi bi-list-check me-1"></i>Absences
+    </a>
+    <a href="{{ checklist_url }}" class="btn btn-outline-dark btn-sm">
+      <i class="bi bi-clipboard-check me-1"></i>Checklist
+    </a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-clipboard-check me-2"></i>Checklists enregistrées</span>
+        <span class="badge text-bg-secondary">{{ runs|length }}</span>
+      </div>
+      {% if runs %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Usage</th>
+              <th>Cochés</th>
+              <th>Par</th>
+              <th>Détail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in runs %}
+            <tr>
+              <td class="text-nowrap small">{{ run.created_at }}</td>
+              <td>
+                <strong>{{ run.usage_label }}</strong>
+                {% if run.filters_summary %}<div class="small text-muted">{{ run.filters_summary }}</div>{% endif %}
+              </td>
+              <td class="text-nowrap">{{ run.checked_count }}/{{ run.item_count }}</td>
+              <td class="small">{{ run.created_by or '—' }}</td>
+              <td>
+                {% if run.checked_names %}
+                <details>
+                  <summary class="small">{{ run.checked_names|length }} nom{{ 's' if run.checked_names|length != 1 }}</summary>
+                  <ul class="small mb-0 mt-1">
+                    {% for name in run.checked_names %}<li>{{ name }}</li>{% endfor %}
+                  </ul>
+                </details>
+                {% else %}
+                <span class="small text-muted">Aucune case cochée</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body">
+        <div class="empty-state py-4">
+          <i class="bi bi-clipboard empty-state-icon"></i>
+          <h4>Aucune checklist enregistrée</h4>
+          <p class="mb-0">Cochez des lignes dans une checklist puis cliquez sur « Enregistrer la checklist ».</p>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-journal-text me-2"></i>Décisions et actions</span>
+        <span class="badge text-bg-secondary">{{ decisions|length }}</span>
+      </div>
+      {% if decisions %}
+      <div class="list-group list-group-flush">
+        {% for entry in decisions %}
+        <div class="list-group-item py-2">
+          <div class="d-flex justify-content-between gap-2">
+            <strong class="small">{{ entry.action_label }}</strong>
+            <span class="small text-muted text-nowrap">{{ entry.created_at }}</span>
+          </div>
+          <div class="small">{{ entry.summary }}</div>
+          <div class="small text-muted">
+            {{ entry.target_label or '—' }}{% if entry.username %} · {{ entry.username }}{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="card-body">
+        <div class="empty-state py-4">
+          <i class="bi bi-journal empty-state-icon"></i>
+          <h4>Aucune décision enregistrée</h4>
+          <p class="mb-0">Les décisions prises dans la file des absences apparaîtront ici.</p>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}

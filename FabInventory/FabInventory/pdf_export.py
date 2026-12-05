@@ -24,6 +24,14 @@ CATEGORY_LABELS = {
     "doublon": "Doublon",
 }
 
+LICENSE_LABELS = {
+    "": "-",
+    "reseau": "Réseau",
+    "fichier_local": "Fichier local",
+    "numero_serie_contrat": "Numéro série / contrat",
+    "mot_de_passe": "Mot de passe",
+}
+
 TRANSLATIONS = str.maketrans(
     {
         "\u2013": "-",
@@ -151,6 +159,9 @@ def build_master_checklist_pdf(
             CATEGORY_LABELS.get(
                 row["software_category"], row["software_category"] or "-"
             ),
+            LICENSE_LABELS.get(
+                row.get("license_type", ""), row.get("license_type", "") or "-"
+            ),
             row["note"],
         ]
         for row in software_rows
@@ -173,9 +184,10 @@ def build_master_checklist_pdf(
             "Éditeur",
             "Source",
             "Catégorie",
+            "Licence",
             "Note",
         ),
-        widths=(9, 42, 20, 30, 20, 18, 51),
+        widths=(9, 38, 17, 27, 18, 17, 30, 34),
         rows=rows,
     )
 

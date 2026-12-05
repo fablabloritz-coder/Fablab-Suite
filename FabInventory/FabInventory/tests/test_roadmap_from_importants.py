@@ -250,8 +250,11 @@ class RoadmapFromImportantsTests(unittest.TestCase):
         )
         self.assertIn("/roadmaps", body)
         self.assertIn("Tout décocher", body)
-        self.assertIn('data-master-id="', body)
-        self.assertIn("fabinventory.checklistUsage.", body)
+        self.assertIn("Enregistrer la checklist", body)
+        self.assertIn("Télécharger le CSV", body)
+        self.assertIn("Historique", body)
+        self.assertNotIn("localStorage", body)
+        self.assertNotIn("fabinventory.checklistUsage", body)
         for name in ("license", "category", "note"):
             self.assertIn(f'name="{name}"', body)
 
@@ -265,6 +268,8 @@ class RoadmapFromImportantsTests(unittest.TestCase):
         self.assertIn("license=licensed", body)
         self.assertIn("category=main", body)
         self.assertIn("note=with", body)
+        self.assertIn("/export/importants/checklist.csv", body)
+        self.assertIn("/export/importants/checklist/save", body)
 
     def test_generation_de_la_preparation_avec_jeton_csrf(self):
         app.config.update(TESTING=False)

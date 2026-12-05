@@ -16,6 +16,7 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
@@ -105,13 +106,13 @@
     height: 16px;
     accent-color: var(--accent);
   }
-  .software { width: 28%; font-weight: 600; }
-  .version { width: 11%; }
+  .software { width: 24%; font-weight: 600; }
+  .version { width: 10%; }
   .version code { white-space: nowrap; }
-  .editor { width: 18%; }
-  .source { width: 12%; }
-  .category { width: 11%; }
-  .license { width: 13%; }
+  .editor { width: 14%; }
+  .source { width: 10%; }
+  .category { width: 10%; }
+  .license { width: 12%; }
   .masters { width: 9%; text-align: center; }
   .note { min-height: 14px; }
   .empty {

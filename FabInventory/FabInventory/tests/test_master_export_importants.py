@@ -91,6 +91,9 @@ class MasterExportImportantsTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 200)
+        # Consomme le flash de l'ajout manuel : la checklist affiche aussi les
+        # messages, et ce test verifie les lignes du tableau, pas les alertes.
+        self.client.get(f"/master/{self.master_id}")
 
     def _csv(self, path):
         response = self.client.get(path)

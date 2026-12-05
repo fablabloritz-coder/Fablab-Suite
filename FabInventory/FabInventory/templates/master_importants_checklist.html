@@ -9,9 +9,24 @@
   .toolbar-actions { flex-wrap: wrap; }
   .toolbar-actions form { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
   .toolbar-actions select { padding: 4px 6px; border: 1px solid #b9b9b9; border-radius: 4px; background: #fff; }
+  .flashes { max-width: 210mm; margin: 12px auto 0; padding: 0 2mm; }
+  .flash { border-radius: 6px; padding: 8px 12px; margin-bottom: 6px; font-weight: 600; }
+  .flash-success { background: #ecfdf5; color: #166534; border: 1px solid #86efac; }
+  .flash-error { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; }
+  .flash-warning { background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; }
+  .flash-message { background: #eff6ff; color: #1e40af; border: 1px solid #93c5fd; }
 </style>
 </head>
-<body data-master-id="{{ master.id }}">
+<body>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flashes no-print">
+    {% for category, message in messages %}
+    <div class="flash flash-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
   <div class="toolbar no-print">
     <a href="{{ url_for('master_detail', master_id=master.id) }}">&larr; Retour à la fiche</a>
     <div class="toolbar-actions">
@@ -22,7 +37,6 @@
           <option value="{{ key }}" {% if key == usage %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
-        {% if usage == 'importants' %}
         <label for="checklistLicense">Licence</label>
         <select id="checklistLicense" name="license" onchange="this.form.submit()">
           {% for key, label in license_labels.items() %}
@@ -41,7 +55,6 @@
           <option value="{{ key }}" {% if key == filters.note %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
-        {% endif %}
         <noscript><button type="submit">Afficher</button></noscript>
       </form>
       {% if usage == 'importants' and software_rows %}
@@ -50,8 +63,19 @@
         <button type="submit">Générer la préparation</button>
       </form>
       {% endif %}
+      <form method="post" action="{{ save_url }}" id="checklistSaveForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="usage" value="{{ usage }}">
+        <input type="hidden" name="license" value="{{ filters.license }}">
+        <input type="hidden" name="category" value="{{ filters.category }}">
+        <input type="hidden" name="note" value="{{ filters.note }}">
+        <input type="hidden" name="checked_json" id="checklistCheckedJson" value="[]">
+        <button type="submit" id="checklistSave">Enregistrer la checklist</button>
+      </form>
       <button type="button" id="checklistUncheckAll">Tout décocher</button>
       <a href="{{ pdf_url }}">Télécharger le PDF</a>
+      <a href="{{ csv_url }}">Télécharger le CSV</a>
+      <a href="{{ history_url }}">Historique</a>
       <a href="{{ url_for('roadmaps_index') }}">Préparer un master</a>
       <button type="button" onclick="window.print()">Imprimer</button>
     </div>
@@ -65,11 +89,11 @@
     </div>
     <div class="summary">{{ software_rows|length }} logiciel{{ 's' if software_rows|length != 1 }} — {{ usage_label }}{% if filters_summary %} · {{ filters_summary }}{% endif %}</div>
     {% if usage == 'importants' %}
-    <p class="hint">Cette checklist ne contient que les logiciels marqués <strong>importants</strong> sur ce master, pas les absences. Les filtres de licence, de catégorie et de note s'appliquent à cette liste ; « Générer la préparation » reprend tous les importants, quel que soit le filtre.</p>
+    <p class="hint">Cette checklist ne contient que les logiciels marqués <strong>importants</strong> sur ce master. Les filtres de licence, de catégorie et de note s'appliquent à cette liste ; « Générer la préparation » reprend tous les importants, quel que soit le filtre.</p>
     {% elif usage == 'to_install' %}
-    <p class="hint">Logiciels absents signalés « À installer ». Cochez chacun une fois installé sur ce master.</p>
+    <p class="hint">Logiciels absents signalés « À installer ». Licence, catégorie et note viennent du dernier scan et du flag du logiciel ; les filtres s'appliquent à cette liste.</p>
     {% else %}
-    <p class="hint">Logiciels absents restés « À vérifier ». Cochez chacun après vérification sur le poste.</p>
+    <p class="hint">Logiciels absents restés « À vérifier ». Licence, catégorie et note viennent du dernier scan et du flag du logiciel ; les filtres s'appliquent à cette liste.</p>
     {% endif %}
 
     <table>
@@ -81,31 +105,25 @@
           <th class="editor">Éditeur</th>
           <th class="source">Source</th>
           <th class="category">Catégorie</th>
+          <th class="license">Licence</th>
           <th>Note</th>
         </tr>
       </thead>
       <tbody>
-        {% set category_labels = {
-          'main': 'Principal',
-          'update': 'Mise à jour',
-          'plugin': 'Plugin',
-          'addon': 'Add-on',
-          'composant': 'Composant',
-          'doublon': 'Doublon'
-        } %}
         {% for row in software_rows %}
         <tr>
-          <td class="done"><input type="checkbox" class="checklist-done" aria-label="Marquer {{ row.software_name }} comme fait"></td>
+          <td class="done"><input type="checkbox" class="checklist-done" value="{{ row.software_name }}" aria-label="Marquer {{ row.software_name }} comme fait"></td>
           <td class="software">{{ row.software_name }}</td>
           <td class="version">{{ row.software_version or '—' }}</td>
           <td class="editor">{{ row.software_editor or '—' }}</td>
           <td class="source">{{ row.software_source or '—' }}</td>
           <td class="category">{{ category_labels.get(row.software_category, row.software_category or '—') }}</td>
+          <td class="license">{{ license_type_labels.get(row.license_type, row.license_type or '—') }}</td>
           <td class="note">{{ row.note or '' }}</td>
         </tr>
         {% else %}
         <tr>
-          <td class="empty" colspan="7">Aucun logiciel pour cet usage.</td>
+          <td class="empty" colspan="8">Aucun logiciel pour cet usage.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -126,30 +144,24 @@
   </div>
   <script>
   (function () {
-    var select = document.getElementById('checklistUsage');
-    var masterId = document.body.getAttribute('data-master-id');
-    var storageKey = 'fabinventory.checklistUsage.' + masterId;
-    var allowed = {{ usage_labels.keys()|list|tojson }};
-    if (select) {
-      var params = new URLSearchParams(window.location.search);
-      var saved = null;
-      try { saved = window.localStorage.getItem(storageKey); } catch (e) { saved = null; }
-      if (!params.has('usage') && saved && allowed.indexOf(saved) !== -1 && saved !== select.value) {
-        params.set('usage', saved);
-        window.location.replace(window.location.pathname + '?' + params.toString());
-        return;
-      }
-      try { window.localStorage.setItem(storageKey, select.value); } catch (e) {}
-      select.addEventListener('change', function () {
-        try { window.localStorage.setItem(storageKey, select.value); } catch (e) {}
-      });
-    }
     var uncheck = document.getElementById('checklistUncheckAll');
     if (uncheck) {
       uncheck.addEventListener('click', function () {
         document.querySelectorAll('.sheet .checklist-done').forEach(function (box) {
           box.checked = false;
         });
+      });
+    }
+
+    var saveForm = document.getElementById('checklistSaveForm');
+    if (saveForm) {
+      saveForm.addEventListener('submit', function () {
+        var checked = Array.prototype.map.call(
+          document.querySelectorAll('.sheet .checklist-done:checked'),
+          function (box) { return box.value; }
+        );
+        var field = document.getElementById('checklistCheckedJson');
+        if (field) field.value = JSON.stringify(checked);
       });
     }
   })();

@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabInventory 2.10.0 : checklists enrichies, historique et icônes
+
+**Fonctionnel**
+- Filtres licence, catégorie et note étendus aux absences (file staff,
+  checklist, PDF et CSV), avec les métadonnées du dernier scan et du flag.
+- Export CSV de la checklist filtrée, aligné sur la page et le PDF.
+- Dernier usage de checklist mémorisé côté serveur (migration 14), remplaçant
+  le stockage local du navigateur.
+- Enregistrement des checklists cochées et page d'historique staff réunissant
+  checklists et décisions d'absence.
+- Aperçu des icônes : navigation clavier ← → entre les logos de la page.
+
+**Vérifications**
+- `python tests/run_all.py` sous Docker Python 3.11 : 44 modules OK.
+- `test_fabinventory` Playwright exécuté localement : OK, avec l'enregistrement
+  de checklist et la page d'historique.
+- Tests racine : 220 tests OK (14 ignorés).
+- JavaScript et compilation Python vérifiés.
+
+**Prochaine action**
+- Publier `fabinventory-v2.10.0` après merge de la PR.
+
+---
+
 ## 2026-12-05 — FabInventory 2.9.0 : checklists filtrables et icônes agrandies
 
 **Fonctionnel**
