@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-05 — PretGo 1.16.0 : relance manuelle d'un rappel
+
+**Fonctionnel**
+- La page Rappel Mail ajoute « Relancer » sur chaque destinataire éligible :
+  l'envoi part immédiatement, sans attendre le scheduler.
+- La relance réutilise la même sélection (retard ou retour < 24 h) et les
+  mêmes garde-fous : email valide, cooldown, plafond de tentatives et journal.
+  Un envoi réussi est tracé dans le journal d'audit (`RAPPEL_MANUEL`).
+- Les refus sont explicites : hors fenêtre, email absent, cooldown avec le
+  temps restant, ou plafond atteint (ligne `blocked` journalisée).
+
+**Vérifications**
+- `cd PretGo && python -m unittest tests.test_relance_manuelle` : 4 tests OK.
+- Suite PretGo complète : à rejouer après le chantier.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` : OK.
+
+**Prochaine action**
+- Bandeau d'état FabBoard (piste 4), étape 1 : message manuel avec échéance.
+
+---
+
 ## 2026-12-05 — PretGo 1.15.0 : prolongation en un clic
 
 **Fonctionnel**

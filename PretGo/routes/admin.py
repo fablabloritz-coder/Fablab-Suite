@@ -581,6 +581,58 @@ def admin_reglages():
                            rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'))
 
 
+def _relancer_rappel_pret(conn, pret_id, rappel_mode):
+    """Envoie un rappel à la demande pour un prêt, avec les garde-fous habituels.
+
+    La sélection, le cooldown, le plafond de tentatives et le journal passent
+    par la même fonction que le scheduler : aucune porte dérobée au spam.
+    """
+    try:
+        pret_id = int(str(pret_id).strip())
+    except (TypeError, ValueError):
+        flash('Prêt invalide.', 'danger')
+        return
+
+    candidats = lister_prets_pour_rappel_mail(conn, pret_ids=[pret_id], mode=rappel_mode)
+    if not candidats:
+        flash(
+            "Ce prêt n'est pas dans la fenêtre de rappel (retard ou retour < 24 h).",
+            'warning',
+        )
+        return
+
+    candidat = candidats[0]
+    if not candidat['email_ok']:
+        flash("Aucun email valide pour cette personne : rappel non envoyé.", 'warning')
+        return
+
+    stats = envoyer_rappels_alertes_email(conn, pret_ids=[pret_id], mode=rappel_mode)
+    conn.commit()
+    if stats.get('error'):
+        flash(stats['error'], 'danger')
+    elif stats.get('envoyes'):
+        _audit.info(
+            'RAPPEL_MANUEL pret=%s personne=%s email=%s type=%s',
+            pret_id, candidat['personne_id'], candidat['email'], candidat['reminder_kind'],
+        )
+        flash('Rappel envoyé manuellement.', 'success')
+    elif stats.get('echecs'):
+        flash("Échec de l'envoi du rappel : consultez l'historique.", 'danger')
+    elif stats.get('bloques'):
+        flash(
+            f"Plafond de tentatives atteint ({candidat['tentative_total']}) : rappel bloqué.",
+            'warning',
+        )
+    elif stats.get('ignores_cooldown'):
+        flash(
+            'Rappel déjà envoyé récemment : nouvel envoi possible dans '
+            f"{candidat['cooldown_restant_h']:.1f} h.",
+            'warning',
+        )
+    else:
+        flash('Rappel non envoyé.', 'warning')
+
+
 @bp.route('/admin/rappel-mail', methods=['GET', 'POST'])
 @admin_required
 def admin_rappel_mail():
@@ -589,6 +641,14 @@ def admin_rappel_mail():
 
     if request.method == 'POST':
         action = request.form.get('action', '').strip()
+        send_one_pret_id = request.form.get('send_one_pret_id', '').strip()
+
+        if send_one_pret_id:
+            rappel_email_mode = _normalize_rappel_email_mode(
+                get_setting('rappel_email_mode', 'overdue_and_24h', conn=conn)
+            )
+            _relancer_rappel_pret(conn, send_one_pret_id, rappel_email_mode)
+            return redirect(url_for('admin.admin_rappel_mail'))
 
         if action == 'save_options':
             rappel_email_mode = _normalize_rappel_email_mode(request.form.get('rappel_email_mode'))

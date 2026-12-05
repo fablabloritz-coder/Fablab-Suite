@@ -146,7 +146,11 @@
                                 </td>
                                 <td>
                                     {% if c.can_send %}
-                                        <span class="badge bg-success">Eligible</span>
+                                        <button type="submit" name="send_one_pret_id" value="{{ c.pret_id }}"
+                                                class="btn btn-sm btn-outline-primary"
+                                                title="Envoyer ce rappel maintenant">
+                                            <i class="bi bi-send"></i> Relancer
+                                        </button>
                                     {% elif not c.email_ok %}
                                         <span class="badge bg-secondary">Email invalide/absent</span>
                                     {% elif c.max_atteint %}
