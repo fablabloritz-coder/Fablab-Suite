@@ -45,7 +45,7 @@ class MasterExportImportantsTests(unittest.TestCase):
                 "VALUES ('PC-EXPORT', 'pc-export', 'inventory')"
             ).lastrowid
             software = [
-                {"n": "Firefox", "v": "128.0", "e": "Mozilla", "src": "Registre"},
+                {"n": "Firefox", "v": "128.0", "e": "Mozilla", "src": "Registre", "cat": "plugin"},
                 {"n": "7-Zip", "v": "24.0", "e": "Igor Pavlov", "src": "Registre"},
                 {"n": "VLC", "v": "3.0", "e": "VideoLAN", "src": "Registre"},
             ]
@@ -59,10 +59,16 @@ class MasterExportImportantsTests(unittest.TestCase):
 
         login_admin(self.client)
         for name in ("Firefox", "7-Zip"):
-            response = self.client.post(
-                "/api/flag",
-                json={"master_id": self.master_id, "name": name, "important": 1},
-            )
+            payload = {"master_id": self.master_id, "name": name, "important": 1}
+            if name == "Firefox":
+                payload.update(
+                    {
+                        "is_licensed": 1,
+                        "license_type": "reseau",
+                        "note": "Cle reseau",
+                    }
+                )
+            response = self.client.post("/api/flag", json=payload)
             self.assertEqual(response.status_code, 200)
 
         # Un logiciel manuel important doit aussi sortir dans l'export cible.
@@ -194,6 +200,55 @@ class MasterExportImportantsTests(unittest.TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertIn("A-Installer.pdf", pdf.headers["Content-Disposition"])
         self.assertIn(b"VLC", pdf.get_data())
+
+    def test_checklist_filtre_licence_categorie_et_note(self):
+        licensed = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&license=licensed"
+        ).get_data(as_text=True)
+        self.assertIn("Sous licence", licensed)
+        self.assertIn("Firefox", licensed)
+        self.assertNotIn("7-Zip", licensed)
+        self.assertNotIn("Autodesk Revit 2026", licensed)
+
+        unlicensed = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&license=unlicensed"
+        ).get_data(as_text=True)
+        self.assertIn("7-Zip", unlicensed)
+        self.assertIn("Autodesk Revit 2026", unlicensed)
+        self.assertNotIn("Firefox", unlicensed)
+
+        plugin = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&category=plugin"
+        ).get_data(as_text=True)
+        self.assertIn("Firefox", plugin)
+        self.assertNotIn("7-Zip", plugin)
+        self.assertNotIn("Autodesk Revit 2026", plugin)
+
+        with_note = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&note=with"
+        ).get_data(as_text=True)
+        self.assertIn("Firefox", with_note)
+        self.assertNotIn("7-Zip", with_note)
+
+        without_note = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&note=without"
+        ).get_data(as_text=True)
+        self.assertIn("7-Zip", without_note)
+        self.assertIn("Autodesk Revit 2026", without_note)
+        self.assertNotIn("Firefox", without_note)
+
+        pdf = self.client.get(
+            f"/master/{self.master_id}/export/importants/pdf"
+            "?usage=importants&license=licensed"
+        )
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn(b"Firefox", pdf.get_data())
+        self.assertNotIn(b"7-Zip", pdf.get_data())
 
     def test_fiche_master_lie_la_checklist(self):
         body = self.client.get(f"/master/{self.master_id}").get_data(as_text=True)

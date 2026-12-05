@@ -313,6 +313,14 @@
 </div>
 {% endif %}
 
+<dialog id="softwareIconDialog" class="software-icon-dialog" aria-labelledby="softwareIconDialogTitle">
+  <div class="software-icon-dialog-head">
+    <strong class="software-icon-dialog-title" id="softwareIconDialogTitle"></strong>
+    <button type="button" class="btn-close" data-icon-close aria-label="Fermer"></button>
+  </div>
+  <img class="software-icon-large" alt="">
+</dialog>
+
 <!-- Edit Modal -->
 <div class="modal fade" id="editModal" tabindex="-1">
   <div class="modal-dialog">
@@ -348,6 +356,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/software_icon_preview.js') }}"></script>
 <script>
 const MASTER_ID = {{ master.id }};
 const SW = {{ software|tojson }};
@@ -431,7 +440,7 @@ function esc(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'
 function swIcon(s) {
   const src = s && typeof s.icon === 'string' ? s.icon : '';
   if (src.indexOf('data:image/png;base64,') === 0) {
-    return '<img src="'+esc(src)+'" alt="" class="software-icon" loading="lazy">';
+    return '<button type="button" class="software-icon-button" data-icon-preview data-icon-src="'+esc(src)+'" data-icon-name="'+esc(s.n)+'" aria-label="Agrandir l\'icone de '+esc(s.n)+'"><img src="'+esc(src)+'" alt="" class="software-icon" loading="lazy"></button>';
   }
   return '<i class="bi bi-app software-icon software-icon-fallback" aria-hidden="true"></i>';
 }

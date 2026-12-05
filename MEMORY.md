@@ -172,7 +172,7 @@ Server maintenance:
 
 ## 15) Current baseline snapshot
 App versions:
-- Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.8.0
+- Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.9.0
 
 Recent commits (latest first):
 - `b6af32f` FabInventory 2.8.0 : absences groupées et checklists par usage (#130)

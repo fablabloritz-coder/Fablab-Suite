@@ -74,6 +74,39 @@ jobs:
         # module dans son propre processus.
         run: python3 tests/run_all.py
 
+  script-powershell:
+    name: Script PowerShell (pwsh)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: FabInventory/FabInventory
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Dependances de l'application
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Presence de PowerShell
+        # Ubuntu latest fournit pwsh ; l'etape echoue clairement si l'image
+        # change, au lieu de laisser le test se marquer ignore.
+        run: pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
+      - name: Analyse du script et autotest reel
+        # FABINVENTORY_REQUIRE_PWSH transforme l'absence de PowerShell en echec.
+        env:
+          FABINVENTORY_REQUIRE_PWSH: "1"
+        run: >-
+          python3 -m unittest
+          tests.test_inventory_script.InventoryScriptContractTests.test_parseur_powershell_et_autotest_si_disponible
+          -v
+
   parc-500-pc:
     name: Parc 500 PC et budgets
     runs-on: ubuntu-latest

@@ -249,6 +249,22 @@ class RoadmapFromImportantsTests(unittest.TestCase):
             body,
         )
         self.assertIn("/roadmaps", body)
+        self.assertIn("Tout décocher", body)
+        self.assertIn('data-master-id="', body)
+        self.assertIn("fabinventory.checklistUsage.", body)
+        for name in ("license", "category", "note"):
+            self.assertIn(f'name="{name}"', body)
+
+    def test_lien_pdf_reprend_les_filtres_actifs(self):
+        body = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=importants&license=licensed&category=main&note=with"
+        ).get_data(as_text=True)
+
+        self.assertIn("usage=importants", body)
+        self.assertIn("license=licensed", body)
+        self.assertIn("category=main", body)
+        self.assertIn("note=with", body)
 
     def test_generation_de_la_preparation_avec_jeton_csrf(self):
         app.config.update(TESTING=False)
