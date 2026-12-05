@@ -586,6 +586,15 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.18.1 — 2026-12-05
+
+#### Sauvegardes et export avec le WAL
+
+- Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.
+- L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check.
+
+---
+
 ### v2.17.0 — 2026-12-02
 
 #### Auteur des étapes dans les exports

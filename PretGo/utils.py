@@ -5,6 +5,7 @@ PretGo — Fonctions utilitaires partagées entre les blueprints.
 from flask import current_app, g, redirect, url_for, flash, session, request, Response
 from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR
 from fabsuite_core.auth import admin_required
+from fabsuite_core.sqlite_backup import copie_coherente
 from reservations_logic import get_reservation_risks
 from datetime import datetime, timedelta
 from functools import wraps
@@ -16,6 +17,7 @@ import os
 import smtplib
 import sqlite3
 import ssl
+import tempfile
 import threading
 import time as _time
 import zipfile
@@ -1823,7 +1825,16 @@ def effectuer_backup(chemin_dest=None):
             with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
                 # Base de données SQLite
                 if os.path.exists(DATABASE_PATH):
-                    zf.write(DATABASE_PATH, 'gestion_prets.db')
+                    fd, base_tmp = tempfile.mkstemp(prefix='pretgo-backup-', suffix='.db')
+                    os.close(fd)
+                    try:
+                        copie_coherente(DATABASE_PATH, base_tmp)
+                        zf.write(base_tmp, 'gestion_prets.db')
+                    finally:
+                        try:
+                            os.remove(base_tmp)
+                        except OSError:
+                            pass
                 # Images matériel
                 if os.path.exists(UPLOAD_FOLDER):
                     for f in os.listdir(UPLOAD_FOLDER):

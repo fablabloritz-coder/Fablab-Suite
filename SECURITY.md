@@ -61,6 +61,19 @@ rétablir l'ancien comportement avec `FABHOME_ALLOW_INSECURE_TLS=1`. Ce mode
 désactive la vérification TLS pour tous les appels sortants : ne l'activer que
 sur un réseau de confiance.
 
+## Sauvegardes SQLite
+
+Les sauvegardes applicatives et les snapshots de la suite utilisent l'API
+`Connection.backup` de SQLite : une base en mode WAL est copiée avec les
+transactions validées qui restent dans le journal, sans archiver `-wal` ou
+`-shm` à la place de la base. Chaque copie est contrôlée avec
+`PRAGMA integrity_check` avant d'être livrée ou archivée.
+
+Les snapshots `suite_backup` passent par un staging temporaire, suivent les
+liens symboliques sans les traverser et vérifient chaque base archivée. Une
+copie incohérente invalide le snapshot au lieu de produire une archive
+trompeuse.
+
 ## Bonnes pratiques pour les contributeurs
 
 - Ne jamais committer de secret, de jeton, de mot de passe ou de donnée réelle.

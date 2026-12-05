@@ -149,6 +149,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.20.1 — 2026-12-05
+
+#### Sauvegardes SQLite cohérentes
+
+- Le socle partagé FabHome embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base.
+
+---
+
 ### v1.20.0 — 2026-12-05
 
 #### Écritures protégées et appels sortants sécurisés

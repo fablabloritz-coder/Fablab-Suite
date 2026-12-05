@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.18.1",
+      "date": "2026-12-05",
+      "title": "Sauvegardes et export avec le WAL",
+      "notes": [
+        "Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.",
+        "L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.1"
+    },
+    {
       "version": "2.17.0",
       "date": "2026-12-02",
       "title": "Auteur des étapes dans les exports",
@@ -307,18 +317,6 @@
         "Les badges de catégorie affichent cette définition en infobulle dans le kanban.",
         "Les exports CSV, HTML et PDF incluent des légendes de catégories et des détails enrichis.",
         "Un nouveau panneau Stats résume les missions par statut, priorité, catégorie, retard et durée moyenne de complétion."
-      ]
-    },
-    {
-      "version": "2.3.3",
-      "date": "2026-05-01",
-      "title": "Cohérence occurrences par type et matériau",
-      "notes": [
-        "Le flag matériau count_occurrences ne s'applique plus hors des familles ciblées (g, m2, feuilles).",
-        "Migration durcie : les valeurs NULL historiques de count_occurrences sont normalisées à 1.",
-        "Edition matériau fiabilisée : si le champ est absent, la valeur par défaut reste 1 (plus de retour à NULL).",
-        "Interface paramètres simplifiée : suppression du mode auto par nom, affichage explicite oui/non.",
-        "Validation complète : 25 tests unitaires passés sur la suite Fabtrack."
       ]
     }
   ],

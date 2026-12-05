@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.20.1",
+      "date": "2026-12-05",
+      "title": "Sauvegardes SQLite cohérentes",
+      "notes": [
+        "Le socle partagé FabHome embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.20.1"
+    },
+    {
       "version": "1.20.0",
       "date": "2026-12-05",
       "title": "Écritures protégées et appels sortants sécurisés",
@@ -21,7 +30,8 @@
         "L'export de configuration masque les secrets par défaut ; l'export complet (?include_secrets=1), l'import et les uploads demandent une session administrateur, et l'export complet est journalisé.",
         "Un export masqué réimporté conserve les secrets déjà enregistrés ; une case explicite permet de les effacer.",
         "Après mise à jour, renouveler les secrets qui ont pu être affichés par une version antérieure (voir SECURITY.md)."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.19.0"
     },
     {
       "version": "1.18.0",

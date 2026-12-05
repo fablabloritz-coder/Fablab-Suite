@@ -181,6 +181,41 @@ class SnapshotTest(unittest.TestCase):
             b"\x89PNG-fake",
         )
 
+    def test_snapshot_capture_les_lignes_wal_non_checkpointees(self):
+        data = self._source_fabtrack(noms=())
+        base = data.path / "fabtrack.db"
+        conn = sqlite3.connect(base)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('wal-only')")
+            conn.commit()
+            self.assertTrue(Path(str(base) + "-wal").exists())
+
+            resultat = suite_backup.creer_snapshot([data], self.dest)
+            self.assertEqual(resultat.status, "ok")
+            archive = resultat.directory / "Fabtrack-data.tgz"
+            with tarfile.open(archive, "r:gz") as tar:
+                noms = tar.getnames()
+            self.assertFalse(
+                any(nom.endswith(("-wal", "-shm")) for nom in noms), noms
+            )
+
+            restauration = self.root / "restauration-wal"
+            extraire(archive, restauration)
+            copie = restauration / "Fabtrack" / "data" / "fabtrack.db"
+            conn_copie = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in conn_copie.execute("SELECT nom FROM Personnes")
+                ]
+            finally:
+                conn_copie.close()
+            self.assertEqual(valeurs, ["wal-only"])
+        finally:
+            conn.close()
+
     def test_une_base_corrompue_invalide_le_snapshot(self):
         source = suite_backup.Source("PretGo", "data", self.root / "pretgo/docker-data/data")
         source.path.mkdir(parents=True)
