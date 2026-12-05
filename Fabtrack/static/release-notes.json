@@ -18,7 +18,8 @@
       "notes": [
         "Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.",
         "L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.1"
     },
     {
       "version": "2.18.0",

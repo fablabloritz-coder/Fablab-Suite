@@ -17,7 +17,8 @@
       "title": "Sauvegarde vérifiée avec le WAL",
       "notes": [
         "Test de non-régression : la sauvegarde FabInventory inclut les lignes encore présentes dans le journal WAL de la base."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.11.1"
     },
     {
       "version": "2.11.0",
