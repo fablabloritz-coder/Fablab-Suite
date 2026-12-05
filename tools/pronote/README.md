@@ -6,6 +6,11 @@ Il sert à répondre à une seule question :
 > Est-ce que `pronotepy` arrive à se connecter directement à notre Pronote,
 > et à voir assez de choses pour savoir où se trouve un élève en retard de prêt ?
 
+Une extension vise aussi l'**espace direction** : emploi du temps d'une classe ou
+d'un élève à un instant donné, et menu de la cantine. Elle utilise le transport
+bas niveau de `pronotepy` mais pas ses classes de compte, qui ne gèrent pas la
+direction.
+
 Le script est en **lecture seule** : il ne modifie aucune note, aucun emploi du temps,
 aucune donnée scolaire. Il se contente de lire ce que le compte a le droit de voir.
 
@@ -23,6 +28,9 @@ aucune donnée scolaire. Il se contente de lire ce que le compte a le droit de v
 4. L'emploi du temps du compte pour le jour demandé.
 5. Pour un élève précis : son emploi du temps du jour, si le compte a le droit
    de le consulter.
+6. En espace direction : la page réellement servie (`mobile.direction.html`, `a=17`),
+   les classes accessibles, l'emploi du temps d'une classe ou d'un élève à l'heure
+   demandée, et le menu de la cantine si le serveur l'expose.
 
 Il affiche aussi la version de Pronote et l'espace utilisé, ce qui aide à comprendre
 les refus.
@@ -99,23 +107,42 @@ L'URL doit pointer **directement vers Pronote**, sans passer par l'ENT :
 - `https://<id>.index-education.net/pronote/eleve.html`
 - `https://<id>.index-education.net/pronote/parent.html`
 - `https://<id>.index-education.net/pronote/viescolaire.html`
+- `https://<id>.index-education.net/pronote/mobile.direction.html` (direction)
 
-Le script ajoute `?login=true` pour éviter que Pronote renvoie vers l'ENT.
+Le script ajoute `?login=true` pour éviter que Pronote renvoie vers l'ENT. En
+direction, il normalise aussi `direction.html` vers la page mobile et ajoute
+`fd=1` et un identifiant d'appareil mobile.
 
 Si tu ne connais pas la page : ouvre Pronote dans ton navigateur **sans passer par
 Mon Bureau Numérique**, connecte-toi, et copie l'adresse de la page de connexion.
-Elle finit souvent par `eleve.html`, `parent.html` ou `viescolaire.html`.
+Elle finit souvent par `eleve.html`, `parent.html`, `viescolaire.html` ou
+`mobile.direction.html`.
 
-Pour un compte **administrateur** ou **vie scolaire**, essaie d'abord :
+Pour un compte **vie scolaire** :
 
 ```dotenv
 PRONOTE_SPACE=viescolaire
 PRONOTE_URL=https://<id>.index-education.net/pronote/viescolaire.html?login=true
 ```
 
+Pour un compte **direction / administration** :
+
+```dotenv
+PRONOTE_SPACE=direction
+PRONOTE_URL=https://<id>.index-education.net/pronote/mobile.direction.html?login=true
+PRONOTE_USERNAME=identifiant_direction
+PRONOTE_PASSWORD=mot_de_passe_direction
+```
+
+> La direction n'est acceptée qu'en **mot de passe direct**. Le QR code et le
+> jeton direction sont refusés par ce diagnostic. Si le serveur redirige vers
+> l'ENT, le script le dit et s'arrête : aucun contournement n'est tenté.
+>
 > `pronotepy` ne gère **pas** les pages `professeur.html`, `administratif.html`
-> ou `administration.html`. Si ton compte n'existe que sur ces pages, le script
-> s'arrêtera avec un message explicite : c'est déjà une réponse au diagnostic.
+> ou `administration.html`. La page direction attendue est `mobile.direction.html`
+> (ou `direction.html`, normalisée). Si ton compte n'existe que sur une autre
+> page, le script s'arrêtera avec un message explicite : c'est déjà une réponse
+> au diagnostic.
 
 ---
 
@@ -146,6 +173,26 @@ Le script cherche l'élève dans les classes accessibles, puis tente de lire son
 du temps du jour. **Attention** : `pronotepy` n'a pas d'API officielle pour l'emploi du
 temps d'un autre élève. Le script fait une tentative interne, en lecture seule, et te
 dit clairement si elle fonctionne ou non. C'est justement le cœur du diagnostic.
+
+### Espace direction : classe, élève, cantine
+
+```powershell
+# Emploi du temps d'une classe à l'instant présent
+python tools\pronote\probe.py --space direction --class "2nde A"
+
+# Emploi du temps d'un élève à une heure précise
+python tools\pronote\probe.py --space direction --class "2nde A" --student "DUPONT Marie" --at 10:30
+
+# Menu de la cantine du jour demandé
+python tools\pronote\probe.py --space direction --class "2nde A" --date 2026-12-05
+```
+
+Le script affiche d'abord la page et le type d'espace réellement reçus, puis les
+classes accessibles. Il lit ensuite l'emploi du temps avec l'onglet direction
+(`PageEmploiDuTemps`, onglet 60) et le menu avec `PageMenus` (onglet 10), puis
+`PageAccueil` (onglet 7) en repli. **Le menu n'est pas garanti** : un refus ou un
+menu vide est signalé comme résultat de diagnostic, pas comme une erreur de
+configuration.
 
 ### Changer de date
 
@@ -301,7 +348,11 @@ bloque.
 | `PRONOTE_PASSWORD est absent ou vide` | Le `.env` n'est pas rempli ou n'est pas au bon endroit. | Vérifie `tools\pronote\.env`, pas un autre fichier. |
 | `CryptoError` | Mot de passe refusé, ou mot de passe ENT utilisé à la place. | Utilise le mot de passe Pronote direct. |
 | `ENTLoginError` | Pronote renvoie vers Mon Bureau Numérique. | Utilise l'URL directe avec `?login=true`, ou le mode QR. |
-| `Espace Pronote non gere` | L'URL pointe vers `professeur.html` ou `administratif.html`. | C'est la limite de `pronotepy` ; essaie `viescolaire.html`. |
+| `Espace Pronote non gere` | L'URL pointe vers `professeur.html`, `administratif.html` ou une page inconnue. | Pour la direction, utilise `mobile.direction.html` et `PRONOTE_SPACE=direction`. |
+| `Mauvais type d'espace pour la direction mobile` | La page annonce `a=16` (direction desktop) au lieu de `a=17`. | Utilise `mobile.direction.html` : le script normalise `direction.html`. |
+| `Page mobile.direction.html lue, mais initialisation Pronote echouee` | La page est correcte, mais la version Pronote ne repond pas au handshake attendu. | Envoie la sortie : c'est un probleme de version ou de page, pas de mot de passe. |
+| `La page a ete redirigee vers l'ENT` | Le serveur exige Mon Bureau Numérique. | Le diagnostic s'arrête : aucun contournement ENT n'est tenté. |
+| `double authentification` | Le compte direction demande un PIN ou l'enregistrement d'un appareil. | Le diagnostic ne fait aucune écriture : fais valider l'appareil dans le client officiel, puis relance. |
 | `ParsingError` | La page ou la version de Pronote n'est pas gérée. | Envoie la sortie : c'est une information de diagnostic. |
 | `ModuleNotFoundError: pronotepy` | La dépendance n'est pas installée. | Relance `python -m pip install -r tools\pronote\requirements.txt`. |
 | `Aucun eleve trouve` | Nom mal orthographié, ou classes non accessibles. | Vérifie l'orthographe ; sinon le compte n'a pas les droits. |
@@ -313,14 +364,19 @@ bloque.
 
 - `pronotepy` est en **maintenance** : les comptes élève sont bien couverts, les
   comptes parent et vie scolaire partiellement, les comptes professeur très
-  partiellement. Les comptes **administrateur** peuvent ne pas être supportés.
-  C'est précisément ce que ce test doit révéler.
+  partiellement. La direction n'est **pas** couverte par ses classes de compte ;
+  ce diagnostic utilise son transport bas niveau et des requêtes direction.
 - L'emploi du temps d'un **autre élève** n'est pas une fonction officielle de
   `pronotepy`. Le script tente une requête interne ; elle peut être refusée selon
   les droits. Si elle échoue, il faudra passer par une autre bibliothèque ou une
   autre approche.
-- Le script ne gère pas l'ENT. Si Pronote exige l'ENT, le mode QR/jeton est la
-  solution de repli.
+- En direction, l'onglet emploi du temps 60 est documenté par Blocksnote et le
+  roster `ListeRessources` 105 par pronotepy, mais pas par la documentation
+  officielle. Le menu (`PageMenus` 10) n'est pas prouvé pour la direction : il
+  est tenté en repli et peut être refusé.
+- Le script ne gère pas l'ENT. Si Pronote exige l'ENT, le diagnostic direction
+  s'arrête avec un message explicite ; le QR/jeton reste disponible pour les
+  espaces élève/parent/vie scolaire, pas pour la direction.
 - Le script ne fait pas de cache et ne tourne pas en permanence : c'est un test
   ponctuel.
 
@@ -333,6 +389,45 @@ bloque.
 
 Ces projets sont non officiels et ne sont pas affiliés à Index Éducation.
 
+### Ce que la recherche a établi (05/12/2026)
+
+**Vérifié dans le code ou dans les pages publiques :**
+
+- `direction.html` expose `a=16` ; `mobile.direction.html` expose `a=17`.
+- `InfoMobileApp.json` annonce l'« Espace Direction » avec `genreEspace=17` et
+  l'URL `mobile.direction.html`.
+- Blocksnote définit `ADMINISTRATOR = 17`, un `AdministratorAuthenticator`, et
+  utilise l'onglet 60 pour `PageEmploiDuTemps` et les classes de
+  `ParametresUtilisateur`.
+- `pronotepy` documente `ListeRessources` onglet 105 et `PageMenus` onglet 10,
+  mais ne fournit aucune classe de compte direction.
+- Pawnote-LTS ne connaît que les types élève, parent et professeur ; Papillon
+  force un compte élève ; les serveurs MCP `HAL-XP/mcp-pronotes` et
+  `thomasgreissler/pronote-mcp` utilisent les clients `pronotepy` élève/parent.
+  Aucun ne fournit de client direction prêt à l'emploi.
+
+**Supposé ou non validé pour notre établissement :**
+
+- L'onglet 60, le roster 105 et le menu 10 peuvent être refusés selon les droits
+  du compte direction.
+- Le menu de la cantine n'est pas prouvé pour la direction ; c'est un essai avec
+  repli, pas une garantie.
+- La connexion directe par mot de passe est implémentée, mais aucun test réel
+  n'a été fait sur notre Pronote. Si l'ENT impose son passage, le script le dit
+  et s'arrête.
+
+Sources principales :
+
+- <https://github.com/bain3/pronotepy/blob/master/PRONOTE%20protocol.md>
+- <https://github.com/BlocksHub/Blocksnote/blob/main/src/types/authentication.ts>
+- <https://github.com/BlocksHub/Blocksnote/blob/main/src/structures/authentication/AdministratorAuthenticator.ts>
+- <https://github.com/BlocksHub/Blocksnote/blob/main/src/routes/PageEmploiDuTemps/Common.ts>
+- <https://github.com/BlocksHub/Pawnote-LTS/blob/main/src/models/account-kind.ts>
+- <https://github.com/BlocksHub/Pawnote-LTS/blob/main/src/api/menus.ts>
+- <https://github.com/PapillonApp/Papillon/blob/dev/app/%28onboarding%29/services/pronote/browser.tsx>
+- <https://github.com/HAL-XP/mcp-pronotes/blob/master/server.py>
+- <https://github.com/thomasgreissler/pronote-mcp/blob/main/src/pronote_mcp/client.py>
+
 ---
 
 ## 9. Sécurité
@@ -344,7 +439,10 @@ Ces projets sont non officiels et ne sont pas affiliés à Index Éducation.
 - Le script ne les affiche pas et ne les envoie nulle part.
 - Le mode QR peut enregistrer un appareil et faire tourner le jeton : c'est le
   fonctionnement normal de l'authentification Pronote, pas une modification de
-  données scolaires.
+  données scolaires. Ce mode n'est pas utilisé pour la direction.
+- En direction, le diagnostic ne fait **aucun** appel de sécurisation (pas
+  d'enregistrement d'appareil, pas de validation de PIN) : la double
+  authentification est un blocage signalé, pas contournée.
 - Après le test, tu peux supprimer `tools\pronote\.env` et
   `tools\pronote\credentials.json`.
 
@@ -371,7 +469,11 @@ python tools\pronote\probe.py --student "DUPONT Marie"
 # 5. Avec un compte vie scolaire
 python tools\pronote\probe.py --space viescolaire --student "DUPONT Marie"
 
-# 6. Repli QR code (puis réutilisation du jeton)
+# 6. Espace direction (lecture seule)
+python tools\pronote\probe.py --space direction --class "2nde A" --at 10:30
+python tools\pronote\probe.py --space direction --class "2nde A" --student "DUPONT Marie"
+
+# 7. Repli QR code (puis réutilisation du jeton) — pas pour la direction
 python tools\pronote\probe.py --mode qrcode --save-credentials tools\pronote\credentials.json
 python tools\pronote\probe.py
 ```
