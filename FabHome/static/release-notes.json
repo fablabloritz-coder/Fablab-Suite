@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.16.0",
+      "date": "2026-12-05",
+      "title": "Voile coloré et flou sur le launchpad",
+      "notes": [
+        "Launchpad : chaque illustration reçoit un voile transparent de la couleur du lien « Ouvrir » de son application ; les images personnalisées restent affichées en entier.",
+        "Les illustrations sont légèrement floutées (2 px) pour garder le texte, les badges et les statuts lisibles sans masquer le visuel.",
+        "PretGo : le cadrage de l'illustration est décalé vers le bas pour conserver l'échange de matériel et le clavier dans le bandeau.",
+        "Le vignettage et les réglages d'opacité existants restent appliqués par-dessus l'image."
+      ]
+    },
+    {
       "version": "1.15.0",
       "date": "2026-12-04",
       "title": "Mise à jour FabHome dans le launchpad",

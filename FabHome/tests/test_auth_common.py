@@ -95,7 +95,11 @@ class AdminAuthStoreTests(unittest.TestCase):
             data = json.load(handle)
 
         self.assertEqual(data["username"], DEFAULT_ADMIN_USERNAME)
-        self.assertNotIn(DEFAULT_ADMIN_PASSWORD, data["password_hash"])
+        # Le hash scrypt peut contenir « 1234 » par hasard : vérifier qu'il
+        # n'est pas le mot de passe en clair et qu'il authentifie bien le compte.
+        self.assertNotEqual(data["password_hash"], DEFAULT_ADMIN_PASSWORD)
+        self.assertTrue(
+            self.store.verify(DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD))
         self.assertTrue(data["must_change_password"])
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)

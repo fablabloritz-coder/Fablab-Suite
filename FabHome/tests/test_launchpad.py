@@ -307,6 +307,9 @@ class FabHomeLaunchpadTests(unittest.TestCase):
                 os.path.dirname(__file__), '..', 'static', 'img', 'apps',
                 f'{app_id}.webp')))
         self.assertIn('--launchpad-app-bg-opacity: 0.2', html)
+        self.assertIn('data-suite-app-key="pretgo"', html)
+        self.assertIn('data-suite-app-custom="0"', html)
+        self.assertIn('launchpad-app-media-image', html)
 
     def test_launchpad_exposes_default_vignette(self):
         self.models.update_setting('home_mode', 'launchpad', 1)
@@ -331,6 +334,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         html = self._html()
         self.assertIn('/uploads/suite-bg/capture.png', html)
         self.assertIn('--launchpad-app-bg-opacity: 0.3', html)
+        self.assertIn('data-suite-app-custom="1"', html)
 
     def test_unsafe_background_path_falls_back_to_the_default(self):
         self._set_background(
