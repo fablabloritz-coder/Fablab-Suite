@@ -12,12 +12,19 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if os.path.join(ROOT, "FabHome") not in sys.path:
-    sys.path.insert(0, os.path.join(ROOT, "FabHome"))
+FABHOME = os.path.join(ROOT, "FabHome")
+sys.path.insert(0, FABHOME)
+try:
+    from fabsuite_core.auth import admin_required, init_admin_auth  # noqa: E402
+finally:
+    # FabHome/tests est un paquet regulier : le laisser dans sys.path masquerait
+    # le paquet `tests` racine importe par test_backup_states_js.
+    try:
+        sys.path.remove(FABHOME)
+    except ValueError:
+        pass
 
 from flask import Flask  # noqa: E402
-
-from fabsuite_core.auth import admin_required, init_admin_auth  # noqa: E402
 
 
 class SessionVersionTests(unittest.TestCase):
