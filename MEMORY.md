@@ -172,9 +172,11 @@ Server maintenance:
 
 ## 15) Current baseline snapshot
 App versions:
-- Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.10.0
+- Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.11.0
 
 Recent commits (latest first):
+- `ac46da0` Docs : lier les notes de version aux releases publiées (#138)
+- `ed454bc` FabInventory 2.11.0 : historique filtrable et checklists groupées (#137)
 - `018b3cb` FabInventory 2.10.0 : checklists enrichies et historique (#134)
 - `4b7dcfb` FabInventory 2.9.0 : checklists filtrables et icônes agrandies (#132)
 - `b6af32f` FabInventory 2.8.0 : absences groupées et checklists par usage (#130)
@@ -183,8 +185,6 @@ Recent commits (latest first):
 - `dcbf279` Docs : lier les notes de version aux releases publiées (#125)
 - `12238d1` FabHome 1.16.1 : corriger le launchpad mobile (#124)
 - `374c203` Docs : lier les notes de version aux releases publiées (#123)
-- `c33c1f7` FabHome 1.16.0 : voile, flou et cadrage des illustrations (#122)
-- `247910d` FabHome 1.15.0 : mise à jour FabHome dans le launchpad (#120)
   redondantes d'un meme episode au demarrage (une seule conservee)
 - PretGo 1.11.1 : historique des rappels lisible (rangs X/limite, lignes
   bloquees « — », dates et en-tetes sur une ligne)
