@@ -767,9 +767,9 @@
                                     <div class="d-flex align-items-center gap-2">
                                         <input type="range" class="form-range" id="launchpad-vignette"
                                                name="launchpad_vignette" min="0" max="80" step="5"
-                                               value="{{ settings.get('launchpad_vignette', '45') }}"
+                                               value="{{ settings.get('launchpad_vignette', '80') }}"
                                                data-launchpad-vignette>
-                                        <output data-launchpad-vignette-value>{{ settings.get('launchpad_vignette', '45') }} %</output>
+                                        <output data-launchpad-vignette-value>{{ settings.get('launchpad_vignette', '80') }} %</output>
                                     </div>
                                 </div>
                                 <div class="mb-2">
@@ -777,9 +777,9 @@
                                     <div class="d-flex align-items-center gap-2">
                                         <input type="range" class="form-range" id="launchpad-blur"
                                                name="launchpad_blur" min="0" max="10" step="1"
-                                               value="{{ settings.get('launchpad_blur', '2') }}"
+                                               value="{{ settings.get('launchpad_blur', '3') }}"
                                                data-launchpad-blur>
-                                        <output data-launchpad-blur-value>{{ settings.get('launchpad_blur', '2') }} px</output>
+                                        <output data-launchpad-blur-value>{{ settings.get('launchpad_blur', '3') }} px</output>
                                     </div>
                                 </div>
                                 <div class="mb-2">
@@ -787,9 +787,9 @@
                                     <div class="d-flex align-items-center gap-2">
                                         <input type="range" class="form-range" id="launchpad-tint"
                                                name="launchpad_tint" min="0" max="50" step="1"
-                                               value="{{ settings.get('launchpad_tint', '14') }}"
+                                               value="{{ settings.get('launchpad_tint', '30') }}"
                                                data-launchpad-tint>
-                                        <output data-launchpad-tint-value>{{ settings.get('launchpad_tint', '14') }} %</output>
+                                        <output data-launchpad-tint-value>{{ settings.get('launchpad_tint', '30') }} %</output>
                                     </div>
                                 </div>
                                 {% if launchpad_apps %}

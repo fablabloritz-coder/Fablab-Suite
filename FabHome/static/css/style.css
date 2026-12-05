@@ -1628,7 +1628,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 /* Le launchpad n'impose plus de hauteur à la grille : les cartes Bento
    prennent leur hauteur de contenu et la page défile (même base que la grille). */
 .launchpad {
-    --launchpad-app-vignette: 0.45;
+    --launchpad-app-vignette: 0.8;
     width: 100%;
     max-width: 95vw;
     min-width: 0;
@@ -2043,7 +2043,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 .launchpad-app {
     --launchpad-app-color: #38BDF8;
     /* Le flou et le voile sont posés sur .launchpad pour être réglables
-       globalement ; les valeurs de repli restent 2px et 0.14. */
+       globalement ; les valeurs de repli restent 3px et 0.30. */
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -2082,7 +2082,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     background-position: center;
     background-repeat: no-repeat;
     background-size: cover;
-    filter: blur(var(--launchpad-app-blur, 2px));
+    filter: blur(var(--launchpad-app-blur, 3px));
     transform: scale(1.02);
     pointer-events: none;
 }
@@ -2106,7 +2106,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     inset: 0;
     z-index: 1;
     background: var(--launchpad-app-color);
-    opacity: var(--launchpad-app-tint, 0.14);
+    opacity: var(--launchpad-app-tint, 0.3);
     pointer-events: none;
 }
 
@@ -2120,7 +2120,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         rgb(11 15 23 / calc(0.2 + var(--launchpad-app-bg-opacity, 0.2) * 0.6)) 0%,
         transparent 34%
     );
-    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.45) * 0.6));
+    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.8) * 0.6));
     pointer-events: none;
 }
 

@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabHome 1.18.0 : illustrations du launchpad plus contrastées
+
+**Fonctionnel**
+- Valeurs de base des illustrations des boutons d'applications figées : 3 px de
+  flou, 30 % de voile coloré et 80 % de vignettage (`SUITE_BLUR_DEFAULT`,
+  `SUITE_TINT_DEFAULT`, `SUITE_VIGNETTE_DEFAULT`), reprises dans les réglages
+  par défaut des profils, le rendu du launchpad, les curseurs Apparence,
+  l'envoi JS et les replis CSS.
+- Migration de schéma 2026120501 : les profils encore sur les anciennes valeurs
+  de base (2 px, 14 %, 45 %) sont alignés une fois ; toute valeur choisie par
+  l'utilisateur est conservée et l'alignement ne se rejoue plus.
+- La migration d'opacité 1.11.0 est désormais bornée à sa propre version pour
+  ne pas rejouer lors des bumps de schéma ultérieurs.
+
+**Vérifications**
+- `python -m unittest discover -s FabHome/tests` sous Docker : 113 tests OK,
+  dont le nouveau `test_existing_default_media_settings_are_realigned_once`.
+- `node --check FabHome/static/js/app.js` OK.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` OK ; 1.18.0 en
+  tête des notes et du changelog README.
+- Le scénario visuel e2e fixe explicitement 5 px / 22 % / 55 % : les références
+  versionnées restent valides, aucune régénération attendue.
+- `release_publish.py --app ./FabHome --check` signale le lien de la note 1.18.0
+  tant que le tag `fabhome-v1.18.0` n'existe pas : contrôle à rejouer après la
+  création du tag.
+
+**Prochaine action**
+- Publier `fabhome-v1.18.0` (tag + release) une fois la PR mergée.
+
+---
+
 ## 2026-12-05 — Tests e2e : régression visuelle du launchpad FabHome
 
 **Fonctionnel**
