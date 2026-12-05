@@ -1,0 +1,135 @@
+# Récupération du compte administrateur
+
+Ce document décrit la procédure locale de récupération du compte `admin` des
+cinq applications FabLab Suite. Elle ne passe par aucune route HTTP : il faut
+un accès shell à l'installation.
+
+## Quand l'utiliser
+
+- Le mot de passe `admin` est perdu ou le compte est verrouillé.
+- Une session administrateur doit être révoquée immédiatement.
+- Le drapeau « mot de passe par défaut » doit être rétabli après une
+  réinitialisation.
+
+Le CLI ne sert pas à créer un compte partagé, à changer de rôle ni à remplacer
+une politique de mots de passe. Le compte `admin` reste unique et partagé
+(décision reportée à un chantier ultérieur).
+
+## Fichiers concernés
+
+| Application | Fichier | Version de session |
+|---|---|---|
+| FabHome | `FabHome/data/admin_auth.json` | `session_version` |
+| Fabtrack | `Fabtrack/data/admin_auth.json` | `session_version` |
+| PretGo | `PretGo/data/admin_auth.json` | `session_version` |
+| FabBoard | `FabBoard/data/admin_auth.json` | `session_version` |
+| FabInventory | `FabInventory/FabInventory/fabinventory.db` | `app_meta.auth_epoch` |
+
+FabInventory utilise SQLite (`admin_users`, `app_meta`, `audit_log`). En
+déploiement Docker, sa base se trouve par défaut dans `/data/fabinventory.db` ;
+la variable `FABINVENTORY_DB_PATH` permet de pointer le CLI vers un autre
+fichier. Les quatre autres applications stockent leur état dans le volume
+`data/` monté par `docker compose`.
+
+## Commandes
+
+Depuis la racine du dépôt (ou de l'installation) :
+
+```bash
+# État des cinq comptes, sans divulgation de hash ni de mot de passe
+python3 suite_admin.py auth status
+
+# Cibler une application
+python3 suite_admin.py auth status --app fabtrack
+
+# Réinitialiser un compte avec un mot de passe généré, affiché une seule fois
+python3 suite_admin.py auth reset --app fabhome --generate
+
+# Fournir le mot de passe par l'entrée standard (jamais en argument)
+printf '%s\n' "$NOUVEAU_MOT_DE_PASSE" | \
+  python3 suite_admin.py auth reset --app fabinventory --password-stdin
+
+# Les cinq applications, avec confirmation explicite
+python3 suite_admin.py auth reset --app all --generate --yes
+
+# Simuler sans écrire
+python3 suite_admin.py auth reset --app pretgo --generate --dry-run
+```
+
+`--root` désigne le dossier qui contient les applications :
+
+```bash
+python3 suite_admin.py auth status --root /srv/fablab-suite
+```
+
+Par défaut, `--root` est le dossier du script.
+
+## Options de `auth reset`
+
+| Option | Effet |
+|---|---|
+| `--app <nom>` | `fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory` ou `all` (obligatoire). |
+| `--generate` | Génère un mot de passe aléatoire et l'affiche une fois. |
+| `--password-stdin` | Lit le mot de passe sur l'entrée standard, sans écho. |
+| `--dry-run` | Affiche l'action et la version cible sans écrire ni sauvegarder. |
+| `--yes` | Confirme `--app all` (obligatoire hors `--dry-run`). |
+| `--force-change` | Impose le changement à la prochaine connexion (défaut). |
+| `--no-force-change` | Ne l'impose pas ; exige aussi `--i-know`. |
+| `--wait <secondes>` | Attente d'un éventuel verrou SQLite pour FabInventory. |
+| `--json` | Sortie machine ; `--generate` exige alors `--show-password`. |
+| `--show-password` | Avec `--json`, inclut le mot de passe généré. |
+
+Un seul des modes `--generate` et `--password-stdin` doit être fourni. Le CLI
+refuse un mot de passe vide, un fichier JSON illisible et une base FabInventory
+sans schéma `admin_users` / `app_meta`.
+
+## Garanties
+
+- **Sauvegarde avant écriture** : l'ancien fichier est copié en
+  `admin_auth.json.bak-AAAAMMJJ-HHMMSS` (ou
+  `fabinventory.db.bak-AAAAMMJJ-HHMMSS`) avec des droits `0600` sur POSIX.
+- **Écriture atomique** : le JSON est écrit dans un fichier temporaire du même
+  dossier, synchronisé puis renommé ; les droits finaux sont `0600`.
+- **Pas de secret en argument** : le mot de passe ne figure ni dans la ligne de
+  commande, ni dans le journal, ni dans la sortie `--json` sans
+  `--show-password`.
+- **Version de session incrémentée** : `session_version` passe de `N` à `N+1`
+  (ou `auth_epoch` pour FabInventory). Toutes les sessions déjà ouvertes sont
+  détruites à leur prochain appel, y compris celles d'autres navigateurs.
+- **Journalisation** : un événement `auth_reset_cli` est ajouté avec l'acteur
+  `cli`, l'adresse `local`, le drapeau de changement et la nouvelle version.
+  Les quatre applications JSON écrivent dans `data/audit.log` ; FabInventory
+  écrit dans sa table `audit_log`.
+- **Changement forcé** : par défaut, la page de mot de passe est imposée à la
+  prochaine connexion. `admin / 1234` n'est jamais rétabli par le CLI.
+
+Le CLI n'écrit pas de route HTTP et ne contacte aucun service. Il doit être
+exécuté avec les droits du compte qui possède les fichiers de données.
+
+## Après un reset
+
+1. Se connecter avec `admin` et le mot de passe affiché.
+2. Changer immédiatement le mot de passe si `--no-force-change` a été utilisé.
+3. Vérifier `auth status` : `CHANGEMENT` doit valoir `oui` tant que le mot de
+   passe par défaut n'a pas été remplacé.
+4. Vérifier que les autres navigateurs sont renvoyés à `/admin/login`.
+
+## Restaurer une sauvegarde
+
+Arrêter l'application concernée, puis remplacer le fichier courant par la
+sauvegarde `*.bak-*` en conservant ses droits, et redémarrer. Pour FabInventory,
+arrêter l'application avant de remplacer la base et supprimer les éventuels
+fichiers `-wal` / `-shm` associés. La version de session de la sauvegarde
+antérieure ne correspondra plus aux cookies courants : les sessions seront
+révoquées, ce qui est attendu.
+
+## Limites connues
+
+- Un accès shell au volume de données reste nécessaire ; le CLI n'est pas
+  exposé par HTTP.
+- Le compte `admin` est partagé : le journal distingue `cli` et les actions
+  nominatives, mais pas plusieurs administrateurs.
+- Un fichier JSON corrompu n'est pas réparé automatiquement ; le CLI s'arrête
+  et demande une restauration manuelle.
+- FabInventory doit être arrêté ou son verrou attendu (`--wait`) pendant un
+  reset SQLite.

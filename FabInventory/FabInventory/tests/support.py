@@ -5,6 +5,7 @@ de chaque fichier) ; ce module fournit la remise a zero entre deux cas de test.
 """
 
 import os
+import sqlite3
 
 
 def login_admin(client):
@@ -14,11 +15,26 @@ def login_admin(client):
     role ou avec un role inconnu retombe sur technicien. Les tests du role
     technicien passent par une vraie connexion (`test_admin_roles.py`).
     """
+    epoch = 0
+    chemin = os.environ.get("DB_PATH")
+    if chemin and os.path.isfile(chemin):
+        try:
+            connexion = sqlite3.connect(chemin)
+            ligne = connexion.execute(
+                "SELECT value FROM app_meta WHERE key = 'auth_epoch'"
+            ).fetchone()
+            connexion.close()
+            if ligne:
+                epoch = max(0, int(ligne[0]))
+        except (sqlite3.Error, TypeError, ValueError):
+            epoch = 0
+
     with client.session_transaction() as session:
         session["admin_logged_in"] = True
         session["admin_username"] = "admin"
         session["admin_user_id"] = 1
         session["admin_role"] = "admin"
+        session["auth_epoch"] = epoch
 
 
 def reset_temp_db(init_db):

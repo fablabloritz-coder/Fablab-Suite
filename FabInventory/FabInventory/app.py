@@ -37,7 +37,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.11.1"
+APP_VERSION = "2.12.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1409,6 +1409,25 @@ def _admin_password_is_default(db):
     return bool(row and row["value"] == "1")
 
 
+def _auth_epoch(db):
+    """Version globale d'authentification, incrémentée par un reset admin."""
+    row = db.execute("SELECT value FROM app_meta WHERE key = 'auth_epoch'").fetchone()
+    try:
+        return max(0, int(row["value"])) if row else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _bump_auth_epoch(db):
+    """Invalide toutes les sessions existantes et retourne la nouvelle version."""
+    db.execute(
+        "INSERT INTO app_meta (key, value) VALUES ('auth_epoch', '1') "
+        "ON CONFLICT(key) DO UPDATE SET value = "
+        "CAST(CAST(COALESCE(NULLIF(value, ''), '0') AS INTEGER) + 1 AS TEXT)"
+    )
+    return _auth_epoch(db)
+
+
 @app.context_processor
 def _inject_role():
     """Expose le rôle aux templates : la décision d'accès reste côté serveur."""
@@ -1572,6 +1591,20 @@ _PUBLIC_WRITE_ENDPOINTS = {
     "api_prof_creer_demande",
     "api_prof_annuler_demande",
 }
+
+
+@app.before_request
+def _revoke_stale_admin_session():
+    """Un reset CLI ou un changement de mot de passe révoque les autres sessions."""
+    if not session.get("admin_logged_in"):
+        return None
+    try:
+        session_epoch = int(session.get("auth_epoch"))
+    except (TypeError, ValueError):
+        session_epoch = 0
+    if session_epoch != _auth_epoch(get_db()):
+        session.clear()
+    return None
 
 
 @app.before_request
@@ -2010,6 +2043,7 @@ def admin_login():
             session['admin_username'] = username
             session['admin_user_id'] = user['id']
             session['admin_role'] = role
+            session['auth_epoch'] = _auth_epoch(db)
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
@@ -2616,6 +2650,7 @@ def admin_settings():
                 "UPDATE admin_users SET password_hash=? WHERE id=?",
                 (generate_password_hash(new_password), user_id)
             )
+            new_epoch = _bump_auth_epoch(db)
             # Le drapeau ne concerne que le compte seede `admin` : un autre
             # administrateur ne doit pas pouvoir lever l'obligation en changeant
             # son propre mot de passe.
@@ -2633,6 +2668,7 @@ def admin_settings():
                 "Mot de passe modifié",
             )
             db.commit()
+            session['auth_epoch'] = new_epoch
             session.pop("force_password_change", None)
             flash("Mot de passe modifié.", "success")
             return redirect(url_for('admin_dashboard'))

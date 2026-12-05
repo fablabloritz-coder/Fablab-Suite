@@ -75,6 +75,7 @@ jobs:
         run: |
           python3 -m py_compile \
             suite_backup.py \
+            suite_admin.py \
             fabsuite_ssh_gui.py \
             changelog_gen.py \
             release_notes_gen.py \

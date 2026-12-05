@@ -1,14 +1,24 @@
 {
   "history": [
     {
+      "version": "2.19.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le CLI local suite_admin.py réinitialise le compte admin de Fabtrack avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.",
+        "session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
+        "Le mot de passe est accepté par génération ou entrée standard, jamais en argument."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.19.0"
+    },
+    {
       "version": "2.18.1",
       "date": "2026-12-05",
       "title": "Sauvegardes et export avec le WAL",
       "notes": [
         "Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.",
         "L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.1"
+      ]
     },
     {
       "version": "2.18.0",
@@ -303,20 +313,6 @@
         "Correction du calcul de surface pour les activités multi-occurrences : le champ occurrence était toujours lu depuis le panneau Impression 3D même lors d'une Découpe Laser/CNC.",
         "Historique > modal d'édition : les champs Format papier et Type de feuille sont maintenant des listes déroulantes (cohérentes avec la saisie principale).",
         "Historique > modal d'édition : les secondes de l'heure de saisie sont désormais préservées lors d'une modification, évitant le déplacement de la ligne dans le tri."
-      ]
-    },
-    {
-      "version": "2.4.0",
-      "date": "2026-05-16",
-      "title": "Filtres avancés dans les statistiques et les exports",
-      "notes": [
-        "Trois nouveaux filtres dans la page Statistiques : Référent, Classe et Mot-clé projet.",
-        "Les filtres s'appliquent à la fois aux graphiques (actualisation) et aux exports.",
-        "Export CSV : lignes de métadonnées en tête de fichier indiquant les filtres actifs.",
-        "Export HTML : encart 'Filtres appliqués' intégré dans le fichier exporté.",
-        "Export PDF (impression) : récapitulatif des filtres affiché uniquement à l'impression.",
-        "Nom de fichier enrichi selon les filtres actifs (ex : FabTrack_Export_Ref-Martin_2026-05-16.csv).",
-        "Preset 'Année scolaire' : période du 1er septembre à aujourd'hui en un clic."
       ]
     }
   ],

@@ -149,6 +149,61 @@ class AdminRolesTests(unittest.TestCase):
         self.client.get("/admin/logout")
         self.assertEqual(self._login_technicien().headers["Location"], "/")
 
+    def test_connexion_porte_l_epoch_d_authentification(self):
+        self._login_admin()
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('auth_epoch', '3')"
+            )
+            db.commit()
+        self.client.get("/admin/logout")
+        self._login_admin()
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["auth_epoch"], 3)
+
+    def test_reset_admin_revoque_les_sessions_existantes(self):
+        self._login_admin()
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('auth_epoch', '1')"
+            )
+            db.commit()
+
+        response = self.client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+        with self.client.session_transaction() as session:
+            self.assertFalse(session.get("admin_logged_in"))
+
+    def test_changement_de_mot_de_passe_revoque_les_autres_sessions(self):
+        autre = app.test_client()
+        self._login_admin()
+        autre.post(
+            "/admin/login",
+            data={"username": "admin-test", "password": "admin-pass"},
+        )
+        self.assertEqual(autre.get("/admin/logiciels").status_code, 200)
+
+        response = self.client.post(
+            "/admin/settings",
+            data={
+                "old_password": "admin-pass",
+                "new_password": "nouveau-pass",
+                "confirm_password": "nouveau-pass",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        # La session qui a changé le mot de passe reste ouverte.
+        self.assertEqual(self.client.get("/admin/logiciels").status_code, 200)
+        # Les autres navigateurs sont renvoyés à la connexion.
+        response = autre.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
     def test_role_inconnu_retombe_sur_technicien(self):
         with app.app_context():
             db = get_db()
@@ -354,6 +409,7 @@ class AdminRolesTests(unittest.TestCase):
             session["admin_logged_in"] = True
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
+            session["auth_epoch"] = 0
             session.pop("admin_role", None)
         self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
 

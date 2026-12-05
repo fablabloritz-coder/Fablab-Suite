@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.21.0 — 2026-12-05
+
+#### Récupération admin et révocation des sessions
+
+- Le socle partagé expose session_version : un changement de mot de passe ou un reset révoque les sessions des autres navigateurs.
+- Le CLI local suite_admin.py réinitialise admin sans route HTTP, avec sauvegarde 0600, écriture atomique et audit auth_reset_cli.
+- Le mot de passe est fourni par génération ou entrée standard uniquement, jamais en argument.
+
+---
+
 ### v1.20.1 — 2026-12-05
 
 #### Sauvegardes SQLite cohérentes

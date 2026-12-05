@@ -540,6 +540,16 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.12.0 — 2026-12-05
+
+#### Récupération admin et révocation des sessions
+
+- Le CLI local suite_admin.py réinitialise le compte admin de FabBoard avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.
+- session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.
+- Le mot de passe est accepté par génération ou entrée standard, jamais en argument.
+
+---
+
 ### v3.11.2 — 2026-12-05
 
 #### Sauvegardes SQLite cohérentes

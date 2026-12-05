@@ -41,6 +41,7 @@ class ParcScaleTests(unittest.TestCase):
             session["admin_role"] = "admin"
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
+            session["auth_epoch"] = 0
         with app.app_context():
             reset_temp_db(init_db)
             cls.volumes = populate(

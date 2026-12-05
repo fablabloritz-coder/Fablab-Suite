@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "3.12.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le CLI local suite_admin.py réinitialise le compte admin de FabBoard avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.",
+        "session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
+        "Le mot de passe est accepté par génération ou entrée standard, jamais en argument."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.12.0"
+    },
+    {
       "version": "3.11.2",
       "date": "2026-12-05",
       "title": "Sauvegardes SQLite cohérentes",
       "notes": [
         "Le socle partagé FabBoard embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.11.2"
+      ]
     },
     {
       "version": "3.11.1",
@@ -292,19 +302,6 @@
       "title": "Persistance des médias uploadés",
       "notes": [
         "Les vidéos et images uploadées sont maintenant persistantes : le dossier static/uploads est monté en volume Docker (docker-data/uploads). Les fichiers ne sont plus perdus après un docker compose up --build."
-      ]
-    },
-    {
-      "version": "3.3.0",
-      "date": "2026-05-03",
-      "title": "Pause hebdomadaire et indisponibilité prioritaire",
-      "notes": [
-        "Nouvelle pause hebdomadaire récurrente configurable jour par jour (lundi à dimanche) avec horaires début/fin.",
-        "Indisponibilité manuelle prioritaire ajoutée : prend le dessus sur toutes les slides tant qu'elle est active.",
-        "Option d'heure de retour sur l'indisponibilité : affichable ou masquable via un simple switch.",
-        "Taille de texte personnalisable pour la PAUSE et pour l'INDISPONIBILITÉ (réglages indépendants).",
-        "Texte de pause personnalisé : titre et message configurables dans les paramètres.",
-        "Nouveau mode image pour la pause récurrente (JPG/PNG) avec upload et aperçu."
       ]
     }
   ],

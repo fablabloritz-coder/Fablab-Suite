@@ -39,6 +39,7 @@ Structure principale :
 - `docs/APPLICATIONS.md` (détail métier par application)
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
+- `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
 - `deploy_core/` (scaffold moteur de workflow unifié)
 
 ## Installation recommandée (méthode unique)

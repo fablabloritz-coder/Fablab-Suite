@@ -586,6 +586,16 @@ Depuis la page **Export** :
 
 <!-- changelog:start -->
 
+### v2.19.0 — 2026-12-05
+
+#### Récupération admin et révocation des sessions
+
+- Le CLI local suite_admin.py réinitialise le compte admin de Fabtrack avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.
+- session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.
+- Le mot de passe est accepté par génération ou entrée standard, jamais en argument.
+
+---
+
 ### v2.18.1 — 2026-12-05
 
 #### Sauvegardes et export avec le WAL

@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-05 — Récupération admin et révocation des sessions (versions 1.21/2.19/1.14/3.12/2.12)
+
+**Fonctionnel**
+- `session_version` additif dans `admin_auth.json` des quatre applications ;
+  incrémenté au changement de mot de passe, le cookie est révoqué au prochain
+  appel et l'événement `session_revoked` est journalisé.
+- FabInventory : `app_meta.auth_epoch` joue le même rôle, y compris après un
+  reset SQLite ; les routes `/admin` restent fail-closed.
+- CLI local `suite_admin.py` (`auth status`, `auth reset`) : sauvegarde `0600`,
+  écriture atomique, audit `auth_reset_cli`, mot de passe par `--generate` ou
+  `--password-stdin`, `--dry-run`, `--json` et `--app all --yes`.
+- Documentation `docs/RECUPERATION_ADMIN.md` et mise à jour de `SECURITY.md`.
+
+**Vérifications**
+- Tests ciblés : CLI + sessions racine, `test_admin_roles` FabInventory.
+- Contrat `fabsuite_core` : les quatre copies sont identiques.
+- Versions, notes et changelogs des cinq applications mis à jour avant PR.
+
+**Prochaine action** : pousser la branche, ouvrir la PR, attendre les trois
+checks requis puis merger sur `main`.
+
+---
+
 ## 2026-12-05 — FabInventory 2.11.0 : historique filtrable, checklists groupées et clavier
 
 **Fonctionnel**
