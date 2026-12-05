@@ -25,9 +25,11 @@ action imperative.
   repli de catégorie, Alt+S et accès clavier aux tableaux.
 - Tests racine : 220 tests OK (14 ignorés).
 - Notes, changelog et contrôle de publication cohérents avant tag.
+- Release `fabinventory-v2.11.0` publiée sur `ed454bc` ; lien de release
+  synchronisé dans les notes par la PR automatique #138.
 
 **Prochaine action**
-- Publier `fabinventory-v2.11.0` après merge de la PR.
+- Aucune action bloquante ; choisir une idée restante pour la prochaine boucle.
 
 ---
 
