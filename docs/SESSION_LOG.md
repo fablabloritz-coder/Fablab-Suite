@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabBoard 3.12.1 : tests JS indépendants de l'encodage Windows
+
+**Fonctionnel**
+- Les pilotes Node des tests FabBoard (dépendances externes, missions,
+  layouts) sont maintenant décodés explicitement en UTF-8. `text=True` seul
+  utilisait la locale cp1252 sous Windows et corrompait les assertions
+  accentuées.
+
+**Vérifications**
+- `cd FabBoard && python -m unittest discover -s tests` : 108 tests OK sous
+  Windows (11 échecs avant le correctif).
+- `ruff` sur les trois fichiers de test modifiés : OK.
+- Version FabBoard 3.12.1, note de release et changelog README synchronisés.
+
+**Prochaine action**
+- Pousser la branche, ouvrir la PR et attendre les trois checks requis.
+
+---
+
 ## 2026-12-05 — Récupération admin et révocation des sessions (versions 1.21/2.19/1.14/3.12/2.12)
 
 **Fonctionnel**

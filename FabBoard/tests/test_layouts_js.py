@@ -23,7 +23,7 @@ class LayoutTracksJsTest(unittest.TestCase):
             [NODE, str(DRIVER)],
             cwd=str(APP),
             capture_output=True,
-            text=True,
+            encoding='utf-8',
             timeout=30,
         )
         self.assertEqual(

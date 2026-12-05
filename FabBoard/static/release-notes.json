@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.12.1",
+      "date": "2026-12-05",
+      "title": "Tests JavaScript portables sous Windows",
+      "notes": [
+        "Les trois tests JavaScript de FabBoard décodent désormais les sorties Node en UTF-8, ce qui les rend indépendants de la locale Windows (cp1252).",
+        "Les onze échecs locaux sous Windows sont corrigés ; le rendu et les fonctionnalités de l'application restent inchangés."
+      ]
+    },
+    {
       "version": "3.12.0",
       "date": "2026-12-05",
       "title": "Récupération admin et révocation des sessions",
@@ -295,14 +304,6 @@
       "notes": [
         "Nouveau widget page web : affichage plein écran d'un site dans une slide, avec conservation de l'iframe lors des changements de slide.",
         "Nouveau widget dernière étape de mission, alimenté par Fabtrack."
-      ]
-    },
-    {
-      "version": "3.3.1",
-      "date": "2026-05-18",
-      "title": "Persistance des médias uploadés",
-      "notes": [
-        "Les vidéos et images uploadées sont maintenant persistantes : le dossier static/uploads est monté en volume Docker (docker-data/uploads). Les fichiers ne sont plus perdus après un docker compose up --build."
       ]
     }
   ],

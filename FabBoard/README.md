@@ -540,6 +540,15 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.12.1 — 2026-12-05
+
+#### Tests JavaScript portables sous Windows
+
+- Les trois tests JavaScript de FabBoard décodent désormais les sorties Node en UTF-8, ce qui les rend indépendants de la locale Windows (cp1252).
+- Les onze échecs locaux sous Windows sont corrigés ; le rendu et les fonctionnalités de l'application restent inchangés.
+
+---
+
 ### v3.12.0 — 2026-12-05
 
 #### Récupération admin et révocation des sessions
