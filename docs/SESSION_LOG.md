@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabInventory 2.8.0 : absences groupées et checklists par usage
+
+**Fonctionnel**
+- Rapport HTML du script d'inventaire : l'icône de chaque logiciel détecté
+  s'affiche à côté de son nom, à partir des PNG 32×32 déjà embarqués par la
+  collecte (aucun appel réseau, aucune collecte supplémentaire).
+- File des absences : une seule soumission globale ; chaque ligne cochée garde
+  son propre statut et les choix non cochés restent intacts. L'aperçu d'un
+  nouveau scan propose la même sélection groupée pour appliquer une décision
+  aux lignes cochées.
+- Checklist d'un master : sélecteur d'usage (logiciels importants, absences à
+  installer, absences à vérifier), libellés clarifiés, PDF aligné sur le choix
+  et lien « Préparer un master ».
+- Correction CSRF : « Générer la préparation » porte désormais le jeton de
+  sécurité du formulaire ; la page imprimable n'hérite pas de `base.html`.
+
+**Vérifications**
+- `python tests/run_all.py` sous Docker Python 3.11 : 43 modules OK (le test
+  PowerShell réel reste ignoré, `pwsh` absent de l'image).
+- `validate_templates.py` : templates compilés.
+- Nouveaux tests : décisions groupées, jeton CSRF de la checklist, usages de
+  la checklist (dont PDF des absences), icônes dans le rapport HTML.
+
+**Prochaine action**
+- Publier `fabinventory-v2.8.0` après merge de la PR.
+
+---
+
 ## 2026-12-05 — FabHome 1.18.0 : illustrations du launchpad plus contrastées
 
 **Fonctionnel**

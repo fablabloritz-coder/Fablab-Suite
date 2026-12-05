@@ -114,6 +114,9 @@ class SoftwareFollowupTests(unittest.TestCase):
         self.assertIn("Retiré volontairement", html)
         self.assertIn("À installer", html)
         self.assertIn("7-Zip", html)
+        # Selection groupee des absences avant confirmation.
+        self.assertIn('class="bulk-followup-row"', html)
+        self.assertIn('id="bulkFollowupApply"', html)
 
         self._confirm(master_id, token)
         followups = self._followups(master_id)
@@ -135,6 +138,42 @@ class SoftwareFollowupTests(unittest.TestCase):
         )
         self.assertEqual(change.status_code, 302)
         self.assertEqual(self._followups(master_id)[0]["status"], "to_install")
+
+    def test_decisions_groupees_des_absences(self):
+        master_id = self._upload_initial([
+            _software("Firefox"),
+            _software("7-Zip", "24.0"),
+            _software("VLC", "3.0"),
+        ])
+        _html_preview, token = self._preview_update(
+            master_id, "27/11/2026 21:00", [_software("Firefox", "129.0")]
+        )
+        self._confirm(master_id, token)
+        followups = self._followups(master_id)
+        self.assertEqual(len(followups), 2)
+
+        page = self.client.get(f"/master/{master_id}/absences").get_data(
+            as_text=True
+        )
+        self.assertIn('name="followup_ids"', page)
+        self.assertIn("Enregistrer la sélection", page)
+        self.assertNotIn(">Enregistrer</button>", page)
+
+        ids = [row["id"] for row in followups]
+        response = self.client.post(
+            f"/master/{master_id}/absences",
+            data={
+                "followup_ids": [str(ids[0]), str(ids[1])],
+                f"status_{ids[0]}": "to_install",
+                f"status_{ids[1]}": "intentional",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        refreshed = {
+            row["id"]: row["status"] for row in self._followups(master_id)
+        }
+        self.assertEqual(refreshed[ids[0]], "to_install")
+        self.assertEqual(refreshed[ids[1]], "intentional")
 
     def test_choix_a_installer_et_resolution_automatique(self):
         master_id = self._upload_initial([_software("Firefox"), _software("7-Zip", "24.0")])

@@ -3,31 +3,52 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Checklist des logiciels importants - {{ master.pc_name }}</title>
+<title>{% if usage == 'importants' %}Checklist des logiciels importants{% else %}Checklist - {{ usage_label }}{% endif %} - {{ master.pc_name }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/checklist_print.css') }}">
+<style>
+  .toolbar-actions form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+  .toolbar-actions select { padding: 4px 6px; border: 1px solid #b9b9b9; border-radius: 4px; background: #fff; }
+</style>
 </head>
 <body>
   <div class="toolbar no-print">
     <a href="{{ url_for('master_detail', master_id=master.id) }}">&larr; Retour à la fiche</a>
     <div class="toolbar-actions">
-      {% if software_rows %}
+      <form method="get" action="{{ url_for('master_export_importants_checklist', master_id=master.id) }}">
+        <label for="checklistUsage">Usage</label>
+        <select id="checklistUsage" name="usage" onchange="this.form.submit()">
+          {% for key, label in usage_labels.items() %}
+          <option value="{{ key }}" {% if key == usage %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button type="submit">Afficher</button></noscript>
+      </form>
+      {% if usage == 'importants' and software_rows %}
       <form method="post" action="{{ url_for('master_roadmap_from_importants', master_id=master.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <button type="submit">Générer la préparation</button>
       </form>
       {% endif %}
-      <a href="{{ url_for('master_export_importants_pdf', master_id=master.id) }}">Télécharger le PDF</a>
+      <a href="{{ url_for('master_export_importants_pdf', master_id=master.id, usage=usage) }}">Télécharger le PDF</a>
+      <a href="{{ url_for('roadmaps_index') }}">Préparer un master</a>
       <button type="button" onclick="window.print()">Imprimer</button>
     </div>
   </div>
 
   <div class="sheet">
-    <h1>Checklist des logiciels importants</h1>
+    <h1>{% if usage == 'importants' %}Checklist des logiciels importants{% else %}Checklist — {{ usage_label }}{% endif %}</h1>
     <div class="meta">
       <strong>{{ master.pc_name }}</strong>{% if master.label %} — {{ master.label }}{% endif %}<br>
       {% if scan_date %}Dernier scan : {{ scan_date }} · {% endif %}Généré le {{ generated_at }}
     </div>
-    <div class="summary">{{ software_rows|length }} logiciel{{ 's' if software_rows|length != 1 }} à vérifier</div>
-    <p class="hint">Cochez chaque logiciel une fois installé ou vérifié sur ce master.</p>
+    <div class="summary">{{ software_rows|length }} logiciel{{ 's' if software_rows|length != 1 }} — {{ usage_label }}</div>
+    {% if usage == 'importants' %}
+    <p class="hint">Cette checklist ne contient que les logiciels marqués <strong>importants</strong> sur ce master, pas les absences. « Générer la préparation » recopie cette liste dans une checklist d'installation.</p>
+    {% elif usage == 'to_install' %}
+    <p class="hint">Logiciels absents signalés « À installer ». Cochez chacun une fois installé sur ce master.</p>
+    {% else %}
+    <p class="hint">Logiciels absents restés « À vérifier ». Cochez chacun après vérification sur le poste.</p>
+    {% endif %}
 
     <table>
       <thead>
@@ -62,7 +83,7 @@
         </tr>
         {% else %}
         <tr>
-          <td class="empty" colspan="7">Aucun logiciel marqué important sur ce master.</td>
+          <td class="empty" colspan="7">Aucun logiciel pour cet usage.</td>
         </tr>
         {% endfor %}
       </tbody>

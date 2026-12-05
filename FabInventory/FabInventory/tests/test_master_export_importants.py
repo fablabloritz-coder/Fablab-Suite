@@ -143,6 +143,58 @@ class MasterExportImportantsTests(unittest.TestCase):
         self.assertIn("128.0", body)
         self.assertIn("Manuel", body)
 
+    def test_checklist_usage_absences(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO software_followups "
+                "(master_id, software_key, software_name, old_version, "
+                " old_editor, old_source, status, last_missing_date) "
+                "VALUES (?, 'vlc', 'VLC', '3.0', 'VideoLAN', 'Registre', "
+                " 'to_install', '02/12/2026 09:00')",
+                (self.master_id,),
+            )
+            db.execute(
+                "INSERT INTO software_followups "
+                "(master_id, software_key, software_name, old_version, "
+                " old_editor, old_source, status, last_missing_date) "
+                "VALUES (?, 'gimp', 'GIMP', '2.10', 'The GIMP Team', "
+                " 'Registre', 'pending', '02/12/2026 09:00')",
+                (self.master_id,),
+            )
+            db.commit()
+
+        to_install = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=to_install"
+        ).get_data(as_text=True)
+        self.assertIn("Absences à installer", to_install)
+        self.assertIn("VLC", to_install)
+        self.assertNotIn("GIMP", to_install)
+        self.assertNotIn("Firefox", to_install)
+
+        pending = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=pending"
+        ).get_data(as_text=True)
+        self.assertIn("Absences à vérifier", pending)
+        self.assertIn("GIMP", pending)
+        self.assertNotIn("VLC", pending)
+
+        fallback = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=inconnu"
+        ).get_data(as_text=True)
+        self.assertIn("Checklist des logiciels importants", fallback)
+        self.assertIn("Firefox", fallback)
+
+        pdf = self.client.get(
+            f"/master/{self.master_id}/export/importants/pdf?usage=to_install"
+        )
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn("A-Installer.pdf", pdf.headers["Content-Disposition"])
+        self.assertIn(b"VLC", pdf.get_data())
+
     def test_fiche_master_lie_la_checklist(self):
         body = self.client.get(f"/master/{self.master_id}").get_data(as_text=True)
 

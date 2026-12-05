@@ -6,6 +6,7 @@ presentes ne sont ni dupliques ni ecrases.
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -229,6 +230,60 @@ class RoadmapFromImportantsTests(unittest.TestCase):
             )
         )
         self.assertEqual(self._preparations(), [])
+
+    def test_checklist_porte_le_jeton_csrf_et_le_choix_usage(self):
+        body = self.client.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+        ).get_data(as_text=True)
+
+        self.assertRegex(body, r'name="_csrf_token" value="[0-9a-f]{64}"')
+        self.assertIn('name="usage"', body)
+        for label in (
+            "Logiciels importants",
+            "Absences à installer",
+            "Absences à vérifier",
+        ):
+            self.assertIn(label, body)
+        self.assertIn(
+            f"/master/{self.master_id}/export/importants/pdf?usage=importants",
+            body,
+        )
+        self.assertIn("/roadmaps", body)
+
+    def test_generation_de_la_preparation_avec_jeton_csrf(self):
+        app.config.update(TESTING=False)
+        try:
+            page = self.client.get(
+                f"/master/{self.master_id}/export/importants/checklist"
+            )
+            match = re.search(
+                r'name="_csrf_token" value="([0-9a-f]{64})"',
+                page.get_data(as_text=True),
+            )
+            self.assertIsNotNone(match)
+
+            refused = self.client.post(
+                f"/master/{self.master_id}/roadmap/from-importants"
+            )
+            self.assertEqual(refused.status_code, 403)
+            self.assertIn(
+                "Formulaire expiré", refused.get_data(as_text=True)
+            )
+            self.assertEqual(self._preparations(), [])
+
+            accepted = self.client.post(
+                f"/master/{self.master_id}/roadmap/from-importants",
+                data={"_csrf_token": match.group(1)},
+            )
+            self.assertEqual(accepted.status_code, 302)
+            preparations = self._preparations()
+            self.assertEqual(len(preparations), 1)
+            self.assertEqual(
+                accepted.headers["Location"],
+                f"/master/{preparations[0]['id']}/roadmap",
+            )
+        finally:
+            app.config.update(TESTING=True)
 
     def test_checklist_propose_la_generation(self):
         body = self.client.get(

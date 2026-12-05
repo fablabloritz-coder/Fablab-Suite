@@ -44,15 +44,31 @@
 </div>
 
 {% if followups %}
+<form method="post" action="/master/{{ master.id }}/absences" id="followupBatchForm">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 <div class="card border-0 shadow-sm">
-  <div class="card-header">
-    <i class="bi bi-table me-2"></i>File ponctuelle
-    <span class="badge rounded-pill text-bg-secondary ms-1">{{ counts.total }}</span>
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>
+      <i class="bi bi-table me-2"></i>File ponctuelle
+      <span class="badge rounded-pill text-bg-secondary ms-1">{{ counts.total }}</span>
+    </span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="small text-muted" id="followupSelectionCount">0 ligne(s) cochée(s)</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="followupToggleAll">Tout cocher</button>
+      <button type="submit" class="btn btn-sm btn-primary">
+        <i class="bi bi-save me-1"></i>Enregistrer la sélection
+      </button>
+    </div>
+  </div>
+  <div class="px-3 pt-3 small text-muted">
+    Cochez les logiciels à enregistrer ; chaque ligne garde sa propre décision.
+    Les choix non cochés restent modifiables jusqu’au prochain enregistrement.
   </div>
   <div class="table-responsive">
     <table class="table table-hover table-sm align-middle mb-0">
       <thead>
         <tr>
+          <th style="width:32px"></th>
           <th>Logiciel</th>
           <th>Ancienne version</th>
           <th>Dernière présence</th>
@@ -64,6 +80,11 @@
       <tbody>
         {% for followup in followups %}
         <tr>
+          <td>
+            <input type="checkbox" class="followup-select" name="followup_ids"
+                   value="{{ followup.id }}"
+                   aria-label="Sélectionner {{ followup.software_name }}">
+          </td>
           <td>
             <strong>{{ followup.software_name }}</strong>
             {% if followup.old_editor %}<div class="small text-muted">{{ followup.old_editor }}</div>{% endif %}
@@ -87,15 +108,12 @@
             {% endif %}
           </td>
           <td>
-            <form method="post" action="/master/{{ master.id }}/absences" class="d-flex gap-2">
-              <input type="hidden" name="followup_id" value="{{ followup.id }}">
-              <select name="status" class="form-select form-select-sm" aria-label="Statut de {{ followup.software_name }}">
-                <option value="pending" {% if followup.status == 'pending' %}selected{% endif %}>À vérifier</option>
-                <option value="intentional" {% if followup.status == 'intentional' %}selected{% endif %}>Retiré volontairement</option>
-                <option value="to_install" {% if followup.status == 'to_install' %}selected{% endif %}>À installer</option>
-              </select>
-              <button type="submit" class="btn btn-sm btn-outline-primary">Enregistrer</button>
-            </form>
+            <select name="status_{{ followup.id }}" class="form-select form-select-sm"
+                    aria-label="Statut de {{ followup.software_name }}">
+              <option value="pending" {% if followup.status == 'pending' %}selected{% endif %}>À vérifier</option>
+              <option value="intentional" {% if followup.status == 'intentional' %}selected{% endif %}>Retiré volontairement</option>
+              <option value="to_install" {% if followup.status == 'to_install' %}selected{% endif %}>À installer</option>
+            </select>
           </td>
         </tr>
         {% endfor %}
@@ -103,6 +121,7 @@
     </table>
   </div>
 </div>
+</form>
 {% else %}
 <div class="card border-0 shadow-sm">
   <div class="card-body">
@@ -122,4 +141,30 @@
   sans créer de tâche.
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const boxes = Array.from(document.querySelectorAll('.followup-select'));
+  const counter = document.getElementById('followupSelectionCount');
+  const toggle = document.getElementById('followupToggleAll');
+  if (!boxes.length) return;
+
+  function refresh() {
+    const checked = boxes.filter(box => box.checked).length;
+    if (counter) counter.textContent = checked + ' ligne(s) cochée(s)';
+  }
+
+  boxes.forEach(box => box.addEventListener('change', refresh));
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const selectAll = boxes.some(box => !box.checked);
+      boxes.forEach(box => { box.checked = selectAll; });
+      refresh();
+    });
+  }
+  refresh();
+})();
+</script>
 {% endblock %}

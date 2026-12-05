@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 from pdf_export import build_master_checklist_pdf, build_parc_checklist_pdf
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -4192,6 +4192,19 @@ FOLLOWUP_STATUS_LABELS = {
 }
 FOLLOWUP_STATUS_ORDER = {"to_install": 0, "pending": 1, "intentional": 2, "resolved": 3}
 
+# Usages de la checklist d'un master : logiciels marques importants, ou
+# absences a installer / a verifier. Le choix reste dans l'URL (`usage`).
+CHECKLIST_USAGE_LABELS = {
+    "importants": "Logiciels importants",
+    "to_install": "Absences à installer",
+    "pending": "Absences à vérifier",
+}
+CHECKLIST_USAGE_FILENAMES = {
+    "importants": "Importants",
+    "to_install": "A-Installer",
+    "pending": "A-Verifier",
+}
+
 
 def _active_followups(db, master_id):
     return db.execute(
@@ -6324,6 +6337,56 @@ def master_followups(master_id):
         return redirect(url_for("index"))
 
     if request.method == "POST":
+        selected_ids = []
+        for raw in request.form.getlist("followup_ids"):
+            try:
+                selected_ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        selected_ids = list(dict.fromkeys(selected_ids))
+
+        if selected_ids:
+            # Enregistrement global : chaque ligne cochee porte son propre
+            # statut, les lignes non cochees ne sont pas touchees.
+            active = {
+                row["id"]: row
+                for row in db.execute(
+                    "SELECT id, software_name FROM software_followups "
+                    "WHERE master_id = ? AND status <> 'resolved'",
+                    (master_id,),
+                ).fetchall()
+            }
+            saved = 0
+            ignored = 0
+            for followup_id in selected_ids:
+                followup = active.get(followup_id)
+                status = request.form.get(
+                    f"status_{followup_id}", ""
+                ).strip()
+                if not followup or status not in FOLLOWUP_STATUSES:
+                    ignored += 1
+                    continue
+                _set_followup_status(db, followup_id, status)
+                _audit(
+                    db,
+                    "followup",
+                    "master",
+                    master_id,
+                    followup["software_name"],
+                    f"Décision : {FOLLOWUP_STATUS_LABELS.get(status, status)}",
+                )
+                saved += 1
+            db.commit()
+            if saved:
+                message = f"{saved} décision(s) enregistrée(s)"
+                if ignored:
+                    message += f" ; {ignored} ligne(s) ignorée(s)"
+                flash(message, "success")
+            else:
+                flash("Aucune décision d'absence valide à enregistrer", "error")
+            return redirect(url_for("master_followups", master_id=master_id))
+
+        # Compatibilite : ancien formulaire a une seule decision.
         followup_id = request.form.get("followup_id", type=int)
         status = request.form.get("status", "").strip()
         followup = db.execute(
@@ -6569,10 +6632,32 @@ def master_export_importants(master_id):
     return master_export(master_id)
 
 
+def _master_checklist_rows(db, master_id, usage):
+    """Lignes imprimables selon l'usage choisi pour la checklist."""
+    if usage == "importants":
+        return [
+            row for row in _master_export_rows(db, master_id)
+            if row["is_important"]
+        ]
+    return [
+        {
+            "software_name": row["software_name"],
+            "software_version": row["old_version"],
+            "software_editor": row["old_editor"],
+            "software_source": row["old_source"],
+            "software_category": "",
+            "note": "",
+            "scan_date": row["last_missing_date"] or "",
+        }
+        for row in _active_followups(db, master_id)
+        if row["status"] == usage
+    ]
+
+
 @app.route("/master/<int:master_id>/export/importants/checklist")
 @staff_required
 def master_export_importants_checklist(master_id):
-    """Checklist imprimable des logiciels importants d'un master."""
+    """Checklist imprimable d'un master, pour l'usage choisi."""
     db = get_db()
     master = db.execute(
         "SELECT * FROM masters WHERE id = ? AND workflow_type = 'inventory'",
@@ -6582,9 +6667,10 @@ def master_export_importants_checklist(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
-    software_rows = [
-        row for row in _master_export_rows(db, master_id) if row["is_important"]
-    ]
+    usage = (request.args.get("usage") or "importants").strip().lower()
+    if usage not in CHECKLIST_USAGE_LABELS:
+        usage = "importants"
+    software_rows = _master_checklist_rows(db, master_id, usage)
     scan_date = next(
         (row["scan_date"] for row in software_rows if row["scan_date"]), ""
     )
@@ -6594,6 +6680,9 @@ def master_export_importants_checklist(master_id):
         software_rows=software_rows,
         scan_date=scan_date,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        usage=usage,
+        usage_label=CHECKLIST_USAGE_LABELS[usage],
+        usage_labels=CHECKLIST_USAGE_LABELS,
     )
 
 
@@ -6610,21 +6699,29 @@ def master_export_importants_pdf(master_id):
         flash("Master introuvable", "error")
         return redirect(url_for("index"))
 
-    software_rows = [
-        row for row in _master_export_rows(db, master_id) if row["is_important"]
-    ]
+    usage = (request.args.get("usage") or "importants").strip().lower()
+    if usage not in CHECKLIST_USAGE_LABELS:
+        usage = "importants"
+    software_rows = _master_checklist_rows(db, master_id, usage)
     scan_date = next(
         (row["scan_date"] for row in software_rows if row["scan_date"]), ""
     )
+    usage_label = CHECKLIST_USAGE_LABELS[usage]
     content = build_master_checklist_pdf(
         master_name=master["pc_name"],
         label=master["label"],
         scan_date=scan_date,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
         software_rows=software_rows,
+        title=f"Checklist - {usage_label}",
+        summary=(
+            f"{len(software_rows)} logiciel"
+            f"{'s' if len(software_rows) != 1 else ''} - {usage_label}"
+        ),
     )
     filename = (
-        f"FabInventory-{_safe_filename(master['pc_name'])}-Importants.pdf"
+        f"FabInventory-{_safe_filename(master['pc_name'])}"
+        f"-{CHECKLIST_USAGE_FILENAMES[usage]}.pdf"
     )
     return _pdf_response(content, filename)
 

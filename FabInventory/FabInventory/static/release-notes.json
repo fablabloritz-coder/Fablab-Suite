@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "2.8.0",
+      "date": "2026-12-05",
+      "title": "Absences groupées et checklists par usage",
+      "notes": [
+        "Rapport HTML du script d'inventaire : l'icône de chaque logiciel détecté est affichée à côté de son nom.",
+        "Absences : sélection par cases à cocher et enregistrement global des décisions, dans l'aperçu d'un nouveau scan comme dans la file des absences ; une décision peut s'appliquer à toute la sélection.",
+        "Correction : enregistrer la décision d'une absence ne perd plus les choix non enregistrés des autres lignes.",
+        "Checklist d'un master : choix de l'usage (logiciels importants, absences à installer, absences à vérifier), libellés clarifiés, PDF aligné et lien vers « Préparer un master ».",
+        "Correction : « Générer la préparation » depuis la checklist ne renvoie plus « Formulaire expiré » ; le formulaire porte son jeton de sécurité."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.8.0"
+    },
+    {
       "version": "2.7.0",
       "date": "2026-12-04",
       "title": "Catalogue des logiciels decouverts",
