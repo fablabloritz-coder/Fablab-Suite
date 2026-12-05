@@ -12,6 +12,7 @@ import sqlite3
 from datetime import datetime
 
 from flask import Blueprint, request, jsonify, render_template, Response
+from fabsuite_core.auth import admin_required
 from models import get_db
 
 bp = Blueprint('missions', __name__, url_prefix='/missions')
@@ -606,6 +607,7 @@ def api_categories():
 
 
 @bp.route('/api/categories', methods=['POST'])
+@admin_required
 def api_create_category():
     """Crée une catégorie mission."""
     data = request.get_json() or {}
@@ -640,6 +642,7 @@ def api_create_category():
 
 
 @bp.route('/api/categories/<int:category_id>', methods=['PUT'])
+@admin_required
 def api_update_category(category_id):
     """Met à jour une catégorie mission."""
     data = request.get_json() or {}
@@ -678,6 +681,7 @@ def api_update_category(category_id):
 
 
 @bp.route('/api/categories/<int:category_id>', methods=['DELETE'])
+@admin_required
 def api_delete_category(category_id):
     """Désactive une catégorie mission et détache les missions associées."""
     db = get_db()
@@ -725,6 +729,7 @@ def api_services():
 
 
 @bp.route('/api/services', methods=['POST'])
+@admin_required
 def api_create_service():
     """Crée un service externe."""
     data = request.get_json() or {}
@@ -762,6 +767,7 @@ def api_create_service():
 
 
 @bp.route('/api/services/<int:service_id>', methods=['PUT'])
+@admin_required
 def api_update_service(service_id):
     """Met à jour un service, y compris sa réactivation."""
     data = request.get_json() or {}
@@ -804,6 +810,7 @@ def api_update_service(service_id):
 
 
 @bp.route('/api/services/<int:service_id>', methods=['DELETE'])
+@admin_required
 def api_delete_service(service_id):
     """Désactive un service externe.
 
@@ -1012,6 +1019,7 @@ def api_stats():
 
 
 @bp.route('/api/create', methods=['POST'])
+@admin_required
 def api_create():
     """Crée une nouvelle mission."""
     data = request.get_json()
@@ -1073,6 +1081,7 @@ def api_create():
 
 
 @bp.route('/api/<int:mission_id>', methods=['PUT'])
+@admin_required
 def api_update(mission_id):
     """Met à jour une mission."""
     data = request.get_json()
@@ -1159,6 +1168,7 @@ def api_steps_list(mission_id):
 
 
 @bp.route('/api/<int:mission_id>/steps', methods=['POST'])
+@admin_required
 def api_steps_create(mission_id):
     """Ajoute une étape ; la date/heure est automatique sauf si fournie."""
     data = request.get_json(silent=True) or {}
@@ -1207,6 +1217,7 @@ def api_steps_create(mission_id):
 
 
 @bp.route('/api/steps/<int:step_id>', methods=['PUT'])
+@admin_required
 def api_steps_update(step_id):
     """Modifie le texte et/ou la date d'une étape."""
     data = request.get_json(silent=True) or {}
@@ -1245,6 +1256,7 @@ def api_steps_update(step_id):
 
 
 @bp.route('/api/steps/<int:step_id>', methods=['DELETE'])
+@admin_required
 def api_steps_delete(step_id):
     """Supprime une étape."""
     db = get_db()
@@ -1259,6 +1271,7 @@ def api_steps_delete(step_id):
 
 
 @bp.route('/api/<int:mission_id>', methods=['DELETE'])
+@admin_required
 def api_delete(mission_id):
     """Supprime une mission."""
     db = get_db()

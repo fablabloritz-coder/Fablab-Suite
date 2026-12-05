@@ -61,6 +61,18 @@ rétablir l'ancien comportement avec `FABHOME_ALLOW_INSECURE_TLS=1`. Ce mode
 désactive la vérification TLS pour tous les appels sortants : ne l'activer que
 sur un réseau de confiance.
 
+## Écritures Fabtrack
+
+Depuis Fabtrack 2.18.0, toutes les écritures HTTP (`POST`, `PUT`, `PATCH`,
+`DELETE`) demandent une session administrateur, y compris sous
+`/missions/api/*` et `/stock/api/*`, ainsi que `/api/setup/apply` et la page
+`/setup`. Les lectures, la page de saisie et les exports restent publics.
+
+Une écriture anonyme reçoit une réponse `401` en JSON pour les API ; une page
+protégée redirige vers `/admin/login`. La récupération du compte reste la
+suppression de `data/admin_auth.json`, qui rétablit `admin` / `1234` au
+prochain démarrage.
+
 ## Bonnes pratiques pour les contributeurs
 
 - Ne jamais committer de secret, de jeton, de mot de passe ou de donnée réelle.

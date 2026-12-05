@@ -1,8 +1,8 @@
-"""Non-régression : la saisie Fabtrack reste utilisable sans connexion.
+"""Contrat d'accès Fabtrack : lecture publique, écriture administrateur.
 
-L'administration ne doit protéger que la configuration. La page de saisie, la
-saisie d'une consommation et les lectures de référence restent ouvertes ; seul
-l'espace Paramètres demande une connexion.
+La page de saisie et les lectures restent accessibles sans connexion ; toute
+écriture (consommation, référentiel, stock, missions, configuration) exige une
+session administrateur. Ce test verrouille la frontière côté public.
 """
 import os
 import shutil
@@ -11,6 +11,7 @@ import unittest
 
 import app as app_module
 import models
+from auth_support import login_admin
 
 
 class PublicUsageTests(unittest.TestCase):
@@ -63,6 +64,15 @@ class PublicUsageTests(unittest.TestCase):
             db.close()
         self.client = self.app.test_client()
 
+    def _payload(self):
+        return {
+            "date_saisie": "2026-11-14 09:15",
+            "preparateur_id": self.prep_id,
+            "type_activite_id": self.type_id,
+            "quantite": 1,
+            "projet_nom": "Projet public",
+        }
+
     def _count_consommations(self):
         db = models.get_db()
         try:
@@ -77,21 +87,32 @@ class PublicUsageTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200)
         self.assertIn("Saisie", reponse.get_data(as_text=True))
 
-    def test_saisie_consommation_sans_connexion(self):
-        payload = {
-            "date_saisie": "2026-11-14 09:15",
-            "preparateur_id": self.prep_id,
-            "type_activite_id": self.type_id,
-            "quantite": 1,
-            "projet_nom": "Projet public",
-        }
-        reponse = self.client.post("/api/consommations", json=payload)
+    def test_lecture_consommations_sans_connexion(self):
+        reponse = self.client.get("/api/consommations?per_page=1&page=1")
+        self.assertEqual(reponse.status_code, 200)
+        body = reponse.get_json()
+        self.assertEqual(body["total"], 0)
+        self.assertEqual(body["data"], [])
+
+    def test_ecriture_refusee_sans_connexion(self):
+        reponse = self.client.post("/api/consommations", json=self._payload())
+        self.assertEqual(reponse.status_code, 401, reponse.data)
+        self.assertEqual(self._count_consommations(), 0)
+
+    def test_ecriture_autorisee_apres_connexion_admin(self):
+        login_admin(self.client)
+        reponse = self.client.post("/api/consommations", json=self._payload())
         self.assertEqual(reponse.status_code, 201, reponse.data)
         self.assertTrue(reponse.get_json()["success"])
         self.assertEqual(self._count_consommations(), 1)
 
     def test_parametres_proteges_sans_connexion(self):
         reponse = self.client.get("/parametres")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn("/admin/login", reponse.headers["Location"])
+
+    def test_setup_protege_sans_connexion(self):
+        reponse = self.client.get("/setup")
         self.assertEqual(reponse.status_code, 302)
         self.assertIn("/admin/login", reponse.headers["Location"])
 

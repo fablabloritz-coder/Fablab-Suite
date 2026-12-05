@@ -5,6 +5,7 @@ import unittest
 
 import app as app_module
 import models
+from auth_support import login_admin
 
 
 class StockSurfaceConversionApiTests(unittest.TestCase):
@@ -22,6 +23,7 @@ class StockSurfaceConversionApiTests(unittest.TestCase):
         # DB already initialized for tests, avoid running startup hooks on each request.
         app_module._db_initialized = True
         cls.client = app_module.app.test_client()
+        login_admin(cls.client)
 
     @classmethod
     def tearDownClass(cls):
