@@ -1,18 +1,22 @@
 # Diagnostic Pronote — mode d'emploi
 
-Ce dossier contient un **test de faisabilité**, pas une application de la FabLab Suite.
-Il sert à répondre à une seule question :
+Ce dossier contient un **diagnostic** et un **outil en lecture seule**, pas une
+application de la FabLab Suite. Il sert à répondre à une question concrète :
 
-> Est-ce que `pronotepy` arrive à se connecter directement à notre Pronote,
-> et à voir assez de choses pour savoir où se trouve un élève en retard de prêt ?
+> Où est cet élève maintenant, et dans quel cours ?
+
+`probe.py` établit la connexion et diagnostique les droits. `whereis.py`
+recherche un élève, sa classe et son cours en cours (ou son prochain cours),
+à partir d'un compte **vie scolaire**.
 
 Une extension vise aussi l'**espace direction** : emploi du temps d'une classe ou
 d'un élève à un instant donné, et menu de la cantine. Elle utilise le transport
 bas niveau de `pronotepy` mais pas ses classes de compte, qui ne gèrent pas la
 direction.
 
-Le script est en **lecture seule** : il ne modifie aucune note, aucun emploi du temps,
-aucune donnée scolaire. Il se contente de lire ce que le compte a le droit de voir.
+Les deux scripts sont en **lecture seule** : ils ne modifient aucune note, aucun
+emploi du temps, aucune donnée scolaire. Ils lisent seulement ce que le compte a
+le droit de voir.
 
 > **Important** : ce test n'est pas mergé dans `main`, ne crée pas de tag et ne change
 > aucune version. Il vit sur la branche locale `diagnostic/pronote-faisabilite`.
@@ -202,6 +206,172 @@ python tools\pronote\probe.py --date 2026-12-05
 
 ---
 
+## 4 bis. `whereis.py` — où est cet élève ?
+
+`whereis.py` est l'outil utile pour le prêt de matériel : il cherche un élève
+dans les classes accessibles au compte vie scolaire, puis lit son emploi du temps.
+Il ne fait aucune écriture.
+
+### Commandes de base
+
+Depuis la racine du dépôt :
+
+```powershell
+# Un élève, à l'instant présent
+python tools\pronote\whereis.py --student "DUPONT Marie"
+
+# En limitant à une classe (plus rapide et sans ambiguïté)
+python tools\pronote\whereis.py --class 501 --student "DUPONT Marie"
+
+# À une heure précise, pour tester ou pour un appel différé
+python tools\pronote\whereis.py --class 501 --student "DUPONT Marie" --at 10:30
+
+# Plusieurs élèves dans un fichier
+python tools\pronote\whereis.py --file eleves.txt
+
+# Sortie JSON pour Fabtrack
+python tools\pronote\whereis.py --file eleves.txt --json
+
+# Menu de la cantine en bonus
+python tools\pronote\whereis.py --class 501 --student "DUPONT Marie" --menu
+```
+
+Options principales :
+
+| Option | Effet |
+|---|---|
+| `--student "NOM Prénom"` | Élève à chercher ; répétable. L'ordre nom/prénom et la casse sont tolérés. |
+| `--class 501` | Limite la recherche à une classe. Sans `--student`, affiche la liste des élèves de la classe. |
+| `--at 10:30` | Simule l'heure de recherche (défaut : maintenant). |
+| `--date 2026-12-05` | Change la date de référence. |
+| `--file eleves.txt` | Traite une liste, un élève par ligne. |
+| `--json` | Sortie compacte pour une intégration. |
+| `--menu` | Ajoute le menu de la cantine du jour si le compte y a accès. |
+
+Le fichier `eleves.txt` accepte :
+
+```text
+DUPONT Marie
+MARTIN Paul | 502
+# une ligne vide ou commencant par # est ignoree
+```
+
+Une classe indiquée après `|` (ou une tabulation, ou un `;`) est prioritaire sur
+l'option globale `--class`.
+
+### Ce que la sortie affiche
+
+Pour un élève trouvé, le script affiche :
+
+```text
+DUPONT Marie - 501
+  En cours :
+    - 10:00-11:00 | MATHEMATIQUES | M. X | 12
+```
+
+ou, s'il n'a pas cours :
+
+```text
+DUPONT Marie - 501
+  Pas en cours.
+  Prochain cours : lundi 07/12 09:00-10:00 | FRANCAIS | Mme Y | 5
+```
+
+Si plusieurs élèves portent le même nom, le script ne choisit pas au hasard :
+il liste les candidats et demande `--class` (ou un nom plus précis). Si un nom
+n'est pas trouvé, il propose des orthographes proches.
+
+### Comment l'emploi du temps est lu
+
+Le compte vie scolaire n'a pas de méthode `lessons()` dans `pronotepy` 2.15.7.
+`whereis.py` utilise donc les requêtes HTTP brutes, en lecture seule :
+
+- **liste des classes** : `client.classes` (`ParametresUtilisateur`) ;
+- **liste des élèves d'une classe** : `ListeRessources`, onglet `105`,
+  payload `{"classe": {"N": id, "G": 1}, "periode": {"N": id, "G": 1}}` ;
+- **emploi du temps d'un élève** : `PageEmploiDuTemps`, onglet **`171`**
+  (`{NOTSpace.SCHOOL_LIFE}` dans Blocksnote), avec
+  `ressource = {"G": 4, "N": id}` et une plage `dateDebut`/`dateFin` ;
+- **repli** : onglet `16` si l'onglet vie scolaire est refusé ou ne renvoie rien ;
+- **menu** : `PageMenus`, onglet `10`, seulement avec `--menu`.
+
+La période utilisée pour les listes est celle qui contient la date demandée
+(par exemple Trimestre 2), pas systématiquement la première période de l'année.
+
+La fin d'un cours vient de `DateDuCoursFin` si le serveur la fournit ; sinon elle
+est calculée avec `duree / PlacesParHeure` (valeurs Pronote).
+
+### Recherche sans `--class`
+
+Sans `--class`, l'outil essaie d'abord les endpoints globaux de lecture
+(`ListePublics`, `ListeRessourcesPourCommunication`, `ListeRessources` sans
+classe, `PageTrombinoscope`). S'ils sont refusés par le serveur, il parcourt les
+classes/groupes accessibles un par un avec `ListeRessources` onglet `105`.
+
+Sur notre établissement, le compte voit **736 classes/groupes**. Le parcours complet peut
+donc prendre du temps et solliciter le serveur. Pour un usage quotidien, passe
+`--class` quand elle est connue : un seul appel de liste suffit alors.
+
+Si un nom n'est pas trouvé dans une liste globale, l'outil fait une vérification
+complémentaire dans les classes avant de conclure à une absence. C'est plus lent,
+mais cela évite un faux négatif si la liste globale est partielle.
+
+### JSON pour Fabtrack
+
+`--json` ne contient que les champs utiles : élève, classe, état, cours en cours
+ou prochain, matière, salle, professeur, début et fin. Aucun identifiant Pronote,
+mail, date de naissance ou adresse n'est exporté.
+
+Exemple :
+
+```json
+{
+  "instant": "2026-12-05T10:30",
+  "results": [
+    {
+      "query": "DUPONT Marie",
+      "student": "DUPONT Marie",
+      "class": "501",
+      "status": "in_class",
+      "current": [
+        {
+          "date": "2026-12-05",
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "MATHEMATIQUES",
+          "room": "12",
+          "teacher": "M. X",
+          "canceled": false
+        }
+      ],
+      "next": null,
+      "canceled": [],
+      "message": "En cours."
+    }
+  ]
+}
+```
+
+États possibles : `in_class`, `free` (pas en cours mais un prochain cours),
+`no_lesson`, `ambiguous`, `not_found`, `class_not_found`, `error`.
+
+Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours),
+`4` si au moins un nom/classe est introuvable ou ambigu, `2` pour la configuration,
+`3` pour l'authentification et `5` pour un problème réseau.
+
+### Limites de `whereis.py`
+
+- L'onglet **171** pour la vie scolaire vient de Blocksnote
+  (`NOTSpace.SCHOOL_LIFE`) ; il est vérifié dans le code de Blocksnote, mais pas
+  encore testé sur notre serveur au moment de l'écriture.
+- Les endpoints globaux d'élèves ne sont pas documentés officiellement. S'ils
+  sont refusés, le parcours des 736 classes/groupes reste le repli, avec le coût associé.
+- `--menu` dépend des droits du compte sur `PageMenus` onglet 10 ; un refus est
+  signalé, pas contourné.
+- L'outil ne gère pas l'ENT : il utilise la même connexion directe que `probe.py`.
+
+---
+
 ## 5. Si le mot de passe direct est refusé : QR code ou jeton
 
 C'est une solution de repli. Le mode mot de passe suffit pour le premier test.
@@ -269,7 +439,9 @@ PRONOTE_UUID=fabsuite-diagnostic-001
 
 ## 6. Ce que je dois recevoir en retour
 
-Copie **toute la sortie du terminal**, de :
+Pour `whereis.py`, la sortie utile est simplement le bloc commençant par
+`Instant : ...`, avec les noms masqués si besoin. Pour `probe.py`, copie **toute
+la sortie du terminal**, de :
 
 ```text
 === Diagnostic Pronote / pronotepy ===
@@ -368,9 +540,11 @@ bloque.
   partiellement. La direction n'est **pas** couverte par ses classes de compte ;
   ce diagnostic utilise son transport bas niveau et des requêtes direction.
 - L'emploi du temps d'un **autre élève** n'est pas une fonction officielle de
-  `pronotepy`. Le script tente une requête interne ; elle peut être refusée selon
-  les droits. Si elle échoue, il faudra passer par une autre bibliothèque ou une
-  autre approche.
+  `pronotepy`. `whereis.py` utilise la requête interne `PageEmploiDuTemps` onglet
+  171, avec repli sur l'onglet 16 ; elle peut être refusée selon les droits.
+- `whereis.py` n'a pas été exécuté sur le serveur de l'établissement depuis ce
+  dépôt : le `.env` et les secrets restent locaux. La première exécution réelle
+  doit confirmer l'onglet 171 et le format des listes de classes.
 - En direction, l'onglet emploi du temps 60 est documenté par Blocksnote et le
   roster `ListeRessources` 105 par pronotepy, mais pas par la documentation
   officielle. Le menu (`PageMenus` 10) n'est pas prouvé pour la direction : il
@@ -487,6 +661,11 @@ Sources principales :
 ## 10. Résumé des commandes
 
 ```powershell
+# 0. Où est cet élève ? (lecture seule, compte vie scolaire)
+python tools\pronote\whereis.py --class 501 --student "DUPONT Marie"
+python tools\pronote\whereis.py --student "DUPONT Marie" --at 10:30
+python tools\pronote\whereis.py --file eleves.txt --json
+
 # 1. Installation
 python -m pip install -r tools\pronote\requirements.txt
 
