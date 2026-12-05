@@ -351,6 +351,7 @@ bloque.
 | `Espace Pronote non gere` | L'URL pointe vers `professeur.html`, `administratif.html` ou une page inconnue. | Pour la direction, utilise `mobile.direction.html` et `PRONOTE_SPACE=direction`. |
 | `Mauvais type d'espace pour la direction mobile` | La page annonce `a=16` (direction desktop) au lieu de `a=17`. | Utilise `mobile.direction.html` : le script normalise `direction.html`. |
 | `Page mobile.direction.html lue, mais initialisation Pronote echouee` | La page est correcte, mais la version Pronote ne repond pas au handshake attendu. | Envoie la sortie : c'est un probleme de version ou de page, pas de mot de passe. |
+| `Could not follow path ('estResponsable',)` | Le serveur ne renvoie pas `estResponsable` dans les classes vie scolaire, alors que pronotepy 2.15.7 l'exige. | Le correctif local `pronotepy_compat.py` doit être actif ; relance et vérifie la ligne « Correctif local pronotepy actif ». |
 | `La page a ete redirigee vers l'ENT` | Le serveur exige Mon Bureau Numérique. | Le diagnostic s'arrête : aucun contournement ENT n'est tenté. |
 | `double authentification` | Le compte direction demande un PIN ou l'enregistrement d'un appareil. | Le diagnostic ne fait aucune écriture : fais valider l'appareil dans le client officiel, puis relance. |
 | `ParsingError` | La page ou la version de Pronote n'est pas gérée. | Envoie la sortie : c'est une information de diagnostic. |
@@ -374,11 +375,43 @@ bloque.
   roster `ListeRessources` 105 par pronotepy, mais pas par la documentation
   officielle. Le menu (`PageMenus` 10) n'est pas prouvé pour la direction : il
   est tenté en repli et peut être refusé.
+- Le correctif `estResponsable` est volontairement limité à ce champ. Il ne
+  transforme pas pronotepy en client direction et ne rend pas tolérants les
+  autres champs manquants.
 - Le script ne gère pas l'ENT. Si Pronote exige l'ENT, le diagnostic direction
   s'arrête avec un message explicite ; le QR/jeton reste disponible pour les
   espaces élève/parent/vie scolaire, pas pour la direction.
 - Le script ne fait pas de cache et ne tourne pas en permanence : c'est un test
   ponctuel.
+
+### Correctif local `estResponsable`
+
+Certaines instances Pronote 2026.x ne renvoient pas le champ `estResponsable`
+dans la liste des classes d'un compte vie scolaire. `pronotepy` 2.15.7 le lit
+en mode strict et lève alors :
+
+```text
+ParsingError: Could not follow path ('estResponsable',)
+```
+
+Le `master` du dépôt pronotepy et les PR consultées au 05/12/2026 gardent encore
+cette lecture stricte ; il n'y a donc pas de commit amont à épingler. Le dossier
+contient un petit module local, `pronotepy_compat.py`, importé automatiquement
+par `probe.py` avant la connexion. Il copie le dictionnaire de la classe et
+ajoute `estResponsable=False` **uniquement** si le champ manque. Il ne modifie
+pas la réponse du serveur et ne touche à aucune donnée scolaire.
+
+Le script affiche au démarrage :
+
+```text
+[i] Correctif local pronotepy actif : estResponsable absent dans les classes vie scolaire -> False.
+```
+
+À retirer le jour où `StudentClass.__init__` de la version pronotepy installée
+utilise `default=False` ou `strict=False` pour `estResponsable`, ou si la version
+minimale de `requirements.txt` contient ce correctif. Si un autre champ manque
+ensuite, ce n'est pas couvert automatiquement : envoie la sortie, le correctif
+sera étendu au cas réel, pas à l'aveugle.
 
 ### Alternatives si `pronotepy` ne suffit pas
 
@@ -401,6 +434,9 @@ Ces projets sont non officiels et ne sont pas affiliés à Index Éducation.
   `ParametresUtilisateur`.
 - `pronotepy` documente `ListeRessources` onglet 105 et `PageMenus` onglet 10,
   mais ne fournit aucune classe de compte direction.
+- Dans `pronotepy` 2.15.7, `StudentClass.__init__` lit `estResponsable` en mode
+  strict ; le `master` consulté le 05/12/2026 fait encore de même, et aucune
+  issue ou PR ne mentionne ce champ. D'où le correctif local.
 - Pawnote-LTS ne connaît que les types élève, parent et professeur ; Papillon
   force un compte élève ; les serveurs MCP `HAL-XP/mcp-pronotes` et
   `thomasgreissler/pronote-mcp` utilisent les clients `pronotepy` élève/parent.

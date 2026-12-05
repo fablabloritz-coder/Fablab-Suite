@@ -569,6 +569,17 @@ def import_pronotepy() -> Optional[Any]:
     except importlib.metadata.PackageNotFoundError:
         version = getattr(pronotepy, "__version__", "inconnue")
     print(f"pronotepy : {version}")
+
+    try:
+        from pronotepy_compat import install as install_pronotepy_compat
+    except ImportError:
+        from .pronotepy_compat import install as install_pronotepy_compat  # type: ignore[no-redef]
+
+    if install_pronotepy_compat():
+        print(
+            "[i] Correctif local pronotepy actif : estResponsable absent "
+            "dans les classes vie scolaire -> False."
+        )
     return pronotepy
 
 
