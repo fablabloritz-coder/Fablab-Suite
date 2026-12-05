@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.18.0 — 2026-12-05
+
+#### Illustrations du launchpad : défauts plus contrastés
+
+- Valeurs de base des illustrations du launchpad : 3 px de flou, 30 % de voile coloré et 80 % de vignettage, pour des cartes plus contrastées et un texte plus lisible.
+- Les installations encore sur les anciennes valeurs de base (2 px, 14 %, 45 %) sont alignées une fois ; tout réglage personnalisé par l'utilisateur est conservé.
+- Réglages → Apparence continue de régler le flou (0 à 10 px), le voile (0 à 50 %) et le vignettage (0 à 80 %) par profil.
+
+---
+
 ### v1.17.0 — 2026-12-05
 
 #### Réglages du voile et du flou du launchpad

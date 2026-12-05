@@ -838,9 +838,9 @@
             var settingsBody = {
                 title: f.elements.title.value,
                 home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
-                launchpad_vignette: f.elements.launchpad_vignette ? f.elements.launchpad_vignette.value : '45',
-                launchpad_blur: f.elements.launchpad_blur ? f.elements.launchpad_blur.value : '2',
-                launchpad_tint: f.elements.launchpad_tint ? f.elements.launchpad_tint.value : '14',
+                launchpad_vignette: f.elements.launchpad_vignette ? f.elements.launchpad_vignette.value : '80',
+                launchpad_blur: f.elements.launchpad_blur ? f.elements.launchpad_blur.value : '3',
+                launchpad_tint: f.elements.launchpad_tint ? f.elements.launchpad_tint.value : '30',
                 theme: f.elements.theme.value,
                 background_url: f.elements.background_url.value,
                 search_provider: f.elements.search_provider.value,

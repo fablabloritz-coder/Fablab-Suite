@@ -105,8 +105,9 @@ class FabHomeLaunchpadTests(unittest.TestCase):
 
     def tearDown(self):
         self.models.update_setting('home_mode', 'grid', 1)
-        self.models.update_setting('launchpad_blur', '2', 1)
-        self.models.update_setting('launchpad_tint', '14', 1)
+        self.models.update_setting('launchpad_vignette', '80', 1)
+        self.models.update_setting('launchpad_blur', '3', 1)
+        self.models.update_setting('launchpad_tint', '30', 1)
 
     def _html(self):
         response = self.client.get('/')
@@ -316,7 +317,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_launchpad_exposes_default_vignette(self):
         self.models.update_setting('home_mode', 'launchpad', 1)
         html = self._html()
-        self.assertIn('--launchpad-app-vignette: 0.45', html)
+        self.assertIn('--launchpad-app-vignette: 0.8', html)
 
     def test_launchpad_vignette_follows_the_setting(self):
         self.models.update_setting('launchpad_vignette', '60', 1)
@@ -327,8 +328,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_launchpad_exposes_default_visual_effects(self):
         self.models.update_setting('home_mode', 'launchpad', 1)
         html = self._html()
-        self.assertIn('--launchpad-app-blur: 2px', html)
-        self.assertIn('--launchpad-app-tint: 0.14', html)
+        self.assertIn('--launchpad-app-blur: 3px', html)
+        self.assertIn('--launchpad-app-tint: 0.3', html)
 
     def test_launchpad_visual_effects_follow_the_settings(self):
         self.models.update_setting('launchpad_blur', '6', 1)
@@ -341,10 +342,10 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_visual_effect_settings_are_clamped(self):
         self.assertEqual(self.models.clamp_suite_blur(99), 10)
         self.assertEqual(self.models.clamp_suite_blur(-1), 0)
-        self.assertEqual(self.models.clamp_suite_blur('x'), 2)
+        self.assertEqual(self.models.clamp_suite_blur('x'), 3)
         self.assertEqual(self.models.clamp_suite_tint(80), 50)
         self.assertEqual(self.models.clamp_suite_tint(-1), 0)
-        self.assertEqual(self.models.clamp_suite_tint('x'), 14)
+        self.assertEqual(self.models.clamp_suite_tint('x'), 30)
 
     def test_visual_effect_settings_are_saved_with_bounds_via_api(self):
         with self.app.test_client() as client:
@@ -382,7 +383,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_vignette_is_clamped(self):
         self.assertEqual(self.models.clamp_suite_vignette(120), 80)
         self.assertEqual(self.models.clamp_suite_vignette(-5), 0)
-        self.assertEqual(self.models.clamp_suite_vignette('x'), 45)
+        self.assertEqual(self.models.clamp_suite_vignette('x'), 80)
 
     def test_custom_background_and_opacity_are_rendered(self):
         self._set_background(
@@ -497,6 +498,54 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         # La migration ne s'applique qu'une fois : un 15 % choisi ensuite
         # n'est plus réaligné.
         self.assertEqual(refreshed['custom'], 15)
+
+    def test_existing_default_media_settings_are_realigned_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'old-1.17.db')
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.execute(
+                    "UPDATE settings SET value='45' "
+                    "WHERE profile_id=1 AND key='launchpad_vignette'")
+                conn.execute(
+                    "UPDATE settings SET value='2' "
+                    "WHERE profile_id=1 AND key='launchpad_blur'")
+                # Voile déjà personnalisé : il doit survivre à l'alignement.
+                conn.execute(
+                    "UPDATE settings SET value='25' "
+                    "WHERE profile_id=1 AND key='launchpad_tint'")
+                conn.execute('PRAGMA user_version = 2026120301')
+                conn.commit()
+                conn.close()
+
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                migrated = dict(conn.execute(
+                    'SELECT key, value FROM settings WHERE profile_id=1'))
+                conn.execute(
+                    "UPDATE settings SET value='14' "
+                    "WHERE profile_id=1 AND key='launchpad_tint'")
+                conn.commit()
+                conn.close()
+
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                refreshed = dict(conn.execute(
+                    'SELECT key, value FROM settings WHERE profile_id=1'))
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+
+        self.assertEqual(migrated['launchpad_vignette'], '80')
+        self.assertEqual(migrated['launchpad_blur'], '3')
+        self.assertEqual(migrated['launchpad_tint'], '25')
+        # L'alignement ne s'applique qu'une fois : un 14 % choisi ensuite
+        # reste en place.
+        self.assertEqual(refreshed['launchpad_tint'], '14')
+        self.assertEqual(refreshed['launchpad_vignette'], '80')
 
     def test_registering_again_keeps_the_custom_background(self):
         app = self._app('fabtrack')

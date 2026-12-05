@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120301
+FABHOME_SCHEMA_VERSION = 2026120501
 
 
 def get_db():
@@ -260,13 +260,27 @@ def init_db():
     if 'background_opacity' not in suite_cols:
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 20')
 
-    if get_schema_version(conn) < FABHOME_SCHEMA_VERSION:
+    schema_version = get_schema_version(conn)
+    if schema_version < 2026042802:
         # 1.11.0 utilisait 15 % par défaut : aligner une fois les apps encore
         # sur cette valeur, sans toucher aux opacités choisies manuellement.
         conn.execute(
             'UPDATE suite_apps SET background_opacity=? '
             'WHERE background_opacity=15',
             (SUITE_BACKGROUND_OPACITY_DEFAULT,))
+
+    if schema_version < 2026120501:
+        # 1.17.0 utilisait 2 px, 14 % de voile et 45 % de vignettage : aligner
+        # une fois les profils encore sur ces valeurs de base, sans toucher aux
+        # réglages choisis par l'utilisateur.
+        for key, previous, value in (
+            ('launchpad_blur', '2', SUITE_BLUR_DEFAULT),
+            ('launchpad_tint', '14', SUITE_TINT_DEFAULT),
+            ('launchpad_vignette', '45', SUITE_VIGNETTE_DEFAULT),
+        ):
+            conn.execute(
+                'UPDATE settings SET value=? WHERE key=? AND value=?',
+                (str(value), key, previous))
 
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
@@ -293,9 +307,9 @@ def init_db():
         'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
-        'launchpad_vignette': '45',
-        'launchpad_blur': '2',
-        'launchpad_tint': '14',
+        'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
+        'launchpad_blur': str(SUITE_BLUR_DEFAULT),
+        'launchpad_tint': str(SUITE_TINT_DEFAULT),
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
 
@@ -362,9 +376,9 @@ def create_profile(name, icon='👤', color='#6c757d'):
         'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
-        'launchpad_vignette': '45',
-        'launchpad_blur': '2',
-        'launchpad_tint': '14',
+        'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
+        'launchpad_blur': str(SUITE_BLUR_DEFAULT),
+        'launchpad_tint': str(SUITE_TINT_DEFAULT),
     }.items():
         conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
                      (profile_id, k, v))
@@ -823,11 +837,11 @@ SUITE_DEFAULT_BACKGROUNDS = {
 SUITE_FALLBACK_BACKGROUND = '/static/img/apps/default.svg'
 SUITE_BACKGROUND_OPACITY_DEFAULT = 20
 SUITE_BACKGROUND_OPACITY_MAX = 50
-SUITE_VIGNETTE_DEFAULT = 45
+SUITE_VIGNETTE_DEFAULT = 80
 SUITE_VIGNETTE_MAX = 80
-SUITE_BLUR_DEFAULT = 2
+SUITE_BLUR_DEFAULT = 3
 SUITE_BLUR_MAX = 10
-SUITE_TINT_DEFAULT = 14
+SUITE_TINT_DEFAULT = 30
 SUITE_TINT_MAX = 50
 _SUITE_BACKGROUND_PATH = re.compile(
     r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
