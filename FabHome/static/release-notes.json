@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.17.0",
+      "date": "2026-12-05",
+      "title": "Réglages du voile et du flou du launchpad",
+      "notes": [
+        "Réglages → Apparence : le flou (0 à 10 px), le voile coloré (0 à 50 %) et le vignettage (0 à 80 %) des illustrations du launchpad sont désormais réglables.",
+        "Le launchpad se met à jour pendant le déplacement des curseurs ; les valeurs sont bornées côté serveur et enregistrées par profil. Valeurs par défaut : 2 px de flou, 14 % de voile et 45 % de vignettage.",
+        "Correction : les variables de flou et de voile ne sont plus réinitialisées par chaque carte ; le réglage global s'applique réellement aux illustrations."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.17.0"
+    },
+    {
       "version": "1.16.1",
       "date": "2026-12-05",
       "title": "Correction du launchpad mobile",

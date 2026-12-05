@@ -85,13 +85,20 @@ def api_update_settings():
         if 'launchpad_vignette' in data:
             data['launchpad_vignette'] = models.clamp_suite_vignette(
                 data['launchpad_vignette'])
+        if 'launchpad_blur' in data:
+            data['launchpad_blur'] = models.clamp_suite_blur(
+                data['launchpad_blur'])
+        if 'launchpad_tint' in data:
+            data['launchpad_tint'] = models.clamp_suite_tint(
+                data['launchpad_tint'])
         profile_id = get_current_profile_id()
         allowed = {'title', 'theme', 'background_url',
                    'search_provider', 'grid_cols', 'grid_rows',
                    'caldav_url', 'caldav_username', 'caldav_password', 'camera_urls',
                    'refresh_interval',
                    'custom_accent', 'custom_bg', 'custom_card_bg', 'custom_text',
-                   'home_mode', 'launchpad_vignette'}
+                   'home_mode', 'launchpad_vignette',
+                   'launchpad_blur', 'launchpad_tint'}
         for k, v in data.items():
             if k in allowed:
                 models.update_setting(k, str(v)[:500], profile_id)
