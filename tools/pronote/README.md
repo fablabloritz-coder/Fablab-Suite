@@ -287,8 +287,9 @@ Le compte vie scolaire n'a pas de méthode `lessons()` dans `pronotepy` 2.15.7.
 `whereis.py` utilise donc les requêtes HTTP brutes, en lecture seule :
 
 - **liste des classes** : `client.classes` (`ParametresUtilisateur`) ;
-- **liste des élèves d'une classe** : `ListeRessources`, onglet `105`,
-  payload `{"classe": {"N": id, "G": 1}, "periode": {"N": id, "G": 1}}` ;
+- **liste des élèves d'une classe ou d'un groupe** : `ListeRessources`, onglet `105`,
+  payload `{"classe": {"N": id, "G": 1|2}, "periode": {"N": id, "G": 1}}`
+  (`G=1` pour une classe, `G=2` pour un groupe) ;
 - **emploi du temps d'un élève** : `PageEmploiDuTemps`, onglet **`171`**
   (`{NOTSpace.SCHOOL_LIFE}` dans Blocksnote), avec
   `ressource = {"G": 4, "N": id}` et une plage `dateDebut`/`dateFin` ;
@@ -299,7 +300,8 @@ La période utilisée pour les listes est celle qui contient la date demandée
 (par exemple Trimestre 2), pas systématiquement la première période de l'année.
 
 La fin d'un cours vient de `DateDuCoursFin` si le serveur la fournit ; sinon elle
-est calculée avec `duree / PlacesParHeure` (valeurs Pronote).
+est calculée comme dans `pronotepy` avec `ListeHeuresFin`, puis en dernier
+recours avec `duree / PlacesParHeure` (valeurs Pronote).
 
 ### Recherche sans `--class`
 
