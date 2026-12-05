@@ -175,6 +175,8 @@ App versions:
 - Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.8.0
 
 Recent commits (latest first):
+- `b6af32f` FabInventory 2.8.0 : absences groupées et checklists par usage (#130)
+- `751db5e` Docs : baseline FabHome 1.18.0 dans MEMORY (#129)
 - `5de3216` FabHome 1.18.0 : illustrations du launchpad plus contrastées (#128)
 - `dcbf279` Docs : lier les notes de version aux releases publiées (#125)
 - `12238d1` FabHome 1.16.1 : corriger le launchpad mobile (#124)

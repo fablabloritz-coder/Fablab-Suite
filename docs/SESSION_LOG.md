@@ -30,7 +30,7 @@ action imperative.
   la checklist (dont PDF des absences), icônes dans le rapport HTML.
 
 **Prochaine action**
-- Publier `fabinventory-v2.8.0` après merge de la PR.
+- Aucune : `fabinventory-v2.8.0` publiée après merge de la PR #130.
 
 ---
 
