@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.15.0 — 2026-12-05
+
+#### Prolongation en un clic depuis la fiche prêt
+
+- Un bouton « Prolonger » sur la fiche d'un prêt actif propose +1 jour, +7 jours, la fin de journée ou une date précise, sans repasser par le formulaire de modification.
+- La nouvelle échéance part de l'échéance actuelle, ou de maintenant si le prêt est en retard ; la marge de réservation et la fenêtre de verrouillage sont contrôlées et un conflit est refusé avec la réservation qui bloque.
+- Les prêts retournés et les prêts longue durée ne sont pas prolongeables ; la fiche conserve la date de modification.
+
+---
+
 ### v1.14.0 — 2026-12-05
 
 #### Récupération admin et révocation des sessions

@@ -130,6 +130,59 @@ def _material_ids_from_items(items):
     return sorted({mat_id for _, mat_id in items if mat_id})
 
 
+def _echeance_prolongation(conn, pret, form, now_dt):
+    """Calcule la nouvelle échéance d'une prolongation.
+
+    Retourne (echeance, erreur). Les durées rapides partent de l'échéance
+    actuelle, ou de maintenant si le prêt est déjà en retard : une
+    prolongation ne peut jamais fixer une date passée.
+    """
+    mode = (form.get('prolongation_type') or '').strip()
+    try:
+        h_fin, m_fin = (int(x) for x in get_setting('heure_fin_journee', '17:45').split(':'))
+    except (TypeError, ValueError):
+        h_fin, m_fin = 17, 45
+
+    if mode == 'jours':
+        raw = (form.get('prolongation_jours') or '').strip()
+        try:
+            jours = int(raw)
+        except (TypeError, ValueError):
+            return None, 'Durée de prolongation invalide.'
+        if not 1 <= jours <= 365:
+            return None, 'La prolongation doit être comprise entre 1 et 365 jours.'
+
+        base_dt = parse_db_datetime(pret['date_emprunt']) or now_dt
+        echeance_actuelle = compute_expected_return_datetime(
+            conn,
+            base_dt,
+            pret['duree_pret_heures'],
+            pret['duree_pret_jours'],
+            pret['date_retour_prevue'],
+        )
+        depart = max(echeance_actuelle, now_dt)
+        return depart + timedelta(days=jours), None
+
+    if mode == 'fin_journee':
+        echeance = now_dt.replace(hour=h_fin, minute=m_fin, second=0, microsecond=0)
+        if echeance <= now_dt:
+            echeance += timedelta(days=1)
+        return echeance, None
+
+    if mode == 'date_precise':
+        raw = (form.get('date_retour_prevue') or '').strip()
+        try:
+            date_prevue = datetime.strptime(raw, '%Y-%m-%d')
+        except (TypeError, ValueError):
+            return None, 'Date de retour invalide.'
+        echeance = date_prevue.replace(hour=h_fin, minute=m_fin, second=0, microsecond=0)
+        if echeance <= now_dt:
+            return None, 'La nouvelle échéance doit être postérieure à maintenant.'
+        return echeance, None
+
+    return None, 'Type de prolongation inconnu.'
+
+
 def _extract_reservation_items(row):
     """Retourne les items d'une réservation (JSON multi-items + fallback legacy)."""
     if not row:
@@ -727,7 +780,8 @@ def detail_pret(pret_id):
 
 
     return render_template('detail_pret.html', pret=pret,
-                           pret_items=pret_items, materiel_legacy=materiel_legacy)
+                           pret_items=pret_items, materiel_legacy=materiel_legacy,
+                           date_min=datetime.now().strftime('%Y-%m-%d'))
 
 
 
@@ -852,6 +906,62 @@ def modifier_pret(pret_id):
         scanner_douchette_auto_validate=get_setting('scanner_douchette_auto_validate', '1')
     )
 
+
+
+@bp.route('/pret/<int:pret_id>/prolonger', methods=['POST'])
+@admin_required
+def prolonger_pret(pret_id):
+    """Prolonge un prêt actif sans repasser par le formulaire de modification."""
+    conn = get_app_db()
+    pret = conn.execute('SELECT * FROM prets WHERE id = ?', (pret_id,)).fetchone()
+    if not pret:
+        flash('Prêt non trouvé.', 'danger')
+        return redirect(url_for('core.index'))
+    if pret['retour_confirme']:
+        flash('Ce prêt est déjà retourné : il ne peut plus être prolongé.', 'warning')
+        return redirect(url_for('prets.detail_pret', pret_id=pret_id))
+    if (pret['type_duree'] or '') == TYPE_LONGUE_DUREE:
+        flash('Ce prêt est en longue durée : sa date de retour ne se prolonge pas.', 'warning')
+        return redirect(url_for('prets.detail_pret', pret_id=pret_id))
+
+    now_dt = datetime.now()
+    nouvelle_echeance, erreur = _echeance_prolongation(conn, pret, request.form, now_dt)
+    if erreur:
+        flash(erreur, 'danger')
+        return redirect(url_for('prets.detail_pret', pret_id=pret_id))
+
+    materiel_ids = [
+        row['materiel_id']
+        for row in conn.execute(
+            'SELECT materiel_id FROM pret_materiels WHERE pret_id = ? AND materiel_id IS NOT NULL',
+            (pret_id,),
+        ).fetchall()
+    ]
+    conflicts = find_reservation_conflicts_for_loan(
+        conn, materiel_ids, nouvelle_echeance, now_dt=now_dt
+    )
+    if conflicts:
+        for conflict in conflicts:
+            flash(conflict['message'], 'warning')
+        flash('Prolongation refusée : conflit avec une réservation future.', 'danger')
+        return redirect(url_for('prets.detail_pret', pret_id=pret_id))
+
+    conn.execute(
+        '''UPDATE prets SET date_retour_prevue = ?, duree_pret_jours = NULL,
+           duree_pret_heures = NULL, type_duree = 'date_precise', date_modification = ?
+           WHERE id = ?''',
+        (
+            nouvelle_echeance.strftime('%Y-%m-%d'),
+            now_dt.strftime('%Y-%m-%d %H:%M:%S'),
+            pret_id,
+        ),
+    )
+    conn.commit()
+    flash(
+        f"Prêt prolongé jusqu'au {nouvelle_echeance.strftime('%d/%m/%Y à %H:%M')}.",
+        'success',
+    )
+    return redirect(url_for('prets.detail_pret', pret_id=pret_id))
 
 
 @bp.route('/pret/supprimer/<int:pret_id>', methods=['POST'])

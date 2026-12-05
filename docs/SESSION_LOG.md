@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-05 — PretGo 1.15.0 : prolongation en un clic
+
+**Fonctionnel**
+- La fiche d'un prêt actif propose « Prolonger » : +1 jour, +7 jours, fin de
+  journée ou date précise, sans repasser par le formulaire de modification.
+- La nouvelle échéance part de l'échéance actuelle, ou de maintenant si le
+  prêt est déjà en retard ; la marge de réservation (`reservation_buffer_hours`)
+  et la fenêtre de verrouillage sont contrôlées, et un conflit est refusé avec
+  la réservation qui bloque.
+- Les prêts retournés et les prêts longue durée ne sont pas prolongeables ;
+  `date_modification` est mise à jour.
+
+**Vérifications**
+- `cd PretGo && python -m unittest tests.test_prolongation_pret` : 10 tests OK.
+- `tests.test_retours_retards` + `tests.test_conflits_pret` : 17 tests OK.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` : OK.
+
+**Prochaine action**
+- Implémenter la relance manuelle d'un rappel (piste 3), puis le bandeau
+  d'état FabBoard (piste 4, étape message manuel).
+
+---
+
 ## 2026-12-05 — FabBoard 3.12.1 : tests JS indépendants de l'encodage Windows
 
 **Fonctionnel**
