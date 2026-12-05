@@ -485,9 +485,17 @@ def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
 
 def _copier_fichier(source: Path, destination: Path) -> None:
     if _est_sqlite(source):
-        _copie_sqlite_coherente(source, destination)
-    else:
-        shutil.copy2(source, destination)
+        try:
+            _copie_sqlite_coherente(source, destination)
+            return
+        except sqlite3.OperationalError:
+            # Base verrouillee : ne pas masquer le probleme par une copie brute.
+            raise
+        except (sqlite3.DatabaseError, RuntimeError):
+            # Base illisible ou corrompue : garder une copie brute pour que la
+            # verification de l'archive la signale et invalide le snapshot.
+            pass
+    shutil.copy2(source, destination)
 
 
 def _copier_source(source: Path, staging: Path) -> None:
