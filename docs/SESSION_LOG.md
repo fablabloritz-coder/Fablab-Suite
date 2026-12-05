@@ -26,7 +26,7 @@ action imperative.
 - JavaScript et compilation Python vérifiés.
 
 **Prochaine action**
-- Publier `fabinventory-v2.10.0` après merge de la PR.
+- Aucune : `fabinventory-v2.10.0` publiée après merge de la PR #134.
 
 ---
 
