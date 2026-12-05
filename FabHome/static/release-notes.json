@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.20.0",
+      "date": "2026-12-05",
+      "title": "Écritures protégées et appels sortants sécurisés",
+      "notes": [
+        "Les écritures FabHome restent réservées à l'administration ; le diagnostic d'un service demande une session admin, tandis que le changement de profil reste public.",
+        "Les appels sortants vérifient désormais les certificats TLS et refusent les métadonnées cloud, le link-local et le loopback non configuré ; la taille des réponses et les redirections sont bornées.",
+        "Le CORS « * » est retiré de /api/suite/* : le hub et les applications sont utilisés en même origine.",
+        "Certificats auto-signés du LAN : FABHOME_ALLOW_INSECURE_TLS=1 rétablit explicitement l'ancien comportement (voir SECURITY.md)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.20.0"
+    },
+    {
       "version": "1.19.0",
       "date": "2026-12-05",
       "title": "Secrets protégés dans l'interface et les exports",
@@ -9,8 +21,7 @@
         "L'export de configuration masque les secrets par défaut ; l'export complet (?include_secrets=1), l'import et les uploads demandent une session administrateur, et l'export complet est journalisé.",
         "Un export masqué réimporté conserve les secrets déjà enregistrés ; une case explicite permet de les effacer.",
         "Après mise à jour, renouveler les secrets qui ont pu être affichés par une version antérieure (voir SECURITY.md)."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.19.0"
+      ]
     },
     {
       "version": "1.18.0",

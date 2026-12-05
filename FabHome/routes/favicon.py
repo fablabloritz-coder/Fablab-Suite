@@ -1,10 +1,11 @@
 """Découverte et lecture de favicons HTTP(S) pour FabHome."""
 
 import re
-import ssl
 from html import unescape
 from urllib.parse import urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from routes import outbound
 
 USER_AGENT = (
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -23,10 +24,13 @@ STANDARD_PATHS = ('/favicon.ico', '/apple-touch-icon.png')
 
 
 def ssl_context():
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    return outbound.ssl_context()
+
+
+def urlopen(request, timeout=3, context=None):
+    """Point d'entrée unique des fetch favicon, avec redirections contrôlées."""
+    return outbound.open_checked(
+        request, timeout=timeout, allow_private=True, allow_loopback=False)
 
 
 def normalize_url(value):

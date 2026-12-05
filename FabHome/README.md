@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.20.0 — 2026-12-05
+
+#### Écritures protégées et appels sortants sécurisés
+
+- Les écritures FabHome restent réservées à l'administration ; le diagnostic d'un service demande une session admin, tandis que le changement de profil reste public.
+- Les appels sortants vérifient désormais les certificats TLS et refusent les métadonnées cloud, le link-local et le loopback non configuré ; la taille des réponses et les redirections sont bornées.
+- Le CORS « * » est retiré de /api/suite/* : le hub et les applications sont utilisés en même origine.
+- Certificats auto-signés du LAN : FABHOME_ALLOW_INSECURE_TLS=1 rétablit explicitement l'ancien comportement (voir SECURITY.md).
+
+---
+
 ### v1.19.0 — 2026-12-05
 
 #### Secrets protégés dans l'interface et les exports

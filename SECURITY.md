@@ -48,6 +48,19 @@ secrets affichables par l'ancienne interface ont pu être exposés : les
 renouveler (CalDAV, Pi-hole, AdGuard, Plex, Proxmox, etc.) puis les ressaisir
 dans FabHome, Réglages → Connexions et Services.
 
+## Appels sortants FabHome
+
+Depuis la version 1.20.0, FabHome vérifie les certificats TLS des appels
+sortants (manifestes, widgets, favicons, services, statuts de liens). Les URL
+refusent les adresses de métadonnées cloud, le link-local, le loopback non
+configuré et les schémas autres que HTTP(S) ; les redirections et la taille
+des réponses sont bornées.
+
+Une installation qui utilise un certificat auto-signé sur le LAN peut
+rétablir l'ancien comportement avec `FABHOME_ALLOW_INSECURE_TLS=1`. Ce mode
+désactive la vérification TLS pour tous les appels sortants : ne l'activer que
+sur un réseau de confiance.
+
 ## Écritures Fabtrack
 
 Depuis Fabtrack 2.18.0, toutes les écritures HTTP (`POST`, `PUT`, `PATCH`,

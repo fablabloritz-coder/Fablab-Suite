@@ -4,19 +4,18 @@ import json
 import logging
 import os
 import re
-import ssl
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
-from urllib.request import urlopen, Request
+from urllib.request import Request
 
 from flask import Blueprint, Response, jsonify, request
 
 import models
-from routes import APP_VERSION, favicon
+from routes import APP_VERSION, favicon, outbound
 
 bp = Blueprint('api_suite', __name__)
 logger = logging.getLogger(__name__)
@@ -153,8 +152,11 @@ def _fetch_github_releases():
         'Accept': 'application/vnd.github+json',
         'User-Agent': 'FabHome-update-check',
     })
-    with urlopen(req, timeout=5) as response:
-        return json.loads(response.read().decode('utf-8'))
+    with outbound.open_checked(
+            req, timeout=5, allow_private=False,
+            allow_loopback=False) as response:
+        data = outbound.read_limited(response, 2 * 1024 * 1024)
+        return json.loads(data.decode('utf-8'))
 
 
 def _github_latest_releases(refresh=False):
@@ -257,6 +259,9 @@ def gui_launcher_command():
 
 def _load_app_favicon(base_url):
     """Télécharge le premier favicon raster disponible d'une app."""
+    if outbound.url_error(
+            base_url, allow_private=True, allow_loopback=True):
+        return None
     try:
         urls = favicon.favicon_urls(base_url)
     except Exception:
@@ -298,36 +303,50 @@ def _reset_favicon_cache():
 
 def _fetch_manifest(base_url):
     """Récupère le manifest FabSuite d'une app distante."""
-    url = base_url.rstrip('/') + '/api/fabsuite/manifest'
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    error = outbound.url_error(
+        base_url, allow_private=True, allow_loopback=True)
+    if error:
+        raise ValueError(error)
+    parsed = outbound.normalize_http_url(base_url)
+    url = parsed.geturl().rstrip('/') + '/api/fabsuite/manifest'
     req = Request(url, headers={'Accept': 'application/json'})
-    resp = urlopen(req, timeout=5, context=ctx)
-    return json.loads(resp.read().decode('utf-8'))
+    with outbound.open_checked(
+            req, timeout=5, allow_private=True,
+            allow_loopback=True) as resp:
+        data = outbound.read_limited(resp, 256 * 1024)
+    return json.loads(data.decode('utf-8'))
 
 
 def _check_health(base_url):
     """Vérifie le health check d'une app suite."""
-    url = base_url.rstrip('/') + '/api/fabsuite/health'
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    error = outbound.url_error(
+        base_url, allow_private=True, allow_loopback=True)
+    if error:
+        raise ValueError(error)
+    parsed = outbound.normalize_http_url(base_url)
+    url = parsed.geturl().rstrip('/') + '/api/fabsuite/health'
     req = Request(url, headers={'Accept': 'application/json'})
-    resp = urlopen(req, timeout=3, context=ctx)
-    data = json.loads(resp.read().decode('utf-8'))
-    return data.get('status') == 'ok'
+    with outbound.open_checked(
+            req, timeout=3, allow_private=True,
+            allow_loopback=True) as resp:
+        data = outbound.read_limited(resp, 64 * 1024)
+    return json.loads(data.decode('utf-8')).get('status') == 'ok'
 
 
 def _fetch_widget_data(base_url, endpoint):
     """Récupère les données d'un widget depuis une app suite."""
-    url = base_url.rstrip('/') + endpoint
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    error = outbound.url_error(
+        base_url, allow_private=True, allow_loopback=True)
+    if error:
+        raise ValueError(error)
+    parsed = outbound.normalize_http_url(base_url)
+    url = parsed.geturl().rstrip('/') + endpoint
     req = Request(url, headers={'Accept': 'application/json'})
-    resp = urlopen(req, timeout=5, context=ctx)
-    return json.loads(resp.read().decode('utf-8'))
+    with outbound.open_checked(
+            req, timeout=5, allow_private=True,
+            allow_loopback=True) as resp:
+        data = outbound.read_limited(resp, 1024 * 1024)
+    return json.loads(data.decode('utf-8'))
 
 
 def _extract_notifications(payload):
@@ -352,13 +371,18 @@ def _browser_safe_url(base_url):
 
 def _check_health_endpoint(base_url, endpoint):
     """Teste un endpoint health JSON et retourne (ok, payload)."""
-    url = base_url.rstrip('/') + endpoint
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    error = outbound.url_error(
+        base_url, allow_private=True, allow_loopback=True)
+    if error:
+        raise ValueError(error)
+    parsed = outbound.normalize_http_url(base_url)
+    url = parsed.geturl().rstrip('/') + endpoint
     req = Request(url, headers={'Accept': 'application/json'})
-    resp = urlopen(req, timeout=4, context=ctx)
-    payload = json.loads(resp.read().decode('utf-8'))
+    with outbound.open_checked(
+            req, timeout=4, allow_private=True,
+            allow_loopback=True) as resp:
+        data = outbound.read_limited(resp, 64 * 1024)
+    payload = json.loads(data.decode('utf-8'))
     status = str(payload.get('status', '')).lower()
     ok = status in ('ok', 'healthy', 'up')
     return ok, payload
@@ -534,8 +558,14 @@ def api_suite_register():
     url = (data.get('url') or '').strip()
     if not url:
         return jsonify(error='URL requise'), 400
-    if not url.startswith('http'):
-        url = 'http://' + url
+    parsed = outbound.normalize_http_url(url)
+    if not parsed:
+        return jsonify(error='URL HTTP(S) invalide'), 400
+    url = parsed.geturl()
+    error = outbound.url_error(
+        url, allow_private=True, allow_loopback=False)
+    if error:
+        return jsonify(error=error), 400
     try:
         manifest = _fetch_manifest(url)
     except Exception as e:
@@ -681,8 +711,15 @@ def api_suite_test_url():
     url = (data.get('url') or '').strip()
     if not url:
         return jsonify(error='URL requise'), 400
-    if not url.startswith(('http://', 'https://')):
-        url = 'http://' + url
+    parsed = outbound.normalize_http_url(url)
+    if not parsed:
+        return jsonify(ok=False, status='error', url=url,
+                       error='URL HTTP(S) invalide'), 400
+    url = parsed.geturl()
+    error = outbound.url_error(
+        url, allow_private=True, allow_loopback=False)
+    if error:
+        return jsonify(ok=False, status='error', url=url, error=error), 400
 
     checks = [
         ('/api/fabsuite/health', 'fabsuite'),
