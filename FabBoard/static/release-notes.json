@@ -7,7 +7,8 @@
       "notes": [
         "Les trois tests JavaScript de FabBoard décodent désormais les sorties Node en UTF-8, ce qui les rend indépendants de la locale Windows (cp1252).",
         "Les onze échecs locaux sous Windows sont corrigés ; le rendu et les fonctionnalités de l'application restent inchangés."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.12.1"
     },
     {
       "version": "3.12.0",
