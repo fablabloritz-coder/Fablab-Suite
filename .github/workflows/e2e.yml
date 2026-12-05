@@ -8,7 +8,11 @@ name: Tests e2e navigateur
 # réseau, heure conservée). Fabtrack, PretGo et FabBoard terminent par un
 # parcours métier (saisie, prêt, ajout de slide). Un sixième test est dédié à
 # la liste rouge PretGo (ajout, alerte et confirmation administrateur, trace,
-# retrait). Le nom du job reste « Cinq scénarios Playwright » : c'est le check
+# retrait). Un septième régle le flou, le voile et le vignettage du launchpad
+# FabHome depuis l'administration, vérifie l'aperçu live et la persistance
+# après rechargement, puis compare trois captures (desktop sombre, desktop
+# clair, mobile) aux références de tests/e2e/snapshots/fabhome-launchpad.
+# Le nom du job reste « Cinq scénarios Playwright » : c'est le check
 # requis par la protection de main.
 #
 # Les captures d'échec (PNG, HTML, console, fin du journal serveur) sont
@@ -19,6 +23,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: "Régénérer les références visuelles du launchpad"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,7 +71,20 @@ jobs:
       - name: Tests de fumée des cinq applications
         # Le lanceur renvoie 1 dès qu'un scénario échoue : pas de pipe qui
         # masquerait le code de sortie.
+        # Avec update_snapshots, les captures réécrivent les références au lieu
+        # d'être comparées ; l'artefact ci-dessous permet de les committer.
+        env:
+          FABSUITE_UPDATE_SNAPSHOTS: ${{ github.event.inputs.update_snapshots == 'true' && '1' || '' }}
         run: python3 tests/e2e/run_smoke.py
+
+      - name: Références visuelles régénérées
+        if: ${{ github.event.inputs.update_snapshots == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: snapshots-visuels-${{ github.run_attempt }}
+          path: tests/e2e/snapshots/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Captures et journaux d'échec
         if: failure()

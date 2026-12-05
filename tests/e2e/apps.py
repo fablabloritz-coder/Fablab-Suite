@@ -1,6 +1,6 @@
 """Descriptions des cinq applications pour les tests de fumée navigateur."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -79,3 +79,8 @@ SPECS = {
         after_change_path="/admin/",
     ),
 }
+
+# Même parcours d'authentification que FabHome, mais la base temporaire reçoit
+# quatre applications FabSuite reconnues : le launchpad a ainsi ses quatre
+# illustrations de référence pour la régression visuelle.
+SPECS["fabhome_visual"] = replace(SPECS["fabhome"], key="fabhome_visual")

@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-05 — Tests e2e : régression visuelle du launchpad FabHome
+
+**Fonctionnel**
+- Nouveau scénario Playwright `tests/e2e/test_visual_regression.py` : parcours
+  administrateur des réglages d'illustration (vignettage, flou, voile), aperçu
+  live pendant le déplacement des curseurs, enregistrement, persistance après
+  rechargement et réouverture des réglages.
+- Trois captures de référence versionnées (desktop sombre, desktop clair,
+  mobile 390 px) comparées par différence tolérante ; l'aide
+  `tests/e2e/visual.py` porte la capture, le gel des animations et la mesure.
+- `tests/e2e/server.py` sait démarrer FabHome avec quatre applications figées
+  (`fabhome_visual`) : versions neutres et URLs muettes pour que les références
+  ne dépendent ni des versions réelles ni du réseau.
+- `Pillow` ajouté aux dépendances e2e. Aucun changement de comportement
+  applicatif : versions des applications inchangées.
+
+**Vérifications**
+- Scénario visuel exécuté dans l'image Playwright 1.65.2 puis sur le runner :
+  création des références, puis comparaison à 0,00 % de pixels différents et
+  écart moyen 0,00.
+- Premier passage CI instructif : le runner (Ubuntu 26.04) rend le texte
+  différemment de l'image Playwright 24.04 (2,86 % de pixels, écart moyen
+  2,27). Les références sont désormais produites sur le runner via
+  `workflow_dispatch` +`update_snapshots` (artefact committé) et la
+  comparaison applique un flou de rayon 2.
+- Pillow passé de 11.3.0 à 13.0.0 : la revue des dépendances refusait la
+  11.3.0 pour une vulnérabilité haute.
+- Scénario FabHome existant (`test_smoke.SmokeTests.test_fabhome`) rejoué :
+  succès, aucun impact du nouveau branchement de `server.py`.
+- Captures inspectées : quatre tuiles, flou 5 px, voile 22 %, vignettage 55 %,
+  thème clair et carte mobile 64 px sans bandeau illustré.
+
+**Risques / non couverts**
+- Le rendu dépend de l'image du runner : une bascule d'Ubuntu ou de Chromium
+  demande de régénérer les références avec `update_snapshots` depuis le
+  workflow e2e (commande locale équivalente dans `tests/e2e/README.md`).
+- L'idée « flou et voile par application » reste non implémentée : aucun besoin
+  exprimé, et l'opacité se règle déjà application par application.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, merger puis vérifier que le
+  job Playwright reste vert sur `main`.
+
+---
+
 ## 2026-12-05 — FabHome 1.17.0 : réglages du launchpad
 
 **Fonctionnel**
