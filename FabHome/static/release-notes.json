@@ -9,7 +9,8 @@
         "Les illustrations sont légèrement floutées (2 px) pour garder le texte, les badges et les statuts lisibles sans masquer le visuel.",
         "PretGo : le cadrage de l'illustration est décalé vers le bas pour conserver l'échange de matériel et le clavier dans le bandeau.",
         "Le vignettage et les réglages d'opacité existants restent appliqués par-dessus l'image."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.16.0"
     },
     {
       "version": "1.15.0",
