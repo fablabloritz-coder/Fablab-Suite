@@ -15,6 +15,13 @@
 {% endblock %}
 
 {% block content %}
+<!-- Bandeau d'état manuel : non bloquant, au-dessus des slides et sous l'overlay prioritaire. -->
+<div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
+    <i class="bi bi-megaphone-fill" aria-hidden="true"></i>
+    <span id="status-banner-text"></span>
+    <span id="status-banner-until" class="status-banner-until" hidden></span>
+</div>
+
 <!-- Conteneur principal du dashboard (slides) -->
 <div id="dashboard-container" class="dashboard-full" data-bs-theme="dark" data-ecran="{{ ecran|default(1) }}">
     <!-- Contenu généré dynamiquement par dashboard.js -->

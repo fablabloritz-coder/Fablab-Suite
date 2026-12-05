@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabBoard 3.13.0 : bandeau d'état manuel
+
+**Fonctionnel**
+- Un bandeau fin et non bloquant affiche un message court au-dessus des
+  slides, avec une échéance facultative. Il disparaît seul à l'échéance et
+  le conteneur est décalé de sa hauteur : il ne recouvre jamais le contenu.
+- Réglage dans Paramètres : activer, saisir le message (200 caractères) et
+  fixer une date/heure de retrait. La pause et l'indisponibilité manuelle
+  restent prioritaires et plein écran.
+- L'échéance est évaluée côté serveur (`/api/display/status-banner`) et
+  rafraîchie toutes les cinq secondes avec l'override : les deux écrans
+  s'accordent même si leur horloge dérive.
+
+**Vérifications**
+- `cd FabBoard && python -m unittest discover -s tests` : 119 tests OK,
+  dont 11 nouveaux (`tests/test_bandeau_etat.py`).
+- `node --check` sur `dashboard.js` et `parametres.js` : OK.
+- `release_notes_gen.py --check` et `changelog_gen.py --check` : OK.
+
+**Prochaine action**
+- Planning d'affichage par slide (piste 5), avec slide de repli obligatoire.
+
+---
+
 ## 2026-12-05 — PretGo 1.16.0 : relance manuelle d'un rappel
 
 **Fonctionnel**

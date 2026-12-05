@@ -540,6 +540,16 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.13.0 — 2026-12-05
+
+#### Bandeau d'état manuel sur l'écran TV
+
+- Un bandeau fin et non bloquant affiche un message court au-dessus des slides, avec une échéance facultative ; il disparaît automatiquement à l'échéance et ne recouvre jamais le contenu, les slides étant décalées de sa hauteur.
+- Réglage dans Paramètres : activer le bandeau, saisir le message (200 caractères) et fixer ou non une date et une heure de retrait. La pause et l'indisponibilité manuelle restent prioritaires et plein écran.
+- L'échéance est évaluée côté serveur toutes les cinq secondes : les deux écrans s'accordent même si leur horloge dérive.
+
+---
+
 ### v3.12.1 — 2026-12-05
 
 #### Tests JavaScript portables sous Windows

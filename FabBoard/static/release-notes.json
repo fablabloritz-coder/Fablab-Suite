@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.13.0",
+      "date": "2026-12-05",
+      "title": "Bandeau d'état manuel sur l'écran TV",
+      "notes": [
+        "Un bandeau fin et non bloquant affiche un message court au-dessus des slides, avec une échéance facultative ; il disparaît automatiquement à l'échéance et ne recouvre jamais le contenu, les slides étant décalées de sa hauteur.",
+        "Réglage dans Paramètres : activer le bandeau, saisir le message (200 caractères) et fixer ou non une date et une heure de retrait. La pause et l'indisponibilité manuelle restent prioritaires et plein écran.",
+        "L'échéance est évaluée côté serveur toutes les cinq secondes : les deux écrans s'accordent même si leur horloge dérive."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.13.0"
+    },
+    {
       "version": "3.12.1",
       "date": "2026-12-05",
       "title": "Tests JavaScript portables sous Windows",
@@ -296,15 +307,6 @@
         "Nouvelle limite d'éléments configurable pour le widget Répartition des activités, comme pour les activités récentes et les dernières consommations.",
         "Activités récentes et dernières consommations affichent le projet et la date de saisie, pour distinguer deux interventions du même type.",
         "Les compteurs, la répartition et les deux listes sont alimentés par les nouvelles routes Fabtrack (résumé par période et consommations filtrées)."
-      ]
-    },
-    {
-      "version": "3.4.0",
-      "date": "2026-10-16",
-      "title": "Widget page web et suivi des missions",
-      "notes": [
-        "Nouveau widget page web : affichage plein écran d'un site dans une slide, avec conservation de l'iframe lors des changements de slide.",
-        "Nouveau widget dernière étape de mission, alimenté par Fabtrack."
       ]
     }
   ],
