@@ -36,7 +36,7 @@ def resultat_pilote():
             [NODE, str(DRIVER), str(TEMPLATE)],
             cwd=str(APP),
             capture_output=True,
-            text=True,
+            encoding='utf-8',
             timeout=120,
         )
         if proc.returncode != 0:
