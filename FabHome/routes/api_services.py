@@ -10,12 +10,20 @@ from urllib.request import urlopen, Request
 from flask import Blueprint, jsonify, request
 
 import models
+from fabsuite_core.auth import admin_required
 
 bp = Blueprint('api_services', __name__)
 logger = logging.getLogger(__name__)
 
 
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value or '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 @bp.route('/api/services', methods=['POST'])
+@admin_required
 def api_create_service():
     try:
         data = request.get_json() or {}
@@ -34,22 +42,36 @@ def api_create_service():
 
 
 @bp.route('/api/services/<int:sid>', methods=['PUT'])
+@admin_required
 def api_update_service(sid):
     data = request.get_json() or {}
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify(error='Nom requis'), 400
+    existing = next(
+        (service for service in models.get_services() if service['id'] == sid),
+        None)
+    if existing is None:
+        return jsonify(error='Service introuvable'), 404
+    # Un champ vide signifie « conserver » : l'effacement est explicite.
+    if _as_bool(data.get('clear_api_key')):
+        api_key = ''
+    elif str(data.get('api_key') or '').strip():
+        api_key = str(data.get('api_key'))[:500]
+    else:
+        api_key = existing.get('api_key', '')
     models.update_service(
         sid, name[:100],
         (data.get('type') or 'generic')[:50],
         (data.get('url') or '')[:2000],
-        (data.get('api_key') or '')[:500],
+        api_key,
         data.get('config', {}),
         1 if data.get('enabled', True) else 0)
     return jsonify(ok=True)
 
 
 @bp.route('/api/services/<int:sid>', methods=['DELETE'])
+@admin_required
 def api_delete_service(sid):
     models.delete_service(sid)
     return jsonify(ok=True)

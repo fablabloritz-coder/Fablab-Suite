@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.19.0 — 2026-12-05
+
+#### Secrets protégés dans l'interface et les exports
+
+- Les mots de passe CalDAV et les clés API des services ne sont plus renvoyés à la page d'accueil : les formulaires indiquent seulement « défini » et un champ vide conserve la valeur existante.
+- L'export de configuration masque les secrets par défaut ; l'export complet (?include_secrets=1), l'import et les uploads demandent une session administrateur, et l'export complet est journalisé.
+- Un export masqué réimporté conserve les secrets déjà enregistrés ; une case explicite permet de les effacer.
+- Après mise à jour, renouveler les secrets qui ont pu être affichés par une version antérieure (voir SECURITY.md).
+
+---
+
 ### v1.18.0 — 2026-12-05
 
 #### Illustrations du launchpad : défauts plus contrastés

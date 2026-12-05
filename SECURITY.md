@@ -30,6 +30,24 @@ Sont notamment concernés :
 - les imports, exports et restaurations de fichiers ;
 - les scripts d'installation et de sauvegarde.
 
+## Secrets de configuration FabHome
+
+FabHome stocke les mots de passe CalDAV et les clés API des services dans sa
+base. Depuis la version 1.19.0 :
+
+- la page d'accueil ne renvoie plus ces valeurs ; elle indique seulement
+  qu'un secret est défini ;
+- `GET /api/config/export` demande une session administrateur et masque les
+  secrets par défaut ; `?include_secrets=1` est réservé à l'administration et
+  journalisé (`config_export_secrets`) ;
+- un champ secret vide conserve la valeur enregistrée ; l'effacement demande
+  une case explicite.
+
+Après une mise à jour depuis une version antérieure, considérer que les
+secrets affichables par l'ancienne interface ont pu être exposés : les
+renouveler (CalDAV, Pi-hole, AdGuard, Plex, Proxmox, etc.) puis les ressaisir
+dans FabHome, Réglages → Connexions et Services.
+
 ## Bonnes pratiques pour les contributeurs
 
 - Ne jamais committer de secret, de jeton, de mot de passe ou de donnée réelle.

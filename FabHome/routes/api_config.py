@@ -5,9 +5,10 @@ import uuid
 import glob
 import logging
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request
 
 import models
+from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 
 bp = Blueprint('api_config', __name__)
@@ -19,13 +20,39 @@ BG_DIR = os.path.join(UPLOAD_DIR, 'bg')
 ALLOWED_IMG = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico'}
 
 
+def _audit(event, **fields):
+    """Écrit un événement d'audit sans jamais inclure de secret."""
+    audit = current_app.extensions.get('fabsuite_audit')
+    if audit is None:
+        return
+    audit.record(
+        event,
+        ip=request.remote_addr or 'local',
+        method=request.method,
+        path=request.path,
+        **fields,
+    )
+
+
+@bp.after_request
+def _no_store(response):
+    """Les réponses de configuration ne doivent jamais être mises en cache."""
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @bp.route('/api/config/export')
+@admin_required
 def api_export_config():
-    data = models.export_all()
-    return jsonify(data)
+    include_secrets = str(request.args.get('include_secrets', '')).lower() in (
+        '1', 'true', 'yes', 'on')
+    if include_secrets:
+        _audit('config_export_secrets', user='admin')
+    return jsonify(models.export_all(include_secrets=include_secrets))
 
 
 @bp.route('/api/config/import', methods=['POST'])
+@admin_required
 def api_import_config():
     data = request.get_json()
     if not data or not isinstance(data, dict):
@@ -42,6 +69,7 @@ def api_import_config():
 
 # Upload d'icône
 @bp.route('/api/upload/icon', methods=['POST'])
+@admin_required
 def api_upload_icon():
     f = request.files.get('file')
     if not f or not f.filename:
@@ -69,6 +97,7 @@ def api_list_icons():
 
 # Suppression d'une icône uploadée
 @bp.route('/api/icons/<name>', methods=['DELETE'])
+@admin_required
 def api_delete_icon(name):
     # Sécurité : pas de traversal de répertoire
     safe = os.path.basename(name)
@@ -85,6 +114,7 @@ def api_delete_icon(name):
 
 # Upload de fond d'écran (remplace l'ancien)
 @bp.route('/api/upload/background', methods=['POST'])
+@admin_required
 def api_upload_background():
     f = request.files.get('file')
     if not f or not f.filename:
