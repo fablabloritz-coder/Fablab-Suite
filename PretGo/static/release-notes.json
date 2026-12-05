@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.16.0",
+      "date": "2026-12-05",
+      "title": "Relance manuelle d'un rappel",
+      "notes": [
+        "Un bouton « Relancer » sur chaque destinataire éligible de la page Rappel Mail envoie immédiatement le rappel, sans attendre le scheduler.",
+        "L'envoi réutilise la même sélection (retard ou retour < 24 h) et les mêmes garde-fous que l'envoi automatique : email valide, cooldown, plafond de tentatives et journal ; un envoi manuel réussi est tracé dans le journal d'audit.",
+        "Les cas bloqués restent explicites : hors fenêtre, email absent, cooldown avec le temps restant, ou plafond atteint."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.16.0"
+    },
+    {
       "version": "1.15.0",
       "date": "2026-12-05",
       "title": "Prolongation en un clic depuis la fiche prêt",
@@ -8,8 +19,7 @@
         "Un bouton « Prolonger » sur la fiche d'un prêt actif propose +1 jour, +7 jours, la fin de journée ou une date précise, sans repasser par le formulaire de modification.",
         "La nouvelle échéance part de l'échéance actuelle, ou de maintenant si le prêt est en retard ; la marge de réservation et la fenêtre de verrouillage sont contrôlées et un conflit est refusé avec la réservation qui bloque.",
         "Les prêts retournés et les prêts longue durée ne sont pas prolongeables ; la fiche conserve la date de modification."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.15.0"
+      ]
     },
     {
       "version": "1.14.0",
@@ -282,14 +292,6 @@
         "<strong>Réglage douchette configurable</strong> — nouvel élément admin pour contrôler la validation automatique sur Entrée/Tab.",
         "<strong>Auto-validation sur correspondance exacte</strong> — si un numéro d'inventaire ou série existe exactement une seule fois, le matériel est validé automatiquement (scan ou frappe manuelle).",
         "<strong>Liste déroulante robustifiée</strong> — suppression des cas où la liste réapparaît après un scan en raison de réponses API asynchrones tardives."
-      ]
-    },
-    {
-      "version": "1.7.5",
-      "date": "2026-05-18",
-      "title": "Protection contre le double prêt",
-      "notes": [
-        "<strong>Vérification de disponibilité au moment de la soumission</strong> — un objet déjà emprunté entre l'affichage du formulaire et sa validation est maintenant détecté et le prêt est refusé avec un message explicite."
       ]
     }
   ],

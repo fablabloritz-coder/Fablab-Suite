@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.16.0 — 2026-12-05
+
+#### Relance manuelle d'un rappel
+
+- Un bouton « Relancer » sur chaque destinataire éligible de la page Rappel Mail envoie immédiatement le rappel, sans attendre le scheduler.
+- L'envoi réutilise la même sélection (retard ou retour < 24 h) et les mêmes garde-fous que l'envoi automatique : email valide, cooldown, plafond de tentatives et journal ; un envoi manuel réussi est tracé dans le journal d'audit.
+- Les cas bloqués restent explicites : hors fenêtre, email absent, cooldown avec le temps restant, ou plafond atteint.
+
+---
+
 ### v1.15.0 — 2026-12-05
 
 #### Prolongation en un clic depuis la fiche prêt
