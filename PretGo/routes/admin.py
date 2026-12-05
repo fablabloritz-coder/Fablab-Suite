@@ -465,6 +465,22 @@ def admin_reglages():
             except ValueError:
                 flash('Cooldown invalide. Valeur numérique attendue.', 'danger')
 
+        elif action == 'reservation_rappel_settings':
+            set_setting(
+                'reservation_rappel_active',
+                '1' if request.form.get('reservation_rappel_active') else '0',
+            )
+            set_setting(
+                'reservation_rappel_subject',
+                request.form.get('reservation_rappel_subject', '').strip()
+                or '[PretGo] Rappel de votre réservation',
+            )
+            set_setting(
+                'reservation_rappel_template',
+                request.form.get('reservation_rappel_template', '').strip() or '',
+            )
+            flash('Rappel de réservation enregistré.', 'success')
+
         elif action == 'email_rappels_send_now':
             conn = get_app_db()
             rappel_email_mode = _normalize_rappel_email_mode(get_setting('rappel_email_mode', 'overdue_and_24h', conn=conn))
@@ -574,6 +590,9 @@ def admin_reglages():
                            rappel_email_mode=_normalize_rappel_email_mode(get_setting('rappel_email_mode', 'overdue_and_24h')),
                            rappel_email_scheduler_mode=_normalize_rappel_email_mode(get_setting('rappel_email_scheduler_mode', 'overdue_and_24h')),
                            rappel_email_inclure_retour_24h=get_setting('rappel_email_inclure_retour_24h', '1'),
+                           reservation_rappel_active=get_setting('reservation_rappel_active', '0'),
+                           reservation_rappel_subject=get_setting('reservation_rappel_subject', '[PretGo] Rappel de votre réservation'),
+                           reservation_rappel_template=get_setting('reservation_rappel_template', ''),
                            rappel_email_scheduler_enabled=get_setting('rappel_email_scheduler_enabled', '0'),
                            rappel_email_scheduler_heure=get_setting('rappel_email_scheduler_heure', '09'),
                            rappel_email_scheduler_minute=get_setting('rappel_email_scheduler_minute', '00'),

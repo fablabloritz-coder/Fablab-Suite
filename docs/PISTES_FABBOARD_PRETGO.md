@@ -1,6 +1,6 @@
 # FabBoard & PretGo — pistes après la 3.9.1
 
-**Date** : 26 novembre 2026 · **État** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026 ; les pistes 1 à 5 sont implémentées (PretGo 1.11.4 à 1.16.0, FabBoard 3.13.0 et 3.14.0), les pistes 6 et 7 restent à faire.
+**Date** : 26 novembre 2026 · **État** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026 ; les pistes 1 à 6 sont implémentées (PretGo 1.11.4 à 1.17.0, FabBoard 3.13.0 et 3.14.0), la piste 7 reste à faire.
 
 ## Ce qui change dans cette révision
 
@@ -114,6 +114,8 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 ---
 
 ## 6. PretGo — rappel de réservation avant retrait
+
+**État** : implémentée dans PretGo 1.17.0 (5 décembre 2026), avec un journal et un interrupteur dédiés, un envoi unique par réservation et la réutilisation du SMTP/template/scheduler existants.
 
 **Constat.** Les rappels email couvrent déjà deux cas : le retard et le retour prévu dans les 24 h (`lister_prets_pour_rappel_mail`, modes `overdue_only` / `overdue_and_24h` / `upcoming_24h_only`). Une réservation confirmée, elle, ne produit aucun message : la sélection part de `prets` (`retour_confirme = 0`), jamais de la table des réservations.
 

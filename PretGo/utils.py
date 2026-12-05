@@ -12,6 +12,7 @@ from functools import wraps
 from email.message import EmailMessage
 from html import escape as html_escape
 import base64
+import json
 import logging
 import os
 import smtplib
@@ -1009,6 +1010,264 @@ def lister_prets_pour_rappel_mail(conn, now=None, pret_ids=None, inclure_retour_
 
     result.sort(key=_sort_key)
     return result
+
+
+def _date_retrait_reservation(row):
+    """Date/heure de retrait d'une réservation, ou None si illisible."""
+    brut = (row['date_reservation'] or '').strip()
+    for format_attendu, longueur in (('%Y-%m-%d %H:%M:%S', 19), ('%Y-%m-%d', 10)):
+        try:
+            return datetime.strptime(brut[:longueur], format_attendu)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _description_reservation(row):
+    """Décrit les objets réservés (multi-items, catégories ou matériel lié)."""
+    parties = []
+    try:
+        items = json.loads(row['items_json'] or '[]')
+        for item in items:
+            description = (item.get('description') or '').strip()
+            if description:
+                parties.append(description)
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        categories = json.loads(row['demande_categories_json'] or '[]')
+        for demande in categories:
+            nom = (demande.get('category') or '').strip()
+            if not nom:
+                continue
+            quantite = int(demande.get('quantity') or 0)
+            parties.append(f'{quantite}×{nom}' if quantite else nom)
+    except (TypeError, ValueError):
+        pass
+
+    if not parties:
+        numero = (row['numero_inventaire'] or '').strip()
+        type_materiel = (row['type_materiel'] or '').strip()
+        parties.append(numero or type_materiel or 'Matériel réservé')
+    return ', '.join(parties)
+
+
+def lister_reservations_pour_rappel(conn, now=None, reservation_ids=None):
+    """Réservations confirmées dont le retrait est prévu demain (J-1).
+
+    Les réservations annulées, expirées, en demande ou déjà converties en
+    prêt sont exclues. Le journal `reservations_rappels_log` indique si un
+    rappel a déjà été tenté pour la réservation.
+    """
+    now_dt = now or datetime.now()
+    date_cible = (now_dt + timedelta(days=1)).strftime('%Y-%m-%d')
+
+    ids_filtre = None
+    if reservation_ids is not None:
+        ids_filtre = {int(rid) for rid in reservation_ids if str(rid).isdigit()}
+        if not ids_filtre:
+            return []
+
+    rows = conn.execute(
+        '''
+        SELECT r.id, r.personne_id, r.date_reservation, r.date_fin_reservation,
+               r.statut, r.pret_id, r.materiel_id, r.items_json,
+               r.demande_categories_json, r.notes,
+               pe.nom, pe.prenom, pe.email,
+               inv.numero_inventaire, inv.type_materiel, inv.marque, inv.modele
+        FROM reservations r
+        JOIN personnes pe ON pe.id = r.personne_id
+        LEFT JOIN inventaire inv ON inv.id = r.materiel_id
+        WHERE r.statut = 'confirmee'
+          AND r.pret_id IS NULL
+          AND date(r.date_reservation) = ?
+        ORDER BY r.date_reservation ASC, r.id ASC
+        ''',
+        (date_cible,),
+    ).fetchall()
+
+    resultat = []
+    for row in rows:
+        if ids_filtre is not None and row['id'] not in ids_filtre:
+            continue
+        date_retrait = _date_retrait_reservation(row)
+        email = (row['email'] or '').strip()
+        deja_envoye = conn.execute(
+            'SELECT 1 FROM reservations_rappels_log WHERE reservation_id = ?',
+            (row['id'],),
+        ).fetchone() is not None
+        resultat.append({
+            'reservation_id': row['id'],
+            'personne_id': row['personne_id'],
+            'nom': row['nom'],
+            'prenom': row['prenom'],
+            'email': email,
+            'email_ok': bool(email) and valider_email(email),
+            'objets': _description_reservation(row),
+            'notes': (row['notes'] or '').strip(),
+            'date_reservation': row['date_reservation'],
+            'date_label': (
+                date_retrait.strftime('%d/%m/%Y à %H:%M') if date_retrait else ''
+            ),
+            'deja_envoye': deja_envoye,
+        })
+    return resultat
+
+
+def envoyer_rappels_reservations_email(conn, smtp_factory=None, now=None, reservation_ids=None):
+    """Envoie le rappel J-1 des réservations confirmées.
+
+    Utilise les réglages SMTP, le style HTML et la signature des rappels
+    existants, mais son interrupteur, son template et son journal sont
+    dédiés. Un seul email est tenté par réservation (journal unique).
+    """
+    now_dt = now or datetime.now()
+    now_str = now_dt.strftime('%Y-%m-%d %H:%M:%S')
+    stats = {
+        'total': 0,
+        'envoyes': 0,
+        'echecs': 0,
+        'ignores_sans_email': 0,
+        'deja_envoyes': 0,
+    }
+
+    if get_setting('reservation_rappel_active', '0', conn=conn) != '1':
+        stats['error'] = 'Rappels de réservation désactivés dans les réglages.'
+        return stats
+
+    smtp_host = (get_setting('rappel_email_smtp_host', '', conn=conn) or '').strip()
+    smtp_port = int(get_setting('rappel_email_smtp_port', '587', conn=conn) or '587')
+    smtp_user = (get_setting('rappel_email_smtp_user', '', conn=conn) or '').strip()
+    smtp_password = get_setting('rappel_email_smtp_password', '', conn=conn) or ''
+    use_tls = get_setting('rappel_email_use_tls', '1', conn=conn) == '1'
+    use_ssl = get_setting('rappel_email_use_ssl', '0', conn=conn) == '1'
+    if use_tls and use_ssl:
+        use_tls = False
+    from_email = (get_setting('rappel_email_from', '', conn=conn) or '').strip()
+    reply_to = (get_setting('rappel_email_reply_to', '', conn=conn) or '').strip()
+
+    if not smtp_host or not from_email:
+        stats['error'] = 'Configuration SMTP incomplète (hôte ou expéditeur manquant).'
+        return stats
+
+    subject = (
+        get_setting('reservation_rappel_subject', '', conn=conn) or ''
+    ).strip() or '[PretGo] Rappel de votre réservation'
+    template = get_setting('reservation_rappel_template', '', conn=conn) or ''
+    if not template:
+        template = (
+            "Bonjour {nom} {prenom},\n\n"
+            "Nous vous rappelons votre réservation PretGo prévue demain.\n\n"
+            "Objet(s) réservé(s): {objets}\n"
+            "Retrait prévu: {date_reservation}\n\n"
+            "Merci de venir retirer le matériel pendant les horaires d'ouverture.\n\n"
+            "Message automatique PretGo."
+        )
+
+    candidats = lister_reservations_pour_rappel(
+        conn, now=now_dt, reservation_ids=reservation_ids
+    )
+    stats['total'] = len(candidats)
+
+    a_envoyer = []
+    for candidat in candidats:
+        if candidat['deja_envoye']:
+            stats['deja_envoyes'] += 1
+            continue
+        if not candidat['email_ok']:
+            stats['ignores_sans_email'] += 1
+            continue
+        a_envoyer.append(candidat)
+
+    if not a_envoyer:
+        return stats
+
+    html_active = get_setting('rappel_email_html_active', '1', conn=conn) == '1'
+    signature_raw, signature_subtype, signature_cid = _get_signature_image_info(conn)
+
+    smtp_cls = smtp_factory
+    if smtp_cls is None:
+        smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
+
+    def _log_reservation(candidat, status, error_message=''):
+        conn.execute(
+            '''
+            INSERT INTO reservations_rappels_log
+            (reservation_id, personne_id, email, sent_at, status, error_message)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ''',
+            (
+                candidat['reservation_id'],
+                candidat['personne_id'],
+                candidat['email'],
+                now_str,
+                status,
+                error_message,
+            ),
+        )
+
+    server = None
+    try:
+        if use_ssl:
+            server = smtp_cls(smtp_host, smtp_port, context=ssl.create_default_context(), timeout=10)
+        else:
+            server = smtp_cls(smtp_host, smtp_port, timeout=10)
+            if use_tls:
+                server.starttls(context=ssl.create_default_context())
+
+        if smtp_user:
+            server.login(smtp_user, smtp_password)
+
+        for candidat in a_envoyer:
+            body = _render_email_template(
+                template,
+                nom=candidat['nom'],
+                prenom=candidat['prenom'],
+                objets=candidat['objets'],
+                date_reservation=candidat['date_label'],
+                notes=candidat['notes'],
+            )
+
+            msg = EmailMessage()
+            msg['Subject'] = subject
+            msg['From'] = from_email
+            msg['To'] = candidat['email']
+            if reply_to:
+                msg['Reply-To'] = reply_to
+            msg.set_content(body)
+
+            if html_active:
+                html_body = _render_html_email(
+                    body, signature_cid=signature_cid if signature_raw else None
+                )
+                msg.add_alternative(html_body, subtype='html')
+                if signature_raw:
+                    try:
+                        msg.get_payload()[-1].add_related(
+                            signature_raw,
+                            maintype='image',
+                            subtype=signature_subtype,
+                            cid=f'<{signature_cid}>'
+                        )
+                    except Exception:
+                        pass
+
+            try:
+                server.send_message(msg)
+                _log_reservation(candidat, 'sent')
+                stats['envoyes'] += 1
+            except Exception as e:
+                _log_reservation(candidat, 'failed', str(e)[:500])
+                stats['echecs'] += 1
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass
+
+    return stats
 
 
 def envoyer_rappels_alertes_email(conn, smtp_factory=None, now=None, pret_ids=None, inclure_retour_24h=None, mode=None):

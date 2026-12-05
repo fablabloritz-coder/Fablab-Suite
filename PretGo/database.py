@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120401
+PRETGO_SCHEMA_VERSION = 2026120501
 
 
 def get_db():
@@ -307,6 +307,20 @@ def init_db():
             FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
         );
 
+        -- Rappels de réservation (J-1) : journal séparé des rappels de prêt.
+        -- L'unicité de reservation_id garantit un seul email par réservation.
+        CREATE TABLE IF NOT EXISTS reservations_rappels_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            reservation_id INTEGER NOT NULL UNIQUE,
+            personne_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            sent_at DATETIME NOT NULL,
+            status TEXT NOT NULL DEFAULT 'sent',
+            error_message TEXT DEFAULT '',
+            FOREIGN KEY (reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
+            FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
+        );
+
     ''')
     # Archive des lignes retirees de rappels_email_log (purge reversible).
     cursor.execute(SQL_CREATION_TABLE_ARCHIVE_RAPPELS)
@@ -394,6 +408,21 @@ def init_db():
         cursor.execute("ALTER TABLE rappels_email_log ADD COLUMN reminder_kind TEXT DEFAULT 'overdue'")
     except sqlite3.OperationalError:
         pass
+
+    # ── Journal des rappels de réservation (bases existantes) ──
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS reservations_rappels_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            reservation_id INTEGER NOT NULL UNIQUE,
+            personne_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            sent_at DATETIME NOT NULL,
+            status TEXT NOT NULL DEFAULT 'sent',
+            error_message TEXT DEFAULT '',
+            FOREIGN KEY (reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
+            FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
+        )
+    ''')
 
     # ── Migration table reservations (colonnes complémentaires) ──
     for col, default in [
@@ -576,6 +605,17 @@ def init_db():
         'rappel_email_mode': 'overdue_and_24h',
         # ── Inclure aussi les retours prévus dans les 24h ──
         'rappel_email_inclure_retour_24h': '1',
+        # ── Rappel de réservation la veille du retrait ──
+        'reservation_rappel_active': '0',
+        'reservation_rappel_subject': '[PretGo] Rappel de votre réservation',
+        'reservation_rappel_template': (
+            "Bonjour {nom} {prenom},\n\n"
+            "Nous vous rappelons votre réservation PretGo prévue demain.\n\n"
+            "Objet(s) réservé(s): {objets}\n"
+            "Retrait prévu: {date_reservation}\n\n"
+            "Merci de venir retirer le matériel pendant les horaires d'ouverture.\n\n"
+            "Message automatique PretGo."
+        ),
         # ── Politique réservations (mode hybride) ──
         'reservation_buffer_hours': '24',
         'reservation_lock_window_hours': '48',
