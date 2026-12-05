@@ -514,22 +514,31 @@ def _class_state(
     if cached is not None:
         return cached
 
-    class_obj, candidates = whereis.find_class(ctx.classes, class_name)
-    if class_obj is None:
-        if candidates:
-            state = ClassState(
-                status="classe_ambigue",
-                message="plusieurs classes correspondent",
-                suggestions=[whereis.class_label(item) for item in candidates[:8]],
-            )
-        else:
-            state = ClassState(
-                status="classe_introuvable",
-                message="classe introuvable dans Pronote",
-                suggestions=whereis.class_suggestions(ctx.classes, class_name),
-            )
+    exact_classes = _exact_classes(ctx.classes, class_name)
+    if not exact_classes:
+        # Aucun prefixe, sous-chaine ni similarite ici : un code 999 ne doit
+        # jamais etre rapproche d'une classe 919A par exemple.
+        state = ClassState(
+            status="classe_introuvable",
+            message=(
+                "classe introuvable dans Pronote "
+                f"(code demandé : {class_name})"
+            ),
+        )
         states[key] = state
         return state
+    if len(exact_classes) > 1:
+        state = ClassState(
+            status="classe_ambigue",
+            message=(
+                "plusieurs classes portent exactement "
+                f"le code {class_name}"
+            ),
+        )
+        states[key] = state
+        return state
+
+    class_obj = exact_classes[0]
 
     label = whereis.class_label(class_obj)
     identifier = whereis.class_identifier(class_obj)
@@ -568,9 +577,56 @@ def _class_state(
 
 def _student_match(
     student: Student, state: ClassState
-) -> tuple[Optional[whereis.StudentRef], list[whereis.StudentRef]]:
-    query = student.name
-    return whereis.select_student(state.roster, query)
+) -> tuple[
+    Optional[whereis.StudentRef],
+    list[whereis.StudentRef],
+    list[whereis.StudentRef],
+]:
+    """Retourne (eleve exact, doublons exacts, suggestions sures).
+
+    Seul un nom complet exact, unique, peut etre retenu. Une ressemblance,
+    meme avec le bon nom de famille, ne suffit jamais a placer un eleve dans
+    un cours. Les suggestions ne servent qu'a la lecture.
+    """
+    exact = whereis.dedupe_records(
+        [
+            record
+            for record in state.roster
+            if whereis.name_exact(student.name, record.name)
+        ]
+    )
+    if len(exact) == 1:
+        return exact[0], exact, []
+    if len(exact) > 1:
+        return None, exact, []
+    return None, [], _same_surname_suggestions(state.roster, student, limit=3)
+
+
+def _exact_classes(classes: list[Any], code: str) -> list[Any]:
+    """Classes dont le libelle est exactement le code demande."""
+    target = _normalize(code)
+    if not target:
+        return []
+    return [
+        class_obj
+        for class_obj in classes
+        if _normalize(whereis.class_label(class_obj)) == target
+    ]
+
+
+def _same_surname_suggestions(
+    records: list[whereis.StudentRef], student: Student, *, limit: int = 3
+) -> list[whereis.StudentRef]:
+    """Suggestions fortes : meme nom de famille exact, jamais un choix."""
+    surname_tokens = set(_normalize(student.nom).split())
+    if not surname_tokens:
+        return []
+    matches = [
+        record
+        for record in records
+        if surname_tokens <= set(_normalize(record.name).split())
+    ]
+    return whereis.dedupe_records(matches)[:limit]
 
 
 def _fetch_class_timetable(
@@ -663,17 +719,17 @@ def build_report(
             requests += 1  # ListeRessources de la classe (une fois par classe).
             counted_rosters.add(id(state))
 
-        hit, matches = _student_match(student, state)
+        hit, matches, suggestions = _student_match(student, state)
         if hit is None:
             if len(matches) > 1:
                 entries.append(
                     RouteEntry(
                         student=student,
                         status="homonyme",
-                        message="plusieurs élèves correspondent dans la classe",
+                        message="plusieurs élèves portent exactement ce nom",
                         candidates=_dedupe_labels(
                             f"{item.name} ({item.class_name or 'classe inconnue'})"
-                            for item in matches[:10]
+                            for item in matches[:3]
                         ),
                     )
                 )
@@ -682,10 +738,10 @@ def build_report(
                     RouteEntry(
                         student=student,
                         status="introuvable",
-                        message="élève introuvable dans la classe",
+                        message="élève introuvable avec ce nom complet exact",
                         suggestions=_dedupe_labels(
                             f"{item.name} ({item.class_name or 'classe inconnue'})"
-                            for item in whereis.student_suggestions(state.roster, student.name)
+                            for item in suggestions
                         ),
                     )
                 )

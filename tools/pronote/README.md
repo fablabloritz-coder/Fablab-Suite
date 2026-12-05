@@ -484,7 +484,7 @@ Sans cours aujourd'hui (1) :
   - ROUSSEAU Emma (600) | Matériel : Perceuse (aucun cours aujourd'hui)
 
 À vérifier (1) :
-  - INCONNU Jean (999) | Matériel : Outil | classe introuvable dans Pronote
+  - PETIT Hugo (999) | Matériel : Perceuse | classe introuvable dans Pronote (code demandé : 999)
 
 Requêtes Pronote : 8
 ```
@@ -560,11 +560,18 @@ est important.
 
 ### Cas signalés sans choix au hasard
 
+- **classe** : le code demandé doit correspondre **exactement** à un libellé de
+  classe Pronote, à la casse et aux espaces près. Aucun préfixe, sous-chaîne ni
+  similarité n'est accepté. Si plusieurs classes portent exactement le même
+  code, le script le signale et ne choisit pas. Si aucune ne correspond, il
+  affiche « classe introuvable » avec le code demandé, sans suggestion ;
 - **élève introuvable** dans la classe : le script ne devine pas, il propose
-  des noms proches ;
+  seulement des noms qui ont exactement le même nom de famille, au maximum 3,
+  et jamais comme choix automatique. Seul un nom complet exact et unique peut
+  être placé dans un cours ;
 - **classe inconnue** : elle est signalée dans « À vérifier » ;
 - **homonymes** : si deux élèves de la même classe correspondent, aucun n'est
-  choisi ; les deux candidats sont affichés ;
+  choisi ; les candidats exacts sont affichés, au maximum 3 ;
 - **aucun cours aujourd'hui** : l'élève apparaît dans « Sans cours », avec son
   matériel, mais sans faux créneau.
 
@@ -578,6 +585,15 @@ est important.
   salle changée ou un élève absent peut modifier la tournée.
 - Il ne fait aucune écriture dans Pronote ni dans PretGo, et ne crée aucun
   prêt, retour ou commentaire.
+
+### Tester la résolution des classes et des élèves
+
+```powershell
+python tools\pronote\test_tournee.py -v
+```
+
+Ce test reproduit notamment le cas `999` : une classe inexistante ne doit
+jamais être rapprochée d'une classe `919A`, ni produire de suggestion.
 
 ---
 
