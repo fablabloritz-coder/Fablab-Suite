@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabHome 1.16.1 : correction du launchpad mobile
+
+**Fonctionnel**
+- À 768 px et moins, la carte compacte masque `.launchpad-app-media` : la
+  vignette 36 × 17 px résiduelle et la cellule supplémentaire dans la grille
+  disparaissent.
+- Les cartes illustrées conservent le voile, le flou et le cadrage au-delà de
+  768 px ; les cartes compactes gardent leur icône, leur statut et « Ouvrir ».
+
+**Vérifications**
+- Contrôle visuel desktop sombre/clair, mobile 390 px et image personnalisée :
+  avant correction, vignette mobile résiduelle ; après, carte compacte propre
+  (média `display: none`, hauteur 64 px).
+- 106 tests FabHome sous Docker avec Node.
+- `changelog_gen --check`, `release_notes_gen --check`, `node --check` et
+  `git diff --check` OK.
+
+**Risques / non couverts**
+- L'illustration est volontairement absente de la disposition compacte ;
+  l'icône porte l'identité de l'application.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, merger et laisser
+  l'auto-release publier `fabhome-v1.16.1`.
+
+---
+
 ## 2026-12-05 — FabHome 1.16.0 : voile, flou et cadrage des illustrations
 
 **Fonctionnel**
