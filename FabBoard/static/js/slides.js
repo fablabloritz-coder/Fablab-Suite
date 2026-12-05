@@ -193,6 +193,19 @@ function ecranDeSlide(slide) {
     return Number(slide && slide.ecran) === 2 ? 2 : 1;
 }
 
+function planningConfigure(slide) {
+    const planning = (slide && slide.planning) || {};
+    return !!((planning.jours && planning.jours.length) || planning.debut);
+}
+
+function togglePlanningFields() {
+    const enabled = document.getElementById('slidePlanningEnabled')?.checked;
+    const fields = document.getElementById('slidePlanningFields');
+    if (fields) {
+        fields.style.display = enabled ? '' : 'none';
+    }
+}
+
 // ========== INIT ==========
 document.addEventListener('DOMContentLoaded', () => {
     console.log('[SLIDES] DOM Content Loaded');
@@ -342,6 +355,9 @@ function renderSlidesList() {
                 const temps = slide.temps_affichage || 30;
                 const ordre = slide.ordre || '';
                 const ecran = ecranDeSlide(slide);
+                const planningBadge = planningConfigure(slide)
+                    ? '<span><i class="bi bi-calendar-check"></i> Planifiée</span>'
+                    : '';
                 
                 return `
                     <div class="slide-item ${isInactive ? 'inactive' : ''} ${isActive ? 'active' : ''}" 
@@ -357,6 +373,7 @@ function renderSlidesList() {
                                 <span><i class="bi bi-grid-3x2"></i> ${layoutNom}</span>
                                 <span><i class="bi bi-clock"></i> ${temps}s</span>
                                 <span><i class="bi bi-display"></i> Écran ${ecran}</span>
+                                ${planningBadge}
                             </div>
                         </div>
                     </div>
@@ -903,6 +920,16 @@ function openAddSlideModal() {
     document.getElementById('layoutHeightRatio').value = '60';
     updateLayoutRatioLabel('60');
     document.getElementById('fondImagePreview').innerHTML = '';
+    const planningEnabled = document.getElementById('slidePlanningEnabled');
+    if (planningEnabled) planningEnabled.checked = false;
+    document.querySelectorAll('.slide-planning-day').forEach(el => { el.checked = true; });
+    const planningStart = document.getElementById('slidePlanningStart');
+    const planningEnd = document.getElementById('slidePlanningEnd');
+    const planningPriority = document.getElementById('slidePlanningPriority');
+    if (planningStart) planningStart.value = '';
+    if (planningEnd) planningEnd.value = '';
+    if (planningPriority) planningPriority.value = '0';
+    togglePlanningFields();
     toggleFondOptions();
     
     renderLayoutSelector();
@@ -938,6 +965,21 @@ function editSlide(slideId) {
     const ratio = slide.layout_ratio !== null && slide.layout_ratio !== undefined ? String(slide.layout_ratio) : '60';
     document.getElementById('layoutHeightRatio').value = ratio;
     updateLayoutRatioLabel(ratio);
+
+    const planning = slide.planning || {};
+    const planningEnabled = document.getElementById('slidePlanningEnabled');
+    if (planningEnabled) planningEnabled.checked = planningConfigure(slide);
+    const planningDays = planning.jours || [];
+    document.querySelectorAll('.slide-planning-day').forEach(el => {
+        el.checked = planningDays.length === 0 || planningDays.includes(parseInt(el.value, 10));
+    });
+    const planningStart = document.getElementById('slidePlanningStart');
+    const planningEnd = document.getElementById('slidePlanningEnd');
+    const planningPriority = document.getElementById('slidePlanningPriority');
+    if (planningStart) planningStart.value = planning.debut || '';
+    if (planningEnd) planningEnd.value = planning.fin || '';
+    if (planningPriority) planningPriority.value = String(planning.priorite || 0);
+    togglePlanningFields();
     toggleFondOptions();
     
     renderLayoutSelector(slide.layout_id);
@@ -1034,8 +1076,26 @@ async function saveSlide() {
         return;
     }
     
+    let planning = {};
+    if (document.getElementById('slidePlanningEnabled')?.checked) {
+        const jours = Array.from(document.querySelectorAll('.slide-planning-day:checked'))
+            .map(el => parseInt(el.value, 10));
+        const debut = document.getElementById('slidePlanningStart')?.value || '';
+        const fin = document.getElementById('slidePlanningEnd')?.value || '';
+        if (!!debut !== !!fin) {
+            showToast('Renseignez le début et la fin de la plage horaire', 'warning');
+            return;
+        }
+        if (jours.length === 0 && !debut) {
+            showToast('Choisissez au moins un jour ou une plage horaire', 'warning');
+            return;
+        }
+        const priorite = parseInt(document.getElementById('slidePlanningPriority')?.value, 10) || 0;
+        planning = { jours, debut, fin, priorite };
+    }
+
     try {
-        const data = { nom, layout_id, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, ecran };
+        const data = { nom, layout_id, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, ecran, planning };
         let result;
         let newSlideId;
         
@@ -1079,7 +1139,7 @@ async function saveSlide() {
         bootstrap.Modal.getInstance(document.getElementById('slideModal')).hide();
         
     } catch (error) {
-        showToast('Erreur lors de l\'enregistrement', 'error');
+        showToast(error.message || 'Erreur lors de l\'enregistrement', 'error');
         console.error(error);
     }
 }

@@ -349,12 +349,44 @@ async function loadParametres() {
             bannerUntilEl.value = untilValue.length > 16 ? untilValue.slice(0, 16) : untilValue;
         }
 
+        await chargerSlidesRepli(params);
+
         toggleDisplayOverrideMode();
         togglePauseMode();
         toggleManualReturnField();
         updateTextScaleBadges();
     } catch (error) {
         console.error('Erreur chargement paramètres:', error);
+    }
+}
+
+async function chargerSlidesRepli(params) {
+    let slides = [];
+    try {
+        const response = await apiCall('/api/slides');
+        slides = response.data || [];
+    } catch (error) {
+        console.error('Erreur chargement des slides pour le repli:', error);
+        return;
+    }
+
+    for (const n of [1, 2]) {
+        const select = document.getElementById(`param-ecran-${n}-repli`);
+        if (!select) continue;
+        const valeur = String(params[`slide_repli_${n}`] || '0');
+        select.innerHTML = '';
+        select.appendChild(new Option('Aucune', '0'));
+        slides
+            .filter(slide => (Number(slide.ecran) === 2 ? 2 : 1) === n)
+            .forEach(slide => {
+                const planning = slide.planning || {};
+                const planifiee = (planning.jours && planning.jours.length) || planning.debut;
+                select.appendChild(new Option(
+                    `${slide.nom}${planifiee ? ' (planifiée)' : ''}`,
+                    String(slide.id)
+                ));
+            });
+        select.value = Array.from(select.options).some(o => o.value === valeur) ? valeur : '0';
     }
 }
 
@@ -395,6 +427,8 @@ async function saveParametres() {
         manual_unavailable_text_scale: (document.getElementById('param-manual-text-scale')?.value || '100'),
         ecran_1_orientation: (document.getElementById('param-ecran-1-orientation')?.value || ecranOrientations[1]),
         ecran_2_orientation: (document.getElementById('param-ecran-2-orientation')?.value || ecranOrientations[2]),
+        slide_repli_1: (document.getElementById('param-ecran-1-repli')?.value || '0'),
+        slide_repli_2: (document.getElementById('param-ecran-2-repli')?.value || '0'),
     };
 
     if (!params.manual_unavailable_title) {
@@ -504,6 +538,14 @@ async function saveParametres() {
             apiCall('/api/parametres/ecran_2_orientation', {
                 method: 'PUT',
                 body: JSON.stringify({ valeur: params.ecran_2_orientation }),
+            }),
+            apiCall('/api/parametres/slide_repli_1', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.slide_repli_1 }),
+            }),
+            apiCall('/api/parametres/slide_repli_2', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.slide_repli_2 }),
             }),
         ]);
 

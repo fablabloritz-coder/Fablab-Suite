@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.14.0",
+      "date": "2026-12-05",
+      "title": "Planning d'affichage par slide",
+      "notes": [
+        "Chaque slide peut être limitée à certains jours et à une plage horaire, avec une priorité. Les plages qui passent minuit (22:00 → 06:00) sont acceptées et la priorité la plus haute passe d'abord.",
+        "Le planning est désactivé par défaut : une slide sans restriction continue à tourner normalement, les autres sont sautées hors de leur plage. Le changement s'applique en fin de cycle, sans rechargement de page.",
+        "Dès qu'une slide d'un écran est planifiée, une slide de repli active de ce même écran doit être choisie dans Paramètres → Écrans. Elle est affichée seule si aucune autre slide ne s'applique : l'écran ne reste jamais vide."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.14.0"
+    },
+    {
       "version": "3.13.0",
       "date": "2026-12-05",
       "title": "Bandeau d'état manuel sur l'écran TV",
@@ -295,18 +306,6 @@
         "Les widgets partageant la même source et la même période ne déclenchent plus qu'un seul appel vers Fabtrack par rafraichissement (cache de 10 secondes).",
         "Un rechargement forcé reste possible avec le paramètre refresh, et les erreurs ne sont jamais mises en cache.",
         "Nouvelle suite de tests FabBoard : bornes de période, proxy Fabtrack et comportement du cache sont couverts automatiquement."
-      ]
-    },
-    {
-      "version": "3.5.0",
-      "date": "2026-11-14",
-      "title": "Période configurable par widget et listes enrichies",
-      "notes": [
-        "Chaque widget Fabtrack choisit sa période : année scolaire (par défaut), mois en cours, semaine, jour ou cumul total.",
-        "La période active est rappelée dans l'en-tête du widget (ex. « Année scolaire 2026-2027 »).",
-        "Nouvelle limite d'éléments configurable pour le widget Répartition des activités, comme pour les activités récentes et les dernières consommations.",
-        "Activités récentes et dernières consommations affichent le projet et la date de saisie, pour distinguer deux interventions du même type.",
-        "Les compteurs, la répartition et les deux listes sont alimentés par les nouvelles routes Fabtrack (résumé par période et consommations filtrées)."
       ]
     }
   ],

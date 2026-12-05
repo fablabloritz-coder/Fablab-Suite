@@ -540,6 +540,16 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.14.0 — 2026-12-05
+
+#### Planning d'affichage par slide
+
+- Chaque slide peut être limitée à certains jours et à une plage horaire, avec une priorité. Les plages qui passent minuit (22:00 → 06:00) sont acceptées et la priorité la plus haute passe d'abord.
+- Le planning est désactivé par défaut : une slide sans restriction continue à tourner normalement, les autres sont sautées hors de leur plage. Le changement s'applique en fin de cycle, sans rechargement de page.
+- Dès qu'une slide d'un écran est planifiée, une slide de repli active de ce même écran doit être choisie dans Paramètres → Écrans. Elle est affichée seule si aucune autre slide ne s'applique : l'écran ne reste jamais vide.
+
+---
+
 ### v3.13.0 — 2026-12-05
 
 #### Bandeau d'état manuel sur l'écran TV

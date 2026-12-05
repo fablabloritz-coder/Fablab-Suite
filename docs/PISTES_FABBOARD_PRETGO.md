@@ -1,6 +1,6 @@
 # FabBoard & PretGo — pistes après la 3.9.1
 
-**Date** : 26 novembre 2026 · **État** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026 ; la piste 1 est implémentée dans PretGo 1.11.4, les autres restent à faire.
+**Date** : 26 novembre 2026 · **État** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026 ; les pistes 1 à 5 sont implémentées (PretGo 1.11.4 à 1.16.0, FabBoard 3.13.0 et 3.14.0), les pistes 6 et 7 restent à faire.
 
 ## Ce qui change dans cette révision
 
@@ -79,6 +79,8 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 
 ## 4. FabBoard — bandeau d'état non bloquant
 
+**État** : étape 1 (message manuel + échéance) implémentée dans FabBoard 3.13.0 (5 décembre 2026) ; les étapes 2 (âge des données/panne) et 3 (alertes conditionnelles) restent à faire.
+
 **Constat.** Trois besoins distincts n'ont aujourd'hui qu'une réponse partielle :
 
 - l'écran ne dit jamais **de quand** datent les données (`derniere_sync` et `derniere_erreur` ne sont visibles que dans Paramètres et le sélecteur de source) ;
@@ -96,6 +98,8 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 ---
 
 ## 5. FabBoard — planning d'affichage par slide
+
+**État** : implémentée dans FabBoard 3.14.0 (5 décembre 2026). Jours, plage horaire (minuit accepté), priorité et slide de repli par écran ; la sélection est faite côté serveur, sans rechargement de page.
 
 **Constat.** La seule modulation temporelle est la pause hebdomadaire globale (`pause_weekly_schedule`) et l'indisponibilité manuelle. Aucune slide ne peut être réservée à une plage horaire.
 

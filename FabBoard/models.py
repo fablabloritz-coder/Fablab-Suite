@@ -9,9 +9,10 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
+from planning import lire_planning
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fabboard.db')
-FABBOARD_SCHEMA_VERSION = 2026112601
+FABBOARD_SCHEMA_VERSION = 2026120501
 
 # Gabarits ajoutés après la première version du système de slides. Ils sont
 # insérés par migrate_db() sur les bases existantes, sans toucher aux gabarits
@@ -238,6 +239,7 @@ def init_db():
         fond_valeur TEXT DEFAULT '',
         layout_ratio INTEGER DEFAULT 60,    -- Ratio hauteur grand bloc pour layouts large_top_* (en %)
         layout_config_json TEXT DEFAULT '{}', -- Fractions colonnes/lignes personnalisées par slide
+        planning_json TEXT DEFAULT '{}',    -- Jours, plage horaire et priorité d'affichage
         created_at TEXT DEFAULT (datetime('now','localtime')),
         updated_at TEXT DEFAULT (datetime('now','localtime')),
         FOREIGN KEY(layout_id) REFERENCES layouts(id) ON DELETE RESTRICT
@@ -478,6 +480,13 @@ def migrate_db():
         c.execute("ALTER TABLE slides ADD COLUMN layout_config_json TEXT DEFAULT '{}'")
         print('[FabBoard] Migration : colonne layout_config_json ajoutée à slides')
 
+    # Migration : planning d'affichage par slide (jours, plage horaire, priorité).
+    # La valeur par défaut {} conserve le cycle historique : toutes les slides
+    # restent affichées tant qu'aucun planning n'est configuré.
+    if 'planning_json' not in columns:
+        c.execute("ALTER TABLE slides ADD COLUMN planning_json TEXT DEFAULT '{}'")
+        print('[FabBoard] Migration : colonne planning_json ajoutée à slides')
+
     # Migration : ajouter le widget 'video' s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'video'").fetchone()[0] == 0:
         c.execute(
@@ -638,6 +647,7 @@ def get_all_slides(include_inactive=False):
         slide['layout_config'] = lire_layout_config(
             slide.get('layout_config_json'), slide.get('colonnes'), slide.get('lignes')
         )
+        slide['planning'] = lire_planning(slide.get('planning_json'))
     slide_ids = [s['id'] for s in slides]
 
     # Charger TOUS les widgets en une seule requête
@@ -685,6 +695,7 @@ def get_slide_by_id(slide_id):
     slide['layout_config'] = lire_layout_config(
         slide.get('layout_config_json'), slide.get('colonnes'), slide.get('lignes')
     )
+    slide['planning'] = lire_planning(slide.get('planning_json'))
     
     # Charger les widgets
     widgets_query = '''
