@@ -16,6 +16,7 @@ Exemples :
     python tools/pronote/tournee.py --json
     python tools/pronote/tournee.py --file tools/pronote/exemple_retards.csv
     python tools/pronote/tournee.py --db PretGo/data/gestion_prets.db --limit 15
+    python tools/pronote/tournee.py --backup "C:\\...\\sauvegarde.pretgo"
 
 Documentation : tools/pronote/README.md
 """
@@ -28,12 +29,16 @@ import datetime as dt
 import io
 import json
 import os
+import shutil
 import sqlite3
 import sys
+import tempfile
 import unicodedata
+import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 from urllib.parse import quote
 
 try:
@@ -54,6 +59,8 @@ DEFAULT_LIMIT = 25
 DEFAULT_HEURE_FIN_JOURNEE = "17:45"
 DEFAULT_DUREE_ALERTE = "7"
 DEFAULT_UNITE_ALERTE = "jours"
+BACKUP_DB_MEMBER = "gestion_prets.db"
+BACKUP_TEMP_PREFIX = "pretgo-tournee-"
 DEFAULT_DB_CANDIDATES = (
     Path("PretGo") / "data" / "gestion_prets.db",
     Path("PretGo") / "docker-data" / "data" / "gestion_prets.db",
@@ -66,7 +73,7 @@ class TourneeError(Exception):
 
 
 class DataError(TourneeError):
-    """Fichier CSV ou base PretGo inexploitable."""
+    """Fichier CSV, base PretGo ou sauvegarde .pretgo inexploitable."""
 
 
 @dataclass
@@ -228,6 +235,88 @@ def _db_uri(path: Path) -> str:
     """URI SQLite en lecture seule, compatible Windows et POSIX."""
     absolute = path.resolve().as_posix()
     return "file:" + quote(absolute, safe="/:") + "?mode=ro"
+
+
+@contextmanager
+def _open_pretgo_backup(
+    path: Path, *, temp_parent: Optional[Path] = None
+) -> Iterator[Path]:
+    """Extrait uniquement la base d'une sauvegarde .pretgo de PretGo.
+
+    Le .pretgo est le ZIP produit par PretGo : la base SQLite est à la racine
+    sous le nom ``gestion_prets.db``. Les images et documents ne sont jamais
+    extraits. Le dossier temporaire est supprimé à la sortie, même en erreur.
+    """
+    if not path.is_file():
+        raise DataError(f"Sauvegarde PretGo introuvable : {path}")
+
+    try:
+        archive = zipfile.ZipFile(path, "r")
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise DataError(
+            f"Sauvegarde PretGo corrompue ou illisible : {path}"
+        ) from exc
+
+    with archive:
+        infos = [
+            info
+            for info in archive.infolist()
+            if info.filename == BACKUP_DB_MEMBER
+        ]
+        if not infos:
+            raise DataError(
+                "Sauvegarde PretGo invalide : "
+                f"{BACKUP_DB_MEMBER} absent de l'archive."
+            )
+        if len(infos) > 1:
+            raise DataError(
+                "Sauvegarde PretGo invalide : "
+                f"plusieurs entrées {BACKUP_DB_MEMBER}."
+            )
+        info = infos[0]
+        if info.is_dir():
+            raise DataError(
+                "Sauvegarde PretGo invalide : "
+                f"{BACKUP_DB_MEMBER} n'est pas un fichier."
+            )
+
+        with tempfile.TemporaryDirectory(
+            prefix=BACKUP_TEMP_PREFIX,
+            dir=str(temp_parent) if temp_parent else None,
+        ) as temp_dir:
+            # Le chemin cible est toujours fixe : aucun nom d'entrée de
+            # l'archive n'est utilisé pour construire un chemin d'extraction.
+            target = Path(temp_dir) / BACKUP_DB_MEMBER
+            try:
+                with archive.open(info, "r") as source, target.open(
+                    "wb"
+                ) as destination:
+                    shutil.copyfileobj(source, destination, length=1024 * 1024)
+            except (
+                zipfile.BadZipFile,
+                EOFError,
+                NotImplementedError,
+                OSError,
+                RuntimeError,
+            ) as exc:
+                raise DataError(
+                    "Extraction de la sauvegarde PretGo impossible : "
+                    f"{type(exc).__name__}."
+                ) from exc
+            try:
+                with target.open("rb") as db_file:
+                    header = db_file.read(16)
+            except OSError as exc:
+                raise DataError(
+                    "Lecture de la sauvegarde PretGo impossible : "
+                    f"{type(exc).__name__}."
+                ) from exc
+            if header != b"SQLite format 3\x00":
+                raise DataError(
+                    "Sauvegarde PretGo invalide : "
+                    f"{BACKUP_DB_MEMBER} n'est pas une base SQLite."
+                )
+            yield target
 
 
 def default_db_path() -> Path:
@@ -1023,6 +1112,18 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         ),
     )
     source.add_argument(
+        "--backup",
+        "--pretgo",
+        dest="backup_file",
+        default=None,
+        metavar="SAUVEGARDE",
+        help=(
+            "Sauvegarde .pretgo téléchargée depuis PretGo. Seul "
+            "gestion_prets.db est extrait, dans un dossier temporaire "
+            "supprimé ensuite."
+        ),
+    )
+    source.add_argument(
         "--db",
         default=None,
         metavar="CHEMIN",
@@ -1115,6 +1216,11 @@ def _load_students(args: argparse.Namespace, reference: dt.datetime) -> tuple[li
     if args.csv_file:
         path = Path(args.csv_file).expanduser()
         return read_csv_loans(path), f"CSV {path}"
+    if args.backup_file:
+        backup = Path(args.backup_file).expanduser()
+        with _open_pretgo_backup(backup) as db_path:
+            loans = read_pretgo_loans(db_path, reference)
+        return loans, f"Sauvegarde PretGo {backup}"
     path = Path(args.db).expanduser() if args.db else default_db_path()
     return read_pretgo_loans(path, reference), f"PretGo {path}"
 

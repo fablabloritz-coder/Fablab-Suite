@@ -449,6 +449,38 @@ Pour forcer un fichier :
 python tools\pronote\tournee.py --db PretGo\data\gestion_prets.db
 ```
 
+### Utiliser la sauvegarde `.pretgo` de PretGo
+
+Le moyen le plus simple est de télécharger la sauvegarde depuis PretGo :
+
+1. dans PretGo, ouvrir **Administration > Sauvegarde & Restauration** ;
+2. cliquer sur **Télécharger la sauvegarde** ;
+3. lancer la tournée sur le fichier téléchargé, sans le décompresser :
+
+```powershell
+python tools\pronote\tournee.py --backup "C:\Users\vous\Downloads\PretGo_auto_20261205_232100.pretgo"
+```
+
+`--pretgo` est un alias de `--backup`. Ces options sont incompatibles avec
+`--db` et `--file`.
+
+Le fichier `.pretgo` est une **archive ZIP**, pas une base SQLite brute. La
+structure produite par PretGo est la suivante :
+
+```text
+gestion_prets.db                 <- base SQLite à la racine
+uploads/materiel/<images>        <- images, ignorées par la tournée
+documents/<documents>            <- documents, ignorés par la tournée
+```
+
+La tournée extrait **uniquement** `gestion_prets.db` dans un dossier
+temporaire, l'ouvre en lecture seule, puis supprime ce dossier, même si la
+lecture échoue. L'archive d'origine n'est jamais modifiée et les images ou
+documents ne sont jamais extraits. Une archive sans `gestion_prets.db`, une
+archive corrompue ou un chemin d'archive invalide est refusé avec un message
+explicite ; les entrées `..` ou absolues de l'archive ne peuvent pas servir de
+chemin d'extraction.
+
 Un prêt est considéré en retard comme dans PretGo :
 
 - le prêt n'est pas encore rendu (`prets.retour_confirme = 0`) ;
@@ -533,6 +565,9 @@ python tools\pronote\tournee.py --limit 0
 
 # Forcer la base
 python tools\pronote\tournee.py --db PretGo\data\gestion_prets.db
+
+# Lire directement une sauvegarde téléchargée depuis PretGo
+python tools\pronote\tournee.py --backup "C:\Users\vous\Downloads\PretGo_auto_20261205_232100.pretgo"
 ```
 
 Le JSON contient `date`, `at`, `count`, `total`, `truncated`, `stops`,

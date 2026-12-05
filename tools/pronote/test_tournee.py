@@ -1,8 +1,12 @@
 import datetime as dt
+import sqlite3
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -132,6 +136,176 @@ class ExactStudentTests(unittest.TestCase):
         self.assertEqual(exact, [])
         self.assertEqual(len(suggestions), 3)
         self.assertTrue(all(item.name.startswith("PETIT ") for item in suggestions))
+
+
+class BackupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="tournee-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.source_db = self.root / "source.db"
+        self._create_database(self.source_db)
+        self.db_bytes = self.source_db.read_bytes()
+
+    @staticmethod
+    def _create_database(path: Path) -> None:
+        conn = sqlite3.connect(path)
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE personnes (
+                    id INTEGER PRIMARY KEY,
+                    nom TEXT,
+                    prenom TEXT,
+                    classe TEXT
+                );
+                CREATE TABLE prets (
+                    id INTEGER PRIMARY KEY,
+                    personne_id INTEGER,
+                    descriptif_objets TEXT,
+                    date_emprunt TEXT,
+                    duree_pret_heures TEXT,
+                    duree_pret_jours TEXT,
+                    date_retour_prevue TEXT,
+                    classe_snapshot TEXT,
+                    retour_confirme INTEGER
+                );
+                CREATE TABLE pret_materiels (
+                    id INTEGER PRIMARY KEY,
+                    pret_id INTEGER,
+                    description TEXT,
+                    retour_confirme INTEGER
+                );
+                CREATE TABLE parametres (cle TEXT PRIMARY KEY, valeur TEXT);
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _archive(self, entries: dict[str, bytes]) -> Path:
+        path = self.root / "sauvegarde.pretgo"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, payload in entries.items():
+                archive.writestr(name, payload)
+        return path
+
+    def _assert_no_temp_dirs(self) -> None:
+        self.assertEqual(
+            list(self.root.glob(tournee.BACKUP_TEMP_PREFIX + "*")), []
+        )
+
+    def test_valid_backup_extracts_only_database_and_cleans_temp(self):
+        backup = self._archive(
+            {
+                "gestion_prets.db": self.db_bytes,
+                "uploads/materiel/photo.jpg": b"photo",
+                "documents/fiche.pdf": b"pdf",
+                "../evil.txt": b"evil",
+            }
+        )
+        original = backup.read_bytes()
+        temp_path = None
+
+        with tournee._open_pretgo_backup(
+            backup, temp_parent=self.root
+        ) as extracted:
+            temp_path = extracted.parent
+            self.assertEqual(extracted.name, "gestion_prets.db")
+            self.assertEqual(extracted.read_bytes(), self.db_bytes)
+            self.assertFalse((temp_path / "uploads").exists())
+            self.assertFalse((temp_path / "documents").exists())
+            self.assertFalse((self.root / "evil.txt").exists())
+            loans = tournee.read_pretgo_loans(
+                extracted, dt.datetime(2026, 12, 5, 23, 21)
+            )
+            self.assertEqual(loans, [])
+
+        self.assertIsNotNone(temp_path)
+        self.assertFalse(temp_path.exists())
+        self.assertEqual(backup.read_bytes(), original)
+        self._assert_no_temp_dirs()
+
+    def test_archive_without_database_is_refused(self):
+        backup = self._archive(
+            {"uploads/materiel/photo.jpg": b"photo"}
+        )
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("gestion_prets.db", str(caught.exception))
+        self.assertIn("absent", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_corrupt_archive_is_refused(self):
+        backup = self.root / "corrompue.pretgo"
+        backup.write_bytes(b"ceci n'est pas un zip")
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("corrompue", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_archive_with_non_sqlite_database_is_refused(self):
+        backup = self._archive({"gestion_prets.db": b"pas une base sqlite"})
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("SQLite", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_extraction_failure_cleans_temp_directory(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+
+        with mock.patch.object(
+            tournee.shutil,
+            "copyfileobj",
+            side_effect=OSError("panne simulee"),
+        ):
+            with self.assertRaises(tournee.DataError) as caught:
+                with tournee._open_pretgo_backup(
+                    backup, temp_parent=self.root
+                ):
+                    pass
+
+        self.assertIn("Extraction", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_reader_error_cleans_temp_directory(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+        temp_path = None
+
+        with self.assertRaises(tournee.DataError):
+            with tournee._open_pretgo_backup(
+                backup, temp_parent=self.root
+            ) as extracted:
+                temp_path = extracted.parent
+                raise tournee.DataError("lecture simulee impossible")
+
+        self.assertIsNotNone(temp_path)
+        self.assertFalse(temp_path.exists())
+        self._assert_no_temp_dirs()
+
+    def test_load_students_uses_backup_source(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+        args = SimpleNamespace(
+            csv_file=None,
+            backup_file=str(backup),
+            db=None,
+        )
+
+        loans, source = tournee._load_students(
+            args, dt.datetime(2026, 12, 5, 23, 21)
+        )
+
+        self.assertEqual(loans, [])
+        self.assertIn("Sauvegarde PretGo", source)
 
 
 if __name__ == "__main__":
