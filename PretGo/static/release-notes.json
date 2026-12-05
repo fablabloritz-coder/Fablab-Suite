@@ -17,7 +17,8 @@
       "title": "Archives PretGo avec le WAL",
       "notes": [
         "Les archives .pretgo incluent les transactions encore dans le journal WAL : la base est copiée dans un fichier temporaire cohérent avant d'être ajoutée au zip."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.4"
     },
     {
       "version": "1.13.3",

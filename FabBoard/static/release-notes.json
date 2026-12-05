@@ -17,7 +17,8 @@
       "title": "Sauvegardes SQLite cohérentes",
       "notes": [
         "Le socle partagé FabBoard embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.11.2"
     },
     {
       "version": "3.11.1",
