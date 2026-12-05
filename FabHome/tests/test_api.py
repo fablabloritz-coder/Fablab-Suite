@@ -110,7 +110,8 @@ class FabHomeApiTests(unittest.TestCase):
         response = MagicMock()
         response.__enter__.return_value.geturl.return_value = 'https://example.test/'
         response.__enter__.return_value.read.return_value = payload
-        with patch('routes.favicon.urlopen', return_value=response):
+        with patch('routes.favicon.urlopen', return_value=response), \
+                patch('routes.api_utils.outbound.url_error', return_value=None):
             reponse = self.client.get('/api/favicon?url=https://example.test')
 
         self.assertEqual(reponse.status_code, 200)
