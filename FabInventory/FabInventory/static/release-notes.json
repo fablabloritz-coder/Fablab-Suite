@@ -10,7 +10,8 @@
         "Checklist : regroupement repliable par catégorie, bouton tout déplier/replier, et colonnes toujours complètes à l'impression.",
         "Aide clavier : flèches et Début/Fin entre les cases, Alt+S pour enregistrer, et flèches gauche/droite sur les tableaux défilables.",
         "Les exports de l'historique sont protégés comme le reste des lectures staff et testés avec les rôles admin et technicien."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.11.0"
     },
     {
       "version": "2.10.0",
