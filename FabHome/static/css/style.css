@@ -2042,6 +2042,10 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 .launchpad-app {
     --launchpad-app-color: #38BDF8;
+    /* Flou et voile volontairement légers : le visuel reste lisible sans
+       concurrencer le nom, les badges et le lien « Ouvrir ». */
+    --launchpad-app-blur: 2px;
+    --launchpad-app-tint: 0.14;
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -2063,28 +2067,62 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: 1200 / 561;
+    overflow: hidden;
     border-bottom: 1px solid var(--fh-card-border);
     background-color: color-mix(
         in srgb,
         var(--launchpad-app-color) calc(var(--launchpad-app-bg-opacity, 0.2) * 26%),
         var(--fh-card-bg)
     );
+}
+
+.launchpad-app-media-image {
+    position: absolute;
+    inset: -6px;
+    z-index: 0;
     background-image: var(--launchpad-app-bg, none);
     background-position: center;
     background-repeat: no-repeat;
+    background-size: cover;
+    filter: blur(var(--launchpad-app-blur, 2px));
+    transform: scale(1.02);
+    pointer-events: none;
+}
+
+/* PretGo : le point d'accroche est légèrement sous le centre pour garder
+   l'échange de matériel et le clavier dans le cadre du bandeau. */
+.launchpad-app[data-suite-app-key="pretgo"] .launchpad-app-media-image {
+    background-position: center 58%;
+}
+
+/* Un upload personnalisé garde son image entière, comme avant le bandeau. */
+.launchpad-app[data-suite-app-custom="1"] .launchpad-app-media-image {
+    background-position: center;
     background-size: contain;
-    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.45) * 0.6));
+}
+
+/* Voile de la couleur du bouton « Ouvrir » de chaque application. */
+.launchpad-app-media::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--launchpad-app-color);
+    opacity: var(--launchpad-app-tint, 0.14);
+    pointer-events: none;
 }
 
 .launchpad-app-media::after {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 2;
     background: linear-gradient(
         180deg,
         rgb(11 15 23 / calc(0.2 + var(--launchpad-app-bg-opacity, 0.2) * 0.6)) 0%,
         transparent 34%
     );
+    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.45) * 0.6));
     pointer-events: none;
 }
 

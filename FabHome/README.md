@@ -149,6 +149,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.16.0 — 2026-12-05
+
+#### Voile coloré et flou sur le launchpad
+
+- Launchpad : chaque illustration reçoit un voile transparent de la couleur du lien « Ouvrir » de son application ; les images personnalisées restent affichées en entier.
+- Les illustrations sont légèrement floutées (2 px) pour garder le texte, les badges et les statuts lisibles sans masquer le visuel.
+- PretGo : le cadrage de l'illustration est décalé vers le bas pour conserver l'échange de matériel et le clavier dans le bandeau.
+- Le vignettage et les réglages d'opacité existants restent appliqués par-dessus l'image.
+
+---
+
 ### v1.15.0 — 2026-12-04
 
 #### Mise à jour FabHome dans le launchpad

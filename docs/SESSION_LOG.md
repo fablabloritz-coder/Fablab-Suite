@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabHome 1.16.0 : voile, flou et cadrage des illustrations
+
+**Fonctionnel**
+- Les illustrations du launchpad sont isolées dans une couche dédiée avec un
+  voile transparent de la couleur du lien « Ouvrir » de chaque application et
+  un flou léger (2 px, réglable via `--launchpad-app-blur`).
+- Le vignettage reste au-dessus de l'image et les uploads personnalisés
+  conservent leur affichage entier (`contain`).
+- PretGo utilise un point d'accroche à 58 % pour garder l'échange de matériel
+  et le clavier dans le bandeau.
+
+**Vérifications**
+- FabHome : 106 tests OK sous Docker avec Node.
+- Vérification visuelle sur une maquette statique des quatre cartes : teinte
+  assortie aux liens, flou, vignettage et cadrage PretGo.
+- `node --check` et `git diff --check` OK.
+- Test existant `test_compte_de_base_cree_avec_mot_de_passe_hache` corrigé :
+  l'assertion `assertNotIn("1234", hash)` était aléatoire, un hash scrypt
+  pouvant contenir cette suite ; remplacée par une vérification d'égalité et
+  d'authentification.
+
+**Risques / non couverts**
+- Le rendu réel dans FabHome n'a pas été ouvert dans le navigateur ; la
+  maquette utilise le CSS et les images de l'application.
+- Le flou et la teinte sont volontairement réglables dans le CSS.
+
+**Prochaine action**
+- Ouvrir la PR, attendre les trois checks requis, merger et laisser
+  l'auto-release publier `fabhome-v1.16.0`.
+
+---
+
 ## 2026-12-04 — FabHome 1.15.0 : mise à jour FabHome dans le launchpad
 
 **Fonctionnel**
