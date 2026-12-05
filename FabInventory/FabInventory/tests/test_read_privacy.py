@@ -214,6 +214,8 @@ class ReadPrivacyTests(unittest.TestCase):
             f"/master/{self.master_id}/export/importants/checklist.csv",
             f"/master/{self.master_id}/export/importants/pdf",
             f"/master/{self.master_id}/historique",
+            f"/master/{self.master_id}/historique.csv",
+            f"/master/{self.master_id}/historique.pdf",
             f"/snapshot/{self.snapshot_id}",
         )
 

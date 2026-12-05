@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabInventory 2.11.0 : historique filtrable, checklists groupées et clavier
+
+**Fonctionnel**
+- Historique staff : recherche par logiciel, usage, action, utilisateur ou date,
+  pagination indépendante des checklists et des décisions, exports CSV et PDF
+  filtrés et réservés au staff.
+- Préférence du dernier usage de checklist stockée par compte staff (migration
+  15) au lieu d'un choix partagé par master.
+- Checklist : lignes regroupées par catégorie repliable, bouton tout
+  déplier/replier, colonnes complètes à l'impression et aide clavier.
+- Clavier : flèches/Début/Fin entre les cases, Alt+S pour enregistrer, et
+  flèches horizontales sur les tableaux défilables.
+
+**Vérifications**
+- `python tests/run_all.py` sous Docker Python 3.11 : 44 modules OK.
+- Parcours Playwright FabInventory : OK, avec recherche d'historique, exports,
+  repli de catégorie, Alt+S et accès clavier aux tableaux.
+- Tests racine : 220 tests OK (14 ignorés).
+- Notes, changelog et contrôle de publication cohérents avant tag.
+
+**Prochaine action**
+- Publier `fabinventory-v2.11.0` après merge de la PR.
+
+---
+
 ## 2026-12-05 — FabInventory 2.10.0 : checklists enrichies, historique et icônes
 
 **Fonctionnel**

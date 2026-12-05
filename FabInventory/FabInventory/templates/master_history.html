@@ -18,6 +18,12 @@
     </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    <a href="{{ csv_url }}" class="btn btn-outline-success btn-sm" download>
+      <i class="bi bi-filetype-csv me-1"></i>CSV
+    </a>
+    <a href="{{ pdf_url }}" class="btn btn-outline-danger btn-sm" download>
+      <i class="bi bi-filetype-pdf me-1"></i>PDF
+    </a>
     <a href="{{ absences_url }}" class="btn btn-outline-warning btn-sm">
       <i class="bi bi-list-check me-1"></i>Absences
     </a>
@@ -27,12 +33,35 @@
   </div>
 </div>
 
+<form method="get" action="{{ url_for('master_history', master_id=master.id) }}" class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-3 d-flex flex-wrap align-items-end gap-2">
+    <div class="flex-grow-1" style="min-width:240px">
+      <label class="form-label mb-1" for="historySearch">Rechercher</label>
+      <input class="form-control form-control-sm" id="historySearch" name="q"
+             value="{{ search_query }}" maxlength="80"
+             placeholder="Logiciel, usage, action, utilisateur…">
+    </div>
+    <button type="submit" class="btn btn-sm btn-primary">
+      <i class="bi bi-search me-1"></i>Rechercher
+    </button>
+    {% if search_query %}
+    <a href="{{ url_for('master_history', master_id=master.id) }}" class="btn btn-sm btn-outline-secondary">
+      Réinitialiser
+    </a>
+    {% endif %}
+    <span class="small text-muted ms-auto">
+      {{ runs_total + decisions_total }} résultat{{ 's' if runs_total + decisions_total != 1 }}
+      {% if search_query %}pour « {{ search_query }} »{% endif %}
+    </span>
+  </div>
+</form>
+
 <div class="row g-4">
   <div class="col-lg-7">
     <div class="card border-0 shadow-sm">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-clipboard-check me-2"></i>Checklists enregistrées</span>
-        <span class="badge text-bg-secondary">{{ runs|length }}</span>
+        <span class="badge text-bg-secondary">{{ runs_total }}</span>
       </div>
       {% if runs %}
       <div class="table-responsive">
@@ -77,9 +106,29 @@
       <div class="card-body">
         <div class="empty-state py-4">
           <i class="bi bi-clipboard empty-state-icon"></i>
+          {% if search_query %}
+          <h4>Aucun résultat</h4>
+          <p class="mb-0">Aucune checklist ne correspond à « {{ search_query }} ».</p>
+          {% else %}
           <h4>Aucune checklist enregistrée</h4>
           <p class="mb-0">Cochez des lignes dans une checklist puis cliquez sur « Enregistrer la checklist ».</p>
+          {% endif %}
         </div>
+      </div>
+      {% endif %}
+      {% if runs_pages > 1 %}
+      <div class="card-footer d-flex justify-content-between align-items-center gap-2">
+        <a class="btn btn-sm btn-outline-secondary {% if runs_page <= 1 %}disabled{% endif %}"
+           href="{{ url_for('master_history', master_id=master.id, q=search_query, runs_page=runs_page - 1, decisions_page=decisions_page) }}"
+           {% if runs_page <= 1 %}tabindex="-1" aria-disabled="true"{% endif %}>
+          &larr; Précédent
+        </a>
+        <span class="small text-muted">Page {{ runs_page }} / {{ runs_pages }}</span>
+        <a class="btn btn-sm btn-outline-secondary {% if runs_page >= runs_pages %}disabled{% endif %}"
+           href="{{ url_for('master_history', master_id=master.id, q=search_query, runs_page=runs_page + 1, decisions_page=decisions_page) }}"
+           {% if runs_page >= runs_pages %}tabindex="-1" aria-disabled="true"{% endif %}>
+          Suivant &rarr;
+        </a>
       </div>
       {% endif %}
     </div>
@@ -89,7 +138,7 @@
     <div class="card border-0 shadow-sm">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-journal-text me-2"></i>Décisions et actions</span>
-        <span class="badge text-bg-secondary">{{ decisions|length }}</span>
+        <span class="badge text-bg-secondary">{{ decisions_total }}</span>
       </div>
       {% if decisions %}
       <div class="list-group list-group-flush">
@@ -110,9 +159,29 @@
       <div class="card-body">
         <div class="empty-state py-4">
           <i class="bi bi-journal empty-state-icon"></i>
+          {% if search_query %}
+          <h4>Aucun résultat</h4>
+          <p class="mb-0">Aucune décision ne correspond à « {{ search_query }} ».</p>
+          {% else %}
           <h4>Aucune décision enregistrée</h4>
           <p class="mb-0">Les décisions prises dans la file des absences apparaîtront ici.</p>
+          {% endif %}
         </div>
+      </div>
+      {% endif %}
+      {% if decisions_pages > 1 %}
+      <div class="card-footer d-flex justify-content-between align-items-center gap-2">
+        <a class="btn btn-sm btn-outline-secondary {% if decisions_page <= 1 %}disabled{% endif %}"
+           href="{{ url_for('master_history', master_id=master.id, q=search_query, runs_page=runs_page, decisions_page=decisions_page - 1) }}"
+           {% if decisions_page <= 1 %}tabindex="-1" aria-disabled="true"{% endif %}>
+          &larr; Précédent
+        </a>
+        <span class="small text-muted">Page {{ decisions_page }} / {{ decisions_pages }}</span>
+        <a class="btn btn-sm btn-outline-secondary {% if decisions_page >= decisions_pages %}disabled{% endif %}"
+           href="{{ url_for('master_history', master_id=master.id, q=search_query, runs_page=runs_page, decisions_page=decisions_page + 1) }}"
+           {% if decisions_page >= decisions_pages %}tabindex="-1" aria-disabled="true"{% endif %}>
+          Suivant &rarr;
+        </a>
       </div>
       {% endif %}
     </div>

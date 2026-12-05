@@ -73,6 +73,9 @@
         <button type="submit" id="checklistSave">Enregistrer la checklist</button>
       </form>
       <button type="button" id="checklistUncheckAll">Tout décocher</button>
+      {% if software_rows %}
+      <button type="button" id="checklistToggleGroups">Tout replier</button>
+      {% endif %}
       <a href="{{ pdf_url }}">Télécharger le PDF</a>
       <a href="{{ csv_url }}">Télécharger le CSV</a>
       <a href="{{ history_url }}">Historique</a>
@@ -80,6 +83,17 @@
       <button type="button" onclick="window.print()">Imprimer</button>
     </div>
   </div>
+
+  <details class="keyboard-help no-print">
+    <summary>Aide clavier</summary>
+    <ul>
+      <li><kbd>Espace</kbd> coche ou décoche la case ciblée.</li>
+      <li><kbd>↑</kbd> / <kbd>↓</kbd> passe d’une case à l’autre ; <kbd>Début</kbd> et <kbd>Fin</kbd> vont à la première ou à la dernière.</li>
+      <li><kbd>Alt</kbd> + <kbd>S</kbd> enregistre la checklist dans l’historique.</li>
+      <li><kbd>Entrée</kbd> sur un en-tête de catégorie replie ou déplie le groupe.</li>
+      <li><kbd>←</kbd> / <kbd>→</kbd> parcourt les icônes de la fiche master ; sur un tableau défilable, les mêmes flèches font défiler horizontalement.</li>
+    </ul>
+  </details>
 
   <div class="sheet">
     <h1>{% if usage == 'importants' %}Checklist des logiciels importants{% else %}Checklist — {{ usage_label }}{% endif %}</h1>
@@ -110,9 +124,21 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in software_rows %}
-        <tr>
-          <td class="done"><input type="checkbox" class="checklist-done" value="{{ row.software_name }}" aria-label="Marquer {{ row.software_name }} comme fait"></td>
+        {% for category, category_rows in software_rows|groupby('software_category') %}
+        {% set group_index = loop.index %}
+        <tr class="checklist-group-head">
+          <td colspan="8">
+            <button type="button" class="checklist-group-toggle"
+                    data-checklist-group-toggle="{{ group_index }}" aria-expanded="true">
+              <span class="checklist-group-chevron" aria-hidden="true">▾</span>
+              <span>{{ category_labels.get(category, category or 'Sans catégorie') }}</span>
+              <span class="checklist-group-count">{{ category_rows|length }}</span>
+            </button>
+          </td>
+        </tr>
+        {% for row in category_rows %}
+        <tr data-checklist-group="{{ group_index }}">
+          <td class="done"><input type="checkbox" class="checklist-done" value="{{ row.software_name }}" aria-label="Marquer {{ row.software_name }} comme fait" aria-keyshortcuts="ArrowUp ArrowDown Home End Space"></td>
           <td class="software">{{ row.software_name }}</td>
           <td class="version">{{ row.software_version or '—' }}</td>
           <td class="editor">{{ row.software_editor or '—' }}</td>
@@ -121,6 +147,7 @@
           <td class="license">{{ license_type_labels.get(row.license_type, row.license_type or '—') }}</td>
           <td class="note">{{ row.note or '' }}</td>
         </tr>
+        {% endfor %}
         {% else %}
         <tr>
           <td class="empty" colspan="8">Aucun logiciel pour cet usage.</td>
@@ -164,6 +191,89 @@
         if (field) field.value = JSON.stringify(checked);
       });
     }
+
+    var groupButtons = Array.prototype.slice.call(
+      document.querySelectorAll('[data-checklist-group-toggle]')
+    );
+    var toggleAll = document.getElementById('checklistToggleGroups');
+
+    function setGroup(button, expanded) {
+      var index = button.getAttribute('data-checklist-group-toggle');
+      var rows = document.querySelectorAll(
+        'tr[data-checklist-group="' + index + '"]'
+      );
+      Array.prototype.forEach.call(rows, function (row) {
+        row.hidden = !expanded;
+      });
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      var chevron = button.querySelector('.checklist-group-chevron');
+      if (chevron) chevron.textContent = expanded ? '▾' : '▸';
+    }
+
+    function refreshToggleAll() {
+      if (!toggleAll) return;
+      var allExpanded = groupButtons.every(function (button) {
+        return button.getAttribute('aria-expanded') === 'true';
+      });
+      toggleAll.textContent = allExpanded ? 'Tout replier' : 'Tout déplier';
+    }
+
+    groupButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        setGroup(button, button.getAttribute('aria-expanded') !== 'true');
+        refreshToggleAll();
+      });
+    });
+
+    if (toggleAll) {
+      toggleAll.addEventListener('click', function () {
+        var expand = groupButtons.some(function (button) {
+          return button.getAttribute('aria-expanded') !== 'true';
+        });
+        groupButtons.forEach(function (button) { setGroup(button, expand); });
+        refreshToggleAll();
+      });
+    }
+
+    var boxes = Array.prototype.slice.call(
+      document.querySelectorAll('.sheet .checklist-done')
+    );
+
+    function visibleBoxes() {
+      return boxes.filter(function (box) {
+        var row = box.closest('tr');
+        return row && !row.hidden;
+      });
+    }
+
+    document.addEventListener('keydown', function (event) {
+      if (event.altKey && (event.key === 's' || event.key === 'S')) {
+        var saveButton = document.getElementById('checklistSave');
+        if (saveButton) {
+          event.preventDefault();
+          saveButton.click();
+        }
+        return;
+      }
+      if (boxes.indexOf(document.activeElement) < 0) return;
+      var visible = visibleBoxes();
+      var index = visible.indexOf(document.activeElement);
+      if (index < 0) return;
+      var next = null;
+      if (event.key === 'ArrowDown') {
+        next = visible[(index + 1) % visible.length];
+      } else if (event.key === 'ArrowUp') {
+        next = visible[(index - 1 + visible.length) % visible.length];
+      } else if (event.key === 'Home') {
+        next = visible[0];
+      } else if (event.key === 'End') {
+        next = visible[visible.length - 1];
+      }
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    });
   })();
   </script>
 </body>

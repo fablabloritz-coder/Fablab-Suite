@@ -1,8 +1,9 @@
-"""Tests des extensions de checklist FabInventory 2.10.
+"""Tests des extensions de checklist FabInventory 2.11.
 
 Couvre les filtres appliques aux absences, l'export CSV filtre, la
 memorisation serveur du dernier usage, l'historique des checklists et la
-navigation clavier de l'apercu des icones.
+navigation clavier de l'apercu des icones, la recherche/pagination et les
+exports de l'historique, ainsi que le regroupement par categorie.
 """
 import csv
 import io
@@ -11,6 +12,8 @@ import os
 import sys
 import tempfile
 import unittest
+
+from werkzeug.security import generate_password_hash
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-checklist-extensions-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -128,6 +131,24 @@ class ChecklistExtensionsTests(unittest.TestCase):
     def _history(self):
         return self.client.get(f"/master/{self.master_id}/historique")
 
+    def _login_technicien(self, username="tech-checklist"):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users "
+                "(username, password_hash, role, is_active) "
+                "VALUES (?, ?, 'technicien', 1)",
+                (username, generate_password_hash("tech-checklist-pass")),
+            )
+            db.commit()
+        client = app.test_client()
+        response = client.post(
+            "/admin/login",
+            data={"username": username, "password": "tech-checklist-pass"},
+        )
+        self.assertEqual(response.status_code, 302)
+        return client
+
     def test_filtres_appliques_aux_absences_et_au_pdf(self):
         licensed = self._checklist(
             "?usage=to_install&license=licensed"
@@ -213,14 +234,16 @@ class ChecklistExtensionsTests(unittest.TestCase):
         text = response.get_data(as_text=True).lstrip("\ufeff")
         return response, list(csv.DictReader(io.StringIO(text), delimiter=";"))
 
-    def test_usage_memorise_cote_serveur_pour_tous_les_navigateurs(self):
+    def test_usage_memorise_par_compte(self):
         self.assertEqual(self._checklist("?usage=to_install").status_code, 200)
         with app.app_context():
             saved = get_db().execute(
-                "SELECT usage FROM checklist_preferences WHERE master_id = ?",
+                "SELECT usage, user_key FROM checklist_preferences "
+                "WHERE master_id = ? AND user_key = 'admin'",
                 (self.master_id,),
             ).fetchone()
         self.assertEqual(saved["usage"], "to_install")
+        self.assertEqual(saved["user_key"], "admin")
 
         other = app.test_client()
         login_admin(other)
@@ -240,6 +263,35 @@ class ChecklistExtensionsTests(unittest.TestCase):
             "fabinventory.checklistUsage", followed.get_data(as_text=True)
         )
 
+        # Un autre compte n'herite pas du choix de l'admin : la preference est
+        # bien attachee au compte connecte, pas au master.
+        technicien = self._login_technicien()
+        independent = technicien.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+        )
+        self.assertEqual(independent.status_code, 200)
+        self.assertIn(
+            "Checklist des logiciels importants",
+            independent.get_data(as_text=True),
+        )
+        technicien.get(
+            f"/master/{self.master_id}/export/importants/checklist"
+            "?usage=pending"
+        )
+        with app.app_context():
+            preferences = {
+                row["user_key"]: row["usage"]
+                for row in get_db().execute(
+                    "SELECT user_key, usage FROM checklist_preferences "
+                    "WHERE master_id = ?",
+                    (self.master_id,),
+                ).fetchall()
+            }
+        self.assertEqual(
+            preferences,
+            {"admin": "to_install", "tech-checklist": "pending"},
+        )
+
         self.client.get(
             f"/master/{self.master_id}/export/importants/checklist"
             "?usage=importants"
@@ -251,6 +303,84 @@ class ChecklistExtensionsTests(unittest.TestCase):
         self.assertIn(
             "Checklist des logiciels importants", direct.get_data(as_text=True)
         )
+
+    def test_historique_recherche_pagine_et_exporte(self):
+        with app.app_context():
+            db = get_db()
+            for index in range(10):
+                old = index < 2
+                db.execute(
+                    "INSERT INTO checklist_runs "
+                    "(master_id, usage, filters_summary, item_count, "
+                    " checked_count, checked_json, created_by, created_at) "
+                    "VALUES (?, 'importants', '', 1, 1, ?, 'admin', ?)",
+                    (
+                        self.master_id,
+                        json.dumps(
+                            [f"Firefox ancien {index + 1}"]
+                            if old
+                            else [f"Firefox récent {index - 1}"]
+                        ),
+                        f"2026-11-{index + 1:02d} 10:00:00",
+                    ),
+                )
+            db.execute(
+                "INSERT INTO audit_log "
+                "(username, action, target_type, target_id, target_label, "
+                " summary, created_at) VALUES "
+                "('admin', 'followup', 'master', ?, 'Firefox', "
+                " 'Décision : À installer', '2026-12-01 10:00:00')",
+                (self.master_id,),
+            )
+            db.execute(
+                "INSERT INTO audit_log "
+                "(username, action, target_type, target_id, target_label, "
+                " summary, created_at) VALUES "
+                "('admin', 'followup', 'master', ?, 'VLC', "
+                " 'Décision : Retiré volontairement', '2026-12-02 10:00:00')",
+                (self.master_id,),
+            )
+            db.commit()
+
+        page = self._history().get_data(as_text=True)
+        self.assertIn("Page 1 / 2", page)
+        self.assertIn("Firefox récent 1", page)
+        self.assertNotIn("Firefox ancien 1", page)
+        self.assertIn("VLC", page)
+
+        second = self.client.get(
+            f"/master/{self.master_id}/historique?q=Firefox&runs_page=2"
+        ).get_data(as_text=True)
+        self.assertIn("Page 2 / 2", second)
+        self.assertIn("Firefox ancien 1", second)
+        self.assertNotIn("Firefox récent 1", second)
+        self.assertNotIn("VLC", second)
+
+        response, rows = self._csv(
+            f"/master/{self.master_id}/historique.csv?q=Firefox"
+        )
+        self.assertEqual(len(rows), 11)
+        self.assertEqual(sum(1 for row in rows if row["type"] == "Checklist"), 10)
+        self.assertEqual(sum(1 for row in rows if row["type"] == "Décision"), 1)
+        self.assertTrue(all("Firefox" in " ".join(row.values()) for row in rows))
+
+        pdf = self.client.get(
+            f"/master/{self.master_id}/historique.pdf?q=Firefox"
+        )
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn(b"%PDF", pdf.get_data()[:8])
+        self.assertIn("Historique.pdf", pdf.headers["Content-Disposition"])
+
+    def test_checklist_groupes_et_aide_clavier(self):
+        body = self._checklist().get_data(as_text=True)
+        self.assertIn("data-checklist-group-toggle", body)
+        self.assertIn("Tout replier", body)
+        self.assertIn("Aide clavier", body)
+        self.assertIn("Alt", body)
+        self.assertIn("ArrowDown", body)
+        self.assertIn("data-checklist-group=", body)
+        self.assertIn("Plugin", body)
+        self.assertIn("Principal", body)
 
     def test_enregistrement_checklist_et_historique(self):
         self.client.post(

@@ -260,6 +260,7 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertIn("logiciel_aliases", _tables(db))
             self.assertIn("software_icons", _tables(db))
             self.assertIn("software_catalog", _tables(db))
+            self.assertIn("user_key", _colonnes(db, "checklist_preferences"))
             catalog = {
                 row["software_name_norm"]: row["software_name"]
                 for row in db.execute(
@@ -292,6 +293,48 @@ class SchemaMigrationTests(unittest.TestCase):
 
             masters = db.execute("SELECT id FROM masters").fetchall()
             self.assertEqual(len(masters), 1)
+            self.assertEqual(_versions(db), list(range(1, SCHEMA_VERSION + 1)))
+
+    def test_migration_15_reconstruit_les_preferences_par_utilisateur(self):
+        """La preference partagee de la v14 ne fuit pas vers un compte."""
+        with app.app_context():
+            db = get_db()
+            master_id = db.execute(
+                "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
+                "VALUES ('PC-PREF', 'pc-pref', 'inventory')"
+            ).lastrowid
+            db.execute("DROP TABLE checklist_preferences")
+            db.execute(
+                """
+                CREATE TABLE checklist_preferences (
+                    master_id INTEGER PRIMARY KEY,
+                    usage TEXT NOT NULL DEFAULT 'importants',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (master_id) REFERENCES masters(id) ON DELETE CASCADE
+                )
+                """
+            )
+            db.execute(
+                "INSERT INTO checklist_preferences (master_id, usage) "
+                "VALUES (?, 'pending')",
+                (master_id,),
+            )
+            db.execute("DELETE FROM schema_version WHERE version = 15")
+            db.commit()
+
+            init_db()
+
+            columns = _colonnes(db, "checklist_preferences")
+            self.assertEqual(
+                columns,
+                {"master_id", "user_key", "usage", "updated_at"},
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) AS c FROM checklist_preferences"
+                ).fetchone()["c"],
+                0,
+            )
             self.assertEqual(_versions(db), list(range(1, SCHEMA_VERSION + 1)))
 
 
