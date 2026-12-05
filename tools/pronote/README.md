@@ -234,6 +234,9 @@ python tools\pronote\whereis.py --file eleves.txt --json
 
 # Menu de la cantine en bonus
 python tools\pronote\whereis.py --class 501 --student "DUPONT Marie" --menu
+
+# Structure brute de la reponse EDT (sur stderr, sans identifiant Pronote)
+python tools\pronote\whereis.py --class 501 --student "DUPONT Marie" --debug
 ```
 
 Options principales :
@@ -247,6 +250,7 @@ Options principales :
 | `--file eleves.txt` | Traite une liste, un élève par ligne. |
 | `--json` | Sortie compacte pour une intégration. |
 | `--menu` | Ajoute le menu de la cantine du jour si le compte y a accès. |
+| `--debug` / `--raw` | Affiche la structure des réponses EDT, la ressource envoyée et l'onglet qui a répondu. Sortie sur stderr, sans identifiant Pronote. |
 
 Le fichier `eleves.txt` accepte :
 
@@ -292,9 +296,21 @@ Le compte vie scolaire n'a pas de méthode `lessons()` dans `pronotepy` 2.15.7.
   (`G=1` pour une classe, `G=2` pour un groupe) ;
 - **emploi du temps d'un élève** : `PageEmploiDuTemps`, onglet **`171`**
   (`{NOTSpace.SCHOOL_LIFE}` dans Blocksnote), avec
-  `ressource = {"G": 4, "N": id}` et une plage `dateDebut`/`dateFin` ;
-- **repli** : onglet `16` si l'onglet vie scolaire est refusé ou ne renvoie rien ;
+  `ressource = {"G": 4, "N": id}` et les **semaines complètes
+  lundi-dimanche** couvrant la fenêtre de 14 jours, comme Blocksnote ; les deux
+  casses `ressource`/`Ressource` et `dateDebut`/`DateDebut` sont envoyées ;
+- **repli** : onglet `16`, puis onglet `60` si les précédents sont refusés ou
+  renvoient une liste vide ;
+- **repli de fenêtre** : si les dates ne donnent rien, l'outil essaie aussi
+  `numeroSemaine`/`NumeroSemaine` ;
 - **menu** : `PageMenus`, onglet `10`, seulement avec `--menu`.
+
+Le 05/12/2026 au soir, le premier essai réel a bien connecté le compte et trouvé
+l'élève, mais l'EDT est revenu vide. `--debug`/`--raw` a été ajouté pour voir si
+la réponse est vide, refusée, sans `ListeCours` ou remplie de cours hors fenêtre,
+et pour vérifier que l'identifiant envoyé est bien celui de l'élève. Le debug
+n'affiche jamais la valeur d'un identifiant Pronote : seulement sa présence, sa
+longueur et le fait qu'il soit ou non identique à celui de la classe.
 
 La période utilisée pour les listes est celle qui contient la date demandée
 (par exemple Trimestre 2), pas systématiquement la première période de l'année.
@@ -348,7 +364,8 @@ Exemple :
       ],
       "next": null,
       "canceled": [],
-      "message": "En cours."
+      "message": "En cours.",
+      "edt": { "status": "ok", "tab": 171 }
     }
   ]
 }
@@ -357,6 +374,10 @@ Exemple :
 États possibles : `in_class`, `free` (pas en cours mais un prochain cours),
 `no_lesson`, `ambiguous`, `not_found`, `class_not_found`, `error`.
 
+Le champ `edt` distingue les cas : `ok` (cours lus), `empty` (réponse vide),
+`refused` (onglets refusés), `no_liste` (`ListeCours` absent), `parse_error`
+(cours reçus mais illisibles) et `outside_window` (cours reçus hors fenêtre).
+
 Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours),
 `4` si au moins un nom/classe est introuvable ou ambigu, `2` pour la configuration,
 `3` pour l'authentification et `5` pour un problème réseau.
@@ -364,8 +385,9 @@ Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours)
 ### Limites de `whereis.py`
 
 - L'onglet **171** pour la vie scolaire vient de Blocksnote
-  (`NOTSpace.SCHOOL_LIFE`) ; il est vérifié dans le code de Blocksnote, mais pas
-  encore testé sur notre serveur au moment de l'écriture.
+  (`NOTSpace.SCHOOL_LIFE`). La connexion et la recherche ont été validées sur
+  notre serveur, mais le premier essai a renvoyé un EDT vide ; `--debug` sert à
+  identifier la cause (fenêtre, ressource, onglet ou structure).
 - Les endpoints globaux d'élèves ne sont pas documentés officiellement. S'ils
   sont refusés, le parcours des 736 classes/groupes reste le repli, avec le coût associé.
 - `--menu` dépend des droits du compte sur `PageMenus` onglet 10 ; un refus est
@@ -667,6 +689,9 @@ Sources principales :
 python tools\pronote\whereis.py --class 501 --student "DUPONT Marie"
 python tools\pronote\whereis.py --student "DUPONT Marie" --at 10:30
 python tools\pronote\whereis.py --file eleves.txt --json
+
+# 0 bis. Diagnostiquer une réponse EDT vide (sans identifiant Pronote)
+python tools\pronote\whereis.py --class 501 --student "BAROTTE XXXX" --date 2026-12-05 --at 22:27 --debug --json > resultat.json 2> edt-debug.txt
 
 # 1. Installation
 python -m pip install -r tools\pronote\requirements.txt

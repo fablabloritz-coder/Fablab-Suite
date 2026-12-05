@@ -41,9 +41,11 @@ EXIT_NETWORK = 5
 
 SCHOOL_LIFE_TIMETABLE_TAB = 171
 STUDENT_TIMETABLE_TAB = 16
+DIRECTION_TIMETABLE_TAB = 60
 ROSTER_TAB = 105
 MENUS_TAB = 10
 SEARCH_WINDOW_DAYS = 14
+SEARCH_WINDOW_WEEKS = 3
 DEFAULT_SEATS_PER_HOUR = 2.0
 FRENCH_WEEKDAYS = (
     "lundi",
@@ -160,6 +162,16 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Afficher les traces Python et les erreurs de classes.",
     )
+    parser.add_argument(
+        "--debug",
+        "--raw",
+        action="store_true",
+        dest="debug",
+        help=(
+            "Afficher la structure des reponses EDT (cles, taille, premier "
+            "cours) sans identifiant Pronote. Ecrit sur stderr."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -214,6 +226,24 @@ class Lesson:
 
 
 @dataclass
+class TimetableAttempt:
+    tab: int
+    form: str
+    status: str
+    count: int = 0
+    detail: str = ""
+
+
+@dataclass
+class TimetableResult:
+    status: str
+    tab: Optional[int]
+    lessons: list[Lesson] = field(default_factory=list)
+    attempts: list[TimetableAttempt] = field(default_factory=list)
+    detail: str = ""
+
+
+@dataclass
 class QueryResult:
     query: str
     student: Optional[str] = None
@@ -227,6 +257,9 @@ class QueryResult:
     class_suggestions: list[str] = field(default_factory=list)
     message: str = ""
     network_error: bool = False
+    edt_status: str = ""
+    edt_tab: Optional[int] = None
+    edt_detail: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -252,6 +285,13 @@ class QueryResult:
             ]
         if self.class_suggestions:
             payload["class_suggestions"] = self.class_suggestions[:10]
+        if self.edt_status:
+            payload["edt"] = {
+                "status": self.edt_status,
+                "tab": self.edt_tab,
+            }
+            if self.edt_detail:
+                payload["edt"]["detail"] = self.edt_detail
         return payload
 
 
@@ -512,7 +552,11 @@ def item_class_labels(item: dict[str, Any]) -> list[tuple[str, str, int]]:
 
 
 def records_from_items(
-    items: list[Any], *, fallback_class: str = "", source: str = ""
+    items: list[Any],
+    *,
+    fallback_class: str = "",
+    fallback_class_id: str = "",
+    source: str = "",
 ) -> list[StudentRef]:
     records: list[StudentRef] = []
     for item in items:
@@ -539,7 +583,7 @@ def records_from_items(
                 name=name,
                 student_id=str(student_id),
                 class_name=primary or fallback_class,
-                class_id=primary_id,
+                class_id=primary_id or fallback_class_id,
                 source=source,
             )
         )
@@ -596,6 +640,7 @@ def fetch_roster(
     return records_from_items(
         items,
         fallback_class=class_label(class_obj),
+        fallback_class_id=class_id,
         source=f"classe {class_label(class_obj)}",
     )
 
@@ -864,18 +909,93 @@ def load_global_index(ctx: Context, *, verbose: bool = False) -> list[StudentRef
     return ctx.global_records
 
 
-def fetch_timetable(
-    client: Any, student: StudentRef, day: dt.date, *, verbose: bool = False
-) -> tuple[list[Lesson], int]:
-    resource = {
-        "N": student.student_id,
-        "G": 4,
-    }
+def debug_shape(value: Any) -> str:
+    """Resume une structure sans afficher les valeurs identifiantes."""
+    if isinstance(value, dict):
+        keys = list(value.keys())
+        shown = ", ".join(str(key) for key in keys[:12])
+        suffix = "..." if len(keys) > 12 else ""
+        return f"dict({len(keys)} cles: {shown}{suffix})"
+    if isinstance(value, list):
+        return f"liste({len(value)})"
+    if value is None:
+        return "null"
+    return type(value).__name__
+
+
+def find_course_node(value: Any, depth: int = 0) -> Optional[tuple[str, Any]]:
+    """Cherche ListeCours meme dans un sous-objet, sans exposer les valeurs."""
+    if depth > 3 or not isinstance(value, dict):
+        return None
+    for key in ("ListeCours", "listeCours"):
+        if key in value:
+            return key, value.get(key)
+    # Certaines versions nomment le noeud autrement (listeCoursEDT, ...).
+    for key, child in value.items():
+        if "cours" in str(key).lower() and isinstance(child, (list, dict)):
+            return str(key), child
+    for child in value.values():
+        if isinstance(child, dict):
+            found = find_course_node(child, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def debug_first_lesson(raw: dict[str, Any]) -> str:
+    """Montre les champs utiles du premier cours, jamais les noms ni les ids."""
+    keys = ", ".join(str(key) for key in list(raw.keys())[:16])
+    contents = elements(raw.get("ListeContenus"))
+    kinds: list[int] = []
+    for content in contents:
+        if not isinstance(content, dict):
+            continue
+        try:
+            kinds.append(int(content.get("G", -1)))
+        except (TypeError, ValueError):
+            kinds.append(-1)
+    return (
+        f"cles=[{keys}] DateDuCours={probe._value(raw.get('DateDuCours'))!r} "
+        f"duree={raw.get('duree')!r} place={raw.get('place')!r} "
+        f"contenus={len(contents)} G={kinds}"
+    )
+
+
+def week_ranges(day: dt.date) -> list[tuple[dt.date, dt.date]]:
+    """Semaines completes lundi-dimanche necessaires a la fenetre."""
+    monday = day - dt.timedelta(days=day.weekday())
     end_day = day + dt.timedelta(days=SEARCH_WINDOW_DAYS)
+    ranges: list[tuple[dt.date, dt.date]] = []
+    for offset in range(SEARCH_WINDOW_WEEKS):
+        start = monday + dt.timedelta(days=7 * offset)
+        if start >= end_day:
+            break
+        ranges.append((start, start + dt.timedelta(days=6)))
+    return ranges
+
+
+def week_number(client: Any, day: dt.date) -> Optional[int]:
+    try:
+        return int(client.get_week(day))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def build_timetable_payload(
+    resource: dict[str, Any],
+    *,
+    tab: int,
+    start: dt.date,
+    end: dt.date,
+    week: Optional[int] = None,
+    aliases: bool = False,
+    with_edt: bool = False,
+) -> dict[str, Any]:
+    """Construit une variante de payload EDT, sans identifiant dans les logs."""
+    date_debut = {"_T": 7, "V": probe._pronote_date(start)}
+    date_fin = {"_T": 7, "V": probe._pronote_date(end)}
     payload: dict[str, Any] = {
         "ressource": resource,
-        "dateDebut": {"_T": 7, "V": probe._pronote_date(day)},
-        "dateFin": {"_T": 7, "V": probe._pronote_date(end_day)},
         "avecAbsencesEleve": False,
         "avecAbsencesRessource": True,
         "avecConseilDeClasse": True,
@@ -884,65 +1004,255 @@ def fetch_timetable(
         "avecInfosPrefsGrille": True,
         "avecRessourcesLibrePiedHoraire": False,
         "avecRetenuesEleve": True,
-        "estEDTAnnuel": False,
         "estEDTPermanence": False,
     }
+    if week is None:
+        payload["dateDebut"] = date_debut
+        payload["dateFin"] = date_fin
+    else:
+        payload["numeroSemaine"] = week
+        payload["NumeroSemaine"] = week
+    if aliases:
+        payload["Ressource"] = resource
+        if week is None:
+            payload["DateDebut"] = date_debut
+            payload["DateFin"] = date_fin
+    if with_edt:
+        payload["edt"] = {"G": tab, "L": "Emploi du temps"}
+    return payload
 
+
+def timetable_attempt_summary(attempts: list[TimetableAttempt]) -> str:
+    labels = {
+        "empty": "reponse vide",
+        "refused": "refuse",
+        "no_liste": "sans ListeCours",
+        "parse_error": "cours illisibles",
+        "outside_window": "cours hors fenetre",
+    }
+    parts: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    for attempt in attempts:
+        key = (attempt.tab, attempt.status)
+        if key in seen:
+            continue
+        seen.add(key)
+        label = labels.get(attempt.status, attempt.status)
+        count = f" ({attempt.count})" if attempt.count else ""
+        parts.append(f"onglet {attempt.tab}: {label}{count}")
+    return " ; ".join(parts)
+
+
+def fetch_timetable(
+    client: Any,
+    student: StudentRef,
+    day: dt.date,
+    *,
+    verbose: bool = False,
+    debug: bool = False,
+) -> TimetableResult:
+    resource = {"N": str(student.student_id), "G": 4}
+    end_day = day + dt.timedelta(days=SEARCH_WINDOW_DAYS)
     seats = seats_per_hour(client)
     try:
         general = client.func_options["dataSec"]["data"]["General"]
         end_times = elements(general.get("ListeHeuresFin"))
     except Exception:  # noqa: BLE001
         end_times = []
-    last_error: Optional[BaseException] = None
-    empty_tab: Optional[int] = None
 
-    for tab in (SCHOOL_LIFE_TIMETABLE_TAB, STUDENT_TIMETABLE_TAB):
-        try:
-            response = client.post("PageEmploiDuTemps", tab, payload)
-        except Exception as exc:  # noqa: BLE001
-            if probe._is_network_error(exc):
-                raise
-            last_error = exc
-            if verbose:
-                info(
-                    f"  [i] EDT onglet {tab} refuse : "
-                    f"{type(exc).__name__} : {probe._clean(str(exc), 160)}"
-                )
-            continue
-
-        data = response_data(response)
-        if "ListeCours" not in data:
-            last_error = LookupError(
-                f"Reponse PageEmploiDuTemps sans ListeCours (onglet {tab})."
+    if debug:
+        sid = str(student.student_id or "")
+        cid = str(student.class_id or "")
+        same = "oui" if sid and cid and sid == cid else ("non" if sid and cid else "inconnu")
+        info(
+            "  [debug] ressource demandee : eleve "
+            f"{student.name} ({student.class_name or 'classe inconnue'}) ; type=4 ; "
+            f"id eleve={'present' if sid else 'ABSENT'} ({len(sid)} car.) ; "
+            f"id classe={'present' if cid else 'absent'} ({len(cid)} car.) ; "
+            f"identiques={same} ; source={student.source or 'inconnue'}"
+        )
+        if sid and cid and sid == cid:
+            info(
+                "  [debug] ALERTE : l'identifiant eleve est identique a "
+                "l'identifiant de classe."
             )
-            continue
+        if not sid:
+            info("  [debug] ALERTE : aucun identifiant eleve a envoyer.")
 
-        raw_lessons = [item for item in elements(data.get("ListeCours")) if isinstance(item, dict)]
-        lessons = [
-            lesson
-            for raw in raw_lessons
-            if (lesson := lesson_from_raw(raw, seats, end_times)) is not None
-        ]
-        lessons = [
-            lesson
-            for lesson in lessons
-            if day <= lesson.start.date() < end_day
-        ]
-        lessons.sort(key=lambda item: item.start)
+    attempts: list[TimetableAttempt] = []
+    for tab in (
+        SCHOOL_LIFE_TIMETABLE_TAB,
+        STUDENT_TIMETABLE_TAB,
+        DIRECTION_TIMETABLE_TAB,
+    ):
+        for form in ("dates", "semaine"):
+            collected: list[Lesson] = []
+            for start, end in week_ranges(day):
+                number = week_number(client, start) if form == "semaine" else None
+                if form == "semaine" and number is None:
+                    continue
+                payload = build_timetable_payload(
+                    resource,
+                    tab=tab,
+                    start=start,
+                    end=end,
+                    week=number,
+                    aliases=True,
+                )
+                if debug:
+                    window = (
+                        f"semaine={number}" if number is not None else f"{start}..{end}"
+                    )
+                    info(
+                        f"  [debug] EDT onglet {tab}, {form}, {window} : requete"
+                    )
+                    info(f"  [debug]   payload={debug_shape(payload)}")
+                try:
+                    response = client.post("PageEmploiDuTemps", tab, payload)
+                except Exception as exc:  # noqa: BLE001
+                    if probe._is_network_error(exc):
+                        raise
+                    attempts.append(
+                        TimetableAttempt(
+                            tab, form, "refused", detail=type(exc).__name__
+                        )
+                    )
+                    if debug:
+                        info(
+                            f"  [debug]   refus : {type(exc).__name__} "
+                            f"(onglet {tab}, {form})"
+                        )
+                    if verbose:
+                        info(
+                            f"  [i] EDT onglet {tab} refuse : "
+                            f"{type(exc).__name__} : {probe._clean(str(exc), 160)}"
+                        )
+                    continue
 
-        if lessons:
-            if verbose:
-                info(f"  [i] EDT lu avec l'onglet {tab}.")
-            return lessons, tab
-        if empty_tab is None:
-            empty_tab = tab
+                data = response_data(response)
+                if not data and isinstance(response, list):
+                    data = {"ListeCours": response}
+                course_node = find_course_node(data)
+                course_key = course_node[0] if course_node else None
+                if debug:
+                    info(
+                        f"  [debug]   reponse={debug_shape(response)} ; "
+                        f"data={debug_shape(data)}"
+                    )
+                if course_key is None:
+                    attempts.append(
+                        TimetableAttempt(tab, form, "no_liste", detail="cle absente")
+                    )
+                    if debug:
+                        info("  [debug]   aucun noeud ListeCours")
+                    continue
 
-    if empty_tab is not None:
-        return [], empty_tab
-    if last_error is not None:
-        raise last_error
-    return [], SCHOOL_LIFE_TIMETABLE_TAB
+                raw_value = course_node[1] if course_node else None
+                raw_lessons = [
+                    item for item in elements(raw_value) if isinstance(item, dict)
+                ]
+                # Certaines reponses encapsulent un cours unique dans un objet.
+                if not raw_lessons and isinstance(raw_value, dict):
+                    if "DateDuCours" in raw_value:
+                        raw_lessons = [raw_value]
+                if debug:
+                    info(
+                        f"  [debug]   {course_key}={debug_shape(raw_value)} "
+                        f"cours={len(raw_lessons)}"
+                    )
+                    if raw_lessons:
+                        info(
+                            f"  [debug]   premier cours : "
+                            f"{debug_first_lesson(raw_lessons[0])}"
+                        )
+
+                if not raw_lessons:
+                    attempts.append(TimetableAttempt(tab, form, "empty"))
+                    continue
+
+                lessons = [
+                    lesson
+                    for raw in raw_lessons
+                    if (lesson := lesson_from_raw(raw, seats, end_times)) is not None
+                ]
+                if not lessons:
+                    attempts.append(
+                        TimetableAttempt(
+                            tab, form, "parse_error", count=len(raw_lessons)
+                        )
+                    )
+                    continue
+
+                in_window = [
+                    lesson
+                    for lesson in lessons
+                    if day <= lesson.start.date() < end_day
+                ]
+                if not in_window:
+                    attempts.append(
+                        TimetableAttempt(
+                            tab, form, "outside_window", count=len(lessons)
+                        )
+                    )
+                    if debug:
+                        first = lessons[0]
+                        info(
+                            "  [debug]   cours lus mais hors fenetre : "
+                            f"premier={first.start.date()} {first.start:%H:%M}, "
+                            f"fenetre={day}..{end_day}"
+                        )
+                    continue
+                collected.extend(in_window)
+
+            if collected:
+                unique: dict[tuple[Any, ...], Lesson] = {}
+                for lesson in collected:
+                    key = (
+                        lesson.start,
+                        lesson.end,
+                        lesson.subject,
+                        lesson.teacher,
+                        lesson.room,
+                        lesson.group,
+                    )
+                    unique[key] = lesson
+                lessons = sorted(unique.values(), key=lambda item: item.start)
+                if debug:
+                    info(
+                        f"  [debug]   OK : {len(lessons)} cours dans la fenetre "
+                        f"avec l'onglet {tab}, {form}"
+                    )
+                return TimetableResult(
+                    status="ok",
+                    tab=tab,
+                    lessons=lessons,
+                    attempts=attempts,
+                )
+
+    statuses = {attempt.status for attempt in attempts}
+    if "outside_window" in statuses:
+        status = "outside_window"
+    elif "empty" in statuses:
+        status = "empty"
+    elif "parse_error" in statuses:
+        status = "parse_error"
+    elif "no_liste" in statuses:
+        status = "no_liste"
+    else:
+        status = "refused"
+    tab = next(
+        (attempt.tab for attempt in attempts if attempt.status == status),
+        None,
+    )
+    detail = timetable_attempt_summary(attempts)
+    if debug:
+        info(f"  [debug] bilan EDT : {status} ; {detail}")
+    return TimetableResult(
+        status=status,
+        tab=tab,
+        attempts=attempts,
+        detail=detail,
+    )
 
 
 def place_to_time(end_times: list[Any], place: int) -> Optional[dt.time]:
@@ -1099,6 +1409,7 @@ def result_for_hit(
     at_time: dt.time,
     *,
     verbose: bool = False,
+    debug: bool = False,
 ) -> QueryResult:
     result = QueryResult(
         query=query.name,
@@ -1107,7 +1418,9 @@ def result_for_hit(
         status="error",
     )
     try:
-        lessons, _tab = fetch_timetable(client, hit, day, verbose=verbose)
+        timetable = fetch_timetable(
+            client, hit, day, verbose=verbose, debug=debug
+        )
     except Exception as exc:  # noqa: BLE001
         if verbose:
             info(
@@ -1118,8 +1431,35 @@ def result_for_hit(
         result.network_error = probe._is_network_error(exc)
         return result
 
+    result.edt_status = timetable.status
+    result.edt_tab = timetable.tab
+    result.edt_detail = timetable.detail
+
+    if timetable.status == "empty":
+        result.status = "no_lesson"
+        result.message = (
+            f"Reponse EDT vide (onglet {timetable.tab}) : aucun cours "
+            f"dans les {SEARCH_WINDOW_DAYS} prochains jours."
+        )
+        return result
+    if timetable.status == "outside_window":
+        result.status = "error"
+        result.message = (
+            "Reponse EDT non vide, mais aucun cours dans la fenetre "
+            f"({timetable.detail}). Les dates demandees sont peut-etre "
+            "refusees ou decalees par le serveur."
+        )
+        return result
+    if timetable.status != "ok":
+        result.status = "error"
+        result.message = (
+            f"Emploi du temps indisponible ({timetable.status} : "
+            f"{timetable.detail or 'aucune reponse exploitable'})."
+        )
+        return result
+
     at_dt = dt.datetime.combine(day, at_time)
-    current, next_lesson, canceled = summarize_lessons(lessons, at_dt)
+    current, next_lesson, canceled = summarize_lessons(timetable.lessons, at_dt)
     result.current = current
     result.next = next_lesson
     result.canceled = canceled
@@ -1145,6 +1485,7 @@ def result_for_class_query(
     at_time: dt.time,
     *,
     verbose: bool = False,
+    debug: bool = False,
 ) -> QueryResult:
     assert query.class_name is not None
     class_obj, candidates = find_class(ctx.classes, query.class_name)
@@ -1182,7 +1523,13 @@ def result_for_class_query(
     hit, matches = select_student(roster, query.name)
     if hit is not None:
         return result_for_hit(
-            query, hit, ctx.client, day, at_time, verbose=verbose
+            query,
+            hit,
+            ctx.client,
+            day,
+            at_time,
+            verbose=verbose,
+            debug=debug,
         )
     if matches:
         return QueryResult(
@@ -1208,6 +1555,7 @@ def result_for_global_query(
     at_time: dt.time,
     *,
     verbose: bool = False,
+    debug: bool = False,
 ) -> QueryResult:
     try:
         records = load_global_index(ctx, verbose=verbose)
@@ -1253,7 +1601,13 @@ def result_for_global_query(
 
     if hit is not None:
         return result_for_hit(
-            query, hit, ctx.client, day, at_time, verbose=verbose
+            query,
+            hit,
+            ctx.client,
+            day,
+            at_time,
+            verbose=verbose,
+            debug=debug,
         )
     if matches:
         return QueryResult(
@@ -1356,6 +1710,9 @@ def print_result(result: QueryResult, day: dt.date) -> None:
     else:
         print(f"\n{result.query} :")
 
+    if result.edt_status == "ok":
+        print(f"  EDT : lu avec l'onglet {result.edt_tab}")
+
     if result.status == "in_class":
         print("  En cours :")
         for lesson in result.current:
@@ -1367,7 +1724,7 @@ def print_result(result: QueryResult, day: dt.date) -> None:
             print(f"  Prochain cours : {format_lesson(result.next, with_date=with_date)}")
     elif result.status == "no_lesson":
         print("  Pas en cours.")
-        print(f"  Aucun cours prevu dans les {SEARCH_WINDOW_DAYS} prochains jours.")
+        print(f"  {result.message or f'Aucun cours prevu dans les {SEARCH_WINDOW_DAYS} prochains jours.'}")
     elif result.status == "ambiguous":
         print(f"  {result.message}")
         for candidate in result.candidates[:20]:
@@ -1508,11 +1865,21 @@ def run_queries(
     for query in queries:
         if query.class_name:
             result = result_for_class_query(
-                query, ctx, cfg.day, at_time, verbose=args.verbose
+                query,
+                ctx,
+                cfg.day,
+                at_time,
+                verbose=args.verbose,
+                debug=args.debug,
             )
         else:
             result = result_for_global_query(
-                query, ctx, cfg.day, at_time, verbose=args.verbose
+                query,
+                ctx,
+                cfg.day,
+                at_time,
+                verbose=args.verbose,
+                debug=args.debug,
             )
         results.append(result)
 
