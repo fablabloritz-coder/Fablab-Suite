@@ -45,6 +45,7 @@ class Lot0RegressionTests(unittest.TestCase):
             session["admin_role"] = "admin"
             session["admin_username"] = "admin"
             session["admin_user_id"] = 1
+            session["auth_epoch"] = 0
 
     def _seed_inventory(self, pc_name="PC-01", scan_date="20/11/2026 10:00", software=None):
         software = software or [

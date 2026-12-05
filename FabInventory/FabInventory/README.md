@@ -301,6 +301,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.12.0 — 2026-12-05
+
+#### Récupération admin et révocation des sessions
+
+- Le CLI local suite_admin.py réinitialise admin dans fabinventory.db avec sauvegarde SQLite et audit auth_reset_cli.
+- auth_epoch révoque les sessions ouvertes après un reset ou un changement de mot de passe.
+- La réinitialisation met à jour admin_password_is_default et impose le changement par défaut.
+
+---
+
 ### v2.11.1 — 2026-12-05
 
 #### Sauvegarde vérifiée avec le WAL

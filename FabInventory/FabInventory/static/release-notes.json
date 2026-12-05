@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "2.12.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le CLI local suite_admin.py réinitialise admin dans fabinventory.db avec sauvegarde SQLite et audit auth_reset_cli.",
+        "auth_epoch révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
+        "La réinitialisation met à jour admin_password_is_default et impose le changement par défaut."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.0"
+    },
+    {
       "version": "2.11.1",
       "date": "2026-12-05",
       "title": "Sauvegarde vérifiée avec le WAL",
       "notes": [
         "Test de non-régression : la sauvegarde FabInventory inclut les lignes encore présentes dans le journal WAL de la base."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.11.1"
+      ]
     },
     {
       "version": "2.11.0",

@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "1.14.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le CLI local suite_admin.py réinitialise le compte admin de PretGo avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.",
+        "session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
+        "Le mot de passe est accepté par génération ou entrée standard, jamais en argument."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.14.0"
+    },
+    {
       "version": "1.13.4",
       "date": "2026-12-05",
       "title": "Archives PretGo avec le WAL",
       "notes": [
         "Les archives .pretgo incluent les transactions encore dans le journal WAL : la base est copiée dans un fichier temporaire cohérent avant d'être ajoutée au zip."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.4"
+      ]
     },
     {
       "version": "1.13.3",
@@ -279,18 +289,6 @@
         "<strong>Conflits hybrides vérifiés</strong> — couverture renforcée sur les cas catégorie, objet exact et texte libre.",
         "<strong>Alertes catégorie basées sur la capacité réelle</strong> — les alertes ne remontent que si le stock devient insuffisant après cumul des prêts à risque et réservations chevauchantes.",
         "<strong>Tests admin en conditions réelles</strong> — scénarios admin durcis pour conversion, annulation et suppression de réservations."
-      ]
-    },
-    {
-      "version": "1.7.1",
-      "date": "2026-04-30",
-      "title": "Réservations exportables et administration fiabilisée",
-      "notes": [
-        "<strong>Export CSV des réservations</strong> — la page Export propose maintenant un fichier dédié avec statut, dates, objets réservés et notes.",
-        "<strong>Reset sélectif étendu</strong> — les réservations sont désormais prises en charge dans la réinitialisation sélective de l'administration.",
-        "<strong>Intégrité des liaisons préservée</strong> — la suppression sélective de prêts, personnes et matériels gère maintenant correctement les références de réservations.",
-        "<strong>Compatibilité anciennes réservations vérifiée</strong> — les tests couvrent explicitement les formats historiques avec <em>materiel_id</em> et <em>items_json</em>.",
-        "<strong>Validation complète</strong> — la suite PretGo passe à <em>113/113 OK</em> sur ce lot de corrections."
       ]
     }
   ],

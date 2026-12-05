@@ -82,9 +82,19 @@ Depuis Fabtrack 2.18.0, toutes les écritures HTTP (`POST`, `PUT`, `PATCH`,
 `/setup`. Les lectures, la page de saisie et les exports restent publics.
 
 Une écriture anonyme reçoit une réponse `401` en JSON pour les API ; une page
-protégée redirige vers `/admin/login`. La récupération du compte reste la
-suppression de `data/admin_auth.json`, qui rétablit `admin` / `1234` au
-prochain démarrage.
+protégée redirige vers `/admin/login`.
+
+## Récupération du compte administrateur
+
+Depuis la version 1.21.0 du socle, la récupération passe par le CLI local
+`suite_admin.py` (voir `docs/RECUPERATION_ADMIN.md`). Il réinitialise le compte
+`admin` sans exposer de route HTTP, sauvegarde l'ancien fichier avant écriture
+et incrémente `session_version` (ou `auth_epoch` pour FabInventory) : les
+sessions ouvertes avant le reset sont détruites à leur prochain appel.
+
+Supprimer `data/admin_auth.json` reste un dernier recours : cela rétablit
+`admin` / `1234` et perd l'historique du compte. Préférer le CLI, qui conserve
+une sauvegarde et journalise `auth_reset_cli` sans mot de passe.
 
 ## Bonnes pratiques pour les contributeurs
 

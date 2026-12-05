@@ -478,6 +478,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.14.0 — 2026-12-05
+
+#### Récupération admin et révocation des sessions
+
+- Le CLI local suite_admin.py réinitialise le compte admin de PretGo avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.
+- session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.
+- Le mot de passe est accepté par génération ou entrée standard, jamais en argument.
+
+---
+
 ### v1.13.4 — 2026-12-05
 
 #### Archives PretGo avec le WAL

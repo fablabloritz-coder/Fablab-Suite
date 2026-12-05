@@ -155,12 +155,16 @@ class AdminAuth:
             must_change = True
             if initial_hash and legacy_must_change is not None:
                 must_change = bool(legacy_must_change)
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             self._write(
                 {
                     "username": DEFAULT_ADMIN_USERNAME,
                     "password_hash": initial_hash
                     or generate_password_hash(DEFAULT_ADMIN_PASSWORD),
                     "must_change_password": must_change,
+                    "session_version": 0,
+                    "password_changed_at": now,
+                    "updated_at": now,
                 }
             )
 
@@ -168,6 +172,14 @@ class AdminAuth:
 
     def must_change_password(self):
         return bool(self._load().get("must_change_password", False))
+
+    def session_version(self):
+        """Version de session persistée (0 pour un fichier antérieur)."""
+        data = self._load()
+        try:
+            return max(0, int(data.get("session_version", 0)))
+        except (TypeError, ValueError):
+            return 0
 
     def verify(self, username, password):
         """Vérifie un couple identifiant / mot de passe."""
@@ -203,8 +215,12 @@ class AdminAuth:
                 return False, "Choisissez un mot de passe différent de 1234."
             if new_password == current_password:
                 return False, "Le nouveau mot de passe doit être différent de l'actuel."
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             data["password_hash"] = generate_password_hash(new_password)
             data["must_change_password"] = False
+            data["session_version"] = self.session_version() + 1
+            data["password_changed_at"] = now
+            data["updated_at"] = now
             self._write(data)
             return True, "Mot de passe modifié."
 
@@ -281,6 +297,14 @@ def _derive_app_secret(base_secret, app_name):
 
 def _is_logged_in():
     return bool(session.get("admin_logged_in"))
+
+
+def _session_version_value():
+    """Version portée par le cookie ; 0 pour un cookie antérieur au champ."""
+    try:
+        return int(session.get("session_version", 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _store():
@@ -634,6 +658,7 @@ def _build_blueprint(brand, login_redirect):
                     _clear_login_failures(ip)
                     session.clear()
                     session["admin_logged_in"] = True
+                    session["session_version"] = _store().session_version()
                     session["must_change_password"] = (
                         _store().must_change_password()
                     )
@@ -677,6 +702,7 @@ def _build_blueprint(brand, login_redirect):
                 )
                 if ok:
                     _audit("password_change")
+                    session["session_version"] = _store().session_version()
                     session.pop("must_change_password", None)
                     return redirect(next_url)
                 _audit("password_change_failure")
@@ -707,6 +733,22 @@ def _enforce_password_change():
     return redirect(
         url_for("fabsuite_admin.password", next=_requested_next())
     )
+
+
+def _revoke_stale_session():
+    """Déconnecte un cookie dont la version ne correspond plus au stockage.
+
+    Un reset CLI ou un changement de mot de passe incrémente la version : les
+    autres navigateurs sont renvoyés à la connexion au premier appel. La
+    session courante est mise à jour par la route de changement de mot de passe.
+    """
+    if not _is_logged_in():
+        return None
+    if _session_version_value() == _store().session_version():
+        return None
+    session.clear()
+    _audit("session_revoked")
+    return None
 
 
 def init_admin_auth(
@@ -826,5 +868,6 @@ def init_admin_auth(
             "User-agent: *\nDisallow: /\n", mimetype="text/plain"
         )
 
+    app.before_request(_revoke_stale_session)
     app.before_request(_protect_csrf)
     app.before_request(_enforce_password_change)

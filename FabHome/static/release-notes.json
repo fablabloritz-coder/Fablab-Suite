@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "1.21.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le socle partagé expose session_version : un changement de mot de passe ou un reset révoque les sessions des autres navigateurs.",
+        "Le CLI local suite_admin.py réinitialise admin sans route HTTP, avec sauvegarde 0600, écriture atomique et audit auth_reset_cli.",
+        "Le mot de passe est fourni par génération ou entrée standard uniquement, jamais en argument."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.21.0"
+    },
+    {
       "version": "1.20.1",
       "date": "2026-12-05",
       "title": "Sauvegardes SQLite cohérentes",
       "notes": [
         "Le socle partagé FabHome embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.20.1"
+      ]
     },
     {
       "version": "1.20.0",

@@ -1,0 +1,291 @@
+"""Tests du CLI local de récupération admin (`suite_admin.py`).
+
+Le CLI doit rester utilisable sans Flask, conserver l'ancien mot de passe dans
+une sauvegarde, incrémenter la version de session et ne jamais écrire de secret
+dans le journal d'audit.
+"""
+
+import io
+import json
+import os
+import sqlite3
+import stat
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from werkzeug.security import check_password_hash, generate_password_hash  # noqa: E402
+
+import suite_admin  # noqa: E402
+
+
+class HachageTest(unittest.TestCase):
+    def test_format_werkzeug_et_verification(self):
+        hashed = suite_admin.hash_password("motdepasse")
+        methode, salt, digest = hashed.split("$")
+        self.assertEqual(methode, "scrypt:32768:8:1")
+        self.assertEqual(len(salt), suite_admin.SALT_LENGTH)
+        self.assertEqual(len(digest), 128)
+        self.assertTrue(check_password_hash(hashed, "motdepasse"))
+        self.assertFalse(check_password_hash(hashed, "autre"))
+
+    def test_deux_hachages_du_meme_mot_de_passe_differents(self):
+        self.assertNotEqual(
+            suite_admin.hash_password("motdepasse"),
+            suite_admin.hash_password("motdepasse"),
+        )
+
+
+class JsonResetTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.path = self.root / "FabHome" / "data" / "admin_auth.json"
+        self.path.parent.mkdir(parents=True)
+        self.ancien_hash = generate_password_hash("ancien-pass")
+        self.path.write_text(
+            json.dumps(
+                {
+                    "username": "admin",
+                    "password_hash": self.ancien_hash,
+                    "must_change_password": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def _run(self, args, stdin=None):
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        contexte = mock.patch("sys.stdin", io.StringIO(stdin)) if stdin else mock.patch(
+            "sys.stdin", io.StringIO("")
+        )
+        with contexte, redirect_stdout(sortie), redirect_stderr(erreur):
+            code = suite_admin.main(args)
+        return code, sortie.getvalue(), erreur.getvalue()
+
+    def test_reset_legacy_cree_une_sauvegarde_et_incremente_la_version(self):
+        code, sortie, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "fabhome",
+                "--password-stdin",
+                "--root",
+                str(self.root),
+            ],
+            stdin="nouveau-pass\n",
+        )
+        self.assertEqual(code, 0, erreur)
+        self.assertIn("version 1", sortie)
+
+        donnees = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(donnees["session_version"], 1)
+        self.assertTrue(donnees["must_change_password"])
+        self.assertTrue(check_password_hash(donnees["password_hash"], "nouveau-pass"))
+
+        sauvegardes = list(self.path.parent.glob("admin_auth.json.bak-*"))
+        self.assertEqual(len(sauvegardes), 1)
+        ancienne = json.loads(sauvegardes[0].read_text(encoding="utf-8"))
+        self.assertEqual(ancienne["password_hash"], self.ancien_hash)
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(sauvegardes[0].stat().st_mode), 0o600)
+
+    def test_reset_ecrit_l_evenement_d_audit_sans_secret(self):
+        code, _, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "fabhome",
+                "--password-stdin",
+                "--root",
+                str(self.root),
+            ],
+            stdin="nouveau-pass\n",
+        )
+        self.assertEqual(code, 0, erreur)
+        journal = (self.path.parent / "audit.log").read_text(encoding="utf-8")
+        self.assertIn('"event": "auth_reset_cli"', journal)
+        self.assertIn('"actor": "cli"', journal)
+        self.assertNotIn("nouveau-pass", journal)
+        self.assertNotIn("password_hash", journal)
+
+    def test_status_ne_divulgue_pas_le_hash(self):
+        code, sortie, erreur = self._run(
+            ["auth", "status", "--app", "fabhome", "--root", str(self.root)]
+        )
+        self.assertEqual(code, 0, erreur)
+        self.assertIn("fabhome", sortie)
+        self.assertIn(" 0 ", sortie)
+        self.assertNotIn(self.ancien_hash, sortie)
+        self.assertNotIn("password_hash", sortie)
+
+    def test_dry_run_ne_modifie_rien(self):
+        avant = self.path.read_bytes()
+        code, sortie, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "fabhome",
+                "--password-stdin",
+                "--root",
+                str(self.root),
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(code, 0, erreur)
+        self.assertIn("dry-run", sortie)
+        self.assertEqual(self.path.read_bytes(), avant)
+        self.assertEqual(list(self.path.parent.glob("*.bak-*")), [])
+
+    def test_all_exige_yes(self):
+        code, _, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "all",
+                "--password-stdin",
+                "--root",
+                str(self.root),
+            ],
+            stdin="nouveau-pass\n",
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("--yes", erreur)
+        self.assertNotIn(
+            "session_version", json.loads(self.path.read_text(encoding="utf-8"))
+        )
+
+    def test_generate_json_exige_show_password(self):
+        code, _, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "fabhome",
+                "--generate",
+                "--json",
+                "--root",
+                str(self.root),
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("--show-password", erreur)
+
+
+class FabInventoryResetTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.db_path = self.root / "FabInventory" / "FabInventory" / "fabinventory.db"
+        self.db_path.parent.mkdir(parents=True)
+        connexion = sqlite3.connect(self.db_path)
+        connexion.executescript(
+            """
+            CREATE TABLE admin_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                role TEXT DEFAULT 'admin',
+                is_active INTEGER DEFAULT 1
+            );
+            CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+            CREATE TABLE audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                username TEXT NOT NULL DEFAULT '',
+                user_id INTEGER,
+                action TEXT NOT NULL,
+                target_type TEXT NOT NULL DEFAULT '',
+                target_id INTEGER,
+                target_label TEXT NOT NULL DEFAULT '',
+                summary TEXT NOT NULL DEFAULT '',
+                ip TEXT NOT NULL DEFAULT ''
+            );
+            INSERT INTO admin_users (username, password_hash)
+                VALUES ('admin', 'ancien');
+            INSERT INTO app_meta (key, value)
+                VALUES ('admin_password_is_default', '0');
+            """
+        )
+        connexion.commit()
+        connexion.close()
+
+    def test_reset_met_a_jour_le_hash_le_drapeau_et_l_epoch(self):
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), redirect_stdout(
+            sortie
+        ), redirect_stderr(erreur):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "reset",
+                    "--app",
+                    "fabinventory",
+                    "--password-stdin",
+                    "--root",
+                    str(self.root),
+                    "--json",
+                ]
+            )
+        self.assertEqual(code, 0, erreur.getvalue())
+        resultat = json.loads(sortie.getvalue())["results"][0]
+        self.assertEqual(resultat["session_version"], 1)
+
+        connexion = sqlite3.connect(self.db_path)
+        connexion.row_factory = sqlite3.Row
+        try:
+            compte = connexion.execute(
+                "SELECT password_hash, is_active FROM admin_users WHERE username = 'admin'"
+            ).fetchone()
+            self.assertTrue(check_password_hash(compte["password_hash"], "nouveau-pass"))
+            self.assertEqual(compte["is_active"], 1)
+            meta = {
+                ligne["key"]: ligne["value"]
+                for ligne in connexion.execute("SELECT key, value FROM app_meta")
+            }
+            self.assertEqual(meta["auth_epoch"], "1")
+            self.assertEqual(meta["admin_password_is_default"], "1")
+            audit = connexion.execute(
+                "SELECT action, username, ip FROM audit_log"
+            ).fetchone()
+            self.assertEqual(audit["action"], "auth_reset_cli")
+            self.assertEqual(audit["username"], "cli")
+            self.assertEqual(audit["ip"], "local")
+        finally:
+            connexion.close()
+
+        sauvegardes = list(self.db_path.parent.glob("fabinventory.db.bak-*"))
+        self.assertEqual(len(sauvegardes), 1)
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(sauvegardes[0].stat().st_mode), 0o600)
+
+    def test_status_lit_l_epoch_sqlite(self):
+        sortie = io.StringIO()
+        with redirect_stdout(sortie):
+            code = suite_admin.main(
+                ["auth", "status", "--app", "fabinventory", "--root", str(self.root)]
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("fabinventory", sortie.getvalue())
+        self.assertNotIn("password_hash", sortie.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

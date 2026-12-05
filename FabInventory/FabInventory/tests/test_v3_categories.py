@@ -262,6 +262,7 @@ class V3CategoryIntegrationTests(unittest.TestCase):
             session['admin_role'] = 'admin'
             session['admin_username'] = 'admin'
             session['admin_user_id'] = 1
+            session['auth_epoch'] = 0
         response = self.client.post("/admin/reindex-software", follow_redirects=False)
         self.assertEqual(response.status_code, 302)
 
