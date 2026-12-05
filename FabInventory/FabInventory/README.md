@@ -301,6 +301,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.11.1 — 2026-12-05
+
+#### Sauvegarde vérifiée avec le WAL
+
+- Test de non-régression : la sauvegarde FabInventory inclut les lignes encore présentes dans le journal WAL de la base.
+
+---
+
 ### v2.11.0 — 2026-12-05
 
 #### Historique filtrable, checklists groupées et clavier

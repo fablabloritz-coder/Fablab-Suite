@@ -455,9 +455,85 @@ def _verifier_archive(
     return resultat
 
 
+def _est_sqlite(path: Path) -> bool:
+    """Detecte une base SQLite par son extension ou son en-tete."""
+    if path.suffix.lower() in {".sqlite", ".sqlite3", ".fabtrack"}:
+        return True
+    try:
+        with path.open("rb") as flux:
+            return flux.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
+    except OSError:
+        return False
+
+
+def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
+    """Copie une base avec son WAL, sans copier les fichiers -wal/-shm."""
+    uri = source.resolve().as_uri() + "?mode=ro"
+    src = sqlite3.connect(uri, uri=True, timeout=30)
+    dst = sqlite3.connect(str(destination))
+    try:
+        src.backup(dst)
+        integrite = dst.execute("PRAGMA integrity_check").fetchone()
+        if not integrite or integrite[0] != "ok":
+            raise RuntimeError(
+                f"copie SQLite invalide ({destination}) : {integrite!r}"
+            )
+    finally:
+        dst.close()
+        src.close()
+
+
+def _copier_fichier(source: Path, destination: Path) -> None:
+    if _est_sqlite(source):
+        try:
+            _copie_sqlite_coherente(source, destination)
+            return
+        except sqlite3.OperationalError:
+            # Base verrouillee : ne pas masquer le probleme par une copie brute.
+            raise
+        except (sqlite3.DatabaseError, RuntimeError):
+            # Base illisible ou corrompue : garder une copie brute pour que la
+            # verification de l'archive la signale et invalide le snapshot.
+            pass
+    shutil.copy2(source, destination)
+
+
+def _copier_source(source: Path, staging: Path) -> None:
+    """Copie un fichier ou une arborescence sans suivre les liens."""
+    if source.is_file():
+        _copier_fichier(source, staging / source.name)
+        return
+    for root, dirs, files in os.walk(source, followlinks=False):
+        racine = Path(root)
+        cible = staging / racine.relative_to(source)
+        cible.mkdir(parents=True, exist_ok=True)
+        dirs[:] = [nom for nom in dirs if not (racine / nom).is_symlink()]
+        for nom in files:
+            # Le WAL est deja inclus dans la copie coherente de la base.
+            if nom.endswith(("-wal", "-shm", "-journal")):
+                continue
+            chemin = racine / nom
+            if chemin.is_symlink():
+                continue
+            _copier_fichier(chemin, cible / nom)
+
+
 def _archiver(source: Source, archive: Path) -> None:
-    with tarfile.open(archive, "w:gz") as tar:
-        tar.add(source.path, arcname=f"{source.app}/{source.role}")
+    """Archive une copie coherente des donnees, sans -wal/-shm."""
+    with tempfile.TemporaryDirectory(prefix="fabsuite-archive-") as tmp:
+        racine = Path(tmp)
+        if source.path.is_file():
+            # Une source fichier est un volume : l'archive garde le membre
+            # `App/role`, pas `App/role/nom-du-fichier`.
+            volume = racine / "volume"
+            _copier_fichier(source.path, volume)
+            cible = volume
+        else:
+            cible = racine / "volume"
+            cible.mkdir()
+            _copier_source(source.path, cible)
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(cible, arcname=f"{source.app}/{source.role}")
 
 
 def creer_snapshot(

@@ -478,6 +478,14 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.13.4 — 2026-12-05
+
+#### Archives PretGo avec le WAL
+
+- Les archives .pretgo incluent les transactions encore dans le journal WAL : la base est copiée dans un fichier temporaire cohérent avant d'être ajoutée au zip.
+
+---
+
 ### v1.13.3 — 2026-12-04
 
 #### Empreinte des IP et purge des tentatives liste rouge

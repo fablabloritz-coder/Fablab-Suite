@@ -540,6 +540,14 @@ Navigation :
 
 <!-- changelog:start -->
 
+### v3.11.2 — 2026-12-05
+
+#### Sauvegardes SQLite cohérentes
+
+- Le socle partagé FabBoard embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base.
+
+---
+
 ### v3.11.1 — 2026-12-02
 
 #### Correction de l'affichage des auteurs

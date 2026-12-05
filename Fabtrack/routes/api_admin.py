@@ -1,12 +1,13 @@
 """Routes API admin — backup/restore, demo, reset, custom fields, upload, machine statut."""
 
-from flask import Blueprint, request, jsonify, send_file, send_from_directory
+from flask import Blueprint, request, jsonify, send_file, send_from_directory, after_this_request
 from models import get_db, init_db, reset_db, generate_demo_data, DATA_DIR, get_setup_status, apply_starter_pack, get_base_material_pack_dir
 from models import get_school_year, set_school_year
 from fabsuite_core.auth import admin_required
+from fabsuite_core.sqlite_backup import copie_coherente
 from werkzeug.utils import secure_filename
 from datetime import datetime
-import json, os, shutil, glob, logging
+import json, os, shutil, glob, logging, tempfile
 
 bp = Blueprint('api_admin', __name__)
 logger = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ def _create_backup(label='auto'):
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     filename = f'fabtrack_{label}_{ts}.fabtrack'
     dest = os.path.join(folder, filename)
-    shutil.copy2(DB_PATH, dest)
+    copie_coherente(DB_PATH, dest)
     cfg = _load_backup_config()
     max_b = cfg.get('max_backups', 30)
     backups = sorted(glob.glob(os.path.join(folder, '*.fabtrack')), key=os.path.getmtime)
@@ -566,7 +567,25 @@ def api_backup_export_current():
     if not os.path.exists(DB_PATH):
         return jsonify({'error': 'Base introuvable'}), 404
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-    return send_file(DB_PATH, as_attachment=True,
+    fd, tmp_path = tempfile.mkstemp(prefix='fabtrack_export_', suffix='.fabtrack')
+    os.close(fd)
+    try:
+        copie_coherente(DB_PATH, tmp_path)
+    except Exception:
+        os.remove(tmp_path)
+        raise
+
+    @after_this_request
+    def _supprimer_copie(response):
+        def _supprimer():
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        response.call_on_close(_supprimer)
+        return response
+
+    return send_file(tmp_path, as_attachment=True,
                      download_name=f'fabtrack_export_{ts}.fabtrack',
                      mimetype='application/octet-stream')
 

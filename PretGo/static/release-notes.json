@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.13.4",
+      "date": "2026-12-05",
+      "title": "Archives PretGo avec le WAL",
+      "notes": [
+        "Les archives .pretgo incluent les transactions encore dans le journal WAL : la base est copiée dans un fichier temporaire cohérent avant d'être ajoutée au zip."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.4"
+    },
+    {
       "version": "1.13.3",
       "date": "2026-12-04",
       "title": "Empreinte des IP et purge des tentatives liste rouge",
@@ -282,15 +291,6 @@
         "<strong>Intégrité des liaisons préservée</strong> — la suppression sélective de prêts, personnes et matériels gère maintenant correctement les références de réservations.",
         "<strong>Compatibilité anciennes réservations vérifiée</strong> — les tests couvrent explicitement les formats historiques avec <em>materiel_id</em> et <em>items_json</em>.",
         "<strong>Validation complète</strong> — la suite PretGo passe à <em>113/113 OK</em> sur ce lot de corrections."
-      ]
-    },
-    {
-      "version": "1.7.0",
-      "date": "2026-04-29",
-      "title": "Rappels avancés et pilotage des notifications",
-      "notes": [
-        "<strong>Nouveaux modes de rappel</strong> — gestion plus fine des relances selon le contexte de prêt.",
-        "<strong>Stabilité opérationnelle</strong> — renforcement du comportement des rappels en exécution réelle."
       ]
     }
   ],

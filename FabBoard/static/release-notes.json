@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.11.2",
+      "date": "2026-12-05",
+      "title": "Sauvegardes SQLite cohérentes",
+      "notes": [
+        "Le socle partagé FabBoard embarque une copie SQLite cohérente qui inclut le journal WAL, sans archiver les fichiers -wal/-shm à la place de la base."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.11.2"
+    },
+    {
       "version": "3.11.1",
       "date": "2026-12-02",
       "title": "Correction de l'affichage des auteurs",
@@ -296,16 +305,6 @@
         "Taille de texte personnalisable pour la PAUSE et pour l'INDISPONIBILITÉ (réglages indépendants).",
         "Texte de pause personnalisé : titre et message configurables dans les paramètres.",
         "Nouveau mode image pour la pause récurrente (JPG/PNG) avec upload et aperçu."
-      ]
-    },
-    {
-      "version": "3.2.0",
-      "date": "2026-04-11",
-      "title": "Popup de nouveautés et trace des évolutions",
-      "notes": [
-        "Ajout de la popup Nouveautés pilotée par release-notes.json.",
-        "Lien footer admin pour ouvrir l'historique des MAJ à la demande.",
-        "Gestion du 'vu' local pour éviter les réaffichages répétés."
       ]
     }
   ],

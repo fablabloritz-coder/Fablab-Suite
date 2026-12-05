@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.18.1",
+      "date": "2026-12-05",
+      "title": "Sauvegardes et export avec le WAL",
+      "notes": [
+        "Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.",
+        "L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.1"
+    },
+    {
       "version": "2.18.0",
       "date": "2026-12-05",
       "title": "Écritures réservées à l'administrateur",
@@ -307,17 +317,6 @@
         "Export PDF (impression) : récapitulatif des filtres affiché uniquement à l'impression.",
         "Nom de fichier enrichi selon les filtres actifs (ex : FabTrack_Export_Ref-Martin_2026-05-16.csv).",
         "Preset 'Année scolaire' : période du 1er septembre à aujourd'hui en un clic."
-      ]
-    },
-    {
-      "version": "2.3.4",
-      "date": "2026-05-08",
-      "title": "Missions enrichies : définitions, exports et statistiques",
-      "notes": [
-        "Chaque catégorie de mission peut maintenant avoir une définition éditable pour clarifier son usage.",
-        "Les badges de catégorie affichent cette définition en infobulle dans le kanban.",
-        "Les exports CSV, HTML et PDF incluent des légendes de catégories et des détails enrichis.",
-        "Un nouveau panneau Stats résume les missions par statut, priorité, catégorie, retard et durée moyenne de complétion."
       ]
     }
   ],

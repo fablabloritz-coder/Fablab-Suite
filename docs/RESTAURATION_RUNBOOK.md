@@ -87,3 +87,8 @@ les volumes, ni les donnees, ni les images, ni les reseaux.
 5. Si un port reste occupe par un processus etranger, l'identifier et l'arreter
    manuellement ; ne pas contourner le helper avec un `kill` global.
 6. Relancer `install` ou `update` pour redemarrer la suite.
+7. Apres une mise a jour qui change la facon dont les bases sont sauvegardees
+   (par exemple l'inclusion du journal WAL), creer un snapshot frais avec
+   `./fabsuite-ubuntu.sh backup` avant de reprendre l'exploitation. Les
+   snapshots anterieurs restent valides, mais seul un snapshot posterieur au
+   deploiement garantit que les transactions encore dans le WAL sont couvertes.

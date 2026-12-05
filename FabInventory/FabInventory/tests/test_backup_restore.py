@@ -9,6 +9,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,35 @@ class BackupRestoreTests(unittest.TestCase):
             manifest = json.loads(archive.read("manifest.json"))
             db_bytes = archive.read("fabinventory.db")
         return manifest, db_bytes
+
+    def test_download_includes_wal_rows(self):
+        conn = sqlite3.connect(os.environ["DB_PATH"])
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("CREATE TABLE wal_probe (valeur TEXT)")
+            conn.execute("INSERT INTO wal_probe (valeur) VALUES ('wal-only')")
+            conn.commit()
+            self.assertTrue(os.path.exists(os.environ["DB_PATH"] + "-wal"))
+
+            response = self._download()
+            with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+                db_bytes = archive.read("fabinventory.db")
+
+            copie = os.path.join(_MODULE_TMP, "wal-copy.db")
+            with open(copie, "wb") as fichier:
+                fichier.write(db_bytes)
+            base = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in base.execute("SELECT valeur FROM wal_probe")
+                ]
+            finally:
+                base.close()
+            self.assertEqual(valeurs, ["wal-only"])
+        finally:
+            conn.close()
 
     def _rebuild(self, manifest, db_bytes):
         buffer = io.BytesIO()
