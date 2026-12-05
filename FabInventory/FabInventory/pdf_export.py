@@ -130,8 +130,10 @@ def build_master_checklist_pdf(
     scan_date: str,
     generated_at: str,
     software_rows,
+    title: str = "Checklist des logiciels importants",
+    summary: str = None,
 ) -> bytes:
-    """PDF de la checklist des importants d'un master inventorie."""
+    """PDF d'une checklist de master, pour l'usage demande."""
     subtitle = master_name
     if label:
         subtitle += f" - {label}"
@@ -154,10 +156,16 @@ def build_master_checklist_pdf(
         for row in software_rows
     ]
     count = len(software_rows)
+    if summary is None:
+        summary = (
+            f"{count} logiciel{'s' if count != 1 else ''} marqué"
+            f"{'s' if count != 1 else ''} important"
+            f"{'s' if count != 1 else ''}"
+        )
     return _render(
-        title="Checklist des logiciels importants",
+        title=title,
         subtitle=subtitle,
-        summary=f"{count} logiciel{'s' if count != 1 else ''} à vérifier",
+        summary=summary,
         headings=(
             "Fait",
             "Logiciel",

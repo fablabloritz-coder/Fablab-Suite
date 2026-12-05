@@ -927,6 +927,7 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:12px}.stat{background:#f7fafc;border:1px solid #e6eef6;border-radius:8px;padding:9px 11px}.stat b{display:block;font-size:1.15rem;color:var(--pri)}.stat span{font-size:.74rem;color:var(--muted);text-transform:uppercase}
 .badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:.7rem;font-weight:700;margin-left:5px}.b-main{background:#e8f1f9;color:#1b4f72}.b-update{background:#fdebd0;color:#b45309}.b-plugin{background:#ede9fe;color:#6d28d9}.b-addon{background:#cffafe;color:#0e7490}.b-composant{background:#eef0f3;color:#5b6b7b}.b-doublon{background:#fadbd8;color:#a93226}
 .src-reg{color:#1b4f72}.src-user{color:#1e8449}.src-appx{color:var(--appx)}.src-dir{color:var(--dir)}
+.sw-icon{width:16px;height:16px;margin-right:6px;vertical-align:-3px;border-radius:3px;object-fit:contain;background:#fff}
 .muted{color:var(--muted)}.warning{background:#fff8e6;border:1px solid #f3d38a;color:#7a4b00;border-radius:9px;padding:10px 13px;margin-bottom:14px;font-size:.86rem}
 .drop{border:2px dashed #c8d6e3;border-radius:12px;padding:28px;text-align:center;color:var(--muted);background:#fbfdff;cursor:pointer}.drop.over{border-color:var(--sec);background:#eef8ff}.drop strong{color:var(--pri)}
 .diff-added td{background:#e9f7ef!important}.diff-missing td{background:#fdedec!important}.diff-same td{background:#f7fbff!important}
@@ -1160,6 +1161,11 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
     }).join("");
     document.getElementById("softwareCount").textContent = "(" + software.length + ")";
   }
+  function softwareIcon(s) {
+    var src = s && typeof s.icon === "string" ? s.icon : "";
+    if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src)) return "";
+    return '<img class="sw-icon" src="' + esc(src) + '" alt="">';
+  }
   function renderSoftware() {
     var q = String(document.getElementById("searchBox").value || "").toLowerCase();
     var rows = software.filter(function (s) {
@@ -1179,7 +1185,7 @@ button.action{border:0;border-radius:8px;padding:8px 13px;font-weight:700;cursor
       var st = getState(s.n);
       return '<tr class="' + (st.c ? "checked" : "") + '">' +
         '<td class="cb no-print"><input type="checkbox" data-name="' + esc(s.n) + '"' + (st.c ? " checked" : "") + "></td>" +
-        "<td>" + esc(s.n || "-") + catBadge(s.cat) + "</td><td>" + esc(s.v || "-") + "</td><td>" + esc(s.e || "-") +
+        "<td>" + softwareIcon(s) + esc(s.n || "-") + catBadge(s.cat) + "</td><td>" + esc(s.v || "-") + "</td><td>" + esc(s.e || "-") +
         "</td><td>" + esc(s.d || "-") + "</td><td>" + fmtSize(s.s) + '</td><td class="' + srcClass(s.src) + '">' +
         esc(s.src || "-") + '</td><td class="note no-print"><input type="text" data-name="' + esc(s.n) +
         '" value="' + esc(st.t || "") + '" placeholder="Note..."></td></tr>';

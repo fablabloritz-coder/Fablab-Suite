@@ -282,14 +282,32 @@
       Sans choix, elles restent <strong>à vérifier</strong>. L’ancien scan n’est jamais modifié.
     </p>
     {% if diff.removed_items %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span class="small text-muted">Sélection groupée :</span>
+      <select class="form-select form-select-sm w-auto" id="bulkFollowupDecision"
+              aria-label="Décision à appliquer aux lignes cochées">
+        <option value="pending">À vérifier</option>
+        <option value="intentional">Retiré volontairement</option>
+        <option value="to_install">À installer</option>
+      </select>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="bulkFollowupApply">
+        Appliquer aux lignes cochées
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="bulkFollowupToggle">Tout cocher</button>
+      <span class="small text-muted" id="bulkFollowupCount">0 ligne(s) cochée(s)</span>
+    </div>
     <div class="table-responsive">
       <table class="table table-sm align-middle mb-0">
         <thead>
-          <tr><th>Logiciel absent</th><th>Dernière version vue</th><th>Source</th><th style="min-width:210px">Décision</th></tr>
+          <tr><th style="width:32px"></th><th>Logiciel absent</th><th>Dernière version vue</th><th>Source</th><th style="min-width:210px">Décision</th></tr>
         </thead>
         <tbody>
           {% for item in diff.removed_items %}
           <tr>
+            <td>
+              <input type="checkbox" class="bulk-followup-row"
+                     aria-label="Sélectionner {{ item.name }}">
+            </td>
             <td>
               <strong>{{ item.name }}</strong>
               {% if item.editor %}<div class="small text-muted">{{ item.editor }}</div>{% endif %}
@@ -387,6 +405,37 @@
       if (previewOnlySelect) localStorage.setItem(STORAGE_KEY, previewOnlySelect.value);
     });
   }
+
+  // Decisions d'absence groupees : cocher des lignes puis appliquer un statut.
+  const bulkRows = Array.from(document.querySelectorAll('.bulk-followup-row'));
+  const bulkDecision = document.getElementById('bulkFollowupDecision');
+  const bulkApply = document.getElementById('bulkFollowupApply');
+  const bulkToggle = document.getElementById('bulkFollowupToggle');
+  const bulkCount = document.getElementById('bulkFollowupCount');
+
+  function refreshBulkCount() {
+    if (!bulkCount) return;
+    const checked = bulkRows.filter(box => box.checked).length;
+    bulkCount.textContent = checked + ' ligne(s) cochée(s)';
+  }
+
+  bulkRows.forEach(box => box.addEventListener('change', refreshBulkCount));
+  if (bulkToggle) {
+    bulkToggle.addEventListener('click', () => {
+      const selectAll = bulkRows.some(box => !box.checked);
+      bulkRows.forEach(box => { box.checked = selectAll; });
+      refreshBulkCount();
+    });
+  }
+  if (bulkApply && bulkDecision) {
+    bulkApply.addEventListener('click', () => {
+      bulkRows.filter(box => box.checked).forEach(box => {
+        const rowSelect = box.closest('tr')?.querySelector('select[name^="decision_"]');
+        if (rowSelect) rowSelect.value = bulkDecision.value;
+      });
+    });
+  }
+  refreshBulkCount();
 })();
 </script>
 {% endblock %}

@@ -17,8 +17,8 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Dashboard** : vue d'ensemble de tous les masters avec statistiques
 - **Détail par master** : liste complète des logiciels avec tri, recherche, filtrage
 - **Cases à cocher** : marquez les logiciels importants (sauvegardé en base)
-- **Export des importants** : chaque fiche master exporte en CSV la liste complète ou uniquement les logiciels marqués importants (`/master/<id>/export/importants.csv`) et propose la même liste en checklist imprimable avec cases à cocher (`/master/<id>/export/importants/checklist`). La checklist est aussi téléchargeable en PDF généré côté serveur (`/master/<id>/export/importants/pdf`), sans passer par l'impression du navigateur.
-- **Préparation depuis l'inventaire** : « Préparer un master » sélectionne des logiciels du dernier scan ou ajoutés à la main, applique des listes enregistrées et permet d'enregistrer une checklist sous un nom réutilisable. Depuis la checklist des importants d'un master, « Générer la préparation » crée ou complète la liste du même poste avec ces logiciels, leurs notes et leur licence, sans doublon (`POST /master/<id>/roadmap/from-importants`).
+- **Export des importants** : chaque fiche master exporte en CSV la liste complète ou uniquement les logiciels marqués importants (`/master/<id>/export/importants.csv`) et propose la même liste en checklist imprimable avec cases à cocher (`/master/<id>/export/importants/checklist`). La checklist choisit son usage — logiciels importants, absences à installer ou absences à vérifier (`?usage=to_install`, `?usage=pending`) — et le PDF généré côté serveur (`/master/<id>/export/importants/pdf`) reprend le même choix, sans passer par l'impression du navigateur.
+- **Préparation depuis l'inventaire** : « Préparer un master » sélectionne des logiciels du dernier scan ou ajoutés à la main, applique des listes enregistrées et permet d'enregistrer une checklist sous un nom réutilisable. Depuis la checklist des importants d'un master, « Générer la préparation » crée ou complète la liste du même poste avec ces logiciels, leurs notes et leur licence, sans doublon (`POST /master/<id>/roadmap/from-importants`). La checklist rappelle son usage et renvoie vers « Préparer un master ».
 - **Catalogue des logiciels découverts** : chaque import alimente une base dédupliquée par nom normalisé (dernière version, éditeur, catégorie, icône et dates de détection). La création d'une liste de préparation et l'ajout à une checklist peuvent piocher dans ce catalogue, y compris les logiciels absents des derniers scans ; migration 13 idempotente.
 - **Notes** : ajoutez des notes par logiciel (licence, salle, remarques)
 - **Couverture logicielle fiable** : les noms sont normalisés (casse, accents, préfixes d'éditeur, suffixes d'édition/version) et complétés par des alias gérés dans le catalogue. « Java » ne compte plus « JavaScript », « Office » ne compte plus « OpenOffice », « Visual Studio » ne compte plus « Visual Studio Code ».
@@ -37,7 +37,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Comparaison** : comparez deux masters côte à côte (commun / unique A / unique B)
 - **Renommage master** : le bouton Modifier permet de changer le nom du master, son label et ses notes
 - **Mise à jour avec confirmation** : upload d'un nouveau fichier pour un master avec comparatif avant/après puis validation explicite
-- **Suivi des absences** : chaque logiciel absent est « à vérifier » par défaut ; choisissez « Retiré volontairement » ou « À installer ». La liste ponctuelle est propre au master et se ferme automatiquement quand le logiciel réapparaît.
+- **Suivi des absences** : chaque logiciel absent est « à vérifier » par défaut ; choisissez « Retiré volontairement » ou « À installer ». Les lignes se cochent et s'enregistrent globalement, et l'aperçu d'un nouveau scan applique une décision à toute une sélection. La liste ponctuelle est propre au master et se ferme automatiquement quand le logiciel réapparaît.
 - **API FabSuite** : endpoints `/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`
 
 ## Comptes et rôles
@@ -298,6 +298,18 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.8.0 — 2026-12-05
+
+#### Absences groupées et checklists par usage
+
+- Rapport HTML du script d'inventaire : l'icône de chaque logiciel détecté est affichée à côté de son nom.
+- Absences : sélection par cases à cocher et enregistrement global des décisions, dans l'aperçu d'un nouveau scan comme dans la file des absences ; une décision peut s'appliquer à toute la sélection.
+- Correction : enregistrer la décision d'une absence ne perd plus les choix non enregistrés des autres lignes.
+- Checklist d'un master : choix de l'usage (logiciels importants, absences à installer, absences à vérifier), libellés clarifiés, PDF aligné et lien vers « Préparer un master ».
+- Correction : « Générer la préparation » depuis la checklist ne renvoie plus « Formulaire expiré » ; le formulaire porte son jeton de sécurité.
+
+---
+
 ### v2.7.0 — 2026-12-04
 
 #### Catalogue des logiciels decouverts
@@ -314,7 +326,7 @@ liste, sinon un client peut usurper son adresse.
 
 - Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.
 - Stockage : les icones sont conservees une seule fois par nom normalise dans la table `software_icons` (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
-- Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
+- Affichage : les fiches master, le detail d'un scan et le rapport HTML genere par le script montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
 
 ---
 

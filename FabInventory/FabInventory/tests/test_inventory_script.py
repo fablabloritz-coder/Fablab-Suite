@@ -282,6 +282,11 @@ class InventoryScriptContractTests(unittest.TestCase):
         self.assertIn("Get-AppxIconPath", script)
         self.assertIn("[System.Drawing.Icon]::ExtractAssociatedIcon", script)
         self.assertIn("data:image/png;base64,", script)
+        # Le rapport HTML genere affiche l'icone a cote du nom du logiciel.
+        self.assertIn("function softwareIcon", script)
+        self.assertIn('class="sw-icon"', script)
+        self.assertIn('"<td>" + softwareIcon(s) + esc(s.n', script)
+        self.assertIn(".sw-icon{", script)
 
     def test_parseur_powershell_et_autotest_si_disponible(self):
         pwsh = (
