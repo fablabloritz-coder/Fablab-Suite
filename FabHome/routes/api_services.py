@@ -2,7 +2,6 @@
 
 import json
 import logging
-import ssl
 import socket
 from urllib.parse import urlparse
 from urllib.request import urlopen, Request
@@ -11,6 +10,7 @@ from flask import Blueprint, jsonify, request
 
 import models
 from fabsuite_core.auth import admin_required
+from routes import outbound
 
 bp = Blueprint('api_services', __name__)
 logger = logging.getLogger(__name__)
@@ -87,9 +87,11 @@ def api_service_proxy(sid):
     try:
         svc_url = svc['url'].rstrip('/')
         svc_type = svc.get('type', 'generic')
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        error = outbound.url_error(
+            svc_url, allow_private=True, allow_loopback=True)
+        if error:
+            return jsonify(error=error), 400
+        ctx = outbound.ssl_context()
         headers = {'User-Agent': 'FabHome/1.0'}
         if svc.get('api_key'):
             headers['X-Api-Key'] = svc['api_key']
@@ -98,8 +100,9 @@ def api_service_proxy(sid):
             req = Request(url)
             for k, v in headers.items():
                 req.add_header(k, v)
-            resp = urlopen(req, timeout=10, context=ctx)
-            return json.loads(resp.read().decode())
+            with urlopen(req, timeout=10, context=ctx) as resp:
+                data = outbound.read_limited(resp, 2 * 1024 * 1024)
+            return json.loads(data.decode())
 
         # ── Pi-hole : statistiques DNS blocking
         if svc_type == 'pihole':
@@ -334,6 +337,7 @@ def api_service_proxy(sid):
 
 
 @bp.route('/api/services/<int:sid>/test')
+@admin_required
 def api_service_test(sid):
     """Diagnostic de connectivité pour un service."""
     services = models.get_services()
@@ -341,6 +345,10 @@ def api_service_test(sid):
     if not svc:
         return jsonify(error='Service non trouvé'), 404
     svc_url = svc['url'].rstrip('/')
+    error = outbound.url_error(
+        svc_url, allow_private=True, allow_loopback=True)
+    if error:
+        return jsonify(error=error), 400
     result = {'service': svc['name'], 'url': svc_url, 'type': svc.get('type', 'generic')}
     try:
         parsed = urlparse(svc_url)
@@ -354,12 +362,9 @@ def api_service_test(sid):
         result['tcp_connect'] = False
         result['tcp_error'] = str(e)
     try:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
         req = Request(svc_url)
         req.add_header('User-Agent', 'FabHome/1.0')
-        resp = urlopen(req, timeout=10, context=ctx)
+        resp = urlopen(req, timeout=10, context=outbound.ssl_context())
         result['http_status'] = resp.getcode()
         result['http_ok'] = True
     except Exception as e:

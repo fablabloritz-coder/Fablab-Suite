@@ -2,7 +2,6 @@
 
 import json
 import logging
-import ssl
 import time
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
@@ -11,7 +10,7 @@ from urllib.request import urlopen, Request
 from flask import Blueprint, jsonify, request, session
 
 import models
-from routes import favicon, get_current_profile_id
+from routes import favicon, get_current_profile_id, outbound
 
 try:
     import caldav
@@ -151,6 +150,9 @@ def api_favicon():
     parsed = favicon.normalize_url(url)
     if not parsed:
         return jsonify(error='Domaine invalide'), 400
+    error = outbound.url_error(url, allow_private=True, allow_loopback=False)
+    if error:
+        return jsonify(error=error), 400
 
     try:
         declared = favicon.favicon_urls(
@@ -162,12 +164,13 @@ def api_favicon():
 
     # Les fallbacks standards sont testés avant le service Google.
     base = f'{parsed.scheme}://{parsed.netloc}'
-    ctx = favicon.ssl_context()
     for path in favicon.STANDARD_PATHS:
         candidate = base + path
         try:
             req = Request(candidate, headers={'User-Agent': favicon.USER_AGENT})
-            with urlopen(req, timeout=3, context=ctx) as response:
+            with outbound.open_checked(
+                    req, timeout=3, allow_private=True,
+                    allow_loopback=False) as response:
                 if response.getcode() != 200 or not favicon.is_http_url(response.geturl()):
                     continue
                 content_type = response.headers.get('Content-Type', '').lower()
@@ -219,9 +222,7 @@ def api_status():
 
 def _ping(url):
     """Vérifie si une URL est accessible. Retourne 'up', 'down' ou 'unknown'."""
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    ctx = outbound.ssl_context()
     try:
         parsed = urlparse(url)
         if parsed.scheme not in ('http', 'https'):
