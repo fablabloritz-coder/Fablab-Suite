@@ -236,6 +236,34 @@
                 <a href="{{ url_for('prets.modifier_pret', pret_id=pret.id) }}" class="btn btn-warning btn-lg">
                     <i class="bi bi-pencil-square"></i> Modifier ce prêt
                 </a>
+
+                <div class="border rounded-3 p-2">
+                    <div class="small fw-semibold mb-2">
+                        <i class="bi bi-calendar-plus"></i> Prolonger la durée
+                    </div>
+                    <div class="d-flex gap-2 mb-2">
+                        <form method="POST" action="{{ url_for('prets.prolonger_pret', pret_id=pret.id) }}" class="flex-fill">
+                            <input type="hidden" name="prolongation_type" value="jours">
+                            <input type="hidden" name="prolongation_jours" value="1">
+                            <button type="submit" class="btn btn-outline-warning btn-sm w-100">+1 jour</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('prets.prolonger_pret', pret_id=pret.id) }}" class="flex-fill">
+                            <input type="hidden" name="prolongation_type" value="jours">
+                            <input type="hidden" name="prolongation_jours" value="7">
+                            <button type="submit" class="btn btn-outline-warning btn-sm w-100">+7 jours</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('prets.prolonger_pret', pret_id=pret.id) }}" class="flex-fill">
+                            <input type="hidden" name="prolongation_type" value="fin_journee">
+                            <button type="submit" class="btn btn-outline-warning btn-sm w-100">Fin de journée</button>
+                        </form>
+                    </div>
+                    <form method="POST" action="{{ url_for('prets.prolonger_pret', pret_id=pret.id) }}" class="input-group input-group-sm">
+                        <input type="hidden" name="prolongation_type" value="date_precise">
+                        <input type="date" class="form-control" name="date_retour_prevue"
+                               min="{{ date_min }}" required aria-label="Nouvelle date de retour">
+                        <button type="submit" class="btn btn-outline-warning">Jusqu'au</button>
+                    </form>
+                </div>
                 {% endif %}
 
                 <a href="{{ url_for('prets.fiche_pret', pret_id=pret.id) }}" class="btn btn-outline-primary btn-lg" target="_blank">
