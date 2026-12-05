@@ -7,8 +7,10 @@ Un rendu différent échoue seulement si la part de pixels différents ou l'éca
 moyen dépasse son seuil, ce qui absorbe les variations d'antialiasing et de
 polices sans masquer un thème, un flou, un voile ou une disposition qui change.
 
-Les références sont produites dans l'image Docker Playwright, avec la même
-version de Chromium que la CI :
+Les références sont produites là où le test s'exécute. La voie normale est un
+``workflow_dispatch`` du workflow e2e avec ``update_snapshots`` : le job écrit
+les captures et publie l'artefact ``snapshots-visuels-<n>``, à committer. En
+local, la même régénération passe par l'image Docker Playwright :
 
     docker run --rm -v "$PWD:/work" -w /work \
         -e FABSUITE_UPDATE_SNAPSHOTS=1 \
@@ -26,7 +28,7 @@ import io
 import os
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 from support import ARTIFACTS
 
@@ -36,6 +38,10 @@ SELECTOR = ".launchpad-apps"
 # Ramener l'image à cette largeur avant comparaison : les détails de police
 # disparaissent, les aplats, les illustrations et la mise en page restent.
 WIDTH = 320
+# Un léger flou absorbe les écarts d'antialiasing entre moteurs graphiques
+# (par exemple Ubuntu 24.04 et 26.04) sans effacer un thème, un voile ou une
+# illustration qui change.
+BLUR_RADIUS = 2
 MAX_CHANNEL_DELTA = 18
 MAX_DIFF_RATIO = 0.02
 MAX_MEAN_DELTA = 6.0
@@ -63,17 +69,29 @@ FREEZE_CSS = """
 
 def _scaled(image: Image.Image) -> Image.Image:
     height = max(1, round(image.height * WIDTH / image.width))
-    return image.convert("RGB").resize((WIDTH, height), Image.LANCZOS)
+    resized = image.convert("RGB").resize((WIDTH, height), Image.LANCZOS)
+    return resized.filter(ImageFilter.GaussianBlur(BLUR_RADIUS))
 
 
 def _metrics(actual: Image.Image, expected: Image.Image) -> tuple[float, float]:
-    diff = ImageChops.difference(_scaled(actual), _scaled(expected))
-    pixels = list(diff.getdata())
-    total = len(pixels)
-    different = sum(
-        1 for pixel in pixels if max(pixel) > MAX_CHANNEL_DELTA
-    )
-    channel_sum = sum(sum(pixel) for pixel in pixels)
+    left = _scaled(actual)
+    right = _scaled(expected)
+    if left.size != right.size:
+        raise AssertionError(
+            f"hauteurs différentes après mise à l'échelle : "
+            f"{left.size} contre {right.size}"
+        )
+    data = ImageChops.difference(left, right).tobytes()
+    total = len(data) // 3
+    different = 0
+    channel_sum = 0
+    for index in range(0, len(data), 3):
+        red = data[index]
+        green = data[index + 1]
+        blue = data[index + 2]
+        channel_sum += red + green + blue
+        if max(red, green, blue) > MAX_CHANNEL_DELTA:
+            different += 1
     return different / total, channel_sum / (3 * total)
 
 

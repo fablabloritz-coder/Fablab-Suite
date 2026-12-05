@@ -60,12 +60,12 @@ relit les curseurs depuis la base. Il capture ensuite `.launchpad-apps` en
 desktop sombre, desktop clair et mobile 390 px, puis compare chaque image à sa
 référence dans `tests/e2e/snapshots/fabhome-launchpad/`.
 
-La comparaison est tolérante : les deux images sont ramenées à 320 px de large
-et un pixel ne compte comme différent qu'au-delà de 18 niveaux par canal ;
-l'échec demande plus de 2 % de pixels différents ou un écart moyen supérieur à
-6. Cette marge absorbe les variations d'antialiasing et de polices, sans
-masquer un changement de thème, de flou, de voile, de vignettage ou de mise en
-page. Les animations et transitions sont coupées et les éléments fixes
+La comparaison est tolérante : les deux images sont ramenées à 320 px de large,
+légèrement floutées (rayon 2) et un pixel ne compte comme différent qu'au-delà
+de 18 niveaux par canal ; l'échec demande plus de 2 % de pixels différents ou
+un écart moyen supérieur à 6. Cette marge absorbe les variations
+d'antialiasing et de polices, sans masquer un changement de thème, de flou, de
+voile, de vignettage ou de mise en page. Les animations et transitions sont coupées et les éléments fixes
 (en-tête système, bouton d'édition, toasts) masqués avant la capture ; les
 quatre tuiles viennent de `server.py`, avec des versions figées pour ne pas
 casser les références à chaque montée de version.
@@ -119,8 +119,14 @@ Le code de sortie vaut `0` si tous les scénarios passent, `1` sinon.
 
 ## Régénérer les références visuelles
 
-Les références doivent être produites avec la même version de Chromium que la
-CI (`playwright==1.65.2`). L'image Docker officielle Playwright la fournit :
+Les références sont rendues par le runner de la CI. Pour les régénérer, lancer
+le workflow « Tests e2e navigateur » manuellement (branche de travail) avec
+`update_snapshots` coché : le job écrit les captures dans
+`tests/e2e/snapshots/` et publie l'artefact `snapshots-visuels-<n>`. Il reste à
+dézipper cet artefact et à committer les PNG modifiés.
+
+En local, la même régénération passe par l'image Docker Playwright
+(`playwright==1.65.2`, la version de la CI) :
 
 ```bash
 docker run --rm -v "$PWD:/work" -w /work \
