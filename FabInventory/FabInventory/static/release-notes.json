@@ -10,7 +10,8 @@
         "Dernier usage de checklist mémorisé côté serveur : tous les navigateurs du staff retrouvent le même choix par master.",
         "Enregistrement des checklists cochées et page d'historique staff réunissant les checklists et les décisions d'absence.",
         "Aperçu des icônes : navigation clavier précédent/suivant entre les logos de la page."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.10.0"
     },
     {
       "version": "2.9.0",
