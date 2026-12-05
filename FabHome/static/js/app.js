@@ -847,7 +847,9 @@
                 refresh_interval: f.elements.refresh_interval ? f.elements.refresh_interval.value : '30',
                 caldav_url: f.elements.caldav_url ? f.elements.caldav_url.value : '',
                 caldav_username: f.elements.caldav_username ? f.elements.caldav_username.value : '',
-                caldav_password: f.elements.caldav_password ? f.elements.caldav_password.value : ''
+                caldav_password: f.elements.caldav_password ? f.elements.caldav_password.value : '',
+                clear_caldav_password: f.elements.clear_caldav_password
+                    ? f.elements.clear_caldav_password.checked : false
             };
             if (f.elements.theme.value === 'custom') {
                 settingsBody.custom_accent = f.elements.custom_accent ? f.elements.custom_accent.value : '#ff6b35';
@@ -1187,18 +1189,28 @@
         if (!serviceModal) return;
         var form = qs('#serviceForm');
         var title = qs('#serviceModalTitle');
+        var svc = svcId
+            ? PAGE_DATA.services.find(function (s) { return s.id === svcId; })
+            : null;
         if (svcId) {
-            var svc = PAGE_DATA.services.find(function (s) { return s.id === svcId; });
             title.textContent = 'Modifier le service';
             form.dataset.editId = svcId;
             form.elements.name.value = svc ? svc.name : '';
             form.elements.type.value = svc ? svc.type : 'generic';
             form.elements.url.value = svc ? svc.url : '';
-            form.elements.api_key.value = svc ? svc.api_key : '';
         } else {
             title.textContent = 'Ajouter un service';
             delete form.dataset.editId;
             form.reset();
+        }
+        form.elements.api_key.value = '';
+        form.elements.api_key.placeholder = (svc && svc.has_api_key)
+            ? 'Définie — laisser vide pour conserver'
+            : 'Clé API';
+        if (form.elements.clear_api_key) form.elements.clear_api_key.checked = false;
+        var clearRow = qs('#clearApiKeyRow');
+        if (clearRow) {
+            clearRow.style.display = (svc && svc.has_api_key) ? '' : 'none';
         }
         serviceModal.show();
     }
@@ -1211,7 +1223,9 @@
                 name: f.elements.name.value,
                 type: f.elements.type.value,
                 url: f.elements.url.value,
-                api_key: f.elements.api_key.value
+                api_key: f.elements.api_key.value,
+                clear_api_key: f.elements.clear_api_key
+                    ? f.elements.clear_api_key.checked : false
             };
             var eid = f.dataset.editId;
             var p = eid ? api('PUT', '/api/services/' + eid, body)

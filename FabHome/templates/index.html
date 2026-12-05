@@ -977,9 +977,13 @@
                                     </div>
                                     <div class="col-6">
                                         <input type="password" class="form-control form-control-sm" name="caldav_password"
-                                               value="{{ settings.get('caldav_password', '') }}" 
-                                               placeholder="Mot de passe">
+                                               value=""
+                                               placeholder="{% if settings.get('has_caldav_password') %}Défini — laisser vide pour conserver{% else %}Mot de passe{% endif %}">
                                     </div>
+                                </div>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" name="clear_caldav_password" id="clearCaldavPassword" value="1">
+                                    <label class="form-check-label small" for="clearCaldavPassword">Effacer le mot de passe enregistré</label>
                                 </div>
                                 <small class="form-text text-muted">Connexion CalDAV — ajoutez un widget Calendrier sur le dashboard pour voir les événements</small>
                             </div>
@@ -1096,7 +1100,12 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Clé API <small class="text-muted">(optionnel)</small></label>
-                        <input type="text" class="form-control" name="api_key" maxlength="500">
+                        <input type="text" class="form-control" name="api_key" maxlength="500" value=""
+                               placeholder="Clé API">
+                        <div class="form-check mt-2" id="clearApiKeyRow" style="display:none">
+                            <input class="form-check-input" type="checkbox" name="clear_api_key" id="clearApiKey" value="1">
+                            <label class="form-check-label small" for="clearApiKey">Effacer la clé API enregistrée</label>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">

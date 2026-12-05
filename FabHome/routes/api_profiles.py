@@ -91,6 +91,13 @@ def api_update_settings():
         if 'launchpad_tint' in data:
             data['launchpad_tint'] = models.clamp_suite_tint(
                 data['launchpad_tint'])
+        # Un mot de passe vide signifie « conserver » : l'effacement est
+        # explicite, pour qu'un formulaire rouvert ne perde pas le secret.
+        if str(data.pop('clear_caldav_password', '')).strip().lower() in (
+                '1', 'true', 'yes', 'on'):
+            data['caldav_password'] = ''
+        elif not str(data.get('caldav_password') or '').strip():
+            data.pop('caldav_password', None)
         profile_id = get_current_profile_id()
         allowed = {'title', 'theme', 'background_url',
                    'search_provider', 'grid_cols', 'grid_rows',

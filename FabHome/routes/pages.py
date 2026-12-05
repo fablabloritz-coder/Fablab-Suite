@@ -15,6 +15,23 @@ bp = Blueprint('pages', __name__)
 UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
 
 
+def _settings_for_view(settings):
+    """Copie des réglages sans secret, avec un marqueur de présence."""
+    view = dict(settings)
+    view['has_caldav_password'] = bool(view.pop('caldav_password', ''))
+    return view
+
+
+def _services_for_view(services):
+    """Copie des services sans clé API, avec un marqueur de présence."""
+    view = []
+    for service in services:
+        item = dict(service)
+        item['has_api_key'] = bool(item.pop('api_key', ''))
+        view.append(item)
+    return view
+
+
 @bp.route('/')
 def index():
     # Le mode edition modifie la configuration : il demande une connexion.
@@ -33,6 +50,8 @@ def index():
     widgets = {w['type']: w for w in models.get_widgets(profile_id)}
 
     services = models.get_services()
+    services_view = _services_for_view(services)
+    settings_view = _settings_for_view(settings)
     profiles = models.get_profiles()
     current_profile = models.get_profile(profile_id)
     grid_widgets = models.get_grid_widgets(page_id)
@@ -46,9 +65,9 @@ def index():
         1 for app in launchpad_apps if app['status'] == 'running')
 
     return render_template('index.html',
-                           settings=settings, groups=groups, widgets=widgets,
+                           settings=settings_view, groups=groups, widgets=widgets,
                            pages=pages, current_page=page_id,
-                           services=services,
+                           services=services_view,
                            profiles=profiles,
                            current_profile=current_profile,
                            grid_widgets=grid_widgets,
@@ -60,7 +79,7 @@ def index():
                            groups_json=json.dumps(groups),
                            widgets_json=json.dumps(widgets),
                            pages_json=json.dumps(pages),
-                           services_json=json.dumps(services),
+                           services_json=json.dumps(services_view),
                            profiles_json=json.dumps(profiles),
                            grid_widgets_json=json.dumps(grid_widgets))
 

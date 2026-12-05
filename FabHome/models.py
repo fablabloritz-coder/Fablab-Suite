@@ -1079,12 +1079,24 @@ def delete_suite_app(app_id):
 
 # ── Export / Import ───────────────────────────────────────
 
-def export_all():
+SECRET_SETTING_MARKERS = ('password', 'passwd', 'api_key', 'apikey', 'token', 'secret')
+
+
+def is_secret_setting_key(key):
+    """Vrai pour un réglage dont le nom désigne un secret à ne pas exporter."""
+    lowered = str(key).lower()
+    return any(marker in lowered for marker in SECRET_SETTING_MARKERS)
+
+
+def export_all(include_secrets=False):
     conn = get_db()
+    settings_rows = conn.execute('SELECT key, value FROM settings').fetchall()
     data = {
         'profiles': [dict(r) for r in conn.execute('SELECT * FROM profiles ORDER BY id').fetchall()],
-        'settings': {r['key']: r['value'] for r in
-                     conn.execute('SELECT key, value FROM settings').fetchall()},
+        'settings': {
+            r['key']: r['value'] for r in settings_rows
+            if include_secrets or not is_secret_setting_key(r['key'])
+        },
         'pages': [dict(r) for r in conn.execute('SELECT * FROM pages ORDER BY sort_order').fetchall()],
         'groups': [dict(r) for r in conn.execute('SELECT * FROM groups_ ORDER BY id').fetchall()],
         'links': [dict(r) for r in conn.execute('SELECT * FROM links ORDER BY id').fetchall()],
@@ -1099,6 +1111,8 @@ def export_all():
     for r in conn.execute('SELECT * FROM services ORDER BY sort_order').fetchall():
         s = dict(r)
         s['config'] = json.loads(s['config'])
+        if not include_secrets:
+            s.pop('api_key', None)
         data['services'].append(s)
     for r in conn.execute('SELECT * FROM group_widgets ORDER BY id').fetchall():
         gw = dict(r)
@@ -1112,6 +1126,14 @@ def import_all(data):
     conn = get_db()
     try:
         conn.execute('BEGIN')
+        existing_settings = {
+            r['key']: r['value'] for r in
+            conn.execute('SELECT key, value FROM settings').fetchall()
+        }
+        existing_services = [
+            dict(r) for r in
+            conn.execute('SELECT name, type, url, api_key FROM services').fetchall()
+        ]
         conn.execute('DELETE FROM links')
         conn.execute('DELETE FROM groups_')
         conn.execute('DELETE FROM group_widgets')
@@ -1130,8 +1152,18 @@ def import_all(data):
         if not conn.execute('SELECT 1 FROM profiles WHERE id=1').fetchone():
             conn.execute("INSERT INTO profiles (id, name, icon, color) VALUES (1, 'Principal', '👤', '#0d6efd')")
 
-        for k, v in data.get('settings', {}).items():
+        incoming_settings = data.get('settings', {}) or {}
+        for k, v in incoming_settings.items():
             conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
+        # Un export masqué ne contient pas les secrets : ceux déjà en place
+        # sont conservés plutôt que perdus au réimport.
+        for key, value in existing_settings.items():
+            if (key not in incoming_settings
+                    and is_secret_setting_key(key)
+                    and value):
+                conn.execute(
+                    'INSERT OR REPLACE INTO settings (profile_id, key, value) '
+                    'VALUES (1, ?, ?)', (key, value))
 
         for p in data.get('pages', []):
             conn.execute('INSERT INTO pages (id, profile_id, name, icon, sort_order) VALUES (?,?,?,?,?)',
@@ -1160,12 +1192,20 @@ def import_all(data):
                 (w.get('profile_id', 1), w['type'], json.dumps(w.get('config', {})),
                  w.get('enabled', 1), w.get('sort_order', 0)))
 
+        existing_service_keys = {
+            (s['name'], s['type'], s.get('url', '')): s.get('api_key', '')
+            for s in existing_services
+        }
         for s in data.get('services', []):
+            service_key = (s['name'], s['type'], s.get('url', ''))
+            api_key = s.get('api_key')
+            if api_key is None:
+                api_key = existing_service_keys.get(service_key, '')
             conn.execute(
                 'INSERT INTO services (name, type, url, api_key, config, enabled, sort_order) '
                 'VALUES (?,?,?,?,?,?,?)',
                 (s['name'], s['type'], s.get('url', ''),
-                 s.get('api_key', ''), json.dumps(s.get('config', {})),
+                 api_key, json.dumps(s.get('config', {})),
                  s.get('enabled', 1), s.get('sort_order', 0)))
 
         for gw in data.get('grid_widgets', []):
