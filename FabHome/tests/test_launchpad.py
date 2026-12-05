@@ -105,6 +105,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
 
     def tearDown(self):
         self.models.update_setting('home_mode', 'grid', 1)
+        self.models.update_setting('launchpad_blur', '2', 1)
+        self.models.update_setting('launchpad_tint', '14', 1)
 
     def _html(self):
         response = self.client.get('/')
@@ -322,6 +324,61 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         html = self._html()
         self.assertIn('--launchpad-app-vignette: 0.6', html)
 
+    def test_launchpad_exposes_default_visual_effects(self):
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('--launchpad-app-blur: 2px', html)
+        self.assertIn('--launchpad-app-tint: 0.14', html)
+
+    def test_launchpad_visual_effects_follow_the_settings(self):
+        self.models.update_setting('launchpad_blur', '6', 1)
+        self.models.update_setting('launchpad_tint', '22', 1)
+        self.models.update_setting('home_mode', 'launchpad', 1)
+        html = self._html()
+        self.assertIn('--launchpad-app-blur: 6px', html)
+        self.assertIn('--launchpad-app-tint: 0.22', html)
+
+    def test_visual_effect_settings_are_clamped(self):
+        self.assertEqual(self.models.clamp_suite_blur(99), 10)
+        self.assertEqual(self.models.clamp_suite_blur(-1), 0)
+        self.assertEqual(self.models.clamp_suite_blur('x'), 2)
+        self.assertEqual(self.models.clamp_suite_tint(80), 50)
+        self.assertEqual(self.models.clamp_suite_tint(-1), 0)
+        self.assertEqual(self.models.clamp_suite_tint('x'), 14)
+
+    def test_visual_effect_settings_are_saved_with_bounds_via_api(self):
+        with self.app.test_client() as client:
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+            response = client.put('/api/settings', json={
+                'launchpad_blur': 99,
+                'launchpad_tint': -4,
+            })
+        self.assertEqual(response.status_code, 200)
+        settings = self.models.get_settings(1)
+        self.assertEqual(settings['launchpad_blur'], '10')
+        self.assertEqual(settings['launchpad_tint'], '0')
+
+    def test_card_does_not_override_the_shared_media_effects(self):
+        css_path = os.path.join(
+            os.path.dirname(__file__), '..', 'static', 'css', 'style.css')
+        with open(css_path, encoding='utf-8') as handle:
+            css = handle.read().replace('\r\n', '\n')
+        card_rule = css.split('.launchpad-app {', 1)[1].split('}', 1)[0]
+        self.assertNotIn('--launchpad-app-blur', card_rule)
+        self.assertNotIn('--launchpad-app-tint', card_rule)
+
+    def test_mobile_layout_hides_the_illustration(self):
+        css_path = os.path.join(
+            os.path.dirname(__file__), '..', 'static', 'css', 'style.css')
+        with open(css_path, encoding='utf-8') as handle:
+            css = handle.read().replace('\r\n', '\n')
+        mobile = css.rsplit('@media (max-width: 768px)', 1)[1]
+        media_rule = mobile.split('.launchpad-app-media {', 1)[1].split('}', 1)[0]
+        self.assertIn('display: none', media_rule)
+
     def test_vignette_is_clamped(self):
         self.assertEqual(self.models.clamp_suite_vignette(120), 80)
         self.assertEqual(self.models.clamp_suite_vignette(-5), 0)
@@ -460,6 +517,10 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('data-app-bg-file', page)
         self.assertIn('data-app-bg-opacity', page)
         self.assertIn('/static/img/apps/fabtrack.webp', page)
+        self.assertIn('name="launchpad_blur"', page)
+        self.assertIn('data-launchpad-blur', page)
+        self.assertIn('name="launchpad_tint"', page)
+        self.assertIn('data-launchpad-tint', page)
 
     def test_background_upload_requires_admin(self):
         app = self._app('fabtrack')

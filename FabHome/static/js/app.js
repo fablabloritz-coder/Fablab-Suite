@@ -839,6 +839,8 @@
                 title: f.elements.title.value,
                 home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
                 launchpad_vignette: f.elements.launchpad_vignette ? f.elements.launchpad_vignette.value : '45',
+                launchpad_blur: f.elements.launchpad_blur ? f.elements.launchpad_blur.value : '2',
+                launchpad_tint: f.elements.launchpad_tint ? f.elements.launchpad_tint.value : '14',
                 theme: f.elements.theme.value,
                 background_url: f.elements.background_url.value,
                 search_provider: f.elements.search_provider.value,
@@ -2404,15 +2406,28 @@
     }
 
     /* -- Illustrations des cartes FabSuite -- */
-    var vignetteSlider = qs('[data-launchpad-vignette]');
-    if (vignetteSlider) {
-        var vignetteOutput = qs('[data-launchpad-vignette-value]');
-        var syncVignette = function () {
-            if (vignetteOutput) vignetteOutput.textContent = vignetteSlider.value + ' %';
+    var launchpadVisualInputs = [
+        ['[data-launchpad-vignette]', '[data-launchpad-vignette-value]', ' %',
+            '--launchpad-app-vignette', function (value) { return String(value / 100); }],
+        ['[data-launchpad-blur]', '[data-launchpad-blur-value]', ' px',
+            '--launchpad-app-blur', function (value) { return value + 'px'; }],
+        ['[data-launchpad-tint]', '[data-launchpad-tint-value]', ' %',
+            '--launchpad-app-tint', function (value) { return String(value / 100); }]
+    ];
+    var launchpadRoot = qs('.launchpad');
+    launchpadVisualInputs.forEach(function (entry) {
+        var input = qs(entry[0]);
+        if (!input) return;
+        var output = qs(entry[1]);
+        var sync = function () {
+            var value = Number(input.value);
+            if (!isFinite(value)) return;
+            if (output) output.textContent = input.value + entry[2];
+            if (launchpadRoot) launchpadRoot.style.setProperty(entry[3], entry[4](value));
         };
-        vignetteSlider.addEventListener('input', syncVignette);
-        syncVignette();
-    }
+        input.addEventListener('input', sync);
+        sync();
+    });
     function applySuiteAppBackground(appId, url, opacity) {
         var tile = qs('.launchpad-app[data-suite-app-id="' + appId + '"]');
         if (!tile) return;

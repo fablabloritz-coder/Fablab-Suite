@@ -293,6 +293,9 @@ def init_db():
         'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
+        'launchpad_vignette': '45',
+        'launchpad_blur': '2',
+        'launchpad_tint': '14',
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
 
@@ -359,6 +362,9 @@ def create_profile(name, icon='👤', color='#6c757d'):
         'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
+        'launchpad_vignette': '45',
+        'launchpad_blur': '2',
+        'launchpad_tint': '14',
     }.items():
         conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
                      (profile_id, k, v))
@@ -819,6 +825,10 @@ SUITE_BACKGROUND_OPACITY_DEFAULT = 20
 SUITE_BACKGROUND_OPACITY_MAX = 50
 SUITE_VIGNETTE_DEFAULT = 45
 SUITE_VIGNETTE_MAX = 80
+SUITE_BLUR_DEFAULT = 2
+SUITE_BLUR_MAX = 10
+SUITE_TINT_DEFAULT = 14
+SUITE_TINT_MAX = 50
 _SUITE_BACKGROUND_PATH = re.compile(
     r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
 
@@ -868,6 +878,24 @@ def clamp_suite_vignette(value):
     except (TypeError, ValueError):
         return SUITE_VIGNETTE_DEFAULT
     return max(0, min(SUITE_VIGNETTE_MAX, vignette))
+
+
+def clamp_suite_blur(value):
+    """Flou entier borné, en pixels, appliqué aux illustrations."""
+    try:
+        blur = int(round(float(value)))
+    except (TypeError, ValueError):
+        return SUITE_BLUR_DEFAULT
+    return max(0, min(SUITE_BLUR_MAX, blur))
+
+
+def clamp_suite_tint(value):
+    """Voile entier borné, en pourcentage de la couleur de l'application."""
+    try:
+        tint = int(round(float(value)))
+    except (TypeError, ValueError):
+        return SUITE_TINT_DEFAULT
+    return max(0, min(SUITE_TINT_MAX, tint))
 
 
 def _launchpad_app_view(app):

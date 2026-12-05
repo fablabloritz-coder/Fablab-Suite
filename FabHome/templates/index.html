@@ -761,7 +761,7 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Illustrations des applications</label>
-                                <div class="form-text mb-2">Une image de fond plein cadre illustre chaque carte du launchpad. L'opacité se règle application par application ; le vignettage assombrit les bords pour détacher l'image.</div>
+                                <div class="form-text mb-2">Une image de fond plein cadre illustre chaque carte du launchpad. L'opacité se règle application par application ; le flou, le voile coloré et le vignettage se règlent pour toutes les illustrations.</div>
                                 <div class="mb-2">
                                     <label class="form-label mb-1" for="launchpad-vignette">Vignettage des illustrations</label>
                                     <div class="d-flex align-items-center gap-2">
@@ -770,6 +770,26 @@
                                                value="{{ settings.get('launchpad_vignette', '45') }}"
                                                data-launchpad-vignette>
                                         <output data-launchpad-vignette-value>{{ settings.get('launchpad_vignette', '45') }} %</output>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label mb-1" for="launchpad-blur">Flou des illustrations</label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="range" class="form-range" id="launchpad-blur"
+                                               name="launchpad_blur" min="0" max="10" step="1"
+                                               value="{{ settings.get('launchpad_blur', '2') }}"
+                                               data-launchpad-blur>
+                                        <output data-launchpad-blur-value>{{ settings.get('launchpad_blur', '2') }} px</output>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label mb-1" for="launchpad-tint">Voile coloré</label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="range" class="form-range" id="launchpad-tint"
+                                               name="launchpad_tint" min="0" max="50" step="1"
+                                               value="{{ settings.get('launchpad_tint', '14') }}"
+                                               data-launchpad-tint>
+                                        <output data-launchpad-tint-value>{{ settings.get('launchpad_tint', '14') }} %</output>
                                     </div>
                                 </div>
                                 {% if launchpad_apps %}

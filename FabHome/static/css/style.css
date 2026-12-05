@@ -2042,10 +2042,8 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 .launchpad-app {
     --launchpad-app-color: #38BDF8;
-    /* Flou et voile volontairement légers : le visuel reste lisible sans
-       concurrencer le nom, les badges et le lien « Ouvrir ». */
-    --launchpad-app-blur: 2px;
-    --launchpad-app-tint: 0.14;
+    /* Le flou et le voile sont posés sur .launchpad pour être réglables
+       globalement ; les valeurs de repli restent 2px et 0.14. */
     display: flex;
     flex-direction: column;
     gap: 0;

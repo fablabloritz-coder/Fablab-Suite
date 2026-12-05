@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-05 — FabHome 1.17.0 : réglages du launchpad
+
+**Fonctionnel**
+- Réglages → Apparence expose le flou (0 à 10 px), le voile coloré (0 à 50 %)
+  et le vignettage (0 à 80 %) des illustrations du launchpad.
+- Le launchpad se met à jour pendant le déplacement des curseurs ; les valeurs
+  sont bornées côté serveur et enregistrées par profil.
+- Valeurs par défaut conservées : 2 px de flou, 14 % de voile, 45 % de
+  vignettage ; les uploads personnalisés et le cadrage PretGo restent actifs.
+
+**Vérifications**
+- 112 tests FabHome sous Docker avec Node ; contrats CSS mobile et de
+  surcharge des variables inclus.
+- Contrôle réel dans FabHome, base temporaire et quatre applications : thème
+  sombre, thème clair et mobile 390 px ; flou 5 px, voile 22 % et vignettage
+  55 % effectivement appliqués (`blur(5px)`, opacité 0,22).
+- Le contrôle réel a révélé que `.launchpad-app` réinitialisait le flou et le
+  voile ; la surcharge a été retirée et un test de non-régression ajouté.
+- `node --check FabHome/static/js/app.js` OK.
+
+**Risques / non couverts**
+- Les contrats CSS vérifient les règles, pas une comparaison d’images ; le
+  rendu réel a été contrôlé manuellement sur les trois configurations.
+
+**Prochaine action**
+- Publier 1.17.0 après les trois checks requis et vérifier la release.
+
+---
+
 ## 2026-12-05 — FabHome 1.16.1 : correction du launchpad mobile
 
 **Fonctionnel**
@@ -93,6 +122,33 @@ action imperative.
 **Prochaine action**
 - Ouvrir la PR, attendre les trois checks requis, merger et laisser
   l'auto-release publier `fabhome-v1.15.0`.
+
+---
+
+## 2026-12-04 — FabHome 1.14.0 : launchpad en média object
+
+**Fonctionnel**
+- Les cartes du launchpad reprennent la maquette média object : l'illustration
+  entière (ratio 1200×561) occupe le haut de la carte, le texte reposant sur un
+  fond uni en dessous.
+- L'icône et les badges « En ligne » / « À jour » restent en surimpression sur
+  l'image, avec un fond translucide pour rester lisibles.
+- Les réglages d'opacité et de vignette continuent de s'appliquer au média ;
+  les illustrations personnalisées restent prises en charge.
+- Le texte utilise toute la largeur de la carte et la description reste limitée
+  à deux lignes.
+
+**Vérifications**
+- FabHome : tests du launchpad et du rendu média object verts.
+- Contrôle des cartes avec illustration par défaut et upload personnalisé.
+
+**Risques / non couverts**
+- Aucun défaut connu à la livraison ; le rendu mobile n'était pas encore
+  couvert par un test dédié.
+
+**Prochaine action**
+- Consigner les évolutions suivantes du launchpad et garder un contrôle visuel
+  desktop/mobile.
 
 ---
 

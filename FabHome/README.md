@@ -149,6 +149,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.17.0 — 2026-12-05
+
+#### Réglages du voile et du flou du launchpad
+
+- Réglages → Apparence : le flou (0 à 10 px), le voile coloré (0 à 50 %) et le vignettage (0 à 80 %) des illustrations du launchpad sont désormais réglables.
+- Le launchpad se met à jour pendant le déplacement des curseurs ; les valeurs sont bornées côté serveur et enregistrées par profil. Valeurs par défaut : 2 px de flou, 14 % de voile et 45 % de vignettage.
+- Correction : les variables de flou et de voile ne sont plus réinitialisées par chaque carte ; le réglage global s'applique réellement aux illustrations.
+
+---
+
 ### v1.16.1 — 2026-12-05
 
 #### Correction du launchpad mobile
