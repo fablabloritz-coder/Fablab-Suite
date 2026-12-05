@@ -7,16 +7,18 @@ application de la FabLab Suite. Il sert à répondre à une question concrète :
 
 `probe.py` établit la connexion et diagnostique les droits. `whereis.py`
 recherche un élève, sa classe et son cours en cours (ou son prochain cours),
-à partir d'un compte **vie scolaire**.
+à partir d'un compte **vie scolaire**. `tournee.py` utilise cette même
+connexion pour préparer la **tournée du jour** des élèves qui n'ont pas rendu
+un prêt de matériel.
 
 Une extension vise aussi l'**espace direction** : emploi du temps d'une classe ou
 d'un élève à un instant donné, et menu de la cantine. Elle utilise le transport
 bas niveau de `pronotepy` mais pas ses classes de compte, qui ne gèrent pas la
 direction.
 
-Les deux scripts sont en **lecture seule** : ils ne modifient aucune note, aucun
-emploi du temps, aucune donnée scolaire. Ils lisent seulement ce que le compte a
-le droit de voir.
+Les scripts sont en **lecture seule** : ils ne modifient aucune note, aucun
+emploi du temps, aucune donnée scolaire et aucun prêt. Ils lisent seulement ce
+que le compte Pronote a le droit de voir.
 
 > **Important** : ce test n'est pas mergé dans `main`, ne crée pas de tag et ne change
 > aucune version. Il vit sur la branche locale `diagnostic/pronote-faisabilite`.
@@ -416,6 +418,166 @@ Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours)
 - `--menu` dépend des droits du compte sur `PageMenus` onglet 10 ; un refus est
   signalé, pas contourné.
 - L'outil ne gère pas l'ENT : il utilise la même connexion directe que `probe.py`.
+
+---
+
+## 4 ter. `tournee.py` — la tournée du jour
+
+C'est l'objectif final du diagnostic : produire une feuille de route
+**imprimable** pour aller chercher les élèves qui ont encore un prêt de
+matériel en retard. Le script se régénère chaque jour : un élève qui a rendu
+son matériel entre-temps n'apparaît simplement plus.
+
+### D'où viennent les retards ?
+
+Les prêts de matériel du fablab sont gérés par **PretGo**, pas par Fabtrack.
+Fabtrack gère les machines, les consommations et les missions ; PretGo stocke
+les prêts dans sa base SQLite. `tournee.py` lit donc la même base que PretGo,
+en mode SQLite **`mode=ro`** (lecture seule) : aucune ligne n'est modifiée.
+
+La base est cherchée automatiquement :
+
+1. variable `PRETGO_DB_PATH` (chemin complet du fichier) ;
+2. variable `PRETGO_DB` (même chose) ;
+3. variable `PRETGO_DATA_PATH` (dossier contenant `gestion_prets.db`) ;
+4. `PretGo/data/gestion_prets.db` ;
+5. `PretGo/docker-data/data/gestion_prets.db` (installation Docker).
+
+Pour forcer un fichier :
+
+```powershell
+python tools\pronote\tournee.py --db PretGo\data\gestion_prets.db
+```
+
+Un prêt est considéré en retard comme dans PretGo :
+
+- le prêt n'est pas encore rendu (`prets.retour_confirme = 0`) ;
+- son échéance est dépassée. L'échéance vient de `date_retour_prevue` si elle
+  existe, sinon de la durée du prêt (`duree_pret_heures` ou
+  `duree_pret_jours`), sinon des réglages `duree_alerte_defaut` et
+  `duree_alerte_unite` ;
+- le matériel affiché est la description des objets de `pret_materiels` qui ne
+  sont pas rendus. Si aucun objet détaillé n'existe, le script utilise
+  `descriptif_objets`. Un prêt dont tous les objets ont été rendus disparaît,
+  même si la fiche parent est encore ouverte.
+
+### Commande normale (vraie base PretGo)
+
+Depuis la racine du dépôt, avec le `.env` Pronote déjà configuré :
+
+```powershell
+python tools\pronote\tournee.py
+```
+
+La sortie texte est groupée par **créneau puis salle** :
+
+```text
+Tournée du lundi 07/12/2026 — 4 élèves à retrouver
+Instant : 10:30
+=====================================================
+
+10:15-11:10  Salle : L315
+  - DUPONT Marie (501) | FRANCAIS | M. X | Matériel : Ordinateur portable + Chargeur USB-C
+  - MARTIN Paul (502) | MATHEMATIQUES | Mme Y | Matériel : Arduino Uno
+
+Sans cours aujourd'hui (1) :
+  - ROUSSEAU Emma (600) | Matériel : Perceuse (aucun cours aujourd'hui)
+
+À vérifier (1) :
+  - INCONNU Jean (999) | Matériel : Outil | classe introuvable dans Pronote
+
+Requêtes Pronote : 8
+```
+
+La ligne `Requêtes Pronote` est une estimation du nombre d'appels de liste et
+d'emploi du temps effectués. Elle ne compte pas la connexion elle-même.
+
+### Tester sans base réelle : `--file`
+
+Le fichier `exemple_retards.csv` contient des noms fictifs. Format attendu :
+
+```text
+nom;prenom;classe;materiel;date de prêt
+DUPONT;Marie;501;Ordinateur portable;2026-11-24
+MARTIN;Paul;502;Arduino Uno;2026-11-28
+```
+
+Les séparateurs `;`, tabulation et `,` sont acceptés. Les en-têtes accentués
+sont normalisés. Les colonnes obligatoires sont `nom`, `prénom`, `classe`,
+`matériel` et `date de prêt` ; les noms `date_pret` et `date_emprunt` sont
+acceptés en repli. Deux lignes du même élève sont regroupées, avec la somme de
+leur matériel.
+
+```powershell
+python tools\pronote\tournee.py --file tools\pronote\exemple_retards.csv
+```
+
+Le fichier CSV ne remplace pas la base : il sert à tester la mise en page et la
+recherche Pronote sans toucher aux vrais prêts. Avec ce mode, aucune base
+PretGo n'est ouverte.
+
+### Options utiles
+
+```powershell
+# Sortie JSON pour FabBoard
+python tools\pronote\tournee.py --json
+
+# Simuler une autre date ou une autre heure
+python tools\pronote\tournee.py --date 2026-12-07 --at 10:30
+
+# Ne traiter que 10 élèves (défaut : 25)
+python tools\pronote\tournee.py --limit 10
+
+# Tout traiter, sans limite
+python tools\pronote\tournee.py --limit 0
+
+# Forcer la base
+python tools\pronote\tournee.py --db PretGo\data\gestion_prets.db
+```
+
+Le JSON contient `date`, `at`, `count`, `total`, `truncated`, `stops`,
+`no_course`, `unresolved` et `pronote_requests`. Chaque élève a son nom, sa
+classe, son matériel, ses dates de prêt, son état, puis la matière, le
+professeur, la salle et les horaires quand un cours a été trouvé. Aucun
+identifiant Pronote ni aucune donnée personnelle inutile n'est exporté.
+
+### Coût en requêtes Pronote
+
+Le script est conçu pour un compte lent :
+
+- **une liste de classe** (`ListeRessources`, onglet 105) par classe, pas par
+  élève ;
+- **un emploi du temps** (`PageEmploiDuTemps`) par classe, réutilisé pour tous
+  les élèves de cette classe ;
+- `--limit 25` par défaut, pour ne pas lancer 30 requêtes lourdes si la base
+  contient beaucoup de retards. `--limit 0` traite tout.
+
+Quand l'onglet 60 répond, le coût normal est donc d'environ **1 liste + 1 EDT
+par classe**, plus la connexion. Si l'onglet 60 est vide, `whereis.py` essaie
+les onglets 16 et 171 et les deux formes de dates : jusqu'à **6 tentatives EDT
+par classe** avant de conclure. C'est pour cette raison que le cache par classe
+est important.
+
+### Cas signalés sans choix au hasard
+
+- **élève introuvable** dans la classe : le script ne devine pas, il propose
+  des noms proches ;
+- **classe inconnue** : elle est signalée dans « À vérifier » ;
+- **homonymes** : si deux élèves de la même classe correspondent, aucun n'est
+  choisi ; les deux candidats sont affichés ;
+- **aucun cours aujourd'hui** : l'élève apparaît dans « Sans cours », avec son
+  matériel, mais sans faux créneau.
+
+### Limites de `tournee.py`
+
+- L'emploi du temps est lu **une fois par classe** et appliqué à tous ses
+  élèves. Les groupes et options qui changent l'emploi du temps d'un élève à
+  l'intérieur d'une même classe ne sont donc pas distingués. C'est le prix du
+  cache qui évite 30 requêtes identiques.
+- Le script ne remplace pas une vérification humaine : un cours annulé, une
+  salle changée ou un élève absent peut modifier la tournée.
+- Il ne fait aucune écriture dans Pronote ni dans PretGo, et ne crée aucun
+  prêt, retour ou commentaire.
 
 ---
 

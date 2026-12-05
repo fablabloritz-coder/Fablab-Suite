@@ -973,10 +973,12 @@ def debug_first_lesson(raw: dict[str, Any]) -> str:
     )
 
 
-def week_ranges(day: dt.date) -> list[tuple[dt.date, dt.date]]:
+def week_ranges(
+    day: dt.date, window_days: int = SEARCH_WINDOW_DAYS
+) -> list[tuple[dt.date, dt.date]]:
     """Semaines completes lundi-dimanche necessaires a la fenetre."""
     monday = day - dt.timedelta(days=day.weekday())
-    end_day = day + dt.timedelta(days=SEARCH_WINDOW_DAYS)
+    end_day = day + dt.timedelta(days=max(1, window_days))
     ranges: list[tuple[dt.date, dt.date]] = []
     for offset in range(SEARCH_WINDOW_WEEKS):
         start = monday + dt.timedelta(days=7 * offset)
@@ -1060,11 +1062,12 @@ def fetch_timetable(
     student: StudentRef,
     day: dt.date,
     *,
+    window_days: int = SEARCH_WINDOW_DAYS,
     verbose: bool = False,
     debug: bool = False,
 ) -> TimetableResult:
     resource = {"N": str(student.student_id), "G": 4}
-    end_day = day + dt.timedelta(days=SEARCH_WINDOW_DAYS)
+    end_day = day + dt.timedelta(days=max(1, window_days))
     seats = seats_per_hour(client)
     try:
         general = client.func_options["dataSec"]["data"]["General"]
@@ -1101,7 +1104,7 @@ def fetch_timetable(
     for tab in TIMETABLE_TABS_IN_ORDER:
         for form in ("dates", "semaine"):
             collected: list[Lesson] = []
-            for start, end in week_ranges(day):
+            for start, end in week_ranges(day, window_days):
                 number = week_number(client, start) if form == "semaine" else None
                 if form == "semaine" and number is None:
                     continue
