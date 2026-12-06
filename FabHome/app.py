@@ -11,6 +11,7 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import register_blueprints
+from routes.oidc import init_oidc_sso
 import models
 
 # ============================================================
@@ -109,6 +110,10 @@ init_admin_auth(
     brand='FabHome',
     login_redirect='/',
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et déconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne
