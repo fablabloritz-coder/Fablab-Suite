@@ -21,7 +21,7 @@ VERIFY_ALL=""
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-11-22-suite-backup-v20"
+HELPER_VERSION="2026-12-06-pretgo-token-v21"
 
 usage() {
   cat <<'EOF'
@@ -925,6 +925,29 @@ PY
   echo "$secret"
 }
 
+ensure_pretgo_token() {
+  # Jeton partage PretGo -> FabBoard. Il est genere une seule fois, puis
+  # conserve tel quel : une valeur existante (meme personnalisee) n'est
+  # jamais remplacee. Hex 64 = sur pour .env, les URLs et les en-tetes HTTP.
+  local token="${PRETGO_API_TOKEN:-}"
+  if [[ -n "$token" ]]; then
+    PRETGO_API_TOKEN="$token"
+    return 0
+  fi
+
+  token="$(generate_secret_key 2>/dev/null || true)"
+  if [[ ! "$token" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    # Ne jamais bloquer un demarrage ou une maintenance : sans jeton, les
+    # applications restent utilisables et signalent l'API/widgets indisponibles.
+    echo "WARNING: impossible de generer PRETGO_API_TOKEN (openssl/python3/urandom indisponibles) ; poursuite sans jeton." >&2
+    return 0
+  fi
+
+  PRETGO_API_TOKEN="$token"
+  set_env_var "PRETGO_API_TOKEN" "$PRETGO_API_TOKEN"
+  echo "[env] Generated shared PRETGO_API_TOKEN in $ENV_FILE (PretGo + FabBoard)"
+}
+
 load_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found: $ENV_FILE"
@@ -1018,6 +1041,8 @@ load_env() {
     set_env_var "FLASK_SECRET_KEY" "$FLASK_SECRET_KEY"
     echo "Generated FLASK_SECRET_KEY in $ENV_FILE"
   fi
+
+  ensure_pretgo_token
 
   # Keep key defaults explicit in env file for readability.
   set_env_var "GIT_REPO_URL" "$GIT_REPO_URL"

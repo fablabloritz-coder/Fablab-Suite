@@ -141,10 +141,23 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
 | `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
-| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo (vide = widgets indisponibles) | vide |
+| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo ; généré automatiquement dans le `.env` racine en déploiement suite (vide = widgets indisponibles) | vide / généré |
 | `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
 | `FABBOARD_PRETGO_STALE_TTL` | Durée maximale de conservation de la dernière donnée connue, en secondes | `86400` |
 | `FABBOARD_PRETGO_TIMEOUT` | Délai maximal d'un appel PretGo, en secondes | `3` |
+
+En déploiement suite, **aucune saisie manuelle n'est nécessaire** :
+`fabsuite-ubuntu.sh` (installation/mise à jour) ou
+`scripts/ensure_pretgo_token.py` (compose local) génère le jeton une seule fois
+dans le `.env` racine partagé avec PretGo. Laissez la ligne vide dans les
+fichiers d'exemple et ne le fabriquez pas à la main. Une valeur existante n'est
+**jamais** remplacée ; pour une rotation volontaire, modifiez-la puis redémarrez
+PretGo et FabBoard avec le même `.env` (la valeur est respectée au prochain
+`install`/`update`).
+
+Sans jeton, FabBoard démarre normalement, écrit un avertissement dans le
+journal et affiche les widgets Tournée du jour / Menu de la semaine en état
+indisponible ; les autres widgets et le dashboard continuent de fonctionner.
 
 #### Mise a jour / arret / relance (procedures precises)
 
@@ -572,6 +585,16 @@ Navigation :
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.15.1 — 2026-12-06
+
+#### Jeton PretGo automatique et widgets indisponibles sans jeton
+
+- Le jeton partagé PRETGO_API_TOKEN est généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Sans jeton, FabBoard démarre quand même : les widgets Tournée du jour et Menu de la semaine restent en état indisponible, les autres widgets continuent de fonctionner et un avertissement explicite est écrit dans le journal.
+- Documentation du jeton dans README.md, INSTALL_UBUNTU.md et FabBoard/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
+
+---
 
 ### v3.15.0 — 2026-12-06
 

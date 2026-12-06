@@ -7,7 +7,7 @@ from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.22.0"
+APP_VERSION = "1.22.1"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -158,7 +158,7 @@ def register_blueprints(app):
     """Importe et enregistre tous les blueprints auprès de l'application Flask."""
     from routes.core import bp as core_bp
     from routes.tournee import bp as tournee_bp
-    from routes.api_pronote import bp as api_pronote_bp
+    from routes.api_pronote import bp as api_pronote_bp, warn_if_token_missing
     from routes.prets import bp as prets_bp
     from routes.reservations import bp as reservations_bp
     from routes.personnes import bp as personnes_bp
@@ -209,6 +209,10 @@ def register_blueprints(app):
         health_fn=_check_health,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Démarrage sans jeton autorisé : l'API inter-apps sera en 503, mais PretGo
+    # continue de servir et le journal explique comment le jeton est géré.
+    warn_if_token_missing(app)
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION

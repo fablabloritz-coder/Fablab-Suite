@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-06 — PretGo 1.22.1 / FabBoard 3.15.1 : jeton partagé automatique
+
+**Fonctionnel**
+- `fabsuite-ubuntu.sh` génère `PRETGO_API_TOKEN` dans le `.env` serveur au
+  premier `install`/`update` s'il est absent ou vide, puis le conserve.
+- Le GUI local exécute `scripts/ensure_pretgo_token.py` avant `docker compose` ;
+  le script est non bloquant et le compose racine transmet le même jeton à
+  PretGo et FabBoard.
+- Sans jeton, PretGo et FabBoard démarrent quand même : API inter-apps en 503,
+  widgets PretGo indisponibles et avertissement explicite dans les journaux.
+- Documentation de la génération automatique et de la rotation volontaire
+  dans le README racine, INSTALL_UBUNTU.md et les README des deux apps.
+
+**Vérifications**
+- Racine (hors release) : 242 tests OK, 15 skips Windows (helpers POSIX).
+- PretGo : 176 tests OK ; FabBoard : 175 tests OK ; contrat FabSuite : 16 OK.
+- `bash -n`, `py_compile`, `changelog_gen --check` et `release_notes_gen --check` OK.
+- Test manuel Git Bash du helper : génération puis conservation à l'identique.
+
+**Prochaine action**
+- Vérifier en production la rotation volontaire puis le redémarrage des deux
+  conteneurs avec le même `.env`.
+
+---
+
 ## 2026-12-05 — PretGo 1.17.0 : rappel de réservation J-1
 
 **Fonctionnel**

@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.22.1",
+      "date": "2026-12-06",
+      "title": "Jeton partagé automatique et démarrage sans jeton",
+      "notes": [
+        "Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.",
+        "Sans jeton, PretGo démarre quand même : l'API inter-apps répond 503 api_not_configured, les widgets FabBoard restent indisponibles et un avertissement explicite est écrit dans le journal.",
+        "Documentation du jeton dans README.md, INSTALL_UBUNTU.md et PretGo/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.22.1"
+    },
+    {
       "version": "1.22.0",
       "date": "2026-12-06",
       "title": "PretGo : API Pronote lecture seule pour FabBoard",

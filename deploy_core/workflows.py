@@ -1,4 +1,5 @@
 import shlex
+import sys
 from typing import List
 
 from deploy_core.models import DeploymentMode, Operation, StepSpec, WorkflowContext
@@ -21,13 +22,36 @@ def _helper_cmd(ctx: WorkflowContext, action: str, app_name: str = "") -> str:
     return " && ".join(cmd_parts)
 
 
+def _local_token_command() -> str:
+    """Initialise le jeton partagé avant le compose racine local.
+
+    ``sys.executable`` évite de dépendre de ``python3`` (alias Microsoft Store
+    sous Windows). Le guillemet double fonctionne avec cmd.exe et POSIX ; le
+    script est non bloquant pour qu'une ancienne copie du workspace puisse
+    encore démarrer sans jeton, avec un avertissement dans les applications.
+    """
+    return f'"{sys.executable}" scripts/ensure_pretgo_token.py .env'
+
+
 def _build_local_workflow(op: Operation, ctx: WorkflowContext) -> List[StepSpec]:
     if op == Operation.INSTALL:
         return [
+            StepSpec(
+                "local-pretgo-token",
+                "Initialisation du jeton PretGo",
+                _local_token_command(),
+                stop_on_failure=False,
+            ),
             StepSpec("local-up", "Local compose up (install)", "docker compose up -d --build"),
         ]
     if op == Operation.UPDATE:
         return [
+            StepSpec(
+                "local-pretgo-token",
+                "Initialisation du jeton PretGo",
+                _local_token_command(),
+                stop_on_failure=False,
+            ),
             StepSpec("local-up", "Local compose up (update rebuild)", "docker compose up -d --build"),
         ]
     if op == Operation.RESTART:

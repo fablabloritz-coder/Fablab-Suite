@@ -48,11 +48,32 @@ def _error(status: int, message: str, code: str):
     return _json({"error": message, "code": code}, status)
 
 
-def _configured_token() -> str:
+def _configured_token(app=None) -> str:
     """Jeton attendu : configuration Flask (tests) puis variable d'environnement."""
-    if TOKEN_ENV_VAR in current_app.config:
-        return str(current_app.config.get(TOKEN_ENV_VAR) or "").strip()
+    app = app or current_app
+    if TOKEN_ENV_VAR in app.config:
+        return str(app.config.get(TOKEN_ENV_VAR) or "").strip()
     return (os.environ.get(TOKEN_ENV_VAR) or "").strip()
+
+
+def warn_if_token_missing(app) -> bool:
+    """Signale au démarrage un jeton absent sans empêcher l'application de servir.
+
+    L'API inter-apps répondra 503 et FabBoard affichera ses widgets en état
+    indisponible : le reste de PretGo continue de fonctionner normalement.
+    Retourne True si un avertissement a été émis.
+    """
+    if _configured_token(app):
+        return False
+    app.logger.warning(
+        "%s absent : les API inter-apps /api/fabsuite/tournee et "
+        "/api/fabsuite/menus resteront en 503 et les widgets FabBoard seront "
+        "indisponibles. Le jeton est généré automatiquement par "
+        "fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py ; sinon "
+        "renseignez-le dans le .env partagé.",
+        TOKEN_ENV_VAR,
+    )
+    return True
 
 
 def _provided_token() -> str:

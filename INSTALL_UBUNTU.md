@@ -45,6 +45,7 @@ Paramètres importants:
 - `INSTALL_DIR` : dossier cible sur le serveur (`$HOME/fablab-suite` conseillé)
 - Ports (`FABHOME_PORT`, `FABTRACK_PORT`, `PRETGO_PORT`, `FABBOARD_PORT`, `FABINVENTORY_PORT`)
 - URLs inter-apps (`FABTRACK_URL`, `PRETGO_URL`, `FABBOARD_URL`, `FABINVENTORY_URL`) : laissez vide pour utiliser automatiquement `host.docker.internal:<port>`
+- `PRETGO_API_TOKEN` : laissez la ligne vide. Le script génère automatiquement un jeton partagé PretGo/FabBoard au premier `install` ou `update`, l'écrit dans `fabsuite-ubuntu.env` et le réutilise ensuite. Ne le saisissez pas à la main ; pour une rotation volontaire, modifiez la ligne puis relancez `update` (la valeur modifiée est respectée).
 
 Important:
 - Le mode legacy (un repo Git par app) n'est plus utilisé pour `install`/`update`.
@@ -60,14 +61,18 @@ Important:
 Ce que fait la commande:
 1. Clone (ou met à jour) le monorepo.
 2. Génère `FLASK_SECRET_KEY` si vide.
-3. Démarre chaque app avec son propre `docker-compose.yml`.
-4. Auto-enregistre Fabtrack/PretGo/FabBoard/FabInventory dans FabHome.
+3. Génère `PRETGO_API_TOKEN` si absent ou vide, une seule fois, dans le `.env` partagé ; une valeur existante n'est jamais remplacée.
+4. Démarre chaque app avec son propre `docker-compose.yml`.
+5. Auto-enregistre Fabtrack/PretGo/FabBoard/FabInventory dans FabHome.
+
+Sans jeton (par exemple sur une ancienne instance avant son premier `update`), les applications démarrent quand même : PretGo répond `503` sur l'API inter-apps et FabBoard affiche les widgets PretGo en état indisponible. Un avertissement explicite apparaît dans les journaux.
 
 ## 4) Commandes de maintenance
 
 ```bash
 # Mettre à jour le code puis rebuild/redémarrer toutes les apps
 # (prend d'abord un snapshot vérifié dans ~/backup-fabsuite)
+# Génère aussi PRETGO_API_TOKEN s'il manque, sans écraser une valeur existante.
 ./fabsuite-ubuntu.sh update
 
 # Restaurer un snapshot dans un dossier de staging vérifié
