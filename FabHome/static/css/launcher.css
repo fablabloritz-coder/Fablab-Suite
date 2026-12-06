@@ -1465,3 +1465,448 @@ body.lz-theme-dark .lz-flash--error {
         min-height: 0;
     }
 }
+
+.lz-tools,
+.launchpad-app {
+    --fh-card-bg: rgba(255,255,255,0.05);
+    --fh-card-border: rgba(255,255,255,0.08);
+    --fh-text: #e0e0e0;
+    --fh-text-muted: #888;
+}
+
+body.lz-theme-light .lz-tools,
+body.lz-theme-light .launchpad-app {
+    --fh-card-bg: #ffffff;
+    --fh-card-border: rgba(0,0,0,0.08);
+    --fh-text: #333;
+    --fh-text-muted: #777;
+}
+
+.launchpad-apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.launchpad-app-item {
+    min-width: 0;
+}
+
+.launchpad-app {
+    --launchpad-app-color: #38BDF8;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: 100%;
+    min-height: 230px;
+    padding: 0 0 18px;
+    border: 1px solid var(--fh-card-border);
+    border-radius: 20px;
+    background-color: var(--fh-card-bg);
+    position: relative;
+    color: var(--fh-text);
+    text-decoration: none;
+    overflow: hidden;
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.launchpad-app-media {
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 1200 / 561;
+    overflow: hidden;
+    isolation: isolate;
+    border-bottom: 1px solid var(--fh-card-border);
+    background-color: color-mix(
+        in srgb,
+        var(--launchpad-app-veil, var(--launchpad-app-color)) calc(var(--launchpad-app-bg-opacity, 0.2) * 26%),
+        var(--fh-card-bg)
+    );
+}
+
+.launchpad-app-media-image {
+    position: absolute;
+    inset: -16px;
+    z-index: 0;
+    background-image: var(--launchpad-app-bg, none);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    filter: blur(var(--launchpad-app-blur, 3px));
+    transform: scale(1.04);
+    pointer-events: none;
+}
+
+.launchpad-app[data-suite-app-key="pretgo"] .launchpad-app-media-image {
+    background-position: center 58%;
+}
+
+.launchpad-app-media::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--launchpad-app-veil, var(--launchpad-app-color));
+    mix-blend-mode: multiply;
+    opacity: var(--launchpad-app-tint, 0.3);
+    pointer-events: none;
+}
+
+.launchpad-app-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: linear-gradient(
+        180deg,
+        rgb(11 15 23 / calc(0.2 + var(--launchpad-app-bg-opacity, 0.2) * 0.6)) 0%,
+        transparent 34%
+    );
+    box-shadow: inset 0 0 70px rgb(0 0 0 / calc(var(--launchpad-app-vignette, 0.8) * 0.6));
+    pointer-events: none;
+}
+
+.launchpad-app-link {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+}
+
+.launchpad-app > *:not(.launchpad-app-link) {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.launchpad-app:hover {
+    border-color: color-mix(
+        in srgb,
+        var(--launchpad-app-color) 55%,
+        var(--fh-card-border)
+    );
+    box-shadow: 0 12px 30px color-mix(
+        in srgb,
+        var(--launchpad-app-color) 16%,
+        transparent
+    );
+    transform: translateY(-2px);
+}
+
+.launchpad-app:focus-within {
+    outline: 2px solid var(--launchpad-app-color);
+    outline-offset: 3px;
+}
+
+.launchpad-app-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.launchpad-app > .launchpad-app-top {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    left: 16px;
+    z-index: 3;
+}
+
+.launchpad-app-badges {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.35rem;
+}
+
+.launchpad-app-update {
+    --badge-tone: var(--fh-text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.45rem;
+    border: 1px solid color-mix(in srgb, var(--badge-tone) 35%, transparent);
+    border-radius: 999px;
+    background: rgb(11 15 23 / 0.68);
+    backdrop-filter: blur(10px);
+    color: var(--badge-tone);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.launchpad-app-update[hidden] {
+    display: none;
+}
+
+.launchpad-app-update::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.launchpad-app-update.is-up_to_date {
+    --badge-tone: #34D399;
+}
+
+.launchpad-app-update.is-update_available {
+    --badge-tone: #FBBF24;
+}
+
+.launchpad-app-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    overflow: hidden;
+    border: 1px solid color-mix(
+        in srgb,
+        var(--launchpad-app-color) 40%,
+        transparent
+    );
+    border-radius: 14px;
+    background: rgb(11 15 23 / 0.62);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.28);
+    color: var(--launchpad-app-color);
+    font-size: 1.3rem;
+}
+
+.launchpad-app-icon.has-favicon i {
+    display: none;
+}
+
+.launchpad-app-favicon {
+    position: absolute;
+    inset: 5px;
+    width: calc(100% - 10px);
+    height: calc(100% - 10px);
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+.launchpad-app-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: 999px;
+    background: rgb(11 15 23 / 0.68);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.22);
+    color: var(--fh-text-muted);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.launchpad-app-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.launchpad-status-success .launchpad-app-status { color: #34D399; }
+.launchpad-status-warning .launchpad-app-status { color: #FBBF24; }
+.launchpad-status-info .launchpad-app-status { color: #22D3EE; }
+.launchpad-status-offline .launchpad-app-status { color: #FB7185; }
+
+.launchpad-app-name {
+    margin: 16px 20px 0;
+    font-size: 1.18rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.launchpad-app-description {
+    display: -webkit-box;
+    max-width: none;
+    margin: 0.35rem 20px 0;
+    overflow: hidden;
+    color: var(--fh-text-muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.launchpad-app-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: auto 20px 0;
+    color: var(--fh-text-muted);
+    font-size: 0.72rem;
+}
+
+.launchpad-app-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--launchpad-app-color);
+    font-weight: 600;
+}
+
+.launchpad-app-footer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.launchpad-app-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--fh-text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+.launchpad-app-settings:hover {
+    color: var(--launchpad-app-color);
+    text-decoration: underline;
+}
+
+.launchpad-app .bi-arrow-right {
+    transition: transform 0.15s;
+}
+
+.launchpad-app:hover .bi-arrow-right {
+    transform: translateX(2px);
+}
+
+.launchpad-app--preview {
+    width: 100%;
+}
+
+@media (min-width: 769px) and (max-width: 1199px) {
+    .launchpad-apps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .launchpad-apps {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+    }
+
+    .launchpad-app {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        grid-template-rows: 1fr 1fr;
+        grid-template-areas:
+            "icon name status"
+            "icon desc footer";
+        gap: 0 10px;
+        height: 64px;
+        min-height: 64px;
+        padding: 8px 12px;
+        border-radius: 16px;
+    }
+
+    .launchpad-app-media {
+        display: none;
+    }
+
+    .launchpad-app-top {
+        display: contents;
+    }
+
+    .launchpad-app-icon {
+        grid-area: icon;
+        align-self: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        font-size: 1rem;
+    }
+
+    .launchpad-app-badges {
+        grid-area: status;
+        align-self: start;
+        justify-self: end;
+        gap: 0.2rem;
+    }
+
+    .launchpad-app-status {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 0.62rem;
+        text-transform: none;
+    }
+
+    .launchpad-app-update {
+        padding: 0.08rem 0.32rem;
+        font-size: 0.5rem;
+        letter-spacing: 0;
+    }
+
+    .launchpad-app-name {
+        grid-area: name;
+        align-self: end;
+        overflow: hidden;
+        font-size: 0.86rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .launchpad-app-description {
+        grid-area: desc;
+        align-self: start;
+        display: block;
+        font-size: 0.7rem;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        -webkit-line-clamp: unset;
+    }
+
+    .launchpad-app-footer {
+        grid-area: footer;
+        align-self: end;
+        justify-self: end;
+        margin: 0;
+    }
+
+    .launchpad-app-version,
+    .launchpad-app-open-label {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .launchpad-app,
+    .launchpad-app .bi-arrow-right {
+        transition: none;
+    }
+
+    .launchpad-app:hover {
+        transform: none;
+    }
+}

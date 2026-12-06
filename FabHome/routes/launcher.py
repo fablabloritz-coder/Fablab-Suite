@@ -312,15 +312,35 @@ def _tool_background(settings, app_id, app):
     vignette = (app or {}).get('background_vignette')
     if vignette is None:
         vignette = settings.get('launchpad_vignette')
+    opacity = models.clamp_suite_background_opacity(
+        (app or {}).get('background_opacity'))
+    tint = 0 if opacity == 0 else max(opacity / 100, 0.25)
+    chosen = ((app or {}).get('background_color') or '').strip()
+    veil_color = (chosen if _TOOL_COLOR_RE.match(chosen)
+                  else TOOL_ACCENTS.get(app_id, '#ffffff'))
     return {
         'background': url,
         'background_custom': bool(custom),
         'blur': models.clamp_suite_blur(blur),
         'vignette': models.clamp_suite_vignette(vignette),
-        'opacity': models.clamp_suite_background_opacity(
-            (app or {}).get('background_opacity')),
+        'opacity': opacity,
+        'tint': round(tint, 3),
         'color': _tool_color(app_id, app),
+        'veil_color': veil_color,
     }
+
+
+def _tool_status(app):
+    status = ((app or {}).get('status') or '').strip().lower()
+    if status == 'running':
+        return 'En ligne', 'success'
+    if status == 'degraded':
+        return 'Attention', 'warning'
+    if status == 'maintenance':
+        return 'Maintenance', 'info'
+    if status == 'unreachable':
+        return 'Hors ligne', 'offline'
+    return 'Inconnu', 'neutral'
 
 
 def _tools(settings):
@@ -336,6 +356,7 @@ def _tools(settings):
         ) or tool['fallback_url']
         style = _tool_background(settings, tool['app_id'], app)
         version = (app.get('version') or '').strip()
+        status_label, status_tone = _tool_status(app)
         settings_url = ''
         if tool['app_id'] == 'fabboard':
             base = _registered_link(app)
@@ -350,6 +371,8 @@ def _tools(settings):
             'url': url,
             'version': f'v{version}' if version else '—',
             'online': (app.get('status') or '') == 'running',
+            'status_label': status_label,
+            'status_tone': status_tone,
             'settings_url': settings_url,
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
             **style,
@@ -435,6 +458,7 @@ def tools_page():
         app = registered.get(tool['app_id'])
         style = _tool_background(settings, tool['app_id'], app or {})
         version = ((app or {}).get('version') or '').strip()
+        status_label, status_tone = _tool_status(app)
         rows.append({
             'app_id': tool['app_id'],
             'registered_id': (app or {}).get('id'),
@@ -443,6 +467,8 @@ def tools_page():
             'icon': tool['icon'],
             'version': f'v{version}' if version else '—',
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
+            'status_label': status_label,
+            'status_tone': status_tone,
             'registered': app is not None,
             'stored_background': ((app or {}).get('background_url') or ''),
             'stored_blur': (app or {}).get('background_blur'),

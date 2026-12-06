@@ -600,42 +600,47 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_les_quatre_outils_sont_des_cartes_photo(self):
         body = self._home()
-        self.assertEqual(body.count('lz-tool lz-tool--photo'), 4)
+        self.assertEqual(body.count('launchpad-app-item'), 4)
         for app_id in ('pretgo', 'fabtrack', 'fabboard', 'fabinventory'):
             self.assertIn(f'/static/img/apps/{app_id}.webp', body)
         self.assertIn('Ouvrir', body)
-        self.assertIn('--tool-blur: 0px', body)
-        self.assertIn('--tool-vignette: 80', body)
-        self.assertIn('lz-tool-appicon', body)
+        self.assertIn('--launchpad-app-blur: 0px', body)
+        self.assertIn('--launchpad-app-vignette: 0.8', body)
+        self.assertIn('--launchpad-app-tint: 0.25', body)
+        self.assertIn('launchpad-app-media', body)
+        self.assertIn('launchpad-app-icon', body)
+        self.assertIn('launchpad-app-footer', body)
+        self.assertIn('launchpad-app-open-label', body)
         self.assertIn('data-tool-uptodate', body)
         self.assertIn('data-tool-online="0"', body)
-        tools = body.split('lz-tools-grid', 1)[1].split('MES RACCOURCIS', 1)[0]
+        tools = body.split('launchpad-apps', 1)[1].split('MES RACCOURCIS', 1)[0]
         self.assertNotIn('lz-tool-icon', tools)
 
     def test_badge_a_jour_reste_masque_avant_la_verification(self):
         body = self._home()
         badge = re.search(
-            r'<span class="[^"]*lz-tool-badge--uptodate[^"]*"[^>]*>', body)
+            r'<span class="launchpad-app-update"[^>]*data-tool-uptodate[^>]*>',
+            body)
         self.assertIsNotNone(badge)
         self.assertIn('hidden', badge.group(0))
         with open(os.path.join(_APP_DIR, 'static', 'js', 'launcher.js'),
                   encoding='utf-8') as stream:
             script = stream.read()
         self.assertIn("app.status === 'up_to_date'", script)
+        self.assertIn("badge.textContent = 'À jour'", script)
 
     def test_seule_une_app_en_ligne_affiche_sa_pastille(self):
         app = self._register_tool('pretgo', version='2.17.0')
         body = self._home()
-        self.assertIn('lz-tool-badge--online', body)
+        self.assertIn('launchpad-status-success', body)
         self.assertIn('data-tool-online="1"', body)
+        self.assertIn('En ligne', body)
         self.models.update_suite_app_status(app['id'], 'unreachable', 'timeout')
         body = self._home()
-        card = re.search(
-            r'<article class="lz-tool lz-tool--photo"[^>]*data-tool-app="pretgo"[\s\S]*?</article>',
-            body)
-        self.assertIsNotNone(card)
-        self.assertNotIn('lz-tool-badge--online', card.group(0))
-        self.assertIn('data-tool-online="0"', card.group(0))
+        card = body.split('data-tool-app="pretgo"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('launchpad-status-offline', body)
+        self.assertIn('Hors ligne', card)
+        self.assertIn('data-tool-online="0"', card)
 
     def test_accents_et_parametres_des_cartes(self):
         fabboard = self._register_tool('fabboard', version='3.1.1')
@@ -643,15 +648,15 @@ class FabHomeLauncherTests(unittest.TestCase):
             fabboard['id'], 'https://images.test/fabboard.jpg')
         self._register_tool('fabtrack', version='2.17.0', color='#123456')
         body = self._home()
-        self.assertIn('--tool-accent: #a78bfa', body)
-        self.assertIn('--tool-accent: #3ecf8e', body)
-        self.assertNotIn('--tool-accent: #123456', body)
+        self.assertIn('--launchpad-app-color: #a78bfa', body)
+        self.assertIn('--launchpad-app-color: #3ecf8e', body)
+        self.assertNotIn('--launchpad-app-color: #123456', body)
         self.assertIn('https://fabboard.tools.test/parametres', body)
         settings = re.search(
-            r'<a class="lz-tool-settings"[^>]*href="([^"]+)"[^>]*>', body)
+            r'<a class="launchpad-app-settings"[^>]*href="([^"]+)"[^>]*>', body)
         self.assertIsNotNone(settings)
         self.assertIn('fabboard.tools.test/parametres', settings.group(1))
-        self.assertIn('lz-tool-hit', body)
+        self.assertIn('launchpad-app-link', body)
         self.assertIn('aria-label="Ouvrir FabBoard"', body)
 
     def test_une_carte_outil_suit_les_reglages_de_son_app(self):
@@ -661,11 +666,29 @@ class FabHomeLauncherTests(unittest.TestCase):
             opacity=35, blur=7, vignette=12, color='#123456')
         body = self._home()
         self.assertIn('https://images.test/pretgo.jpg', body)
-        self.assertIn('--tool-blur: 7px', body)
-        self.assertIn('--tool-vignette: 12', body)
-        self.assertIn('--tool-veil: 35', body)
-        self.assertIn('--tool-base: #123456', body)
+        self.assertIn('--launchpad-app-blur: 7px', body)
+        self.assertIn('--launchpad-app-vignette: 0.12', body)
+        self.assertIn('--launchpad-app-bg-opacity: 0.35', body)
+        self.assertIn('--launchpad-app-tint: 0.35', body)
+        self.assertIn('--launchpad-app-veil: #123456', body)
         self.assertIn('v2.17.0', body)
+
+    def test_le_voile_porte_la_couleur_et_garde_un_minimum(self):
+        app = self._register_tool('pretgo')
+        self.models.update_suite_app_background(
+            app['id'], 'https://images.test/pretgo.jpg',
+            opacity=0, color='#ff0000')
+        card = self._home().split(
+            'data-tool-app="pretgo"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('--launchpad-app-veil: #ff0000', card)
+        self.assertIn('--launchpad-app-tint: 0;', card)
+        self.models.update_suite_app_background(
+            app['id'], 'https://images.test/pretgo.jpg',
+            opacity=10, color='#0000ff')
+        card = self._home().split(
+            'data-tool-app="pretgo"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('--launchpad-app-veil: #0000ff', card)
+        self.assertIn('--launchpad-app-tint: 0.25', card)
 
     def test_photo_introuvable_revient_a_la_carte_couleur(self):
         app = self._register_tool('fabtrack')
@@ -673,14 +696,11 @@ class FabHomeLauncherTests(unittest.TestCase):
             app['id'], '/static/img/apps/absente.webp')
         body = self._home()
         self.assertNotIn('absente.webp', body)
-        self.assertEqual(body.count('lz-tool lz-tool--photo'), 4)
-        card = re.search(
-            r'<article class="lz-tool lz-tool--photo lz-tool--no-photo"'
-            r'[^>]*data-tool-app="fabtrack"[\s\S]*?</article>', body)
-        self.assertIsNotNone(card)
-        self.assertIn('--tool-bg: none', card.group(0))
-        self.assertIn('--tool-base:', card.group(0))
-        self.assertIn('bi-bookmark', card.group(0))
+        self.assertEqual(body.count('launchpad-app-item'), 4)
+        card = body.split('data-tool-app="fabtrack"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('--launchpad-app-bg: none', card)
+        self.assertIn('--launchpad-app-color:', card)
+        self.assertIn('bi-bookmark', card)
 
     def test_reinscription_et_rafraichissement_conservent_le_fond(self):
         app = self._register_tool('pretgo')
@@ -707,10 +727,11 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertEqual(after['background_color'], '#123456')
         self.assertEqual(after['background_blur'], 7)
         body = self._home()
-        self.assertIn('--tool-blur: 7px', body)
-        self.assertIn('--tool-vignette: 55', body)
-        self.assertIn('--tool-veil: 40', body)
-        self.assertIn('--tool-base: #123456', body)
+        self.assertIn('--launchpad-app-blur: 7px', body)
+        self.assertIn('--launchpad-app-vignette: 0.55', body)
+        self.assertIn('--launchpad-app-bg-opacity: 0.4', body)
+        self.assertIn('--launchpad-app-tint: 0.4', body)
+        self.assertIn('--launchpad-app-veil: #123456', body)
 
     def test_les_anciennes_valeurs_globales_sont_reprises(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -877,7 +898,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertEqual(updated['color'], '#112233')
         body = self._home()
         self.assertIn('/static/img/apps/fabboard.webp', body)
-        self.assertIn('--tool-blur: 9px', body)
+        self.assertIn('--launchpad-app-blur: 9px', body)
+        self.assertIn('--launchpad-app-tint: 0.4', body)
         reglages = self.admin.get('/outils').get_data(as_text=True)
         reglages = html.unescape(reglages)
         self.assertIn('9 px', reglages)

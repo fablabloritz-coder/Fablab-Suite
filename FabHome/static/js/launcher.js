@@ -85,9 +85,16 @@
         document.querySelectorAll('[data-tool-uptodate]').forEach(function (badge) {
             var card = badge.closest('[data-tool-card]');
             var app = byApp[badge.getAttribute('data-tool-app')];
-            badge.hidden = !(card
+            var visible = Boolean(card
                 && card.getAttribute('data-tool-online') === '1'
                 && app && app.status === 'up_to_date');
+            badge.hidden = !visible;
+            badge.className = 'launchpad-app-update';
+            badge.textContent = '';
+            if (visible) {
+                badge.classList.add('is-up_to_date');
+                badge.textContent = 'À jour';
+            }
         });
     }
 
@@ -137,9 +144,17 @@
     }
 
     document.querySelectorAll('[data-tool-favicon]').forEach(function (image) {
-        function show() { image.hidden = false; }
+        var icon = image.closest('.launchpad-app-icon');
+        function show() {
+            image.hidden = false;
+            if (icon) icon.classList.add('has-favicon');
+        }
+        function hide() {
+            image.hidden = true;
+            if (icon) icon.classList.remove('has-favicon');
+        }
         image.addEventListener('load', show);
-        image.addEventListener('error', function () { image.hidden = true; });
+        image.addEventListener('error', hide);
         if (image.complete && image.naturalWidth) show();
     });
 

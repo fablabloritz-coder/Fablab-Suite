@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.29.0 : les cartes d'origine et un voile visible
+
+**Fonctionnel**
+- Les quatre cartes reprennent le markup et le CSS de `fabhome-v1.24.1` : photo
+  en bandeau, icône en haut à gauche, pastilles EN LIGNE / À JOUR, titre,
+  description, version, Paramètres et Ouvrir, texte sous la photo sur le fond
+  de carte. La disposition compacte historique est conservée sous 768 px.
+- Le voile est un vrai calque de couleur `multiply` sur la photo. Son opacité
+  suit le curseur de voile, avec un minimum de 25 % dès qu'il est non nul ; à
+  zéro, aucun voile n'est dessiné. Le vignettage reste au-dessus.
+- La couleur choisie dans /outils alimente le voile ; l'accent de l'app reste
+  sur l'icône et Ouvrir. Les photos personnalisées restent plein cadre.
+- `/outils` garde ses réglages, ses valeurs en base/appliquées et son aperçu,
+  qui utilise désormais la carte d'origine.
+
+**Vérifié**
+- Tests FabHome 217, racine 443, ruff, syntaxe JavaScript, `git diff --check`.
+- Captures Playwright en clair/sombre à 1440 et 390, voiles rouge et bleu sur
+  photo réelle, comparaison avec les snapshots de `fabhome-v1.24.1`.
+- `/outils` : aperçu de la carte d'origine, curseur de voile à 0 puis 10 %
+  vérifié dans le navigateur (aucun voile, puis 25 % minimum).
+
+**Non vérifié**
+- Le rendu sur les photos et la base de production ; les captures utilisent la
+  base de test et les visuels livrés.
+
+---
+
 ## 2026-12-06 — FabHome 1.28.1 : les réglages de fond s'appliquent vraiment
 
 **Fonctionnel**
