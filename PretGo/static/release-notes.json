@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.18.0",
+      "date": "2026-12-06",
+      "title": "Tournée du jour et outils Pronote",
+      "notes": [
+        "Nouvelle page « Tournée du jour » dans PretGo, protégée par la connexion admin, avec cache de 5 minutes, formulaire date/heure et bouton Rafraîchir.",
+        "La page croise les prêts en retard avec les emplois du temps Pronote pour afficher la tournée par salle, la pause, l'EPS et le personnel, avec le compteur de requêtes.",
+        "Lecture seule : Pronote et la base PretGo ne sont jamais modifiés ; si Pronote est injoignable, la page affiche un message clair sans bloquer PretGo.",
+        "Les outils de diagnostic Pronote (whereis, tournee, probe) et leur documentation sont ajoutés dans tools/pronote ; PretGo/tournee_lib.py reste la logique réutilisable."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.18.0"
+    },
+    {
       "version": "1.17.0",
       "date": "2026-12-05",
       "title": "Rappel de réservation la veille du retrait",
@@ -284,15 +296,6 @@
       "notes": [
         "<strong>Prêts longue durée sans date de fin</strong> — un prêt peut désormais rester ouvert sans échéance.",
         "<strong>Onglet dédié</strong> — les prêts longue durée se consultent dans leur propre onglet et sont exclus de la liste d'accueil comme des compteurs « Prêts en cours » (accueil, tableau de bord admin, widget FabHome)."
-      ]
-    },
-    {
-      "version": "1.8.1",
-      "date": "2026-06-29",
-      "title": "Corrections sur la saisie des prêts",
-      "notes": [
-        "<strong>Texte libre optionnel</strong> — un prêt peut être enregistré uniquement avec l'inventaire lié.",
-        "<strong>Modification de prêt fiabilisée</strong> — plus d'erreur 500 à l'enregistrement d'une modification."
       ]
     }
   ],

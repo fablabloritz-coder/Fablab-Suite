@@ -537,6 +537,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.18.0 — 2026-12-06
+
+#### Tournée du jour et outils Pronote
+
+- Nouvelle page « Tournée du jour » dans PretGo, protégée par la connexion admin, avec cache de 5 minutes, formulaire date/heure et bouton Rafraîchir.
+- La page croise les prêts en retard avec les emplois du temps Pronote pour afficher la tournée par salle, la pause, l'EPS et le personnel, avec le compteur de requêtes.
+- Lecture seule : Pronote et la base PretGo ne sont jamais modifiés ; si Pronote est injoignable, la page affiche un message clair sans bloquer PretGo.
+- Les outils de diagnostic Pronote (whereis, tournee, probe) et leur documentation sont ajoutés dans tools/pronote ; PretGo/tournee_lib.py reste la logique réutilisable.
+
+---
+
 ### v1.17.0 — 2026-12-05
 
 #### Rappel de réservation la veille du retrait
