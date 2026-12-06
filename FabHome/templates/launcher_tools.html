@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% from '_tool_card.html' import tool_card %}
 <html lang="fr" data-bs-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
@@ -106,31 +107,37 @@
 
                     <div class="lz-tool-preview-wrap">
                         <p class="lz-cap">APERÇU</p>
-                        <div id="tool-preview-{{ tool.app_id }}"
-                             class="lz-tool lz-tool--preview{% if tool.background %} lz-tool--photo{% endif %}"
-                             data-tool-preview aria-hidden="true"
-                             style="--tool-bg: url(&quot;{{ tool.background }}&quot;); --tool-blur: {{ tool.blur }}px; --tool-vignette: {{ tool.vignette }}; --tool-veil: {{ tool.opacity }}; --tool-base: {{ tool.color }}; --tool-accent: {{ tool.accent }};">
-                            <span class="lz-tool-media"></span>
-                            <span class="lz-tool-shade"></span>
-                            <span class="lz-tool-top">
-                                <span class="lz-tool-appicon"><i class="bi {{ tool.icon }}"></i></span>
-                            </span>
-                            <span class="lz-tool-content">
-                                <span class="lz-tool-name">{{ tool.name }}</span>
-                                <span class="lz-tool-desc">{{ tool.description }}</span>
-                                <span class="lz-tool-foot">
-                                    <span class="lz-tool-version">{{ tool.version }}</span>
-                                    <span class="lz-tool-actions">
-                                        <span class="lz-tool-open">Ouvrir <span aria-hidden="true">&rarr;</span></span>
-                                    </span>
-                                </span>
-                            </span>
-                            <span class="lz-tool-fallback">
-                                <span class="lz-tool-icon"><i class="bi {{ tool.icon }}" aria-hidden="true"></i></span>
-                                <span class="lz-tool-name">{{ tool.name }}</span>
-                                <span class="lz-tool-desc">{{ tool.description }}</span>
-                            </span>
-                        </div>
+                        {{ tool_card(tool, preview=true, preview_id='tool-preview-' ~ tool.app_id) }}
+                        <dl class="lz-tool-facts">
+                            <div class="lz-tool-facts-head">
+                                <span>Réglage</span><span>En base</span><span>Appliqué</span>
+                            </div>
+                            <div>
+                                <dt>Photo</dt>
+                                <dd>{{ tool.stored_background or '—' }}</dd>
+                                <dd>{{ tool.background or 'Aucune (couleur de base)' }}</dd>
+                            </div>
+                            <div>
+                                <dt>Flou</dt>
+                                <dd>{{ (tool.stored_blur ~ ' px') if tool.stored_blur is not none else '—' }}</dd>
+                                <dd>{{ tool.blur }} px</dd>
+                            </div>
+                            <div>
+                                <dt>Vignettage</dt>
+                                <dd>{{ (tool.stored_vignette ~ ' %') if tool.stored_vignette is not none else '—' }}</dd>
+                                <dd>{{ tool.vignette }} %</dd>
+                            </div>
+                            <div>
+                                <dt>Voile</dt>
+                                <dd>{{ (tool.stored_opacity ~ ' %') if tool.stored_opacity is not none else '—' }}</dd>
+                                <dd>{{ tool.opacity }} %</dd>
+                            </div>
+                            <div>
+                                <dt>Couleur</dt>
+                                <dd>{% if tool.stored_color %}<span class="lz-tool-swatch" style="background: {{ tool.stored_color }};"></span>{{ tool.stored_color }}{% else %}—{% endif %}</dd>
+                                <dd><span class="lz-tool-swatch" style="background: {{ tool.color }};"></span>{{ tool.color }}</dd>
+                            </div>
+                        </dl>
                     </div>
                 </div>
             </section>

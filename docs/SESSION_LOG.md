@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.28.1 : les réglages de fond s'appliquent vraiment
+
+**Fonctionnel**
+- `create_suite_app()` conserve le flou, le vignettage et la couleur de fond lors
+  d'une réinscription ; `update_suite_app_manifest()` ne peut plus écraser la
+  couleur choisie, stockée dans `background_color`.
+- La couleur de base teinte la photo et reste visible, avec le vignettage, sur
+  une carte sans photo. Le flou est porté par un calque agrandi qui déborde de
+  la carte, sans couture.
+- Migration idempotente depuis `launchpad_blur` et `launchpad_vignette` vers les
+  colonnes par application, et reprise de la couleur existante. Le voile déjà
+  enregistré dans `background_opacity` est conservé.
+- `/outils` affiche les valeurs en base et les valeurs appliquées ; l'aperçu et
+  la carte de `/` partagent la macro `_tool_card.html`.
+
+**Vérifié**
+- Tests FabHome 216, racine 443 (hors contrôle de tag avant publication), ruff,
+  syntaxe JavaScript de `launcher.js` et `tools.js`.
+- Captures Playwright : cartes floues/teintées/vignettées en clair et sombre,
+  carte sans photo avec couleur de base, `/outils` avec valeurs en base et
+  appliquées.
+
+**Non vérifié**
+- Le rendu sur la base et les photos réelles de Steven ; les captures utilisent
+  la base de test et les visuels livrés.
+
+---
+
 ## 2026-12-06 — FabHome 1.28.0 : cartes d'outils plein cadre et états réels
 
 **Fonctionnel**

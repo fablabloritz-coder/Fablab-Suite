@@ -667,14 +667,124 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('--tool-base: #123456', body)
         self.assertIn('v2.17.0', body)
 
-    def test_photo_introuvable_revient_a_la_tuile_actuelle(self):
+    def test_photo_introuvable_revient_a_la_carte_couleur(self):
         app = self._register_tool('fabtrack')
         self.models.update_suite_app_background(
             app['id'], '/static/img/apps/absente.webp')
         body = self._home()
         self.assertNotIn('absente.webp', body)
-        self.assertEqual(body.count('lz-tool lz-tool--photo'), 3)
-        self.assertIn('bi-bookmark', body)
+        self.assertEqual(body.count('lz-tool lz-tool--photo'), 4)
+        card = re.search(
+            r'<article class="lz-tool lz-tool--photo lz-tool--no-photo"'
+            r'[^>]*data-tool-app="fabtrack"[\s\S]*?</article>', body)
+        self.assertIsNotNone(card)
+        self.assertIn('--tool-bg: none', card.group(0))
+        self.assertIn('--tool-base:', card.group(0))
+        self.assertIn('bi-bookmark', card.group(0))
+
+    def test_reinscription_et_rafraichissement_conservent_le_fond(self):
+        app = self._register_tool('pretgo')
+        self.models.update_suite_app_background(
+            app['id'], 'https://images.test/pretgo.jpg',
+            opacity=40, blur=7, vignette=55, color='#123456')
+        self.models.create_suite_app('https://pretgo.tools.test', {
+            'app': 'pretgo', 'name': 'PretGo', 'version': '2.17.0',
+            'suite_version': '1.0.0', 'description': 'Outil',
+            'color': '#abcdef',
+        })
+        refreshed = self.models.get_suite_app_by_app_id('pretgo')
+        self.assertEqual(refreshed['background_url'],
+                         'https://images.test/pretgo.jpg')
+        self.assertEqual(refreshed['background_blur'], 7)
+        self.assertEqual(refreshed['background_vignette'], 55)
+        self.assertEqual(refreshed['background_opacity'], 40)
+        self.assertEqual(refreshed['background_color'], '#123456')
+        self.models.update_suite_app_manifest(refreshed['id'], {
+            'name': 'PretGo', 'version': '2.18.0', 'color': '#654321',
+        })
+        after = self.models.get_suite_app_by_app_id('pretgo')
+        self.assertEqual(after['color'], '#654321')
+        self.assertEqual(after['background_color'], '#123456')
+        self.assertEqual(after['background_blur'], 7)
+        body = self._home()
+        self.assertIn('--tool-blur: 7px', body)
+        self.assertIn('--tool-vignette: 55', body)
+        self.assertIn('--tool-veil: 40', body)
+        self.assertIn('--tool-base: #123456', body)
+
+    def test_les_anciennes_valeurs_globales_sont_reprises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'old-global.db')
+            conn = sqlite3.connect(path)
+            conn.execute("""
+                CREATE TABLE settings (
+                    profile_id INTEGER NOT NULL DEFAULT 1,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (profile_id, key)
+                )
+            """)
+            conn.executemany(
+                'INSERT INTO settings (profile_id, key, value) VALUES (1, ?, ?)',
+                [('launchpad_blur', '7'),
+                 ('launchpad_vignette', '35'),
+                 ('launchpad_tint', '42')])
+            conn.execute("""
+                CREATE TABLE suite_apps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE,
+                    app_id TEXT NOT NULL DEFAULT '',
+                    background_url TEXT NOT NULL DEFAULT '',
+                    background_opacity INTEGER NOT NULL DEFAULT 20,
+                    background_blur INTEGER,
+                    background_vignette INTEGER,
+                    background_color TEXT,
+                    color TEXT NOT NULL DEFAULT '#6c757d'
+                )
+            """)
+            conn.execute(
+                "INSERT INTO suite_apps (url, app_id, background_url, "
+                "background_opacity, color) VALUES "
+                "('http://ancien.test', 'ancien', '/uploads/suite-bg/a.png', "
+                "20, '#abcdef')")
+            conn.execute(
+                "INSERT INTO suite_apps (url, app_id, background_opacity, "
+                "background_blur, background_vignette, background_color, color) "
+                "VALUES ('http://regle.test', 'regle', 25, 4, 9, "
+                "'#112233', '#445566')")
+            conn.execute('PRAGMA user_version = 2026120601')
+            conn.commit()
+            conn.close()
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                rows = {row['app_id']: row for row in conn.execute(
+                    'SELECT app_id, background_blur, background_vignette, '
+                    'background_opacity, background_color FROM suite_apps')}
+                conn.close()
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                again = {row['app_id']: row for row in conn.execute(
+                    'SELECT app_id, background_blur, background_vignette, '
+                    'background_opacity, background_color FROM suite_apps')}
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+        self.assertEqual(rows['ancien']['background_blur'], 7)
+        self.assertEqual(rows['ancien']['background_vignette'], 35)
+        self.assertEqual(rows['ancien']['background_opacity'], 20)
+        self.assertEqual(rows['ancien']['background_color'], '#abcdef')
+        self.assertEqual(rows['regle']['background_blur'], 4)
+        self.assertEqual(rows['regle']['background_vignette'], 9)
+        self.assertEqual(rows['regle']['background_opacity'], 25)
+        self.assertEqual(rows['regle']['background_color'], '#112233')
+        self.assertEqual(
+            [tuple(row) for row in again.values()],
+            [tuple(row) for row in rows.values()])
 
     def test_les_colonnes_de_rendu_sont_nullables_et_migrent(self):
         app = self._register_tool('fabboard')
@@ -737,6 +847,9 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('data-bg-veil', body)
         self.assertIn('data-bg-color', body)
         self.assertIn('APERÇU', body)
+        self.assertIn('lz-tool-facts', body)
+        self.assertIn('En base', body)
+        self.assertIn('Appliqué', body)
         self.assertIn('js/tools.js', body)
 
     def test_le_lanceur_lie_les_reglages_pour_ladmin(self):
@@ -765,6 +878,13 @@ class FabHomeLauncherTests(unittest.TestCase):
         body = self._home()
         self.assertIn('/static/img/apps/fabboard.webp', body)
         self.assertIn('--tool-blur: 9px', body)
+        reglages = self.admin.get('/outils').get_data(as_text=True)
+        reglages = html.unescape(reglages)
+        self.assertIn('9 px', reglages)
+        self.assertIn('15 %', reglages)
+        self.assertIn('40 %', reglages)
+        self.assertIn('#112233', reglages)
+        self.assertIn('/static/img/apps/fabboard.webp', reglages)
 
     def test_une_adresse_invalide_est_refusee(self):
         app = self._register_tool('fabboard')

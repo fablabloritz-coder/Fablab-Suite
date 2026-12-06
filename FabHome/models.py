@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120601
+FABHOME_SCHEMA_VERSION = 2026120602
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -160,6 +160,7 @@ def init_db():
             background_opacity     INTEGER NOT NULL DEFAULT 20,
             background_blur        INTEGER,
             background_vignette    INTEGER,
+            background_color       TEXT,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
     ''')
@@ -289,6 +290,8 @@ def init_db():
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_blur INTEGER')
     if 'background_vignette' not in suite_cols:
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_vignette INTEGER')
+    if 'background_color' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_color TEXT')
 
     shortcuts_cols = [r[1] for r in conn.execute(
         "PRAGMA table_info(shortcuts)").fetchall()]
@@ -316,6 +319,38 @@ def init_db():
             conn.execute(
                 'UPDATE settings SET value=? WHERE key=? AND value=?',
                 (str(value), key, previous))
+
+    if schema_version < 2026120602:
+        legacy = {}
+        for key in ('launchpad_blur', 'launchpad_vignette'):
+            row = conn.execute(
+                'SELECT value FROM settings WHERE key=? '
+                'ORDER BY profile_id LIMIT 1', (key,)).fetchone()
+            if row and str(row['value']).strip():
+                legacy[key] = row['value']
+        for row in conn.execute(
+                'SELECT id, background_blur, background_vignette, '
+                'background_opacity, background_color, color '
+                'FROM suite_apps').fetchall():
+            sets, params = [], []
+            if ('launchpad_blur' in legacy
+                    and row['background_blur'] is None):
+                sets.append('background_blur=?')
+                params.append(clamp_suite_blur(legacy['launchpad_blur']))
+            if ('launchpad_vignette' in legacy
+                    and row['background_vignette'] is None):
+                sets.append('background_vignette=?')
+                params.append(clamp_suite_vignette(
+                    legacy['launchpad_vignette']))
+            if (not (row['background_color'] or '').strip()
+                    and (row['color'] or '').strip()):
+                sets.append('background_color=?')
+                params.append(row['color'])
+            if sets:
+                params.append(row['id'])
+                conn.execute(
+                    'UPDATE suite_apps SET ' + ', '.join(sets) + ' WHERE id=?',
+                    params)
 
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
@@ -1127,17 +1162,23 @@ def create_suite_app(url, manifest):
     url = url.rstrip('/')
     conn = get_db()
     previous = conn.execute(
-        'SELECT background_url, background_opacity FROM suite_apps WHERE url=?',
+        'SELECT background_url, background_opacity, background_blur, '
+        'background_vignette, background_color FROM suite_apps WHERE url=?',
         (url,)).fetchone()
     background_url = previous['background_url'] if previous else ''
     background_opacity = (previous['background_opacity'] if previous
                           else SUITE_BACKGROUND_OPACITY_DEFAULT)
+    background_blur = previous['background_blur'] if previous else None
+    background_vignette = (previous['background_vignette'] if previous
+                           else None)
+    background_color = previous['background_color'] if previous else None
     cur = conn.execute(
         'INSERT OR REPLACE INTO suite_apps '
         '(url, app_id, name, version, suite_version, description, icon, color, '
         ' status, capabilities, widgets_json, notifications_endpoint, last_seen, '
-        ' background_url, background_opacity) '
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"),?,?)',
+        ' background_url, background_opacity, background_blur, '
+        ' background_vignette, background_color) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"),?,?,?,?,?)',
         (url,
          manifest.get('app', ''),
          manifest.get('name', ''),
@@ -1151,7 +1192,10 @@ def create_suite_app(url, manifest):
          json.dumps(manifest.get('widgets', [])),
          manifest.get('notifications', {}).get('endpoint', ''),
          background_url,
-         background_opacity))
+         background_opacity,
+         background_blur,
+         background_vignette,
+         background_color))
     aid = cur.lastrowid
     conn.commit()
     conn.close()
@@ -1209,6 +1253,8 @@ def update_suite_app_background(app_id, background_url=None, opacity=None,
         params.append(clamp_suite_vignette(vignette))
     if color is not None:
         sets.append('color=?')
+        sets.append('background_color=?')
+        params.append(color)
         params.append(color)
     if not sets:
         return False

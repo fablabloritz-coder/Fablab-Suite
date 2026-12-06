@@ -12,10 +12,10 @@
         var filePreview = null;
 
         function setPhoto(url) {
-            preview.classList.toggle('lz-tool--photo', Boolean(url));
-            if (url) {
-                preview.style.setProperty('--tool-bg', 'url("' + url.replace(/"/g, '%22') + '")');
-            }
+            preview.classList.toggle('lz-tool--no-photo', !url);
+            preview.style.setProperty('--tool-bg', url
+                ? 'url("' + url.replace(/"/g, '%22') + '")'
+                : 'none');
         }
 
         function clearFile() {

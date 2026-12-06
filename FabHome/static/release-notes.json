@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.28.1",
+      "date": "2026-12-06",
+      "title": "Les réglages de fond s'appliquent vraiment",
+      "notes": [
+        "Les réglages de /outils ne sont plus perdus quand une application se réannonce ou rafraîchit son manifeste : le flou, le vignettage, le voile et la couleur de base sont conservés, et la couleur de base dispose désormais de sa propre colonne au lieu d'être écrasée par la couleur du manifeste.",
+        "La couleur de base teinte la photo et reste visible, avec le vignettage, sur une carte sans photo. Le flou s'applique à un calque agrandi qui déborde de la carte, sans couture sur les bords.",
+        "Une migration reprend les anciens réglages globaux de flou et de vignettage ainsi que la couleur déjà enregistrée, sans écraser une valeur déjà réglée ; elle est idempotente et rejouable.",
+        "/outils affiche pour chaque application les valeurs en base et les valeurs réellement appliquées à la carte, avec l'URL ou l'absence de photo. L'aperçu de /outils et la carte de l'accueil utilisent le même composant de rendu."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.28.1"
+    },
+    {
       "version": "1.28.0",
       "date": "2026-12-06",
       "title": "Des cartes d'outils plein cadre, avec leurs états réels",
@@ -306,17 +318,6 @@
         "Modifier le widget : la largeur s'exprime en fractions Bento (3/12 à 12/12), comme pour les groupes, et la hauteur ainsi que les tailles d'icône et de texte héritées de l'ancienne grille disparaissent."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.1"
-    },
-    {
-      "version": "1.9.0",
-      "date": "2026-12-01",
-      "title": "Launchpad et menus d'édition allégés",
-      "notes": [
-        "Launchpad : la commande de mise à jour s'affiche en texte sélectionnable, sans copie automatique, pour ne plus déclencher les alertes ClickFix.",
-        "Modifier le groupe : la largeur s'exprime en fractions Bento (3/12 à 12/12), et la hauteur ainsi que les tailles de texte héritées de l'ancienne grille disparaissent.",
-        "Réglages : l'onglet FabLab Suite et les modales d'ajout manuel sont retirés, les applications étant enregistrées nativement par l'installation et la mise à jour."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.0"
     }
   ],
   "_source": "manuel"

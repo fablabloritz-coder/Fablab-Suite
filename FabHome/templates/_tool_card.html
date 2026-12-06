@@ -1,0 +1,53 @@
+{% macro tool_card(tool, preview=false, preview_id='') -%}
+<article class="lz-tool lz-tool--photo{% if not tool.background %} lz-tool--no-photo{% endif %}{% if preview %} lz-tool--preview{% endif %}"
+         {% if preview_id %}id="{{ preview_id }}"{% endif %}
+         {% if preview %}aria-hidden="true"{% else %}data-tool-card data-tool-app="{{ tool.app_id }}" data-tool-online="{{ '1' if tool.online else '0' }}"{% endif %}
+         style="--tool-bg: {% if tool.background %}url(&quot;{{ tool.background }}&quot;){% else %}none{% endif %}; --tool-blur: {{ tool.blur }}px; --tool-vignette: {{ tool.vignette }}; --tool-veil: {{ tool.opacity }}; --tool-base: {{ tool.color }}; --tool-accent: {{ tool.accent }};">
+    <span class="lz-tool-media" aria-hidden="true"></span>
+    <span class="lz-tool-tint" aria-hidden="true"></span>
+    <span class="lz-tool-shade" aria-hidden="true"></span>
+    {% if not preview %}
+    <a class="lz-tool-hit" href="{{ tool.url }}" target="_blank" rel="noopener noreferrer"
+       aria-label="Ouvrir {{ tool.name }}"></a>
+    {% endif %}
+    <span class="lz-tool-top">
+        <span class="lz-tool-appicon" aria-hidden="true">
+            <i class="bi {{ tool.icon }}"></i>
+            {% if tool.registered_id %}
+            <img class="lz-tool-favicon" data-tool-favicon alt=""
+                 src="{{ url_for('api_suite.api_suite_app_favicon', app_id=tool.registered_id) }}"
+                 decoding="async" hidden>
+            {% endif %}
+        </span>
+        {% if not preview %}
+        <span class="lz-tool-badges">
+            {% if tool.online %}
+            <span class="lz-tool-badge lz-tool-badge--online">En ligne</span>
+            {% endif %}
+            <span class="lz-tool-badge lz-tool-badge--uptodate"
+                  data-tool-uptodate data-tool-app="{{ tool.app_id }}" hidden>
+                <i class="bi bi-check2" aria-hidden="true"></i>À jour
+            </span>
+        </span>
+        {% endif %}
+    </span>
+    <span class="lz-tool-content">
+        <span class="lz-tool-name">{{ tool.name }}</span>
+        <span class="lz-tool-desc">{{ tool.description }}</span>
+        <span class="lz-tool-foot">
+            <span class="lz-tool-version">{{ tool.version }}</span>
+            <span class="lz-tool-actions">
+                {% if not preview and tool.settings_url %}
+                <a class="lz-tool-settings" href="{{ tool.settings_url }}"
+                   target="_blank" rel="noopener noreferrer"
+                   aria-label="Paramètres de {{ tool.name }}">
+                    <i class="bi bi-gear" aria-hidden="true"></i>
+                    <span>Paramètres</span>
+                </a>
+                {% endif %}
+                <span class="lz-tool-open">Ouvrir <span aria-hidden="true">&rarr;</span></span>
+            </span>
+        </span>
+    </span>
+</article>
+{%- endmacro %}
