@@ -242,6 +242,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.27.1 — 2026-12-06
+
+#### Note de version 1.27.0 corrigée
+
+- Le flou des cartes d'outils part de 0 pour garder la photo nette ; seul le vignettage reprend le réglage global. La note de 1.27.0 et le changelog sont corrigés, sans changement de comportement.
+
+---
+
 ### v1.27.0 — 2026-12-06
 
 #### Les cartes photo des outils et leurs réglages
