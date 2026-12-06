@@ -132,7 +132,9 @@
         value = (value || '').trim();
         iconPreview.textContent = '';
         if (!value) {
-            iconPreview.innerHTML = '<i class="bi bi-link-45deg"></i>';
+            var fallback = document.createElement('i');
+            fallback.className = 'bi bi-link-45deg';
+            iconPreview.appendChild(fallback);
             return;
         }
         if (value.indexOf('bi-') === 0) {
@@ -162,10 +164,12 @@
             .then(function (response) { return response.json(); })
             .then(function (data) {
                 var icons = data.icons || [];
-                libraryGrid.innerHTML = '';
+                libraryGrid.replaceChildren();
                 if (!icons.length) {
-                    libraryGrid.innerHTML =
-                        '<p class="lz-hint mb-0">Aucune image importée.</p>';
+                    var empty = document.createElement('p');
+                    empty.className = 'lz-hint mb-0';
+                    empty.textContent = 'Aucune image importée.';
+                    libraryGrid.appendChild(empty);
                     return;
                 }
                 icons.forEach(function (item) {
