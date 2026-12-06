@@ -20,13 +20,42 @@ class FakeClass:
         self.id = name
 
 
-def context(classes):
+def context(classes, client=None):
     return SimpleNamespace(
         classes=[FakeClass(name) for name in classes],
-        client=None,
+        client=client,
         period=None,
         class_kinds={},
     )
+
+
+class FakePersonnelClient:
+    """Client minimal : liste des professeurs + personnels G=34."""
+
+    def __init__(self, teachers=None, staff=None):
+        self.parametres_utilisateur = {
+            "dataSec": {
+                "data": {
+                    "ressource": {
+                        "listeProfesseurs": {"V": list(teachers or [])}
+                    }
+                }
+            }
+        }
+        self.staff = list(staff or [])
+        self.posts = []
+
+    def post(self, function, tab, payload):
+        self.posts.append((function, tab, payload))
+        if function == "ListeRessourcesPourCommunication":
+            return {
+                "dataSec": {
+                    "data": {
+                        "listeRessourcesPourCommunication": {"V": self.staff}
+                    }
+                }
+            }
+        raise AssertionError(function)
 
 
 def student(surname: str, first_name: str, class_name: str) -> tournee.Student:
@@ -306,6 +335,142 @@ class BackupTests(unittest.TestCase):
 
         self.assertEqual(loans, [])
         self.assertIn("Sauvegarde PretGo", source)
+
+
+class TourneeClassificationTests(unittest.TestCase):
+    def _report_with_lesson(
+        self,
+        subject: str,
+        teacher: str,
+        at: dt.time,
+        start_hour: int,
+        end_hour: int,
+    ):
+        lesson = whereis.Lesson(
+            start=dt.datetime(2026, 12, 7, start_hour, 0),
+            end=dt.datetime(2026, 12, 7, end_hour, 0),
+            subject=subject,
+            teacher=teacher,
+            room="",
+            group="",
+            canceled=False,
+        )
+        result = whereis.TimetableResult(status="ok", tab=60, lessons=[lesson])
+        roster = [whereis.StudentRef("DUPONT Marie", "1", "501")]
+        with mock.patch.object(whereis, "fetch_roster", return_value=roster):
+            with mock.patch.object(
+                whereis, "fetch_timetable", return_value=result
+            ):
+                return tournee.build_report(
+                    [student("DUPONT", "Marie", "501")],
+                    context(["501"]),
+                    dt.date(2026, 12, 7),
+                    at,
+                )
+
+    def test_pause_is_not_in_tournee(self):
+        report = self._report_with_lesson(
+            "PAUSE MERIDIENNE", "", dt.time(12, 30), 12, 13
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.off_pause), 1)
+        self.assertEqual(report.off_pause[0].status, "pause")
+        self.assertEqual(report.unresolved, [])
+
+    def test_eps_is_not_in_tournee(self):
+        report = self._report_with_lesson(
+            "ED.PHYSIQUE & SPORT.", "M. PROF", dt.time(10, 15), 10, 11
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.off_eps), 1)
+        self.assertEqual(report.off_eps[0].status, "eps")
+        self.assertEqual(report.off_eps[0].lesson.teacher, "M. PROF")
+        self.assertEqual(report.unresolved, [])
+
+    def test_known_teacher_without_class_is_personnel(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DORN D.", "N": "1", "G": 3}]
+        )
+
+        report = tournee.build_report(
+            [student("DORN", "Daniel", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.status, "personnel")
+        self.assertIn("DORN", entry.matched_name)
+        self.assertEqual(entry.matched_kind, "professeur")
+        self.assertEqual(report.unresolved, [])
+        self.assertEqual(report.pronote_requests, 1)
+
+    def test_known_staff_without_class_is_personnel(self):
+        client = FakePersonnelClient(
+            staff=[
+                {
+                    "L": "Mme LELAQUAIS Johanna",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"L": "Chef d'etablissement adjoint"}},
+                }
+            ]
+        )
+
+        report = tournee.build_report(
+            [student("LELAQUAIS", "Johanna", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.personnel), 1)
+        self.assertEqual(report.personnel[0].matched_kind, "personnel")
+        self.assertEqual(report.unresolved, [])
+
+    def test_teacher_initial_must_match_first_name(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. TOUSSAINT E.", "N": "3", "G": 3}],
+            staff=[
+                {"L": "Mme TOUSSAINT Florence", "N": "4", "G": 34}
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("TOUSSAINT", "Eric", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        self.assertEqual(report.personnel[0].matched_kind, "professeur")
+        self.assertEqual(report.unresolved, [])
+
+    def test_unknown_name_without_class_is_a_real_anomaly(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DORN D.", "N": "1", "G": 3}]
+        )
+
+        report = tournee.build_report(
+            [student("INCONNU", "Xavier", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.personnel, [])
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.unresolved), 1)
+        entry = report.unresolved[0]
+        self.assertEqual(entry.status, "classe_inconnue")
+        self.assertIn("aucun personnel", entry.message)
 
 
 if __name__ == "__main__":

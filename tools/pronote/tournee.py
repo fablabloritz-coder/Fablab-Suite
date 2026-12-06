@@ -67,6 +67,25 @@ DEFAULT_DB_CANDIDATES = (
 )
 CSV_REQUIRED = ("nom", "prenom", "classe", "materiel", "date_pret")
 
+# Libelles de cours qui ne sont pas de vrais cours : l'eleve est a la cantine
+# ou en pause, on ne peut pas aller le chercher. Liste volontairement simple a
+# completer si l'etablissement utilise d'autres libelles.
+PAUSE_LABELS = (
+    "pause meridienne",
+    "pause",
+    "repas",
+    "interclasse",
+    "cantine",
+    "dejeuner",
+    "diner",
+    "temps libre",
+)
+
+# L'EPS se passe aux gymnases, hors du batiment : elle sort de la tournee.
+EPS_LABELS = ("ed.physique", "ed physique", "education physique", "e.p.s")
+
+PERSONNEL_TAB = 131
+
 
 class TourneeError(Exception):
     """Erreur lisible qui doit etre affichee sans trace Python."""
@@ -103,6 +122,15 @@ class Student:
 
 
 @dataclass
+class Person:
+    """Professeur ou personnel Pronote, pour les retards sans classe."""
+
+    name: str
+    kind: str = "personnel"
+    function: str = ""
+
+
+@dataclass
 class ClassState:
     status: str = "ok"
     roster: list[whereis.StudentRef] = field(default_factory=list)
@@ -119,6 +147,8 @@ class RouteEntry:
     message: str = ""
     suggestions: list[str] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
+    matched_name: str = ""
+    matched_kind: str = ""
 
 
 @dataclass
@@ -139,6 +169,9 @@ class Report:
     no_course: list[RouteEntry]
     unresolved: list[RouteEntry]
     pronote_requests: int
+    personnel: list[RouteEntry] = field(default_factory=list)
+    off_pause: list[RouteEntry] = field(default_factory=list)
+    off_eps: list[RouteEntry] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +185,146 @@ def _normalize(value: str) -> str:
         char for char in decomposed if not unicodedata.combining(char)
     )
     return " ".join(without_accents.casefold().split())
+
+
+_CIVILITIES = {
+    "m",
+    "mme",
+    "mlle",
+    "mr",
+    "mrs",
+    "monsieur",
+    "madame",
+    "mademoiselle",
+}
+
+
+def _compact(value: str) -> str:
+    return "".join(char for char in _normalize(value) if char.isalnum())
+
+
+def _person_tokens(value: str) -> list[str]:
+    text = _normalize(value).replace("#", " ")
+    tokens: list[str] = []
+    for raw in text.split():
+        token = raw.strip(".,;:()")
+        if token and token not in _CIVILITIES:
+            tokens.append(token)
+    return tokens
+
+
+def _person_display(value: Any) -> str:
+    text = probe._label(value, "").replace("#", " ")
+    return " ".join(text.split())
+
+
+def _person_matches(student: Student, person: Person) -> bool:
+    """Nom de famille exact + initiale (ou prenom) exacte.
+
+    Pronote affiche souvent ``M. DORN D.`` : le prenom n'est qu'une initiale.
+    On ne rapproche donc jamais un seul nom de famille sans initiale coherente.
+    """
+    surname_tokens = _person_tokens(student.nom)
+    label_tokens = _person_tokens(person.name)
+    if not surname_tokens or len(label_tokens) <= len(surname_tokens):
+        return False
+    head = label_tokens[: len(surname_tokens)]
+    if [_compact(token) for token in head] != [
+        _compact(token) for token in surname_tokens
+    ]:
+        return False
+    rest = label_tokens[len(surname_tokens) :]
+    falls = _compact(student.prenom)
+    if not falls:
+        return True
+    candidate = _compact(rest[0])
+    if not candidate:
+        return False
+    if len(candidate) == 1:
+        return falls.startswith(candidate)
+    return candidate == falls or candidate.startswith(falls) or falls.startswith(candidate)
+
+
+def _match_personnel(student: Student, people: list[Person]) -> list[Person]:
+    matches: list[Person] = []
+    seen: set[str] = set()
+    for person in people:
+        if not _person_matches(student, person):
+            continue
+        key = _compact(person.name)
+        if key and key not in seen:
+            seen.add(key)
+            matches.append(person)
+    return matches
+
+
+def _load_personnel(
+    client: Any, *, verbose: bool = False
+) -> tuple[list[Person], int]:
+    """Charge professeurs (login) et personnels (onglet 131), en lecture seule."""
+    people: list[Person] = []
+    seen: set[str] = set()
+    if client is None:
+        return people, 0
+
+    try:
+        ressource = client.parametres_utilisateur["dataSec"]["data"]["ressource"]
+        teachers = list((ressource.get("listeProfesseurs") or {}).get("V") or [])
+    except Exception:  # noqa: BLE001
+        teachers = []
+
+    def add(name_value: Any, kind: str, function: str = "") -> None:
+        name = _person_display(name_value)
+        key = _compact(name)
+        if not name or not key or key in seen:
+            return
+        seen.add(key)
+        people.append(Person(name=name, kind=kind, function=function))
+
+    for item in teachers:
+        if not isinstance(item, dict):
+            continue
+        try:
+            kind = int(item.get("G") or 0)
+        except (TypeError, ValueError):
+            kind = 0
+        if kind == 3:
+            add(item.get("L"), "professeur")
+
+    requests = 0
+    try:
+        response = client.post(
+            "ListeRessourcesPourCommunication",
+            PERSONNEL_TAB,
+            {"onglet": {"N": 0, "G": 34}},
+        )
+        requests = 1
+        data = (response.get("dataSec") or {}).get("data") or {}
+        staff = list(
+            (data.get("listeRessourcesPourCommunication") or {}).get("V") or []
+        )
+    except Exception as exc:  # noqa: BLE001
+        requests = 1
+        staff = []
+        if verbose:
+            info(f"  [!] Liste des personnels indisponible : {type(exc).__name__}")
+
+    for item in staff:
+        if isinstance(item, dict):
+            add(item.get("L"), "personnel", probe._label(item.get("fonction"), ""))
+    return people, requests
+
+
+def _lesson_exclusion(lesson: whereis.Lesson) -> str:
+    subject = _normalize(lesson.subject)
+    if not subject:
+        return ""
+    if any(label in subject for label in PAUSE_LABELS):
+        return "pause"
+    tokens = subject.replace(".", " ").replace("-", " ").split()
+    if any(label in subject for label in EPS_LABELS) or "eps" in tokens:
+        return "eps"
+    return ""
 
 
 def _truthy(value: Any) -> bool:
@@ -745,6 +918,25 @@ def _fetch_class_timetable(
     return result, ""
 
 
+def _lesson_entry(student: Student, status: str, lesson: whereis.Lesson) -> RouteEntry:
+    exclusion = _lesson_exclusion(lesson)
+    if exclusion == "pause":
+        return RouteEntry(
+            student=student,
+            status="pause",
+            lesson=lesson,
+            message="hors tournée (pause)",
+        )
+    if exclusion == "eps":
+        return RouteEntry(
+            student=student,
+            status="eps",
+            lesson=lesson,
+            message="hors tournée (EPS)",
+        )
+    return RouteEntry(student=student, status=status, lesson=lesson)
+
+
 def _schedule_entry(
     student: Student,
     result: whereis.TimetableResult,
@@ -767,9 +959,9 @@ def _schedule_entry(
     lessons = [item for item in result.lessons if item.start.date() == day]
     current, next_lesson, canceled = whereis.summarize_lessons(lessons, at_dt)
     if current:
-        return RouteEntry(student=student, status="en_cours", lesson=current[0])
+        return _lesson_entry(student, "en_cours", current[0])
     if next_lesson:
-        return RouteEntry(student=student, status="prochain", lesson=next_lesson)
+        return _lesson_entry(student, "prochain", next_lesson)
     message = "aucun cours restant aujourd'hui"
     if canceled:
         message = "cours annule, aucun autre cours aujourd'hui"
@@ -791,9 +983,52 @@ def build_report(
     counted_rosters: set[int] = set()
     entries: list[RouteEntry] = []
     requests = 0
+    personnel_people: Optional[list[Person]] = None
 
     for student in students:
         state = _class_state(student, ctx, class_states, verbose=verbose)
+        if state.status == "classe_inconnue":
+            if personnel_people is None:
+                personnel_people, extra_requests = _load_personnel(
+                    ctx.client, verbose=verbose
+                )
+                requests += extra_requests
+            matches = _match_personnel(student, personnel_people)
+            if len(matches) == 1:
+                person = matches[0]
+                entries.append(
+                    RouteEntry(
+                        student=student,
+                        status="personnel",
+                        message=f"personnel Pronote ({person.kind})",
+                        matched_name=person.name,
+                        matched_kind=person.kind,
+                    )
+                )
+            elif len(matches) > 1:
+                entries.append(
+                    RouteEntry(
+                        student=student,
+                        status="personnel_ambigue",
+                        message="plusieurs personnels Pronote correspondent",
+                        candidates=_dedupe_labels(
+                            f"{person.name} ({person.kind})"
+                            for person in matches[:3]
+                        ),
+                    )
+                )
+            else:
+                entries.append(
+                    RouteEntry(
+                        student=student,
+                        status="classe_inconnue",
+                        message=(
+                            "aucune classe exploitable et aucun personnel "
+                            "Pronote ne correspond à ce nom"
+                        ),
+                    )
+                )
+            continue
         if state.status != "ok":
             entries.append(
                 RouteEntry(
@@ -868,7 +1103,19 @@ def build_report(
     stops_by_key: dict[tuple[Any, ...], Stop] = {}
     no_course: list[RouteEntry] = []
     unresolved: list[RouteEntry] = []
+    personnel: list[RouteEntry] = []
+    off_pause: list[RouteEntry] = []
+    off_eps: list[RouteEntry] = []
     for entry in entries:
+        if entry.status == "personnel":
+            personnel.append(entry)
+            continue
+        if entry.status == "pause":
+            off_pause.append(entry)
+            continue
+        if entry.status == "eps":
+            off_eps.append(entry)
+            continue
         if entry.lesson is None:
             if entry.status == "sans_cours":
                 no_course.append(entry)
@@ -915,6 +1162,24 @@ def build_report(
             entry.status,
         )
     )
+    personnel.sort(
+        key=lambda entry: (
+            _normalize(entry.student.nom),
+            _normalize(entry.student.prenom),
+            entry.student.key,
+        )
+    )
+
+    def off_sort_key(entry: RouteEntry) -> tuple[Any, ...]:
+        start = entry.lesson.start if entry.lesson is not None else dt.datetime.min
+        return (
+            start,
+            _normalize(entry.student.nom),
+            _normalize(entry.student.prenom),
+        )
+
+    off_pause.sort(key=off_sort_key)
+    off_eps.sort(key=off_sort_key)
 
     return Report(
         day=day,
@@ -925,6 +1190,9 @@ def build_report(
         no_course=no_course,
         unresolved=unresolved,
         pronote_requests=requests,
+        personnel=personnel,
+        off_pause=off_pause,
+        off_eps=off_eps,
     )
 
 
@@ -988,6 +1256,10 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
                     ),
                 }
             )
+        if entry.matched_name:
+            item["personnel"] = entry.matched_name
+        if entry.matched_kind:
+            item["personnel_type"] = entry.matched_kind
         if entry.message:
             item["message"] = entry.message
         if entry.suggestions:
@@ -1015,7 +1287,11 @@ def report_to_dict(report: Report) -> dict[str, Any]:
         "count": report.selected_students,
         "total": report.total_students,
         "truncated": report.selected_students < report.total_students,
+        "tournee_count": sum(len(stop.entries) for stop in report.stops),
         "stops": stops,
+        "pause": entries_to_dict(report.off_pause),
+        "eps": entries_to_dict(report.off_eps),
+        "personnel": entries_to_dict(report.personnel),
         "no_course": entries_to_dict(report.no_course),
         "unresolved": entries_to_dict(report.unresolved),
         "pronote_requests": report.pronote_requests,
@@ -1024,25 +1300,33 @@ def report_to_dict(report: Report) -> dict[str, Any]:
 
 def _entry_text(entry: RouteEntry, *, with_slot: bool = False) -> str:
     student = entry.student
-    line = f"  - {_student_label(student)}"
+    if entry.status == "personnel":
+        line = f"  - {student.name}"
+    else:
+        line = f"  - {_student_label(student)}"
     if with_slot and entry.lesson is not None:
-        line += (
-            f" | {_time_label(entry.lesson)}"
-        )
+        line += f" | {_time_label(entry.lesson)}"
     if entry.lesson is not None:
         line += (
             f" | {entry.lesson.subject or 'matière inconnue'}"
             f" | {entry.lesson.teacher or 'professeur inconnu'}"
         )
+    if entry.matched_name:
+        line += f" | Personnel : {entry.matched_name}"
+        if entry.matched_kind:
+            line += f" ({entry.matched_kind})"
     line += f" | Matériel : {_materiel_label(student)}"
     return line
 
 
 def format_report(report: Report) -> str:
-    count_label = "élève" if report.selected_students == 1 else "élèves"
+    count_label = (
+        "enregistrement" if report.selected_students == 1 else "enregistrements"
+    )
+    tournee_count = sum(len(stop.entries) for stop in report.stops)
     header = (
         f"Tournée du {_date_label(report.day)}"
-        f" — {report.selected_students} {count_label} à retrouver"
+        f" — {report.selected_students} {count_label} en retard"
     )
     lines = [header, f"Instant : {report.at:%H:%M}", "=" * len(header), ""]
     if report.selected_students < report.total_students:
@@ -1052,7 +1336,9 @@ def format_report(report: Report) -> str:
         )
         lines.append("")
 
-    if not report.stops:
+    if report.stops:
+        lines.append(f"Tournée ({tournee_count}) :")
+    else:
         lines.append("Aucun élève placé dans un cours aujourd'hui.")
         lines.append("")
 
@@ -1060,6 +1346,24 @@ def format_report(report: Report) -> str:
         end = stop.end.strftime("%H:%M") if stop.end else "fin inconnue"
         lines.append(f"{stop.start:%H:%M}-{end}  Salle : {stop.room}")
         for entry in stop.entries:
+            lines.append(_entry_text(entry))
+        lines.append("")
+
+    if report.off_pause:
+        lines.append(f"Hors tournée — pause ({len(report.off_pause)}) :")
+        for entry in report.off_pause:
+            lines.append(_entry_text(entry, with_slot=True))
+        lines.append("")
+
+    if report.off_eps:
+        lines.append(f"Hors tournée — EPS ({len(report.off_eps)}) :")
+        for entry in report.off_eps:
+            lines.append(_entry_text(entry, with_slot=True))
+        lines.append("")
+
+    if report.personnel:
+        lines.append(f"Personnel ({len(report.personnel)}) :")
+        for entry in report.personnel:
             lines.append(_entry_text(entry))
         lines.append("")
 

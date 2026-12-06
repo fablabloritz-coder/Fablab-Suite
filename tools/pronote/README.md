@@ -501,28 +501,37 @@ Depuis la racine du dépôt, avec le `.env` Pronote déjà configuré :
 python tools\pronote\tournee.py
 ```
 
-La sortie texte est groupée par **créneau puis salle** :
+La sortie texte est groupée par **créneau puis salle** pour la tournée, puis
+séparée en rubriques **hors tournée** et **personnel** :
 
 ```text
-Tournée du lundi 07/12/2026 — 4 élèves à retrouver
+Tournée du lundi 07/12/2026 — 4 enregistrements en retard
 Instant : 10:30
-=====================================================
+=========================================================
 
-10:15-11:10  Salle : L315
-  - DUPONT Marie (501) | FRANCAIS | M. X | Matériel : Ordinateur portable + Chargeur USB-C
-  - MARTIN Paul (502) | MATHEMATIQUES | Mme Y | Matériel : Arduino Uno
+Tournée (1) :
+10:15-11:10  Salle : L120
+  - DUPONT Marie (506) | SC. ECONO.& SOCIALES | M. X | Matériel : Ordinateur portable
 
-Sans cours aujourd'hui (1) :
-  - ROUSSEAU Emma (600) | Matériel : Perceuse (aucun cours aujourd'hui)
+Hors tournée — pause (1) :
+  - ROUSSEAU Emma (805) | 12:05-13:00 | PAUSE MERIDIENNE | professeur inconnu | Matériel : Enceinte
 
-À vérifier (1) :
-  - PETIT Hugo (999) | Matériel : Perceuse | classe introuvable dans Pronote (code demandé : 999)
+Hors tournée — EPS (1) :
+  - PETIT Hugo (713) | 10:15-12:05 | ED.PHYSIQUE & SPORT. | M. GOMES K. | Matériel : Chargeur
 
-Requêtes Pronote : 8
+Personnel (1) :
+  - DUPONT Daniel | Personnel : M. DUPONT D. (professeur) | Matériel : Routeur
+
+Requêtes Pronote : 6
 ```
 
-La ligne `Requêtes Pronote` est une estimation du nombre d'appels de liste et
-d'emploi du temps effectués. Elle ne compte pas la connexion elle-même.
+Les noms ci-dessus sont fictifs. Sur la vraie sauvegarde du 06/12/2026
+(9 retards), le tri réel donne : **2 élèves dans la tournée, 1 pause, 3 EPS,
+3 personnels, 0 à vérifier, 11 requêtes Pronote**.
+
+La ligne `Requêtes Pronote` est une estimation du nombre d'appels de liste,
+d'emploi du temps et de personnels effectués. Elle ne compte pas la connexion
+elle-même.
 
 ### Tester sans base réelle : `--file`
 
@@ -570,11 +579,13 @@ python tools\pronote\tournee.py --db PretGo\data\gestion_prets.db
 python tools\pronote\tournee.py --backup "C:\Users\vous\Downloads\PretGo_auto_20261205_232100.pretgo"
 ```
 
-Le JSON contient `date`, `at`, `count`, `total`, `truncated`, `stops`,
-`no_course`, `unresolved` et `pronote_requests`. Chaque élève a son nom, sa
-classe, son matériel, ses dates de prêt, son état, puis la matière, le
-professeur, la salle et les horaires quand un cours a été trouvé. Aucun
-identifiant Pronote ni aucune donnée personnelle inutile n'est exporté.
+Le JSON contient `date`, `at`, `count`, `total`, `truncated`, `tournee_count`,
+`stops`, `pause`, `eps`, `personnel`, `no_course`, `unresolved` et
+`pronote_requests`. Chaque élève a son nom, sa classe, son matériel, ses dates
+de prêt, son état, puis la matière, le professeur, la salle et les horaires
+quand un cours a été trouvé. Une ligne personnel porte aussi `personnel` (nom
+Pronote) et `personnel_type` (`professeur` ou `personnel`). Aucun identifiant
+Pronote ni aucune donnée personnelle inutile n'est exporté.
 
 ### Coût en requêtes Pronote
 
@@ -584,6 +595,10 @@ Le script est conçu pour un compte lent :
   élève ;
 - **un emploi du temps** (`PageEmploiDuTemps`) par classe, réutilisé pour tous
   les élèves de cette classe ;
+- **une liste de personnels** (`ListeRessourcesPourCommunication`, onglet 131,
+  `G=34`) au maximum une fois par exécution, et seulement si au moins un retard
+  n'a pas de classe. Les professeurs viennent de `listeProfesseurs`, déjà
+  chargé à la connexion ; cette liste de personnels compte pour une requête ;
 - `--limit 25` par défaut, pour ne pas lancer 30 requêtes lourdes si la base
   contient beaucoup de retards. `--limit 0` traite tout.
 
@@ -593,7 +608,11 @@ les onglets 16 et 171 et les deux formes de dates : jusqu'à **6 tentatives EDT
 par classe** avant de conclure. C'est pour cette raison que le cache par classe
 est important.
 
-### Cas signalés sans choix au hasard
+### Règles de tri et cas signalés
+
+La tournée ne contient que les cours où l'élève est réellement et où on peut
+aller le chercher. Les pauses et l'EPS sortent dans deux rubriques séparées ;
+les fiches sans classe sont rapprochées des professeurs et personnels Pronote.
 
 - **classe** : le code demandé doit correspondre **exactement** à un libellé de
   classe Pronote, à la casse et aux espaces près. Aucun préfixe, sous-chaîne ni
@@ -604,7 +623,21 @@ est important.
   seulement des noms qui ont exactement le même nom de famille, au maximum 3,
   et jamais comme choix automatique. Seul un nom complet exact et unique peut
   être placé dans un cours ;
-- **classe inconnue** : elle est signalée dans « À vérifier » ;
+- **sans classe** : si la fiche PretGo n'a pas de classe exploitable, le nom
+  est cherché dans les professeurs (`listeProfesseurs`, déjà chargé à la
+  connexion) et les personnels (`ListeRessourcesPourCommunication`, onglet
+  131, `G=34`). Un nom de famille exact avec initiale (ou prénom) cohérente
+  donne une ligne **Personnel** avec le nom Pronote et le matériel ; ce n'est
+  plus une erreur. « À vérifier » ne reste que si aucun nom ne correspond, ou
+  si plusieurs personnels différents sont ambigus ;
+- **pause** : les libellés `PAUSE MERIDIENNE`, `PAUSE`, `REPAS`,
+  `INTERCLASSE`, `CANTINE`, `DEJEUNER`, `DINER`, `TEMPS LIBRE` ne sont pas des
+  cours. Ils vont dans « Hors tournée — pause », avec l'heure. La liste
+  `PAUSE_LABELS` est en haut de `tournee.py`, facile à compléter ;
+- **EPS** : `ED.PHYSIQUE & SPORT.`, `ED PHYSIQUE`, `EDUCATION PHYSIQUE` et
+  `EPS` vont dans « Hors tournée — EPS », avec l'heure et le professeur.
+  Aucun gymnase n'est deviné ; les listes `EPS_LABELS` et `PAUSE_LABELS` sont
+  volontairement simples ;
 - **homonymes** : si deux élèves de la même classe correspondent, aucun n'est
   choisi ; les candidats exacts sont affichés, au maximum 3 ;
 - **aucun cours aujourd'hui** : l'élève apparaît dans « Sans cours », avec son
@@ -629,6 +662,10 @@ python tools\pronote\test_tournee.py -v
 
 Ce test reproduit notamment le cas `999` : une classe inexistante ne doit
 jamais être rapprochée d'une classe `919A`, ni produire de suggestion.
+
+Il couvre aussi la pause, l'EPS, un professeur reconnu, un personnel reconnu et
+un nom réellement inconnu : aucun ne doit apparaître dans la tournée, chacun
+doit atterrir dans sa rubrique.
 
 ---
 
