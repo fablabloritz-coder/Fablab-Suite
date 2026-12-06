@@ -1,0 +1,264 @@
+/* Feuille de tournée — aperçu écran et impression A4, noir et blanc. */
+:root {
+    color-scheme: only light;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11pt;
+    line-height: 1.35;
+}
+
+.sheet {
+    width: min(210mm, 100%);
+    margin: 0 auto;
+    padding: 12mm;
+    background: #ffffff;
+}
+
+.sheet-header {
+    border-bottom: 2px solid #000000;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+}
+
+.sheet-kicker {
+    margin: 0 0 3px;
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sheet-title {
+    margin: 0;
+    font-size: 21pt;
+    line-height: 1.15;
+}
+
+.sheet-reminder {
+    margin: 5px 0 10px;
+    font-size: 9.5pt;
+    font-style: italic;
+}
+
+.sheet-meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 14px;
+    margin: 0;
+}
+
+.sheet-meta div {
+    min-width: 0;
+}
+
+.sheet-meta dt {
+    margin: 0;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.sheet-meta dd {
+    margin: 1px 0 0;
+    font-size: 10pt;
+    overflow-wrap: anywhere;
+}
+
+.sheet-partial {
+    margin: 10px 0 0;
+    padding: 6px 8px;
+    border: 1px solid #000000;
+    font-size: 9.5pt;
+    font-weight: 700;
+}
+
+.sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.sheet-table thead {
+    display: table-header-group;
+}
+
+.sheet-table th,
+.sheet-table td {
+    padding: 5px 5px;
+    border-bottom: 1px solid #777777;
+    text-align: left;
+    vertical-align: top;
+}
+
+.sheet-table thead th {
+    border-top: 1px solid #000000;
+    border-bottom: 2px solid #000000;
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.sheet-table .check-column {
+    width: 8%;
+}
+
+.sheet-table .name-column {
+    width: 32%;
+}
+
+.sheet-table .class-column {
+    width: 12%;
+}
+
+.sheet-table .material-column {
+    width: 48%;
+}
+
+.stop-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.stop-heading th {
+    padding-top: 11px;
+    border-top: 1.5px solid #000000;
+    border-bottom: 1px solid #000000;
+    background: #f1f1f1;
+    font-size: 11pt;
+}
+
+.stop-heading .stop-time {
+    display: inline-block;
+    min-width: 92px;
+}
+
+.stop-heading .stop-room {
+    font-weight: 700;
+}
+
+.checkbox {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid #000000;
+    background: #ffffff;
+    vertical-align: -2px;
+}
+
+.check-label {
+    display: none;
+}
+
+.student-name {
+    font-weight: 700;
+}
+
+.material {
+    overflow-wrap: anywhere;
+}
+
+.empty-row td {
+    font-style: italic;
+}
+
+.notice {
+    margin: 18px 0;
+    padding: 12px;
+    border: 1px solid #000000;
+}
+
+.notice p {
+    margin: 6px 0 0;
+}
+
+.empty-state {
+    margin: 18px 0;
+    padding: 12px;
+    border: 1px solid #000000;
+}
+
+@media (max-width: 700px) {
+    .sheet {
+        padding: 12px;
+    }
+
+    .sheet-title {
+        font-size: 18pt;
+    }
+
+    .sheet-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sheet-table {
+        font-size: 9pt;
+    }
+
+    .sheet-table th,
+    .sheet-table td {
+        padding: 4px 3px;
+    }
+
+    .sheet-table .class-column {
+        width: 15%;
+    }
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    .sheet {
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .sheet-header {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    .sheet-table {
+        font-size: 10pt;
+    }
+
+    .stop-block,
+    .sheet-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    a {
+        color: #000000 !important;
+        text-decoration: none !important;
+    }
+}

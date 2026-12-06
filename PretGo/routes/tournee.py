@@ -97,31 +97,12 @@ def _back_to_tournee() -> dict[str, str]:
     return target
 
 
-@bp.route("/tournee")
-@admin_required
-def index():
-    now = dt.datetime.now()
-    raw_date = request.args.get("date", "").strip()
-    raw_time = request.args.get("time", "").strip()
+def _load_tournee(day: dt.date, at: dt.time, requested: str):
+    """Charge la tournee et applique le tri, sans ecrire en base.
 
-    # Une URL canonique fixe la date et l'heure : un rafraichissement du
-    # navigateur retombe ainsi sur le meme cache de 5 minutes.
-    if not raw_date or not raw_time:
-        return redirect(
-            url_for(
-                "tournee.index",
-                date=raw_date or now.date().isoformat(),
-                time=raw_time or now.strftime("%H:%M"),
-                tri=normalize_sort_mode(request.args.get("tri")),
-            )
-        )
-
-    day = _parse_day(raw_date, now.date())
-    at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
-
-    # Le tri est applique apres le cache : changer de mode ou de disposition
-    # ne relance aucune requete Pronote.
-    requested = normalize_sort_mode(request.args.get("tri"))
+    La page d'affichage et la feuille imprimee partagent exactement cette
+    fonction : meme resultat, meme cache et meme repli de tri.
+    """
     layout, layout_warning = read_layout(db_path=database.DATABASE_PATH)
     effective = requested
     if requested == SORT_ETABLISSEMENT and layout is None:
@@ -147,6 +128,37 @@ def index():
 
     if data is not None:
         data = sort_payload(data, effective, layout)
+    return data, error, layout, layout_warning, effective
+
+
+@bp.route("/tournee")
+@admin_required
+def index():
+    now = dt.datetime.now()
+    raw_date = request.args.get("date", "").strip()
+    raw_time = request.args.get("time", "").strip()
+
+    # Une URL canonique fixe la date et l'heure : un rafraichissement du
+    # navigateur retombe ainsi sur le meme cache de 5 minutes.
+    if not raw_date or not raw_time:
+        return redirect(
+            url_for(
+                "tournee.index",
+                date=raw_date or now.date().isoformat(),
+                time=raw_time or now.strftime("%H:%M"),
+                tri=normalize_sort_mode(request.args.get("tri")),
+            )
+        )
+
+    day = _parse_day(raw_date, now.date())
+    at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
+
+    # Le tri est applique apres le cache : changer de mode ou de disposition
+    # ne relance aucune requete Pronote.
+    requested = normalize_sort_mode(request.args.get("tri"))
+    data, error, layout, layout_warning, effective = _load_tournee(
+        day, at, requested
+    )
 
     form_layout = layout or new_layout()
     zones = sorted(
@@ -178,6 +190,38 @@ def index():
             zones=zones,
             regles=form_layout.rules,
             apercu=apercu,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@bp.route("/tournee/imprimer")
+@admin_required
+def imprimer():
+    """Feuille papier de la meme tournee que /tournee, en lecture seule."""
+    now = dt.datetime.now()
+    raw_date = request.args.get("date", "").strip()
+    raw_time = request.args.get("time", "").strip()
+    day = _parse_day(raw_date, now.date())
+    at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
+    requested = normalize_sort_mode(request.args.get("tri"))
+    data, error, _layout, _layout_warning, effective = _load_tournee(
+        day, at, requested
+    )
+
+    response = make_response(
+        render_template(
+            "tournee_impression.html",
+            data=data,
+            error=error,
+            day=day,
+            at=at,
+            tri=requested,
+            tri_effectif=effective,
+            tri_labels=SORT_LABELS,
+            generated_at=dt.datetime.now(),
         )
     )
     response.headers["Cache-Control"] = "no-store, private"

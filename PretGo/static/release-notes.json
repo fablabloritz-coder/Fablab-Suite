@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.23.0",
+      "date": "2026-12-06",
+      "title": "Tournée imprimable pour la ronde",
+      "notes": [
+        "La page /tournee propose un bouton « Imprimer la tournée » qui ouvre /tournee/imprimer avec la même date, la même heure et le même tri effectif ; aucune requête Pronote supplémentaire et aucune écriture en base.",
+        "La feuille papier A4 en noir et blanc reprend chaque arrêt dans un bloc insécable, avec créneau, salle, une case à cocher CSS, le nom, la classe et le matériel ; les en-têtes sont répétés si le tableau dépasse une page.",
+        "L'en-tête imprimé indique la date, l'heure de génération, l'ordre de visite, les compteurs et la sélection partielle éventuelle ; un message sobre remplace la feuille si Pronote est indisponible.",
+        "Tests de la page, du contenu identique à /tournee, de la sélection partielle, des arrêts vides, de l'absence de navigation/boutons et de l'absence d'écriture ; documentation dans PretGo/README.md."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.23.0"
+    },
+    {
       "version": "1.22.1",
       "date": "2026-12-06",
       "title": "Jeton partagé automatique et démarrage sans jeton",

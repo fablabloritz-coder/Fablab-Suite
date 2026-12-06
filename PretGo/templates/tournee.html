@@ -43,13 +43,20 @@
             · ordre : {{ tri_labels[tri_effectif] }}
         </div>
     </div>
-    {% if data %}
-    <div class="text-muted small text-end">
-        {{ data.count }} retard{% if data.count != 1 %}s{% endif %}
-        {% if data.truncated %}· {{ data.total }} au total{% endif %}
-        · {{ data.pronote_requests }} requête{% if data.pronote_requests != 1 %}s{% endif %} Pronote
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a class="btn btn-outline-dark"
+           href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), tri=tri) }}"
+           target="_blank" rel="noopener">
+            <i class="bi bi-printer-fill"></i> Imprimer la tournée
+        </a>
+        {% if data %}
+        <div class="text-muted small text-end">
+            {{ data.count }} retard{% if data.count != 1 %}s{% endif %}
+            {% if data.truncated %}· {{ data.total }} au total{% endif %}
+            · {{ data.pronote_requests }} requête{% if data.pronote_requests != 1 %}s{% endif %} Pronote
+        </div>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 
 <div class="card border-0 shadow-sm mb-4">
