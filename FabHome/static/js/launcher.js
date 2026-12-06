@@ -85,15 +85,34 @@
         document.querySelectorAll('[data-tool-uptodate]').forEach(function (badge) {
             var card = badge.closest('[data-tool-card]');
             var app = byApp[badge.getAttribute('data-tool-app')];
+            var status = app && app.status;
             var visible = Boolean(card
                 && card.getAttribute('data-tool-online') === '1'
-                && app && app.status === 'up_to_date');
+                && (status === 'up_to_date'
+                    || status === 'update_available'));
             badge.hidden = !visible;
             badge.className = 'launchpad-app-update';
             badge.textContent = '';
-            if (visible) {
+            badge.title = '';
+            badge.removeAttribute('aria-label');
+            if (card) {
+                card.classList.toggle(
+                    'has-update-available',
+                    visible && status === 'update_available');
+            }
+            if (!visible) return;
+            if (status === 'update_available') {
+                var version = app.latest ? ' · v' + app.latest : '';
+                badge.classList.add('is-update_available');
+                badge.textContent = 'Mise à jour';
+                badge.title = 'Mise à jour disponible' + version;
+                badge.setAttribute(
+                    'aria-label', 'Mise à jour disponible' + version);
+            } else {
                 badge.classList.add('is-up_to_date');
                 badge.textContent = 'À jour';
+                badge.title = 'Application à jour';
+                badge.setAttribute('aria-label', 'Application à jour');
             }
         });
     }

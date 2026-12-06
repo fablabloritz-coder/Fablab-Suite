@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.33.0",
+      "date": "2026-12-06",
+      "title": "Un signal de mise à jour qui se voit",
+      "notes": [
+        "Le badge « Mise à jour » d'une carte d'outil devient une pastille ambre pleine avec flèche ↑, texte sombre et libellé explicite. Il n'apparaît que sur une carte en ligne dont l'application annonce une version plus récente ; la pastille verte « À jour » reste discrète et une carte hors ligne n'affiche aucun badge. En fenêtre courte, quand les pastilles sont masquées pour tenir en 2 × 2, la carte à mettre à jour garde un liseré ambre.",
+        "Le badge global de la barre haute reprend la même famille ambre, en pill contour, pour que les deux signaux se répondent sans se confondre.",
+        "Un anneau lumineux lent de 2,8 s attire l'œil sur la carte à mettre à jour ; il est supprimé sous prefers-reduced-motion: reduce, sans clignotement ni mouvement obligatoire.",
+        "Les contrastes sont vérifiés en clair et en sombre : badge ambre 11,13:1, badge d'en-tête 8,15:1 en clair et 10,68:1 en sombre."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.0"
+    },
+    {
       "version": "1.32.0",
       "date": "2026-12-06",
       "title": "Des groupes de raccourcis sous les apps",

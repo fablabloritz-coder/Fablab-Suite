@@ -79,7 +79,7 @@ jobs:
             # passage peut avoir des liens vers des tags jamais pousses) : la
             # validation ci-dessous refuse un lien sans tag, et doit donc passer
             # apres cette synchro, sans quoi l'application serait ignoree.
-            python3 release_notes_gen.py --app "./$app" --sync-release-links >/dev/null
+            python3 release_notes_gen.py --app "./$app" --sync-release-links --max-entries 0 >/dev/null
 
             # Sans notes a jour, on ne publie rien pour cette application.
             # Exception : application jamais taguee ici (publication initiale).

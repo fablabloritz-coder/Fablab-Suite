@@ -134,9 +134,16 @@ les écrans d'administration existants.
 **Boutons et mises à jour.** Les boutons du lanceur et de `/raccourcis` sont
 ceux de la suite : classes Bootstrap `.btn`, comme le tableau de bord, sans
 style de bouton local. Une pastille « Mise à jour dispo · <version> » apparaît
-dans la barre haute **uniquement** si une release plus récente existe ; elle
-s'appuie sur l'endpoint existant `/api/suite/updates` (releases GitHub et
-manifestes des apps) et ne télécharge ni n'installe rien. Le pied de page
+dans la barre haute **uniquement** si une release plus récente existe. Sur
+chaque carte d'outil en ligne, l'état de version reste lisible : pastille verte
+« À jour » quand l'application est à jour, pastille ambre pleine « ↑ Mise à
+jour » quand une version plus récente est publiée, avec la version disponible
+dans `title` et `aria-label`. Une carte hors ligne n'affiche aucun badge de
+version. En fenêtre courte, quand les pastilles sont masquées pour tenir en
+2 × 2, la carte à mettre à jour garde un liseré ambre. Le badge ambre pulse
+lentement, et `prefers-reduced-motion: reduce` supprime cette animation. Ces
+signaux s'appuient sur l'endpoint existant `/api/suite/updates` (releases GitHub
+et manifestes des apps) et ne téléchargent ni n'installent rien. Le pied de page
 affiche la version de FabHome (`APP_VERSION`) et celle des apps déjà annoncées
 à la suite ; une app jamais annoncée reste en « — ». Sur téléphone, il tient
 sur une ligne compacte, noms d'apps abrégés.
@@ -260,6 +267,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.33.0 — 2026-12-06
+
+#### Un signal de mise à jour qui se voit
+
+- Le badge « Mise à jour » d'une carte d'outil devient une pastille ambre pleine avec flèche ↑, texte sombre et libellé explicite. Il n'apparaît que sur une carte en ligne dont l'application annonce une version plus récente ; la pastille verte « À jour » reste discrète et une carte hors ligne n'affiche aucun badge. En fenêtre courte, quand les pastilles sont masquées pour tenir en 2 × 2, la carte à mettre à jour garde un liseré ambre.
+- Le badge global de la barre haute reprend la même famille ambre, en pill contour, pour que les deux signaux se répondent sans se confondre.
+- Un anneau lumineux lent de 2,8 s attire l'œil sur la carte à mettre à jour ; il est supprimé sous prefers-reduced-motion: reduce, sans clignotement ni mouvement obligatoire.
+- Les contrastes sont vérifiés en clair et en sombre : badge ambre 11,13:1, badge d'en-tête 8,15:1 en clair et 10,68:1 en sombre.
+
+---
 
 ### v1.32.0 — 2026-12-06
 
