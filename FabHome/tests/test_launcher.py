@@ -6,9 +6,11 @@ simulé par un transport injecté : aucun appel réseau réel.
 """
 
 import html
+import io
 import os
 import re
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -575,6 +577,183 @@ class FabHomeLauncherTests(unittest.TestCase):
                       self.admin.get('/raccourcis').get_data(as_text=True))
         self.assertIn('suite-controls.css',
                       self.admin.get('/tableau-de-bord').get_data(as_text=True))
+
+
+    # ── Cartes photo des outils ───────────────────────────
+
+    def _register_tool(self, app_id, version='1.2.3', color='#6c757d'):
+        for app in self.models.get_suite_apps():
+            if (app.get('app_id') or '') == app_id:
+                self.models.delete_suite_app(app['id'])
+        self.models.create_suite_app(f'https://{app_id}.tools.test', {
+            'app': app_id, 'name': app_id.title(), 'version': version,
+            'suite_version': '1.0.0', 'description': 'Outil',
+            'color': color,
+        })
+        self.addCleanup(self._delete_tool, app_id)
+        return self.models.get_suite_app_by_app_id(app_id)
+
+    def _delete_tool(self, app_id):
+        for app in self.models.get_suite_apps():
+            if (app.get('app_id') or '') == app_id:
+                self.models.delete_suite_app(app['id'])
+
+    def test_les_quatre_outils_sont_des_cartes_photo(self):
+        body = self._home()
+        self.assertEqual(body.count('lz-tool lz-tool--photo'), 4)
+        for app_id in ('pretgo', 'fabtrack', 'fabboard', 'fabinventory'):
+            self.assertIn(f'/static/img/apps/{app_id}.webp', body)
+        self.assertIn('Ouvrir', body)
+        self.assertIn('--tool-blur: 0px', body)
+        self.assertIn('--tool-vignette: 80', body)
+        tools = body.split('lz-tools-grid', 1)[1].split('MES RACCOURCIS', 1)[0]
+        self.assertNotIn('lz-tool-icon', tools)
+
+    def test_une_carte_outil_suit_les_reglages_de_son_app(self):
+        app = self._register_tool('pretgo', version='2.17.0', color='#123456')
+        self.models.update_suite_app_background(
+            app['id'], 'https://images.test/pretgo.jpg',
+            opacity=35, blur=7, vignette=12, color='#123456')
+        body = self._home()
+        self.assertIn('https://images.test/pretgo.jpg', body)
+        self.assertIn('--tool-blur: 7px', body)
+        self.assertIn('--tool-vignette: 12', body)
+        self.assertIn('--tool-veil: 35', body)
+        self.assertIn('--tool-base: #123456', body)
+        self.assertIn('v2.17.0', body)
+
+    def test_photo_introuvable_revient_a_la_tuile_actuelle(self):
+        app = self._register_tool('fabtrack')
+        self.models.update_suite_app_background(
+            app['id'], '/static/img/apps/absente.webp')
+        body = self._home()
+        self.assertNotIn('absente.webp', body)
+        self.assertEqual(body.count('lz-tool lz-tool--photo'), 3)
+        self.assertIn('bi-bookmark', body)
+
+    def test_les_colonnes_de_rendu_sont_nullables_et_migrent(self):
+        app = self._register_tool('fabboard')
+        self.assertIsNone(app['background_blur'])
+        self.assertIsNone(app['background_vignette'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'old-tools.db')
+            conn = sqlite3.connect(path)
+            conn.execute("""
+                CREATE TABLE suite_apps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE,
+                    app_id TEXT NOT NULL DEFAULT '',
+                    background_url TEXT NOT NULL DEFAULT '',
+                    background_opacity INTEGER NOT NULL DEFAULT 20,
+                    color TEXT NOT NULL DEFAULT '#6c757d'
+                )
+            """)
+            conn.execute(
+                "INSERT INTO suite_apps (url, app_id, background_url, "
+                "background_opacity, color) VALUES "
+                "('http://old.test', 'old', '/uploads/suite-bg/a.png', 25, '#abcdef')")
+            conn.commit()
+            conn.close()
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                columns = [row[1] for row in
+                           conn.execute('PRAGMA table_info(suite_apps)')]
+                migrated = conn.execute(
+                    'SELECT background_url, background_opacity, color, '
+                    'background_blur, background_vignette FROM suite_apps'
+                ).fetchone()
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+        self.assertIn('background_blur', columns)
+        self.assertIn('background_vignette', columns)
+        self.assertEqual(migrated['background_url'], '/uploads/suite-bg/a.png')
+        self.assertEqual(migrated['background_opacity'], 25)
+        self.assertEqual(migrated['color'], '#abcdef')
+        self.assertIsNone(migrated['background_blur'])
+        self.assertIsNone(migrated['background_vignette'])
+
+    # ── Écran de réglages des outils ──────────────────────
+
+    def test_ecran_des_outils_reserve_a_ladmin(self):
+        response = self.client.get('/outils')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login', response.headers['Location'])
+        body = self.admin.get('/outils').get_data(as_text=True)
+        self.assertIn('Réglages des outils', body)
+        for name in ('PretGo', 'Fabtrack', 'FabBoard', 'FabInventory'):
+            self.assertIn(f'>{name}</h2>', body)
+        self.assertIn('data-bg-blur', body)
+        self.assertIn('data-bg-vignette', body)
+        self.assertIn('data-bg-veil', body)
+        self.assertIn('data-bg-color', body)
+        self.assertIn('APERÇU', body)
+        self.assertIn('js/tools.js', body)
+
+    def test_le_lanceur_lie_les_reglages_pour_ladmin(self):
+        body = self.admin.get('/').get_data(as_text=True)
+        self.assertIn('href="/outils"', body)
+        anonyme = self._home()
+        self.assertNotIn('href="/outils"', anonyme)
+
+    def test_les_reglages_dun_outil_sont_enregistres(self):
+        app = self._register_tool('fabinventory')
+        response = self.admin.post('/outils/fabinventory', data={
+            'background_library': '/static/img/apps/fabboard.webp',
+            'background_url': '',
+            'blur': '9', 'vignette': '15', 'opacity': '40',
+            'color': '#112233',
+        }, follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        updated = self.models.get_suite_app_by_app_id('fabinventory')
+        self.assertEqual(updated['id'], app['id'])
+        self.assertEqual(updated['background_url'],
+                         '/static/img/apps/fabboard.webp')
+        self.assertEqual(updated['background_blur'], 9)
+        self.assertEqual(updated['background_vignette'], 15)
+        self.assertEqual(updated['background_opacity'], 40)
+        self.assertEqual(updated['color'], '#112233')
+        body = self._home()
+        self.assertIn('/static/img/apps/fabboard.webp', body)
+        self.assertIn('--tool-blur: 9px', body)
+
+    def test_une_adresse_invalide_est_refusee(self):
+        app = self._register_tool('fabboard')
+        self.models.update_suite_app_background(
+            app['id'], '/static/img/apps/fabboard.webp')
+        response = self.admin.post('/outils/fabboard', data={
+            'background_url': 'javascript:alert(1)',
+            'blur': '4', 'vignette': '20', 'opacity': '20',
+            'color': '#6c757d',
+        }, follow_redirects=True)
+        self.assertIn("L'adresse de l'image",
+                      html.unescape(response.get_data(as_text=True)))
+        unchanged = self.models.get_suite_app_by_app_id('fabboard')
+        self.assertEqual(unchanged['background_url'],
+                         '/static/img/apps/fabboard.webp')
+        self.assertIsNone(unchanged['background_blur'])
+
+    def test_import_dune_photo_pour_un_outil(self):
+        self._register_tool('fabtrack')
+        png = b'\x89PNG\r\n\x1a\n' + b'0' * 32
+        response = self.admin.post('/outils/fabtrack', data={
+            'background_file': (io.BytesIO(png), 'photo.png'),
+            'blur': '2', 'vignette': '25', 'opacity': '20',
+            'color': '#e67e22',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        updated = self.models.get_suite_app_by_app_id('fabtrack')
+        self.assertTrue(updated['background_url'].startswith(
+            '/uploads/suite-bg/'))
+        path = os.path.join(
+            os.environ['FABHOME_DATA'], updated['background_url'].lstrip('/'))
+        self.assertTrue(os.path.isfile(path))
+        self.assertIn(updated['background_url'], self._home())
+        os.remove(path)
 
 
 if __name__ == '__main__':

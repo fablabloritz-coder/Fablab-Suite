@@ -20,10 +20,16 @@
                 <span class="lz-logo" aria-hidden="true">L</span>
                 <span class="lz-brandname">Loritz'Labs</span>
             </a>
-            <a class="lz-back" href="{{ url_for('launcher.home') }}">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i>
-                Retour au lanceur
-            </a>
+            <span class="lz-top-links">
+                <a class="lz-back" href="{{ url_for('launcher.tools_page') }}">
+                    <i class="bi bi-image" aria-hidden="true"></i>
+                    Réglages des outils
+                </a>
+                <a class="lz-back" href="{{ url_for('launcher.home') }}">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    Retour au lanceur
+                </a>
+            </span>
         </header>
 
         <main class="lz-main">

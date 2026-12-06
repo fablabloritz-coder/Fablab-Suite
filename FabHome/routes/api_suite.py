@@ -68,7 +68,7 @@ def _suite_bg_dir():
         os.environ.get('FABHOME_DATA', 'data'), 'uploads', 'suite-bg')
 
 
-def _delete_suite_background_file(background_url):
+def delete_suite_background_file(background_url):
     """Supprime l'image uploadée d'une app, sans jamais sortir du dossier."""
     prefix = '/uploads/suite-bg/'
     if not (background_url or '').startswith(prefix):
@@ -455,15 +455,10 @@ def api_suite_app_favicon(app_id):
     return response
 
 
-@bp.route('/api/suite/apps/<int:app_id>/background', methods=['POST'])
-def api_suite_app_background_upload(app_id):
-    """Enregistre l'illustration de fond d'une app (admin)."""
-    app = models.get_suite_app(app_id)
-    if not app:
-        return jsonify(error='App non trouvée'), 404
-    upload = request.files.get('file')
+def store_suite_background(upload):
+    """Valide une image d'illustration et l'enregistre ; retourne (url, erreur)."""
     if not upload or not upload.filename:
-        return jsonify(error='Fichier manquant'), 400
+        return '', 'Fichier manquant'
     ext = os.path.splitext(upload.filename)[1].lower()
     # L'extension du nom de fichier ne sert qu'à choisir une constante : le
     # nom final ne contient aucune donnée fournie par le client.
@@ -474,26 +469,38 @@ def api_suite_app_background_upload(app_id):
     elif ext == '.webp':
         suffix = '.webp'
     else:
-        return jsonify(error='Format non supporté (PNG, JPEG ou WebP)'), 400
+        return '', 'Format non supporté (PNG, JPEG ou WebP)'
     data = upload.read(SUITE_BG_MAX_BYTES + 1)
     if len(data) > SUITE_BG_MAX_BYTES:
-        return jsonify(error='Image trop volumineuse (max 2 Mo)'), 413
+        return '', 'Image trop volumineuse (max 2 Mo)'
     if not data or not _image_bytes_match_extension(data, ext):
-        return jsonify(error='Fichier image invalide'), 400
-
+        return '', 'Fichier image invalide'
     name = 'launchpad-' + uuid.uuid4().hex + suffix
     bg_dir = _suite_bg_dir()
     os.makedirs(bg_dir, exist_ok=True)
     with open(os.path.join(bg_dir, name), 'wb') as handle:
         handle.write(data)
+    return '/uploads/suite-bg/' + name, ''
 
-    _delete_suite_background_file(app.get('background_url'))
+
+@bp.route('/api/suite/apps/<int:app_id>/background', methods=['POST'])
+def api_suite_app_background_upload(app_id):
+    """Enregistre l'illustration de fond d'une app (admin)."""
+    app = models.get_suite_app(app_id)
+    if not app:
+        return jsonify(error='App non trouvée'), 404
+    url, error = store_suite_background(request.files.get('file'))
+    if error:
+        status = 413 if 'volumineuse' in error else 400
+        return jsonify(error=error), status
+
+    delete_suite_background_file(app.get('background_url'))
     opacity = models.clamp_suite_background_opacity(
         request.form.get('opacity', app.get('background_opacity')))
     models.update_suite_app_background(
-        app_id, background_url='/uploads/suite-bg/' + name, opacity=opacity)
+        app_id, background_url=url, opacity=opacity)
     return jsonify(ok=True,
-                   background_url='/uploads/suite-bg/' + name,
+                   background_url=url,
                    background_custom=True,
                    background_opacity=opacity), 201
 
@@ -521,7 +528,7 @@ def api_suite_app_background_delete(app_id):
     app = models.get_suite_app(app_id)
     if not app:
         return jsonify(error='App non trouvée'), 404
-    _delete_suite_background_file(app.get('background_url'))
+    delete_suite_background_file(app.get('background_url'))
     models.update_suite_app_background(app_id, background_url='')
     app_id_str = (app.get('app_id') or '').strip()
     return jsonify(
@@ -581,7 +588,7 @@ def api_suite_delete(app_id):
     """Supprime une app de la suite et son illustration personnalisée."""
     app = models.get_suite_app(app_id)
     if app:
-        _delete_suite_background_file(app.get('background_url'))
+        delete_suite_background_file(app.get('background_url'))
     models.delete_suite_app(app_id)
     return jsonify(ok=True)
 

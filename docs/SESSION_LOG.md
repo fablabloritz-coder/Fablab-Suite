@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.27.0 : cartes photo des outils et réglages
+
+**Fonctionnel**
+- Les quatre tuiles d'outils redeviennent des cartes photo : image en couverture
+  centrée, dégradé bas, titre, description, version et « Ouvrir → ». La grille
+  4/2 colonnes, le bandeau et les raccourcis colorés de 1.26.0 ne changent pas.
+- `/outils`, réservé à l'admin, règle par application la photo (bibliothèque,
+  import ou URL), le flou 0-10, le vignettage 0-80, le voile 0-50 et la couleur
+  de base, avec un aperçu de carte. Les onglets Widgets et Services restent
+  fermés.
+- `background_url`, `background_opacity` et `color` sont réutilisés tels quels ;
+  `background_blur` et `background_vignette` arrivent en colonnes nullables avec
+  migration douce. Une image introuvable laisse la tuile icône + titre.
+
+**Vérifié**
+- Tests FabHome 211, racine 443, smoke FabHome et régression visuelle FabHome
+  (moins de 1 % de pixels différents).
+- Captures Playwright : lanceur clair/sombre en 1440 et 390, photo absente,
+  flou à 10 et écran `/outils` clair/sombre.
+
+**Non vérifié**
+- Le rendu sur l'installation réelle (photos et données de production) et le
+  cas d'une URL d'image distante lente ou indisponible.
+
+**Prochaine action**
+- Steven ouvre `/outils`, ajuste les quatre cartes puis confirme le cadrage de
+  PretGo sur son serveur.
+
+---
+
 ## 2026-12-06 — FabHome 1.26.0 : une couleur par raccourci
 
 **Fonctionnel**

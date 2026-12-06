@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.27.0 — 2026-12-06
+
+#### Les cartes photo des outils et leurs réglages
+
+- Les quatre tuiles d'outils redeviennent des cartes photo : image en couverture centrée, dégradé bas, titre, description, version et lien « Ouvrir → ». La grille 4/2 colonnes, le bandeau et les raccourcis colorés de 1.26.0 ne changent pas ; si l'image manque, la tuile icône + titre revient à la place.
+- Un écran /outils réservé à l'admin règle chaque application : photo (bibliothèque, import ou URL), flou 0-10, vignettage 0-80, voile 0-50 et couleur de base, avec un aperçu de carte à côté. Les onglets Widgets et Services ne reviennent pas.
+- Les réglages déjà en base (background_url, background_opacity, color) sont réutilisés tels quels ; deux colonnes nullables background_blur et background_vignette migrent sans écraser l'existant et retombent sur les réglages globaux. Le fond couvre et se centre sur les quatre cartes, ce qui supprime le raccord de PretGo.
+
+---
+
 ### v1.26.0 — 2026-12-06
 
 #### Une couleur par raccourci

@@ -158,6 +158,8 @@ def init_db():
             last_error             TEXT    NOT NULL DEFAULT '',
             background_url         TEXT    NOT NULL DEFAULT '',
             background_opacity     INTEGER NOT NULL DEFAULT 20,
+            background_blur        INTEGER,
+            background_vignette    INTEGER,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
     ''')
@@ -283,6 +285,10 @@ def init_db():
         conn.execute("ALTER TABLE suite_apps ADD COLUMN background_url TEXT NOT NULL DEFAULT ''")
     if 'background_opacity' not in suite_cols:
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 20')
+    if 'background_blur' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_blur INTEGER')
+    if 'background_vignette' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_vignette INTEGER')
 
     shortcuts_cols = [r[1] for r in conn.execute(
         "PRAGMA table_info(shortcuts)").fetchall()]
@@ -964,8 +970,11 @@ SUITE_BLUR_DEFAULT = 3
 SUITE_BLUR_MAX = 10
 SUITE_TINT_DEFAULT = 30
 SUITE_TINT_MAX = 50
+_SUITE_BACKGROUND_REMOTE = re.compile(
+    r'^https?://[^\s"\'()<>\\]{1,480}$')
 _SUITE_BACKGROUND_PATH = re.compile(
-    r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
+    r'^/(?:uploads/(?:suite-bg|icons)|static/img/apps)/'
+    r'[A-Za-z0-9][A-Za-z0-9._-]*$')
 
 
 LAUNCHPAD_STATUS_META = {
@@ -990,8 +999,10 @@ def get_suite_apps():
 
 
 def safe_suite_background_url(value):
-    """Chemin d'illustration accepté : upload local ou visuel livré avec l'app."""
+    """Illustration acceptée : upload local, visuel livré ou URL http(s)."""
     value = (value or '').strip()
+    if _SUITE_BACKGROUND_REMOTE.match(value):
+        return value
     if '..' in value or not _SUITE_BACKGROUND_PATH.match(value):
         return ''
     return value
@@ -1085,6 +1096,15 @@ def get_launchpad_apps():
     return [_launchpad_app_view(app) for app in apps]
 
 
+def get_suite_app_by_app_id(app_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM suite_apps WHERE app_id=? ORDER BY id LIMIT 1',
+        ((app_id or '').strip(),)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
 def get_suite_app(app_id):
     conn = get_db()
     row = conn.execute('SELECT * FROM suite_apps WHERE id=?', (app_id,)).fetchone()
@@ -1171,8 +1191,9 @@ def update_suite_app_status(app_id, status, error=''):
     conn.close()
 
 
-def update_suite_app_background(app_id, background_url=None, opacity=None):
-    """Met à jour l'illustration de fond d'une app (URL et/ou opacité)."""
+def update_suite_app_background(app_id, background_url=None, opacity=None,
+                                blur=None, vignette=None, color=None):
+    """Met à jour l'illustration de fond et son rendu pour une app."""
     sets, params = [], []
     if background_url is not None:
         sets.append('background_url=?')
@@ -1180,6 +1201,15 @@ def update_suite_app_background(app_id, background_url=None, opacity=None):
     if opacity is not None:
         sets.append('background_opacity=?')
         params.append(clamp_suite_background_opacity(opacity))
+    if blur is not None:
+        sets.append('background_blur=?')
+        params.append(clamp_suite_blur(blur))
+    if vignette is not None:
+        sets.append('background_vignette=?')
+        params.append(clamp_suite_vignette(vignette))
+    if color is not None:
+        sets.append('color=?')
+        params.append(color)
     if not sets:
         return False
     params.append(app_id)
