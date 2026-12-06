@@ -292,6 +292,9 @@ def _tool_image_available(url):
 
 
 def _tool_color(app_id, app):
+    color = ((app or {}).get('background_color') or '').strip()
+    if _TOOL_COLOR_RE.match(color):
+        return color
     color = ((app or {}).get('color') or '').strip()
     if _TOOL_COLOR_RE.match(color):
         return color
@@ -434,12 +437,18 @@ def tools_page():
         version = ((app or {}).get('version') or '').strip()
         rows.append({
             'app_id': tool['app_id'],
+            'registered_id': (app or {}).get('id'),
             'name': tool['name'],
             'description': tool['description'],
             'icon': tool['icon'],
             'version': f'v{version}' if version else '—',
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
             'registered': app is not None,
+            'stored_background': ((app or {}).get('background_url') or ''),
+            'stored_blur': (app or {}).get('background_blur'),
+            'stored_vignette': (app or {}).get('background_vignette'),
+            'stored_opacity': (app or {}).get('background_opacity'),
+            'stored_color': ((app or {}).get('background_color') or ''),
             **style,
         })
     return render_template(

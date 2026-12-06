@@ -242,6 +242,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.28.1 — 2026-12-06
+
+#### Les réglages de fond s'appliquent vraiment
+
+- Les réglages de /outils ne sont plus perdus quand une application se réannonce ou rafraîchit son manifeste : le flou, le vignettage, le voile et la couleur de base sont conservés, et la couleur de base dispose désormais de sa propre colonne au lieu d'être écrasée par la couleur du manifeste.
+- La couleur de base teinte la photo et reste visible, avec le vignettage, sur une carte sans photo. Le flou s'applique à un calque agrandi qui déborde de la carte, sans couture sur les bords.
+- Une migration reprend les anciens réglages globaux de flou et de vignettage ainsi que la couleur déjà enregistrée, sans écraser une valeur déjà réglée ; elle est idempotente et rejouable.
+- /outils affiche pour chaque application les valeurs en base et les valeurs réellement appliquées à la carte, avec l'URL ou l'absence de photo. L'aperçu de /outils et la carte de l'accueil utilisent le même composant de rendu.
+
+---
+
 ### v1.28.0 — 2026-12-06
 
 #### Des cartes d'outils plein cadre, avec leurs états réels
