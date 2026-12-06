@@ -3,7 +3,7 @@
     {
       "version": "1.24.0",
       "date": "2026-12-06",
-      "title": "FabHome v1.24.0 — Boutons de la suite et suivi des mises à jour",
+      "title": "Boutons de la suite et suivi des mises à jour",
       "notes": [
         "Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.",
         "Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.",

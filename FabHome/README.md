@@ -244,7 +244,7 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 ### v1.24.0 — 2026-12-06
 
-#### FabHome v1.24.0 — Boutons de la suite et suivi des mises à jour
+#### Boutons de la suite et suivi des mises à jour
 
 - Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.
 - Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.
