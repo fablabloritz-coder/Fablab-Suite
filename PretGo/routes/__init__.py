@@ -7,7 +7,7 @@ from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.24.1"
+APP_VERSION = "1.25.0"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -157,6 +157,7 @@ def _check_health():
 def register_blueprints(app):
     """Importe et enregistre tous les blueprints auprès de l'application Flask."""
     from routes.core import bp as core_bp
+    from routes.password_reset import bp as password_reset_bp
     from routes.tournee import bp as tournee_bp
     from routes.api_pronote import bp as api_pronote_bp, warn_if_token_missing
     from routes.prets import bp as prets_bp
@@ -170,6 +171,7 @@ def register_blueprints(app):
     from fabsuite_core.manifest import create_fabsuite_blueprint
 
     app.register_blueprint(core_bp)
+    app.register_blueprint(password_reset_bp)
     app.register_blueprint(tournee_bp)
     app.register_blueprint(api_pronote_bp)
     app.register_blueprint(prets_bp)

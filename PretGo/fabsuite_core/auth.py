@@ -224,6 +224,31 @@ class AdminAuth:
             self._write(data)
             return True, "Mot de passe modifié."
 
+    def reset_password(self, new_password):
+        """Remplace le mot de passe sans connaitre l'ancien.
+
+        Réservé aux parcours de récupération déjà authentifiés par un jeton
+        (ou par le CLI local). Incrémente ``session_version`` : toutes les
+        sessions ouvertes sont révoquées. Retourne ``(ok, message)``.
+        """
+        if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
+            return False, (
+                f"Le nouveau mot de passe doit faire au moins "
+                f"{MIN_PASSWORD_LENGTH} caractères."
+            )
+        if new_password == DEFAULT_ADMIN_PASSWORD:
+            return False, "Choisissez un mot de passe différent de 1234."
+        with _STORE_LOCK:
+            data = self._load()
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            data["password_hash"] = generate_password_hash(new_password)
+            data["must_change_password"] = False
+            data["session_version"] = self.session_version() + 1
+            data["password_changed_at"] = now
+            data["updated_at"] = now
+            self._write(data)
+        return True, "Mot de passe réinitialisé."
+
 
 class AuditLog:
     """Journal JSONL append-only des actions sensibles, une ligne par événement.
@@ -453,6 +478,8 @@ button:hover{background:#1d4ed8}
 .info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
 .back{display:block;text-align:center;margin-top:20px;font-size:13px;color:#64748b;text-decoration:none}
 .back:hover{color:#2563eb}
+.forgot{display:block;text-align:center;margin-top:14px;font-size:13px;color:#2563eb;text-decoration:none}
+.forgot:hover{text-decoration:underline}
 .note{text-align:center;font-size:12px;color:#94a3b8;margin:18px 0 0;line-height:1.5}
 .hint{font-size:12px;color:#64748b;margin:6px 0 0}
 .logout{display:block;text-align:center;margin-top:14px;font-size:13px;color:#b91c1c;text-decoration:none}
@@ -479,6 +506,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
       <input id="password" type="password" name="password" autocomplete="current-password" required></div>
     <button type="submit">Se connecter</button>
   </form>
+  {% if forgot_url %}<a class="forgot" href="{{ forgot_url }}">Mot de passe oublié ?</a>{% endif %}
   <a class="back" href="{{ back_url }}">← Retour à l'application</a>
   <p class="note">L'administration sert à configurer {{ brand }}.<br>Son usage courant reste accessible sans connexion.</p>
 </main></body></html>
@@ -592,7 +620,7 @@ def _csrf_value():
     return token
 
 
-def _render_login(brand, back_url, next_url, error=None):
+def _render_login(brand, back_url, next_url, error=None, forgot_url=None):
     return render_template_string(
         _LOGIN_TEMPLATE,
         style=_BASE_STYLE,
@@ -606,7 +634,19 @@ def _render_login(brand, back_url, next_url, error=None):
         default_password=DEFAULT_ADMIN_PASSWORD,
         username=DEFAULT_ADMIN_USERNAME,
         csrf=_csrf_value(),
+        forgot_url=forgot_url,
     )
+
+
+def _resolve_forgot_url(provider):
+    """Retourne un lien interne sur, ou None si le fournisseur echoue."""
+    if not provider:
+        return None
+    try:
+        value = provider() if callable(provider) else provider
+    except Exception:
+        return None
+    return _safe_next(value)
 
 
 def _render_password(brand, next_url, error=None):
@@ -631,7 +671,7 @@ def _render_password(brand, next_url, error=None):
 #  BLUEPRINT
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _build_blueprint(brand, login_redirect):
+def _build_blueprint(brand, login_redirect, forgot_password_url=None):
     bp = Blueprint("fabsuite_admin", __name__, url_prefix="/admin")
 
     @bp.route("/login", methods=["GET", "POST"])
@@ -671,7 +711,13 @@ def _build_blueprint(brand, login_redirect):
                 _record_login_failure(ip)
                 _audit("login_failure")
                 error = "Identifiant ou mot de passe incorrect."
-        return _render_login(brand, login_redirect, next_url, error)
+        return _render_login(
+            brand,
+            login_redirect,
+            next_url,
+            error,
+            _resolve_forgot_url(forgot_password_url),
+        )
 
     @bp.route("/logout")
     def logout():
@@ -761,6 +807,7 @@ def init_admin_auth(
     legacy_hash=None,
     legacy_must_change=None,
     csrf_exempt_endpoints=None,
+    forgot_password_url=None,
 ):
     """Installe le compte administrateur commun sur une application Flask.
 
@@ -770,6 +817,10 @@ def init_admin_auth(
     ``csrf_exempt_endpoints`` liste les endpoints qui ne peuvent pas porter de
     jeton (API inter-applications, par exemple). Les endpoints du blueprint
     ``fabsuite`` et ``static`` sont toujours exemptés.
+
+    ``forgot_password_url`` est un chemin interne ou un appelable qui renvoie
+    ce chemin (None pour masquer le lien). PretGo l'utilise pour n'afficher
+    « Mot de passe oublié » que si le SMTP est configuré.
     """
     csrf_exempt = frozenset(csrf_exempt_endpoints or ())
     store = AdminAuth(data_dir)
@@ -789,7 +840,11 @@ def init_admin_auth(
 
     app.extensions["fabsuite_auth"] = store
     app.extensions["fabsuite_audit"] = AuditLog(data_dir, app_name)
-    app.register_blueprint(_build_blueprint(brand or app_name, login_redirect))
+    app.register_blueprint(
+        _build_blueprint(
+            brand or app_name, login_redirect, forgot_password_url
+        )
+    )
 
     @app.context_processor
     def _inject_admin_context():

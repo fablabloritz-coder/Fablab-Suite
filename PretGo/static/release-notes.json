@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.25.0",
+      "date": "2026-12-06",
+      "title": "Récupération du mot de passe admin",
+      "notes": [
+        "Commande de secours `./fabsuite-ubuntu.sh reset-password --confirm` (ou `--generate`) : elle agit directement sur `admin_auth.json`, avec sauvegarde, audit sans secret et révocation des sessions, même si PretGo est arrêté.",
+        "Le CLI `suite_admin.py` accepte `--data-dir` pour cibler le volume Docker, et exige désormais `--yes`/`--confirm` pour toute écriture.",
+        "Lien « Mot de passe oublié » sur la connexion lorsque le SMTP est configuré : jeton à usage unique de 15 minutes, stocké uniquement haché, message neutre et limitation des demandes.",
+        "Le jeton est consommé avant l'écriture du compte ; un jeton expiré, déjà utilisé ou inconnu ne modifie rien et n'est jamais réaffiché.",
+        "Documentation des deux voies dans `PretGo/README.md`, `INSTALL_UBUNTU.md` et `docs/RECUPERATION_ADMIN.md`."
+      ]
+    },
+    {
       "version": "1.24.1",
       "date": "2026-12-06",
       "title": "Réglages Pronote : messages de repli clarifiés",

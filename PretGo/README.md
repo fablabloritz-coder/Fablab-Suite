@@ -81,7 +81,7 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 - **Personnalisation du bip sonore** lors des scans webcam : choix du volume et du type de bip (sine, carré, triangle, dent de scie), test instantané, réglages persistants sur toutes les pages
 - Réinitialisation de la base de données
 - Génération de données de démonstration dynamiques (s'adapte aux catégories configurées)
-- **Configuration email SMTP** : test connexion, activation/désactivation, template customisable
+- **Configuration email SMTP** : test connexion, activation/désactivation, template customisable ; sert aussi au lien « Mot de passe oublié » quand l'adresse de référence est renseignée
 - **Gestion du scheduler email** : configure horaire, jours, limite de tentatives avec interface visuelle
 ### Ergonomie du scan
 - Bouton de scan toujours visible dans la barre de navigation
@@ -661,7 +661,67 @@ Au premier lancement, l'application crée automatiquement :
 2. L'application vous demande immédiatement de **personnaliser votre mot de passe**
 3. Le compte est stocké haché dans `data/admin_auth.json`, avec un cookie de session propre à PretGo
 
-**Mot de passe oublié** : supprimez `data/admin_auth.json` puis redémarrez l'application. Le compte revient à `admin` / `1234` et le changement sera de nouveau imposé. Ce fichier est local à l'installation : aucune donnée métier n'est perdue.
+### Récupération du mot de passe admin
+
+Deux voies existent. La première ne dépend ni du réseau ni du serveur mail.
+
+#### Voie de secours, sans email (toujours disponible)
+
+Sur le serveur Ubuntu, depuis le dossier d'installation :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+```
+
+La commande demande le nouveau mot de passe deux fois, sans l'afficher. Pour
+générer un mot de passe temporaire complexe, affiché **une seule fois** :
+
+```bash
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+Elle agit directement sur `PretGo/docker-data/data/admin_auth.json` (ou le
+dossier `PRETGO_DATA_PATH` du `.env`), même si PretGo est arrêté ou injoignable.
+Avant d'écrire, elle sauvegarde l'ancien fichier en
+`admin_auth.json.bak-AAAAMMJJ-HHMMSS`, incrémente `session_version` (les
+sessions admin ouvertes sont révoquées) et ajoute un événement
+`auth_reset_cli` dans `audit.log`. Le mot de passe n'est jamais écrit dans le
+journal ni passé en argument. L'application n'a pas besoin d'être redémarrée :
+elle relit le fichier à la connexion suivante.
+
+En local, dans le monorepo, sans Docker :
+
+```bash
+python3 suite_admin.py auth reset --app pretgo \
+  --data-dir PretGo/data --yes --generate
+```
+
+Pour une installation Docker vue depuis la racine du monorepo, remplacez
+`--data-dir PretGo/data` par `--data-dir PretGo/docker-data/data`. Sans
+`--generate`, le CLI lit le mot de passe sur l'entrée standard avec
+`--password-stdin`. `--yes` (ou `--confirm`) est obligatoire : sans lui, rien
+n'est modifié. `python3 suite_admin.py auth reset --help` liste toutes les
+options.
+
+#### Voie par email (complément)
+
+Le lien **Mot de passe oublié** n'apparaît sur la page de connexion que si les
+réglages SMTP sont complets : hôte, expéditeur (`rappel_email_from`) et adresse
+de référence (`rappel_email_reference_email`) dans **Admin → Réglages → Email**.
+Le lien est envoyé à cette adresse de référence, jamais à une adresse saisie
+dans le formulaire. Il est valable **15 minutes**, à **usage unique**, et lié au
+compte `admin` ; demander un nouveau lien invalide le précédent.
+
+La page de demande ne révèle pas si un compte existe : elle affiche toujours le
+même message neutre. Les demandes sont limitées à 3 par tranche de 15 minutes
+et les tentatives sur un jeton à 5. Le jeton n'est stocké que sous forme
+d'empreinte SHA-256 dans la table `password_reset_tokens`.
+
+Si le SMTP est absent, incomplet ou en panne, aucun message n'est envoyé : la
+page affiche la commande de secours ci-dessus. La voie email n'est jamais le
+seul moyen de récupérer le compte. Un lien invalide, expiré ou déjà utilisé
+affiche le même message générique et ne modifie rien.
 
 
 ### Réglages disponibles
@@ -772,6 +832,18 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.25.0 — 2026-12-06
+
+#### Récupération du mot de passe admin
+
+- Commande de secours `./fabsuite-ubuntu.sh reset-password --confirm` (ou `--generate`) : elle agit directement sur `admin_auth.json`, avec sauvegarde, audit sans secret et révocation des sessions, même si PretGo est arrêté.
+- Le CLI `suite_admin.py` accepte `--data-dir` pour cibler le volume Docker, et exige désormais `--yes`/`--confirm` pour toute écriture.
+- Lien « Mot de passe oublié » sur la connexion lorsque le SMTP est configuré : jeton à usage unique de 15 minutes, stocké uniquement haché, message neutre et limitation des demandes.
+- Le jeton est consommé avant l'écriture du compte ; un jeton expiré, déjà utilisé ou inconnu ne modifie rien et n'est jamais réaffiché.
+- Documentation des deux voies dans `PretGo/README.md`, `INSTALL_UBUNTU.md` et `docs/RECUPERATION_ADMIN.md`.
+
+---
 
 ### v1.24.1 — 2026-12-06
 
