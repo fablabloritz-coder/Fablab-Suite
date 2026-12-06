@@ -1226,7 +1226,7 @@ class LayoutTests(unittest.TestCase):
         layout, message = tournee.read_layout(path)
 
         self.assertIsNone(layout)
-        self.assertIn("Disposition invalide", message)
+        self.assertIn("Fichier de repli invalide", message)
         self.assertIn("JSON invalide", message)
         self.assertIn("Tri par défaut utilisé", message)
 
@@ -1297,6 +1297,172 @@ class LayoutTests(unittest.TestCase):
 
         self.assertEqual([row["room"] for row in rows], ["B2", "L120", "AAA"])
         self.assertEqual([row["zone"] for row in rows], ["Bâtiment B", "Bâtiment A — 1er étage", "Salles non déclarées"])
+
+
+class DbLayoutTests(unittest.TestCase):
+    """La base PretGo est la source principale de la disposition."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="tournee-layout-db-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.db = self.root / "gestion_prets.db"
+        self.file = self.root / "etablissement.json"
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                "CREATE TABLE parametres ("
+                "cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)"
+            )
+            conn.execute(
+                "INSERT INTO parametres (cle, valeur) "
+                "VALUES ('autre_reglage', 'garder')"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _layout(self, zone_id="A1", name="Bâtiment A"):
+        return tournee.parse_layout(
+            {
+                "version": 1,
+                "etablissement": "Lycée base",
+                "zones": [{"id": zone_id, "nom": name, "ordre": 10}],
+                "salles": [{"motif": "L1*", "zone": zone_id}],
+                "defaut": {"zone": "ZZ", "nom": "Salles non déclarées"},
+            }
+        )
+
+    def _setting(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            row = conn.execute(
+                "SELECT valeur FROM parametres WHERE cle = ?",
+                (tournee.LAYOUT_DB_KEY,),
+            ).fetchone()
+        finally:
+            conn.close()
+        return row[0] if row is not None else None
+
+    def test_save_then_read_from_database(self):
+        tournee.save_layout(self._layout(), self.db)
+
+        layout, message = tournee.read_layout(self.file, db_path=self.db)
+
+        self.assertEqual(message, "")
+        self.assertIsNotNone(layout)
+        self.assertEqual(layout.origin, "base PretGo")
+        self.assertEqual(layout.etablissement, "Lycée base")
+        self.assertEqual(layout.zones["a1"].nom, "Bâtiment A")
+
+    def test_database_wins_over_file(self):
+        tournee.write_layout(self._layout("F1", "Fichier"), self.file)
+        tournee.save_layout(self._layout("B1", "Base"), self.db)
+
+        layout, message = tournee.read_layout(self.file, db_path=self.db)
+
+        self.assertEqual(message, "")
+        self.assertEqual(layout.zones["b1"].nom, "Base")
+        self.assertNotIn("f1", layout.zones)
+
+    def test_file_is_used_when_database_has_no_setting(self):
+        tournee.write_layout(self._layout("F1", "Fichier"), self.file)
+
+        layout, message = tournee.read_layout(self.file, db_path=self.db)
+
+        self.assertEqual(message, "")
+        self.assertEqual(layout.origin, str(self.file))
+        self.assertEqual(layout.zones["f1"].nom, "Fichier")
+
+    def test_invalid_database_falls_back_to_file(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO parametres (cle, valeur) "
+                "VALUES (?, ?)",
+                (tournee.LAYOUT_DB_KEY, "{"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        tournee.write_layout(self._layout("F1", "Fichier"), self.file)
+
+        layout, message = tournee.read_layout(self.file, db_path=self.db)
+
+        self.assertIsNotNone(layout)
+        self.assertEqual(layout.zones["f1"].nom, "Fichier")
+        self.assertIn("Configuration en base invalide", message)
+        self.assertIn("Fichier de repli utilisé", message)
+
+    def test_invalid_database_and_file_fall_back_to_default(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO parametres (cle, valeur) "
+                "VALUES (?, ?)",
+                (tournee.LAYOUT_DB_KEY, "{"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.file.write_text("{", encoding="utf-8")
+
+        layout, message = tournee.read_layout(self.file, db_path=self.db)
+
+        self.assertIsNone(layout)
+        self.assertIn("Configuration en base invalide", message)
+        self.assertIn("Tri par défaut utilisé", message)
+
+    def test_save_keeps_a_single_row_and_other_settings(self):
+        tournee.save_layout(self._layout("A1"), self.db)
+        tournee.save_layout(self._layout("B1"), self.db)
+
+        conn = sqlite3.connect(self.db)
+        try:
+            rows = conn.execute(
+                "SELECT cle, valeur FROM parametres ORDER BY cle"
+            ).fetchall()
+        finally:
+            conn.close()
+
+        self.assertEqual(
+            [row[0] for row in rows],
+            ["autre_reglage", tournee.LAYOUT_DB_KEY],
+        )
+        self.assertEqual(rows[0][1], "garder")
+        self.assertIn("\"id\":\"B1\"", rows[1][1])
+
+    def test_save_refuses_an_incoherent_layout_without_writing(self):
+        incoherent = tournee.Layout(
+            zones={tournee._normalize("ZZ"): tournee.Zone(id="ZZ")}
+        )
+
+        with self.assertRaises(tournee.LayoutError):
+            tournee.save_layout(incoherent, self.db)
+
+        self.assertIsNone(self._setting())
+
+    def test_export_json_is_reloadable_and_uses_the_schema(self):
+        layout = self._layout()
+
+        text = tournee.layout_to_json(layout)
+        reloaded = tournee.parse_layout_text(text)
+        payload = json.loads(text)
+
+        self.assertEqual(
+            tournee.layout_to_dict(reloaded), tournee.layout_to_dict(layout)
+        )
+        self.assertEqual(
+            list(payload),
+            ["version", "etablissement", "zones", "salles", "defaut"],
+        )
+        self.assertEqual(payload["version"], 1)
+
+    def test_parse_layout_text_rejects_invalid_json(self):
+        with self.assertRaises(tournee.LayoutError) as caught:
+            tournee.parse_layout_text("{")
+
+        self.assertIn("JSON invalide", str(caught.exception))
 
 
 class TourneeSortCliTests(unittest.TestCase):

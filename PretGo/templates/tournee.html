@@ -109,11 +109,40 @@
     </div>
     <div class="card-body">
         <p class="small text-muted mb-2">
-            Fichier : <code>{{ layout_file }}</code> — JSON lisible et modifiable
-            à la main. Dans un même créneau, les zones passent par
-            <code>ordre</code> croissant, puis les salles ; les salles non
-            reconnues passent en dernier.
+            Configuration enregistrée dans la <strong>base PretGo</strong>
+            (persistée avec les données, aucun montage de volume nécessaire).
+            Elle est lue avant le fichier de repli
+            <code>{{ layout_file }}</code>, puis le tri par défaut. Dans un même
+            créneau, les zones passent par <code>ordre</code> croissant, puis
+            les salles ; les salles non reconnues passent en dernier.
         </p>
+        {% if layout %}
+        <p class="small text-muted mb-2">
+            Source utilisée :
+            <span class="badge text-bg-light border">{{ layout.origin }}</span>
+        </p>
+        {% endif %}
+
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <a class="btn btn-sm btn-outline-primary"
+               href="{{ url_for('tournee.etablissement_export') }}">
+                <i class="bi bi-download"></i> Exporter le JSON
+            </a>
+            <form method="post" action="{{ url_for('tournee.etablissement') }}"
+                  enctype="multipart/form-data"
+                  class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="hidden" name="date" value="{{ day.isoformat() }}">
+                <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                <input type="hidden" name="action" value="import">
+                <input type="file" name="fichier"
+                       class="form-control form-control-sm w-auto"
+                       accept=".json,application/json"
+                       aria-label="Fichier JSON à importer" required>
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-upload"></i> Importer
+                </button>
+            </form>
+        </div>
         {% if layout_warning %}
         <div class="alert alert-warning py-2 small" role="alert">
             <i class="bi bi-exclamation-triangle me-1"></i>{{ layout_warning }}
@@ -121,7 +150,8 @@
         {% elif not layout %}
         <div class="alert alert-info py-2 small" role="alert">
             Aucune disposition enregistrée : le tri par défaut s'applique.
-            Ajoutez une zone puis un motif de salle pour la créer.
+            Ajoutez une zone puis un motif de salle, ou importez un JSON,
+            pour l'enregistrer dans la base PretGo.
         </div>
         {% elif layout.etablissement %}
         <div class="small text-muted mb-2">

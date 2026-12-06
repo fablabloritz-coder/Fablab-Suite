@@ -119,16 +119,22 @@ pas : créneau, puis salle, puis nom.
 
 L'**ordre de visite** se choisit dans la page : créneau puis salle (défaut),
 salle puis créneau, retard le plus long d'abord, ou **disposition de mon
-établissement**. Ce dernier mode lit `PretGo/data/etablissement.json`
-(surchargeable par `PRETGO_ETABLISSEMENT_CONFIG`), un JSON commun à tous les
-lycées : des zones avec un `ordre`, des motifs de salle (`L1*`, `B2`) et une
-zone par défaut. Dans un même créneau, les zones passent par ordre croissant,
-puis les salles ; les salles non reconnues passent en dernier. Un fichier
-absent ou vide retombe silencieusement sur le tri par défaut, un fichier
-invalide affiche un message clair et retombe aussi, sans plantage. Le panneau
-« Adapter l'ordre à mon établissement » permet d'ajouter ou de supprimer
-zones et motifs, avec validation et aperçu de l'ordre obtenu ; le fichier
-reste modifiable à la main.
+établissement**. Ce dernier mode lit d'abord la **base PretGo** (clé
+`tournee_etablissement_json`, table `parametres`), puis, si la clé est absente,
+le fichier de repli `PretGo/data/etablissement.json` (surchargeable par
+`PRETGO_ETABLISSEMENT_CONFIG`), puis le tri par défaut. Un JSON commun à tous
+les lycées : des zones avec un `ordre`, des motifs de salle (`L1*`, `B2`) et
+une zone par défaut. Dans un même créneau, les zones passent par ordre
+croissant, puis les salles ; les salles non reconnues passent en dernier. Un
+fichier invalide n'empêche jamais l'affichage : message clair et repli, sans
+plantage. La configuration étant dans la base déjà persistée, **aucun montage
+de volume n'est nécessaire** pour la conserver au rebuild.
+
+Le panneau « Adapter l'ordre à mon établissement » permet d'ajouter ou de
+supprimer zones et motifs, avec validation avant écriture, ainsi que
+**d'exporter** le JSON standard ou d'**en importer** un autre (validé puis
+enregistré en une seule ligne, sans aucune écriture Pronote). Le fichier de
+repli reste modifiable à la main pour un dépôt/versionnement.
 
 Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
 `tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
@@ -560,6 +566,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.21.0 — 2026-12-06
+
+#### Tournée : configuration d'établissement persistée en base
+
+- La configuration d'établissement de la tournée est désormais stockée dans la base PretGo (clé tournee_etablissement_json), donc conservée aux rebuilds et aux mises à jour sans monter de volume.
+- Ordre de lecture : base PretGo d'abord, puis le fichier PretGo/data/etablissement.json s'il existe, puis le tri par défaut ; un fichier invalide affiche un message clair sans empêcher la tournée de s'afficher.
+- Le panneau « Adapter l'ordre à mon établissement » propose Exporter et Importer le JSON standard ; l'import est validé (doublons, zone inconnue, ordre non numérique, motif invalide) et enregistré en une seule ligne, sans aucune écriture Pronote.
+- La CLI --tri etablissement lit la base quand elle est disponible, sinon le fichier.
+
+---
 
 ### v1.20.0 — 2026-12-06
 
