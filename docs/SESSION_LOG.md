@@ -6,7 +6,7 @@ action imperative.
 
 ---
 
-## 2026-12-06 — FabHome 1.27.0 : cartes photo des outils et réglages
+## 2026-12-06 — FabHome 1.27.0/1.27.1 : cartes photo des outils et réglages
 
 **Fonctionnel**
 - Les quatre tuiles d'outils redeviennent des cartes photo : image en couverture
