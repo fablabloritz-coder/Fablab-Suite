@@ -1,9 +1,17 @@
 {
   "history": [
     {
+      "version": "1.24.1",
+      "date": "2026-12-06",
+      "title": "Correction du titre de la release 1.24.0",
+      "notes": [
+        "Le titre de la release 1.24.0 est publié sans préfixe dupliqué. Aucun changement fonctionnel."
+      ]
+    },
+    {
       "version": "1.24.0",
       "date": "2026-12-06",
-      "title": "FabHome v1.24.0 — Boutons de la suite et suivi des mises à jour",
+      "title": "Boutons de la suite et suivi des mises à jour",
       "notes": [
         "Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.",
         "Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.",
@@ -305,17 +313,6 @@
         "Correction de l'affichage des informations tronquées dans les widgets de liste."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.1"
-    },
-    {
-      "version": "1.7.0",
-      "date": "2026-05-13",
-      "title": "Grille 16:9, cellules carrées et bibliothèque d'icônes",
-      "notes": [
-        "Grille fixe 16×9 cellules carrées : les cellules s'adaptent automatiquement à la résolution de l'écran sans jamais déborder (calcul min largeur / hauteur viewport).",
-        "Widget Raccourci enrichi : prévisualisation de l'icône en temps réel, extraction automatique du favicon depuis l'URL du lien, upload d'une image personnalisée.",
-        "Bibliothèque d'icônes intégrée : retrouvez directement dans la modale toutes les images que vous avez uploadées pour les sélectionner en un clic.",
-        "Onglet Icônes dans les Réglages : gérez votre bibliothèque d'icônes (ajout et suppression) sans quitter FabHome."
-      ]
     }
   ],
   "_source": "manuel"
