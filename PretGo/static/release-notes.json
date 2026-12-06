@@ -10,7 +10,8 @@
         "Lien « Mot de passe oublié » sur la connexion lorsque le SMTP est configuré : jeton à usage unique de 15 minutes, stocké uniquement haché, message neutre et limitation des demandes.",
         "Le jeton est consommé avant l'écriture du compte ; un jeton expiré, déjà utilisé ou inconnu ne modifie rien et n'est jamais réaffiché.",
         "Documentation des deux voies dans `PretGo/README.md`, `INSTALL_UBUNTU.md` et `docs/RECUPERATION_ADMIN.md`."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.25.0"
     },
     {
       "version": "1.24.1",
