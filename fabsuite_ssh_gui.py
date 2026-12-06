@@ -71,6 +71,7 @@ MAINTENANCE_APPS = {
 }
 MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
+PRETGO_APP_NAME = "PretGo"
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
@@ -287,6 +288,14 @@ class FabSuiteBackend:
         @eel.expose
         def action_backup():
             self.action_backup()
+
+        @eel.expose
+        def action_reset_pretgo_password(
+            mode, password="", password_confirm="", confirmation=""
+        ):
+            self.action_reset_pretgo_password(
+                mode, password, password_confirm, confirmation
+            )
 
         @eel.expose
         def action_verify_snapshots():
@@ -883,12 +892,18 @@ class FabSuiteBackend:
             "Verifie la cible, les identifiants et le reseau, puis reessaie.",
         )
 
-    def _exec_remote_capture(self, command, timeout_sec=180):
+    def _exec_remote_capture(
+        self, command, timeout_sec=180, stdin_data=None, log_output=True
+    ):
         """Execute une commande en journalisant sa sortie et la retourne.
 
         Contrairement a `_exec_remote_simple`, un code non nul n'est pas une
         exception : l'appelant decide (par exemple une verification de
         snapshots degradee). Retourne `(code, sortie_stdout_et_stderr)`.
+
+        `stdin_data` permet de transmettre un secret hors de la ligne de
+        commande. `log_output=False` est obligatoire pour une sortie qui peut
+        contenir ce secret (mot de passe temporaire).
         """
         self._require_connection()
         wrapped = f"bash -lc {shlex.quote(command)}"
@@ -911,6 +926,9 @@ class FabSuiteBackend:
             try:
                 channel.settimeout(1.0)
                 channel.exec_command(wrapped)
+                if stdin_data is not None:
+                    channel.sendall(stdin_data.encode("utf-8"))
+                    channel.shutdown_write()
             except _erreurs_transport() as exc:
                 # Session refusee ou transport tombe a l'ouverture : meme
                 # message que pendant la capture (le canal sera ferme plus bas).
@@ -934,14 +952,16 @@ class FabSuiteBackend:
                         chunk = channel.recv(8192).decode("utf-8", errors="replace")
                         if chunk:
                             morceaux.append(chunk)
-                            self._log(chunk.rstrip())
+                            if log_output:
+                                self._log(chunk.rstrip())
                             had_data = True
 
                     if channel.recv_stderr_ready():
                         chunk = channel.recv_stderr(8192).decode("utf-8", errors="replace")
                         if chunk:
                             morceaux.append(chunk)
-                            self._log(chunk.rstrip())
+                            if log_output:
+                                self._log(chunk.rstrip())
                             had_data = True
                 # `socket.timeout` herite d'OSError : doit rester avant.
                 except (socket.timeout, TimeoutError):
@@ -2138,6 +2158,170 @@ exit 0
             self._show_ssh_only_info("Sauvegarde de la suite")
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
+
+    def action_reset_pretgo_password(
+        self, mode, password="", password_confirm="", confirmation=""
+    ):
+        """Réinitialise le compte admin PretGo, comme le CLI de secours.
+
+        L'action est réservée à une session SSH active. Le mot de passe saisi
+        n'est jamais placé dans la commande : il part par stdin, et la sortie
+        distante est capturée sans être journalisée.
+        """
+        if self._is_local_mode():
+            self._show_alert(
+                "Réinitialisation du compte admin PretGo",
+                "Cette action est disponible uniquement en mode SSH, avec la "
+                "session du serveur.",
+            )
+            return
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            self._show_alert("Non connecté", str(exc))
+            return
+
+        mode = (mode or "").strip()
+        confirmation = (confirmation or "").strip()
+        password = password or ""
+        password_confirm = password_confirm or ""
+        if mode not in ("generated", "typed"):
+            self._show_alert(
+                "Réinitialisation refusée", "Type de mot de passe inconnu."
+            )
+            return
+        if confirmation != PRETGO_APP_NAME:
+            self._show_alert(
+                "Confirmation refusée",
+                f"Saisissez exactement « {PRETGO_APP_NAME} » pour confirmer. "
+                "Aucune modification n'a été faite.",
+            )
+            return
+        if mode == "typed":
+            if not password:
+                self._show_alert(
+                    "Réinitialisation refusée", "Saisissez un mot de passe."
+                )
+                return
+            if password != password_confirm:
+                self._show_alert(
+                    "Réinitialisation refusée",
+                    "Les deux mots de passe ne correspondent pas.",
+                )
+                return
+            if password == "1234" or len(password) < 6:
+                self._show_alert(
+                    "Réinitialisation refusée",
+                    "Le mot de passe doit contenir au moins 6 caractères et "
+                    "ne pas être « 1234 ».",
+                )
+                return
+
+        self._run_async(
+            "Réinitialisation admin PretGo",
+            lambda: self._reset_pretgo_password_worker(mode, password),
+        )
+
+    @staticmethod
+    def _parse_pretgo_reset_output(sortie, code, mode):
+        """Extrait le résultat utile de `reset-password` sans journaliser la sortie."""
+        version = ""
+        sauvegarde = ""
+        mot_de_passe = ""
+        erreurs = []
+        for ligne in (sortie or "").splitlines():
+            ligne = ligne.strip()
+            if not ligne:
+                continue
+            if ligne.startswith("[OK] pretgo :"):
+                reste = ligne.split(":", 1)[1].strip()
+                correspondance = re.match(
+                    r"version\s+([^,]+?)\s*,\s*sauvegarde\s+(.+)$", reste
+                )
+                if correspondance:
+                    version = correspondance.group(1).strip()
+                    sauvegarde = correspondance.group(2).strip()
+            elif ligne.startswith("Mot de passe généré"):
+                _, separateur, valeur = ligne.partition(":")
+                if separateur:
+                    mot_de_passe = valeur.strip()
+            elif ligne.startswith("ERREUR") or ligne.startswith("[ERREUR]"):
+                erreurs.append(ligne)
+            elif ligne.startswith("Restaurez une sauvegarde"):
+                erreurs.append(ligne)
+
+        ok = code == 0 and bool(version)
+        if ok and mode == "generated" and not mot_de_passe:
+            ok = False
+            erreurs.append(
+                "Le mot de passe temporaire n'a pas été reçu ; aucune valeur "
+                "n'est affichée par sécurité."
+            )
+        if not ok and code == 0 and not erreurs:
+            erreurs.append(
+                "La commande a répondu sans confirmer la modification ; "
+                "vérifiez l'état du serveur avant de réessayer."
+            )
+        if not ok and code != 0 and not erreurs:
+            erreurs.append(f"La commande a échoué (code {code}).")
+        if not ok:
+            mot_de_passe = ""
+        return {
+            "ok": ok,
+            "mode": mode,
+            "version": version,
+            "sauvegarde": sauvegarde,
+            "password": mot_de_passe,
+            "detail": "\n".join(erreurs),
+        }
+
+    def _reset_pretgo_password_worker(self, mode, password):
+        self._log("Réinitialisation du compte admin PretGo...")
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            option = "--generate" if mode == "generated" else "--password-stdin"
+            commande = self._helper_command(f"reset-password --confirm {option}")
+            code, sortie = self._exec_remote_capture(
+                commande,
+                timeout_sec=300,
+                stdin_data=(password + "\n") if mode == "typed" else None,
+                log_output=False,
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            self._show_alert(
+                "Réinitialisation impossible",
+                f"Impossible de réinitialiser le compte admin PretGo : {exc}",
+            )
+            raise RuntimeError("réinitialisation admin PretGo impossible") from exc
+
+        resultat = self._parse_pretgo_reset_output(sortie, code, mode)
+        if resultat["ok"]:
+            self._log(
+                "Compte admin PretGo réinitialisé"
+                + (f" (version {resultat['version']})" if resultat["version"] else "")
+                + (
+                    f", sauvegarde {resultat['sauvegarde']}"
+                    if resultat["sauvegarde"]
+                    else ""
+                )
+                + "."
+            )
+        else:
+            self._log("Réinitialisation admin PretGo en échec.")
+        self._show_pretgo_reset_result(resultat)
+
+    @staticmethod
+    def _show_pretgo_reset_result(resultat):
+        """Affiche le résultat une seule fois, sans journaliser le mot de passe."""
+        try:
+            eel.show_pretgo_reset_result(resultat)()
+        except Exception:
+            # Ne jamais recopier le résultat dans les logs : il peut contenir
+            # le mot de passe temporaire affiché une seule fois.
+            pass
 
     @staticmethod
     def _parse_verify_output(sortie):

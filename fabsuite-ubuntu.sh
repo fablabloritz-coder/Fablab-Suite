@@ -21,8 +21,9 @@ VERIFY_ALL=""
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
 RESET_GENERATE=""
+RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-06-reset-password-v22"
+HELPER_VERSION="2026-12-06-reset-password-v23"
 
 usage() {
   cat <<'EOF'
@@ -54,7 +55,7 @@ Usage:
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-status [--env-file /path/to/fabsuite-ubuntu.env]
-  ./fabsuite-ubuntu.sh reset-password --confirm [--generate] [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh reset-password --confirm [--generate|--password-stdin] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh install [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh bootstrap [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh update [--env-file /path/to/fabsuite-ubuntu.env]
@@ -96,6 +97,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --generate)
       RESET_GENERATE="1"
+      shift
+      ;;
+    --password-stdin)
+      RESET_PASSWORD_STDIN="1"
       shift
       ;;
     --env-file)
@@ -2545,6 +2550,11 @@ run_reset_password() {
   echo "[reset-password] Données : $data_dir"
   echo "[reset-password] L'application peut rester démarrée ou arrêtée."
 
+  if [[ -n "${RESET_GENERATE:-}" && -n "${RESET_PASSWORD_STDIN:-}" ]]; then
+    echo "ERREUR: choisissez --generate ou --password-stdin, pas les deux."
+    return 1
+  fi
+
   if [[ -n "${RESET_GENERATE:-}" ]]; then
     if ! python3 "$admin_script" auth reset --app pretgo \
       --data-dir "$data_dir" --yes --generate; then
@@ -2554,17 +2564,21 @@ run_reset_password() {
     return 0
   fi
 
-  if [[ ! -t 0 ]]; then
-    echo "ERREUR: aucun terminal interactif pour saisir le mot de passe."
-    echo "Utilisez --generate pour obtenir un mot de passe temporaire affiché une fois."
-    return 1
-  fi
-
   local mot_de_passe confirmation
-  read -rsp "Nouveau mot de passe admin PretGo : " mot_de_passe
-  echo
-  read -rsp "Confirmer le nouveau mot de passe : " confirmation
-  echo
+  if [[ -n "${RESET_PASSWORD_STDIN:-}" ]]; then
+    IFS= read -r mot_de_passe || true
+    confirmation="$mot_de_passe"
+  else
+    if [[ ! -t 0 ]]; then
+      echo "ERREUR: aucun terminal interactif pour saisir le mot de passe."
+      echo "Utilisez --generate ou --password-stdin."
+      return 1
+    fi
+    read -rsp "Nouveau mot de passe admin PretGo : " mot_de_passe
+    echo
+    read -rsp "Confirmer le nouveau mot de passe : " confirmation
+    echo
+  fi
   if [[ -z "$mot_de_passe" ]]; then
     echo "ERREUR: mot de passe vide, aucune modification."
     unset mot_de_passe confirmation

@@ -176,6 +176,35 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   ou recharger la page pendant l'action demande confirmation, car cela
   interromprait le worker.
 
+**Compte admin PretGo — maintenance serveur**
+- La carte **Maintenance serveur — compte admin PretGo**, placée entre
+  **Sauvegarde & restauration** et **Maintenance dossiers**, propose
+  **Réinitialiser le mot de passe admin PretGo**. Elle exécute en SSH la même
+  commande que le CLI de secours (`reset-password`), sans dupliquer la logique
+  du helper.
+- La confirmation n'est pas un simple clic : il faut saisir exactement
+  `PretGo`. Le mode **générer un mot de passe temporaire** est proposé par
+  défaut ; le mode **saisir un nouveau mot de passe** exige 6 caractères et une
+  confirmation identique.
+- Le mot de passe saisi est transmis par l'entrée standard SSH
+  (`--password-stdin`), jamais dans la commande, l'URL ou l'historique. La
+  sortie du helper est capturée sans être recopiée dans le terminal ni dans les
+  journaux du GUI.
+- Un mot de passe temporaire est affiché **une seule fois** dans la fenêtre de
+  résultat, avec un bouton **Copier** et un avertissement. La fenêtre ne peut
+  pas être fermée par un clic extérieur ; à sa fermeture, la valeur est effacée
+  du DOM et n'est jamais réaffichée après un rechargement.
+- Le résultat indique le succès ou l'échec, la version du compte et la
+  sauvegarde `admin_auth.json.bak-*` créée. Si PretGo n'est pas installé ou si
+  `admin_auth.json` est absent, rien n'est modifié et le message invite à
+  restaurer une sauvegarde.
+- L'action est refusée en mode Local, sans session SSH active, ou sans la
+  confirmation `PretGo`. La réinitialisation révoque les sessions admin déjà
+  ouvertes : reconnectez-vous avec le nouveau mot de passe.
+- **Repli** : si le GUI lui-même est inaccessible, la commande SSH de secours
+  reste la solution de dernier recours (voir « Mot de passe administrateur
+  oublié » ci-dessous).
+
 **Maintenance dossiers** : scan, inspection, correction permissions, archivage, suppression
 
 ## Méthodes alternatives (avancées)
@@ -370,6 +399,14 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard. FabInventory conserve ses comptes (admin/technicien) mais applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
+
+Depuis le GUI SSH, utilisez la carte **Maintenance serveur — compte admin
+PretGo** (entre **Sauvegarde & restauration** et **Maintenance dossiers**).
+Elle demande la confirmation `PretGo`, propose un mot de passe saisi ou généré,
+et affiche le temporaire une seule fois. Les sessions admin existantes sont
+révoquées.
+
+Si le GUI est inaccessible, la commande SSH de secours reste disponible :
 
 Le CLI local remplace le mot de passe sans supprimer le fichier d'authentification, avec sauvegarde, audit sans secret et révocation des sessions :
 

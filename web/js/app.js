@@ -119,6 +119,44 @@ function set_scan_info(text) {
   document.getElementById("scanInfo").textContent = text;
 }
 
+eel.expose(show_pretgo_reset_result);
+function show_pretgo_reset_result(result) {
+  result = result || {};
+  const ok = !!(result && result.ok);
+  const summary = document.getElementById("pretgoResetResultSummary");
+  summary.className = "alert py-2 mb-2 " + (ok ? "alert-success" : "alert-danger");
+  summary.textContent = ok
+    ? "Le mot de passe du compte admin PretGo a été réinitialisé."
+    : "La réinitialisation a échoué ; consultez le détail avant de réessayer.";
+
+  const password = ok && result.password ? String(result.password) : "";
+  const passwordBlock = document.getElementById("pretgoResetResultPasswordBlock");
+  const passwordInput = document.getElementById("pretgoResetResultPassword");
+  passwordBlock.classList.toggle("d-none", !password);
+  passwordInput.value = password;
+  const copyBtn = document.getElementById("pretgoResetCopy");
+  copyBtn.disabled = !password;
+  copyBtn.textContent = "Copier";
+
+  const meta = [];
+  if (result.version) meta.push("Version : " + result.version);
+  if (result.sauvegarde) meta.push("Sauvegarde : " + result.sauvegarde);
+  document.getElementById("pretgoResetResultMeta").textContent = meta.join("\n");
+
+  const detail = document.getElementById("pretgoResetResultDetail");
+  detail.textContent = result.detail || "";
+  detail.classList.toggle("d-none", !detail.textContent);
+  getModal("pretgoResetResultModal").show();
+}
+
+function clearPretgoResetResult() {
+  document.getElementById("pretgoResetResultPassword").value = "";
+  document.getElementById("pretgoResetResultSummary").textContent = "";
+  document.getElementById("pretgoResetResultMeta").textContent = "";
+  document.getElementById("pretgoResetResultDetail").textContent = "";
+  document.getElementById("pretgoResetResultPasswordBlock").classList.add("d-none");
+}
+
 // Une seule instance Bootstrap par modale : deux instances sur le meme
 // element laissent un fond gris apres fermeture, qui bloque tous les clics.
 function getModal(id) {
@@ -1101,6 +1139,106 @@ async function dispatchAction(action, btn) {
   }
 }
 
+/* ─── Réinitialisation admin PretGo ─── */
+
+function syncPretgoResetMode() {
+  const typed = document.getElementById("pretgoResetModeTyped").checked;
+  const fields = document.getElementById("pretgoResetPasswordFields");
+  const password = document.getElementById("pretgoResetPassword");
+  const confirmation = document.getElementById("pretgoResetPasswordConfirm");
+  fields.classList.toggle("d-none", !typed);
+  password.required = typed;
+  confirmation.required = typed;
+  if (!typed) {
+    password.value = "";
+    confirmation.value = "";
+  }
+}
+
+function openPretgoResetDialog() {
+  const form = document.getElementById("pretgoResetForm");
+  form.reset();
+  const validation = document.getElementById("pretgoResetValidation");
+  validation.textContent = "";
+  validation.classList.add("d-none");
+  syncPretgoResetMode();
+  getModal("pretgoResetModal").show();
+}
+
+function showPretgoResetValidation(message) {
+  const validation = document.getElementById("pretgoResetValidation");
+  validation.textContent = message;
+  validation.classList.remove("d-none");
+}
+
+function submitPretgoReset(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const confirmationInput = document.getElementById("pretgoResetConfirmation");
+  const confirmation = confirmationInput.value.trim();
+  const mode = document.getElementById("pretgoResetModeTyped").checked
+    ? "typed"
+    : "generated";
+  let password = "";
+  let passwordConfirm = "";
+
+  if (!form.reportValidity()) {
+    showPretgoResetValidation("Complétez les champs obligatoires.");
+    return;
+  }
+  if (confirmation !== "PretGo") {
+    showPretgoResetValidation("Saisissez exactement PretGo pour confirmer.");
+    confirmationInput.focus();
+    return;
+  }
+  if (mode === "typed") {
+    password = document.getElementById("pretgoResetPassword").value;
+    passwordConfirm = document.getElementById("pretgoResetPasswordConfirm").value;
+    if (password.length < 6) {
+      showPretgoResetValidation("Le mot de passe doit contenir au moins 6 caractères.");
+      return;
+    }
+    if (password !== passwordConfirm) {
+      showPretgoResetValidation("Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+  }
+
+  // Effacer les champs avant l'appel : le secret ne reste ni dans le DOM ni
+  // dans un formulaire que le navigateur pourrait proposer de restaurer.
+  form.reset();
+  syncPretgoResetMode();
+  document.getElementById("pretgoResetValidation").classList.add("d-none");
+  getModal("pretgoResetModal").hide();
+  eel.action_reset_pretgo_password(
+    mode,
+    password,
+    passwordConfirm,
+    confirmation
+  );
+}
+
+async function copyPretgoResetPassword() {
+  const input = document.getElementById("pretgoResetResultPassword");
+  const button = document.getElementById("pretgoResetCopy");
+  if (!input.value) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(input.value);
+    copied = true;
+  } catch (e) {
+    input.focus();
+    input.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch (erreur) {
+      copied = false;
+    }
+  }
+  button.textContent = copied ? "Copié" : "Copier manuellement";
+  setTimeout(() => { button.textContent = "Copier"; }, 2000);
+}
+
 /* ─── Escape HTML ─── */
 function esc(s) {
   const d = document.createElement("div");
@@ -1230,6 +1368,28 @@ document.addEventListener("DOMContentLoaded", () => {
     eel.clear_output();
   });
   document.getElementById("btnUnlock").addEventListener("click", () => eel.manual_unlock_ui());
+
+  // Réinitialisation admin PretGo : confirmation par saisie, secret jamais
+  // conservé après la fermeture de la modale de résultat.
+  const pretgoResetOpen = document.getElementById("pretgoResetOpen");
+  if (pretgoResetOpen) {
+    pretgoResetOpen.addEventListener("click", openPretgoResetDialog);
+  }
+  document.querySelectorAll('input[name="pretgoResetMode"]').forEach(radio => {
+    radio.addEventListener("change", syncPretgoResetMode);
+  });
+  const pretgoResetForm = document.getElementById("pretgoResetForm");
+  if (pretgoResetForm) {
+    pretgoResetForm.addEventListener("submit", submitPretgoReset);
+  }
+  const pretgoResetCopy = document.getElementById("pretgoResetCopy");
+  if (pretgoResetCopy) {
+    pretgoResetCopy.addEventListener("click", copyPretgoResetPassword);
+  }
+  const pretgoResetResultModal = document.getElementById("pretgoResetResultModal");
+  if (pretgoResetResultModal) {
+    pretgoResetResultModal.addEventListener("hide.bs.modal", clearPretgoResetResult);
+  }
 
   // Espace & maintenance : rafraichissement manuel uniquement.
   const maintenanceRefresh = document.getElementById("maintenanceRefresh");
