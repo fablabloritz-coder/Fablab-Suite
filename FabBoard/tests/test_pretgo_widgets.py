@@ -53,8 +53,17 @@ TOURNEE = {
 }
 
 
+JOUR_FIGE = date(2026, 12, 7)  # lundi
+
+
+class DateFixe(date):
+    @classmethod
+    def today(cls):
+        return cls(JOUR_FIGE.year, JOUR_FIGE.month, JOUR_FIGE.day)
+
+
 def _monday(value=None):
-    value = value or date.today()
+    value = value or JOUR_FIGE
     return value - timedelta(days=value.weekday())
 
 
@@ -90,6 +99,9 @@ class PretGoWidgetTests(unittest.TestCase):
 
     def setUp(self):
         self.api_pretgo.clear_pretgo_cache()
+        patcher = mock.patch.object(self.api_pretgo, 'date', DateFixe)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_missing_token_only_warns_at_startup(self):
         fake_app = mock.Mock()
@@ -295,7 +307,7 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertEqual(body["data"]["count"], 2)
         self.assertEqual(fake.calls[0][0], "tournee")
         self.assertEqual(fake.calls[0][1]["tri"], "salle")
-        self.assertEqual(fake.calls[0][1]["date"], date.today().isoformat())
+        self.assertEqual(fake.calls[0][1]["date"], JOUR_FIGE.isoformat())
         self.assertIsNone(fake.calls[0][1]["time"])
 
     def test_api_tournee_transmet_l_heure(self):
@@ -376,7 +388,7 @@ class PretGoWidgetTests(unittest.TestCase):
         body = self._get("/api/pretgo/menus")
 
         self.assertTrue(body["success"])
-        self.assertEqual(body["data"]["today"], date.today().isoformat())
+        self.assertEqual(body["data"]["today"], JOUR_FIGE.isoformat())
         self.assertEqual(body["data"]["week_start"], start.isoformat())
         self.assertEqual(
             [day["date"] for day in body["data"]["days"]], [start.isoformat()]

@@ -81,6 +81,23 @@ class BandeauEtatTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_json()
 
+    def _bandeau_a(self, maintenant):
+        """Appelle l'API avec l'horloge locale fixée explicitement.
+
+        L'échéance vient d'un champ ``datetime-local`` et l'API compare des
+        datetime locaux naïfs : le test fixe cette même horloge locale, sans
+        conversion de fuseau implicite.
+        """
+        class HorlogeFixe(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                if tz is not None:
+                    return maintenant.replace(tzinfo=tz)
+                return maintenant
+
+        with mock.patch('routes.api_dashboard.datetime', HorlogeFixe):
+            return self._bandeau()
+
     # ── Activation et échéance ───────────────────────────────
     def test_inactif_par_defaut(self):
         data = self._bandeau()
@@ -99,29 +116,56 @@ class BandeauEtatTests(unittest.TestCase):
         self.assertEqual(data['until_label'], '')
 
     def test_actif_avec_echeance_future(self):
-        fin = datetime.datetime.now() + datetime.timedelta(days=2)
+        maintenant = datetime.datetime(2026, 12, 6, 9, 0)
+        fin = datetime.datetime(2026, 12, 8, 9, 0)
         self._activer(until=fin.strftime('%Y-%m-%dT%H:%M'))
 
-        data = self._bandeau()
+        data = self._bandeau_a(maintenant)
 
         self.assertTrue(data['active'])
-        self.assertEqual(data['until'], fin.replace(second=0, microsecond=0).isoformat())
-        self.assertTrue(data['until_label'].startswith("Jusqu'au "))
+        self.assertEqual(data['until'], fin.isoformat())
+        self.assertEqual(data['until_label'], "Jusqu'au 08/12 à 09:00")
 
     def test_echeance_aujourd_hui_affiche_l_heure(self):
-        fin = datetime.datetime.now().replace(second=0, microsecond=0) + datetime.timedelta(hours=2)
+        # Matin : l'échéance du même jour reste une heure seule.
+        maintenant = datetime.datetime(2026, 12, 6, 9, 0)
+        fin = datetime.datetime(2026, 12, 6, 11, 0)
         self._activer(until=fin.strftime('%Y-%m-%dT%H:%M'))
 
-        data = self._bandeau()
+        data = self._bandeau_a(maintenant)
 
         self.assertTrue(data['active'])
-        self.assertEqual(data['until_label'], f"Jusqu'à {fin.strftime('%H:%M')}")
+        self.assertEqual(data['until_label'], "Jusqu'à 11:00")
 
-    def test_echeance_passee_desactive(self):
-        fin = datetime.datetime.now() - datetime.timedelta(minutes=5)
+    def test_echeance_soir_affiche_la_date(self):
+        # Soir : le passage au lendemain doit afficher la date, pas une heure
+        # ambiguë. C'est le cas qui cassait à 23 h UTC avec +2 h.
+        maintenant = datetime.datetime(2026, 12, 6, 23, 0)
+        fin = datetime.datetime(2026, 12, 7, 1, 16)
         self._activer(until=fin.strftime('%Y-%m-%dT%H:%M'))
 
-        data = self._bandeau()
+        data = self._bandeau_a(maintenant)
+
+        self.assertTrue(data['active'])
+        self.assertEqual(data['until_label'], "Jusqu'au 07/12 à 01:16")
+
+    def test_echeance_apres_minuit_affiche_la_date(self):
+        # Passage de minuit : la date de fin est le lendemain, même à 00:05.
+        maintenant = datetime.datetime(2026, 12, 6, 23, 55)
+        fin = datetime.datetime(2026, 12, 7, 0, 5)
+        self._activer(until=fin.strftime('%Y-%m-%dT%H:%M'))
+
+        data = self._bandeau_a(maintenant)
+
+        self.assertTrue(data['active'])
+        self.assertEqual(data['until_label'], "Jusqu'au 07/12 à 00:05")
+
+    def test_echeance_passee_desactive(self):
+        maintenant = datetime.datetime(2026, 12, 6, 12, 0)
+        fin = datetime.datetime(2026, 12, 6, 11, 55)
+        self._activer(until=fin.strftime('%Y-%m-%dT%H:%M'))
+
+        data = self._bandeau_a(maintenant)
 
         self.assertFalse(data['active'])
         self.assertEqual(data['message'], '')

@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabBoard : tests déterministes sur l'échéance du bandeau
+
+**Fonctionnel**
+- Aucun changement de comportement : une échéance du jour affiche toujours
+  « Jusqu'à HH:MM », une échéance à un autre jour « Jusqu'au JJ/MM à HH:MM ».
+- Les tests du bandeau fixent maintenant l'horloge au lieu d'utiliser
+  `datetime.now()` ; ils couvrent le matin, le soir avec passage au lendemain
+  et le passage de minuit.
+- Les tests voisins de planning, de widgets Fabtrack et de widgets PretGo ne
+  dépendent plus de la date réelle du runner : horloge ou date figées.
+
+**Vérifié**
+- FabBoard 197 tests, racine 443, ruff et `git diff --check`.
+- Le cas « 23 h + 2 h » reproduit exactement l'ancien échec et attend désormais
+  `Jusqu'au 07/12 à 01:16`.
+
+**Non vérifié**
+- Le fuseau du serveur réel : l'API travaille en datetime local naïf, sans
+  conversion ; les tests figent cette horloge locale.
+
+**Prochaine action** : merger la correction de tests, sans bump de version.
+
+---
+
 ## 2026-12-06 — FabHome 1.33.0 : un signal de mise à jour qui se voit
 
 **Fonctionnel**
