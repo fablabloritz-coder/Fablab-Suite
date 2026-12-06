@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.25.0 : réglages allégés et lanceur clair/sombre
+
+**Fonctionnel**
+- Réglages du tableau de bord réduits à Apparence (thème Clair/Sombre) et
+  Données (export/import JSON). Les onglets Widgets, Services et Icônes, le
+  titre de la page, le mode d'accueil et l'intervalle de rafraîchissement
+  disparaissent de l'interface ; les valeurs existantes restent en base, lues
+  sans être modifiées.
+- Bibliothèque d'icônes déplacée vers `/raccourcis` : icône du site, import,
+  sélection et suppression, aperçu. Les raccourcis acceptent `bi-*`,
+  `/uploads/icons/…` et une URL d'image, affichée en `<img>` sur le lanceur.
+- Le lanceur `/` suit le thème enregistré (`data-bs-theme` + variables de
+  `launcher.css`) : palette claire alignée sur la maquette, sombre équilibré.
+  Les boutons restent ceux de la suite (Bootstrap `.btn`).
+
+**Vérifications**
+- FabHome : 190 tests OK ; racine : 443 tests OK ; smoke et régression
+  visuelle e2e FabHome OK (références inchangées).
+- Captures Playwright 1440×900 et 390×844 : dashboard en édition, Réglages
+  (Apparence et Données), `/raccourcis` clair et sombre, lanceur clair/sombre.
+- Notes et changelog 1.25.0 générés, `--check` des deux générateurs OK.
+
+**Prochaine action**
+Confirmer à la main le rendu du lanceur clair/sombre sur le serveur de Steven
+et décider si les palettes masquées reviennent plus tard.
+
 ## 2026-12-06 — FabHome 1.24.0 : boutons de la suite et suivi des mises à jour
 
 **Fonctionnel**

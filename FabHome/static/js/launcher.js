@@ -1,21 +1,13 @@
-/* FabHome — lanceur : pastille de mise à jour et état de vérification.
- *
- * Réutilise l'endpoint existant /api/suite/updates (même cache serveur que le
- * launchpad du tableau de bord). Aucun téléchargement, aucune installation :
- * on ne fait qu'afficher ce que le vérificateur de la suite répond déjà.
- * En cas d'échec, aucune pastille et un texte honnête : la page reste intacte.
+/* FabHome — lanceur : pastille de mise à jour et bibliothèque d'icônes des
+ * raccourcis. Aucun téléchargement d'application : seul l'état publié par
+ * /api/suite/updates est affiché.
  */
 (function () {
     'use strict';
 
-    var badge = document.querySelector('[data-lz-update]');
-    var badgeLabel = document.querySelector('[data-lz-update-label]');
-    var prefix = document.querySelector('[data-lz-state-prefix]');
-    var whenEl = document.querySelector('[data-lz-check-when]');
-    var timeEl = document.querySelector('[data-lz-check-time]');
-    var suffixEl = document.querySelector('[data-lz-check-suffix]');
-
-    if (!whenEl) return;
+    function pad(number) {
+        return number < 10 ? '0' + number : String(number);
+    }
 
     function versionKey(value) {
         return String(value || '').split('.').map(function (part) {
@@ -35,10 +27,6 @@
         return 0;
     }
 
-    function pad(number) {
-        return number < 10 ? '0' + number : String(number);
-    }
-
     /** « ce matin à 07:00 » ou « le 05/12 à 18:20 », heure du navigateur. */
     function momentLabel(iso) {
         if (!iso) return '';
@@ -55,6 +43,20 @@
         return 'le ' + pad(date.getDate()) + '/' + pad(date.getMonth() + 1)
             + ' à ' + time;
     }
+
+    function shortTime(iso) {
+        if (!iso) return '';
+        var date = new Date(iso);
+        if (isNaN(date.getTime())) return '';
+        return pad(date.getHours()) + ':' + pad(date.getMinutes());
+    }
+
+    var badge = document.querySelector('[data-lz-update]');
+    var badgeLabel = document.querySelector('[data-lz-update-label]');
+    var prefix = document.querySelector('[data-lz-state-prefix]');
+    var whenEl = document.querySelector('[data-lz-check-when]');
+    var timeEl = document.querySelector('[data-lz-check-time]');
+    var suffixEl = document.querySelector('[data-lz-check-suffix]');
 
     function showBadge(updates) {
         if (!badge || !badgeLabel || !updates.length) return;
@@ -73,14 +75,6 @@
             badge.removeAttribute('href');
         }
         badge.hidden = false;
-    }
-
-    /** Heure seule (« 07:00 »), pour la ligne compacte du téléphone. */
-    function shortTime(iso) {
-        if (!iso) return '';
-        var date = new Date(iso);
-        if (isNaN(date.getTime())) return '';
-        return pad(date.getHours()) + ':' + pad(date.getMinutes());
     }
 
     function renderState(data, updates) {
@@ -105,23 +99,173 @@
         }
     }
 
-    fetch('/api/suite/updates', {
-        headers: { 'Accept': 'application/json' },
-        credentials: 'same-origin'
-    }).then(function (response) {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.json();
-    }).then(function (data) {
-        var updates = (data.apps || []).filter(function (app) {
-            return app.status === 'update_available';
+    if (whenEl) {
+        fetch('/api/suite/updates', {
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin'
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        }).then(function (data) {
+            var updates = (data.apps || []).filter(function (app) {
+                return app.status === 'update_available';
+            });
+            renderState(data, updates);
+            showBadge(updates);
+        }).catch(function () {
+            prefix.hidden = true;
+            prefix.classList.add('d-none');
+            whenEl.textContent = 'Vérification des mises à jour indisponible';
+            timeEl.textContent = 'indisponible';
+            suffixEl.textContent = '';
         });
-        renderState(data, updates);
-        showBadge(updates);
-    }).catch(function () {
-        prefix.hidden = true;
-        prefix.classList.add('d-none');
-        whenEl.textContent = 'Vérification des mises à jour indisponible';
-        timeEl.textContent = 'indisponible';
-        suffixEl.textContent = '';
-    });
+    }
+
+    var iconInput = document.querySelector('[data-shortcut-icon]');
+    var iconPreview = document.querySelector('[data-shortcut-preview]');
+    var libraryGrid = document.querySelector('[data-shortcut-library]');
+    var libraryUpload = document.querySelector('[data-shortcut-upload]');
+    var faviconButton = document.querySelector('[data-shortcut-favicon]');
+
+    function escHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function renderPreview(value) {
+        if (!iconPreview) return;
+        value = (value || '').trim();
+        if (!value) {
+            iconPreview.innerHTML = '<i class="bi bi-link-45deg"></i>';
+            return;
+        }
+        if (value.indexOf('bi-') === 0) {
+            iconPreview.innerHTML =
+                '<i class="bi ' + escHtml(value) + '"></i>';
+            return;
+        }
+        if (value.indexOf('/') === 0 || value.indexOf('http') === 0) {
+            iconPreview.innerHTML =
+                '<img alt="" src="' + escHtml(value) + '">';
+            return;
+        }
+        iconPreview.textContent = value;
+    }
+
+    function selectIcon(value) {
+        if (iconInput) iconInput.value = value;
+        renderPreview(value);
+    }
+
+    function loadLibrary() {
+        if (!libraryGrid) return;
+        fetch('/api/icons', { credentials: 'same-origin' })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                var icons = data.icons || [];
+                libraryGrid.replaceChildren();
+                if (!icons.length) {
+                    var empty = document.createElement('p');
+                    empty.className = 'lz-hint mb-0';
+                    empty.textContent = 'Aucune image importée.';
+                    libraryGrid.appendChild(empty);
+                    return;
+                }
+                icons.forEach(function (item) {
+                    var tile = document.createElement('span');
+                    tile.className = 'lz-lib-icon';
+                    var image = document.createElement('img');
+                    image.src = item.url;
+                    image.alt = item.name;
+                    image.title = item.name;
+                    tile.appendChild(image);
+                    tile.addEventListener('click', function () {
+                        selectIcon(item.url);
+                    });
+                    var remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'lz-lib-remove';
+                    remove.setAttribute('aria-label', 'Supprimer ' + item.name);
+                    remove.textContent = '×';
+                    remove.addEventListener('click', function (event) {
+                        event.stopPropagation();
+                        if (!confirm('Supprimer cette icône ?')) return;
+                        fetch('/api/icons/' + encodeURIComponent(item.name), {
+                            method: 'DELETE',
+                            credentials: 'same-origin'
+                        }).then(function (response) {
+                            return response.json();
+                        }).then(function (result) {
+                            if (result.error) {
+                                alert(result.error);
+                                return;
+                            }
+                            loadLibrary();
+                        });
+                    });
+                    tile.appendChild(remove);
+                    libraryGrid.appendChild(tile);
+                });
+            })
+            .catch(function () {});
+    }
+
+    if (iconInput) {
+        iconInput.addEventListener('input', function () {
+            renderPreview(this.value);
+        });
+        renderPreview(iconInput.value);
+    }
+
+    if (libraryUpload) {
+        libraryUpload.addEventListener('change', function () {
+            var file = libraryUpload.files[0];
+            if (!file) return;
+            var body = new FormData();
+            body.append('file', file);
+            fetch('/api/upload/icon', {
+                method: 'POST',
+                body: body,
+                credentials: 'same-origin'
+            }).then(function (response) {
+                return response.json();
+            }).then(function (data) {
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                selectIcon(data.url);
+                loadLibrary();
+            }).catch(function () {});
+            libraryUpload.value = '';
+        });
+    }
+
+    if (faviconButton) {
+        faviconButton.addEventListener('click', function () {
+            var urlInput = document.querySelector('[data-shortcut-url]');
+            var url = urlInput ? urlInput.value.trim() : '';
+            if (!url) {
+                alert("Renseignez d'abord l'adresse du raccourci.");
+                return;
+            }
+            fetch('/api/favicon?url=' + encodeURIComponent(url),
+                  { credentials: 'same-origin' })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.error) {
+                        alert(data.error);
+                        return;
+                    }
+                    selectIcon(data.icon);
+                })
+                .catch(function () {});
+        });
+    }
+
+    if (libraryGrid) loadLibrary();
 })();

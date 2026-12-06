@@ -166,15 +166,16 @@ def fabhome(run: "SmokeRun") -> None:
     """Basculer l'accueil, vérifier les statuts, le Bento et son glisser-déposer."""
     with run.step("launchpad"):
         page = run.page
+        response = run.context.request.put(
+            run.base + "/api/settings",
+            data=json.dumps({"home_mode": "launchpad"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status == 200, (
+            f"bascule launchpad : HTTP {response.status} {response.text()}"
+        )
         page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
-
-        page.click('[data-action="open-settings"]')
-        page.wait_for_selector("#settingsModal.show")
-        page.select_option(
-            '#settingsForm select[name="home_mode"]', "launchpad"
-        )
-        page.click('#settingsForm button[type="submit"]')
         page.wait_for_function(
             "() => Boolean(document.querySelector('.launchpad'))"
         )
@@ -250,12 +251,15 @@ def fabhome(run: "SmokeRun") -> None:
         page.unroute("**/api/suite/apps")
 
         run.dismiss_updates()
-        page.click('[data-action="open-settings"]')
-        page.wait_for_selector("#settingsModal.show")
-        page.select_option(
-            '#settingsForm select[name="home_mode"]', "grid"
+        response = run.context.request.put(
+            run.base + "/api/settings",
+            data=json.dumps({"home_mode": "grid"}),
+            headers={"Content-Type": "application/json"},
         )
-        page.click('#settingsForm button[type="submit"]')
+        assert response.status == 200, (
+            f"retour grille : HTTP {response.status} {response.text()}"
+        )
+        page.reload(wait_until="load")
         page.wait_for_function(
             "() => !document.querySelector('.launchpad')"
         )

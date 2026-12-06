@@ -238,11 +238,16 @@ class FabHomeLaunchpadTests(unittest.TestCase):
                 app_module.app.static_folder = old_folder
         self.assertNotEqual(first, second)
 
-    def test_home_mode_selector_renders(self):
-        html = self._html()
-        self.assertIn('name="home_mode"', html)
-        self.assertIn('value="grid" selected', html)
-        self.assertIn('value="launchpad"', html)
+    def test_settings_modal_drops_the_removed_controls(self):
+        page = self._html()
+        self.assertIn('id="settingsModal"', page)
+        self.assertNotIn('name="home_mode"', page)
+        self.assertNotIn('name="refresh_interval"', page)
+        self.assertNotIn('name="title"', page)
+        self.assertNotIn('id="serviceModal"', page)
+        self.assertNotIn('data-bs-target="#stWidgets"', page)
+        self.assertNotIn('data-bs-target="#stServices"', page)
+        self.assertNotIn('data-bs-target="#stIcons"', page)
 
     def test_home_mode_can_be_changed_from_settings(self):
         with self.app.test_client() as client:
@@ -560,16 +565,16 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(refreshed['background_opacity'], 25)
         self.models.update_suite_app_background(refreshed['id'], '', 20)
 
-    def test_settings_expose_background_controls(self):
+    def test_settings_modal_drops_background_and_visual_controls(self):
         page = self._html()
-        self.assertIn('data-app-bg-row', page)
-        self.assertIn('data-app-bg-file', page)
-        self.assertIn('data-app-bg-opacity', page)
-        self.assertIn('/static/img/apps/fabtrack.webp', page)
-        self.assertIn('name="launchpad_blur"', page)
-        self.assertIn('data-launchpad-blur', page)
-        self.assertIn('name="launchpad_tint"', page)
-        self.assertIn('data-launchpad-tint', page)
+        self.assertNotIn('data-app-bg-row', page)
+        self.assertNotIn('data-app-bg-file', page)
+        self.assertNotIn('data-app-bg-opacity', page)
+        self.assertNotIn('name="launchpad_blur"', page)
+        self.assertNotIn('data-launchpad-blur', page)
+        self.assertNotIn('name="launchpad_tint"', page)
+        self.assertNotIn('data-launchpad-tint', page)
+        self.assertNotIn('name="launchpad_vignette"', page)
 
     def test_background_upload_requires_admin(self):
         app = self._app('fabtrack')

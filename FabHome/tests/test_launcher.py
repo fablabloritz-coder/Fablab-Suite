@@ -327,6 +327,71 @@ class FabHomeLauncherTests(unittest.TestCase):
             f"/raccourcis?edit={raccourci['id']}").get_data(as_text=True)
         self.assertIn('Modifier le raccourci', body)
         self.assertIn(raccourci['url'], body)
+        self.assertIn('data-shortcut-library', body)
+        self.assertIn('data-shortcut-favicon', body)
+        self.assertIn('data-shortcut-icon', body)
+
+    # ── Thème et icônes ──────────────────────────────────
+
+    def test_lanceur_suit_le_theme_clair(self):
+        self.models.update_setting('theme', 'light', 1)
+        try:
+            body = self._home()
+        finally:
+            self.models.update_setting('theme', 'dark', 1)
+        self.assertIn('lz-theme-light', body)
+        self.assertIn('data-bs-theme="light"', body)
+
+    def test_lanceur_suit_le_theme_sombre(self):
+        self.models.update_setting('theme', 'nord', 1)
+        try:
+            body = self._home()
+        finally:
+            self.models.update_setting('theme', 'dark', 1)
+        self.assertIn('lz-theme-dark', body)
+        self.assertIn('data-bs-theme="dark"', body)
+
+    def test_raccourci_avec_icone_de_la_bibliotheque(self):
+        nom = 'Serveur atelier'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://atelier.test',
+                      'icon': '/uploads/icons/atelier.png'})
+            body = self._home()
+            self.assertIn('class="lz-shortcut-icon lz-shortcut-image"', body)
+            self.assertIn('src="/uploads/icons/atelier.png"', body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_icone_externe_acceptee(self):
+        nom = 'Icône distante'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://atelier.test',
+                      'icon': 'https://cdn.test/icone.png'})
+            raccourci = next(
+                (s for s in self.models.get_shortcuts() if s['name'] == nom),
+                None)
+            self.assertIsNotNone(raccourci)
+            self.assertEqual(raccourci['icon'], 'https://cdn.test/icone.png')
+        finally:
+            self._delete_by_name(nom)
+
+    def test_icone_invalide_refusee(self):
+        nom = 'Icône cassée'
+        self._delete_by_name(nom)
+        response = self.admin.post(
+            '/raccourcis/ajouter',
+            data={'name': nom, 'url': 'https://atelier.test',
+                  'icon': 'javascript:alert(1)'},
+            follow_redirects=True)
+        self.assertIn('Icône invalide', response.get_data(as_text=True))
+        self.assertIsNone(next(
+            (s for s in self.models.get_shortcuts() if s['name'] == nom), None))
 
 
 if __name__ == '__main__':

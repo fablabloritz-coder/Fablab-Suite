@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-bs-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
 </head>
-<body class="lz-page">
+<body class="lz-page lz-theme-{{ theme }}">
     <div class="lz-shell">
         <header class="lz-top">
             <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
@@ -45,20 +45,34 @@
                 <form class="lz-form" method="post"
                       action="{{ url_for('launcher.shortcut_update', shortcut_id=editing.id) if editing else url_for('launcher.shortcut_create') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <div class="lz-field lz-field--grow">
+                    <div class="lz-field">
                         <label for="shortcut-name">Nom</label>
                         <input id="shortcut-name" name="name" type="text" maxlength="80" required
                                value="{{ editing.name if editing else '' }}" placeholder="Pronote vie scolaire">
                     </div>
-                    <div class="lz-field lz-field--wide">
+                    <div class="lz-field">
                         <label for="shortcut-url">Adresse</label>
                         <input id="shortcut-url" name="url" type="url" maxlength="500" required
-                               value="{{ editing.url if editing else '' }}" placeholder="https://exemple.fr">
+                               value="{{ editing.url if editing else '' }}" placeholder="https://exemple.fr"
+                               data-shortcut-url>
                     </div>
-                    <div class="lz-field">
+                    <div class="lz-field lz-field--full">
                         <label for="shortcut-icon">Icône</label>
-                        <input id="shortcut-icon" name="icon" type="text" maxlength="40"
-                               value="{{ editing.icon if editing else '' }}" placeholder="{{ icon_default }}">
+                        <div class="lz-icon-picker">
+                            <span class="lz-icon-preview" data-shortcut-preview aria-hidden="true"></span>
+                            <input id="shortcut-icon" name="icon" type="text" maxlength="500"
+                                   value="{{ editing.icon if editing else '' }}"
+                                   placeholder="{{ icon_default }}" data-shortcut-icon>
+                        </div>
+                        <div class="lz-icon-tools">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-shortcut-favicon>
+                                <i class="bi bi-globe2" aria-hidden="true"></i> Icône du site
+                            </button>
+                            <label class="btn btn-sm btn-outline-secondary mb-0">
+                                <i class="bi bi-upload" aria-hidden="true"></i> Importer
+                                <input type="file" accept="image/*" class="d-none" data-shortcut-upload>
+                            </label>
+                        </div>
                     </div>
                     <div class="lz-form-actions">
                         <button class="btn btn-primary" type="submit">{{ 'Enregistrer' if editing else 'Ajouter' }}</button>
@@ -67,7 +81,11 @@
                         {% endif %}
                     </div>
                 </form>
-                <p class="lz-hint">Icône facultative, au format Bootstrap Icons : <code>bi-globe</code>, <code>bi-calendar-check</code>…</p>
+                <p class="lz-hint">Icône facultative : nom Bootstrap Icons (<code>bi-globe</code>), icône du site ou image importée ci-dessous.</p>
+                <div class="lz-library">
+                    <p class="lz-hint">Bibliothèque d'icônes — cliquez sur une image pour l'utiliser.</p>
+                    <div class="lz-library-grid" data-shortcut-library></div>
+                </div>
             </section>
 
             <section class="lz-admin-block" aria-labelledby="lz-list-title">
@@ -76,7 +94,15 @@
                 <ul class="lz-admin-list">
                     {% for shortcut in shortcuts %}
                     <li class="lz-admin-row">
-                        <span class="lz-admin-icon" aria-hidden="true"><i class="bi {{ shortcut.icon }}"></i></span>
+                        <span class="lz-admin-icon" aria-hidden="true">
+                            {% if shortcut.icon.startswith('bi-') %}
+                            <i class="bi {{ shortcut.icon }}"></i>
+                            {% elif shortcut.icon.startswith('/') or shortcut.icon.startswith('http') %}
+                            <img src="{{ shortcut.icon }}" alt="">
+                            {% else %}
+                            {{ shortcut.icon }}
+                            {% endif %}
+                        </span>
                         <span class="lz-admin-meta">
                             <span class="lz-admin-name">{{ shortcut.name }}</span>
                             <a class="lz-admin-url" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">{{ shortcut.url }}</a>
@@ -112,5 +138,6 @@
             </section>
         </main>
     </div>
+    <script src="{{ static_asset('js/launcher.js') }}"></script>
 </body>
 </html>
