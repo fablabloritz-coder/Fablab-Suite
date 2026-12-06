@@ -62,8 +62,17 @@ sauvegarde ou modification.
 
 ### PretGo : commande de secours intégrée
 
-Sur un serveur Ubuntu, la commande est exposée par le helper, sans passer par
-Docker :
+Sur un serveur Ubuntu accessible depuis le GUI SSH, la carte **Maintenance
+serveur — compte admin PretGo** exécute cette même commande sans dupliquer sa
+logique. Elle exige la saisie exacte de `PretGo`, permet de saisir un mot de
+passe (transmis par `--password-stdin`) ou d'en générer un, et n'affiche le
+temporaire qu'une seule fois. Le résultat donne la version et la sauvegarde
+créée ; l'absence de l'application ou de `admin_auth.json` est refusée avec le
+rappel de restaurer une sauvegarde. Les sessions admin existantes sont
+révoquées.
+
+Si le GUI est inaccessible, la commande reste disponible en SSH sur le serveur,
+sans passer par Docker :
 
 ```bash
 cd ~/fablab-suite

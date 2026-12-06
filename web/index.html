@@ -264,6 +264,21 @@
           </div>
         </div>
 
+        <!-- Maintenance serveur : compte admin PretGo -->
+        <div class="card card-dark mb-2" id="pretgoAdminCard">
+          <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+            <small>&#x1F511; Maintenance serveur &mdash; compte admin PretGo</small>
+            <span class="badge maintenance-badge">SSH</span>
+          </div>
+          <div class="card-body py-2 px-2">
+            <div class="row g-2 align-items-center">
+              <div class="col-auto"><button class="btn btn-outline-danger btn-sm ssh-btn" type="button" id="pretgoResetOpen" data-help="Réinitialise le compte admin PretGo avec la même commande que le CLI de secours. Une confirmation par saisie du nom de l'application est obligatoire.">&#x1F511; Réinitialiser le mot de passe admin PretGo</button></div>
+              <div class="col"><small class="text-muted">Même commande que le CLI de secours, exécutée sur le serveur en SSH. Aucune modification n'est faite sans confirmation.</small></div>
+            </div>
+            <div class="maintenance-note mt-2">Le mot de passe saisi n'est jamais placé dans la commande ni dans les journaux ; un mot de passe temporaire n'est affiché qu'une seule fois. La réinitialisation révoque les sessions admin existantes. Si le GUI est inaccessible, utilisez sur le serveur <span class="maintenance-mono">./fabsuite-ubuntu.sh reset-password --confirm</span> (ou <span class="maintenance-mono">--generate</span>).</div>
+          </div>
+        </div>
+
         <!-- Maintenance dossiers -->
         <div class="card card-dark mb-2">
           <div class="card-header py-1 px-2"><small>&#x2637; Maintenance dossiers</small></div>
@@ -371,6 +386,69 @@
         <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
         <button type="button" class="btn btn-sm btn-danger" id="promptOk">Confirmer</button>
       </div>
+    </div></div>
+  </div>
+
+  <!-- Réinitialisation du compte admin PretGo -->
+  <div class="modal fade" id="pretgoResetModal" tabindex="-1" aria-labelledby="pretgoResetTitle">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="pretgoResetTitle">Réinitialiser le compte admin PretGo</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form id="pretgoResetForm" novalidate>
+        <div class="modal-body">
+          <p class="small mb-2">Cette action modifie le mot de passe du compte admin PretGo sur le serveur. Les sessions admin existantes seront révoquées.</p>
+          <div class="alert alert-warning py-2 small">Pour confirmer, saisissez exactement <strong>PretGo</strong>. Un simple clic ne suffit pas.</div>
+          <label class="form-label small mb-1" for="pretgoResetConfirmation">Nom de l'application</label>
+          <input type="text" class="form-control form-control-sm mb-2" id="pretgoResetConfirmation" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="PretGo" required>
+
+          <fieldset class="mb-2">
+            <legend class="form-label small mb-1">Nouveau mot de passe</legend>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="pretgoResetMode" id="pretgoResetModeGenerated" value="generated" checked>
+              <label class="form-check-label small" for="pretgoResetModeGenerated">Générer un mot de passe temporaire (affiché une seule fois)</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="pretgoResetMode" id="pretgoResetModeTyped" value="typed">
+              <label class="form-check-label small" for="pretgoResetModeTyped">Saisir un nouveau mot de passe</label>
+            </div>
+          </fieldset>
+
+          <div id="pretgoResetPasswordFields" class="d-none">
+            <label class="form-label small mb-1" for="pretgoResetPassword">Mot de passe (6 caractères minimum)</label>
+            <input type="password" class="form-control form-control-sm mb-2" id="pretgoResetPassword" autocomplete="new-password" spellcheck="false">
+            <label class="form-label small mb-1" for="pretgoResetPasswordConfirm">Confirmer le mot de passe</label>
+            <input type="password" class="form-control form-control-sm" id="pretgoResetPasswordConfirm" autocomplete="new-password" spellcheck="false">
+            <div class="form-text">Le mot de passe part par l'entrée standard SSH, jamais dans la commande ni dans l'historique.</div>
+          </div>
+
+          <div class="alert alert-danger py-2 small mt-2 mb-0 d-none" id="pretgoResetValidation" role="alert"></div>
+          <p class="text-muted small mt-2 mb-0">Une sauvegarde du fichier d'authentification est créée sur le serveur avant la modification. Si l'application n'est pas installée ou si le fichier d'authentification est absent, rien n'est modifié et le message indique comment restaurer une sauvegarde.</p>
+        </div>
+        <div class="modal-footer py-1">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-sm btn-danger" id="pretgoResetSubmit">Réinitialiser le mot de passe</button>
+        </div>
+      </form>
+    </div></div>
+  </div>
+
+  <!-- Résultat de la réinitialisation admin PretGo -->
+  <div class="modal fade" id="pretgoResetResultModal" tabindex="-1" aria-labelledby="pretgoResetResultTitle" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="pretgoResetResultTitle">Réinitialisation du compte admin PretGo</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="alert py-2 mb-2" id="pretgoResetResultSummary" role="status"></div>
+        <div class="d-none" id="pretgoResetResultPasswordBlock">
+          <div class="alert alert-warning py-2 small">Mot de passe temporaire affiché une seule fois. Copiez-le maintenant : il ne sera pas réaffiché après la fermeture de cette fenêtre.</div>
+          <label class="form-label small mb-1" for="pretgoResetResultPassword">Mot de passe temporaire</label>
+          <div class="input-group input-group-sm mb-2">
+            <input type="text" class="form-control" id="pretgoResetResultPassword" readonly autocomplete="off" spellcheck="false">
+            <button class="btn btn-outline-secondary" type="button" id="pretgoResetCopy">Copier</button>
+          </div>
+        </div>
+        <div class="small" id="pretgoResetResultMeta" style="white-space: pre-line;"></div>
+        <pre class="maintenance-log d-none mt-2 mb-0" id="pretgoResetResultDetail"></pre>
+      </div>
+      <div class="modal-footer py-1"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fermer</button></div>
     </div></div>
   </div>
 

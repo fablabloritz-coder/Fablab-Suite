@@ -144,16 +144,28 @@ Sans jeton (par exemple sur une ancienne instance avant son premier `update`), l
 
 ## Récupération du mot de passe admin PretGo
 
-La commande de secours fonctionne sans serveur mail et sans que PretGo soit
-joignable. Depuis le dossier d'installation :
+Depuis le GUI SSH, la carte **Maintenance serveur — compte admin PretGo**
+(entre **Sauvegarde & restauration** et **Maintenance dossiers**) exécute la
+même commande que le CLI, par la session SSH déjà ouverte. Il faut saisir
+exactement `PretGo` pour confirmer, puis choisir un mot de passe saisi (transmis
+par l'entrée standard, jamais dans la commande) ou généré. Le mot de passe
+temporaire n'est affiché qu'une fois, avec un bouton **Copier** ; il n'est
+jamais réaffiché après rechargement et la réinitialisation révoque les sessions
+admin existantes. Le résultat indique la sauvegarde `admin_auth.json.bak-*`
+créée ; si l'application ou le fichier d'authentification manque, rien n'est
+modifié et le message invite à restaurer une sauvegarde.
+
+Si le GUI est inaccessible, la commande de secours fonctionne sans serveur mail
+et sans que PretGo soit joignable. Depuis le dossier d'installation :
 
 ```bash
 cd ~/fablab-suite
 ./fabsuite-ubuntu.sh reset-password --confirm
 ```
 
-Elle demande le nouveau mot de passe deux fois sans l'afficher. Pour un mot de
-passe temporaire complexe, affiché une seule fois :
+Elle demande le nouveau mot de passe deux fois sans l'afficher. Le GUI utilise
+la variante `--password-stdin` pour ne jamais placer le secret dans la commande
+SSH. Pour un mot de passe temporaire complexe, affiché une seule fois :
 
 ```bash
 ./fabsuite-ubuntu.sh reset-password --confirm --generate

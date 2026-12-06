@@ -45,6 +45,7 @@ The UI does not own deployment logic. It only triggers workflows and renders log
 - audit
 - status
 - logs
+- reset du mot de passe admin PretGo (SSH, via `reset-password` du helper)
 
 ### Local mode behavior
 - install/update: `scripts/ensure_pretgo_token.py .env` (non bloquant) puis `docker compose up -d --build`
@@ -115,4 +116,5 @@ Single profile object per environment:
 - Done: GUI bridge using `deploy_core` for `Status suite`, `Audit serveur`, `Install suite`, `Mettre à jour la suite`
 - Done: GUI Local mode selector (`Serveur SSH` / `Local Docker`) with shared workflows for audit/install/update/status/logs
 - Done: séparation UX des actions `communes` vs `SSH serveur uniquement` avec désactivation automatique selon mode
+- Done: carte **Maintenance serveur — compte admin PretGo** dans le GUI SSH : confirmation par saisie de `PretGo`, mot de passe saisi transmis par stdin ou temporaire généré, sortie du helper non journalisée et temporaire affiché une seule fois. Le GUI appelle `reset-password` du helper, sans dupliquer la logique.
 - Next: brancher les actions de scan/archivage/suppression dossier serveur sur un sous-module `server_maintenance` (même style que `deploy_core`)
