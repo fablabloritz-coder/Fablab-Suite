@@ -37,6 +37,7 @@ SHORTCUT_ICON_DEFAULT = models.SHORTCUT_ICON_DEFAULT
 SHORTCUT_NAME_MAX = 80
 SHORTCUT_URL_MAX = 500
 _SHORTCUT_ICON_RE = re.compile(r'^bi-[a-z0-9-]{1,40}$')
+_SHORTCUT_LIBRARY_RE = re.compile(r'^/uploads/icons/[A-Za-z0-9._-]{1,80}$')
 
 _JOURS = ('Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche')
 _MOIS = (
@@ -261,11 +262,16 @@ def _tools():
 
 # ── Accueil ───────────────────────────────────────────────
 
+def _theme(settings):
+    return 'light' if settings.get('theme') == 'light' else 'dark'
+
+
 @bp.route('/')
 def home():
     settings = models.get_settings(get_current_profile_id())
     return render_template(
         'launcher.html',
+        theme=_theme(settings),
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(),
@@ -285,11 +291,22 @@ def _safe_url(value):
     return parts.scheme in ('http', 'https') and bool(parts.netloc)
 
 
+def _clean_icon(icon):
+    icon = (icon or '').strip()
+    if not icon:
+        return SHORTCUT_ICON_DEFAULT, ''
+    if _SHORTCUT_ICON_RE.match(icon) or _SHORTCUT_LIBRARY_RE.match(icon):
+        return icon, ''
+    if _safe_url(icon):
+        return icon, ''
+    return None, ('Icône invalide : nom Bootstrap Icons (bi-globe), image de la '
+                  'bibliothèque ou adresse http(s).')
+
+
 def _clean_shortcut_form(form):
     """Retourne ``(valeurs, erreur)``. Le message est affiché tel quel."""
     name = (form.get('name') or '').strip()
     url = (form.get('url') or '').strip()
-    icon = (form.get('icon') or '').strip()
     if not name:
         return None, 'Le nom du raccourci est obligatoire.'
     if len(name) > SHORTCUT_NAME_MAX:
@@ -298,10 +315,9 @@ def _clean_shortcut_form(form):
         return None, f"L'adresse ne doit pas dépasser {SHORTCUT_URL_MAX} caractères."
     if not _safe_url(url):
         return None, "L'adresse doit commencer par http:// ou https://."
-    if not icon:
-        icon = SHORTCUT_ICON_DEFAULT
-    elif not _SHORTCUT_ICON_RE.match(icon):
-        return None, "Icône invalide : utilisez un nom Bootstrap Icons (bi-globe)."
+    icon, error = _clean_icon(form.get('icon'))
+    if error:
+        return None, error
     return {'name': name, 'url': url, 'icon': icon}, ''
 
 
@@ -316,6 +332,7 @@ def shortcuts_page():
     editing = models.get_shortcut(edit_id) if edit_id else None
     return render_template(
         'launcher_shortcuts.html',
+        theme=_theme(models.get_settings(get_current_profile_id())),
         shortcuts=models.get_shortcuts(),
         editing=editing,
         message=(request.args.get('ok') or '').strip(),

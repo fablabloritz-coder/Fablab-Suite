@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-bs-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
 </head>
-<body class="lz-page">
+<body class="lz-page lz-theme-{{ theme }}">
     <div class="lz-shell">
         <header class="lz-top">
             <div class="lz-brand">
@@ -66,7 +66,13 @@
                     {% for shortcut in shortcuts %}
                     <li>
                         <a class="lz-shortcut" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">
+                            {% if shortcut.icon.startswith('bi-') %}
                             <i class="bi {{ shortcut.icon }} lz-shortcut-icon" aria-hidden="true"></i>
+                            {% elif shortcut.icon.startswith('/') or shortcut.icon.startswith('http') %}
+                            <img class="lz-shortcut-icon lz-shortcut-image" src="{{ shortcut.icon }}" alt="">
+                            {% else %}
+                            <span class="lz-shortcut-icon" aria-hidden="true">{{ shortcut.icon }}</span>
+                            {% endif %}
                             <span>{{ shortcut.name }}</span>
                         </a>
                     </li>

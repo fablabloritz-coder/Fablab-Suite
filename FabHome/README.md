@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.25.0 — 2026-12-06
+
+#### Réglages allégés et lanceur clair/sombre
+
+- Le menu Réglages ne garde que le thème (Clair/Sombre) et l'export/import JSON ; les onglets Widgets, Services et Icônes, le titre de la page, le mode d'accueil et l'intervalle de rafraîchissement disparaissent, les données existantes restent en base en lecture seule.
+- La bibliothèque d'icônes rejoint l'écran /raccourcis : icône du site, image importée ou nom Bootstrap, avec aperçu, sélection et suppression, et les raccourcis peuvent afficher une image.
+- Le lanceur / suit le thème enregistré : palette claire alignée sur les tokens de la maquette, sombre lisible avec la même hiérarchie, boutons Bootstrap de la suite inchangés.
+
+---
+
 ### v1.24.1 — 2026-12-06
 
 #### Correction du titre de la release 1.24.0

@@ -14,6 +14,15 @@ bp = Blueprint('pages', __name__)
 
 UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
 
+THEME_LABELS = {
+    'nord': 'Nord',
+    'dracula': 'Dracula',
+    'ocean': 'Océan',
+    'forest': 'Forêt',
+    'sunset': 'Coucher de soleil',
+    'custom': 'Personnalisé',
+}
+
 
 def _settings_for_view(settings):
     """Copie des réglages sans secret, avec un marqueur de présence."""
@@ -66,6 +75,7 @@ def index():
 
     return render_template('index.html',
                            settings=settings_view, groups=groups, widgets=widgets,
+                           theme_labels=THEME_LABELS,
                            pages=pages, current_page=page_id,
                            services=services_view,
                            profiles=profiles,
