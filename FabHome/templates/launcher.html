@@ -62,9 +62,9 @@
 
             <section class="lz-tools" aria-labelledby="lz-tools-cap">
                 <p class="lz-cap" id="lz-tools-cap">TES OUTILS{% if is_admin %}<a class="lz-cap-link" href="{{ url_for('launcher.tools_page') }}">Réglages</a>{% endif %}</p>
-                <ul class="lz-tools-grid">
+                <ul class="launchpad-apps">
                     {% for tool in tools %}
-                    <li>{{ tool_card(tool) }}</li>
+                    <li class="launchpad-app-item">{{ tool_card(tool) }}</li>
                     {% endfor %}
                 </ul>
             </section>

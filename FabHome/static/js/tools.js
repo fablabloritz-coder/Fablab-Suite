@@ -12,10 +12,16 @@
         var filePreview = null;
 
         function setPhoto(url) {
-            preview.classList.toggle('lz-tool--no-photo', !url);
-            preview.style.setProperty('--tool-bg', url
+            preview.style.setProperty('--launchpad-app-bg', url
                 ? 'url("' + url.replace(/"/g, '%22') + '")'
                 : 'none');
+        }
+
+        function setTint(opacity) {
+            var value = Number(opacity);
+            var tint = value === 0 ? 0 : Math.max(value / 100, 0.25);
+            preview.style.setProperty('--launchpad-app-bg-opacity', value / 100);
+            preview.style.setProperty('--launchpad-app-tint', tint);
         }
 
         function clearFile() {
@@ -66,9 +72,8 @@
         }
 
         var ranges = [
-            ['[data-bg-blur]', '[data-out-blur]', '--tool-blur', ' px'],
-            ['[data-bg-vignette]', '[data-out-vignette]', '--tool-vignette', ' %'],
-            ['[data-bg-veil]', '[data-out-veil]', '--tool-veil', ' %']
+            ['[data-bg-blur]', '[data-out-blur]', '--launchpad-app-blur', ' px'],
+            ['[data-bg-vignette]', '[data-out-vignette]', '--launchpad-app-vignette', ' %']
         ];
         ranges.forEach(function (item) {
             var input = form.querySelector(item[0]);
@@ -77,17 +82,31 @@
                 return;
             }
             input.addEventListener('input', function () {
-                preview.style.setProperty(item[2], input.value + item[3]);
+                var value = item[2] === '--launchpad-app-vignette'
+                    ? input.value / 100
+                    : input.value + item[3];
+                preview.style.setProperty(item[2], value);
                 if (output) {
                     output.textContent = input.value + item[3];
                 }
             });
         });
 
+        var veil = form.querySelector('[data-bg-veil]');
+        var veilOutput = form.querySelector('[data-out-veil]');
+        if (veil) {
+            veil.addEventListener('input', function () {
+                setTint(veil.value);
+                if (veilOutput) {
+                    veilOutput.textContent = veil.value + ' %';
+                }
+            });
+        }
+
         var color = form.querySelector('[data-bg-color]');
         if (color) {
             color.addEventListener('input', function () {
-                preview.style.setProperty('--tool-base', color.value);
+                preview.style.setProperty('--launchpad-app-veil', color.value);
             });
         }
     });

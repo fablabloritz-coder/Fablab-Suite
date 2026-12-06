@@ -242,6 +242,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.29.0 — 2026-12-06
+
+#### Les cartes d'origine, avec un voile vraiment visible
+
+- Les quatre cartes d'outils reprennent le markup et le CSS de FabHome 1.24.1 : photo en bandeau, icône en haut à gauche, pastilles EN LIGNE et À JOUR, titre, description, version, Paramètres et Ouvrir, avec le texte posé sous la photo sur le fond de la carte.
+- Le voile est maintenant un calque de couleur en mode multiply posé sur la photo ; son opacité suit le curseur de voile, avec un minimum de 25 % dès qu'il est non nul et aucun voile à zéro. Le vignettage reste au-dessus et la couleur de base alimente le voile.
+- L'accent de chaque application reste utilisé pour l'icône et Ouvrir, tandis que le voile prend la couleur choisie dans /outils. L'écran /outils garde ses réglages et son aperçu avec la carte d'origine.
+- Sur téléphone, les cartes reprennent la disposition compacte historique, sans photo, avec l'icône, le statut et le texte.
+
+---
+
 ### v1.28.1 — 2026-12-06
 
 #### Les réglages de fond s'appliquent vraiment
