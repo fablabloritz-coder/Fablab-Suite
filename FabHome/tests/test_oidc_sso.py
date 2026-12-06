@@ -211,7 +211,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         response = self.client.get("/oidc/login?next=/admin")
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._localiser(response), "/admin")
+        self.assertEqual(self._localiser(response), "/")
         self.assertNotIn("oidc_state", self._session())
 
     def test_parcours_complet_login_puis_callback(self):

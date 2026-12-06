@@ -130,7 +130,8 @@ def login():
         return "", 404
 
     if session.get("admin_logged_in"):
-        return redirect(_chemin_interne(request.args.get("next")) or "/")
+        # Déjà connecté : pas de destination issue de la requête (redirection sûre).
+        return redirect("/")
 
     next_url = _chemin_interne(request.args.get("next"))
     verifier, defi = oidc.creer_pkce()
