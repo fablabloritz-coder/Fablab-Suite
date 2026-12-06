@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.22.0"
+APP_VERSION = "1.23.0"
 
 
 def get_current_profile_id():
@@ -25,6 +25,7 @@ def _check_health():
 
 def register_blueprints(app):
     """Importe et enregistre tous les blueprints auprès de l'application Flask."""
+    from routes.launcher import bp as launcher_bp
     from routes.pages import bp as pages_bp
     from routes.api_profiles import bp as api_profiles_bp
     from routes.api_dashboard import bp as api_dashboard_bp
@@ -34,6 +35,9 @@ def register_blueprints(app):
     from routes.api_suite import bp as api_suite_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
 
+    # Le lanceur occupe l'accueil ; le tableau de bord configurable vit sur
+    # /tableau-de-bord et garde ses pages, groupes et widgets.
+    app.register_blueprint(launcher_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(api_profiles_bp)
     app.register_blueprint(api_dashboard_bp)

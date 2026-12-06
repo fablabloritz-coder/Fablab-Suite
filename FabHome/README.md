@@ -69,10 +69,48 @@ docker compose up -d --build
 ## Utilisation
 
 1. Ouvrir `http://<IP-SERVEUR>:3001` (Docker) ou `http://<IP-SERVEUR>:3000` (lancement Python direct) dans le navigateur
-2. Cliquer sur l'**engrenage** en bas à droite pour accéder à l'administration
-3. **Onglet Groupes & Liens** : créer des groupes, ajouter des liens, les réordonner
-4. **Onglet Widgets** : activer/désactiver horloge, recherche, météo, message d'accueil
-5. **Onglet Apparence** : titre, thème sombre/clair, image de fond
+2. La page d'accueil est un **lanceur** : les quatre outils de la suite, les raccourcis web et l'alerte du jour (voir ci-dessous)
+3. Le tableau de bord configurable reste disponible sur `/tableau-de-bord` ; son **engrenage** ouvre l'administration
+4. **Onglet Groupes & Liens** : créer des groupes, ajouter des liens, les réordonner
+5. **Onglet Widgets** : activer/désactiver horloge, recherche, météo, message d'accueil
+6. **Onglet Apparence** : titre, thème sombre/clair, image de fond
+
+## Lanceur (page d'accueil)
+
+`/` affiche le lanceur : barre haute « Loritz'Labs » et date du jour, accueil
+personnalisé, bandeau « ce qui presse aujourd'hui », tuiles des quatre outils
+(PretGo, Fabtrack, FabBoard, FabInventory) puis raccourcis web. La page est
+pensée pour 1440 px comme pour un téléphone (390 px).
+
+**Bandeau du jour.** Il interroge PretGo en lecture seule
+(`GET /api/fabsuite/tournee`, jeton `PRETGO_API_TOKEN`) et n'affiche qu'une
+ligne : le nombre de prêts en retard, avec un bouton « Ouvrir PretGo ». Si
+PretGo est injoignable ou que l'API n'est pas configurée, le bandeau
+disparaît : aucune erreur n'est montrée, le reste de la page reste utilisable.
+L'appel est borné par `FABHOME_PRETGO_TIMEOUT` (1,5 s par défaut) et mis en
+cache `FABHOME_PRETGO_CACHE_TTL` secondes (60 par défaut). Aucune donnée
+périmée n'est réutilisée.
+
+| Variable | Rôle |
+|---|---|
+| `PRETGO_URL` | URL de PretGo côté serveur (`http://pretgo:5000` en Docker) |
+| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps, généré par le déploiement |
+| `FABHOME_PRETGO_TIMEOUT` | Délai maximal de l'appel, en secondes (0,5 à 10) |
+| `FABHOME_PRETGO_CACHE_TTL` | Durée du cache du bandeau, en secondes (0 = désactivé) |
+
+Les liens des tuiles viennent des applications enregistrées dans la suite
+(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le prénom de
+l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
+exportable avec la configuration).
+
+**Raccourcis.** À la première ouverture, six raccourcis de départ sont
+installés en base (table `shortcuts`) : Pronote, Mon Bureau Numérique, GitHub
+FabLab, FabDesk, pc21.fr et la messagerie. Ce sont des destinations à adapter.
+Un admin connecté voit une tuile « Ajouter un raccourci » qui ouvre
+`/raccourcis` : ajout, renommage, changement d'adresse, suppression et ordre
+y sont possibles. Seules les adresses `http://` et `https://` sont acceptées.
+L'écran et ses actions sont réservés à l'administrateur ; la page d'accueil,
+elle, reste publique.
 
 ## Authentification unique FabDesk (OIDC, optionnel)
 
@@ -193,6 +231,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.23.0 — 2026-12-06
+
+#### Accueil lanceur : outils, raccourcis et bandeau PretGo
+
+- La page d'accueil devient un lanceur : outils FabSuite, raccourcis web et une seule alerte du jour, sur ordinateur comme sur téléphone.
+- Bandeau « ce qui presse aujourd'hui » alimenté par PretGo en lecture seule ; masqué sans erreur si PretGo est injoignable ou non configuré.
+- Raccourcis stockés en base et modifiables par l'admin : ajout, renommage, URL, suppression et ordre depuis /raccourcis.
+- Le tableau de bord configurable (grille, widgets, profils) reste disponible sur /tableau-de-bord.
+
+---
 
 ### v1.22.0 — 2026-12-06
 

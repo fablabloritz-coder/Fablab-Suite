@@ -1132,7 +1132,7 @@
                 try {
                     var data = JSON.parse(ev.target.result);
                     api('POST', '/api/config/import', data)
-                        .then(function () { location.href = '/'; })
+                        .then(function () { location.href = '/tableau-de-bord'; })
                         .catch(function (err) { showToast('Erreur import : ' + err.message, 'error'); });
                 } catch (ex) {
                     showToast('Fichier JSON invalide', 'error');
@@ -1950,7 +1950,7 @@
                 var profileId = this.getAttribute('data-profile-id');
                 api('POST', '/api/profiles/switch', { profile_id: parseInt(profileId) })
                     .then(function () {
-                        window.location.href = '/';
+                        window.location.href = '/tableau-de-bord';
                     })
                     .catch(function (e) {
                         showToast('Erreur changement profil: ' + e.message, 'error');

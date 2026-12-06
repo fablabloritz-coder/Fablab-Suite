@@ -110,7 +110,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.models.update_setting('launchpad_tint', '30', 1)
 
     def _html(self):
-        response = self.client.get('/')
+        response = self.client.get('/tableau-de-bord')
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 

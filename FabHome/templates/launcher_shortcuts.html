@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{ csrf_script }}
+    <title>Mes raccourcis · FabHome</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
+</head>
+<body class="lz-page">
+    <div class="lz-shell">
+        <header class="lz-top">
+            <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
+                <span class="lz-logo" aria-hidden="true">L</span>
+                <span class="lz-brandname">Loritz'Labs</span>
+            </a>
+            <a class="lz-back" href="{{ url_for('launcher.home') }}">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                Retour au lanceur
+            </a>
+        </header>
+
+        <main class="lz-main">
+            <section class="lz-head">
+                <h1 class="lz-greet">Mes raccourcis</h1>
+                <p class="lz-lede">Les sites que l'admin retrouve sur la page d'accueil : nom, adresse et ordre se modifient ici.</p>
+            </section>
+
+            {% if message %}
+            <p class="lz-flash lz-flash--ok" role="status">{{ message }}</p>
+            {% endif %}
+            {% if error %}
+            <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <section class="lz-admin-block" aria-labelledby="lz-form-title">
+                <h2 class="lz-admin-title" id="lz-form-title">
+                    {{ 'Modifier le raccourci' if editing else 'Ajouter un raccourci' }}
+                </h2>
+                <form class="lz-form" method="post"
+                      action="{{ url_for('launcher.shortcut_update', shortcut_id=editing.id) if editing else url_for('launcher.shortcut_create') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="lz-field lz-field--grow">
+                        <label for="shortcut-name">Nom</label>
+                        <input id="shortcut-name" name="name" type="text" maxlength="80" required
+                               value="{{ editing.name if editing else '' }}" placeholder="Pronote vie scolaire">
+                    </div>
+                    <div class="lz-field lz-field--wide">
+                        <label for="shortcut-url">Adresse</label>
+                        <input id="shortcut-url" name="url" type="url" maxlength="500" required
+                               value="{{ editing.url if editing else '' }}" placeholder="https://exemple.fr">
+                    </div>
+                    <div class="lz-field">
+                        <label for="shortcut-icon">Icône</label>
+                        <input id="shortcut-icon" name="icon" type="text" maxlength="40"
+                               value="{{ editing.icon if editing else '' }}" placeholder="{{ icon_default }}">
+                    </div>
+                    <div class="lz-form-actions">
+                        <button class="lz-btn" type="submit">{{ 'Enregistrer' if editing else 'Ajouter' }}</button>
+                        {% if editing %}
+                        <a class="lz-btn lz-btn--plain" href="{{ url_for('launcher.shortcuts_page') }}">Annuler</a>
+                        {% endif %}
+                    </div>
+                </form>
+                <p class="lz-hint">Icône facultative, au format Bootstrap Icons : <code>bi-globe</code>, <code>bi-calendar-check</code>…</p>
+            </section>
+
+            <section class="lz-admin-block" aria-labelledby="lz-list-title">
+                <h2 class="lz-admin-title" id="lz-list-title">Raccourcis affichés</h2>
+                {% if shortcuts %}
+                <ul class="lz-admin-list">
+                    {% for shortcut in shortcuts %}
+                    <li class="lz-admin-row">
+                        <span class="lz-admin-icon" aria-hidden="true"><i class="bi {{ shortcut.icon }}"></i></span>
+                        <span class="lz-admin-meta">
+                            <span class="lz-admin-name">{{ shortcut.name }}</span>
+                            <a class="lz-admin-url" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">{{ shortcut.url }}</a>
+                        </span>
+                        <span class="lz-admin-actions">
+                            <form method="post" action="{{ url_for('launcher.shortcut_move', shortcut_id=shortcut.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button class="lz-icon-btn" type="submit" title="Monter" aria-label="Monter {{ shortcut.name }}" {% if loop.first %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{{ url_for('launcher.shortcut_move', shortcut_id=shortcut.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button class="lz-icon-btn" type="submit" title="Descendre" aria-label="Descendre {{ shortcut.name }}" {% if loop.last %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <a class="lz-link" href="{{ url_for('launcher.shortcuts_page', edit=shortcut.id) }}">Modifier</a>
+                            <form method="post" action="{{ url_for('launcher.shortcut_delete', shortcut_id=shortcut.id) }}"
+                                  onsubmit="return confirm('Supprimer ce raccourci ?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button class="lz-link lz-link--danger" type="submit">Supprimer</button>
+                            </form>
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="lz-hint">Aucun raccourci : ajoutez le premier avec le formulaire ci-dessus.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+</html>

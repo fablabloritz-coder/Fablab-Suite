@@ -148,7 +148,7 @@ def _require_admin_for_api_writes():
 def err_404(e):
     if request.path.startswith('/api/'):
         return jsonify(error='Ressource non trouvée'), 404
-    return redirect(url_for('pages.index'))
+    return redirect(url_for('launcher.home'))
 
 
 @app.errorhandler(500)

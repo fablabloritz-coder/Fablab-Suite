@@ -14,7 +14,20 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120501
+FABHOME_SCHEMA_VERSION = 2026120601
+
+# Raccourcis du lanceur installés à la première ouverture. Ce sont des
+# destinations de départ : l'admin les renomme, change leur URL ou les
+# supprime depuis /raccourcis.
+SHORTCUT_ICON_DEFAULT = 'bi-link-45deg'
+DEFAULT_SHORTCUTS = (
+    ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
+    ('Mon Bureau Numérique', 'https://www.monbureaunumerique.fr', 'bi-globe'),
+    ('GitHub FabLab', 'https://github.com/fablabloritz-coder/Fablab-Suite', 'bi-code-slash'),
+    ('FabDesk', 'https://fabdesk.loritz.fr', 'bi-layers'),
+    ('pc21.fr', 'https://www.pc21.fr', 'bi-cart'),
+    ('Messagerie académique', 'https://messagerie.ac-nancy-metz.fr', 'bi-envelope'),
+)
 
 
 def get_db():
@@ -115,6 +128,15 @@ def init_db():
             sort_order INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_links_group ON links(group_id);
+        CREATE TABLE IF NOT EXISTS shortcuts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL,
+            url        TEXT    NOT NULL,
+            icon       TEXT    NOT NULL DEFAULT 'bi-link-45deg',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_shortcuts_order ON shortcuts(sort_order);
 
         CREATE TABLE IF NOT EXISTS suite_apps (
             id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -310,6 +332,7 @@ def init_db():
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
         'launchpad_blur': str(SUITE_BLUR_DEFAULT),
         'launchpad_tint': str(SUITE_TINT_DEFAULT),
+        'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
 
@@ -324,6 +347,19 @@ def init_db():
         conn.execute(
             'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (1,?,?,?,?)',
             (wtype, cfg, en, order))
+
+    # Raccourcis du lanceur : installés une seule fois. Un admin qui vide la
+    # liste ne la voit pas réapparaître au redémarrage (marqueur en settings).
+    if not conn.execute(
+            "SELECT 1 FROM settings WHERE key='shortcuts_seeded' LIMIT 1").fetchone():
+        if not conn.execute('SELECT 1 FROM shortcuts LIMIT 1').fetchone():
+            for order, (name, url, icon) in enumerate(DEFAULT_SHORTCUTS):
+                conn.execute(
+                    'INSERT INTO shortcuts (name, url, icon, sort_order) VALUES (?,?,?,?)',
+                    (name, url, icon, order))
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (profile_id, key, value) "
+            "VALUES (1, 'shortcuts_seeded', '1')")
 
     stamp_schema_version(
         conn,
@@ -379,6 +415,7 @@ def create_profile(name, icon='👤', color='#6c757d'):
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
         'launchpad_blur': str(SUITE_BLUR_DEFAULT),
         'launchpad_tint': str(SUITE_TINT_DEFAULT),
+        'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
                      (profile_id, k, v))
@@ -649,6 +686,80 @@ def reorder_links(group_id, ordered_ids):
                      (i, group_id, lid))
     conn.commit()
     conn.close()
+
+
+# ── Raccourcis du lanceur ─────────────────────────────────
+
+def get_shortcuts():
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute(
+        'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()]
+    conn.close()
+    return rows
+
+
+def get_shortcut(shortcut_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT):
+    conn = get_db()
+    mx = conn.execute(
+        'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts').fetchone()[0]
+    cur = conn.execute(
+        'INSERT INTO shortcuts (name, url, icon, sort_order) VALUES (?,?,?,?)',
+        (name, url, icon or SHORTCUT_ICON_DEFAULT, mx + 1))
+    shortcut_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return shortcut_id
+
+
+def update_shortcut(shortcut_id, name, url, icon=None):
+    conn = get_db()
+    if icon is None:
+        conn.execute('UPDATE shortcuts SET name=?, url=? WHERE id=?',
+                     (name, url, shortcut_id))
+    else:
+        conn.execute('UPDATE shortcuts SET name=?, url=?, icon=? WHERE id=?',
+                     (name, url, icon, shortcut_id))
+    conn.commit()
+    conn.close()
+
+
+def delete_shortcut(shortcut_id):
+    conn = get_db()
+    conn.execute('DELETE FROM shortcuts WHERE id=?', (shortcut_id,))
+    conn.commit()
+    conn.close()
+
+
+def move_shortcut(shortcut_id, direction):
+    """Échange un raccourci avec son voisin et réécrit l'ordre complet."""
+    if direction not in ('up', 'down'):
+        return False
+    conn = get_db()
+    ids = [r['id'] for r in conn.execute(
+        'SELECT id FROM shortcuts ORDER BY sort_order, id').fetchall()]
+    if shortcut_id not in ids:
+        conn.close()
+        return False
+    index = ids.index(shortcut_id)
+    target = index - 1 if direction == 'up' else index + 1
+    if target < 0 or target >= len(ids):
+        conn.close()
+        return False
+    ids[index], ids[target] = ids[target], ids[index]
+    for order, item in enumerate(ids):
+        conn.execute('UPDATE shortcuts SET sort_order=? WHERE id=?',
+                     (order, item))
+    conn.commit()
+    conn.close()
+    return True
 
 
 # ── Widgets ───────────────────────────────────────────────
@@ -1100,6 +1211,8 @@ def export_all(include_secrets=False):
         'pages': [dict(r) for r in conn.execute('SELECT * FROM pages ORDER BY sort_order').fetchall()],
         'groups': [dict(r) for r in conn.execute('SELECT * FROM groups_ ORDER BY id').fetchall()],
         'links': [dict(r) for r in conn.execute('SELECT * FROM links ORDER BY id').fetchall()],
+        'shortcuts': [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()],
         'widgets': [],
         'services': [],
         'grid_widgets': [],
@@ -1135,6 +1248,9 @@ def import_all(data):
             conn.execute('SELECT name, type, url, api_key FROM services').fetchall()
         ]
         conn.execute('DELETE FROM links')
+        if 'shortcuts' in data:
+            # Un export antérieur au lanceur ne doit pas effacer les raccourcis.
+            conn.execute('DELETE FROM shortcuts')
         conn.execute('DELETE FROM groups_')
         conn.execute('DELETE FROM group_widgets')
         conn.execute('DELETE FROM pages')
@@ -1177,6 +1293,14 @@ def import_all(data):
                  g.get('col_span', 1), g.get('row_span', 1),
                  g.get('grid_col', 0), g.get('grid_row', -1), g.get('sort_order', 0),
                  g.get('icon_size', 'medium'), g.get('text_size', 'medium'), g.get('background_color', '')))
+
+        for shortcut in data.get('shortcuts') or []:
+            conn.execute(
+                'INSERT INTO shortcuts (id, name, url, icon, sort_order) '
+                'VALUES (?,?,?,?,?)',
+                (shortcut.get('id'), shortcut['name'], shortcut['url'],
+                 shortcut.get('icon', SHORTCUT_ICON_DEFAULT),
+                 shortcut.get('sort_order', 0)))
 
         for lnk in data.get('links', []):
             conn.execute(

@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.23.0 : accueil lanceur
+
+**Fonctionnel**
+- `/` devient un lanceur : barre haute, accueil personnalisé, une seule alerte
+  du jour, tuiles PretGo / Fabtrack / FabBoard / FabInventory et raccourcis,
+  sur 1440 px comme sur 390 px.
+- Bandeau « ce qui presse aujourd'hui » : lecture seule de
+  `GET /api/fabsuite/tournee` avec jeton partagé, délai 1,5 s et cache 60 s.
+  PretGo injoignable ou API non configurée : le bandeau disparaît, sans erreur.
+- Raccourcis en base (table `shortcuts`, six valeurs de départ) et écran
+  `/raccourcis` réservé à l'admin : ajout, renommage, URL, suppression, ordre.
+- Le tableau de bord configurable (grille, widgets, profils) reste accessible
+  sur `/tableau-de-bord` ; les redirections JS d'import et de profil y pointent.
+- Compose racine et compose FabHome transmettent `PRETGO_URL`,
+  `PRETGO_API_TOKEN` et les deux réglages `FABHOME_PRETGO_*`.
+
+**Vérifications**
+- FabHome : 182 tests OK (dont 20 nouveaux et le module lanceur complet).
+- Racine hors release : 443 tests OK ; `ruff check FabHome` OK.
+- Notes et changelog FabHome 1.23.0 ; `--check` des deux générateurs OK.
+- Captures Playwright 1440×900 et 390×844 avec et sans bandeau, écran des
+  raccourcis et accueil admin ; rendu comparé à la maquette.
+
+**Prochaine action**
+- Brancher le vrai Keycloak FabDesk (clients par app) et vérifier le bandeau
+  contre un PretGo réel en production Docker.
+
+---
+
 ## 2026-12-06 — PretGo 1.22.1 / FabBoard 3.15.1 : jeton partagé automatique
 
 **Fonctionnel**

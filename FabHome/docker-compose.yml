@@ -14,6 +14,12 @@ services:
     stop_grace_period: 20s
     environment:
       FLASK_DEBUG: "0"
+      # PretGo tourne sur l'hôte quand FabHome est lancé seul :
+      # sans jeton, le bandeau du lanceur est masqué.
+      PRETGO_URL: ${PRETGO_URL:-http://host.docker.internal:5000}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
+      FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

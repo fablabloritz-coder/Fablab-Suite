@@ -1,0 +1,296 @@
+"""Tests FabHome : lanceur (accueil), bandeau PretGo et raccourcis.
+
+La base SQLite est redirigée vers un dossier temporaire avant l'import de
+``models`` puis de ``app``, comme dans les autres suites FabHome. PretGo est
+simulé par un transport injecté : aucun appel réseau réel.
+"""
+
+import html
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+
+def _pretgo_client(total=0, status=200):
+    """Client PretGo dont le transport ne fait aucun appel réseau."""
+    def transport(url, headers, timeout):
+        if status != 200:
+            return status, {'error': 'PretGo indisponible'}, f'HTTP {status}'
+        return 200, {
+            'date': '2026-12-06',
+            'at': '08:00',
+            'count': total,
+            'total': total,
+            'tournee_count': total,
+            'stops': [],
+        }, ''
+
+    from fabsuite_core.pretgo_client import PretGoClient
+
+    return PretGoClient(
+        'http://pretgo.test', 'jeton-de-test', timeout=0.5,
+        cache_ttl=0, stale_ttl=0, transport=transport)
+
+
+class FabHomeLauncherTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='fabhome-launcher-')
+        cls._old_db = os.environ.get('FABHOME_DB')
+        cls._old_data = os.environ.get('FABHOME_DATA')
+        os.environ['FABHOME_DB'] = os.path.join(
+            cls._tmpdir, 'fabhome_launcher.db')
+        os.environ['FABHOME_DATA'] = cls._tmpdir
+
+        import models as fabhome_models
+
+        fabhome_models.DB_PATH = os.environ['FABHOME_DB']
+        fabhome_models.init_db()
+        cls.models = fabhome_models
+
+        import app as app_module
+
+        app_module.app.config['TESTING'] = True
+        cls.app = app_module.app
+        cls.client = app_module.app.test_client()
+        cls.admin = app_module.app.test_client()
+        with cls.admin.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
+
+    @classmethod
+    def tearDownClass(cls):
+        for key, value in (('FABHOME_DB', cls._old_db),
+                           ('FABHOME_DATA', cls._old_data)):
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    # ── Helpers ───────────────────────────────────────────
+
+    def _home(self, total=0, status=200, client=None, configured=True):
+        with patch('routes.launcher.get_pretgo_client') as factory:
+            if configured:
+                factory.return_value = _pretgo_client(total, status)
+            else:
+                from fabsuite_core.pretgo_client import PretGoClient
+                factory.return_value = PretGoClient('', '')
+            response = (client or self.client).get('/')
+        self.assertEqual(response.status_code, 200)
+        # Les apostrophes du texte sont échappées dans le HTML : les assertions
+        # portent sur le texte affiché par le navigateur.
+        return html.unescape(response.get_data(as_text=True))
+
+    def _delete_by_name(self, name):
+        for shortcut in self.models.get_shortcuts():
+            if shortcut['name'] == name:
+                self.models.delete_shortcut(shortcut['id'])
+
+    # ── Rendu de la page ─────────────────────────────────
+
+    def test_accueil_affiche_le_lanceur(self):
+        body = self._home()
+        self.assertIn("Bonjour Steven", body)
+        self.assertIn("Loritz'Labs", body)
+        self.assertIn("TES OUTILS", body)
+        for name, description in (
+                ('PretGo', 'Tournée du jour'),
+                ('Fabtrack', 'Prêts aux élèves'),
+                ('FabBoard', 'Affichage des salles'),
+                ('FabInventory', 'Inventaire')):
+            self.assertIn(name, body)
+            self.assertIn(description, body)
+        self.assertIn("MES RACCOURCIS", body)
+
+    def test_accueil_affiche_la_date_du_jour(self):
+        import re
+        body = self._home()
+        self.assertRegex(body, r'<(?:span|p)[^>]*class="lz-date"[^>]*>[^<]+</')
+
+    def test_raccourcis_par_defaut_installes(self):
+        names = [s['name'] for s in self.models.get_shortcuts()]
+        for attendu in (
+                'Pronote vie scolaire', 'Mon Bureau Numérique',
+                'GitHub FabLab', 'FabDesk', 'pc21.fr',
+                'Messagerie académique'):
+            self.assertIn(attendu, names)
+        body = self._home()
+        self.assertIn('Pronote vie scolaire', body)
+
+    def test_lien_pretgo_traduit_le_nom_de_service_docker(self):
+        # En Docker, PRETGO_URL pointe le service `pretgo` : le navigateur ne
+        # peut pas le résoudre, le lien doit viser le port publié.
+        self.app.config['PRETGO_URL'] = 'http://pretgo:5000'
+        try:
+            body = self._home()
+        finally:
+            self.app.config.pop('PRETGO_URL', None)
+        self.assertIn('href="http://localhost:5000"', body)
+        self.assertNotIn('href="http://pretgo:5000"', body)
+
+    def test_tableau_de_bord_toujours_accessible(self):
+        response = self.client.get('/tableau-de-bord')
+        self.assertEqual(response.status_code, 200)
+
+    # ── Bandeau du jour ──────────────────────────────────
+
+    def test_bandeau_affiche_les_prets_en_retard(self):
+        body = self._home(total=3)
+        self.assertIn("3 prêts en retard à relancer aujourd'hui", body)
+        self.assertIn('Ouvrir PretGo', body)
+
+    def test_bandeau_au_singulier(self):
+        body = self._home(total=1)
+        self.assertIn("1 prêt en retard à relancer aujourd'hui", body)
+
+    def test_bandeau_absent_sans_pret_en_retard(self):
+        body = self._home(total=0)
+        self.assertNotIn('prêt en retard', body)
+        self.assertNotIn('Ouvrir PretGo', body)
+
+    def test_bandeau_absent_quand_pretgo_est_injoignable(self):
+        body = self._home(status=503)
+        self.assertNotIn('Ouvrir PretGo', body)
+        # Aucune erreur visible : la page reste le lanceur.
+        self.assertNotIn('PretGo indisponible', body)
+        self.assertNotIn('tournee_unavailable', body)
+        self.assertIn('TES OUTILS', body)
+
+    def test_bandeau_absent_quand_l_api_n_est_pas_configuree(self):
+        body = self._home(configured=False)
+        self.assertNotIn('Ouvrir PretGo', body)
+        self.assertIn('TES OUTILS', body)
+
+    def test_bandeau_absent_si_pretgo_leve(self):
+        with patch('routes.launcher.get_pretgo_client',
+                   side_effect=RuntimeError('panne')):
+            response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Ouvrir PretGo', response.get_data(as_text=True))
+
+    # ── Raccourcis : administration ──────────────────────
+
+    def test_tuile_ajouter_visible_pour_l_admin_seulement(self):
+        self.assertIn('Ajouter un raccourci', self._home(client=self.admin))
+        self.assertNotIn('Ajouter un raccourci', self._home(client=self.client))
+
+    def test_ajout_d_un_raccourci(self):
+        nom = 'Intranet atelier'
+        self._delete_by_name(nom)
+        try:
+            response = self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://intranet.test/atelier',
+                      'icon': 'bi-tools'})
+            self.assertEqual(response.status_code, 302)
+            raccourci = next(
+                (s for s in self.models.get_shortcuts()
+                 if s['name'] == nom), None)
+            self.assertIsNotNone(raccourci)
+            self.assertEqual(raccourci['url'], 'https://intranet.test/atelier')
+            self.assertEqual(raccourci['icon'], 'bi-tools')
+            self.assertIn(nom, self._home())
+        finally:
+            self._delete_by_name(nom)
+
+    def test_renommage_et_changement_d_url(self):
+        raccourci_id = self.models.create_shortcut(
+            'Temporaire', 'https://avant.test')
+        try:
+            response = self.admin.post(
+                f'/raccourcis/{raccourci_id}/modifier',
+                data={'name': 'Renommé', 'url': 'https://apres.test',
+                      'icon': 'bi-globe'})
+            self.assertEqual(response.status_code, 302)
+            raccourci = self.models.get_shortcut(raccourci_id)
+            self.assertEqual(raccourci['name'], 'Renommé')
+            self.assertEqual(raccourci['url'], 'https://apres.test')
+        finally:
+            self.models.delete_shortcut(raccourci_id)
+
+    def test_suppression_d_un_raccourci(self):
+        raccourci_id = self.models.create_shortcut(
+            'À supprimer', 'https://supprimer.test')
+        response = self.admin.post(f'/raccourcis/{raccourci_id}/supprimer')
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(self.models.get_shortcut(raccourci_id))
+
+    def test_reordonnancement_des_raccourcis(self):
+        premier = self.models.create_shortcut('Ordre A', 'https://a.test')
+        second = self.models.create_shortcut('Ordre B', 'https://b.test')
+        try:
+            # Le second remonte au-dessus du premier.
+            response = self.admin.post(
+                f'/raccourcis/{second}/deplacer',
+                data={'direction': 'up'}, follow_redirects=False)
+            self.assertEqual(response.status_code, 302)
+            ids = [s['id'] for s in self.models.get_shortcuts()]
+            self.assertLess(ids.index(second), ids.index(premier))
+
+            self.admin.post(
+                f'/raccourcis/{second}/deplacer', data={'direction': 'down'})
+            ids = [s['id'] for s in self.models.get_shortcuts()]
+            self.assertLess(ids.index(premier), ids.index(second))
+        finally:
+            self.models.delete_shortcut(premier)
+            self.models.delete_shortcut(second)
+
+    def test_url_non_http_refusee(self):
+        avant = len(self.models.get_shortcuts())
+        response = self.admin.post(
+            '/raccourcis/ajouter',
+            data={'name': 'Dangereux', 'url': 'javascript:alert(1)'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(self.models.get_shortcuts()), avant)
+        self.assertNotIn(
+            'Dangereux',
+            [s['name'] for s in self.models.get_shortcuts()])
+
+    def test_nom_vide_refuse(self):
+        avant = len(self.models.get_shortcuts())
+        self.admin.post(
+            '/raccourcis/ajouter',
+            data={'name': '   ', 'url': 'https://vide.test'})
+        self.assertEqual(len(self.models.get_shortcuts()), avant)
+
+    def test_raccourcis_reserves_a_l_admin(self):
+        anonyme = self.app.test_client()
+        response = anonyme.get('/raccourcis')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login', response.headers['Location'])
+
+        avant = len(self.models.get_shortcuts())
+        response = anonyme.post(
+            '/raccourcis/ajouter',
+            data={'name': 'Anonyme', 'url': 'https://anonyme.test'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(self.models.get_shortcuts()), avant)
+        self.assertNotIn(
+            'Anonyme',
+            [s['name'] for s in self.models.get_shortcuts()])
+
+    def test_ecran_d_edition_affiche_les_raccourcis(self):
+        raccourci = self.models.get_shortcuts()[0]
+        body = self.admin.get('/raccourcis').get_data(as_text=True)
+        self.assertIn('Ajouter un raccourci', body)
+        self.assertIn(raccourci['name'], body)
+        self.assertIn('Ajouter', body)
+
+        body = self.admin.get(
+            f"/raccourcis?edit={raccourci['id']}").get_data(as_text=True)
+        self.assertIn('Modifier le raccourci', body)
+        self.assertIn(raccourci['url'], body)
+
+
+if __name__ == '__main__':
+    unittest.main()

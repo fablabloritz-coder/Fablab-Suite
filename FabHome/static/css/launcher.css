@@ -1,0 +1,672 @@
+/* FabHome — lanceur (accueil) et écran des raccourcis.
+   Palette crème/blanc de la maquette validée ; ne touche pas au thème du
+   tableau de bord, qui garde son propre style.css. */
+
+:root {
+    --lz-bg: #f6f5f2;
+    --lz-surface: #ffffff;
+    --lz-text: #14161b;
+    --lz-muted: #5d6472;
+    --lz-border: #e3e0d8;
+    --lz-primary: #101828;
+    --lz-on-primary: #ffffff;
+    --lz-tint: rgba(16, 24, 40, 0.05);
+    --lz-accent: #2f5fe0;
+    --lz-font-heading: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
+    --lz-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body.lz-page {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--lz-bg);
+    color: var(--lz-text);
+    font-family: var(--lz-font-body);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+}
+
+.lz-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ── Barre haute ─────────────────────────────────────── */
+
+.lz-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px 64px;
+}
+
+.lz-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.lz-brand--link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.lz-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--lz-primary);
+    color: var(--lz-on-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--lz-font-heading);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.lz-brandname {
+    font-family: var(--lz-font-heading);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.lz-topright {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.lz-date {
+    font-size: 13px;
+    color: var(--lz-muted);
+}
+
+.lz-bell {
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--lz-border);
+    border-radius: 10px;
+    background: var(--lz-surface);
+    color: var(--lz-text);
+    font-size: 18px;
+}
+
+.lz-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--lz-muted);
+    text-decoration: none;
+}
+
+.lz-back:hover {
+    color: var(--lz-text);
+}
+
+/* ── En-tête ─────────────────────────────────────────── */
+
+.lz-main {
+    flex: 1;
+}
+
+.lz-head {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 24px 64px 40px;
+}
+
+.lz-greet {
+    margin: 0;
+    font-family: var(--lz-font-heading);
+    font-size: clamp(32px, 3.1vw, 44px);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+}
+
+.lz-lede {
+    max-width: 560px;
+    margin: 0;
+    color: var(--lz-muted);
+    font-size: 16px;
+}
+
+.lz-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 18px;
+    background: var(--lz-surface);
+    border: 1px solid var(--lz-border);
+    border-radius: 12px;
+}
+
+.lz-alert-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.lz-alert-icon {
+    color: var(--lz-accent);
+    font-size: 18px;
+    flex: none;
+}
+
+.lz-alert-text {
+    margin: 0;
+    font-size: 15px;
+}
+
+.lz-alert-text strong {
+    font-weight: 600;
+}
+
+/* ── Boutons ─────────────────────────────────────────── */
+
+.lz-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 16px;
+    border: 1px solid var(--lz-primary);
+    border-radius: 10px;
+    background: var(--lz-primary);
+    color: var(--lz-on-primary);
+    font-family: var(--lz-font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.lz-btn:hover {
+    color: var(--lz-on-primary);
+    opacity: 0.88;
+}
+
+.lz-btn--plain {
+    background: transparent;
+    border-color: var(--lz-border);
+    color: var(--lz-muted);
+}
+
+.lz-btn--plain:hover {
+    color: var(--lz-text);
+    opacity: 1;
+}
+
+/* ── Sections ────────────────────────────────────────── */
+
+.lz-cap {
+    margin: 0;
+    font-family: var(--lz-font-body);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    color: var(--lz-muted);
+}
+
+.lz-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px 64px 24px;
+}
+
+.lz-tools-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lz-tool {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+    padding: 20px;
+    background: var(--lz-surface);
+    border: 1px solid var(--lz-border);
+    border-radius: 16px;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.lz-tool:hover,
+.lz-tool:focus-visible {
+    color: inherit;
+    border-color: #cfcabd;
+    transform: translateY(-1px);
+}
+
+.lz-tool-icon {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lz-tint);
+    border-radius: 12px;
+    font-size: 20px;
+}
+
+.lz-tool-name {
+    font-family: var(--lz-font-heading);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.lz-tool-desc {
+    font-size: 13px;
+    color: var(--lz-muted);
+}
+
+.lz-shortcuts {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px 64px 64px;
+}
+
+.lz-shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lz-shortcut {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 100%;
+    padding: 14px 16px;
+    background: var(--lz-surface);
+    border: 1px solid var(--lz-border);
+    border-radius: 12px;
+    color: var(--lz-text);
+    font-size: 13px;
+    text-decoration: none;
+    transition: border-color 0.15s ease;
+}
+
+.lz-shortcut:hover,
+.lz-shortcut:focus-visible {
+    color: var(--lz-text);
+    border-color: #cfcabd;
+}
+
+.lz-shortcut-icon {
+    font-size: 18px;
+    color: var(--lz-muted);
+    flex: none;
+}
+
+.lz-shortcut--add {
+    background: transparent;
+    color: var(--lz-muted);
+}
+
+.lz-shortcut--add .lz-shortcut-icon {
+    color: var(--lz-muted);
+}
+
+/* ── Écran des raccourcis ────────────────────────────── */
+
+.lz-flash {
+    margin: 0 64px 16px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.lz-flash--ok {
+    background: #eef7ee;
+    border: 1px solid #cfe4cf;
+    color: #1f5130;
+}
+
+.lz-flash--error {
+    background: #fdf1f1;
+    border: 1px solid #f0cfcf;
+    color: #8a2222;
+}
+
+.lz-admin-block {
+    margin: 0 64px 24px;
+    padding: 20px;
+    background: var(--lz-surface);
+    border: 1px solid var(--lz-border);
+    border-radius: 16px;
+}
+
+.lz-admin-title {
+    margin: 0 0 16px;
+    font-family: var(--lz-font-heading);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.lz-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.lz-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+    flex: 0 1 160px;
+}
+
+.lz-field--grow {
+    flex: 1 1 220px;
+}
+
+.lz-field--wide {
+    flex: 2 1 320px;
+}
+
+.lz-field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lz-muted);
+}
+
+.lz-field input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--lz-bg);
+    border: 1px solid var(--lz-border);
+    border-radius: 10px;
+    color: var(--lz-text);
+    font-family: var(--lz-font-body);
+    font-size: 14px;
+}
+
+.lz-field input:focus {
+    outline: none;
+    border-color: var(--lz-primary);
+    box-shadow: 0 0 0 3px rgba(16, 24, 40, 0.12);
+    background: var(--lz-surface);
+}
+
+.lz-form-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.lz-hint {
+    margin: 12px 0 0;
+    font-size: 12px;
+    color: var(--lz-muted);
+}
+
+.lz-hint code {
+    color: var(--lz-text);
+}
+
+.lz-admin-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lz-admin-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--lz-border);
+}
+
+.lz-admin-row:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.lz-admin-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lz-tint);
+    border-radius: 10px;
+    color: var(--lz-text);
+}
+
+.lz-admin-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.lz-admin-name {
+    font-weight: 500;
+}
+
+.lz-admin-url {
+    font-size: 12px;
+    color: var(--lz-muted);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lz-admin-url:hover {
+    color: var(--lz-text);
+    text-decoration: underline;
+}
+
+.lz-admin-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.lz-admin-actions form {
+    margin: 0;
+}
+
+.lz-icon-btn {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lz-bg);
+    border: 1px solid var(--lz-border);
+    border-radius: 8px;
+    color: var(--lz-text);
+    cursor: pointer;
+}
+
+.lz-icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.lz-link {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--lz-text);
+    font-family: var(--lz-font-body);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.lz-link--danger {
+    color: #8a2222;
+}
+
+/* ── Téléphone ───────────────────────────────────────── */
+
+@media (max-width: 700px) {
+    .lz-top {
+        padding: 16px 20px;
+    }
+
+    .lz-brand {
+        gap: 10px;
+    }
+
+    .lz-logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        font-size: 12px;
+    }
+
+    .lz-brandname {
+        font-size: 17px;
+    }
+
+    .lz-date {
+        display: none;
+    }
+
+    .lz-bell {
+        width: auto;
+        height: auto;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font-size: 20px;
+    }
+
+    .lz-head {
+        gap: 16px;
+        padding: 8px 20px 24px;
+    }
+
+    .lz-greet {
+        font-size: 32px;
+    }
+
+    .lz-lede {
+        font-size: 15px;
+    }
+
+    .lz-alert {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 16px;
+    }
+
+    .lz-alert-text {
+        font-size: 13px;
+    }
+
+    .lz-btn {
+        width: 100%;
+    }
+
+    .lz-tools {
+        gap: 12px;
+        padding: 8px 20px 24px;
+    }
+
+    .lz-tools-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .lz-tool {
+        padding: 16px;
+        gap: 8px;
+        border-radius: 16px;
+    }
+
+    .lz-tool-icon {
+        width: auto;
+        height: auto;
+        background: transparent;
+        border-radius: 0;
+        font-size: 22px;
+    }
+
+    .lz-tool-name {
+        font-size: 18px;
+    }
+
+    .lz-shortcuts {
+        gap: 12px;
+        padding: 8px 20px 48px;
+    }
+
+    .lz-shortcut-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .lz-flash,
+    .lz-admin-block {
+        margin-left: 20px;
+        margin-right: 20px;
+    }
+
+    .lz-admin-block {
+        padding: 16px;
+    }
+
+    .lz-field,
+    .lz-field--grow,
+    .lz-field--wide {
+        flex: 1 1 100%;
+    }
+
+    .lz-form-actions {
+        width: 100%;
+    }
+
+    .lz-admin-row {
+        flex-wrap: wrap;
+    }
+
+    .lz-admin-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+}
