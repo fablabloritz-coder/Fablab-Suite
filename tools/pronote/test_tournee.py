@@ -410,7 +410,11 @@ class TourneeClassificationTests(unittest.TestCase):
         self.assertEqual(entry.matched_category, "professeur")
         self.assertEqual(entry.matched_label, "Professeur")
         self.assertEqual(entry.matched_function, "")
-        self.assertIn("DORN Daniel (Professeur)", tournee.format_report(report))
+        compact = tournee.format_report(report)
+        self.assertIn("DORN Daniel (Professeur)", compact)
+        self.assertNotIn("| Pronote :", compact)
+        detailed = tournee.format_report(report, verbose=True)
+        self.assertIn("DORN Daniel (Professeur) | Pronote : M. DORN D.", detailed)
         payload = tournee.report_to_dict(report)["personnel"][0]
         self.assertEqual(payload["personnel_type"], "professeur")
         self.assertEqual(payload["personnel_label"], "Professeur")
@@ -445,11 +449,17 @@ class TourneeClassificationTests(unittest.TestCase):
         self.assertEqual(entry.matched_category, "personnel_de_direction")
         self.assertEqual(entry.matched_label, "Personnel de direction")
         self.assertEqual(entry.matched_function, "Chef d'établissement adjoint")
+        compact = tournee.format_report(report)
+        self.assertIn("LELAQUAIS Johanna (Personnel de direction)", compact)
+        self.assertNotIn("Chef d'établissement adjoint", compact)
+        self.assertNotIn("| Pronote :", compact)
+        detailed = tournee.format_report(report, verbose=True)
         self.assertIn(
             "LELAQUAIS Johanna (Personnel de direction — "
             "Chef d'établissement adjoint)",
-            tournee.format_report(report),
+            detailed,
         )
+        self.assertIn("Pronote : Mme LELAQUAIS Johanna", detailed)
         payload = tournee.report_to_dict(report)["personnel"][0]
         self.assertEqual(payload["personnel_type"], "personnel_de_direction")
         self.assertEqual(payload["personnel_label"], "Personnel de direction")
@@ -570,6 +580,77 @@ class TourneeClassificationTests(unittest.TestCase):
         entry = report.unresolved[0]
         self.assertEqual(entry.status, "classe_inconnue")
         self.assertIn("aucun personnel", entry.message)
+
+
+class TourneeTextTests(unittest.TestCase):
+    def _report(self) -> tournee.Report:
+        lesson = whereis.Lesson(
+            start=dt.datetime(2026, 12, 7, 10, 15),
+            end=dt.datetime(2026, 12, 7, 11, 10),
+            subject="FRANCAIS",
+            teacher="M. PROF",
+            room="L105",
+            group="",
+            canceled=False,
+        )
+        entry = tournee.RouteEntry(
+            student=student("DUPONT", "Marie", "501"),
+            status="en_cours",
+            lesson=lesson,
+        )
+        stop = tournee.Stop(
+            start=lesson.start, end=lesson.end, room="L105", entries=[entry]
+        )
+        return tournee.Report(
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            total_students=1,
+            selected_students=1,
+            stops=[stop],
+            no_course=[],
+            unresolved=[],
+            pronote_requests=3,
+        )
+
+    def test_compact_line_has_time_room_student_and_materiel_only(self):
+        text = tournee.format_report(self._report())
+
+        self.assertIn(
+            "10:15-11:10 | Salle : L105 | DUPONT Marie (501) | "
+            "Matériel : Materiel",
+            text,
+        )
+        self.assertNotIn("FRANCAIS", text)
+        self.assertNotIn("M. PROF", text)
+        self.assertNotIn("10:15-11:10  Salle : L105", text)
+
+    def test_verbose_restores_group_header_subject_and_teacher(self):
+        text = tournee.format_report(self._report(), verbose=True)
+
+        self.assertIn("10:15-11:10  Salle : L105", text)
+        self.assertIn(
+            "  - DUPONT Marie (501) | FRANCAIS | M. PROF | "
+            "Matériel : Materiel",
+            text,
+        )
+
+    def test_compact_no_course_does_not_repeat_the_section_message(self):
+        report = self._report()
+        report.stops = []
+        report.no_course = [
+            tournee.RouteEntry(
+                student=student("MARTIN", "Paul", "502"),
+                status="sans_cours",
+                message="aucun cours aujourd'hui",
+            )
+        ]
+
+        compact = tournee.format_report(report)
+        self.assertIn("Sans cours aujourd'hui (1)", compact)
+        self.assertNotIn("aucun cours aujourd'hui", compact)
+
+        detailed = tournee.format_report(report, verbose=True)
+        self.assertIn("aucun cours aujourd'hui", detailed)
 
 
 class PersonnelCategoryTests(unittest.TestCase):

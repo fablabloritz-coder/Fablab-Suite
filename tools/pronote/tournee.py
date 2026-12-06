@@ -1496,7 +1496,26 @@ def _entry_text(entry: RouteEntry, *, with_slot: bool = False) -> str:
     return line
 
 
-def format_report(report: Report) -> str:
+def _compact_entry_text(
+    entry: RouteEntry, *, room: str = "", show_message: bool = False
+) -> str:
+    """Une seule ligne lisible dans un couloir : heure, salle, nom, matériel."""
+    parts: list[str] = []
+    if entry.lesson is not None:
+        parts.append(_time_label(entry.lesson))
+    if room:
+        parts.append(f"Salle : {room}")
+    if entry.status == "personnel":
+        parts.append(f"{entry.student.name} ({entry.matched_label or 'Personnel'})")
+    else:
+        parts.append(_student_label(entry.student))
+    parts.append(f"Matériel : {_materiel_label(entry.student)}")
+    if show_message and entry.message:
+        parts.append(entry.message)
+    return " | ".join(parts)
+
+
+def format_report(report: Report, *, verbose: bool = False) -> str:
     count_label = (
         "enregistrement" if report.selected_students == 1 else "enregistrements"
     )
@@ -1519,50 +1538,72 @@ def format_report(report: Report) -> str:
         lines.append("Aucun élève placé dans un cours aujourd'hui.")
         lines.append("")
 
-    for stop in report.stops:
-        end = stop.end.strftime("%H:%M") if stop.end else "fin inconnue"
-        lines.append(f"{stop.start:%H:%M}-{end}  Salle : {stop.room}")
-        for entry in stop.entries:
-            lines.append(_entry_text(entry))
-        lines.append("")
+    if verbose:
+        for stop in report.stops:
+            end = stop.end.strftime("%H:%M") if stop.end else "fin inconnue"
+            lines.append(f"{stop.start:%H:%M}-{end}  Salle : {stop.room}")
+            for entry in stop.entries:
+                lines.append(_entry_text(entry))
+            lines.append("")
+    else:
+        for stop in report.stops:
+            for entry in stop.entries:
+                lines.append(_compact_entry_text(entry, room=stop.room))
+        if report.stops:
+            lines.append("")
 
     if report.off_pause:
         lines.append(f"Hors tournée — pause ({len(report.off_pause)}) :")
         for entry in report.off_pause:
-            lines.append(_entry_text(entry, with_slot=True))
+            if verbose:
+                lines.append(_entry_text(entry, with_slot=True))
+            else:
+                lines.append(_compact_entry_text(entry))
         lines.append("")
 
     if report.off_eps:
         lines.append(f"Hors tournée — EPS ({len(report.off_eps)}) :")
         for entry in report.off_eps:
-            lines.append(_entry_text(entry, with_slot=True))
+            if verbose:
+                lines.append(_entry_text(entry, with_slot=True))
+            else:
+                lines.append(_compact_entry_text(entry))
         lines.append("")
 
     if report.personnel:
         lines.append(f"Personnel ({len(report.personnel)}) :")
         for entry in report.personnel:
-            lines.append(_entry_text(entry))
+            if verbose:
+                lines.append(_entry_text(entry))
+            else:
+                lines.append(_compact_entry_text(entry))
         lines.append("")
 
     if report.no_course:
         lines.append(f"Sans cours aujourd'hui ({len(report.no_course)}) :")
         for entry in report.no_course:
-            line = _entry_text(entry)
-            if entry.message:
-                line += f" ({entry.message})"
-            lines.append(line)
+            if verbose:
+                line = _entry_text(entry)
+                if entry.message:
+                    line += f" ({entry.message})"
+                lines.append(line)
+            else:
+                lines.append(_compact_entry_text(entry))
         lines.append("")
 
     if report.unresolved:
         lines.append(f"À vérifier ({len(report.unresolved)}) :")
         for entry in report.unresolved:
-            line = _entry_text(entry)
-            line += f" | {entry.message}"
-            lines.append(line)
-            for candidate in entry.candidates:
-                lines.append(f"      candidat : {candidate}")
-            for suggestion in entry.suggestions:
-                lines.append(f"      suggestion : {suggestion}")
+            if verbose:
+                line = _entry_text(entry)
+                line += f" | {entry.message}"
+                lines.append(line)
+                for candidate in entry.candidates:
+                    lines.append(f"      candidat : {candidate}")
+                for suggestion in entry.suggestions:
+                    lines.append(f"      suggestion : {suggestion}")
+            else:
+                lines.append(_compact_entry_text(entry, show_message=True))
         lines.append("")
 
     lines.append(f"Requêtes Pronote : {report.pronote_requests}")
@@ -1653,7 +1694,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="Affiche les erreurs de classes/EDT sur stderr.",
+        help=(
+            "Sortie texte détaillée (matière, professeur, fonction complète, "
+            "nom Pronote) et erreurs de classes/EDT."
+        ),
     )
     args = parser.parse_args(argv)
     if args.limit < 0:
@@ -1767,7 +1811,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.as_json:
             print(json.dumps(report_to_dict(report), ensure_ascii=False, indent=2))
         else:
-            print(format_report(report))
+            print(format_report(report, verbose=args.verbose))
         return EXIT_OK
     except probe.ConfigError as exc:
         print(f"[ECHEC] Configuration incomplète : {exc}", file=sys.stderr)

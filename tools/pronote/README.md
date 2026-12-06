@@ -501,8 +501,31 @@ Depuis la racine du dépôt, avec le `.env` Pronote déjà configuré :
 python tools\pronote\tournee.py
 ```
 
-La sortie texte est groupée par **créneau puis salle** pour la tournée, puis
-séparée en rubriques **hors tournée** et **personnel** :
+Par défaut, la sortie est **une ligne par personne**, sans matière, sans nom de
+professeur et sans écho Pronote. On garde l'heure, la salle et le matériel :
+
+```text
+Tournée du lundi 07/12/2026 — 4 enregistrements en retard
+Instant : 10:30
+=========================================================
+
+Tournée (1) :
+10:15-11:10 | Salle : L120 | DUPONT Marie (506) | Matériel : Ordinateur portable
+
+Hors tournée — pause (1) :
+12:05-13:00 | ROUSSEAU Emma (805) | Matériel : Enceinte
+
+Hors tournée — EPS (1) :
+10:15-12:05 | PETIT Hugo (713) | Matériel : Chargeur
+
+Personnel (1) :
+DUPONT Daniel (Professeur) | Matériel : Routeur
+
+Requêtes Pronote : 6
+```
+
+Pour le debug, `--verbose` réaffiche la matière, le professeur, la fonction
+complète, le nom Pronote et regroupe à nouveau par créneau/salle :
 
 ```text
 Tournée du lundi 07/12/2026 — 4 enregistrements en retard
@@ -533,10 +556,9 @@ Exemples réels anonymisés de la rubrique Personnel :
 
 - `M. DUPONT D.` dans `listeProfesseurs` → `DUPONT Daniel (Professeur)` ;
 - `Mme LEFEBVRE Johanna`, fonction `Chef d'établissement adjoint` dans
-  l'onglet 131 → `LEFEBVRE Johanna (Personnel de direction — Chef
-  d'établissement adjoint)` ;
-- une ressource de l'onglet 131 sans fonction → `Personnel` (repli), avec le
-  libellé Pronote affiché à côté s'il existe.
+  l'onglet 131 → `LEFEBVRE Johanna (Personnel de direction)` en mode court ;
+  `--verbose` et le JSON gardent la fonction exacte ;
+- une ressource de l'onglet 131 sans fonction → `Personnel` (repli).
 
 La ligne `Requêtes Pronote` est une estimation du nombre d'appels de liste,
 d'emploi du temps et de personnels effectués. Elle ne compte pas la connexion
@@ -572,6 +594,9 @@ PretGo n'est ouverte.
 # Sortie JSON pour FabBoard
 python tools\pronote\tournee.py --json
 
+# Sortie texte détaillée pour le debug
+python tools\pronote\tournee.py --verbose
+
 # Simuler une autre date ou une autre heure
 python tools\pronote\tournee.py --date 2026-12-07 --at 10:30
 
@@ -597,8 +622,10 @@ Pronote), `personnel_type` (catégorie normalisée : `professeur`,
 `personnel_de_direction`, `vie_scolaire`, `aesh`, `agent`, `personnel`…),
 `personnel_label` (libellé lisible), `personnel_kind` (ancienne catégorie large
 `professeur`/`personnel`, conservée pour compatibilité) et `personnel_fonction`
-(libellé exact Pronote, seulement s'il est présent). Aucun identifiant Pronote
-ni aucune donnée personnelle inutile n'est exporté.
+(libellé exact Pronote, seulement s'il est présent). La simplification de la
+sortie texte ne touche pas le JSON : il garde tous les champs, y compris la
+matière, le professeur, la salle, les horaires et la fonction exacte. Aucun
+identifiant Pronote ni aucune donnée personnelle inutile n'est exporté.
 
 ### Champs Pronote réellement observés pour classer une personne
 
@@ -710,7 +737,10 @@ jamais être rapprochée d'une classe `919A`, ni produire de suggestion.
 Il couvre aussi la pause, l'EPS, un professeur reconnu, un personnel de
 direction reconnu, un personnel sans fonction (repli), une personne présente
 dans les deux listes et un nom réellement inconnu : aucun ne doit apparaître
-dans la tournée, chacun doit atterrir dans sa rubrique.
+dans la tournée, chacun doit atterrir dans sa rubrique. Les tests de sortie
+vérifient la ligne courte (heure, salle, nom, matériel), l'absence de matière,
+de professeur et d'écho Pronote, puis le retour de ces détails avec
+`--verbose`.
 
 ---
 
