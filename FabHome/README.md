@@ -74,6 +74,51 @@ docker compose up -d --build
 4. **Onglet Widgets** : activer/désactiver horloge, recherche, météo, message d'accueil
 5. **Onglet Apparence** : titre, thème sombre/clair, image de fond
 
+## Authentification unique FabDesk (OIDC, optionnel)
+
+FabHome est l'application pilote du SSO de la suite. **Sans variable
+`FABSUITE_OIDC_*`, rien ne change** : seule la connexion locale `admin` existe
+et la page de connexion est identique.
+
+Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
+sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
+admin défini ouvrent la session d'administration ; les autres sont refusés avec
+un message clair. La connexion locale reste disponible, et la déconnexion
+renvoie d'abord vers FabDesk pour fermer sa session.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+
+Exemple pour le Keycloak FabDesk :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://authdesk.multiycat.fr/realms/fabdesk
+FABSUITE_OIDC_CLIENT_ID=fabhome
+FABSUITE_OIDC_CLIENT_SECRET=le-secret-du-client
+FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.fr/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
+de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
+terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration`.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
+redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
+utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
+dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+
+Le secret OIDC se place uniquement dans `.env` (ignoré par git), jamais dans le
+dépôt ni dans la base.
+
 ## Icônes
 
 Trois formats supportés :
@@ -148,6 +193,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.22.0 — 2026-12-06
+
+#### Connexion FabDesk (OIDC) optionnelle
+
+- FabHome peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.
+- Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur.
+
+---
 
 ### v1.21.1 — 2026-12-06
 
