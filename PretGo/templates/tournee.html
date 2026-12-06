@@ -89,6 +89,13 @@
 {% endif %}
 
 {% if data %}
+{% if data.truncated %}
+<div class="alert alert-info" role="alert">
+    <i class="bi bi-funnel me-2"></i>
+    Sélection partielle : {{ data.count }} élève{% if data.count != 1 %}s{% endif %}
+    sur {{ data.total }} retards, les plus anciens d'abord.
+</div>
+{% endif %}
 {% if data.stops %}
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-header bg-white py-3">

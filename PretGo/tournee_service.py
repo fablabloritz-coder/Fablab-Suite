@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from pronote_tournee import UNAVAILABLE_MESSAGE, PronoteUnavailable, build_gateway
-from tournee_lib import DataError, PronoteGateway, run_tournee
+from tournee_lib import DEFAULT_LIMIT, DataError, PronoteGateway, run_tournee
 
 CACHE_TTL_SECONDS = 5 * 60
 CACHE_ERROR_TTL_SECONDS = 30
@@ -76,11 +76,12 @@ def _compute(
     gateway_factory: GatewayFactory,
 ) -> dict[str, Any]:
     gateway = gateway_factory(day)
+    # Plafond de securite par defaut : 150 eleves (voir tournee_lib.SAFETY_LIMIT).
     return run_tournee(
         db_path,
         day=day,
         at=at,
-        limit=0,
+        limit=DEFAULT_LIMIT,
         pronote=gateway,
         source_kind="db",
     )

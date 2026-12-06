@@ -119,8 +119,8 @@ def format_report(report: Any, *, verbose: bool = False) -> str:
     lines = [header, f"Instant : {report.at:%H:%M}", "=" * len(header), ""]
     if report.selected_students < report.total_students:
         lines.append(
-            f"Limite --limit : {report.selected_students} élèves traités "
-            f"sur {report.total_students} en retard."
+            f"Sélection : {report.selected_students} élèves sur "
+            f"{report.total_students} retards, les plus anciens d'abord."
         )
         lines.append("")
 
@@ -246,7 +246,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         type=int,
         default=DEFAULT_LIMIT,
         metavar="N",
-        help=f"Nombre maximal d'élèves traités (défaut : {DEFAULT_LIMIT} ; 0 = tous).",
+        help=(
+            "Nombre maximal d'élèves traités (défaut : tous, plafond de "
+            f"sécurité {DEFAULT_LIMIT} ; 0 = tous, sans plafond)."
+        ),
     )
     parser.add_argument(
         "--date",

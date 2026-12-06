@@ -454,7 +454,7 @@ resultat = tournee_lib.run_tournee(
     Path("PretGo/data/gestion_prets.db"),
     day=date_du_jour,
     at=heure_reference,
-    limit=25,              # 0 = tous
+    limit=tournee_lib.DEFAULT_LIMIT,  # défaut : 150 ; 0 = tous
     source_kind="auto",    # auto, csv, backup ou db
     reference=datetime_maintenant,  # pour calculer les retards
     pronote=tournee_lib.PronoteGateway(
@@ -694,10 +694,10 @@ python tools\pronote\tournee.py --verbose
 # Simuler une autre date ou une autre heure
 python tools\pronote\tournee.py --date 2026-12-07 --at 10:30
 
-# Ne traiter que 10 élèves (défaut : 25)
+# Ne traiter que 10 élèves (défaut : tous, plafond de sécurité 150)
 python tools\pronote\tournee.py --limit 10
 
-# Tout traiter, sans limite
+# Tout traiter, sans plafond
 python tools\pronote\tournee.py --limit 0
 
 # Forcer la base
@@ -764,8 +764,25 @@ Le script est conçu pour un compte lent :
   `G=34`) au maximum une fois par exécution, et seulement si au moins un retard
   n'a pas de classe. Les professeurs viennent de `listeProfesseurs`, déjà
   chargé à la connexion ; cette liste de personnels compte pour une requête ;
-- `--limit 25` par défaut, pour ne pas lancer 30 requêtes lourdes si la base
-  contient beaucoup de retards. `--limit 0` traite tout.
+- **tous les retards par défaut**, plafonnés à `SAFETY_LIMIT = 150` élèves
+  (`DEFAULT_LIMIT` dans `PretGo/tournee_lib.py`). `--limit N` force une valeur
+  plus basse et `--limit 0` demande explicitement la liste complète, sans
+  plafond.
+
+Ordre de grandeur, dans le pire cas où chaque élève est dans une classe
+ différente (une liste et un emploi du temps par classe) :
+
+| Élèves traités | Requêtes Pronote (hors connexion) |
+|---|---|
+| 25 | ~50 |
+| 50 | ~100 |
+| 150 (plafond) | ~300 |
+
+En pratique, plusieurs élèves partagent une classe : le coût plafonne donc au
+nombre de classes distinctes, pas au nombre d'élèves. Avec 40 classes, 25, 50
+ou 150 élèves coûtent tous au plus ~80 requêtes ; la vraie sauvegarde du
+06/12/2026 (9 retards) en demandait 11. Si l'onglet 60 est vide, chaque classe
+peut coûter jusqu'à 6 tentatives d'emploi du temps au lieu d'une.
 
 Quand l'onglet 60 répond, le coût normal est donc d'environ **1 liste + 1 EDT
 par classe**, plus la connexion. Si l'onglet 60 est vide, `whereis.py` essaie
@@ -779,6 +796,13 @@ La tournée ne contient que les cours où l'élève est réellement et où on pe
 aller le chercher. Les pauses et l'EPS sortent dans deux rubriques séparées ;
 les fiches sans classe sont rapprochées des professeurs et personnels Pronote.
 
+- **sélection** : quand il faut couper (plafond de sécurité de 150 élèves ou
+  `--limit N`), ce sont les **retards les plus longs** qui restent, puis les
+  prêts les plus anciens (`overdue_hours`, puis `dates_pret`). Ce tri ne sert
+  qu'à choisir qui entre : l'affichage reste groupé par créneau, puis salle,
+  puis nom dans chaque arrêt. La sortie texte et le JSON signalent la coupe
+  (`Sélection : 25 élèves sur 40 retards, les plus anciens d'abord.` et
+  `truncated: true` avec `count` / `total` cohérents) ;
 - **classe** : le code demandé doit correspondre **exactement** à un libellé de
   classe Pronote, à la casse et aux espaces près. Aucun préfixe, sous-chaîne ni
   similarité n'est accepté. Si plusieurs classes portent exactement le même
@@ -836,7 +860,7 @@ vérifient la ligne courte (heure, salle, nom, matériel), l'absence de matière
 de professeur et d'écho Pronote, puis le retour de ces détails avec
 `--verbose`.
 
-Les tests directs du module (29 tests au total) vérifient en plus :
+Les tests directs du module vérifient en plus :
 
 - `run_tournee` renvoie bien une entrée de tournée, une pause, une EPS et un
   personnel dans les bonnes listes, avec `count`, `total`, `tournee_count` et

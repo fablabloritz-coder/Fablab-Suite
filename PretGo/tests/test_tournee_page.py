@@ -162,6 +162,20 @@ class TourneePageTests(unittest.TestCase):
             self.assertIn(expected, body)
         self.assertIn("no-store", response.headers["Cache-Control"])
 
+    def test_page_makes_a_partial_selection_visible(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload.update({"count": 1, "total": 4, "truncated": True})
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._url())
+
+        body = response.get_data(as_text=True)
+        self.assertIn("Sélection partielle : 1 élève", body)
+        self.assertIn("sur 4 retards, les plus anciens d'abord.", body)
+
     def test_page_degrades_cleanly_when_pronote_is_unavailable(self):
         from routes import tournee as tournee_route
         from tournee_service import TourneeUnavailable

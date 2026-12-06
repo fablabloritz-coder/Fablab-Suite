@@ -29,7 +29,13 @@ from types import SimpleNamespace
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import quote
 
-DEFAULT_LIMIT = 25
+# Plafond de securite de la tournee. Le cout Pronote est d'une liste + d'un
+# emploi du temps par CLASSE (pas par eleve) : 150 eleves representent au pire
+# ~300 requetes, assez pour couvrir un gros etablissement sans laisser une base
+# anormale lancer des centaines d'appels. ``--limit 0`` demande explicitement
+# la liste complete.
+SAFETY_LIMIT = 150
+DEFAULT_LIMIT = SAFETY_LIMIT
 DEFAULT_HEURE_FIN_JOURNEE = "17:45"
 DEFAULT_DUREE_ALERTE = "7"
 DEFAULT_UNITE_ALERTE = "jours"
@@ -1514,15 +1520,42 @@ def load_students(
     raise DataError(f"Type de source inconnu : {source_kind!r}.")
 
 
+def _urgency_key(student: Student) -> tuple[Any, ...]:
+    """Ordre de selection : retard le plus long, puis pret le plus ancien.
+
+    Ce tri sert uniquement a choisir qui entre dans la tournee quand elle est
+    partielle. L'affichage reste groupe par creneau, salle puis nom : lire la
+    feuille de route par heure et par salle ne change pas.
+    """
+    overdue = student.overdue_hours
+    earliest = min((date for date in student.dates_pret if date), default="")
+    return (
+        0 if overdue is not None else 1,
+        -(overdue or 0.0),
+        earliest or "\uffff",
+        _normalize(student.classe),
+        _normalize(student.nom),
+        _normalize(student.prenom),
+        student.key,
+    )
+
+
 def select_students(
     students: list[Student], limit: int = DEFAULT_LIMIT
 ) -> tuple[list[Student], int]:
+    """Selectionne au plus ``limit`` eleves, les plus anciens retards d'abord.
+
+    ``limit == 0`` garde son sens : tous les eleves, sans plafond. Quand tout
+    rentre, la liste d'entree (deja triee pour l'affichage) est rendue telle
+    quelle : aucune coupe silencieuse et aucun reordonnancement.
+    """
     if limit < 0:
         raise DataError("La limite doit etre positive ou nulle.")
     total = len(students)
     if limit == 0 or total <= limit:
         return students, total
-    return students[:limit], total
+    ordered = sorted(students, key=_urgency_key)
+    return ordered[:limit], total
 
 
 def run_report(
