@@ -47,15 +47,20 @@ The UI does not own deployment logic. It only triggers workflows and renders log
 - logs
 
 ### Local mode behavior
-- install/update: `docker compose up -d --build`
+- install/update: `scripts/ensure_pretgo_token.py .env` (non bloquant) puis `docker compose up -d --build`
 - status: `docker compose ps`
 - logs: `docker compose logs`
 - audit: local diagnostics preset (basic in MVP)
 
+Le jeton `PRETGO_API_TOKEN` est partagé par PretGo et FabBoard et généré une
+seule fois s'il est absent/vide. Une valeur existante n'est jamais régénérée ;
+une ancienne copie sans script démarre quand même sans jeton, avec un
+avertissement dans les applications.
+
 ### Ubuntu mode behavior
 Use helper actions as canonical backend:
 - install: `repair-env`, `check-data-safety`, `install`
-- update: `repair-env`, `check-data-safety`, `update`
+- update: `repair-env` (génère `PRETGO_API_TOKEN` si absent), `check-data-safety`, `update`
 - audit: `audit`, then post `check-data-safety`
 - status/logs: helper direct actions
 

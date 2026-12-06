@@ -104,6 +104,27 @@ def _resolve_token():
     return str(value or "").strip()
 
 
+def warn_if_token_missing(app) -> bool:
+    """Signale un jeton absent sans bloquer le démarrage de FabBoard.
+
+    Les widgets PretGo restent alors en état « indisponible » ; le dashboard,
+    les autres widgets et les réglages continuent de fonctionner. Retourne True
+    si un avertissement a été émis.
+    """
+    value = app.config.get("PRETGO_API_TOKEN")
+    if value is None:
+        value = os.environ.get("PRETGO_API_TOKEN")
+    if str(value or "").strip():
+        return False
+    app.logger.warning(
+        "PRETGO_API_TOKEN absent : les widgets Tournée du jour et Menu de la "
+        "semaine resteront indisponibles. Le jeton est généré automatiquement "
+        "par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py ; sinon "
+        "renseignez-le dans le .env partagé puis redémarrez."
+    )
+    return True
+
+
 def _env_number(name, default, minimum, maximum):
     raw = current_app.config.get(name, os.environ.get(name, default))
     try:

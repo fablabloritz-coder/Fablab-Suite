@@ -78,7 +78,7 @@ Gestion Docker Compose depuis votre poste Windows :
 
 1. **Audit** — vérifie l'état des services locaux
 2. **Installer** — `docker compose up -d --build`
-3. **Mettre à jour** — `git pull --ff-only` puis rebuild (`docker compose up -d --build`)
+3. **Mettre à jour** — `git pull --ff-only` puis rebuild (`docker compose up -d --build`) ; le jeton PretGo/FabBoard manquant est généré automatiquement
 4. **Redémarrer** — relance rapide sans pull Git ni rebuild (`docker compose restart`)
 5. **Status** — état en cours de chaque conteneur
 6. **Logs** — logs de toutes les apps ou d'une app spécifique
@@ -186,8 +186,15 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 cp .env.example .env
 # FabInventory refuse de démarrer sans clé non vide.
 export FLASK_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+# Jeton partagé PretGo/FabBoard : généré une seule fois, jamais à saisir.
+python3 scripts/ensure_pretgo_token.py .env
 docker compose up -d --build
 ```
+
+Le jeton `PRETGO_API_TOKEN` est commun à PretGo et FabBoard. Le script
+`scripts/ensure_pretgo_token.py` le crée s'il est absent ou vide dans `.env`,
+puis conserve la valeur existante. Une valeur modifiée volontairement est
+respectée au redémarrage suivant : elle n'est jamais régénérée.
 
 Accès local :
 - FabHome : `http://localhost:3001`
@@ -208,6 +215,8 @@ chmod +x fabsuite-ubuntu.sh
 ./fabsuite-ubuntu.sh prepare-host
 cp fabsuite-ubuntu.env.example fabsuite-ubuntu.env
 nano fabsuite-ubuntu.env
+# PRETGO_API_TOKEN est généré automatiquement au premier install/update
+# s'il est absent ou vide. Laisser la ligne vide dans le fichier d'exemple.
 ./fabsuite-ubuntu.sh install
 ```
 

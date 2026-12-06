@@ -7,7 +7,7 @@ from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.15.0"
+APP_VERSION = "3.15.1"
 
 
 def _health_check():
@@ -69,7 +69,7 @@ def register_blueprints(app):
     from routes.api_sources import bp as sources_bp
     from routes.api_media import bp as media_bp
     from routes.api_dashboard import bp as dashboard_bp
-    from routes.api_pretgo import bp as pretgo_bp
+    from routes.api_pretgo import bp as pretgo_bp, warn_if_token_missing
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(slides_bp)
@@ -102,6 +102,10 @@ def register_blueprints(app):
         health_fn=_health_check,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Démarrage sans jeton autorisé : les widgets PretGo seront indisponibles,
+    # mais FabBoard continue de servir et le journal explique la configuration.
+    warn_if_token_missing(app)
 
     # Version exposée aux templates (carte « À propos » des paramètres).
     app.jinja_env.globals["app_version"] = APP_VERSION

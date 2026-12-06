@@ -130,6 +130,8 @@ services:
       PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      # Jeton partagé avec FabBoard ; généré par fabsuite-ubuntu.sh ou
+      # scripts/ensure_pretgo_token.py, jamais à saisir à la main.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5000/', timeout=5)"]
@@ -171,6 +173,7 @@ services:
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
       # l'URL de l'API et le jeton partagé, jamais un identifiant Pronote.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
+      # Même valeur que le service pretgo : un seul PRETGO_API_TOKEN dans .env.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
       FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
       FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}

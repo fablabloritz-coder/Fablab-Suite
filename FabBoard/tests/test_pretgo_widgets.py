@@ -91,6 +91,29 @@ class PretGoWidgetTests(unittest.TestCase):
     def setUp(self):
         self.api_pretgo.clear_pretgo_cache()
 
+    def test_missing_token_only_warns_at_startup(self):
+        fake_app = mock.Mock()
+        fake_app.config = {"PRETGO_API_TOKEN": ""}
+        fake_app.logger = mock.Mock()
+
+        emitted = self.api_pretgo.warn_if_token_missing(fake_app)
+
+        self.assertTrue(emitted)
+        fake_app.logger.warning.assert_called_once()
+        message = fake_app.logger.warning.call_args.args[0]
+        self.assertIn("indisponibles", message)
+        self.assertIn("PRETGO_API_TOKEN", message)
+
+    def test_present_token_does_not_warn(self):
+        fake_app = mock.Mock()
+        fake_app.config = {"PRETGO_API_TOKEN": "jeton-present"}
+        fake_app.logger = mock.Mock()
+
+        emitted = self.api_pretgo.warn_if_token_missing(fake_app)
+
+        self.assertFalse(emitted)
+        fake_app.logger.warning.assert_not_called()
+
     # ── Helpers ───────────────────────────────────────────────
     def _get(self, path, expected=200):
         response = self.client.get(path)

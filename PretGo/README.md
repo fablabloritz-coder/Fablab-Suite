@@ -189,13 +189,22 @@ ces deux endpoints JSON sous le préfixe FabSuite :
 `503 api_not_configured` et ne sert aucune donnée ; un jeton absent ou faux
 répond `401 unauthorized`. Aucun mot de passe Pronote n'est renvoyé.
 
-```dotenv
-# .env, jamais dans le dépôt
-PRETGO_API_TOKEN=…
-```
+En déploiement suite, **aucune saisie manuelle n'est nécessaire** : le jeton
+est généré automatiquement une seule fois dans le `.env` racine partagé par
+`fabsuite-ubuntu.sh` (installation/mise à jour) ou par
+`scripts/ensure_pretgo_token.py` (compose local), puis réutilisé tel quel par
+PretGo et FabBoard. Laissez `PRETGO_API_TOKEN=` vide dans les fichiers
+d'exemple : ne le fabriquez pas à la main.
 
-Générer un jeton : `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Pour un lancement PretGo seul, renseignez la variable dans son `.env` ou son
+environnement. Une valeur existante n'est **jamais** remplacée. Pour une
+rotation volontaire, modifiez-la puis redémarrez PretGo et FabBoard avec le
+même `.env` ; au prochain `install`/`update`, la nouvelle valeur est conservée.
 Le jeton est transmis au conteneur par `docker-compose.yml` (`PRETGO_API_TOKEN`).
+
+Sans jeton, PretGo démarre normalement mais les deux routes inter-apps
+répondent `503 api_not_configured` et un avertissement est écrit dans le
+journal ; FabBoard affiche ses widgets PretGo en état indisponible.
 
 Paramètres de `GET /api/fabsuite/tournee` (tous optionnels) :
 
@@ -299,7 +308,7 @@ ne produisent jamais une 500 muette : la réponse est un JSON
 | 401 | `unauthorized` | jeton absent ou invalide |
 | 403 | `menu_forbidden` | droit « consulter le menu » manquant (message Pronote conservé) |
 | 502 | `pronote_invalid_response` | réponse Pronote inexploitable |
-| 503 | `api_not_configured` | `PRETGO_API_TOKEN` absent côté PretGo |
+| 503 | `api_not_configured` | `PRETGO_API_TOKEN` absent côté PretGo (généré automatiquement dans la suite ; l'application démarre quand même avec un avertissement) |
 | 503 | `tournee_unavailable` | Pronote ou base indisponible pour la tournée |
 | 503 | `pronote_unavailable` | Pronote indisponible pour les menus |
 | 503 | `menus_unavailable` | erreur interne des menus |
@@ -704,6 +713,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.22.1 — 2026-12-06
+
+#### Jeton partagé automatique et démarrage sans jeton
+
+- Le jeton partagé PRETGO_API_TOKEN est généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Sans jeton, PretGo démarre quand même : l'API inter-apps répond 503 api_not_configured, les widgets FabBoard restent indisponibles et un avertissement explicite est écrit dans le journal.
+- Documentation du jeton dans README.md, INSTALL_UBUNTU.md et PretGo/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
+
+---
 
 ### v1.22.0 — 2026-12-06
 

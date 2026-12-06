@@ -307,6 +307,33 @@ class ApiPronoteTests(unittest.TestCase):
         self.assertEqual(wrong.status_code, 401)
         get.assert_not_called()
 
+    def test_missing_server_token_only_warns_at_startup(self):
+        from routes import api_pronote
+
+        fake_app = mock.Mock()
+        fake_app.config = {"PRETGO_API_TOKEN": ""}
+        fake_app.logger = mock.Mock()
+        with mock.patch.dict(os.environ, {"PRETGO_API_TOKEN": ""}, clear=False):
+            emitted = api_pronote.warn_if_token_missing(fake_app)
+
+        self.assertTrue(emitted)
+        fake_app.logger.warning.assert_called_once()
+        args = fake_app.logger.warning.call_args.args
+        self.assertIn("503", args[0])
+        self.assertIn("PRETGO_API_TOKEN", args)
+
+    def test_present_server_token_does_not_warn(self):
+        from routes import api_pronote
+
+        fake_app = mock.Mock()
+        fake_app.config = {"PRETGO_API_TOKEN": "jeton-present"}
+        fake_app.logger = mock.Mock()
+
+        emitted = api_pronote.warn_if_token_missing(fake_app)
+
+        self.assertFalse(emitted)
+        fake_app.logger.warning.assert_not_called()
+
     def test_missing_server_token_disables_the_api(self):
         from routes import api_pronote
 
