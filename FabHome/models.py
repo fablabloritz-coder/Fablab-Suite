@@ -20,6 +20,7 @@ FABHOME_SCHEMA_VERSION = 2026120601
 # destinations de départ : l'admin les renomme, change leur URL ou les
 # supprime depuis /raccourcis.
 SHORTCUT_ICON_DEFAULT = 'bi-link-45deg'
+SHORTCUT_COLORS = ('bleu', 'vert', 'violet', 'orange', 'cyan')
 DEFAULT_SHORTCUTS = (
     ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
     ('Mon Bureau Numérique', 'https://www.monbureaunumerique.fr', 'bi-globe'),
@@ -133,6 +134,7 @@ def init_db():
             name       TEXT    NOT NULL,
             url        TEXT    NOT NULL,
             icon       TEXT    NOT NULL DEFAULT 'bi-link-45deg',
+            color      TEXT,
             sort_order INTEGER NOT NULL DEFAULT 0,
             created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
@@ -281,6 +283,11 @@ def init_db():
         conn.execute("ALTER TABLE suite_apps ADD COLUMN background_url TEXT NOT NULL DEFAULT ''")
     if 'background_opacity' not in suite_cols:
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 20')
+
+    shortcuts_cols = [r[1] for r in conn.execute(
+        "PRAGMA table_info(shortcuts)").fetchall()]
+    if 'color' not in shortcuts_cols:
+        conn.execute('ALTER TABLE shortcuts ADD COLUMN color TEXT')
 
     schema_version = get_schema_version(conn)
     if schema_version < 2026042802:
@@ -706,27 +713,30 @@ def get_shortcut(shortcut_id):
     return dict(row) if row else None
 
 
-def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT):
+def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT, color=''):
     conn = get_db()
     mx = conn.execute(
         'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts').fetchone()[0]
     cur = conn.execute(
-        'INSERT INTO shortcuts (name, url, icon, sort_order) VALUES (?,?,?,?)',
-        (name, url, icon or SHORTCUT_ICON_DEFAULT, mx + 1))
+        'INSERT INTO shortcuts (name, url, icon, color, sort_order) '
+        'VALUES (?,?,?,?,?)',
+        (name, url, icon or SHORTCUT_ICON_DEFAULT, color or None, mx + 1))
     shortcut_id = cur.lastrowid
     conn.commit()
     conn.close()
     return shortcut_id
 
 
-def update_shortcut(shortcut_id, name, url, icon=None):
+def update_shortcut(shortcut_id, name, url, icon=None, color=''):
     conn = get_db()
     if icon is None:
-        conn.execute('UPDATE shortcuts SET name=?, url=? WHERE id=?',
-                     (name, url, shortcut_id))
+        conn.execute(
+            'UPDATE shortcuts SET name=?, url=?, color=? WHERE id=?',
+            (name, url, color or None, shortcut_id))
     else:
-        conn.execute('UPDATE shortcuts SET name=?, url=?, icon=? WHERE id=?',
-                     (name, url, icon, shortcut_id))
+        conn.execute(
+            'UPDATE shortcuts SET name=?, url=?, icon=?, color=? WHERE id=?',
+            (name, url, icon, color or None, shortcut_id))
     conn.commit()
     conn.close()
 
@@ -1296,10 +1306,12 @@ def import_all(data):
 
         for shortcut in data.get('shortcuts') or []:
             conn.execute(
-                'INSERT INTO shortcuts (id, name, url, icon, sort_order) '
-                'VALUES (?,?,?,?,?)',
+                'INSERT INTO shortcuts '
+                '(id, name, url, icon, color, sort_order) '
+                'VALUES (?,?,?,?,?,?)',
                 (shortcut.get('id'), shortcut['name'], shortcut['url'],
                  shortcut.get('icon', SHORTCUT_ICON_DEFAULT),
+                 shortcut.get('color') or None,
                  shortcut.get('sort_order', 0)))
 
         for lnk in data.get('links', []):

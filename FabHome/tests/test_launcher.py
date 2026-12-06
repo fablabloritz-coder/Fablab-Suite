@@ -393,6 +393,161 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIsNone(next(
             (s for s in self.models.get_shortcuts() if s['name'] == nom), None))
 
+    # ── Couleur des raccourcis ───────────────────────────
+
+    def _shortcut_by_name(self, name):
+        return next(
+            (s for s in self.models.get_shortcuts() if s['name'] == name),
+            None)
+
+    def test_couleur_enregistree_et_affichee(self):
+        nom = 'Raccourci bleu'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://bleu.test',
+                      'icon': 'bi-globe', 'color': 'bleu'})
+            shortcut = self._shortcut_by_name(nom)
+            self.assertIsNotNone(shortcut)
+            self.assertEqual(shortcut['color'], 'bleu')
+            body = self._home()
+            self.assertIn('lz-shortcut lz-sc-bleu', body)
+            self.assertIn('lz-shortcut-pill', body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_couleur_sur_icone_image(self):
+        nom = 'Raccourci image vert'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://image.test',
+                      'icon': '/uploads/icons/atelier.png',
+                      'color': 'vert'})
+            body = self._home()
+            self.assertIn('lz-sc-vert', body)
+            self.assertIn('lz-shortcut-pill', body)
+            self.assertIn('src="/uploads/icons/atelier.png"', body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_raccourci_sans_couleur_garde_le_rendu_actuel(self):
+        nom = 'Raccourci sans couleur'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://sanscouleur.test',
+                      'icon': 'bi-globe'})
+            shortcut = self._shortcut_by_name(nom)
+            self.assertIsNone(shortcut['color'])
+            body = self._home()
+            self.assertIn(
+                '<a class="lz-shortcut" href="https://sanscouleur.test"',
+                body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_couleur_inconnue_refusee(self):
+        nom = 'Couleur libre'
+        self._delete_by_name(nom)
+        for couleur in ('rouge', '#ff0000'):
+            with self.subTest(couleur=couleur):
+                response = self.admin.post(
+                    '/raccourcis/ajouter',
+                    data={'name': nom, 'url': 'https://couleur.test',
+                          'icon': 'bi-globe', 'color': couleur},
+                    follow_redirects=True)
+                self.assertIn('Couleur inconnue', response.get_data(as_text=True))
+                self.assertIsNone(self._shortcut_by_name(nom))
+
+    def test_palette_de_couleurs_dans_le_formulaire(self):
+        body = self.admin.get('/raccourcis').get_data(as_text=True)
+        self.assertIn('name="color"', body)
+        for key, label in (('bleu', 'Bleu'), ('vert', 'Vert'),
+                           ('violet', 'Violet'), ('orange', 'Orange'),
+                           ('cyan', 'Cyan')):
+            self.assertIn(f'value="{key}"', body)
+            self.assertIn(f'lz-sc-{key}', body)
+            self.assertIn(label, body)
+        self.assertIn('Aucune couleur', body)
+        self.assertIn('data-shortcut-tile', body)
+        self.assertRegex(
+            body, r'id="sc-color-none"[^>]*checked')
+
+    def test_couleur_preselectionnee_a_la_modification(self):
+        raccourci = self.models.create_shortcut(
+            'Couleur édition', 'https://edition.test', 'bi-globe', 'violet')
+        try:
+            body = self.admin.get(
+                f'/raccourcis?edit={raccourci}').get_data(as_text=True)
+            self.assertIn('id="sc-color-violet"', body)
+            self.assertRegex(
+                body, r'id="sc-color-violet"[^>]*checked')
+            self.assertIn('data-color="violet"', body)
+        finally:
+            self.models.delete_shortcut(raccourci)
+
+    def test_migration_ajoute_la_colonne_couleur(self):
+        import sqlite3
+        tmpdir = tempfile.mkdtemp(prefix='fabhome-migration-')
+        path = os.path.join(tmpdir, 'legacy.db')
+        conn = sqlite3.connect(path)
+        conn.execute(
+            "CREATE TABLE shortcuts (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL, url TEXT NOT NULL, "
+            "icon TEXT NOT NULL DEFAULT 'bi-link-45deg', "
+            "sort_order INTEGER NOT NULL DEFAULT 0, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        conn.execute(
+            "INSERT INTO shortcuts (name, url) "
+            "VALUES ('Ancien', 'https://ancien.test')")
+        conn.commit()
+        conn.close()
+        old_path = self.models.DB_PATH
+        try:
+            self.models.DB_PATH = path
+            self.models.init_db()
+            conn = sqlite3.connect(path)
+            conn.row_factory = sqlite3.Row
+            cols = [r[1] for r in conn.execute(
+                'PRAGMA table_info(shortcuts)').fetchall()]
+            rows = [dict(r) for r in conn.execute(
+                'SELECT * FROM shortcuts').fetchall()]
+            conn.close()
+            self.assertIn('color', cols)
+            ancien = next(r for r in rows if r['name'] == 'Ancien')
+            self.assertIsNone(ancien['color'])
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_export_import_conserve_la_couleur(self):
+        import sqlite3
+        tmpdir = tempfile.mkdtemp(prefix='fabhome-export-')
+        path = os.path.join(tmpdir, 'export.db')
+        old_path = self.models.DB_PATH
+        try:
+            self.models.DB_PATH = path
+            self.models.init_db()
+            self.models.create_shortcut(
+                'Export couleur', 'https://export.test', 'bi-globe', 'orange')
+            data = self.models.export_all()
+            exporte = next(
+                s for s in data['shortcuts'] if s['name'] == 'Export couleur')
+            self.assertEqual(exporte['color'], 'orange')
+            self.models.delete_shortcut(exporte['id'])
+            self.models.import_all(data)
+            revenu = next(
+                s for s in self.models.get_shortcuts()
+                if s['name'] == 'Export couleur')
+            self.assertEqual(revenu['color'], 'orange')
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_accueil_propose_la_connexion_admin(self):
         body = self._home()
         self.assertIn('>Connexion<', body.replace('\n', ''))

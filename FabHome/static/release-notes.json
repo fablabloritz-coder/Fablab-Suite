@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.26.0",
+      "date": "2026-12-06",
+      "title": "Une couleur par raccourci",
+      "notes": [
+        "Chaque raccourci peut recevoir une couleur discrète (bleu, vert, violet, orange, cyan) depuis /raccourcis : une pastille teintée de 34 px porte l'icône, la tuile garde sa surface blanche ou sombre.",
+        "Sans couleur, le raccourci garde exactement le rendu précédent ; la migration ajoute une colonne nullable et aucun raccourci existant n'est modifié.",
+        "L'écran /raccourcis propose une rangée de pastilles accessibles au clavier avec un anneau sur le choix, « Aucune couleur » et un aperçu de tuile qui suit la couleur, le nom et l'icône. Les tuiles d'outils ne changent pas."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.26.0"
+    },
+    {
       "version": "1.25.1",
       "date": "2026-12-06",
       "title": "Boutons de la suite et connexion admin",
@@ -19,7 +30,8 @@
         "Le menu Réglages ne garde que le thème (Clair/Sombre) et l'export/import JSON ; les onglets Widgets, Services et Icônes, le titre de la page, le mode d'accueil et l'intervalle de rafraîchissement disparaissent, les données existantes restent en base en lecture seule.",
         "La bibliothèque d'icônes rejoint l'écran /raccourcis : icône du site, image importée ou nom Bootstrap, avec aperçu, sélection et suppression, et les raccourcis peuvent afficher une image.",
         "Le lanceur / suit le thème enregistré : palette claire alignée sur les tokens de la maquette, sombre lisible avec la même hiérarchie, boutons Bootstrap de la suite inchangés."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.25.0"
     },
     {
       "version": "1.24.1",
@@ -304,15 +316,6 @@
         "Le navigateur garde desormais les fichiers CSS, JavaScript et images une heure (Cache-Control public, max-age=3600), ce qui supprime une revalidation a chaque page ; les pages HTML et les reponses JSON sont compressees en gzip quand le navigateur l'accepte (Vary: Accept-Encoding)."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.4"
-    },
-    {
-      "version": "1.7.3",
-      "date": "2026-11-15",
-      "title": "Attente de verrou SQLite",
-      "notes": [
-        "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.3"
     }
   ],
   "_source": "manuel"
