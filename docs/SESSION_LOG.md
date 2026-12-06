@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.30.0 : la teinte des raccourcis arrive à l'écran
+
+**Fonctionnel**
+- La pastille des raccourcis colorés ne dépend plus de `color-mix()` : la route
+  calcule une teinte `rgba()` et une icône sombre éclaircie à partir de chaque
+  couleur, puis les transmet en variables CSS sur la tuile. Le rendu ne dépend
+  donc plus du support navigateur de `color-mix()`.
+- La teinte passe de 12 % à 20 % en clair et de 20 % à 32 % en sombre. La tuile
+  reste blanche ou sombre, la pastille seule est teintée et l'icône garde sa
+  couleur pleine en clair.
+- `/raccourcis` applique les mêmes variables à son aperçu dès le choix de la
+  couleur. Un raccourci sans couleur conserve le rendu précédent, sans pastille.
+
+**Vérifié**
+- Enregistrement réel depuis `/raccourcis` puis lecture SQLite de
+  `shortcuts.color` ; HTML coloré avec `lz-sc-*` et pastille, HTML sans couleur
+  sans style ni pastille.
+- Tests FabHome 217, racine 443, ruff, syntaxe JavaScript, `git diff --check`.
+- Captures Playwright en clair et sombre à 1440 et 390, avec Pronote bleu,
+  GitHub orange et un raccourci sans couleur ; gros plan des pastilles et
+  capture de `/raccourcis` avec la couleur bleue sélectionnée et l'aperçu.
+- La teinte calculée est `rgba(47, 95, 224, 0.2)` en clair et
+  `rgba(47, 95, 224, 0.32)` en sombre pour le bleu ; l'aperçu passe au cyan
+  sans rechargement.
+
+**Non vérifié**
+- Le navigateur exact de l'installation de Steven ; le correctif supprime la
+  dépendance à `color-mix()` et les captures utilisent la base de test.
+
+---
+
 ## 2026-12-06 — FabHome 1.29.0 : les cartes d'origine et un voile visible
 
 **Fonctionnel**

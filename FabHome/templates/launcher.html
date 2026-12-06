@@ -74,7 +74,7 @@
                 <ul class="lz-shortcut-grid">
                     {% for shortcut in shortcuts %}
                     <li>
-                        <a class="lz-shortcut{% if shortcut.color %} lz-sc-{{ shortcut.color }}{% endif %}" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">
+                        <a class="lz-shortcut{% if shortcut.color %} lz-sc-{{ shortcut.color }}{% endif %}" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer"{% if shortcut.tint_style %} style="{{ shortcut.tint_style }}"{% endif %}>
                             {% if shortcut.color %}
                             <span class="lz-shortcut-pill" aria-hidden="true">
                                 {% if shortcut.icon.startswith('bi-') %}

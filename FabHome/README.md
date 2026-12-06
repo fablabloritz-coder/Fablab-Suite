@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.30.0 — 2026-12-06
+
+#### La teinte des raccourcis arrive enfin à l'écran
+
+- La pastille colorée des raccourcis ne dépend plus de `color-mix()` : le serveur fournit une teinte `rgba()` précalculée pour chaque couleur, avec sa variante sombre. Elle reste donc colorée même sur un navigateur qui ne comprend pas `color-mix()`.
+- La teinte passe à 20 % en clair et 32 % en sombre, avec une icône éclaircie précalculée en sombre. La tuile du raccourci reste blanche ou sombre, seule la pastille derrière l'icône prend la couleur, et l'icône garde sa couleur pleine en clair.
+- L'aperçu de /raccourcis suit immédiatement la couleur choisie avec les mêmes variables, sans attendre l'enregistrement. Un raccourci sans couleur garde exactement le rendu précédent.
+
+---
+
 ### v1.29.0 — 2026-12-06
 
 #### Les cartes d'origine, avec un voile vraiment visible

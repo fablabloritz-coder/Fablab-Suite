@@ -89,6 +89,9 @@
                                 <span class="lz-color-choice">
                                     <input class="lz-color-input" type="radio" name="color" value="{{ key }}"
                                            id="sc-color-{{ key }}" data-shortcut-color
+                                           data-tint="{{ color_styles[key].tint }}"
+                                           data-tint-dark="{{ color_styles[key].tint_dark }}"
+                                           data-icon-dark="{{ color_styles[key].icon_dark }}"
                                            {% if selected_color == key %}checked{% endif %}>
                                     <label class="lz-color-dot lz-sc-{{ key }}" for="sc-color-{{ key }}"
                                            title="{{ label }}"><span class="visually-hidden">{{ label }}</span></label>
@@ -103,7 +106,7 @@
                                 </span>
                             </div>
                             <div class="lz-shortcut lz-shortcut-preview{% if selected_color %} lz-sc-{{ selected_color }}{% endif %}"
-                                 {% if selected_color %}data-color="{{ selected_color }}"{% endif %}
+                                 {% if selected_color %}data-color="{{ selected_color }}" style="{{ selected_style }}"{% endif %}
                                  data-shortcut-tile aria-hidden="true">
                                 <span class="lz-shortcut-pill" data-shortcut-tile-icon></span>
                                 <span class="lz-shortcut-plain" data-shortcut-tile-icon></span>
