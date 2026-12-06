@@ -31,6 +31,8 @@ from fabsuite_core import oidc
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
 from routes import APP_VERSION, get_current_profile_id
+from routes.api_suite import (delete_suite_background_file,
+                              store_suite_background)
 
 bp = Blueprint('launcher', __name__)
 
@@ -45,6 +47,16 @@ SHORTCUT_COLOR_LABELS = (
     ('orange', 'Orange'),
     ('cyan', 'Cyan'),
 )
+TOOL_FALLBACK_COLORS = {
+    'pretgo': '#2f5fe0',
+    'fabtrack': '#e67e22',
+    'fabboard': '#3b5bdb',
+    'fabinventory': '#0e7490',
+}
+_TOOL_UPLOAD_RE = re.compile(
+    r'^/uploads/(?:suite-bg|icons)/[A-Za-z0-9][A-Za-z0-9._-]*$')
+_TOOL_IMAGE_URL_RE = re.compile(r'^https?://[^\s"\'()<>\\]{1,480}$')
+_TOOL_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 _SHORTCUT_ICON_RE = re.compile(r'^bi-[a-z0-9-]{1,40}$')
 _SHORTCUT_LIBRARY_RE = re.compile(r'^/uploads/icons/[A-Za-z0-9._-]{1,80}$')
 
@@ -249,7 +261,60 @@ def _versions():
     return rows
 
 
-def _tools():
+def _safe_tool_background(value):
+    value = (value or '').strip()
+    if not value:
+        return ''
+    if models.safe_suite_background_url(value) or _TOOL_UPLOAD_RE.match(value):
+        return value
+    if _TOOL_IMAGE_URL_RE.match(value):
+        return value
+    return None
+
+
+def _tool_image_available(url):
+    if not url:
+        return False
+    if url.startswith('/static/'):
+        path = os.path.join(current_app.static_folder, url[len('/static/'):])
+    elif url.startswith('/uploads/'):
+        path = os.path.join(
+            os.environ.get('FABHOME_DATA', 'data'), url.lstrip('/'))
+    else:
+        return True
+    return os.path.isfile(path)
+
+
+def _tool_color(app_id, app):
+    color = ((app or {}).get('color') or '').strip()
+    if _TOOL_COLOR_RE.match(color):
+        return color
+    return TOOL_FALLBACK_COLORS.get(app_id, '#14161b')
+
+
+def _tool_background(settings, app_id, app):
+    custom = ((app or {}).get('background_url') or '').strip()
+    url = custom or models.SUITE_DEFAULT_BACKGROUNDS.get(app_id, '')
+    if not _tool_image_available(url):
+        url = ''
+    blur = (app or {}).get('background_blur')
+    if blur is None:
+        blur = 0
+    vignette = (app or {}).get('background_vignette')
+    if vignette is None:
+        vignette = settings.get('launchpad_vignette')
+    return {
+        'background': url,
+        'background_custom': bool(custom),
+        'blur': models.clamp_suite_blur(blur),
+        'vignette': models.clamp_suite_vignette(vignette),
+        'opacity': models.clamp_suite_background_opacity(
+            (app or {}).get('background_opacity')),
+        'color': _tool_color(app_id, app),
+    }
+
+
+def _tools(settings):
     registered = {
         (app.get('app_id') or '').strip(): app
         for app in models.get_suite_apps()
@@ -260,11 +325,16 @@ def _tools():
         url = _registered_link(app) or _browser_url(
             _setting('PRETGO_URL') if tool['app_id'] == 'pretgo' else ''
         ) or tool['fallback_url']
+        style = _tool_background(settings, tool['app_id'], app)
+        version = (app.get('version') or '').strip()
         tiles.append({
+            'app_id': tool['app_id'],
             'name': tool['name'],
             'description': tool['description'],
             'icon': tool['icon'],
             'url': url,
+            'version': f'v{version}' if version else '—',
+            **style,
         })
     return tiles
 
@@ -296,10 +366,116 @@ def home():
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(),
-        tools=_tools(),
+        tools=_tools(settings),
         shortcuts=models.get_shortcuts(),
         versions=_versions(),
     )
+
+
+# ── Outils (administration) ───────────────────────────────
+
+def _image_library():
+    entries, seen = [], set()
+    for app_id, url in models.SUITE_DEFAULT_BACKGROUNDS.items():
+        if app_id == 'fabhome' or url in seen:
+            continue
+        seen.add(url)
+        entries.append({'label': f'Photo {app_id}', 'url': url})
+    base = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
+    for folder in ('suite-bg', 'icons'):
+        directory = os.path.join(base, folder)
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            continue
+        for name in names:
+            if os.path.splitext(name)[1].lower() not in (
+                    '.png', '.jpg', '.jpeg', '.webp'):
+                continue
+            url = f'/uploads/{folder}/{name}'
+            if url in seen:
+                continue
+            seen.add(url)
+            entries.append({'label': name, 'url': url})
+    return entries
+
+
+def _tool_from_slug(app_id):
+    return next((t for t in TOOLS if t['app_id'] == app_id), None)
+
+
+@bp.route('/outils')
+@admin_required
+def tools_page():
+    settings = models.get_settings(get_current_profile_id())
+    registered = {
+        (app.get('app_id') or '').strip(): app
+        for app in models.get_suite_apps()
+    }
+    rows = []
+    for tool in TOOLS:
+        app = registered.get(tool['app_id'])
+        style = _tool_background(settings, tool['app_id'], app or {})
+        version = ((app or {}).get('version') or '').strip()
+        rows.append({
+            'app_id': tool['app_id'],
+            'name': tool['name'],
+            'description': tool['description'],
+            'icon': tool['icon'],
+            'version': f'v{version}' if version else '—',
+            'registered': app is not None,
+            **style,
+        })
+    return render_template(
+        'launcher_tools.html',
+        theme=_theme(settings),
+        tools=rows,
+        library=_image_library(),
+        message=(request.args.get('ok') or '').strip(),
+        error=(request.args.get('erreur') or '').strip(),
+    )
+
+
+@bp.route('/outils/<app_id>', methods=['POST'])
+@admin_required
+def tool_update(app_id):
+    tool = _tool_from_slug(app_id)
+    app = models.get_suite_app_by_app_id(app_id)
+    if tool is None:
+        return redirect(url_for('launcher.tools_page',
+                                erreur='Outil inconnu.'))
+    if app is None:
+        return redirect(url_for('launcher.tools_page',
+                                erreur="Application pas encore annoncée."))
+
+    upload = request.files.get('background_file')
+    if upload and upload.filename:
+        url, error = store_suite_background(upload)
+        if error:
+            return redirect(url_for('launcher.tools_page', erreur=error))
+    else:
+        raw = (request.form.get('background_library')
+               or request.form.get('background_url') or '')
+        url = _safe_tool_background(raw)
+        if url is None:
+            return redirect(url_for(
+                'launcher.tools_page',
+                erreur="L'adresse de l'image doit être http(s) ou un fichier "
+                       "de la bibliothèque."))
+    color = (request.form.get('color') or '').strip()
+    if not _TOOL_COLOR_RE.match(color):
+        color = _tool_color(app_id, app)
+    models.update_suite_app_background(
+        app['id'], background_url=url,
+        opacity=request.form.get('opacity'),
+        blur=request.form.get('blur'),
+        vignette=request.form.get('vignette'),
+        color=color)
+    previous = app.get('background_url') or ''
+    if previous and previous != url:
+        delete_suite_background_file(previous)
+    return redirect(url_for('launcher.tools_page',
+                            ok=f'Réglages de {tool["name"]} enregistrés.'))
 
 
 # ── Raccourcis (administration) ───────────────────────────

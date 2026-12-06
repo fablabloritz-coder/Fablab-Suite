@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{ csrf_script }}
+    <title>Réglages des outils · FabHome</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+</head>
+<body class="lz-page lz-theme-{{ theme }}">
+    <div class="lz-shell">
+        <header class="lz-top">
+            <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
+                <span class="lz-logo" aria-hidden="true">L</span>
+                <span class="lz-brandname">Loritz'Labs</span>
+            </a>
+            <span class="lz-top-links">
+                <a class="lz-back" href="{{ url_for('launcher.shortcuts_page') }}">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    Mes raccourcis
+                </a>
+                <a class="lz-back" href="{{ url_for('launcher.home') }}">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    Retour au lanceur
+                </a>
+            </span>
+        </header>
+
+        <main class="lz-main">
+            <section class="lz-head">
+                <h1 class="lz-greet">Réglages des outils</h1>
+                <p class="lz-lede">La photo de fond, le flou, le vignettage, le voile et la couleur de chaque carte d'outil du lanceur.</p>
+            </section>
+
+            {% if message %}
+            <p class="lz-flash lz-flash--ok" role="status">{{ message }}</p>
+            {% endif %}
+            {% if error %}
+            <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            {% for tool in tools %}
+            <section class="lz-admin-block" aria-labelledby="tool-title-{{ tool.app_id }}">
+                <h2 class="lz-admin-title" id="tool-title-{{ tool.app_id }}">{{ tool.name }}</h2>
+                {% if not tool.registered %}
+                <p class="lz-admin-hint">Cette application ne s'est pas encore annoncée auprès de FabHome : ses réglages seront disponibles après sa première connexion.</p>
+                {% endif %}
+                <div class="lz-tool-editor">
+                    <form class="lz-form lz-tool-form" method="post" enctype="multipart/form-data"
+                          action="{{ url_for('launcher.tool_update', app_id=tool.app_id) }}"
+                          data-tool-form data-preview="tool-preview-{{ tool.app_id }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <div class="lz-field lz-field--full">
+                            <label for="tool-library-{{ tool.app_id }}">Bibliothèque d'images</label>
+                            <select id="tool-library-{{ tool.app_id }}" name="background_library"
+                                    data-bg-library {% if not tool.registered %}disabled{% endif %}>
+                                <option value="">— Choisir une image —</option>
+                                {% for image in library %}
+                                <option value="{{ image.url }}"{% if image.url == tool.background %} selected{% endif %}>{{ image.label }} · {{ image.url }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-url-{{ tool.app_id }}">Adresse de l'image</label>
+                            <input id="tool-url-{{ tool.app_id }}" name="background_url" type="text"
+                                   maxlength="500" value="{{ tool.background }}"
+                                   placeholder="/static/img/apps/fabtrack.webp ou https://…"
+                                   data-bg-url {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-file-{{ tool.app_id }}">Importer une image</label>
+                            <input id="tool-file-{{ tool.app_id }}" name="background_file" type="file"
+                                   accept="image/png,image/jpeg,image/webp"
+                                   data-bg-file {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-blur-{{ tool.app_id }}">Flou <span class="lz-range-value" data-out-blur>{{ tool.blur }} px</span></label>
+                            <input id="tool-blur-{{ tool.app_id }}" name="blur" type="range" min="0" max="10" step="1"
+                                   value="{{ tool.blur }}" data-bg-blur {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-vignette-{{ tool.app_id }}">Vignettage <span class="lz-range-value" data-out-vignette>{{ tool.vignette }} %</span></label>
+                            <input id="tool-vignette-{{ tool.app_id }}" name="vignette" type="range" min="0" max="80" step="1"
+                                   value="{{ tool.vignette }}" data-bg-vignette {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-veil-{{ tool.app_id }}">Voile <span class="lz-range-value" data-out-veil>{{ tool.opacity }} %</span></label>
+                            <input id="tool-veil-{{ tool.app_id }}" name="opacity" type="range" min="0" max="50" step="1"
+                                   value="{{ tool.opacity }}" data-bg-veil {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-field">
+                            <label for="tool-color-{{ tool.app_id }}">Couleur de base</label>
+                            <input id="tool-color-{{ tool.app_id }}" name="color" type="color"
+                                   value="{{ tool.color }}" data-bg-color {% if not tool.registered %}disabled{% endif %}>
+                        </div>
+                        <div class="lz-form-actions">
+                            <button class="btn btn-primary" type="submit" {% if not tool.registered %}disabled{% endif %}>Enregistrer</button>
+                        </div>
+                    </form>
+
+                    <div class="lz-tool-preview-wrap">
+                        <p class="lz-cap">APERÇU</p>
+                        <div id="tool-preview-{{ tool.app_id }}"
+                             class="lz-tool lz-tool--preview{% if tool.background %} lz-tool--photo{% endif %}"
+                             data-tool-preview aria-hidden="true"
+                             style="--tool-bg: url(&quot;{{ tool.background }}&quot;); --tool-blur: {{ tool.blur }}px; --tool-vignette: {{ tool.vignette }}; --tool-veil: {{ tool.opacity }}; --tool-base: {{ tool.color }};">
+                            <span class="lz-tool-media"></span>
+                            <span class="lz-tool-shade"></span>
+                            <span class="lz-tool-content">
+                                <span class="lz-tool-name">{{ tool.name }}</span>
+                                <span class="lz-tool-desc">{{ tool.description }}</span>
+                                <span class="lz-tool-foot">
+                                    <span class="lz-tool-version">{{ tool.version }}</span>
+                                    <span class="lz-tool-open">Ouvrir <span aria-hidden="true">&rarr;</span></span>
+                                </span>
+                            </span>
+                            <span class="lz-tool-fallback">
+                                <span class="lz-tool-icon"><i class="bi {{ tool.icon }}" aria-hidden="true"></i></span>
+                                <span class="lz-tool-name">{{ tool.name }}</span>
+                                <span class="lz-tool-desc">{{ tool.description }}</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            {% endfor %}
+        </main>
+    </div>
+
+    <script src="{{ static_asset('js/tools.js') }}"></script>
+</body>
+</html>
