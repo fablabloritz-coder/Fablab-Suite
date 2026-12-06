@@ -22,6 +22,7 @@ services:
       PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

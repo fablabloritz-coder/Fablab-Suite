@@ -195,6 +195,7 @@ class Report:
     personnel: list[RouteEntry] = field(default_factory=list)
     off_pause: list[RouteEntry] = field(default_factory=list)
     off_eps: list[RouteEntry] = field(default_factory=list)
+    sort_mode: str = DEFAULT_SORT_MODE
 
 
 @dataclass
@@ -1248,6 +1249,9 @@ def build_report(
     layout: Optional[Layout] = None,
 ) -> Report:
     """Construit la feuille de route en cachant roster et EDT par classe."""
+    mode = normalize_sort_mode(sort_mode)
+    if mode == SORT_ETABLISSEMENT and layout is None:
+        mode = DEFAULT_SORT_MODE
     at_dt = dt.datetime.combine(day, at)
     class_states: dict[str, ClassState] = {}
     counted_rosters: set[int] = set()
@@ -1399,7 +1403,7 @@ def build_report(
             stops_by_key[key] = stop
         stop.entries.append(entry)
 
-    stops = sort_stops(stops_by_key.values(), sort_mode, layout)
+    stops = sort_stops(stops_by_key.values(), mode, layout)
     no_course.sort(
         key=lambda entry: (
             _normalize(entry.student.classe),
@@ -1446,6 +1450,7 @@ def build_report(
         personnel=personnel,
         off_pause=off_pause,
         off_eps=off_eps,
+        sort_mode=mode,
     )
 
 
@@ -1526,6 +1531,7 @@ def report_to_dict(report: Report) -> dict[str, Any]:
     return {
         "date": report.day.isoformat(),
         "at": report.at.strftime("%H:%M"),
+        "sort_mode": report.sort_mode,
         "count": report.selected_students,
         "total": report.total_students,
         "truncated": report.selected_students < report.total_students,
@@ -2202,6 +2208,7 @@ def sort_payload(
         ordered.append({**stop, "students": students})
     result = dict(data)
     result["stops"] = ordered
+    result["sort_mode"] = mode
     return result
 
 
@@ -2245,6 +2252,9 @@ def run_report(
     )
     selected, total = select_students(students, limit)
     if not selected:
+        mode = normalize_sort_mode(sort_mode)
+        if mode == SORT_ETABLISSEMENT and layout is None:
+            mode = DEFAULT_SORT_MODE
         return Report(
             day=day,
             at=at,
@@ -2254,6 +2264,7 @@ def run_report(
             no_course=[],
             unresolved=[],
             pronote_requests=0,
+            sort_mode=mode,
         )
     if pronote is None:
         raise TourneeError(

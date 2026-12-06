@@ -172,11 +172,149 @@ le contexte Docker `./PretGo`, donc il n'est pas dupliqué en entier ; la CLI
 Les règles de tri et le schéma du fichier sont détaillés dans
 `tools/pronote/README.md` (section « Choisir l'ordre de visite »).
 
+### API inter-apps Pronote (lecture seule)
+
+PretGo est le **seul propriétaire de la connexion Pronote**. Les autres
+applications de la suite, dont **FabBoard sera le premier consommateur**, lisent
+ces deux endpoints JSON sous le préfixe FabSuite :
+
+| Endpoint | Contenu |
+|---|---|
+| `GET /api/fabsuite/tournee` | Tournée du jour, au format exact de `report_to_dict` : arrêts groupés, compteurs, sélection partielle, `sort_mode`, personnel, pause, EPS, sans cours et non résolus. |
+| `GET /api/fabsuite/menus` | Menus de la **semaine en cours** : jours, repas midi/soir, catégories de plats, allergènes et labels qualité. |
+
+**Accès réservé à la suite.** Les deux routes exigent le jeton partagé
+`PRETGO_API_TOKEN`, envoyé dans `Authorization: Bearer <jeton>` ou
+`X-FabSuite-Token: <jeton>`. Sans jeton configuré côté serveur, l'API répond
+`503 api_not_configured` et ne sert aucune donnée ; un jeton absent ou faux
+répond `401 unauthorized`. Aucun mot de passe Pronote n'est renvoyé.
+
+```dotenv
+# .env, jamais dans le dépôt
+PRETGO_API_TOKEN=…
+```
+
+Générer un jeton : `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Le jeton est transmis au conteneur par `docker-compose.yml` (`PRETGO_API_TOKEN`).
+
+Paramètres de `GET /api/fabsuite/tournee` (tous optionnels) :
+
+| Paramètre | Défaut | Rôle |
+|---|---|---|
+| `date` | aujourd'hui | date ISO `AAAA-MM-JJ` |
+| `time` | maintenant | heure `HH:MM` |
+| `tri` | `heure_salle` | `heure_salle`, `salle`, `urgence` ou `etablissement` |
+
+`GET /api/fabsuite/menus` n'accepte **aucun paramètre de semaine** : il lit
+toujours la semaine courante (lundi → dimanche) et ignore un éventuel
+`?week=`. Une semaine sans menu publié reste un `200` avec `days: []`.
+
+Exemple de tournée :
+
+```bash
+curl -s \
+  -H "Authorization: Bearer $PRETGO_API_TOKEN" \
+  "http://localhost:5000/api/fabsuite/tournee?date=2026-12-07&time=10:30&tri=salle"
+```
+
+```json
+{
+  "date": "2026-12-07",
+  "at": "10:30",
+  "sort_mode": "salle",
+  "count": 4,
+  "total": 4,
+  "truncated": false,
+  "tournee_count": 1,
+  "stops": [
+    {
+      "start": "10:15",
+      "end": "11:10",
+      "room": "L120",
+      "students": [
+        {"name": "DUPONT Marie", "class": "506", "materiel": ["Calculatrice"], "status": "en_cours"}
+      ]
+    }
+  ],
+  "pause": [],
+  "eps": [],
+  "personnel": [],
+  "no_course": [],
+  "unresolved": [],
+  "pronote_requests": 7
+}
+```
+
+Exemple de menus :
+
+```bash
+curl -s -H "X-FabSuite-Token: $PRETGO_API_TOKEN" \
+  http://localhost:5000/api/fabsuite/menus
+```
+
+```json
+{
+  "week_start": "2026-12-07",
+  "week_end": "2026-12-13",
+  "source": "PageMenus",
+  "days": [
+    {
+      "date": "2026-12-07",
+      "weekday": "lundi",
+      "meals": [
+        {
+          "kind": "midi",
+          "label": "DÉJEUNER",
+          "dishes": [
+            {
+              "category": "Entrée",
+              "items": [
+                {
+                  "name": "Salades composées",
+                  "allergens": ["Arachides"],
+                  "quality_labels": ["Produits locaux"]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Cache.** La tournée garde son cache mémoire de 5 minutes (date + heure).
+Les menus font **une seule requête Pronote par semaine** : le lundi de la
+semaine courante est la clé, le résultat reste 7 jours, et aucun appel n'est
+fait pour la semaine suivante. Une erreur de menus est conservée 30 secondes
+pour laisser une chance à une correction de droits.
+
+**Dégradation.** Pronote injoignable, base PretGo illisible ou droit manquant
+ne produisent jamais une 500 muette : la réponse est un JSON
+`{"error": "…", "code": "…"}` avec un code HTTP explicite.
+
+| HTTP | `code` | Cas |
+|---|---|---|
+| 401 | `unauthorized` | jeton absent ou invalide |
+| 403 | `menu_forbidden` | droit « consulter le menu » manquant (message Pronote conservé) |
+| 502 | `pronote_invalid_response` | réponse Pronote inexploitable |
+| 503 | `api_not_configured` | `PRETGO_API_TOKEN` absent côté PretGo |
+| 503 | `tournee_unavailable` | Pronote ou base indisponible pour la tournée |
+| 503 | `pronote_unavailable` | Pronote indisponible pour les menus |
+| 503 | `menus_unavailable` | erreur interne des menus |
+
+Le portage des menus vit dans **`pronote_menus.py`** (requête `PageMenus`
+onglet 10, contrôle `Signature.Erreur`, allergènes/labels) et
+**`menus_service.py`** (cache hebdomadaire). Le blueprint est
+`routes/api_pronote.py`. Aucune donnée nominative supplémentaire n'est exposée
+par rapport à la page Tournée ; les menus ne contiennent aucun nom d'élève.
+
 Tests locaux :
 
 ```bash
 cd PretGo
-python -m unittest tests.test_tournee_page -v
+python -m unittest tests.test_tournee_page tests.test_api_pronote -v
 python -m unittest discover -s tests -v
 ```
 
@@ -566,6 +704,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.22.0 — 2026-12-06
+
+#### PretGo : API Pronote lecture seule pour FabBoard
+
+- PretGo expose deux endpoints inter-apps en lecture seule : GET /api/fabsuite/tournee (format exact de report_to_dict, avec le mode de tri utilisé) et GET /api/fabsuite/menus (semaine en cours, repas midi/soir, catégories, allergènes et labels qualité).
+- Les deux routes sont réservées aux applications de la suite par le jeton partagé PRETGO_API_TOKEN (Authorization Bearer ou X-FabSuite-Token) ; sans jeton configuré, l'API répond 503 et ne sert aucune donnée. Aucun mot de passe Pronote n'est renvoyé.
+- La lecture des menus est portée depuis tools/pronote (PageMenus onglet 10, contrôle du droit « consulter le menu », allergènes et labels distincts) et garde une seule requête Pronote par semaine en cache ; la tournée garde son cache de 5 minutes. Pronote injoignable ou droit manquant renvoient un JSON 401/403/502/503 explicite, jamais une 500 muette.
+- Documentation des endpoints, du cache et des codes d'erreur dans PretGo/README.md et tools/pronote/README.md ; FabBoard est le premier consommateur prévu.
+
+---
 
 ### v1.21.0 — 2026-12-06
 

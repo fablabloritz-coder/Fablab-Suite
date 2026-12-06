@@ -711,8 +711,12 @@ def _load_config() -> _Config:
     )
 
 
-def build_gateway(day: dt.date) -> PronoteGateway:
-    """Cree une passerelle vie scolaire pour une journee, sans ecriture."""
+def build_client() -> Any:
+    """Ouvre une session Pronote vie scolaire, sans aucune ecriture.
+
+    La tournee et les menus partagent cette meme connexion : PretGo reste le
+    seul proprietaire des identifiants et de la session Pronote.
+    """
     config = _load_config()
     try:
         import pronotepy  # type: ignore[import-not-found]
@@ -738,6 +742,12 @@ def build_gateway(day: dt.date) -> PronoteGateway:
 
     if not getattr(client, "logged_in", False):
         raise PronoteUnavailable(UNAVAILABLE_MESSAGE)
+    return client
+
+
+def build_gateway(day: dt.date) -> PronoteGateway:
+    """Cree une passerelle vie scolaire pour une journee, sans ecriture."""
+    client = build_client()
     try:
         classes = list(getattr(client, "classes", []) or [])
     except Exception as exc:  # noqa: BLE001

@@ -1,0 +1,172 @@
+"""API inter-apps PretGo : donnees Pronote en lecture seule.
+
+Deux endpoints sont exposes sous le prefixe FabSuite :
+``GET /api/fabsuite/tournee`` et ``GET /api/fabsuite/menus``. Ils sont
+reserves aux applications de la suite par un jeton partage
+``PRETGO_API_TOKEN`` (header ``Authorization: Bearer ...`` ou
+``X-FabSuite-Token``). Sans jeton configure, l'API refuse de repondre.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hmac
+import os
+from functools import wraps
+from typing import Any, Callable
+
+from flask import Blueprint, current_app, jsonify, request
+
+import database
+from menus_service import get_menus
+from pronote_menus import MenusError
+from tournee_lib import (
+    DEFAULT_SORT_MODE,
+    SORT_ETABLISSEMENT,
+    normalize_sort_mode,
+    read_layout,
+    sort_payload,
+)
+from tournee_service import TourneeUnavailable, get_tournee
+
+bp = Blueprint("api_pronote", __name__)
+
+TOKEN_ENV_VAR = "PRETGO_API_TOKEN"
+DEFAULT_TOURNEE_ERROR = "Pronote injoignable, tournée indisponible."
+DEFAULT_MENUS_ERROR = "Menus indisponibles pour le moment."
+
+
+def _json(payload: dict[str, Any], status: int = 200):
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _error(status: int, message: str, code: str):
+    return _json({"error": message, "code": code}, status)
+
+
+def _configured_token() -> str:
+    """Jeton attendu : configuration Flask (tests) puis variable d'environnement."""
+    if TOKEN_ENV_VAR in current_app.config:
+        return str(current_app.config.get(TOKEN_ENV_VAR) or "").strip()
+    return (os.environ.get(TOKEN_ENV_VAR) or "").strip()
+
+
+def _provided_token() -> str:
+    header = (request.headers.get("X-FabSuite-Token") or "").strip()
+    if header:
+        return header
+    authorization = (request.headers.get("Authorization") or "").strip()
+    if authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return ""
+
+
+def inter_app_required(view: Callable[..., Any]):
+    """Refuse tout appel sans le jeton partage de la suite."""
+
+    @wraps(view)
+    def wrapped(*args: Any, **kwargs: Any):
+        expected = _configured_token()
+        if not expected:
+            return _error(
+                503,
+                "API inter-apps non configurée sur PretGo : définir "
+                f"{TOKEN_ENV_VAR}.",
+                "api_not_configured",
+            )
+        supplied = _provided_token()
+        if not supplied or not hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")
+        ):
+            response = _error(
+                401,
+                "Jeton inter-apps absent ou invalide.",
+                "unauthorized",
+            )
+            response.headers["WWW-Authenticate"] = 'Bearer realm="pretgo"'
+            return response
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def _parse_day(raw: str, default: dt.date) -> dt.date:
+    try:
+        return dt.date.fromisoformat((raw or "").strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_time(raw: str, default: dt.time) -> dt.time:
+    try:
+        parsed = dt.time.fromisoformat((raw or "").strip())
+    except (TypeError, ValueError):
+        return default
+    return parsed.replace(second=0, microsecond=0)
+
+
+@bp.route("/api/fabsuite/tournee")
+@inter_app_required
+def tournee():
+    """Tournee du jour, au meme format que ``report_to_dict``.
+
+    Parametres optionnels : ``date`` (AAAA-MM-JJ), ``time`` (HH:MM) et ``tri``
+    (``heure_salle``, ``salle``, ``urgence`` ou ``etablissement``). Sans
+    parametre, la date et l'heure courantes sont utilisees.
+    """
+    now = dt.datetime.now()
+    day = _parse_day(request.args.get("date", ""), now.date())
+    at = _parse_time(
+        request.args.get("time", ""),
+        now.time().replace(second=0, microsecond=0),
+    )
+    requested = normalize_sort_mode(request.args.get("tri"))
+    layout, _warning = read_layout(db_path=database.DATABASE_PATH)
+    effective = requested
+    if requested == SORT_ETABLISSEMENT and layout is None:
+        effective = DEFAULT_SORT_MODE
+
+    try:
+        data = get_tournee(database.DATABASE_PATH, day, at)
+    except TourneeUnavailable as exc:
+        return _error(
+            503,
+            str(exc) or DEFAULT_TOURNEE_ERROR,
+            "tournee_unavailable",
+        )
+    except Exception as exc:  # noqa: BLE001
+        current_app.logger.warning(
+            "API tournee indisponible (%s).", type(exc).__name__
+        )
+        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+
+    if not isinstance(data, dict):
+        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+    try:
+        payload = sort_payload(data, effective, layout)
+    except Exception as exc:  # noqa: BLE001
+        current_app.logger.warning(
+            "API tournee: tri impossible (%s).", type(exc).__name__
+        )
+        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+    payload["sort_mode"] = effective
+    return _json(payload)
+
+
+@bp.route("/api/fabsuite/menus")
+@inter_app_required
+def menus():
+    """Menus de la semaine en cours, sans appel pour la semaine suivante."""
+    try:
+        return _json(get_menus())
+    except MenusError as exc:
+        return _error(exc.status, str(exc), exc.code)
+    except Exception as exc:  # noqa: BLE001
+        current_app.logger.warning(
+            "API menus indisponible (%s).", type(exc).__name__
+        )
+        return _error(503, DEFAULT_MENUS_ERROR, "menus_unavailable")

@@ -1308,16 +1308,75 @@ menu réellement vide : le message du serveur est remonté sur stderr au lieu de
 « aucun menu retourné ». Essai réel sur lundi 07/12/2026 : 2 repas, 5 catégories
 de plats par repas.
 
-### Ce qu'il faudrait pour FabBoard
+### API PretGo pour FabBoard (implémentée)
 
-1. Réutiliser la session `pronotepy` en lecture seule et appeler `PageMenus`
-   une fois par semaine (semaine courante et suivante).
-2. Mettre le résultat en cache local, avec rafraîchissement quotidien ou
-   hebdomadaire ; ne pas interroger Pronote à chaque affichage.
-3. Afficher par jour, midi/soir, catégorie et allergènes/labels. Prévoir les
-   semaines vides (vacances, menus non saisis) et ne pas promettre plus d'une
-   semaine à l'avance.
-4. Aucune dépendance lourde : la session et l'endpoint déjà utilisés suffisent.
+La lecture validée de `PageMenus` a été portée dans **PretGo**, qui devient le
+seul propriétaire de la connexion Pronote. `whereis.py --menu` reste l'outil de
+diagnostic ; **FabBoard sera le premier consommateur** des endpoints suivants.
+
+| Endpoint | Paramètres | Contenu |
+|---|---|---|
+| `GET /api/fabsuite/tournee` | `date`, `time`, `tri` (optionnels) | tournée du jour au format `report_to_dict`, avec `sort_mode` |
+| `GET /api/fabsuite/menus` | aucun | semaine en cours : jours, midi/soir, catégories, allergènes, labels qualité |
+
+Accès réservé aux applications de la suite avec le jeton partagé
+`PRETGO_API_TOKEN`, en `Authorization: Bearer <jeton>` ou
+`X-FabSuite-Token: <jeton>`. Sans jeton configuré : `503 api_not_configured` ;
+jeton absent ou faux : `401 unauthorized`. Aucun mot de passe Pronote n'est
+renvoyé.
+
+```bash
+curl -s -H "Authorization: Bearer $PRETGO_API_TOKEN" \
+  "http://localhost:5000/api/fabsuite/menus"
+```
+
+```json
+{
+  "week_start": "2026-12-07",
+  "week_end": "2026-12-13",
+  "source": "PageMenus",
+  "days": [
+    {
+      "date": "2026-12-07",
+      "weekday": "lundi",
+      "meals": [
+        {
+          "kind": "midi",
+          "label": "DÉJEUNER",
+          "dishes": [
+            {
+              "category": "Entrée",
+              "items": [
+                {
+                  "name": "Salades composées",
+                  "allergens": ["Arachides"],
+                  "quality_labels": ["Produits locaux"]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Cache.** Une seule requête `PageMenus` par semaine : clé = lundi de la
+semaine courante, résultat gardé 7 jours. Aucun appel pour la semaine suivante
+(un `?week=` est ignoré) ; une semaine vide reste un `200` avec `days: []`.
+Les erreurs de menus sont gardées 30 secondes. La tournée garde son cache de
+5 minutes (date + heure).
+
+**Erreurs JSON** `{"error": "…", "code": "…"}` : `401 unauthorized`,
+`403 menu_forbidden` (droit « consulter le menu » manquant, message Pronote
+conservé), `502 pronote_invalid_response`, `503 api_not_configured`,
+`503 pronote_unavailable`, `503 menus_unavailable`, `503 tournee_unavailable`.
+Pronote injoignable ou droit manquant ne bloque jamais le reste de PretGo.
+
+Détails d'implémentation et exemples complets : `PretGo/README.md`, section
+« API inter-apps Pronote (lecture seule) » (`pronote_menus.py`,
+`menus_service.py`, `routes/api_pronote.py`).
 
 ### Reste à vérifier à la main
 
