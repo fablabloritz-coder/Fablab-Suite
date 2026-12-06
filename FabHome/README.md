@@ -112,6 +112,16 @@ y sont possibles. Seules les adresses `http://` et `https://` sont acceptées.
 L'écran et ses actions sont réservés à l'administrateur ; la page d'accueil,
 elle, reste publique.
 
+**Mode édition.** Un admin connecté voit un bouton « Mode édition » dans la
+barre haute ; il bascule le lanceur sur `/?edition=1`. Le bouton passe alors
+à « Terminer l'édition » et un bandeau « Mode édition » rappelle l'état, avec
+les liens vers `/outils` (cartes et arrière-plans) et `/raccourcis`. Un
+visiteur ne voit ni bouton ni bandeau, même avec `?edition=1`. Le mode est un
+état de la page, pas une session : il se perd en quittant `/`, et les écrans
+de réglage gardent leur propre retour au lanceur. Les cartes, les raccourcis
+et leurs liens restent inchangés et cliquables ; le mode ne fait qu'ouvrir
+les écrans d'administration existants.
+
 **Boutons et mises à jour.** Les boutons du lanceur et de `/raccourcis` sont
 ceux de la suite : classes Bootstrap `.btn`, comme le tableau de bord, sans
 style de bouton local. Une pastille « Mise à jour dispo · <version> » apparaît
@@ -241,6 +251,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.31.0 — 2026-12-06
+
+#### Le lanceur passe en mode édition
+
+- Un bouton « Mode édition » apparaît dans la barre haute pour l'admin connecté ; un clic ouvre le lanceur en mode édition et le bouton devient « Terminer l'édition », un second clic revient au mode normal.
+- Le mode est porté par ?edition=1 et n'est honoré que pour un admin : un visiteur ne voit ni bouton ni bandeau. Aucun état de session n'est conservé, donc le mode ne reste pas actif après coup.
+- En mode édition, un bandeau « Mode édition » rappelle l'état et donne accès à /outils (cartes et arrière-plans) et à /raccourcis. Les cartes, les raccourcis et leurs liens restent inchangés ; le mode ne fait qu'ouvrir les écrans existants.
+- Le bouton reprend les classes .btn de la suite : contour au repos, fond plein à l'état actif, mêmes arrondis, ombre et survol que les autres boutons FabHome. Sur téléphone, son libellé reste visible et l'en-tête se replie sans débordement.
+
+---
 
 ### v1.30.0 — 2026-12-06
 

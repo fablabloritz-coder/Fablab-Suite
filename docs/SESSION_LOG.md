@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.31.0 : le lanceur passe en mode édition
+
+**Fonctionnel**
+- Un bouton « Mode édition » dans la barre haute, visible uniquement pour
+  l'admin, bascule `/` sur `?edition=1`. À l'état actif il devient « Terminer
+  l'édition » et un second clic revient au lanceur normal.
+- Un bandeau « Mode édition » rappelle l'état et ouvre les écrans existants
+  `/outils` (cartes et arrière-plans) et `/raccourcis`. Les cartes, les
+  raccourcis et leurs liens restent inchangés et cliquables.
+- Le mode est un état d'URL, sans session : un visiteur ne voit ni bouton ni
+  bandeau, et le mode se perd en quittant `/`. Aucune nouvelle fonctionnalité
+  de modification n'est ajoutée.
+- Le bouton reprend les classes `.btn` de la suite : contour au repos, plein à
+  l'état actif. Sur téléphone, le libellé reste visible, l'en-tête se replie
+  sans débordement et un libellé court apparaît sous 360 px.
+
+**Vérifié**
+- Tests FabHome 220, racine 443, ruff, syntaxe JavaScript, `git diff --check`.
+- Bascule réelle dans Chromium : `/` → `?edition=1` → `/?`, `aria-pressed`,
+  bandeau et liens ; visiteur anonyme sans bouton ni bandeau, y compris avec
+  `?edition=1`.
+- Captures Playwright clair/sombre à 1440 et 390, mode normal et édition, plus
+  gros plan du bouton et capture non-admin. Vérification 320 et 768 sans
+  débordement ; la date est masquée sous 860 px pour éviter sa coupure.
+
+**Non vérifié**
+- La base et le navigateur de l'installation réelle de Steven ; les captures
+  utilisent la base de test. Le mode ne persiste pas à travers `/outils` ou
+  `/raccourcis`, ce qui est le choix d'état d'URL assumé.
+
+---
+
 ## 2026-12-06 — FabHome 1.30.0 : la teinte des raccourcis arrive à l'écran
 
 **Fonctionnel**
