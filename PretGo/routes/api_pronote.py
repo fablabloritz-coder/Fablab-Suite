@@ -19,6 +19,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 import database
 from menus_service import get_menus
+from pronote_config import CONFIGURE_HINT, PRONOTE_SETTINGS_PATH
 from pronote_menus import MenusError
 from tournee_lib import (
     DEFAULT_SORT_MODE,
@@ -32,7 +33,9 @@ from tournee_service import TourneeUnavailable, get_tournee
 bp = Blueprint("api_pronote", __name__)
 
 TOKEN_ENV_VAR = "PRETGO_API_TOKEN"
-DEFAULT_TOURNEE_ERROR = "Pronote injoignable, tournée indisponible."
+DEFAULT_TOURNEE_ERROR = (
+    f"Pronote injoignable, tournée indisponible. {CONFIGURE_HINT}"
+)
 DEFAULT_MENUS_ERROR = "Menus indisponibles pour le moment."
 
 
@@ -44,8 +47,11 @@ def _json(payload: dict[str, Any], status: int = 200):
     return response
 
 
-def _error(status: int, message: str, code: str):
-    return _json({"error": message, "code": code}, status)
+def _error(status: int, message: str, code: str, *, config_url: str = ""):
+    payload = {"error": message, "code": code}
+    if config_url:
+        payload["config_url"] = config_url
+    return _json(payload, status)
 
 
 def _configured_token(app=None) -> str:
@@ -158,22 +164,38 @@ def tournee():
             503,
             str(exc) or DEFAULT_TOURNEE_ERROR,
             "tournee_unavailable",
+            config_url=PRONOTE_SETTINGS_PATH,
         )
     except Exception as exc:  # noqa: BLE001
         current_app.logger.warning(
             "API tournee indisponible (%s).", type(exc).__name__
         )
-        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+        return _error(
+            503,
+            DEFAULT_TOURNEE_ERROR,
+            "tournee_unavailable",
+            config_url=PRONOTE_SETTINGS_PATH,
+        )
 
     if not isinstance(data, dict):
-        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+        return _error(
+            503,
+            DEFAULT_TOURNEE_ERROR,
+            "tournee_unavailable",
+            config_url=PRONOTE_SETTINGS_PATH,
+        )
     try:
         payload = sort_payload(data, effective, layout)
     except Exception as exc:  # noqa: BLE001
         current_app.logger.warning(
             "API tournee: tri impossible (%s).", type(exc).__name__
         )
-        return _error(503, DEFAULT_TOURNEE_ERROR, "tournee_unavailable")
+        return _error(
+            503,
+            DEFAULT_TOURNEE_ERROR,
+            "tournee_unavailable",
+            config_url=PRONOTE_SETTINGS_PATH,
+        )
     payload["sort_mode"] = effective
     return _json(payload)
 
@@ -185,7 +207,16 @@ def menus():
     try:
         return _json(get_menus())
     except MenusError as exc:
-        return _error(exc.status, str(exc), exc.code)
+        return _error(
+            exc.status,
+            str(exc),
+            exc.code,
+            config_url=(
+                PRONOTE_SETTINGS_PATH
+                if exc.code == "pronote_unavailable"
+                else ""
+            ),
+        )
     except Exception as exc:  # noqa: BLE001
         current_app.logger.warning(
             "API menus indisponible (%s).", type(exc).__name__

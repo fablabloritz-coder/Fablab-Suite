@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.24.0",
+      "date": "2026-12-06",
+      "title": "PretGo 1.24.0 — réglages Pronote dans l'application",
+      "notes": [
+        "Nouvelle section « Connexion Pronote » dans Réglages (/admin/reglages#section-pronote) : URL, identifiant, mot de passe, espace, PIN et nom d'appareil, enregistrés dans la base PretGo. Le mot de passe n'est jamais réaffiché.",
+        "Priorité à la base PretGo, avec repli sur les variables d'environnement existantes : les instances déjà configurées par .env continuent de fonctionner.",
+        "Bouton « Tester la connexion » en lecture seule (classes + menus, 8 s maximum), sans écriture Pronote ni enregistrement du formulaire.",
+        "Les erreurs de /tournee et des API renvoient vers la section de configuration ; le test distingue identifiants refusés, espace inconnu, serveur injoignable et droit menus manquant."
+      ]
+    },
+    {
       "version": "1.23.0",
       "date": "2026-12-06",
       "title": "Tournée imprimable pour la ronde",

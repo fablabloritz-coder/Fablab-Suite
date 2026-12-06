@@ -16,10 +16,14 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
-from pronote_tournee import PronoteUnavailable, build_client
+from pronote_config import CONFIGURE_HINT
+from pronote_tournee import PronoteNotConfigured, PronoteUnavailable, build_client
 
 MENUS_TAB = 10
-UNAVAILABLE_MESSAGE = "Pronote injoignable, menus indisponibles."
+UNAVAILABLE_MESSAGE = (
+    f"Pronote injoignable, menus indisponibles. {CONFIGURE_HINT}"
+)
+NOT_CONFIGURED_MESSAGE = f"Pronote n'est pas configuré. {CONFIGURE_HINT}"
 INVALID_RESPONSE_MESSAGE = "Réponse Pronote inattendue pour les menus."
 FRENCH_WEEKDAYS = (
     "lundi",
@@ -378,6 +382,8 @@ def build_menus_gateway() -> MenusGateway:
     """Cree une passerelle menus avec la connexion Pronote de PretGo."""
     try:
         client = build_client()
+    except PronoteNotConfigured as exc:
+        raise MenusUnavailable(str(exc) or NOT_CONFIGURED_MESSAGE) from exc
     except PronoteUnavailable as exc:
         raise MenusUnavailable(UNAVAILABLE_MESSAGE) from exc
     return MenusGateway(fetch_week=lambda week: fetch_menu_week(client, week))
