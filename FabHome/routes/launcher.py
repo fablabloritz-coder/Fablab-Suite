@@ -47,6 +47,38 @@ SHORTCUT_COLOR_LABELS = (
     ('orange', 'Orange'),
     ('cyan', 'Cyan'),
 )
+SHORTCUT_COLOR_HEX = {
+    'bleu': '#2f5fe0',
+    'vert': '#1f9d55',
+    'violet': '#7c5cd6',
+    'orange': '#e07a1f',
+    'cyan': '#0e9aa7',
+}
+
+
+def _shortcut_rgba(hex_color, alpha):
+    value = hex_color.lstrip('#')
+    red, green, blue = (int(value[index:index + 2], 16)
+                        for index in (0, 2, 4))
+    return f'rgba({red}, {green}, {blue}, {alpha})'
+
+
+def _shortcut_lighten(hex_color, ratio):
+    value = hex_color.lstrip('#')
+    channels = [int(value[index:index + 2], 16) for index in (0, 2, 4)]
+    mixed = [int(round(channel * (1 - ratio) + 255 * ratio))
+             for channel in channels]
+    return '#{:02x}{:02x}{:02x}'.format(*mixed)
+
+
+SHORTCUT_COLOR_STYLES = {
+    key: {
+        'tint': _shortcut_rgba(color, 0.2),
+        'tint_dark': _shortcut_rgba(color, 0.32),
+        'icon_dark': _shortcut_lighten(color, 0.42),
+    }
+    for key, color in SHORTCUT_COLOR_HEX.items()
+}
 TOOL_FALLBACK_COLORS = {
     'pretgo': '#2f5fe0',
     'fabtrack': '#e67e22',
@@ -408,7 +440,7 @@ def home():
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(),
         tools=_tools(settings),
-        shortcuts=models.get_shortcuts(),
+        shortcuts=_shortcut_views(),
         versions=_versions(),
     )
 
@@ -551,6 +583,22 @@ def _clean_icon(icon):
                   'bibliothèque ou adresse http(s).')
 
 
+def _shortcut_tint_style(color):
+    spec = SHORTCUT_COLOR_STYLES.get((color or '').strip())
+    if not spec:
+        return ''
+    return (f"--sc-tint: {spec['tint']}; "
+            f"--sc-tint-dark: {spec['tint_dark']}; "
+            f"--sc-icon-dark: {spec['icon_dark']}")
+
+
+def _shortcut_views():
+    shortcuts = models.get_shortcuts()
+    for shortcut in shortcuts:
+        shortcut['tint_style'] = _shortcut_tint_style(shortcut.get('color'))
+    return shortcuts
+
+
 def _clean_shortcut_form(form):
     """Retourne ``(valeurs, erreur)``. Le message est affiché tel quel."""
     name = (form.get('name') or '').strip()
@@ -581,16 +629,19 @@ def _back_to_shortcuts(**params):
 def shortcuts_page():
     edit_id = request.args.get('edit', type=int)
     editing = models.get_shortcut(edit_id) if edit_id else None
+    selected_color = (editing.get('color') or '') if editing else ''
     return render_template(
         'launcher_shortcuts.html',
         theme=_theme(models.get_settings(get_current_profile_id())),
-        shortcuts=models.get_shortcuts(),
+        shortcuts=_shortcut_views(),
         editing=editing,
         message=(request.args.get('ok') or '').strip(),
         error=(request.args.get('erreur') or '').strip(),
         icon_default=SHORTCUT_ICON_DEFAULT,
         colors=SHORTCUT_COLOR_LABELS,
-        selected_color=(editing.get('color') or '') if editing else '',
+        color_styles=SHORTCUT_COLOR_STYLES,
+        selected_color=selected_color,
+        selected_style=_shortcut_tint_style(selected_color),
     )
 
 

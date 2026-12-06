@@ -423,14 +423,13 @@ body.lz-page {
     height: 34px;
     flex: none;
     border-radius: 10px;
-    background: var(--lz-tint);
-    background: color-mix(in srgb, var(--sc-color) 12%, transparent);
+    background: var(--sc-tint, var(--lz-tint));
     color: var(--sc-color);
 }
 
 body.lz-theme-dark .lz-shortcut-pill {
-    background: color-mix(in srgb, var(--sc-color) 20%, transparent);
-    color: color-mix(in srgb, var(--sc-color) 58%, #ffffff);
+    background: var(--sc-tint-dark, var(--lz-tint));
+    color: var(--sc-icon-dark, var(--sc-color));
 }
 
 .lz-shortcut-pill .lz-shortcut-icon {

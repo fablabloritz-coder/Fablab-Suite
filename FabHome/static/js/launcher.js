@@ -206,8 +206,23 @@
             (value ? ' lz-sc-' + value : '');
         if (value) {
             tilePreview.setAttribute('data-color', value);
+            tilePreview.style.removeProperty('--sc-tint');
+            tilePreview.style.removeProperty('--sc-tint-dark');
+            tilePreview.style.removeProperty('--sc-icon-dark');
+            colorInputs.forEach(function (input) {
+                if (input.value !== value) return;
+                tilePreview.style.setProperty(
+                    '--sc-tint', input.getAttribute('data-tint') || '');
+                tilePreview.style.setProperty(
+                    '--sc-tint-dark', input.getAttribute('data-tint-dark') || '');
+                tilePreview.style.setProperty(
+                    '--sc-icon-dark', input.getAttribute('data-icon-dark') || '');
+            });
         } else {
             tilePreview.removeAttribute('data-color');
+            tilePreview.style.removeProperty('--sc-tint');
+            tilePreview.style.removeProperty('--sc-tint-dark');
+            tilePreview.style.removeProperty('--sc-icon-dark');
         }
     }
 

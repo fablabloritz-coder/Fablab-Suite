@@ -416,6 +416,9 @@ class FabHomeLauncherTests(unittest.TestCase):
             body = self._home()
             self.assertIn('lz-shortcut lz-sc-bleu', body)
             self.assertIn('lz-shortcut-pill', body)
+            self.assertIn('--sc-tint: rgba(47, 95, 224, 0.2)', body)
+            self.assertIn('--sc-tint-dark: rgba(47, 95, 224, 0.32)', body)
+            self.assertIn('--sc-icon-dark: #86a2ed', body)
         finally:
             self._delete_by_name(nom)
 
@@ -447,7 +450,12 @@ class FabHomeLauncherTests(unittest.TestCase):
             self.assertIsNone(shortcut['color'])
             body = self._home()
             self.assertIn(
-                '<a class="lz-shortcut" href="https://sanscouleur.test"',
+                '<a class="lz-shortcut" href="https://sanscouleur.test" '
+                'target="_blank" rel="noopener noreferrer">',
+                body)
+            self.assertNotIn(
+                'href="https://sanscouleur.test" target="_blank" '
+                'rel="noopener noreferrer" style="--sc-tint',
                 body)
         finally:
             self._delete_by_name(nom)
@@ -468,13 +476,30 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_palette_de_couleurs_dans_le_formulaire(self):
         body = self.admin.get('/raccourcis').get_data(as_text=True)
         self.assertIn('name="color"', body)
+        tints = {
+            'bleu': 'rgba(47, 95, 224, 0.2)',
+            'vert': 'rgba(31, 157, 85, 0.2)',
+            'violet': 'rgba(124, 92, 214, 0.2)',
+            'orange': 'rgba(224, 122, 31, 0.2)',
+            'cyan': 'rgba(14, 154, 167, 0.2)',
+        }
         for key, label in (('bleu', 'Bleu'), ('vert', 'Vert'),
                            ('violet', 'Violet'), ('orange', 'Orange'),
                            ('cyan', 'Cyan')):
             self.assertIn(f'value="{key}"', body)
             self.assertIn(f'lz-sc-{key}', body)
+            self.assertIn(f'data-tint="{tints[key]}"', body)
             self.assertIn(label, body)
         self.assertIn('Aucune couleur', body)
+        from models import SHORTCUT_COLORS
+        from routes.launcher import SHORTCUT_COLOR_HEX, SHORTCUT_COLOR_LABELS
+        self.assertEqual(set(SHORTCUT_COLORS), set(SHORTCUT_COLOR_HEX))
+        self.assertEqual(
+            set(SHORTCUT_COLORS), {key for key, _ in SHORTCUT_COLOR_LABELS})
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        self.assertNotIn('color-mix(in srgb, var(--sc-color)', css)
         self.assertIn('data-shortcut-tile', body)
         self.assertRegex(
             body, r'id="sc-color-none"[^>]*checked')
@@ -489,6 +514,8 @@ class FabHomeLauncherTests(unittest.TestCase):
             self.assertRegex(
                 body, r'id="sc-color-violet"[^>]*checked')
             self.assertIn('data-color="violet"', body)
+            self.assertIn('--sc-tint: rgba(124, 92, 214, 0.2)', body)
+            self.assertIn('--sc-icon-dark: #b3a0e7', body)
         finally:
             self.models.delete_shortcut(raccourci)
 
