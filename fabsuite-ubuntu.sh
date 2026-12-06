@@ -935,10 +935,12 @@ ensure_pretgo_token() {
     return 0
   fi
 
-  token="$(generate_secret_key)"
+  token="$(generate_secret_key 2>/dev/null || true)"
   if [[ ! "$token" =~ ^[0-9a-fA-F]{64}$ ]]; then
-    echo "ERROR: impossible de generer un PRETGO_API_TOKEN sur 64 caracteres hexadecimaux." >&2
-    return 1
+    # Ne jamais bloquer un demarrage ou une maintenance : sans jeton, les
+    # applications restent utilisables et signalent l'API/widgets indisponibles.
+    echo "WARNING: impossible de generer PRETGO_API_TOKEN (openssl/python3/urandom indisponibles) ; poursuite sans jeton." >&2
+    return 0
   fi
 
   PRETGO_API_TOKEN="$token"

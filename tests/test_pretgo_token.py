@@ -249,7 +249,7 @@ class HelperTokenTests(unittest.TestCase):
             self._env_content().replace(f"{TOKEN_ENV_VAR}=\n", "")
         )
         self.assertRegex(
-            contenu, rf"^{TOKEN_ENV_VAR}=[0-9a-f]{{64}}$"
+            contenu, rf"(?m)^{TOKEN_ENV_VAR}=[0-9a-f]{{64}}$"
         )
 
     def test_le_helper_respecte_une_valeur_modifiee(self):
