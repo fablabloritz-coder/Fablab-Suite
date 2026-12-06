@@ -833,6 +833,15 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.25.1 — 2026-12-06
+
+#### Socle OIDC partagé (inactif)
+
+- Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.
+- Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED.
+
+---
+
 ### v1.25.0 — 2026-12-06
 
 #### Récupération du mot de passe admin
