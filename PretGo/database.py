@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120501
+PRETGO_SCHEMA_VERSION = 2026120601
 
 
 def get_db():
@@ -320,6 +320,20 @@ def init_db():
             FOREIGN KEY (reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
             FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
         );
+
+        -- Jetons de récupération du mot de passe admin. Seule l'empreinte
+        -- SHA-256 est conservée : un lien volé dans la base reste inutilisable.
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_hash TEXT NOT NULL UNIQUE,
+            username TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT DEFAULT NULL,
+            request_ip_hash TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
+            ON password_reset_tokens(expires_at);
 
     ''')
     # Archive des lignes retirees de rappels_email_log (purge reversible).

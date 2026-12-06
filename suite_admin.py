@@ -8,7 +8,7 @@ une copie de l'ancien fichier, incrémente la version de session et écrit un
 
 Exemples :
     python3 suite_admin.py auth status
-    python3 suite_admin.py auth reset --app fabtrack --generate
+    python3 suite_admin.py auth reset --app fabtrack --generate --yes
     python3 suite_admin.py auth reset --app all --password-stdin --yes
     python3 suite_admin.py auth reset --app fabhome --generate --dry-run
 
@@ -56,7 +56,10 @@ def _root(value):
     return Path(value).expanduser().resolve()
 
 
-def _auth_path(root, app):
+def _auth_path(root, app, data_dir=None):
+    """Chemin du compte JSON, avec un dossier de donnees explicite optionnel."""
+    if data_dir:
+        return Path(data_dir).expanduser().resolve() / AUTH_FILENAME
     return root / APP_DIRS[app] / "data" / AUTH_FILENAME
 
 
@@ -78,10 +81,10 @@ def _fabinventory_path(root):
     return root / "FabInventory" / "FabInventory" / "fabinventory.db"
 
 
-def _app_path(root, app):
+def _app_path(root, app, data_dir=None):
     if app == "fabinventory":
         return _fabinventory_path(root)
-    return _auth_path(root, app)
+    return _auth_path(root, app, data_dir)
 
 
 # ── Hachage compatible werkzeug (scrypt) ─────────────────────────────────────
@@ -208,8 +211,8 @@ def _read_stdin_password():
 
 # ── Statut ───────────────────────────────────────────────────────────────────
 
-def _status_entry(root, app):
-    path = _app_path(root, app)
+def _status_entry(root, app, data_dir=None):
+    path = _app_path(root, app, data_dir)
     if app == "fabinventory":
         return _status_fabinventory(app, path)
     entry = {
@@ -317,8 +320,8 @@ def _print_status(entries):
 
 # ── Reset JSON ───────────────────────────────────────────────────────────────
 
-def _reset_json(root, app, password, force_change, dry_run):
-    path = _auth_path(root, app)
+def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
+    path = _auth_path(root, app, data_dir)
     data = _read_json(path) if path.exists() else None
     previous_version = 0
     if data:
@@ -492,6 +495,15 @@ def _add_common(parser):
         help="Racine d'installation de la suite (défaut : dossier du script).",
     )
     parser.add_argument("--json", action="store_true", help="Sortie machine.")
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        metavar="DOSSIER",
+        help=(
+            "Dossier de donnees d'une application JSON (ex. PretGo/docker-data/data). "
+            "Remplace --root pour localiser admin_auth.json."
+        ),
+    )
 
 
 def build_parser():
@@ -528,8 +540,10 @@ def build_parser():
     )
     reset.add_argument(
         "--yes",
+        "--confirm",
+        dest="yes",
         action="store_true",
-        help="Confirmer une réinitialisation --app all.",
+        help="Confirmer la réinitialisation (obligatoire hors --dry-run).",
     )
     reset.add_argument(
         "--wait",
@@ -560,8 +574,17 @@ def build_parser():
 
 
 def _run_status(args):
+    if args.data_dir and args.app == "all":
+        raise AdminCliError("--data-dir n'est pas compatible avec --app all.")
+    if args.data_dir and args.app == "fabinventory":
+        raise AdminCliError(
+            "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
+            "utilisez FABINVENTORY_DB_PATH."
+        )
     apps = APP_NAMES if args.app == "all" else (args.app,)
-    entries = [_status_entry(_root(args.root), app) for app in apps]
+    entries = [
+        _status_entry(_root(args.root), app, args.data_dir) for app in apps
+    ]
     if args.json:
         print(json.dumps(entries, ensure_ascii=False, indent=2))
     else:
@@ -576,8 +599,26 @@ def _run_reset(args):
         raise AdminCliError("--generate avec --json exige --show-password.")
     if not args.force_change and not args.i_know:
         raise AdminCliError("--no-force-change exige --i-know.")
-    if args.app == "all" and not args.yes and not args.dry_run:
-        raise AdminCliError("--app all exige --yes.")
+    if not args.yes and not args.dry_run:
+        raise AdminCliError(
+            "La reinitialisation exige une confirmation explicite : "
+            "ajoutez --yes (ou --confirm)."
+        )
+    if args.data_dir and args.app == "all":
+        raise AdminCliError("--data-dir n'est pas compatible avec --app all.")
+    if args.data_dir and args.app == "fabinventory":
+        raise AdminCliError(
+            "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
+            "utilisez FABINVENTORY_DB_PATH."
+        )
+    if args.data_dir:
+        data_path = Path(args.data_dir).expanduser().resolve()
+        if not data_path.is_dir():
+            raise AdminCliError(f"{data_path} : dossier de donnees introuvable.")
+        if not (data_path / AUTH_FILENAME).is_file():
+            raise AdminCliError(
+                f"{data_path / AUTH_FILENAME} : compte administrateur introuvable."
+            )
 
     apps = APP_NAMES if args.app == "all" else (args.app,)
     root = _root(args.root)
@@ -609,6 +650,7 @@ def _run_reset(args):
                     password,
                     args.force_change,
                     args.dry_run,
+                    args.data_dir,
                 )
             if not args.dry_run and args.generate and not args.json:
                 result["password"] = password

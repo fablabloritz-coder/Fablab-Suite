@@ -371,18 +371,25 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 
 ### Mot de passe administrateur oublié
 
-Le compte est local à l'installation. Pour revenir au mot de passe de base, supprimer le fichier d'authentification de l'application puis redémarrer :
+Le CLI local remplace le mot de passe sans supprimer le fichier d'authentification, avec sauvegarde, audit sans secret et révocation des sessions :
 
 ```bash
-rm FabHome/data/admin_auth.json      # FabHome
-rm Fabtrack/data/admin_auth.json     # Fabtrack
-rm PretGo/data/admin_auth.json       # PretGo
-rm FabBoard/data/admin_auth.json     # FabBoard
+python3 suite_admin.py auth reset --app pretgo --generate --yes
 ```
 
-En Docker, le fichier se trouve dans le volume de données de l'application : `Fabtrack/docker-data/data/`, `PretGo/docker-data/data/`, `FabBoard/docker-data/data/` (ou les chemins `*_DATA_PATH` du `.env`). FabHome utilise le même dossier `FabHome/data` en local et en Docker.
+En Docker, ciblez le volume de données avec `--data-dir` : `Fabtrack/docker-data/data`, `PretGo/docker-data/data`, `FabBoard/docker-data/data` (ou les chemins `*_DATA_PATH` du `.env`). FabHome utilise `FabHome/data` en local et en Docker.
 
-FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`. Pour les autres applications, le changement de mot de passe reste disponible depuis leur page d'administration.
+Sur un serveur Ubuntu, PretGo expose la même opération sans Docker :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+La voie par email est un complément : le lien **Mot de passe oublié** de PretGo n'apparaît que si le SMTP et l'adresse de référence sont configurés ; un jeton est valable 15 minutes et à usage unique. Si le SMTP manque ou tombe, la commande `reset-password` reste disponible. La procédure détaillée est dans [`docs/RECUPERATION_ADMIN.md`](docs/RECUPERATION_ADMIN.md).
+
+FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`.
 
 ### Journal d'audit
 

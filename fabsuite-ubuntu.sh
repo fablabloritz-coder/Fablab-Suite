@@ -20,8 +20,9 @@ MAX_AGE_DAYS=""
 VERIFY_ALL=""
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
+RESET_GENERATE=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-06-pretgo-token-v21"
+HELPER_VERSION="2026-12-06-reset-password-v22"
 
 usage() {
   cat <<'EOF'
@@ -53,6 +54,7 @@ Usage:
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-status [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh reset-password --confirm [--generate] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh install [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh bootstrap [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh update [--env-file /path/to/fabsuite-ubuntu.env]
@@ -74,6 +76,8 @@ Examples:
   ./fabsuite-ubuntu.sh copy-offsite --dest /media/sauvegardes
   ./fabsuite-ubuntu.sh drill
   ./fabsuite-ubuntu.sh report --target /media/sauvegardes
+  ./fabsuite-ubuntu.sh reset-password --confirm
+  ./fabsuite-ubuntu.sh reset-password --confirm --generate
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
   ./fabsuite-ubuntu.sh logs Fabtrack
@@ -82,12 +86,16 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
     --confirm)
       CLEANUP_CONFIRM="1"
+      shift
+      ;;
+    --generate)
+      RESET_GENERATE="1"
       shift
       ;;
     --env-file)
@@ -2492,6 +2500,93 @@ PY
   done
 }
 
+run_reset_password() {
+  require_cmd python3
+
+  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
+    echo "ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-password --confirm"
+    return 1
+  fi
+
+  local admin_script="${INSTALL_DIR}/suite_admin.py"
+  if [[ ! -f "$admin_script" ]]; then
+    admin_script="${SCRIPT_DIR}/suite_admin.py"
+  fi
+  if [[ ! -f "$admin_script" ]]; then
+    echo "ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
+    return 1
+  fi
+
+  local data_dir
+  local data_path="${PRETGO_DATA_PATH:-./docker-data/data}"
+  data_dir="$(resolve_bind_source_path "PretGo" "$data_path")"
+  # Le compose racine accepte aussi un chemin relatif a la racine du monorepo
+  # (ex. ./PretGo/docker-data/data). On ne l'utilise que si le chemin relatif
+  # a l'application n'existe pas, pour ne jamais changer le volume par erreur.
+  if [[ ! -d "$data_dir" && "$data_path" != /* ]]; then
+    local root_candidate="${INSTALL_DIR}/${data_path#./}"
+    if [[ -d "$root_candidate" ]]; then
+      data_dir="$root_candidate"
+    fi
+  fi
+  if [[ ! -d "$data_dir" ]]; then
+    echo "ERREUR: dossier de données PretGo introuvable : $data_dir"
+    echo "Vérifiez PRETGO_DATA_PATH dans $ENV_FILE ou lancez d'abord install."
+    return 1
+  fi
+  if [[ ! -f "${data_dir}/admin_auth.json" ]]; then
+    echo "ERREUR: compte administrateur introuvable : ${data_dir}/admin_auth.json"
+    echo "Restaurez une sauvegarde avant de réinitialiser le mot de passe."
+    return 1
+  fi
+
+  echo "[reset-password] Compte admin PretGo"
+  echo "[reset-password] Données : $data_dir"
+  echo "[reset-password] L'application peut rester démarrée ou arrêtée."
+
+  if [[ -n "${RESET_GENERATE:-}" ]]; then
+    if ! python3 "$admin_script" auth reset --app pretgo \
+      --data-dir "$data_dir" --yes --generate; then
+      echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+      return 1
+    fi
+    return 0
+  fi
+
+  if [[ ! -t 0 ]]; then
+    echo "ERREUR: aucun terminal interactif pour saisir le mot de passe."
+    echo "Utilisez --generate pour obtenir un mot de passe temporaire affiché une fois."
+    return 1
+  fi
+
+  local mot_de_passe confirmation
+  read -rsp "Nouveau mot de passe admin PretGo : " mot_de_passe
+  echo
+  read -rsp "Confirmer le nouveau mot de passe : " confirmation
+  echo
+  if [[ -z "$mot_de_passe" ]]; then
+    echo "ERREUR: mot de passe vide, aucune modification."
+    unset mot_de_passe confirmation
+    return 1
+  fi
+  if [[ "$mot_de_passe" != "$confirmation" ]]; then
+    echo "ERREUR: les deux saisies ne correspondent pas, aucune modification."
+    unset mot_de_passe confirmation
+    return 1
+  fi
+
+  if ! printf '%s\n' "$mot_de_passe" | python3 "$admin_script" auth reset \
+    --app pretgo --data-dir "$data_dir" --yes --password-stdin; then
+    unset mot_de_passe confirmation
+    echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+    return 1
+  fi
+  unset mot_de_passe confirmation
+  echo "[reset-password] Terminé. Les sessions admin ouvertes seront refusées."
+}
+
+
 run_install() {
   require_cmd git
   require_docker_compose
@@ -2774,6 +2869,9 @@ case "$ACTION" in
     ;;
   notify-status)
     run_notify_status
+    ;;
+  reset-password)
+    run_reset_password
     ;;
   install)
     run_install

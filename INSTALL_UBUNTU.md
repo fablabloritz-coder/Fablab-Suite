@@ -142,6 +142,42 @@ Sans jeton (par exemple sur une ancienne instance avant son premier `update`), l
 ./fabsuite-ubuntu.sh logs Fabtrack
 ```
 
+## Récupération du mot de passe admin PretGo
+
+La commande de secours fonctionne sans serveur mail et sans que PretGo soit
+joignable. Depuis le dossier d'installation :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+```
+
+Elle demande le nouveau mot de passe deux fois sans l'afficher. Pour un mot de
+passe temporaire complexe, affiché une seule fois :
+
+```bash
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+La commande écrit dans `PretGo/docker-data/data/admin_auth.json` (ou le chemin
+`PRETGO_DATA_PATH` du `.env`), avec sauvegarde horodatée, audit sans secret et
+incrémentation de `session_version` : les sessions admin déjà ouvertes sont
+révoquées. Le conteneur peut rester démarré. Si le volume appartient à `root`,
+exécutez la commande avec `sudo`.
+
+En local, sans Docker :
+
+```bash
+python3 suite_admin.py auth reset --app pretgo \
+  --data-dir PretGo/data --yes --generate
+```
+
+La voie par email est un complément : le lien **Mot de passe oublié** de la page
+de connexion n'apparaît que lorsque l'hôte SMTP, l'expéditeur et l'adresse de
+référence sont renseignés dans **Réglages → Email**. Le jeton est valable
+15 minutes et à usage unique. Si le SMTP est absent ou en panne, aucun message
+n'est envoyé et la page renvoie vers la commande `reset-password` ci-dessus.
+
 ### Timers planifiés dans le GUI
 
 La carte **Sauvegarde & restauration** adapte la ligne d'état et le bouton
