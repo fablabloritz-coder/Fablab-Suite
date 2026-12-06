@@ -21,6 +21,12 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 
+def _toggle_classes(body):
+    """Classes du bouton d'édition, quel que soit leur ordre."""
+    match = re.search(r'class="([^"]*)"[^>]*data-lz-edit-toggle', body)
+    return set(match.group(1).split()) if match else set()
+
+
 def _pretgo_client(total=0, status=200):
     """Client PretGo dont le transport ne fait aucun appel réseau."""
     def transport(url, headers, timeout):
@@ -590,6 +596,47 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('/admin/logout', body)
         self.assertIn('>admin<', body)
         self.assertNotIn('>Connexion<', body.replace('\n', ''))
+
+    def test_bouton_edition_reserve_a_l_admin(self):
+        body = self._home(client=self.admin)
+        self.assertIn('data-lz-edit-toggle', body)
+        self.assertIn('aria-pressed="false"', body)
+        self.assertIn('Mode édition', body)
+        self.assertTrue({'btn', 'btn-sm', 'lz-edit-toggle',
+                         'btn-outline-secondary'} <= _toggle_classes(body))
+        self.assertNotIn('data-lz-editbar', body)
+
+        anonyme = self._home()
+        self.assertNotIn('data-lz-edit-toggle', anonyme)
+        self.assertNotIn('data-lz-editbar', anonyme)
+        self.assertNotIn('Mode édition', anonyme)
+
+    def test_bascule_du_mode_edition_pour_l_admin(self):
+        body = html.unescape(
+            self.admin.get('/?edition=1').get_data(as_text=True))
+        self.assertIn('data-lz-edit-toggle', body)
+        self.assertIn('aria-pressed="true"', body)
+        self.assertTrue({'btn', 'btn-sm', 'lz-edit-toggle',
+                         'btn-primary'} <= _toggle_classes(body))
+        self.assertIn("Terminer l'édition", body)
+        self.assertIn('data-lz-editbar', body)
+        self.assertIn('MODE ÉDITION', body.upper())
+        self.assertIn('href="/outils"', body)
+        self.assertIn('href="/raccourcis"', body)
+        self.assertEqual(body.count('launchpad-app-item'), 4)
+        self.assertIn('Pronote vie scolaire', body)
+
+        normal = self._home(client=self.admin)
+        self.assertIn('aria-pressed="false"', normal)
+        self.assertNotIn('data-lz-editbar', normal)
+
+    def test_mode_edition_ignore_pour_un_visiteur(self):
+        body = html.unescape(
+            self.client.get('/?edition=1').get_data(as_text=True))
+        self.assertNotIn('data-lz-edit-toggle', body)
+        self.assertNotIn('data-lz-editbar', body)
+        self.assertNotIn("Terminer l'édition", body)
+        self.assertIn("Bonjour Steven", body)
 
     def test_connexion_passe_par_le_sso_quand_il_est_configure(self):
         with patch('routes.launcher.oidc.configuration_depuis_env',

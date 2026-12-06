@@ -432,9 +432,13 @@ def _auth_links():
 @bp.route('/')
 def home():
     settings = models.get_settings(get_current_profile_id())
+    is_admin = bool(session.get('admin_logged_in'))
+    edit_mode = is_admin and request.args.get('edition') == '1'
     return render_template(
         'launcher.html',
         theme=_theme(settings),
+        is_admin=is_admin,
+        edit_mode=edit_mode,
         **_auth_links(),
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),

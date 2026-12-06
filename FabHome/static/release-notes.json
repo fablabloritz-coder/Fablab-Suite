@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.31.0",
+      "date": "2026-12-06",
+      "title": "Le lanceur passe en mode édition",
+      "notes": [
+        "Un bouton « Mode édition » apparaît dans la barre haute pour l'admin connecté ; un clic ouvre le lanceur en mode édition et le bouton devient « Terminer l'édition », un second clic revient au mode normal.",
+        "Le mode est porté par ?edition=1 et n'est honoré que pour un admin : un visiteur ne voit ni bouton ni bandeau. Aucun état de session n'est conservé, donc le mode ne reste pas actif après coup.",
+        "En mode édition, un bandeau « Mode édition » rappelle l'état et donne accès à /outils (cartes et arrière-plans) et à /raccourcis. Les cartes, les raccourcis et leurs liens restent inchangés ; le mode ne fait qu'ouvrir les écrans existants.",
+        "Le bouton reprend les classes .btn de la suite : contour au repos, fond plein à l'état actif, mêmes arrondis, ombre et survol que les autres boutons FabHome. Sur téléphone, son libellé reste visible et l'en-tête se replie sans débordement."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.31.0"
+    },
+    {
       "version": "1.30.0",
       "date": "2026-12-06",
       "title": "La teinte des raccourcis arrive enfin à l'écran",

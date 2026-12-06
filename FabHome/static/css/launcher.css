@@ -107,9 +107,59 @@ body.lz-page {
     gap: 16px;
 }
 
+.lz-edit-form {
+    display: flex;
+    margin: 0;
+}
+
+.lz-edit-toggle {
+    flex: none;
+}
+
+.lz-edit-toggle-label-short {
+    display: none;
+}
+
+.lz-editbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin: 0 64px 8px;
+    padding: 10px 14px;
+    border: 1px dashed var(--lz-border-strong);
+    border-radius: 12px;
+    background: var(--lz-surface);
+}
+
+.lz-editbar-copy,
+.lz-editbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.lz-editbar-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.lz-editbar-text {
+    color: var(--lz-muted);
+    font-size: 12px;
+}
+
 .lz-date {
     font-size: 13px;
     color: var(--lz-muted);
+    white-space: nowrap;
 }
 
 .lz-bell {
@@ -836,6 +886,12 @@ body.lz-theme-dark .lz-flash--error {
 
 /* ── Téléphone ───────────────────────────────────────── */
 
+@media (max-width: 860px) {
+    .lz-date {
+        display: none;
+    }
+}
+
 @media (max-width: 700px) {
     .lz-top {
         padding: 16px 20px;
@@ -878,6 +934,34 @@ body.lz-theme-dark .lz-flash--error {
     .lz-auth-name,
     .lz-auth-sep {
         display: none;
+    }
+
+    .lz-top {
+        flex-wrap: wrap;
+    }
+
+    .lz-topright {
+        max-width: 100%;
+        margin-left: auto;
+        gap: 10px;
+    }
+
+    .lz-editbar-text {
+        display: none;
+    }
+
+    .lz-editbar {
+        align-items: flex-start;
+        margin: 0 20px 12px;
+        padding: 10px 12px;
+    }
+
+    .lz-editbar-actions {
+        width: 100%;
+    }
+
+    .lz-editbar-actions .btn {
+        flex: 1 1 auto;
     }
 
     .lz-head {
@@ -1007,6 +1091,20 @@ body.lz-theme-dark .lz-flash--error {
     .lz-admin-actions {
         width: 100%;
         flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 360px) {
+    .lz-topright {
+        gap: 8px;
+    }
+
+    .lz-edit-toggle-label {
+        display: none;
+    }
+
+    .lz-edit-toggle-label-short {
+        display: inline;
     }
 }
 
