@@ -7,9 +7,9 @@ application de la FabLab Suite. Il sert à répondre à une question concrète :
 
 `probe.py` établit la connexion et diagnostique les droits. `whereis.py`
 recherche un élève, sa classe et son cours en cours (ou son prochain cours),
-à partir d'un compte **vie scolaire**. `tournee.py` utilise cette même
-connexion pour préparer la **tournée du jour** des élèves qui n'ont pas rendu
-un prêt de matériel.
+à partir d'un compte **vie scolaire**. `tournee_lib.py` contient la logique de
+la **tournée du jour** des élèves qui n'ont pas rendu un prêt de matériel, et
+`tournee.py` l'expose en ligne de commande avec la même connexion.
 
 Une extension vise aussi l'**espace direction** : emploi du temps d'une classe ou
 d'un élève à un instant donné, et menu de la cantine. Elle utilise le transport
@@ -421,18 +421,83 @@ Le code de sortie vaut `0` si tous les élèves sont résolus (même sans cours)
 
 ---
 
-## 4 ter. `tournee.py` — la tournée du jour
+## 4 ter. `tournee_lib.py` + `tournee.py` — la tournée du jour
 
 C'est l'objectif final du diagnostic : produire une feuille de route
 **imprimable** pour aller chercher les élèves qui ont encore un prêt de
 matériel en retard. Le script se régénère chaque jour : un élève qui a rendu
 son matériel entre-temps n'apparaît simplement plus.
 
+### Organisation : un module réutilisable, une CLI
+
+La logique a été sortie de `tournee.py` pour pouvoir être appelée plus tard
+par une page PretGo, sans terminal :
+
+- **`PretGo/tournee_lib.py`** contient toute la logique : lecture des prêts,
+  agrégation par élève, rapprochement des classes/élèves, tri tournée/pause/
+  EPS/personnel/à vérifier et compteurs. Le module **n'imprime rien**, ne se
+  connecte pas à Pronote et n'importe ni `pronotepy`, ni `whereis`, ni `probe`.
+  Il est placé dans `PretGo/` parce que le conteneur Docker de PretGo n'a que
+  le dossier `./PretGo` dans son contexte : un module dans `tools/pronote` ne
+  serait pas embarqué dans l'image.
+- **`tools/pronote/tournee.py`** reste la CLI : options, connexion Pronote via
+  `whereis.py`, mise en forme texte/JSON et codes de sortie. Elle ne contient
+  plus la logique de tournée.
+
+Contrat public pour PretGo (depuis la racine du dépôt) :
+
+```python
+from pathlib import Path
+from PretGo import tournee_lib
+
+resultat = tournee_lib.run_tournee(
+    Path("PretGo/data/gestion_prets.db"),
+    day=date_du_jour,
+    at=heure_reference,
+    limit=25,              # 0 = tous
+    source_kind="auto",    # auto, csv, backup ou db
+    reference=datetime_maintenant,  # pour calculer les retards
+    pronote=tournee_lib.PronoteGateway(
+        classes=classes_pronote,
+        class_kinds={},
+        roster=lambda classe, kind: ...,       # liste de la classe
+        timetable=lambda eleve, jour: ...,     # EDT de sa classe
+        summarize=lambda cours, instant: ...,  # cours en cours / suivant
+        personnel=lambda: (personnels, nb_requetes),
+    ),
+)
+```
+
+Depuis un module qui vit déjà dans `PretGo/`, remplacer l'import par
+`import tournee_lib`. `run_tournee` renvoie directement un `dict` sérialisable,
+sans affichage :
+
+```text
+date, at, count, total, truncated, tournee_count,
+stops: [{start, end, room, students: [...]}],
+pause: [...], eps: [...], personnel: [...],
+no_course: [...], unresolved: [...], pronote_requests
+```
+
+Chaque élève contient `name`, `class`, `materiel`, `dates_pret`, `status`, et
+si un cours a été trouvé `subject`, `teacher`, `room`, `start`, `end`. Une
+ligne personnel ajoute `personnel`, `personnel_type`, `personnel_label`,
+`personnel_kind` et `personnel_fonction`. Les clés `stops` sont déjà groupées
+par créneau et par salle ; `pause`, `eps`, `personnel`, `no_course` et
+`unresolved` sont des listes à plat.
+
+`PronoteGateway` est un simple conteneur de six callables/données : la
+bibliothèque ne sait pas si l'appelant utilise `pronotepy`, un client HTTP ou
+un faux client de test. `run_report` renvoie la représentation interne
+`Report` utilisée par la CLI pour le texte, et `report_to_dict` la sérialise.
+`load_students` et `select_students` sont aussi publics pour préparer
+l'affichage, mais la page PretGo peut se contenter de `run_tournee`.
+
 ### D'où viennent les retards ?
 
 Les prêts de matériel du fablab sont gérés par **PretGo**, pas par Fabtrack.
 Fabtrack gère les machines, les consommations et les missions ; PretGo stocke
-les prêts dans sa base SQLite. `tournee.py` lit donc la même base que PretGo,
+les prêts dans sa base SQLite. La tournée lit donc la même base que PretGo,
 en mode SQLite **`mode=ro`** (lecture seule) : aucune ligne n'est modifiée.
 
 La base est cherchée automatiquement :
@@ -704,7 +769,7 @@ les fiches sans classe sont rapprochées des professeurs et personnels Pronote.
 - **pause** : les libellés `PAUSE MERIDIENNE`, `PAUSE`, `REPAS`,
   `INTERCLASSE`, `CANTINE`, `DEJEUNER`, `DINER`, `TEMPS LIBRE` ne sont pas des
   cours. Ils vont dans « Hors tournée — pause », avec l'heure. La liste
-  `PAUSE_LABELS` est en haut de `tournee.py`, facile à compléter ;
+  `PAUSE_LABELS` est en haut de `PretGo/tournee_lib.py`, facile à compléter ;
 - **EPS** : `ED.PHYSIQUE & SPORT.`, `ED PHYSIQUE`, `EDUCATION PHYSIQUE` et
   `EPS` vont dans « Hors tournée — EPS », avec l'heure et le professeur.
   Aucun gymnase n'est deviné ; les listes `EPS_LABELS` et `PAUSE_LABELS` sont
@@ -714,7 +779,7 @@ les fiches sans classe sont rapprochées des professeurs et personnels Pronote.
 - **aucun cours aujourd'hui** : l'élève apparaît dans « Sans cours », avec son
   matériel, mais sans faux créneau.
 
-### Limites de `tournee.py`
+### Limites de la tournée
 
 - L'emploi du temps est lu **une fois par classe** et appliqué à tous ses
   élèves. Les groupes et options qui changent l'emploi du temps d'un élève à
@@ -741,6 +806,15 @@ dans la tournée, chacun doit atterrir dans sa rubrique. Les tests de sortie
 vérifient la ligne courte (heure, salle, nom, matériel), l'absence de matière,
 de professeur et d'écho Pronote, puis le retour de ces détails avec
 `--verbose`.
+
+Les tests directs du module (29 tests au total) vérifient en plus :
+
+- `run_tournee` renvoie bien une entrée de tournée, une pause, une EPS et un
+  personnel dans les bonnes listes, avec `count`, `total`, `tournee_count` et
+  `pronote_requests` justes ;
+- le module n'écrit rien sur `stdout`/`stderr` ;
+- une base PretGo est ouverte avec `mode=ro`, et son contenu comme sa date de
+  modification restent identiques après lecture.
 
 ---
 
