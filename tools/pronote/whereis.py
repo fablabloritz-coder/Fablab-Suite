@@ -1679,6 +1679,18 @@ def fetch_menu(client: Any, day: dt.date) -> tuple[Optional[dict[str, Any]], Opt
     except Exception as exc:  # noqa: BLE001
         return None, f"{type(exc).__name__} : {probe._clean(str(exc), 160)}"
 
+    # Un refus de droits Pronote n'est pas une exception : le serveur renvoie
+    # dataSec.Signature.Erreur avec un MessageErreur. Sans ce controle, l'appel
+    # retombait sur "aucun menu retourne" et masquait la cause reelle.
+    signature = (
+        response.get("dataSec", {}).get("Signature")
+        if isinstance(response, dict)
+        else None
+    )
+    if isinstance(signature, dict) and signature.get("Erreur"):
+        message = signature.get("MessageErreur") or "refus Pronote sans message"
+        return None, f"refus Pronote : {probe._clean(str(message), 200)}"
+
     data = response_data(response)
     days_value = data.get("ListeJours") or data.get("listeJours")
     days = [item for item in elements(days_value) if isinstance(item, dict)]

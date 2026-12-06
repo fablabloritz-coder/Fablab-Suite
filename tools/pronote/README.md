@@ -811,6 +811,9 @@ bloque.
   roster `ListeRessources` 105 par pronotepy, mais pas par la documentation
   officielle. Le menu (`PageMenus` 10) n'est pas prouvé pour la direction : il
   est tenté en repli et peut être refusé.
+- En vie scolaire, `PageMenus` onglet 10 fonctionne depuis que le droit
+  « consulter le menu » a été accordé au compte du dépôt ; voir la section
+  8 bis pour le test réel du 06/12/2026.
 - Le correctif `estResponsable` est volontairement limité à ce champ. Il ne
   transforme pas pronotepy en client direction et ne rend pas tolérants les
   autres champs manquants.
@@ -899,6 +902,107 @@ Sources principales :
 - <https://github.com/PapillonApp/Papillon/blob/dev/app/%28onboarding%29/services/pronote/browser.tsx>
 - <https://github.com/HAL-XP/mcp-pronotes/blob/master/server.py>
 - <https://github.com/thomasgreissler/pronote-mcp/blob/main/src/pronote_mcp/client.py>
+
+---
+
+## 8 bis. Menu de la semaine — étude de faisabilité (06/12/2026)
+
+**Verdict : faisable et lisible en lecture seule.** Depuis que le compte vie
+scolaire du `.env` a reçu le droit « consulter le menu », `PageMenus` renvoie
+les menus réels. Aucun espace « Restauration » séparé n'est nécessaire :
+`InfoMobileApp.json` n'annonce toujours que les six espaces habituels.
+
+### Structure réellement observée
+
+Requête : `PageMenus`, onglet `10`, payload
+`{"date": {"_T": 7, "V": "07/12/2026 0:0:0"}}`.
+
+`dataSec.data` contient :
+
+- `AvecRepasMidi` et `AvecRepasSoir` (`true` sur cette instance) ;
+- `ListeAllergenes` : liste de référence des 14 allergènes ;
+- `Listelabels` : liste de référence des labels qualité ;
+- `DomaineDePresence` : ici `"[1..6,11..15]"` ;
+- `ListeJours[]` : 5 jours (lundi → vendredi).
+
+Chaque jour (`Date`, `ListeRepas[]`) contient un ou deux repas :
+
+- repas : `L` (`DÉJEUNER` / `DÎNER`), `G` (`0` midi, `1` soir),
+  `ListePlats[]` ;
+- plat : `G` (`0` entrée, `1` plat, `2` accompagnement, `3` boisson,
+  `4` dessert, `5` fromage), `ListeAliments[]` ;
+- aliment : `L` (nom), `N`, `listeLabelsAlimentaires[]` et
+  `listeAllergenesAlimentaire[]`.
+
+Les labels qualité et les allergènes sont **deux champs distincts**. Les labels
+observés sont par exemple « Issu de l'Agriculture Biologique », « Fait maison -
+Recette du chef », « Produits locaux ». Les allergènes observés sont
+« Arachides », « Soja », « Moutarde », « Lait ». Les lignes non renseignées
+renvoient des listes vides.
+
+Exemple réel et non nominatif, déjeuner du lundi 07/12/2026 :
+
+```text
+Entrée          : salades composées, charcuterie, crudités ;
+                  entrées variées (bar à salades) — allergènes : arachides, soja, moutarde
+Plat            : steak haché bourguignon ; OU poisson/œuf, OU préparation vegan
+Accompagnement  : frites ; poêlée d'antan
+Fromage         : 1 fromage au choix ou 1 yaourt — allergène : lait
+Dessert         : 1 dessert au choix + 1 fruit
+Dîner           : poisson à la bordelaise ; semoule (AB) ; julienne de légumes ;
+                  fromage ou yaourt ; dessert au choix + fruit
+```
+
+### Étendue publiée
+
+- Semaine courante (lundi **30/11/2026**) : publiée, 5 jours, 10 repas.
+- Semaine du **07/12/2026** : publiée, 5 jours, 10 repas.
+- Semaines suivantes (14/12, 21/12, 28/12) : vides.
+- Après les vacances, 04/01, 11/01, 18/01, 25/01 et 01/02/2027 sont aussi
+  vides. L'horizon publié est donc d'**une seule semaine à l'avance**.
+- En arrière : 23/11, 16/11 et 09/11 sont publiées ; 02/11 et les semaines
+  précédentes testées sont vides. L'historique immédiat existe, mais l'outil
+  n'a pas besoin de le parcourir.
+
+Une requête couvre **une semaine** (date d'un lundi). Pour un calendrier, il
+faut une requête par semaine.
+
+### `PageAccueil` et espaces
+
+`PageAccueil` (onglet `7`) avec `menuDeLaCantine` renvoie maintenant le menu du
+jour : 2 repas (déjeuner, dîner), 5 catégories de plats par repas. C'est un
+repli valable, mais `PageMenus` reste la source complète pour la semaine.
+
+`InfoMobileApp.json` n'expose toujours **aucun espace Restauration** : le menu
+est une autorisation du compte, pas un espace Pronote séparé.
+
+### `whereis.py --menu`
+
+La commande utilise déjà `PageMenus` (onglet 10). Elle distingue maintenant un
+refus de droits Pronote (`dataSec.Signature.Erreur` + `MessageErreur`) d'un
+menu réellement vide : le message du serveur est remonté sur stderr au lieu de
+« aucun menu retourné ». Essai réel sur lundi 07/12/2026 : 2 repas, 5 catégories
+de plats par repas.
+
+### Ce qu'il faudrait pour FabBoard
+
+1. Réutiliser la session `pronotepy` en lecture seule et appeler `PageMenus`
+   une fois par semaine (semaine courante et suivante).
+2. Mettre le résultat en cache local, avec rafraîchissement quotidien ou
+   hebdomadaire ; ne pas interroger Pronote à chaque affichage.
+3. Afficher par jour, midi/soir, catégorie et allergènes/labels. Prévoir les
+   semaines vides (vacances, menus non saisis) et ne pas promettre plus d'une
+   semaine à l'avance.
+4. Aucune dépendance lourde : la session et l'endpoint déjà utilisés suffisent.
+
+### Reste à vérifier à la main
+
+- Confirmer avec l'intendance le rythme de publication (une semaine à l'avance
+  seulement) et le moment où la semaine suivante apparaît.
+- Vérifier que le dîner est réellement servi et doit être affiché : les données
+  le contiennent, mais l'établissement peut ne pas le proposer aux élèves.
+- Vérifier la complétude des allergènes : certaines lignes sont vides.
+- Tester l'intégration FabBoard (cache, fuseau, affichage) sur une TV réelle.
 
 ---
 
