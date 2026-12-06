@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import json
 import os
 import shutil
 import sqlite3
@@ -36,6 +37,34 @@ from urllib.parse import quote
 # la liste complete.
 SAFETY_LIMIT = 150
 DEFAULT_LIMIT = SAFETY_LIMIT
+
+# Ordre de visite de la tournee. ``heure_salle`` est le comportement
+# historique (creneau, puis salle, puis nom). ``salle`` fait le tour salle par
+# salle. ``urgence`` garde les creneaux mais met le retard le plus long en tete
+# de chaque arret. ``etablissement`` lit le fichier de disposition decrit plus
+# bas (zones ordonnees, salles rattachees). Aucune disposition d'etablissement
+# n'est codee en dur : le fichier est le seul endroit qui la connait.
+SORT_HEURE_SALLE = "heure_salle"
+SORT_SALLE = "salle"
+SORT_URGENCE = "urgence"
+SORT_ETABLISSEMENT = "etablissement"
+DEFAULT_SORT_MODE = SORT_HEURE_SALLE
+SORT_MODES = (SORT_HEURE_SALLE, SORT_SALLE, SORT_URGENCE, SORT_ETABLISSEMENT)
+SORT_LABELS = {
+    SORT_HEURE_SALLE: "Créneau, puis salle",
+    SORT_SALLE: "Salle, puis créneau",
+    SORT_URGENCE: "Retard le plus long d'abord",
+    SORT_ETABLISSEMENT: "Disposition de mon établissement",
+}
+
+# Fichier de disposition commun a tous les etablissements : meme schema JSON.
+LAYOUT_VERSION = 1
+LAYOUT_FILENAME = "etablissement.json"
+LAYOUT_ENV_VAR = "PRETGO_ETABLISSEMENT_CONFIG"
+DEFAULT_ZONE_ID = "ZZ"
+DEFAULT_ZONE_NAME = "Salles non déclarées"
+UNKNOWN_ROOM = "inconnue"
+
 DEFAULT_HEURE_FIN_JOURNEE = "17:45"
 DEFAULT_DUREE_ALERTE = "7"
 DEFAULT_UNITE_ALERTE = "jours"
@@ -73,6 +102,10 @@ class TourneeError(Exception):
 
 class DataError(TourneeError):
     """Fichier CSV, base PretGo ou sauvegarde .pretgo inexploitable."""
+
+
+class LayoutError(TourneeError):
+    """Fichier de disposition invalide ou operation de formulaire refusee."""
 
 
 @dataclass
@@ -159,6 +192,36 @@ class Report:
     personnel: list[RouteEntry] = field(default_factory=list)
     off_pause: list[RouteEntry] = field(default_factory=list)
     off_eps: list[RouteEntry] = field(default_factory=list)
+
+
+@dataclass
+class Zone:
+    """Zone de l'etablissement, identifiee par un code et triee par ``ordre``."""
+
+    id: str
+    nom: str = ""
+    ordre: int = 0
+
+
+@dataclass
+class RoomRule:
+    """Rattachement d'un motif de salle (``L1*`` ou ``L120``) a une zone."""
+
+    motif: str
+    zone: str
+
+
+@dataclass
+class Layout:
+    """Disposition d'un etablissement, chargee depuis un fichier JSON."""
+
+    etablissement: str = ""
+    zones: dict[str, Zone] = field(default_factory=dict)
+    rules: list[RoomRule] = field(default_factory=list)
+    default_zone: str = DEFAULT_ZONE_ID
+    default_name: str = DEFAULT_ZONE_NAME
+    source: Optional[Path] = None
+    signature: str = ""
 
 
 @dataclass
@@ -1177,6 +1240,8 @@ def build_report(
     at: dt.time,
     *,
     total_students: Optional[int] = None,
+    sort_mode: str = DEFAULT_SORT_MODE,
+    layout: Optional[Layout] = None,
 ) -> Report:
     """Construit la feuille de route en cachant roster et EDT par classe."""
     at_dt = dt.datetime.combine(day, at)
@@ -1330,22 +1395,7 @@ def build_report(
             stops_by_key[key] = stop
         stop.entries.append(entry)
 
-    def room_sort_key(stop: Stop) -> tuple[Any, ...]:
-        return (
-            stop.start,
-            _normalize(stop.room) if stop.room != "inconnue" else "\uffff",
-            stop.room.casefold(),
-        )
-
-    stops = sorted(stops_by_key.values(), key=room_sort_key)
-    for stop in stops:
-        stop.entries.sort(
-            key=lambda entry: (
-                _normalize(entry.student.nom),
-                _normalize(entry.student.prenom),
-                entry.student.key,
-            )
-        )
+    stops = sort_stops(stops_by_key.values(), sort_mode, layout)
     no_course.sort(
         key=lambda entry: (
             _normalize(entry.student.classe),
@@ -1558,6 +1608,498 @@ def select_students(
     return ordered[:limit], total
 
 
+# ---------------------------------------------------------------------------
+# Ordre de visite et disposition de l'etablissement
+# ---------------------------------------------------------------------------
+
+
+def normalize_sort_mode(value: Any) -> str:
+    """Ramene un mode inconnu ou vide au tri par defaut, sans erreur."""
+    text = str(value or "").strip().lower()
+    return text if text in SORT_MODES else DEFAULT_SORT_MODE
+
+
+def layout_path(path: Optional[Path | str] = None) -> Path:
+    """Chemin du fichier de disposition.
+
+    Priorite : argument explicite, ``PRETGO_ETABLISSEMENT_CONFIG``, puis
+    ``PRETGO_DATA_PATH`` (meme dossier que la base), puis ``PretGo/data``.
+    """
+    if path:
+        return Path(path).expanduser()
+    override = os.environ.get(LAYOUT_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    data_env = os.environ.get("PRETGO_DATA_PATH")
+    base = (
+        Path(data_env).expanduser()
+        if data_env
+        else Path(__file__).resolve().parent / "data"
+    )
+    return base / LAYOUT_FILENAME
+
+
+def new_layout() -> Layout:
+    """Disposition vide, prete a recevoir des zones et des motifs."""
+    return Layout()
+
+
+def _layout_int(value: Any, label: str) -> int:
+    if isinstance(value, bool):
+        raise LayoutError(f"{label} doit être un nombre entier.")
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise LayoutError(f"{label} doit être un nombre entier.") from exc
+
+
+def _validate_motif(motif: Any, label: str) -> str:
+    """Motif simple : salle exacte ou prefixe termine par ``*``, rien d'autre."""
+    text = " ".join(str(motif or "").split())
+    if not text:
+        raise LayoutError(f"{label} : le motif est obligatoire.")
+    if any(char in text for char in "?[]{}"):
+        raise LayoutError(
+            f"{label} : seuls les caractères simples et un « * » final "
+            "sont acceptés."
+        )
+    if "*" in text:
+        if text.count("*") > 1 or not text.endswith("*"):
+            raise LayoutError(
+                f"{label} : le « * » n'est accepté qu'une fois, en fin de motif."
+            )
+        if not text[:-1].strip():
+            raise LayoutError(
+                f"{label} : le motif ne peut pas être seulement « * »."
+            )
+    return text
+
+
+def _room_matches(motif: str, room: str) -> bool:
+    target = _normalize(room)
+    pattern = _normalize(motif)
+    if not target or not pattern:
+        return False
+    if pattern.endswith("*"):
+        return target.startswith(pattern[:-1])
+    return target == pattern
+
+
+def _default_zone(layout: Layout) -> Zone:
+    return Zone(id=layout.default_zone, nom=layout.default_name, ordre=0)
+
+
+def zone_for_room(room: str, layout: Optional[Layout]) -> Optional[Zone]:
+    """Zone d'une salle : premiere regle qui correspond, sinon zone par defaut."""
+    if layout is None:
+        return None
+    for rule in layout.rules:
+        if not _room_matches(rule.motif, room):
+            continue
+        zone = layout.zones.get(_normalize(rule.zone))
+        return zone if zone is not None else _default_zone(layout)
+    return _default_zone(layout)
+
+
+def parse_layout(
+    data: Any,
+    *,
+    source: Optional[Path] = None,
+    signature: str = "",
+) -> Layout:
+    """Valide le schema JSON commun et renvoie une ``Layout``."""
+    if not isinstance(data, dict):
+        raise LayoutError("la racine doit être un objet JSON.")
+    version = data.get("version")
+    if version != LAYOUT_VERSION:
+        raise LayoutError(
+            f"version {version!r} inconnue (attendu : {LAYOUT_VERSION})."
+        )
+
+    zones_raw = data.get("zones") or []
+    if not isinstance(zones_raw, list):
+        raise LayoutError("« zones » doit être une liste.")
+    zones: dict[str, Zone] = {}
+    for index, item in enumerate(zones_raw, start=1):
+        if not isinstance(item, dict):
+            raise LayoutError(f"zones[{index}] doit être un objet.")
+        zone_id = str(item.get("id") or "").strip()
+        if not zone_id:
+            raise LayoutError(f"zones[{index}] : identifiant manquant.")
+        key = _normalize(zone_id)
+        if key in zones:
+            raise LayoutError(
+                f"zones[{index}] : identifiant « {zone_id} » en double."
+            )
+        nom = str(item.get("nom") or zone_id).strip() or zone_id
+        ordre = _layout_int(item.get("ordre", 0), f"zones[{index}].ordre")
+        zones[key] = Zone(id=zone_id, nom=nom, ordre=ordre)
+
+    defaut_raw = data.get("defaut") or {}
+    if not isinstance(defaut_raw, dict):
+        raise LayoutError("« defaut » doit être un objet.")
+    default_zone = (
+        str(defaut_raw.get("zone") or DEFAULT_ZONE_ID).strip()
+        or DEFAULT_ZONE_ID
+    )
+    if _normalize(default_zone) in zones:
+        raise LayoutError(
+            "« defaut.zone » ne doit pas réutiliser une zone déclarée "
+            f"(« {default_zone} »)."
+        )
+    default_name = (
+        str(defaut_raw.get("nom") or DEFAULT_ZONE_NAME).strip()
+        or DEFAULT_ZONE_NAME
+    )
+
+    salles_raw = data.get("salles") or []
+    if not isinstance(salles_raw, list):
+        raise LayoutError("« salles » doit être une liste.")
+    rules: list[RoomRule] = []
+    for index, item in enumerate(salles_raw, start=1):
+        if not isinstance(item, dict):
+            raise LayoutError(f"salles[{index}] doit être un objet.")
+        motif = _validate_motif(item.get("motif"), f"salles[{index}].motif")
+        zone = str(item.get("zone") or "").strip()
+        if not zone:
+            raise LayoutError(f"salles[{index}] : zone manquante.")
+        if (
+            _normalize(zone) not in zones
+            and _normalize(zone) != _normalize(default_zone)
+        ):
+            raise LayoutError(
+                f"salles[{index}] : zone « {zone} » non déclarée dans zones."
+            )
+        rules.append(RoomRule(motif=motif, zone=zone))
+
+    return Layout(
+        etablissement=str(data.get("etablissement") or "").strip(),
+        zones=zones,
+        rules=rules,
+        default_zone=default_zone,
+        default_name=default_name,
+        source=source,
+        signature=signature,
+    )
+
+
+def read_layout(
+    path: Optional[Path | str] = None,
+) -> tuple[Optional[Layout], str]:
+    """Lit le fichier de disposition sans jamais lever d'exception.
+
+    Fichier absent ou vide : ``(None, "")``, repli silencieux sur le tri par
+    defaut. Fichier invalide : ``(None, message lisible)``, meme repli. Le
+    message est destine a l'utilisateur, jamais a une trace technique.
+    """
+    target = layout_path(path)
+    try:
+        raw = target.read_text(encoding="utf-8-sig")
+        stat = target.stat()
+    except FileNotFoundError:
+        return None, ""
+    except OSError as exc:
+        return None, (
+            f"Disposition illisible ({target}) : {type(exc).__name__}. "
+            "Tri par défaut utilisé."
+        )
+    if not raw.strip():
+        return None, ""
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return None, (
+            f"Disposition invalide ({target}) : JSON invalide "
+            f"(ligne {exc.lineno}). Tri par défaut utilisé."
+        )
+    signature = f"{target.resolve()}:{stat.st_mtime_ns}:{stat.st_size}"
+    try:
+        layout = parse_layout(data, source=target, signature=signature)
+    except LayoutError as exc:
+        return None, (
+            f"Disposition invalide ({target}) : {exc} Tri par défaut utilisé."
+        )
+    return layout, ""
+
+
+def layout_to_dict(layout: Layout) -> dict[str, Any]:
+    """Schema JSON stable, relisible et modifiable a la main."""
+    zones = sorted(
+        layout.zones.values(),
+        key=lambda zone: (zone.ordre, _normalize(zone.id)),
+    )
+    return {
+        "version": LAYOUT_VERSION,
+        "etablissement": layout.etablissement,
+        "zones": [
+            {"id": zone.id, "nom": zone.nom, "ordre": zone.ordre}
+            for zone in zones
+        ],
+        "salles": [
+            {"motif": rule.motif, "zone": rule.zone} for rule in layout.rules
+        ],
+        "defaut": {"zone": layout.default_zone, "nom": layout.default_name},
+    }
+
+
+def write_layout(layout: Layout, path: Optional[Path | str] = None) -> Path:
+    """Ecrit la disposition en JSON lisible, par remplacement atomique."""
+    target = layout_path(path)
+    payload = json.dumps(
+        layout_to_dict(layout), ensure_ascii=False, indent=2
+    ) + "\n"
+    temporary = target.with_name(target.name + ".tmp")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(payload, encoding="utf-8")
+        os.replace(temporary, target)
+    except OSError as exc:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise LayoutError(
+            f"Enregistrement impossible dans {target} : "
+            f"{type(exc).__name__}."
+        ) from exc
+    return target
+
+
+def add_zone(
+    layout: Layout, zone_id: Any, nom: Any = "", ordre: Any = 0
+) -> Layout:
+    value = " ".join(str(zone_id or "").split())
+    if not value:
+        raise LayoutError("L'identifiant de zone est obligatoire.")
+    if _normalize(value) == _normalize(layout.default_zone):
+        raise LayoutError(
+            f"La zone « {value} » est réservée aux salles non déclarées."
+        )
+    if _normalize(value) in layout.zones:
+        raise LayoutError(f"La zone « {value} » existe déjà.")
+    order = _layout_int(ordre, "L'ordre de la zone")
+    label = " ".join(str(nom or "").split()) or value
+    layout.zones[_normalize(value)] = Zone(id=value, nom=label, ordre=order)
+    return layout
+
+
+def add_room(layout: Layout, motif: Any, zone_id: Any) -> Layout:
+    text = _validate_motif(motif, "Le motif de salle")
+    key = _normalize(text)
+    for existing in layout.rules:
+        if _normalize(existing.motif) == key:
+            raise LayoutError(f"Le motif « {text} » existe déjà.")
+    zone = str(zone_id or "").strip()
+    if not zone:
+        raise LayoutError("Choisissez la zone du motif.")
+    if (
+        _normalize(zone) not in layout.zones
+        and _normalize(zone) != _normalize(layout.default_zone)
+    ):
+        raise LayoutError(f"La zone « {zone} » n'existe pas.")
+    layout.rules.append(RoomRule(motif=text, zone=zone))
+    return layout
+
+
+def remove_zone(layout: Layout, zone_id: Any) -> Layout:
+    key = _normalize(zone_id)
+    if key not in layout.zones:
+        raise LayoutError(f"La zone « {zone_id} » n'existe pas.")
+    used = [rule.motif for rule in layout.rules if _normalize(rule.zone) == key]
+    if used:
+        raise LayoutError(
+            "Impossible de supprimer la zone : "
+            + ", ".join(used)
+            + " y font référence. Supprimez d'abord ces motifs."
+        )
+    del layout.zones[key]
+    return layout
+
+
+def remove_room(layout: Layout, index: Any) -> Layout:
+    position = _layout_int(index, "Le motif à supprimer")
+    if not 0 <= position < len(layout.rules):
+        raise LayoutError("Ce motif n'existe pas.")
+    del layout.rules[position]
+    return layout
+
+
+def set_layout_meta(
+    layout: Layout, etablissement: Any, default_nom: Any
+) -> Layout:
+    name = " ".join(str(etablissement or "").split())
+    if len(name) > 120:
+        raise LayoutError(
+            "Le nom de l'établissement est limité à 120 caractères."
+        )
+    layout.etablissement = name
+    label = " ".join(str(default_nom or "").split())
+    if label:
+        if len(label) > 120:
+            raise LayoutError(
+                "Le nom de la zone par défaut est limité à 120 caractères."
+            )
+        layout.default_name = label
+    return layout
+
+
+def _room_rank(room: str, layout: Optional[Layout]) -> tuple[Any, ...]:
+    zone = zone_for_room(room, layout)
+    if zone is None or _normalize(zone.id) == _normalize(layout.default_zone):
+        return (1, 0, "")
+    return (0, zone.ordre, _normalize(zone.id))
+
+
+def _default_room_key(room: str) -> tuple[Any, ...]:
+    if room == UNKNOWN_ROOM:
+        return (1, "\uffff", room.casefold())
+    return (0, _normalize(room), room.casefold())
+
+
+def _entry_name_key(entry: RouteEntry) -> tuple[Any, ...]:
+    return (
+        _normalize(entry.student.nom),
+        _normalize(entry.student.prenom),
+        entry.student.key,
+    )
+
+
+def _entry_urgency_key(entry: RouteEntry) -> tuple[Any, ...]:
+    return _urgency_key(entry.student)
+
+
+def sort_stops(
+    stops: Any,
+    sort_mode: str = DEFAULT_SORT_MODE,
+    layout: Optional[Layout] = None,
+) -> list[Stop]:
+    """Trie les arrets et les eleves d'un arret selon le mode demande."""
+    mode = normalize_sort_mode(sort_mode)
+    stop_list = list(stops)
+    if mode == SORT_SALLE:
+        ordered = sorted(
+            stop_list,
+            key=lambda stop: (
+                _default_room_key(stop.room),
+                stop.start,
+                stop.end or dt.datetime.min,
+            ),
+        )
+    elif mode == SORT_ETABLISSEMENT and layout is not None:
+        ordered = sorted(
+            stop_list,
+            key=lambda stop: (
+                stop.start,
+                stop.end or dt.datetime.min,
+                _room_rank(stop.room, layout),
+                _normalize(stop.room),
+                stop.room.casefold(),
+            ),
+        )
+    else:
+        ordered = sorted(
+            stop_list,
+            key=lambda stop: (
+                stop.start,
+                _normalize(stop.room)
+                if stop.room != UNKNOWN_ROOM
+                else "\uffff",
+                stop.room.casefold(),
+            ),
+        )
+    entry_key = _entry_urgency_key if mode == SORT_URGENCE else _entry_name_key
+    for stop in ordered:
+        stop.entries.sort(key=entry_key)
+    return ordered
+
+
+def _payload_stop_key(
+    stop: dict[str, Any], layout: Layout
+) -> tuple[Any, ...]:
+    room = str(stop.get("room") or "")
+    return (
+        str(stop.get("start") or ""),
+        str(stop.get("end") or ""),
+        _room_rank(room, layout),
+        _normalize(room),
+        room.casefold(),
+    )
+
+
+def _payload_urgency_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    retard = entry.get("retard_heures")
+    if retard is None:
+        return (1, 0.0)
+    try:
+        return (0, -float(retard))
+    except (TypeError, ValueError):
+        return (1, 0.0)
+
+
+def sort_payload(
+    data: dict[str, Any],
+    sort_mode: str = DEFAULT_SORT_MODE,
+    layout: Optional[Layout] = None,
+) -> dict[str, Any]:
+    """Reordonne une tournee deja serialisee, sans modifier le cache.
+
+    La page garde ainsi un seul resultat Pronote par date/heure : changer de
+    mode ou de disposition ne relance aucune requete.
+    """
+    mode = normalize_sort_mode(sort_mode)
+    if mode == SORT_ETABLISSEMENT and layout is None:
+        mode = DEFAULT_SORT_MODE
+    stops = list(data.get("stops") or [])
+    if mode == SORT_SALLE:
+        stops.sort(
+            key=lambda stop: (
+                _default_room_key(str(stop.get("room") or "")),
+                str(stop.get("start") or ""),
+                str(stop.get("end") or ""),
+            )
+        )
+    elif mode == SORT_ETABLISSEMENT and layout is not None:
+        stops.sort(key=lambda stop: _payload_stop_key(stop, layout))
+    else:
+        stops.sort(
+            key=lambda stop: (
+                str(stop.get("start") or ""),
+                _default_room_key(str(stop.get("room") or "")),
+            )
+        )
+    ordered: list[dict[str, Any]] = []
+    for stop in stops:
+        students = list(stop.get("students") or [])
+        if mode == SORT_URGENCE:
+            students.sort(key=_payload_urgency_key)
+        ordered.append({**stop, "students": students})
+    result = dict(data)
+    result["stops"] = ordered
+    return result
+
+
+def layout_preview(
+    stops: list[dict[str, Any]], layout: Layout
+) -> list[dict[str, Any]]:
+    """Ordre de visite lisible, calcule sur les arrets deja serialises."""
+    rows: list[dict[str, Any]] = []
+    for stop in sorted(
+        stops or [], key=lambda item: _payload_stop_key(item, layout)
+    ):
+        room = str(stop.get("room") or "")
+        zone = zone_for_room(room, layout)
+        rows.append(
+            {
+                "start": stop.get("start") or "",
+                "end": stop.get("end") or "",
+                "room": room,
+                "zone": zone.nom if zone is not None else "",
+                "count": len(stop.get("students") or []),
+            }
+        )
+    return rows
+
+
 def run_report(
     source: Path | str,
     *,
@@ -1567,6 +2109,8 @@ def run_report(
     pronote: Optional[PronoteGateway] = None,
     source_kind: str = "auto",
     reference: Optional[dt.datetime] = None,
+    sort_mode: str = DEFAULT_SORT_MODE,
+    layout: Optional[Layout] = None,
 ) -> Report:
     """Construit la representation interne de la tournee, sans affichage."""
     students, _source_label = load_students(
@@ -1594,6 +2138,8 @@ def run_report(
         day,
         at,
         total_students=total,
+        sort_mode=sort_mode,
+        layout=layout,
     )
 
 
@@ -1606,6 +2152,8 @@ def run_tournee(
     pronote: Optional[PronoteGateway] = None,
     source_kind: str = "auto",
     reference: Optional[dt.datetime] = None,
+    sort_mode: str = DEFAULT_SORT_MODE,
+    layout: Optional[Layout] = None,
 ) -> dict[str, Any]:
     """Contrat public PretGo : renvoie directement le dict serialisable."""
     return report_to_dict(
@@ -1617,5 +2165,7 @@ def run_tournee(
             pronote=pronote,
             source_kind=source_kind,
             reference=reference,
+            sort_mode=sort_mode,
+            layout=layout,
         )
     )

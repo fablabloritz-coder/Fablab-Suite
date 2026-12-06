@@ -11,6 +11,8 @@ Exemples :
     python tools/pronote/tournee.py --json
     python tools/pronote/tournee.py --file tools/pronote/exemple_retards.csv
     python tools/pronote/tournee.py --db PretGo/data/gestion_prets.db --limit 15
+    python tools/pronote/tournee.py --tri salle
+    python tools/pronote/tournee.py --tri etablissement --layout etablissement.json
     python tools/pronote/tournee.py --backup "C:\\...\\sauvegarde.pretgo"
 
 Documentation : tools/pronote/README.md
@@ -252,6 +254,28 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--tri",
+        choices=tournee_lib.SORT_MODES,
+        default=tournee_lib.DEFAULT_SORT_MODE,
+        help=(
+            "Ordre de visite : heure_salle (créneau puis salle, défaut), "
+            "salle (salle puis créneau), urgence (retard le plus long dans "
+            "chaque arrêt) ou etablissement (fichier de disposition)."
+        ),
+    )
+    parser.add_argument(
+        "--layout",
+        dest="layout_file",
+        default=None,
+        metavar="FICHIER",
+        help=(
+            "Fichier JSON de disposition de l'établissement (défaut : "
+            f"{tournee_lib.LAYOUT_ENV_VAR} ou "
+            f"PretGo/data/{tournee_lib.LAYOUT_FILENAME}). "
+            "Utilisé avec --tri etablissement."
+        ),
+    )
+    parser.add_argument(
         "--date",
         default=None,
         metavar="AAAA-MM-JJ",
@@ -402,6 +426,31 @@ def main(argv: Optional[list[str]] = None) -> int:
             return EXIT_OK
 
         selected, total = tournee_lib.select_students(students, args.limit)
+        tri = args.tri
+        layout = None
+        if tri == tournee_lib.SORT_ETABLISSEMENT:
+            layout, warning = tournee_lib.read_layout(args.layout_file)
+            if layout is None:
+                tri = tournee_lib.DEFAULT_SORT_MODE
+                info(
+                    warning
+                    or (
+                        "Aucune disposition enregistrée "
+                        f"({tournee_lib.layout_path(args.layout_file)}) : "
+                        "tri par défaut (créneau puis salle)."
+                    )
+                )
+            else:
+                info(
+                    "Disposition : "
+                    f"{layout.etablissement or 'nom non renseigné'} "
+                    f"({len(layout.zones)} zone(s), "
+                    f"{len(layout.rules)} motif(s))."
+                )
+        elif args.layout_file:
+            info("--layout ignoré sans --tri etablissement.")
+        if tri != tournee_lib.DEFAULT_SORT_MODE:
+            info(f"Tri : {tournee_lib.SORT_LABELS[tri]}.")
         cfg = _pronote_config(args, reference)
         pronotepy, client = whereis.connect(cfg)
         ctx = whereis.build_context(client, pronotepy, cfg)
@@ -415,6 +464,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             cfg.day,
             cfg.at_time or reference.time().replace(second=0, microsecond=0),
             total_students=total,
+            sort_mode=tri,
+            layout=layout,
         )
         if args.as_json:
             print(

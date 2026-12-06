@@ -4,10 +4,40 @@ from __future__ import annotations
 
 import datetime as dt
 
-from flask import Blueprint, current_app, make_response, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 import database
 from tournee_service import CACHE_TTL_SECONDS, TourneeUnavailable, get_tournee
+from tournee_lib import (
+    DEFAULT_SORT_MODE,
+    SORT_ETABLISSEMENT,
+    SORT_HEURE_SALLE,
+    SORT_LABELS,
+    SORT_SALLE,
+    SORT_URGENCE,
+    LayoutError,
+    add_room,
+    add_zone,
+    layout_path,
+    layout_preview,
+    new_layout,
+    normalize_sort_mode,
+    read_layout,
+    remove_room,
+    remove_zone,
+    set_layout_meta,
+    sort_payload,
+    write_layout,
+)
 from utils import admin_required
 
 bp = Blueprint("tournee", __name__)
@@ -30,6 +60,18 @@ def _parse_time(raw: str, default: dt.time) -> dt.time:
     return parsed.replace(second=0, microsecond=0)
 
 
+def _back_to_tournee() -> dict[str, str]:
+    """Garde la date, l'heure et le mode établissement après un POST."""
+    target = {"tri": SORT_ETABLISSEMENT}
+    raw_date = (request.form.get("date") or "").strip()
+    raw_time = (request.form.get("time") or "").strip()
+    if raw_date:
+        target["date"] = raw_date
+    if raw_time:
+        target["time"] = raw_time
+    return target
+
+
 @bp.route("/tournee")
 @admin_required
 def index():
@@ -45,11 +87,27 @@ def index():
                 "tournee.index",
                 date=raw_date or now.date().isoformat(),
                 time=raw_time or now.strftime("%H:%M"),
+                tri=normalize_sort_mode(request.args.get("tri")),
             )
         )
 
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
+
+    # Le tri est applique apres le cache : changer de mode ou de disposition
+    # ne relance aucune requete Pronote.
+    requested = normalize_sort_mode(request.args.get("tri"))
+    layout, layout_warning = read_layout()
+    effective = requested
+    if requested == SORT_ETABLISSEMENT and layout is None:
+        effective = DEFAULT_SORT_MODE
+        if not layout_warning:
+            layout_warning = (
+                "Aucune disposition enregistrée : tri par défaut "
+                "(créneau puis salle) utilisé. Ajoutez une zone ci-dessous "
+                "pour créer le fichier."
+            )
+
     data = None
     error = None
     try:
@@ -62,6 +120,20 @@ def index():
         )
         error = DEFAULT_ERROR
 
+    if data is not None:
+        data = sort_payload(data, effective, layout)
+
+    form_layout = layout or new_layout()
+    zones = sorted(
+        form_layout.zones.values(),
+        key=lambda zone: (zone.ordre, zone.id.casefold()),
+    )
+    apercu = (
+        layout_preview(data.get("stops") or [], layout)
+        if data is not None and layout is not None
+        else []
+    )
+
     response = make_response(
         render_template(
             "tournee.html",
@@ -70,8 +142,77 @@ def index():
             day=day,
             at=at,
             cache_minutes=CACHE_TTL_SECONDS // 60,
+            tri=requested,
+            tri_effectif=effective,
+            tri_labels=SORT_LABELS,
+            tri_par_defaut=(SORT_HEURE_SALLE, SORT_SALLE, SORT_URGENCE),
+            layout=layout,
+            layout_form=form_layout,
+            layout_warning=layout_warning,
+            layout_file=str(layout_path()),
+            zones=zones,
+            regles=form_layout.rules,
+            apercu=apercu,
         )
     )
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     return response
+
+
+@bp.route("/tournee/etablissement", methods=["POST"])
+@admin_required
+def etablissement():
+    """Ajoute ou supprime une zone ou un motif, avec validation."""
+    target = _back_to_tournee()
+    layout, warning = read_layout()
+    if layout is None and warning:
+        flash(
+            warning
+            + " Corrigez le fichier ou renommez-le avant d'utiliser "
+            "le formulaire.",
+            "danger",
+        )
+        return redirect(url_for("tournee.index", **target))
+    if layout is None:
+        layout = new_layout()
+
+    action = (request.form.get("action") or "").strip()
+    message = ""
+    try:
+        if action == "add_zone":
+            zone_id = (request.form.get("zone_id") or "").strip()
+            add_zone(
+                layout,
+                zone_id,
+                request.form.get("zone_nom"),
+                request.form.get("zone_ordre"),
+            )
+            message = f"Zone « {zone_id} » ajoutée."
+        elif action == "add_room":
+            motif = (request.form.get("motif") or "").strip()
+            add_room(layout, motif, request.form.get("zone"))
+            message = f"Motif « {motif} » ajouté."
+        elif action == "remove_zone":
+            zone_id = (request.form.get("zone_id") or "").strip()
+            remove_zone(layout, zone_id)
+            message = f"Zone « {zone_id} » supprimée."
+        elif action == "remove_room":
+            remove_room(layout, request.form.get("index"))
+            message = "Motif supprimé."
+        elif action == "meta":
+            set_layout_meta(
+                layout,
+                request.form.get("etablissement"),
+                request.form.get("defaut_nom"),
+            )
+            message = "Informations enregistrées."
+        else:
+            raise LayoutError("Action inconnue.")
+        write_layout(layout)
+    except LayoutError as exc:
+        flash(str(exc), "danger")
+    else:
+        if message:
+            flash(message, "success")
+    return redirect(url_for("tournee.index", **target))
