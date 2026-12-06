@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.19.0",
+      "date": "2026-12-06",
+      "title": "Tournée : sélection par ancienneté du retard",
+      "notes": [
+        "La tournée prend désormais tous les retards par défaut, avec un plafond de sécurité de 150 élèves, au lieu de s'arrêter à 25.",
+        "Quand la sélection est partielle, les retards les plus longs restent (puis les prêts les plus anciens), et non les premiers noms par classe.",
+        "L'affichage reste groupé par créneau, puis salle, puis nom ; un bandeau et la sortie texte signalent « X élèves sur Y retards, les plus anciens d'abord »."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.19.0"
+    },
+    {
       "version": "1.18.0",
       "date": "2026-12-06",
       "title": "Tournée du jour et outils Pronote",
@@ -287,15 +298,6 @@
         "<strong>Plus de 31/12/2999 à l'écran</strong> — la date technique n'apparaît plus dans la fiche de modification, le sélecteur d'emprunteur ni le planning des réservations, qui étale le prêt sur le mois affiché.",
         "<strong>Rappels et exports protégés</strong> — une date sentinelle vaut désormais « pas d'échéance » dans les calculs : aucun rappel email ni export CSV ne peut la reprendre.",
         "<strong>Couverture de tests</strong> — saisie avec inventaire lié seul, texte libre seul, réservations hybrides (catégorie seule, conflits, capacité) et leur cycle de vie admin (conversion, annulation, suppression), refus de prêt en conflit (objet déjà prêté, marge de sécurité, réservation imminente, capacité), retours, prolongations et retards, compteurs, écrans, exports et rappels sont vérifiés automatiquement."
-      ]
-    },
-    {
-      "version": "1.9.0",
-      "date": "2026-10-16",
-      "title": "Prêts longue durée sans date de fin",
-      "notes": [
-        "<strong>Prêts longue durée sans date de fin</strong> — un prêt peut désormais rester ouvert sans échéance.",
-        "<strong>Onglet dédié</strong> — les prêts longue durée se consultent dans leur propre onglet et sont exclus de la liste d'accueil comme des compteurs « Prêts en cours » (accueil, tableau de bord admin, widget FabHome)."
       ]
     }
   ],

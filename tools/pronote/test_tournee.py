@@ -1,6 +1,7 @@
 import datetime as dt
 import io
 import json
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -589,6 +590,199 @@ class TourneeClassificationTests(unittest.TestCase):
         entry = report.unresolved[0]
         self.assertEqual(entry.status, "classe_inconnue")
         self.assertIn("aucun personnel", entry.message)
+
+
+class SelectionTests(unittest.TestCase):
+    """La coupe choisit les retards les plus anciens, l'affichage ne change pas."""
+
+    @staticmethod
+    def _student(
+        surname: str,
+        first_name: str = "Prenom",
+        class_name: str = "501",
+        *,
+        overdue: float | None = None,
+        date_pret: str = "2026-11-01",
+    ) -> tournee.Student:
+        item = student(surname, first_name, class_name)
+        item.overdue_hours = overdue
+        item.dates_pret = [date_pret]
+        return item
+
+    def test_cut_keeps_longest_overdue_not_smallest_names(self):
+        students = [
+            self._student("AAA", overdue=1.0),
+            self._student("MMM", overdue=50.0),
+            self._student("ZZZ", overdue=200.0),
+        ]
+
+        selected, total = tournee.select_students(students, 2)
+
+        self.assertEqual(total, 3)
+        self.assertEqual([item.nom for item in selected], ["ZZZ", "MMM"])
+
+    def test_cut_without_overdue_hours_uses_the_oldest_loan(self):
+        students = [
+            self._student("AAA", date_pret="2026-11-20"),
+            self._student("MMM", date_pret="2026-11-01"),
+            self._student("ZZZ", date_pret="2026-11-10"),
+        ]
+
+        selected, _total = tournee.select_students(students, 2)
+
+        self.assertEqual([item.nom for item in selected], ["MMM", "ZZZ"])
+
+    def test_no_cut_keeps_every_student_in_display_order(self):
+        students = [
+            self._student("AAA", overdue=1.0),
+            self._student("ZZZ", overdue=200.0),
+        ]
+
+        selected, total = tournee.select_students(students, 2)
+
+        self.assertEqual(selected, students)
+        self.assertEqual(total, 2)
+
+    def test_default_cap_bounds_an_abnormal_database(self):
+        count = tournee.SAFETY_LIMIT + 5
+        students = [
+            self._student(f"ELEVE{index:03d}", overdue=float(index))
+            for index in range(count)
+        ]
+
+        selected, total = tournee.select_students(students)
+
+        self.assertEqual(total, count)
+        self.assertEqual(len(selected), tournee.SAFETY_LIMIT)
+        self.assertEqual(selected[0].nom, f"ELEVE{count - 1:03d}")
+
+    def test_explicit_zero_still_means_everyone_without_cap(self):
+        count = tournee.SAFETY_LIMIT + 5
+        students = [
+            self._student(f"ELEVE{index:03d}", overdue=float(index))
+            for index in range(count)
+        ]
+
+        selected, total = tournee.select_students(students, 0)
+
+        self.assertEqual(len(selected), count)
+        self.assertEqual(total, count)
+
+    def _gateway(self):
+        lessons = {
+            "501": whereis.Lesson(
+                start=dt.datetime(2026, 12, 7, 9, 0),
+                end=dt.datetime(2026, 12, 7, 10, 0),
+                subject="MATHEMATIQUES",
+                teacher="",
+                room="A1",
+                group="",
+                canceled=False,
+            ),
+            "502": whereis.Lesson(
+                start=dt.datetime(2026, 12, 7, 14, 0),
+                end=dt.datetime(2026, 12, 7, 15, 0),
+                subject="FRANCAIS",
+                teacher="",
+                room="Z9",
+                group="",
+                canceled=False,
+            ),
+            "503": whereis.Lesson(
+                start=dt.datetime(2026, 12, 7, 11, 0),
+                end=dt.datetime(2026, 12, 7, 12, 0),
+                subject="HISTOIRE",
+                teacher="",
+                room="B2",
+                group="",
+                canceled=False,
+            ),
+        }
+        rosters = {
+            "501": [
+                whereis.StudentRef("ZZZ Zoe", "1", "501"),
+                whereis.StudentRef("AAA Anna", "2", "501"),
+            ],
+            "502": [whereis.StudentRef("MMM Marc", "3", "502")],
+            "503": [whereis.StudentRef("CCC Carl", "4", "503")],
+        }
+        return tournee.PronoteGateway(
+            classes=[FakeClass(name) for name in lessons],
+            class_kinds={},
+            roster=lambda class_obj, kind: rosters[class_obj.name],
+            timetable=lambda hit, day: whereis.TimetableResult(
+                status="ok", tab=60, lessons=[lessons[hit.class_name]]
+            ),
+            summarize=whereis.summarize_lessons,
+            personnel=lambda: ([], 0),
+        )
+
+    def test_display_keeps_slot_room_and_name_order_after_a_cut(self):
+        zoe = self._student("ZZZ", "Zoe", "501", overdue=300.0)
+        marc = self._student("MMM", "Marc", "502", overdue=200.0)
+        anna = self._student("AAA", "Anna", "501", overdue=1.0)
+
+        report = tournee.build_report(
+            [zoe, marc, anna],
+            self._gateway(),
+            dt.date(2026, 12, 7),
+            dt.time(8, 0),
+        )
+
+        self.assertEqual([stop.room for stop in report.stops], ["A1", "Z9"])
+        self.assertEqual(
+            [entry.student.name for entry in report.stops[0].entries],
+            ["AAA Anna", "ZZZ Zoe"],
+        )
+
+    def test_truncated_counters_and_oldest_selection_in_json(self):
+        csv_path = Path(tempfile.mkdtemp(prefix="tournee-selection-")) / "retards.csv"
+        csv_path.write_text(
+            "nom;prenom;classe;materiel;date_pret\n"
+            "AAA;Anna;501;Calculatrice;2026-11-01\n"
+            "BBB;Bob;502;Clé USB;2026-11-20\n"
+            "CCC;Carl;503;Casque;2026-11-10\n",
+            encoding="utf-8",
+        )
+        self.addCleanup(lambda: shutil.rmtree(csv_path.parent, ignore_errors=True))
+
+        result = tournee.run_tournee(
+            csv_path,
+            day=dt.date(2026, 12, 7),
+            at=dt.time(8, 0),
+            limit=2,
+            pronote=self._gateway(),
+            source_kind="csv",
+        )
+
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["total"], 3)
+        self.assertTrue(result["truncated"])
+        names = {
+            entry["name"]
+            for stop in result["stops"]
+            for entry in stop["students"]
+        }
+        self.assertEqual(names, {"AAA Anna", "CCC Carl"})
+
+    def test_partial_selection_is_explicit_in_text_output(self):
+        report = tournee.Report(
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            total_students=40,
+            selected_students=25,
+            stops=[],
+            no_course=[],
+            unresolved=[],
+            pronote_requests=0,
+        )
+
+        text = tournee_cli.format_report(report)
+
+        self.assertIn(
+            "Sélection : 25 élèves sur 40 retards, les plus anciens d'abord.",
+            text,
+        )
 
 
 class TourneeTextTests(unittest.TestCase):

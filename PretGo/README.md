@@ -109,6 +109,14 @@ et **Personnel**. Le compteur de requêtes Pronote reste discret en haut de
 page. Le bouton **Rafraîchir** recharge la même date et la même heure ;
 « Revenir à maintenant » reprend l'heure courante.
 
+La sélection prend **tous les retards** par défaut, avec un plafond de sécurité
+de **150 élèves** (`SAFETY_LIMIT` dans `tournee_lib.py`) : le coût Pronote est
+d'une liste et d'un emploi du temps par **classe**, pas par élève. Quand la
+sélection est partielle, les **retards les plus longs** restent (puis les prêts
+les plus anciens) et un bandeau indique « X élèves sur Y retards, les plus
+anciens d'abord ». L'affichage de la feuille de route ne change pas : créneau,
+puis salle, puis nom.
+
 Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
 `tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
 est conservée 30 secondes pour éviter de relancer une connexion bloquée à
@@ -536,6 +544,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.19.0 — 2026-12-06
+
+#### Tournée : sélection par ancienneté du retard
+
+- La tournée prend désormais tous les retards par défaut, avec un plafond de sécurité de 150 élèves, au lieu de s'arrêter à 25.
+- Quand la sélection est partielle, les retards les plus longs restent (puis les prêts les plus anciens), et non les premiers noms par classe.
+- L'affichage reste groupé par créneau, puis salle, puis nom ; un bandeau et la sortie texte signalent « X élèves sur Y retards, les plus anciens d'abord ».
+
+---
 
 ### v1.18.0 — 2026-12-06
 
