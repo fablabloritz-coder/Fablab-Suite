@@ -157,7 +157,9 @@ SMTP, il est stocké dans la base PretGo : la base et ses sauvegardes doivent
 uniquement par `.env` continue donc de fonctionner sans modification ; dès
 qu'une configuration complète (URL + identifiant + mot de passe) est
 enregistrée en base, elle prend le relais. L'écran indique la source utilisée
-et, si la base est incomplète, le repli effectif.
+et, si la base est incomplète, le repli effectif. Pour migrer une configuration
+`.env` vers la base, ressaisissez le mot de passe dans le formulaire : il n'est
+jamais recopié automatiquement depuis l'environnement.
 
 Le bouton **Tester la connexion** ouvre une session en lecture seule, lit la
 liste des classes puis les menus de la semaine (aucune écriture Pronote),

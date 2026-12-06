@@ -909,10 +909,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
             <p class="text-muted small">
                 Utilisez de préférence un <strong>compte Pronote dédié à moindre droit</strong>
-                (espace vie scolaire, lecture seule). Le mot de passe est stocké dans la
-                base PretGo, jamais réaffiché en clair, jamais journalisé et jamais renvoyé
-                dans une réponse HTML ou API. Un champ mot de passe vide conserve la valeur
-                déjà enregistrée.
+                (espace vie scolaire, lecture seule). Une fois enregistré, le mot de passe
+                est stocké dans la base PretGo, jamais réaffiché en clair, jamais journalisé
+                et jamais renvoyé dans une réponse HTML ou API. Un champ mot de passe vide
+                conserve la valeur déjà enregistrée en base.
             </p>
 
             <form method="POST" action="{{ url_for('admin.admin_reglages') }}" id="form-pronote">
@@ -943,10 +943,12 @@ document.addEventListener('DOMContentLoaded', function() {
                         <label class="form-label fw-bold" for="pronote_password">Mot de passe</label>
                         <input type="password" class="form-control" id="pronote_password" name="pronote_password"
                                value="" autocomplete="new-password"
-                               placeholder="{{ '•••••••• (enregistré — laisser vide pour conserver)' if pronote.password_saved else 'Mot de passe Pronote' }}">
+                               placeholder="{{ '•••••••• (enregistré en base — laisser vide pour conserver)' if pronote.password_in_db else 'Mot de passe Pronote' }}">
                         <div class="form-text">
-                            {% if pronote.password_saved %}
-                            <span class="text-success"><i class="bi bi-check-circle"></i> Un mot de passe est déjà enregistré ; il n'est jamais réaffiché.</span>
+                            {% if pronote.password_in_db %}
+                            <span class="text-success"><i class="bi bi-check-circle"></i> Un mot de passe est déjà enregistré en base ; il n'est jamais réaffiché.</span>
+                            {% elif pronote.password_in_env %}
+                            <span class="text-warning"><i class="bi bi-info-circle"></i> Un mot de passe est fourni par le .env. Pour l'enregistrer dans la base PretGo, saisissez-le à nouveau ; il n'est jamais réaffiché.</span>
                             {% else %}
                             Aucun mot de passe enregistré pour le moment.
                             {% endif %}
@@ -956,7 +958,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <label class="form-label fw-bold" for="pronote_account_pin">PIN de double authentification <span class="text-muted fw-normal">(optionnel)</span></label>
                         <input type="text" class="form-control" id="pronote_account_pin" name="pronote_account_pin"
                                value="{{ pronote.account_pin or '' }}" inputmode="numeric" autocomplete="off">
-                        <div class="form-text">Uniquement si la double authentification est déjà validée ; le PIN n'est pas réaffiché après enregistrement.</div>
+                        <div class="form-text">Uniquement si la double authentification est déjà validée. Le PIN est facultatif.</div>
                     </div>
                     <div class="col-12 col-lg-6">
                         <label class="form-label fw-bold" for="pronote_device_name">Nom d'appareil <span class="text-muted fw-normal">(optionnel)</span></label>

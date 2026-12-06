@@ -222,7 +222,8 @@ def describe_sources() -> dict[str, Any]:
         ),
         "env": (
             "Aucune configuration complète en base : repli sur les variables "
-            "d'environnement. Enregistrez le formulaire pour passer à la base."
+            "d'environnement. Enregistrez le formulaire en ressaisissant le mot "
+            "de passe pour passer à la base."
         ),
         "none": (
             "Aucune connexion complète. Renseignez les champs et enregistrez, "
