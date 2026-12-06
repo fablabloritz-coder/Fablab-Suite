@@ -163,6 +163,36 @@ le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
 SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
 la base. `routes/tournee.py` ne fait que lire ; aucun schéma n'est modifié.
 
+### Feuille de tournée imprimable
+
+Le bouton **Imprimer la tournée**, visible en haut de **`/tournee`**, ouvre une
+feuille papier sur **`/tournee/imprimer`** avec la date, l'heure et le mode de
+tri de la tournée affichée :
+
+```text
+/tournee/imprimer?date=2026-12-07&time=10:30&tri=heure_salle
+```
+
+La feuille reprend les mêmes arrêts, les mêmes élèves, les mêmes salles, le
+même matériel et le **tri effectif** que la page `/tournee`. Elle passe par la
+même fonction de lecture et le même cache mémoire : aucune requête Pronote
+supplémentaire n'est faite pour l'impression et **rien n'est écrit** dans la
+base PretGo ni côté Pronote.
+
+Chaque arrêt forme un bloc insécable avec son créneau et sa salle en titre, puis
+une ligne par élève : case à cocher dessinée en CSS, nom, classe et matériel.
+L'en-tête papier indique la date, l'heure de génération, l'ordre de visite, le
+nombre d'arrêts et d'élèves, la sélection partielle éventuelle et le rappel
+« feuille de saisie — à reporter dans PretGo au retour ». Les en-têtes de
+colonnes sont répétés si le tableau dépasse une page.
+
+Pour obtenir un PDF, ouvrir la page puis utiliser **Imprimer → Enregistrer au
+format PDF** du navigateur (Ctrl+P ou Cmd+P). Aucune dépendance n'est ajoutée et
+la feuille est utilisable depuis un téléphone. La mise en page est en noir et
+blanc, au format A4 portrait par défaut ; la feuille de style dédiée est
+`static/css/tournee-impression.css`. Si Pronote est indisponible, la page
+affiche un message sobre sans plantage ni page blanche.
+
 Le lecteur Pronote minimal est dans **`PretGo/pronote_tournee.py`** : il porte
 uniquement la connexion vie scolaire, les listes de classe et les emplois du
 temps nécessaires à `tournee_lib.py`. `tools/pronote/whereis.py` n'est pas dans
@@ -713,6 +743,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.23.0 — 2026-12-06
+
+#### Tournée imprimable pour la ronde
+
+- La page /tournee propose un bouton « Imprimer la tournée » qui ouvre /tournee/imprimer avec la même date, la même heure et le même tri effectif ; aucune requête Pronote supplémentaire et aucune écriture en base.
+- La feuille papier A4 en noir et blanc reprend chaque arrêt dans un bloc insécable, avec créneau, salle, une case à cocher CSS, le nom, la classe et le matériel ; les en-têtes sont répétés si le tableau dépasse une page.
+- L'en-tête imprimé indique la date, l'heure de génération, l'ordre de visite, les compteurs et la sélection partielle éventuelle ; un message sobre remplace la feuille si Pronote est indisponible.
+- Tests de la page, du contenu identique à /tournee, de la sélection partielle, des arrêts vides, de l'absence de navigation/boutons et de l'absence d'écriture ; documentation dans PretGo/README.md.
+
+---
 
 ### v1.22.1 — 2026-12-06
 

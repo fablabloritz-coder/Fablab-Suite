@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournée imprimable — {{ day.strftime('%d/%m/%Y') }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tournee-impression.css') }}">
+</head>
+<body>
+<main class="sheet" aria-label="Feuille de tournée imprimable">
+    <header class="sheet-header">
+        <p class="sheet-kicker">PretGo · Feuille de tournée</p>
+        <h1 class="sheet-title">
+            Tournée du {{ day.strftime('%d/%m/%Y') }} à {{ at.strftime('%H:%M') }}
+        </h1>
+        <p class="sheet-reminder">
+            Feuille de saisie — à reporter dans PretGo au retour.
+            Aucune donnée n'est enregistrée depuis cette feuille.
+        </p>
+        <dl class="sheet-meta">
+            <div>
+                <dt>Date de la tournée</dt>
+                <dd>{{ day.strftime('%d/%m/%Y') }}</dd>
+            </div>
+            <div>
+                <dt>Heure de génération</dt>
+                <dd>{{ generated_at.strftime('%d/%m/%Y %H:%M') }}</dd>
+            </div>
+            <div>
+                <dt>Ordre de visite</dt>
+                <dd>{{ tri_labels[tri_effectif] }}</dd>
+            </div>
+            <div>
+                <dt>Arrêts</dt>
+                <dd>{{ data.stops|length if data else 0 }}</dd>
+            </div>
+            <div>
+                <dt>Élèves</dt>
+                <dd>{{ data.tournee_count if data else 0 }}</dd>
+            </div>
+        </dl>
+        {% if data and data.truncated %}
+        <p class="sheet-partial">
+            Sélection partielle : {{ data.count }} élève{% if data.count != 1 %}s{% endif %}
+            sur {{ data.total }} retards, les plus anciens d'abord.
+        </p>
+        {% endif %}
+    </header>
+
+    {% if error %}
+    <section class="notice" role="status">
+        <strong>Tournée indisponible.</strong>
+        <p>{{ error }}</p>
+        <p>Impossible de produire la feuille pour cette date et cette heure.</p>
+    </section>
+    {% elif data and data.stops %}
+    {% macro materiel(entry) -%}
+        {%- if entry.materiel -%}
+            {{ entry.materiel|join(' + ') }}
+        {%- else -%}
+            Matériel non précisé
+        {%- endif -%}
+    {%- endmacro %}
+    <table class="sheet-table">
+        <thead>
+            <tr>
+                <th class="check-column" scope="col">Fait</th>
+                <th class="name-column" scope="col">Élève</th>
+                <th class="class-column" scope="col">Classe</th>
+                <th class="material-column" scope="col">Matériel</th>
+            </tr>
+        </thead>
+        {% for stop in data.stops %}
+        <tbody class="stop-block">
+            <tr class="stop-heading">
+                <th colspan="4" scope="colgroup">
+                    <span class="stop-time">
+                        {{ stop.start }}{% if stop.end %}–{{ stop.end }}{% endif %}
+                    </span>
+                    <span class="stop-room">{{ stop.room or 'Salle non précisée' }}</span>
+                </th>
+            </tr>
+            {% if stop.students %}
+            {% for entry in stop.students %}
+            <tr>
+                <td class="check-column">
+                    <span class="checkbox" aria-hidden="true"></span>
+                    <span class="check-label">À cocher</span>
+                </td>
+                <td class="name-column">
+                    <span class="student-name">{{ entry.name }}</span>
+                </td>
+                <td class="class-column">{{ entry.class or 'Classe inconnue' }}</td>
+                <td class="material-column material">{{ materiel(entry) }}</td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr class="empty-row">
+                <td colspan="4">Aucun élève dans cet arrêt.</td>
+            </tr>
+            {% endif %}
+        </tbody>
+        {% endfor %}
+    </table>
+    {% else %}
+    <section class="empty-state" role="status">
+        <strong>Aucun élève à retrouver en cours à cet instant.</strong>
+        <p>La feuille est vide pour cette date et cette heure.</p>
+    </section>
+    {% endif %}
+</main>
+</body>
+</html>

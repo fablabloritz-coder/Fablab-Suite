@@ -253,6 +253,136 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(run.call_count, 2)
 
+    def _print_url(self):
+        return self._url().replace("/tournee?", "/tournee/imprimer?")
+
+    def test_print_link_is_visible_on_tournee_page(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._url())
+
+        body = response.get_data(as_text=True)
+        self.assertIn("/tournee/imprimer", body)
+        self.assertIn("Imprimer la tournée", body)
+
+    def test_print_page_requires_login(self):
+        response = self.client.get(self._print_url())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_print_page_uses_the_same_tournee_and_draws_checkboxes(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ) as get:
+            page = self.admin.get(self._url())
+            printable = self.admin.get(self._print_url())
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(printable.status_code, 200)
+        self.assertEqual(get.call_count, 2)
+        first_args, first_kwargs = get.call_args_list[0]
+        second_args, second_kwargs = get.call_args_list[1]
+        self.assertEqual(first_args, second_args)
+        self.assertEqual(first_kwargs, second_kwargs)
+
+        page_body = page.get_data(as_text=True)
+        print_body = printable.get_data(as_text=True)
+        for expected in (
+            "DUPONT Marie",
+            "506",
+            "Calculatrice",
+            "L120",
+            "10:15–11:10",
+        ):
+            self.assertIn(expected, page_body)
+            self.assertIn(expected, print_body)
+        self.assertEqual(print_body.count('class="checkbox"'), 1)
+        self.assertIn("Feuille de saisie — à reporter dans PretGo au retour.", print_body)
+        self.assertIn("Heure de génération", print_body)
+        self.assertIn("Ordre de visite", print_body)
+        self.assertIn("Créneau, puis salle", print_body)
+
+    def test_print_page_shows_partial_selection(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload.update({"count": 1, "total": 4, "truncated": True})
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._print_url())
+
+        body = response.get_data(as_text=True)
+        self.assertIn("Sélection partielle : 1 élève", body)
+        self.assertIn("sur 4 retards, les plus anciens d'abord.", body)
+
+    def test_print_page_has_no_navigation_or_buttons(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._print_url())
+
+        body = response.get_data(as_text=True)
+        self.assertNotIn("<nav", body.lower())
+        self.assertNotIn("<button", body.lower())
+        self.assertNotIn('class="btn', body)
+        self.assertNotIn("onclick=", body.lower())
+
+    def test_print_page_handles_empty_stops(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["stops"] = []
+        payload["tournee_count"] = 0
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._print_url())
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Aucun élève à retrouver en cours à cet instant.", body)
+        self.assertNotIn('class="checkbox"', body)
+
+    def test_print_page_degrades_cleanly_when_pronote_is_unavailable(self):
+        from routes import tournee as tournee_route
+        from tournee_service import TourneeUnavailable
+
+        with mock.patch.object(
+            tournee_route,
+            "get_tournee",
+            side_effect=TourneeUnavailable(
+                "Pronote injoignable, tournée indisponible."
+            ),
+        ):
+            response = self.admin.get(self._print_url())
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Tournée indisponible.", body)
+        self.assertIn("Pronote injoignable, tournée indisponible.", body)
+        self.assertNotIn("DUPONT Marie", body)
+
+    def test_print_page_does_not_write_to_the_database(self):
+        from routes import tournee as tournee_route
+
+        before = self._db_layout_raw()
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._print_url())
+        after = self._db_layout_raw()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(before, after)
+
     def _seed_layout(self):
         """Écrit la configuration dans le fichier de repli, pas dans la base."""
         import tournee_lib
