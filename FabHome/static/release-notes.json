@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.24.0",
+      "date": "2026-12-06",
+      "title": "FabHome v1.24.0 — Boutons de la suite et suivi des mises à jour",
+      "notes": [
+        "Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.",
+        "Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.",
+        "Le pied de page affiche la version de FabHome et celle des apps déjà annoncées, ainsi que l'heure de la dernière vérification des mises à jour."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.24.0"
+    },
+    {
       "version": "1.23.0",
       "date": "2026-12-06",
       "title": "Accueil lanceur : outils, raccourcis et bandeau PretGo",
@@ -304,18 +315,6 @@
         "Widget Raccourci enrichi : prévisualisation de l'icône en temps réel, extraction automatique du favicon depuis l'URL du lien, upload d'une image personnalisée.",
         "Bibliothèque d'icônes intégrée : retrouvez directement dans la modale toutes les images que vous avez uploadées pour les sélectionner en un clic.",
         "Onglet Icônes dans les Réglages : gérez votre bibliothèque d'icônes (ajout et suppression) sans quitter FabHome."
-      ]
-    },
-    {
-      "version": "1.6.0",
-      "date": "2026-04-28",
-      "title": "Fiabilité popup et robustesse des mises à jour",
-      "notes": [
-        "Popup Nouveautés fiabilisée : détection basée sur signature complète de release et non plus uniquement la version.",
-        "Chargement des notes de release via URL statique Flask pour un comportement plus robuste.",
-        "Migrations SQLite durcies : version de schéma tracée dans la base et contrôlée au démarrage.",
-        "Suivi centralisé des migrations avec historique idempotent pour limiter les régressions de mise à jour.",
-        "Validation de compatibilité schéma au boot du hub avant activation complète des services."
       ]
     }
   ],

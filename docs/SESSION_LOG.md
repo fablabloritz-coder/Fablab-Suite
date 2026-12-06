@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.24.0 : boutons de la suite et suivi des mises à jour
+
+**Fonctionnel**
+- Les boutons du lanceur et de `/raccourcis` reprennent ceux de la suite
+  (Bootstrap `.btn`, mêmes classes que le tableau de bord) ; les styles de
+  bouton locaux (`.lz-btn`, `.lz-icon-btn`, `.lz-link`) sont supprimés.
+- Pastille « Mise à jour dispo · <version> » à gauche de la cloche, affichée
+  seulement si une release est plus récente, masquée sinon. Elle lit
+  `/api/suite/updates` (cache serveur existant), sans téléchargement.
+- Pied de page : version de FabHome et des apps déjà annoncées (« — » pour les
+  autres), heure de la dernière vérification des mises à jour. Une seule ligne
+  compacte sur téléphone, avec noms abrégés.
+
+**Vérifications**
+- FabHome : 185 tests OK (3 nouveaux sur le pied de page et la pastille).
+- Notes et changelog FabHome 1.24.0 ; `--check` des deux générateurs OK.
+- Captures Playwright 1440×900 et 390×844 avec et sans pastille, écran des
+  raccourcis ; rendu comparé à la maquette révision 3.
+
 ## 2026-12-06 — FabHome 1.23.0 : accueil lanceur
 
 **Fonctionnel**

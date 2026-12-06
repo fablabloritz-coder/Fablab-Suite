@@ -7,6 +7,7 @@ simulé par un transport injecté : aucun appel réseau réel.
 
 import html
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -113,7 +114,6 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("MES RACCOURCIS", body)
 
     def test_accueil_affiche_la_date_du_jour(self):
-        import re
         body = self._home()
         self.assertRegex(body, r'<(?:span|p)[^>]*class="lz-date"[^>]*>[^<]+</')
 
@@ -126,6 +126,43 @@ class FabHomeLauncherTests(unittest.TestCase):
             self.assertIn(attendu, names)
         body = self._home()
         self.assertIn('Pronote vie scolaire', body)
+
+    # ── Pied de page et mises à jour ─────────────────────
+
+    def test_pied_de_page_liste_les_versions(self):
+        from routes import APP_VERSION
+        body = self._home()
+        self.assertIn('class="lz-foot"', body)
+        self.assertRegex(
+            body,
+            rf'FabHome</span><span class="lz-ver-short">FH</span>\s*'
+            + re.escape(APP_VERSION))
+        for name, short in (('PretGo', 'PG'), ('Fabtrack', 'FT'),
+                            ('FabBoard', 'FB'), ('FabInventory', 'FI')):
+            self.assertRegex(
+                body,
+                rf'{name}</span><span class="lz-ver-short">{short}</span>\s*—')
+        self.assertIn('Vérification des mises à jour', body)
+
+    def test_pastille_de_mise_a_jour_masquee_par_defaut(self):
+        body = self._home()
+        self.assertRegex(
+            body, r'<a class="lz-update" data-lz-update href="#" hidden>')
+
+    def test_version_dune_app_annoncee_remplace_le_tiret(self):
+        self.models.create_suite_app('https://pretgo.test', {
+            'app': 'pretgo', 'name': 'PretGo', 'version': '1.26.0',
+            'suite_version': '1.0.0', 'description': 'Prêts',
+        })
+        try:
+            body = self._home()
+        finally:
+            for app in self.models.get_suite_apps():
+                if (app.get('app_id') or '') == 'pretgo':
+                    self.models.delete_suite_app(app['id'])
+        self.assertRegex(
+            body,
+            r'PretGo</span><span class="lz-ver-short">PG</span>\s*1\.26\.0')
 
     def test_lien_pretgo_traduit_le_nom_de_service_docker(self):
         # En Docker, PRETGO_URL pointe le service `pretgo` : le navigateur ne

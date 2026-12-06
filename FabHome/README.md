@@ -112,6 +112,16 @@ y sont possibles. Seules les adresses `http://` et `https://` sont acceptées.
 L'écran et ses actions sont réservés à l'administrateur ; la page d'accueil,
 elle, reste publique.
 
+**Boutons et mises à jour.** Les boutons du lanceur et de `/raccourcis` sont
+ceux de la suite : classes Bootstrap `.btn`, comme le tableau de bord, sans
+style de bouton local. Une pastille « Mise à jour dispo · <version> » apparaît
+dans la barre haute **uniquement** si une release plus récente existe ; elle
+s'appuie sur l'endpoint existant `/api/suite/updates` (releases GitHub et
+manifestes des apps) et ne télécharge ni n'installe rien. Le pied de page
+affiche la version de FabHome (`APP_VERSION`) et celle des apps déjà annoncées
+à la suite ; une app jamais annoncée reste en « — ». Sur téléphone, il tient
+sur une ligne compacte, noms d'apps abrégés.
+
 ## Authentification unique FabDesk (OIDC, optionnel)
 
 FabHome est l'application pilote du SSO de la suite. **Sans variable
@@ -231,6 +241,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.24.0 — 2026-12-06
+
+#### FabHome v1.24.0 — Boutons de la suite et suivi des mises à jour
+
+- Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.
+- Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.
+- Le pied de page affiche la version de FabHome et celle des apps déjà annoncées, ainsi que l'heure de la dernière vérification des mises à jour.
+
+---
 
 ### v1.23.0 — 2026-12-06
 
