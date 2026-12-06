@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Tournée du jour - PretGo{% endblock %}
+
+{% macro materiel(entry) -%}
+    {%- if entry.materiel -%}
+        {{ entry.materiel|join(' + ') }}
+    {%- else -%}
+        Matériel non précisé
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro personne(entry, avec_classe=true) -%}
+    <div class="d-flex justify-content-between align-items-start gap-2">
+        <div class="flex-grow-1">
+            <div class="fw-semibold text-break">{{ entry.name }}</div>
+            {% if avec_classe %}
+            <div class="small text-muted">{{ entry.class or 'Classe inconnue' }}</div>
+            {% elif entry.personnel_label %}
+            <div class="small"><span class="badge text-bg-light border">{{ entry.personnel_label }}</span></div>
+            {% endif %}
+            {% if entry.personnel_fonction %}
+            <div class="small text-muted">{{ entry.personnel_fonction }}</div>
+            {% endif %}
+        </div>
+        {% if entry.start %}
+        <div class="text-end small text-muted text-nowrap">
+            {{ entry.start }}{% if entry.end %}–{{ entry.end }}{% endif %}
+            {% if entry.room %}<div>{{ entry.room }}</div>{% endif %}
+        </div>
+        {% endif %}
+    </div>
+    <div class="small mt-1"><span class="text-muted">Matériel :</span> {{ materiel(entry) }}</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h1 class="page-title mb-1">
+            <i class="bi bi-signpost-split-fill"></i> Tournée du jour
+        </h1>
+        <div class="text-muted small">
+            {{ day.strftime('%d/%m/%Y') }} à {{ at.strftime('%H:%M') }}
+        </div>
+    </div>
+    {% if data %}
+    <div class="text-muted small text-end">
+        {{ data.count }} retard{% if data.count != 1 %}s{% endif %}
+        {% if data.truncated %}· {{ data.total }} au total{% endif %}
+        · {{ data.pronote_requests }} requête{% if data.pronote_requests != 1 %}s{% endif %} Pronote
+    </div>
+    {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" action="{{ url_for('tournee.index') }}" class="row g-2 align-items-end">
+            <div class="col-6 col-md-3">
+                <label for="tournee-date" class="form-label small mb-1">Date</label>
+                <input type="date" class="form-control" id="tournee-date" name="date"
+                       value="{{ day.isoformat() }}" required>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="tournee-time" class="form-label small mb-1">Heure</label>
+                <input type="time" class="form-control" id="tournee-time" name="time"
+                       value="{{ at.strftime('%H:%M') }}" required>
+            </div>
+            <div class="col-12 col-md-auto">
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-arrow-clockwise"></i> Rafraîchir
+                </button>
+            </div>
+            <div class="col-12 col-md text-md-end">
+                <a class="btn btn-link btn-sm text-muted px-0" href="{{ url_for('tournee.index') }}">
+                    Revenir à maintenant
+                </a>
+            </div>
+        </form>
+        <div class="small text-muted mt-2">
+            <i class="bi bi-clock-history"></i>
+            Résultat conservé {{ cache_minutes }} minutes pour cette date et cette heure.
+        </div>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert alert-warning" role="alert">
+    <i class="bi bi-cloud-slash me-2"></i>{{ error }}
+</div>
+{% endif %}
+
+{% if data %}
+{% if data.stops %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-door-open-fill text-primary me-2"></i>
+        <strong>Tournée</strong>
+        <span class="badge text-bg-primary ms-1">{{ data.tournee_count }}</span>
+    </div>
+    <div class="card-body">
+        {% for stop in data.stops %}
+        <div class="{% if not loop.last %}mb-3 pb-3 border-bottom{% endif %}">
+            <div class="d-flex flex-wrap justify-content-between gap-2 bg-light rounded px-3 py-2 mb-2">
+                <span class="fw-semibold">
+                    <i class="bi bi-clock me-1"></i>{{ stop.start }}{% if stop.end %}–{{ stop.end }}{% endif %}
+                </span>
+                <span class="text-muted">
+                    <i class="bi bi-geo-alt me-1"></i>{{ stop.room or 'Salle non précisée' }}
+                </span>
+            </div>
+            <ul class="list-group list-group-flush">
+                {% for entry in stop.students %}
+                <li class="list-group-item px-0">{{ personne(entry) }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<div class="alert alert-success" role="alert">
+    <i class="bi bi-check-circle me-2"></i>Aucun élève à retrouver en cours à cet instant.
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <i class="bi bi-cup-hot-fill text-warning me-2"></i>
+                <strong>Hors tournée — pause</strong>
+                <span class="badge text-bg-warning ms-1">{{ data.pause|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if data.pause %}
+                <ul class="list-group list-group-flush">
+                    {% for entry in data.pause %}
+                    <li class="list-group-item px-0">{{ personne(entry) }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="text-muted small">Aucune pause.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <i class="bi bi-bicycle text-success me-2"></i>
+                <strong>Hors tournée — EPS</strong>
+                <span class="badge text-bg-success ms-1">{{ data.eps|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if data.eps %}
+                <ul class="list-group list-group-flush">
+                    {% for entry in data.eps %}
+                    <li class="list-group-item px-0">{{ personne(entry) }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="text-muted small">Aucune EPS.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-person-badge-fill text-secondary me-2"></i>
+        <strong>Personnel</strong>
+        <span class="badge text-bg-secondary ms-1">{{ data.personnel|length }}</span>
+    </div>
+    <div class="card-body">
+        {% if data.personnel %}
+        <ul class="list-group list-group-flush">
+            {% for entry in data.personnel %}
+            <li class="list-group-item px-0">{{ personne(entry, avec_classe=false) }}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="text-muted small">Aucun personnel.</div>
+        {% endif %}
+    </div>
+</div>
+
+{% if data.unresolved %}
+<div class="alert alert-warning" role="alert">
+    <div class="fw-semibold mb-2">
+        <i class="bi bi-question-circle me-1"></i>À vérifier ({{ data.unresolved|length }})
+    </div>
+    <ul class="mb-0 small">
+        {% for entry in data.unresolved %}
+        <li>{{ entry.name }} — {{ entry.message }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

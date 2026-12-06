@@ -493,6 +493,35 @@ un faux client de test. `run_report` renvoie la représentation interne
 `load_students` et `select_students` sont aussi publics pour préparer
 l'affichage, mais la page PretGo peut se contenter de `run_tournee`.
 
+### Page PretGo `/tournee` (étape 3)
+
+PretGo expose maintenant la même tournée dans le navigateur, sans terminal :
+
+- **route** : `/tournee`, protégée par la connexion administrateur de PretGo ;
+- **navigation** : entrée « Tournée » dans la barre principale ;
+- **affichage** : Tournée groupée par créneau/salle, pause, EPS, personnel,
+  avec le compteur de requêtes Pronote discret ;
+- **cache** : 5 minutes en mémoire, clé = date + heure + chemin de la base ;
+  une erreur Pronote est gardée 30 secondes. Un seul calcul Pronote tourne à
+  la fois ;
+- **heure** : l'heure actuelle par défaut, avec sélection de la date et de
+  l'heure puis bouton « Rafraîchir » ;
+- **panne Pronote** : message « Pronote injoignable, tournée indisponible. »
+  et page HTTP 200 ; le reste de PretGo reste disponible ;
+- **lecture seule** : la base PretGo est ouverte en `mode=ro`, sans trace ni
+  audit en base.
+
+Comme `whereis.py` n'est pas embarqué dans le contexte Docker `./PretGo`, le
+lecteur minimal **`PretGo/pronote_tournee.py`** porte seulement la connexion
+vie scolaire, les listes de classe et les emplois du temps nécessaires. La
+configuration se fait par `PRONOTE_URL`, `PRONOTE_USERNAME`,
+`PRONOTE_PASSWORD` et `PRONOTE_SPACE=viescolaire` (voir `PretGo/.env.example`).
+La CLI `tournee.py` n'est pas modifiée par cette page.
+
+Tests : `cd PretGo && python -m unittest tests.test_tournee_page -v` (route,
+rendu, panne, cache et base inchangée), puis la suite PretGo complète. La page
+se teste à la main sur `http://localhost:5000/tournee` après connexion.
+
 ### D'où viennent les retards ?
 
 Les prêts de matériel du fablab sont gérés par **PretGo**, pas par Fabtrack.

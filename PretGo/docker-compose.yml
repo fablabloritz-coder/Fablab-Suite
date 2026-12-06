@@ -16,6 +16,12 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       TZ: ${TZ:-Europe/Paris}
+      PRONOTE_URL: ${PRONOTE_URL:-}
+      PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
+      PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}
+      PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
+      PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
+      PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

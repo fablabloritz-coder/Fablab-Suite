@@ -1,0 +1,281 @@
+"""Tests de la page Tournee du jour et de son cache.
+
+La page est protegee par la connexion admin, rend les quatre rubriques depuis
+un resultat injecte, degrade proprement si Pronote est indisponible et ne
+modifie pas la base PretGo.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+os.environ["TESTING"] = "1"
+
+import database  # noqa: E402
+
+
+class TourneePageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix="pretgo-tournee-page-")
+        cls._orig_db = database.DATABASE_PATH
+        cls._orig_data = database.DATA_DIR
+        database.DATA_DIR = cls._tmpdir
+        database.DATABASE_PATH = os.path.join(cls._tmpdir, "test.db")
+        database.init_db()
+
+        import app as app_module
+
+        app_module.app.config.update(TESTING=True, SECRET_KEY="test-tournee-page")
+        cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        database.DATA_DIR = cls._orig_data
+        database.DATABASE_PATH = cls._orig_db
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        from tournee_service import clear_cache
+
+        clear_cache()
+        self.client = self.app.test_client()
+        self.admin = self.app.test_client()
+        with self.admin.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["must_change_password"] = False
+
+    @staticmethod
+    def _fixture():
+        return {
+            "date": "2026-12-07",
+            "at": "10:30",
+            "count": 4,
+            "total": 4,
+            "truncated": False,
+            "tournee_count": 1,
+            "stops": [
+                {
+                    "start": "10:15",
+                    "end": "11:10",
+                    "room": "L120",
+                    "students": [
+                        {
+                            "name": "DUPONT Marie",
+                            "class": "506",
+                            "materiel": ["Calculatrice"],
+                            "status": "en_cours",
+                        }
+                    ],
+                }
+            ],
+            "pause": [
+                {
+                    "name": "MARTIN Paul",
+                    "class": "502",
+                    "materiel": ["Clé USB"],
+                    "status": "pause",
+                    "start": "12:05",
+                    "end": "13:00",
+                }
+            ],
+            "eps": [
+                {
+                    "name": "BERNARD Luc",
+                    "class": "503",
+                    "materiel": ["Casque"],
+                    "status": "eps",
+                    "start": "10:15",
+                    "end": "11:10",
+                }
+            ],
+            "personnel": [
+                {
+                    "name": "DURAND Sophie",
+                    "class": "",
+                    "materiel": ["Badge"],
+                    "status": "personnel",
+                    "personnel_label": "Personnel de direction",
+                }
+            ],
+            "no_course": [],
+            "unresolved": [],
+            "pronote_requests": 7,
+        }
+
+    def _url(self, at="10:30"):
+        return f"/tournee?date=2026-12-07&time={at}"
+
+    def test_page_requires_login(self):
+        response = self.client.get(self._url())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_default_url_redirects_to_current_date_and_time(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get("/tournee", follow_redirects=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Tournée du jour", response.get_data(as_text=True))
+
+    def test_page_renders_the_four_sections_from_injected_data(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._url())
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        for expected in (
+            "Tournée",
+            "Hors tournée — pause",
+            "Hors tournée — EPS",
+            "Personnel",
+            "L120",
+            "DUPONT Marie",
+            "MARTIN Paul",
+            "BERNARD Luc",
+            "DURAND Sophie",
+            "Personnel de direction",
+            "Calculatrice",
+            "requête",
+            "Pronote",
+        ):
+            self.assertIn(expected, body)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+
+    def test_page_degrades_cleanly_when_pronote_is_unavailable(self):
+        from routes import tournee as tournee_route
+        from tournee_service import TourneeUnavailable
+
+        with mock.patch.object(
+            tournee_route,
+            "get_tournee",
+            side_effect=TourneeUnavailable(
+                "Pronote injoignable, tournée indisponible."
+            ),
+        ):
+            response = self.admin.get(self._url())
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Pronote injoignable, tournée indisponible.", body)
+        self.assertNotIn("DUPONT Marie", body)
+
+    def test_cache_avoids_a_second_gateway_call_for_same_date_and_time(self):
+        import tournee_service
+
+        calls = []
+
+        def gateway_factory(day):
+            calls.append(day)
+            return object()
+
+        with mock.patch.object(
+            tournee_service, "run_tournee", return_value=self._fixture()
+        ) as run:
+            first = tournee_service.get_tournee(
+                Path(self._tmpdir) / "cache.db",
+                dt.date(2026, 12, 7),
+                dt.time(10, 30),
+                gateway_factory=gateway_factory,
+            )
+            second = tournee_service.get_tournee(
+                Path(self._tmpdir) / "cache.db",
+                dt.date(2026, 12, 7),
+                dt.time(10, 30),
+                gateway_factory=gateway_factory,
+            )
+            tournee_service.get_tournee(
+                Path(self._tmpdir) / "cache.db",
+                dt.date(2026, 12, 7),
+                dt.time(10, 31),
+                gateway_factory=gateway_factory,
+            )
+
+        self.assertEqual(first, second)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(run.call_count, 2)
+
+    def test_tournee_reading_leaves_the_pretgo_database_untouched(self):
+        import tournee_service
+        import tournee_lib
+
+        day = dt.date(2026, 12, 7)
+        at = dt.time(10, 30)
+        conn = database.get_db()
+        try:
+            person_id = conn.execute(
+                "INSERT INTO personnes (nom, prenom, classe, categorie, actif) "
+                "VALUES ('DUPONT', 'Marie', '506', 'eleve', 1)"
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO prets (personne_id, descriptif_objets, date_emprunt, "
+                "duree_pret_jours, retour_confirme) "
+                "VALUES (?, 'Calculatrice', ?, 1, 0)",
+                (
+                    person_id,
+                    (dt.datetime.now() - dt.timedelta(days=30)).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        lesson = SimpleNamespace(
+            start=dt.datetime(2026, 12, 7, 10, 15),
+            end=dt.datetime(2026, 12, 7, 11, 10),
+            subject="MATHEMATIQUES",
+            teacher="",
+            room="L120",
+            group="",
+            canceled=False,
+        )
+        gateway = tournee_lib.PronoteGateway(
+            classes=[SimpleNamespace(id="506", name="506")],
+            class_kinds={},
+            roster=lambda class_obj, kind: [
+                SimpleNamespace(name="DUPONT Marie", student_id="1", class_name="506")
+            ],
+            timetable=lambda hit, target_day: SimpleNamespace(
+                status="ok", lessons=[lesson], attempts=[]
+            ),
+            summarize=lambda lessons, instant: ([lesson], None, []),
+            personnel=lambda: ([], 0),
+        )
+
+        path = Path(database.DATABASE_PATH)
+        before = path.read_bytes()
+        before_mtime = path.stat().st_mtime_ns
+
+        data = tournee_service.get_tournee(
+            path, day, at, gateway_factory=lambda _day: gateway
+        )
+
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(path.stat().st_mtime_ns, before_mtime)
+
+
+if __name__ == "__main__":
+    unittest.main()
