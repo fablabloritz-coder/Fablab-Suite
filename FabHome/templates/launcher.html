@@ -19,6 +19,11 @@
             </div>
             <div class="lz-topright">
                 <span class="lz-date">{{ date_label }}</span>
+                <a class="lz-update" data-lz-update href="#" hidden>
+                    <i class="bi bi-download" aria-hidden="true"></i>
+                    <span class="lz-update-long">Mise à jour dispo · </span>
+                    <span data-lz-update-label></span>
+                </a>
                 <span class="lz-bell" role="img" aria-label="Notifications" title="Notifications">
                     <i class="bi bi-bell" aria-hidden="true"></i>
                 </span>
@@ -35,7 +40,7 @@
                         <i class="bi bi-bell lz-alert-icon" aria-hidden="true"></i>
                         <p class="lz-alert-text"><strong>PretGo</strong> · {{ banner.text }}</p>
                     </div>
-                    <a class="lz-btn" href="{{ banner.url }}" target="_blank" rel="noopener noreferrer">Ouvrir PretGo</a>
+                    <a class="btn btn-primary btn-sm" href="{{ banner.url }}" target="_blank" rel="noopener noreferrer">Ouvrir PretGo</a>
                 </div>
                 {% endif %}
             </section>
@@ -77,6 +82,20 @@
                 </ul>
             </section>
         </main>
+
+        <footer class="lz-foot">
+            <p class="lz-foot-copy">
+                {% for app in versions %}<span class="lz-ver"><span class="lz-ver-long">{{ app.name }}</span><span class="lz-ver-short">{{ app.short }}</span> {{ app.version }}</span>{% if not loop.last %}<span class="lz-sep"> · </span>{% endif %}{% endfor %}
+            </p>
+            <p class="lz-foot-state">
+                <i class="bi bi-check2" aria-hidden="true"></i>
+                <span class="lz-state-long" data-lz-state-prefix hidden>Mises à jour vérifiées </span>
+                <span data-lz-check-when>Vérification des mises à jour…</span>
+                <span class="lz-check-time" data-lz-check-time></span>
+                <span data-lz-check-suffix></span>
+            </p>
+        </footer>
     </div>
+    <script src="{{ static_asset('js/launcher.js') }}"></script>
 </body>
 </html>

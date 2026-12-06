@@ -180,41 +180,33 @@ body.lz-page {
     font-weight: 600;
 }
 
-/* ── Boutons ─────────────────────────────────────────── */
+/* ── Pastille de mise à jour ─────────────────────────── */
 
-.lz-btn {
+/* Les boutons de la page sont ceux de la suite (Bootstrap .btn, comme le
+   tableau de bord) : aucun style de bouton local ici. */
+.lz-update {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    padding: 9px 16px;
-    border: 1px solid var(--lz-primary);
-    border-radius: 10px;
-    background: var(--lz-primary);
-    color: var(--lz-on-primary);
-    font-family: var(--lz-font-body);
-    font-size: 13px;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(47, 95, 224, 0.1);
+    color: var(--lz-accent);
+    font-size: 11px;
     font-weight: 500;
-    line-height: 1.4;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     text-decoration: none;
     white-space: nowrap;
-    cursor: pointer;
-    transition: opacity 0.15s ease;
 }
 
-.lz-btn:hover {
-    color: var(--lz-on-primary);
-    opacity: 0.88;
+.lz-update[hidden] {
+    display: none;
 }
 
-.lz-btn--plain {
-    background: transparent;
-    border-color: var(--lz-border);
-    color: var(--lz-muted);
-}
-
-.lz-btn--plain:hover {
-    color: var(--lz-text);
-    opacity: 1;
+.lz-update:hover {
+    color: var(--lz-accent);
+    background: rgba(47, 95, 224, 0.16);
 }
 
 /* ── Sections ────────────────────────────────────────── */
@@ -506,38 +498,40 @@ body.lz-page {
     margin: 0;
 }
 
-.lz-icon-btn {
-    width: 30px;
-    height: 30px;
-    display: inline-flex;
+/* ── Pied de page (versions) ─────────────────────────── */
+
+.lz-foot {
+    display: flex;
     align-items: center;
-    justify-content: center;
-    background: var(--lz-bg);
-    border: 1px solid var(--lz-border);
-    border-radius: 8px;
-    color: var(--lz-text);
-    cursor: pointer;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 64px 20px;
+    border-top: 1px solid var(--lz-border);
+    color: var(--lz-muted);
+    font-size: 12px;
 }
 
-.lz-icon-btn:disabled {
-    opacity: 0.35;
-    cursor: default;
+.lz-foot-copy,
+.lz-foot-state {
+    margin: 0;
 }
 
-.lz-link {
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--lz-text);
-    font-family: var(--lz-font-body);
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    cursor: pointer;
+/* La ligne des versions reste en flux inline : les séparateurs « · » gardent
+   leurs espaces (un conteneur flex les rognerait). */
+.lz-foot-copy {
+    display: block;
 }
 
-.lz-link--danger {
-    color: #8a2222;
+.lz-foot-state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.lz-ver-short,
+.lz-check-time {
+    display: none;
 }
 
 /* ── Téléphone ───────────────────────────────────────── */
@@ -599,8 +593,40 @@ body.lz-page {
         font-size: 13px;
     }
 
-    .lz-btn {
+    .lz-alert .btn {
         width: 100%;
+    }
+
+    .lz-update {
+        padding: 5px 8px;
+        font-size: 10px;
+    }
+
+    .lz-update-long {
+        display: none;
+    }
+
+    .lz-foot {
+        justify-content: center;
+        gap: 6px;
+        padding: 10px 16px 14px;
+        font-size: 10px;
+        white-space: nowrap;
+    }
+
+    .lz-foot-state {
+        gap: 4px;
+    }
+
+    .lz-ver-long,
+    [data-lz-check-when],
+    .lz-state-long {
+        display: none;
+    }
+
+    .lz-ver-short,
+    .lz-check-time {
+        display: inline;
     }
 
     .lz-tools {

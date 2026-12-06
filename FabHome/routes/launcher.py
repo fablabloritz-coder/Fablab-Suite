@@ -28,7 +28,7 @@ from flask import (
 import models
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
-from routes import get_current_profile_id
+from routes import APP_VERSION, get_current_profile_id
 
 bp = Blueprint('launcher', __name__)
 
@@ -75,6 +75,17 @@ TOOLS = (
         'icon': 'bi-database',
         'fallback_url': 'http://localhost:5590',
     },
+)
+
+# Versions affichées en pied de page, dans l'ordre de la maquette. Seules
+# FabHome et les apps déjà annoncées à la suite sont renseignées : aucune
+# lecture réseau n'est faite pour remplir cette ligne.
+VERSION_APPS = (
+    ('fabhome', 'FabHome', 'FH'),
+    ('pretgo', 'PretGo', 'PG'),
+    ('fabtrack', 'Fabtrack', 'FT'),
+    ('fabboard', 'FabBoard', 'FB'),
+    ('fabinventory', 'FabInventory', 'FI'),
 )
 
 _CLIENT = None
@@ -205,6 +216,29 @@ def _date_label(day=None):
     return f"{_JOURS[day.weekday()]} {number} {_MOIS[day.month - 1]}"
 
 
+def _versions():
+    """Version de chaque app, sans appel réseau.
+
+    FabHome vient de ``APP_VERSION`` ; les autres de leur dernière annonce
+    dans ``suite_apps`` (manifeste). Une app jamais annoncée reste en « — »
+    plutôt que d'inventer une version.
+    """
+    installed = {
+        (app.get('app_id') or '').strip(): (app.get('version') or '').strip()
+        for app in models.get_suite_apps()
+    }
+    rows = []
+    for app_id, name, short in VERSION_APPS:
+        version = (APP_VERSION if app_id == 'fabhome'
+                   else installed.get(app_id, ''))
+        rows.append({
+            'name': name,
+            'short': short,
+            'version': version or '—',
+        })
+    return rows
+
+
 def _tools():
     registered = {
         (app.get('app_id') or '').strip(): app
@@ -237,6 +271,7 @@ def home():
         banner=_late_loans_banner(),
         tools=_tools(),
         shortcuts=models.get_shortcuts(),
+        versions=_versions(),
     )
 
 
