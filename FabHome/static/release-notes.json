@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.28.0",
+      "date": "2026-12-06",
+      "title": "Des cartes d'outils plein cadre, avec leurs états réels",
+      "notes": [
+        "La photo des quatre cartes d'outils occupe toute la carte, jusqu'aux coins arrondis, et le texte se pose sur le bas de l'image. Une vignette d'icône translucide apparaît en haut à gauche ; le titre passe en blanc gras et la description tient sur une ligne, avec un pied version, « Paramètres » sur FabBoard et « Ouvrir → » dans la couleur d'accent de chaque app.",
+        "Les pastilles « EN LIGNE » et « À JOUR » reprennent l'état réel de la suite : « EN LIGNE » seulement pour une app au statut running, « À JOUR » seulement après la vérification /api/suite/updates, et jamais de pastille pour une app injoignable. La grille garde quatre colonnes en 1440, deux sur téléphone et une sur petit téléphone.",
+        "Les réglages de /outils (photo, flou, vignettage, voile, couleur) s'appliquent toujours à la photo plein cadre avec le cadrage corrigé en 1.27.1, sans couture ni débordement. Aucune migration de base n'est nécessaire."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.28.0"
+    },
+    {
       "version": "1.27.1",
       "date": "2026-12-06",
       "title": "Note de version 1.27.0 corrigée",
@@ -306,16 +317,6 @@
         "Réglages : l'onglet FabLab Suite et les modales d'ajout manuel sont retirés, les applications étant enregistrées nativement par l'installation et la mise à jour."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.0"
-    },
-    {
-      "version": "1.8.1",
-      "date": "2026-11-30",
-      "title": "Launchpad et vérification des mises à jour fiabilisés",
-      "notes": [
-        "Launchpad : le bloc « Applications FabSuite » affiche à nouveau ses titres et ses mises à jour ; une erreur de portée JavaScript laissait les panneaux vides.",
-        "Vérification des mises à jour : repli borné à 6 s, watchdog de 15 s et libération garantie du bouton, sans relire les manifestes au chargement."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.8.1"
     }
   ],
   "_source": "manuel"

@@ -282,6 +282,12 @@ body.lz-page {
     padding: 8px 64px 24px;
 }
 
+.lz-tools > .lz-cap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
 .lz-tools-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -289,6 +295,10 @@ body.lz-page {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.lz-tools-grid > li {
+    min-width: 0;
 }
 
 .lz-tool {
@@ -1028,7 +1038,10 @@ body.lz-theme-dark .lz-flash--error {
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-end;
-    min-height: 250px;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    aspect-ratio: 3 / 2;
     padding: 0;
     overflow: hidden;
     background: var(--tool-base, #14161b);
@@ -1064,17 +1077,111 @@ body.lz-theme-dark .lz-flash--error {
     background:
         radial-gradient(
             130% 100% at 50% 35%,
-            transparent 45%,
-            rgb(0 0 0 / calc(var(--tool-vignette, 80) / 100 * 0.55)) 100%
+            transparent 42%,
+            rgb(0 0 0 / calc(var(--tool-vignette, 80) / 100 * 0.58)) 100%
         ),
         linear-gradient(
             180deg,
-            rgb(0 0 0 / 0.10) 0%,
-            rgb(0 0 0 / 0.05) 32%,
-            rgb(0 0 0 / calc(0.42 + var(--tool-veil, 20) / 100 * 0.50)) 72%,
-            rgb(0 0 0 / calc(0.68 + var(--tool-veil, 20) / 100 * 0.30)) 100%
+            rgb(0 0 0 / 0.08) 0%,
+            rgb(0 0 0 / 0.02) 30%,
+            rgb(0 0 0 / calc(0.52 + var(--tool-veil, 20) / 100 * 0.40)) 64%,
+            rgb(0 0 0 / calc(0.78 + var(--tool-veil, 20) / 100 * 0.20)) 100%
         );
     pointer-events: none;
+}
+
+.lz-tool-hit {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+}
+
+.lz-tool-hit:focus-visible {
+    outline: 2px solid var(--tool-accent, #fff);
+    outline-offset: -3px;
+}
+
+.lz-tool-top {
+    position: absolute;
+    inset: 12px 12px auto;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.lz-tool-appicon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    overflow: hidden;
+    border: 1px solid rgb(255 255 255 / 0.22);
+    border-radius: 10px;
+    background: rgb(8 12 20 / 0.72);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+    color: #fff;
+    font-size: 17px;
+}
+
+.lz-tool-favicon {
+    position: absolute;
+    inset: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 3px;
+    object-fit: contain;
+}
+
+.lz-tool-badges {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.lz-tool-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.lz-tool-badge[hidden] {
+    display: none;
+}
+
+.lz-tool-badge--online {
+    border: 1px solid rgb(255 255 255 / 0.28);
+    background: #22c55e;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    color: #fff;
+}
+
+.lz-tool-badge--uptodate {
+    border: 1px solid rgb(74 222 128 / 0.55);
+    background: rgb(15 61 34 / 0.72);
+    backdrop-filter: blur(8px);
+    color: #86efac;
+}
+
+.lz-tool-badge--uptodate .bi {
+    font-size: 11px;
+    line-height: 1;
 }
 
 .lz-tool-content {
@@ -1082,21 +1189,29 @@ body.lz-theme-dark .lz-flash--error {
     z-index: 2;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     width: 100%;
     min-width: 0;
-    padding: 16px 18px;
+    padding: 14px 15px 13px;
     color: #fff;
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
 
 .lz-tool--photo .lz-tool-name {
     color: #fff;
-    font-size: 20px;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
 }
 
 .lz-tool--photo .lz-tool-desc {
-    color: rgb(255 255 255 / 0.85);
+    overflow: hidden;
+    color: rgb(255 255 255 / 0.78);
+    font-size: 12.5px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .lz-tool-foot {
@@ -1105,22 +1220,52 @@ body.lz-theme-dark .lz-flash--error {
     justify-content: space-between;
     gap: 8px;
     margin-top: 8px;
-    font-size: 12px;
+    font-size: 11px;
 }
 
 .lz-tool-version {
-    color: rgb(255 255 255 / 0.62);
+    color: rgb(255 255 255 / 0.6);
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
-}
-
-.lz-tool-open {
-    color: #fff;
-    font-weight: 600;
     white-space: nowrap;
 }
 
-.lz-tool--photo:hover .lz-tool-open,
-.lz-tool--photo:focus-visible .lz-tool-open {
+.lz-tool-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.lz-tool-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: rgb(255 255 255 / 0.68);
+    font-size: 11px;
+    font-weight: 500;
+    pointer-events: auto;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.lz-tool-settings:hover,
+.lz-tool-settings:focus-visible {
+    color: #fff;
+}
+
+.lz-tool-settings .bi {
+    font-size: 11px;
+}
+
+.lz-tool-open {
+    color: var(--tool-accent, #fff);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.lz-tool--photo:hover .lz-tool-open {
     text-decoration: underline;
 }
 
@@ -1238,19 +1383,52 @@ body.lz-theme-dark .lz-flash--error {
     }
 
     .lz-tool-content {
-        padding: 14px;
+        padding: 13px 13px 12px;
     }
 
     .lz-tool--photo .lz-tool-name {
         font-size: 17px;
     }
 
+    .lz-tool--photo .lz-tool-desc {
+        font-size: 12px;
+    }
+
     .lz-tool-foot {
-        margin-top: 6px;
+        margin-top: 7px;
         font-size: 11px;
+    }
+
+    .lz-tool-actions {
+        gap: 8px;
+    }
+
+    .lz-tool-version,
+    .lz-tool-settings,
+    .lz-tool-open {
+        font-size: 10.5px;
+    }
+
+    .lz-tool-settings span {
+        display: none;
+    }
+
+    .lz-tool-settings {
+        gap: 0;
     }
 
     .lz-top-links {
         gap: 10px;
+    }
+}
+
+@media (max-width: 380px) {
+    .lz-tools-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lz-tool--photo {
+        aspect-ratio: 3 / 2;
+        min-height: 0;
     }
 }

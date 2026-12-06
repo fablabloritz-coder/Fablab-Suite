@@ -109,15 +109,20 @@
                         <div id="tool-preview-{{ tool.app_id }}"
                              class="lz-tool lz-tool--preview{% if tool.background %} lz-tool--photo{% endif %}"
                              data-tool-preview aria-hidden="true"
-                             style="--tool-bg: url(&quot;{{ tool.background }}&quot;); --tool-blur: {{ tool.blur }}px; --tool-vignette: {{ tool.vignette }}; --tool-veil: {{ tool.opacity }}; --tool-base: {{ tool.color }};">
+                             style="--tool-bg: url(&quot;{{ tool.background }}&quot;); --tool-blur: {{ tool.blur }}px; --tool-vignette: {{ tool.vignette }}; --tool-veil: {{ tool.opacity }}; --tool-base: {{ tool.color }}; --tool-accent: {{ tool.accent }};">
                             <span class="lz-tool-media"></span>
                             <span class="lz-tool-shade"></span>
+                            <span class="lz-tool-top">
+                                <span class="lz-tool-appicon"><i class="bi {{ tool.icon }}"></i></span>
+                            </span>
                             <span class="lz-tool-content">
                                 <span class="lz-tool-name">{{ tool.name }}</span>
                                 <span class="lz-tool-desc">{{ tool.description }}</span>
                                 <span class="lz-tool-foot">
                                     <span class="lz-tool-version">{{ tool.version }}</span>
-                                    <span class="lz-tool-open">Ouvrir <span aria-hidden="true">&rarr;</span></span>
+                                    <span class="lz-tool-actions">
+                                        <span class="lz-tool-open">Ouvrir <span aria-hidden="true">&rarr;</span></span>
+                                    </span>
                                 </span>
                             </span>
                             <span class="lz-tool-fallback">

@@ -77,6 +77,20 @@
         badge.hidden = false;
     }
 
+    function renderToolBadges(apps) {
+        var byApp = {};
+        (apps || []).forEach(function (app) {
+            byApp[app.app_id] = app;
+        });
+        document.querySelectorAll('[data-tool-uptodate]').forEach(function (badge) {
+            var card = badge.closest('[data-tool-card]');
+            var app = byApp[badge.getAttribute('data-tool-app')];
+            badge.hidden = !(card
+                && card.getAttribute('data-tool-online') === '1'
+                && app && app.status === 'up_to_date');
+        });
+    }
+
     function renderState(data, updates) {
         var when = momentLabel(data && data.checked_at);
         if (data && data.error) {
@@ -112,6 +126,7 @@
             });
             renderState(data, updates);
             showBadge(updates);
+            renderToolBadges(data.apps);
         }).catch(function () {
             prefix.hidden = true;
             prefix.classList.add('d-none');
@@ -120,6 +135,13 @@
             suffixEl.textContent = '';
         });
     }
+
+    document.querySelectorAll('[data-tool-favicon]').forEach(function (image) {
+        function show() { image.hidden = false; }
+        image.addEventListener('load', show);
+        image.addEventListener('error', function () { image.hidden = true; });
+        if (image.complete && image.naturalWidth) show();
+    });
 
     var iconInput = document.querySelector('[data-shortcut-icon]');
     var iconPreview = document.querySelector('[data-shortcut-preview]');

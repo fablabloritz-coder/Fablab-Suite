@@ -53,6 +53,12 @@ TOOL_FALLBACK_COLORS = {
     'fabboard': '#3b5bdb',
     'fabinventory': '#0e7490',
 }
+TOOL_ACCENTS = {
+    'pretgo': '#4f9cf9',
+    'fabtrack': '#3ecf8e',
+    'fabboard': '#a78bfa',
+    'fabinventory': '#4f9cf9',
+}
 _TOOL_UPLOAD_RE = re.compile(
     r'^/uploads/(?:suite-bg|icons)/[A-Za-z0-9][A-Za-z0-9._-]*$')
 _TOOL_IMAGE_URL_RE = re.compile(r'^https?://[^\s"\'()<>\\]{1,480}$')
@@ -72,28 +78,28 @@ TOOLS = (
     {
         'app_id': 'pretgo',
         'name': 'PretGo',
-        'description': 'Tournée du jour',
+        'description': 'Gestion des prêts de matériel pour établissements',
         'icon': 'bi-clock',
         'fallback_url': 'http://localhost:5000',
     },
     {
         'app_id': 'fabtrack',
         'name': 'Fabtrack',
-        'description': 'Prêts aux élèves',
+        'description': 'Suivi des consommations machines et matériaux du FabLab',
         'icon': 'bi-bookmark',
         'fallback_url': 'http://localhost:5555',
     },
     {
         'app_id': 'fabboard',
         'name': 'FabBoard',
-        'description': 'Affichage des salles',
+        'description': 'Dashboard TV temps réel pour le FabLab',
         'icon': 'bi-layout-text-window',
         'fallback_url': 'http://localhost:5580',
     },
     {
         'app_id': 'fabinventory',
         'name': 'FabInventory',
-        'description': 'Inventaire',
+        'description': "Gestionnaire d'inventaire de masters informatique",
         'icon': 'bi-database',
         'fallback_url': 'http://localhost:5590',
     },
@@ -327,13 +333,22 @@ def _tools(settings):
         ) or tool['fallback_url']
         style = _tool_background(settings, tool['app_id'], app)
         version = (app.get('version') or '').strip()
+        settings_url = ''
+        if tool['app_id'] == 'fabboard':
+            base = _registered_link(app)
+            if base:
+                settings_url = base.rstrip('/') + '/parametres'
         tiles.append({
             'app_id': tool['app_id'],
+            'registered_id': app.get('id'),
             'name': tool['name'],
             'description': tool['description'],
             'icon': tool['icon'],
             'url': url,
             'version': f'v{version}' if version else '—',
+            'online': (app.get('status') or '') == 'running',
+            'settings_url': settings_url,
+            'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
             **style,
         })
     return tiles
@@ -423,6 +438,7 @@ def tools_page():
             'description': tool['description'],
             'icon': tool['icon'],
             'version': f'v{version}' if version else '—',
+            'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
             'registered': app is not None,
             **style,
         })

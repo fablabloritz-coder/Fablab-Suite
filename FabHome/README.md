@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.28.0 — 2026-12-06
+
+#### Des cartes d'outils plein cadre, avec leurs états réels
+
+- La photo des quatre cartes d'outils occupe toute la carte, jusqu'aux coins arrondis, et le texte se pose sur le bas de l'image. Une vignette d'icône translucide apparaît en haut à gauche ; le titre passe en blanc gras et la description tient sur une ligne, avec un pied version, « Paramètres » sur FabBoard et « Ouvrir → » dans la couleur d'accent de chaque app.
+- Les pastilles « EN LIGNE » et « À JOUR » reprennent l'état réel de la suite : « EN LIGNE » seulement pour une app au statut running, « À JOUR » seulement après la vérification /api/suite/updates, et jamais de pastille pour une app injoignable. La grille garde quatre colonnes en 1440, deux sur téléphone et une sur petit téléphone.
+- Les réglages de /outils (photo, flou, vignettage, voile, couleur) s'appliquent toujours à la photo plein cadre avec le cadrage corrigé en 1.27.1, sans couture ni débordement. Aucune migration de base n'est nécessaire.
+
+---
+
 ### v1.27.1 — 2026-12-06
 
 #### Note de version 1.27.0 corrigée
