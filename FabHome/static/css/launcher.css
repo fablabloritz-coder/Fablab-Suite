@@ -125,6 +125,43 @@ body.lz-page {
     font-size: 18px;
 }
 
+.lz-auth {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--lz-border);
+    border-radius: 8px;
+    color: var(--lz-muted);
+    font-size: 12px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.lz-auth:hover {
+    color: var(--lz-text);
+    border-color: var(--lz-border-strong);
+    text-decoration: none;
+}
+
+.lz-auth i {
+    font-size: 14px;
+}
+
+.lz-auth-sep {
+    color: var(--lz-border-strong);
+}
+
+.lz-auth-link {
+    color: var(--lz-muted);
+    text-decoration: none;
+}
+
+.lz-auth-link:hover {
+    color: var(--lz-text);
+    text-decoration: underline;
+}
+
 .lz-back {
     display: inline-flex;
     align-items: center;
@@ -202,8 +239,6 @@ body.lz-page {
 
 /* ── Pastille de mise à jour ─────────────────────────── */
 
-/* Les boutons de la page sont ceux de la suite (Bootstrap .btn, comme le
-   tableau de bord) : aucun style de bouton local ici. */
 .lz-update {
     display: inline-flex;
     align-items: center;
@@ -693,6 +728,17 @@ body.lz-theme-dark .lz-flash--error {
         border: 0;
         background: transparent;
         font-size: 20px;
+    }
+
+    .lz-auth {
+        padding: 0;
+        border: 0;
+        font-size: 13px;
+    }
+
+    .lz-auth-name,
+    .lz-auth-sep {
+        display: none;
     }
 
     .lz-head {

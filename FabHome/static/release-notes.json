@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.25.1",
+      "date": "2026-12-06",
+      "title": "Boutons de la suite et connexion admin",
+      "notes": [
+        "Les boutons du lanceur et de /raccourcis retrouvent le rendu de la suite : fond plein, coins arrondis, texte compact, via une feuille de contrôles partagée avec le tableau de bord et des tokens identiques en clair et en sombre.",
+        "La barre haute du lanceur accueille une entrée sobre « Connexion » vers l'administration ; une fois connecté, elle affiche le nom de l'admin et « Déconnexion ». La tuile « Ajouter un raccourci » reste réservée à l'admin.",
+        "Quand le SSO est configuré, « Connexion » passe par le fournisseur OIDC ; sans SSO, elle utilise la page de connexion locale, sans changer le HTML du lanceur."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.25.1"
+    },
+    {
       "version": "1.25.0",
       "date": "2026-12-06",
       "title": "Réglages allégés et lanceur clair/sombre",
@@ -8,8 +19,7 @@
         "Le menu Réglages ne garde que le thème (Clair/Sombre) et l'export/import JSON ; les onglets Widgets, Services et Icônes, le titre de la page, le mode d'accueil et l'intervalle de rafraîchissement disparaissent, les données existantes restent en base en lecture seule.",
         "La bibliothèque d'icônes rejoint l'écran /raccourcis : icône du site, image importée ou nom Bootstrap, avec aperçu, sélection et suppression, et les raccourcis peuvent afficher une image.",
         "Le lanceur / suit le thème enregistré : palette claire alignée sur les tokens de la maquette, sombre lisible avec la même hiérarchie, boutons Bootstrap de la suite inchangés."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.25.0"
+      ]
     },
     {
       "version": "1.24.1",
@@ -303,16 +313,6 @@
         "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.3"
-    },
-    {
-      "version": "1.7.2",
-      "date": "2026-11-15",
-      "title": "Tests automatises dans la CI",
-      "notes": [
-        "Nouvelle suite de tests FabHome : accueil, API des profils (creation, renommage, suppression, refus du profil par defaut), sante et manifeste FabSuite.",
-        "Les tests FabHome et FabInventory tournent desormais a chaque push dans le job matriciel de la CI."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.2"
     }
   ],
   "_source": "manuel"

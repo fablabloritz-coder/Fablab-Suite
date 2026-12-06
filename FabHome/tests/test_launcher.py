@@ -393,6 +393,34 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIsNone(next(
             (s for s in self.models.get_shortcuts() if s['name'] == nom), None))
 
+    def test_accueil_propose_la_connexion_admin(self):
+        body = self._home()
+        self.assertIn('>Connexion<', body.replace('\n', ''))
+        self.assertIn('/admin/login', body)
+        self.assertIn('next=/', body)
+        self.assertNotIn('Déconnexion', body)
+
+    def test_accueil_montre_la_deconnexion_une_fois_connecte(self):
+        body = self.admin.get('/').get_data(as_text=True)
+        self.assertIn('Déconnexion', body)
+        self.assertIn('/admin/logout', body)
+        self.assertIn('>admin<', body)
+        self.assertNotIn('>Connexion<', body.replace('\n', ''))
+
+    def test_connexion_passe_par_le_sso_quand_il_est_configure(self):
+        with patch('routes.launcher.oidc.configuration_depuis_env',
+                   return_value=object()):
+            body = self._home()
+        self.assertIn('/oidc/login', body)
+        self.assertNotIn('/admin/login', body)
+
+    def test_feuille_de_controles_partagee(self):
+        self.assertIn('suite-controls.css', self._home())
+        self.assertIn('suite-controls.css',
+                      self.admin.get('/raccourcis').get_data(as_text=True))
+        self.assertIn('suite-controls.css',
+                      self.admin.get('/tableau-de-bord').get_data(as_text=True))
+
 
 if __name__ == '__main__':
     unittest.main()

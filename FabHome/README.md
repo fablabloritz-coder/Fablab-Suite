@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.25.1 — 2026-12-06
+
+#### Boutons de la suite et connexion admin
+
+- Les boutons du lanceur et de /raccourcis retrouvent le rendu de la suite : fond plein, coins arrondis, texte compact, via une feuille de contrôles partagée avec le tableau de bord et des tokens identiques en clair et en sombre.
+- La barre haute du lanceur accueille une entrée sobre « Connexion » vers l'administration ; une fois connecté, elle affiche le nom de l'admin et « Déconnexion ». La tuile « Ajouter un raccourci » reste réservée à l'admin.
+- Quand le SSO est configuré, « Connexion » passe par le fournisseur OIDC ; sans SSO, elle utilise la page de connexion locale, sans changer le HTML du lanceur.
+
+---
+
 ### v1.25.0 — 2026-12-06
 
 #### Réglages allégés et lanceur clair/sombre
