@@ -217,6 +217,8 @@ class FabHomeLaunchpadTests(unittest.TestCase):
     def test_static_assets_are_versioned(self):
         html = self._html()
         self.assertRegex(html, r'/static/css/style\.css\?v=[0-9a-f]{12}')
+        self.assertRegex(
+            html, r'/static/css/suite-controls\.css\?v=[0-9a-f]{12}')
         self.assertRegex(html, r'/static/js/app\.js\?v=[0-9a-f]{12}')
 
     def test_static_asset_version_changes_with_content(self):

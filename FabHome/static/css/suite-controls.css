@@ -1,0 +1,150 @@
+:root {
+    --suite-btn-bg: #101828;
+    --suite-btn-fg: #ffffff;
+    --suite-btn-soft: rgba(16, 24, 40, 0.06);
+    --suite-line: #e3e0d8;
+    --suite-line-strong: #cfcabd;
+    --suite-field-bg: #ffffff;
+    --suite-field-fg: #14161b;
+    --suite-field-muted: #5d6472;
+    --suite-danger: #b23a3a;
+    --suite-danger-soft: rgba(178, 58, 58, 0.12);
+    --suite-radius: 10px;
+}
+
+[data-bs-theme="dark"] {
+    --suite-btn-bg: #f2f3f5;
+    --suite-btn-fg: #14161b;
+    --suite-btn-soft: rgba(255, 255, 255, 0.08);
+    --suite-line: #2b313b;
+    --suite-line-strong: #3a4250;
+    --suite-field-bg: #101318;
+    --suite-field-fg: #f2f3f5;
+    --suite-field-muted: #a3aab8;
+    --suite-danger: #e0838a;
+    --suite-danger-soft: rgba(224, 131, 138, 0.16);
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 38px;
+    padding: 8px 16px;
+    border-radius: var(--suite-radius);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    transition: opacity 0.15s ease, background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.btn-sm {
+    min-height: 32px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.btn:disabled,
+.btn.disabled {
+    opacity: 0.45;
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--suite-btn-soft);
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--suite-btn-bg);
+    --bs-btn-border-color: var(--suite-btn-bg);
+    --bs-btn-color: var(--suite-btn-fg);
+    --bs-btn-hover-bg: var(--suite-btn-bg);
+    --bs-btn-hover-border-color: var(--suite-btn-bg);
+    --bs-btn-hover-color: var(--suite-btn-fg);
+    --bs-btn-active-bg: var(--suite-btn-bg);
+    --bs-btn-active-border-color: var(--suite-btn-bg);
+    --bs-btn-active-color: var(--suite-btn-fg);
+    --bs-btn-disabled-bg: var(--suite-btn-bg);
+    --bs-btn-disabled-border-color: var(--suite-btn-bg);
+    --bs-btn-disabled-color: var(--suite-btn-fg);
+}
+
+.btn-primary:hover {
+    opacity: 0.88;
+}
+
+.btn-secondary,
+.btn-outline-secondary {
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: var(--suite-line);
+    --bs-btn-color: var(--suite-field-muted);
+    --bs-btn-hover-bg: var(--suite-btn-soft);
+    --bs-btn-hover-border-color: var(--suite-line-strong);
+    --bs-btn-hover-color: var(--suite-field-fg);
+    --bs-btn-active-bg: var(--suite-btn-soft);
+    --bs-btn-active-border-color: var(--suite-line-strong);
+    --bs-btn-active-color: var(--suite-field-fg);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--suite-line);
+    --bs-btn-disabled-color: var(--suite-field-muted);
+}
+
+.btn-outline-primary {
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: var(--suite-line);
+    --bs-btn-color: var(--suite-btn-bg);
+    --bs-btn-hover-bg: var(--suite-btn-bg);
+    --bs-btn-hover-border-color: var(--suite-btn-bg);
+    --bs-btn-hover-color: var(--suite-btn-fg);
+    --bs-btn-active-bg: var(--suite-btn-bg);
+    --bs-btn-active-border-color: var(--suite-btn-bg);
+    --bs-btn-active-color: var(--suite-btn-fg);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--suite-line);
+    --bs-btn-disabled-color: var(--suite-field-muted);
+}
+
+.btn-outline-danger {
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: var(--suite-danger);
+    --bs-btn-color: var(--suite-danger);
+    --bs-btn-hover-bg: var(--suite-danger);
+    --bs-btn-hover-border-color: var(--suite-danger);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-active-bg: var(--suite-danger);
+    --bs-btn-active-border-color: var(--suite-danger);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--suite-danger);
+    --bs-btn-disabled-color: var(--suite-danger);
+}
+
+.form-control,
+.form-select {
+    border-radius: var(--suite-radius);
+    border-color: var(--suite-line);
+    background-color: var(--suite-field-bg);
+    color: var(--suite-field-fg);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--suite-btn-bg);
+    background-color: var(--suite-field-bg);
+    color: var(--suite-field-fg);
+    box-shadow: 0 0 0 3px var(--suite-btn-soft);
+}
+
+.form-control::placeholder {
+    color: var(--suite-field-muted);
+}
+
+.form-select:disabled,
+.form-control:disabled {
+    background-color: var(--suite-btn-soft);
+    color: var(--suite-field-muted);
+}

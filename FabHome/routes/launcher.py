@@ -22,10 +22,12 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 
 import models
+from fabsuite_core import oidc
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
 from routes import APP_VERSION, get_current_profile_id
@@ -266,12 +268,24 @@ def _theme(settings):
     return 'light' if settings.get('theme') == 'light' else 'dark'
 
 
+def _auth_links():
+    sso = oidc.configuration_depuis_env() is not None
+    login_endpoint = 'oidc_sso.login' if sso else 'fabsuite_admin.login'
+    return {
+        'login_url': url_for(login_endpoint, next=url_for('launcher.home')),
+        'logout_url': url_for('fabsuite_admin.logout'),
+        'admin_name': (session.get('admin_username')
+                       or session.get('oidc_email') or 'Admin'),
+    }
+
+
 @bp.route('/')
 def home():
     settings = models.get_settings(get_current_profile_id())
     return render_template(
         'launcher.html',
         theme=_theme(settings),
+        **_auth_links(),
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(),

@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.25.1 : boutons de la suite et connexion admin
+
+**Fonctionnel**
+- Feuille `static/css/suite-controls.css` partagée par le tableau de bord, le
+  lanceur et `/raccourcis` : boutons en pilule (fond plein, rayon 10 px, texte
+  13 px/500) et champs alignés, avec des tokens identiques en clair et en
+  sombre. Les classes locales `.lz-btn` / `.lz-icon-btn` ne reviennent pas.
+- Barre haute du lanceur : entrée discrète « Connexion » à droite de la cloche,
+  remplacée une fois connecté par le nom de l'admin et « Déconnexion ». Le lien
+  passe par `oidc_sso.login` quand le SSO est configuré, sinon par
+  `fabsuite_admin.login` avec `next=/`.
+
+**Vérifications**
+- FabHome : 194 tests OK ; racine : voir journal CI ; captures Playwright
+  1440×900 et 390×844 en clair et sombre, comparaison des boutons avec le
+  tableau de bord et barre haute déconnectée/connectée.
+- Notes et changelog 1.25.1 générés, `--check` des deux générateurs OK.
+
+**Prochaine action**
+Faire confirmer par Steven le rendu des boutons et la connexion depuis `/` sur
+son serveur.
+
 ## 2026-12-06 — FabHome 1.25.0 : réglages allégés et lanceur clair/sombre
 
 **Fonctionnel**
