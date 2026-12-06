@@ -773,6 +773,15 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 <!-- changelog:start -->
 
+### v1.24.1 — 2026-12-06
+
+#### Réglages Pronote : messages de repli clarifiés
+
+- En repli .env, le formulaire indique que le mot de passe doit être ressaisi pour être enregistré en base, car il n'est jamais recopié automatiquement.
+- L'aide du PIN ne prétend plus qu'il n'est pas réaffiché ; le README précise le parcours de migration .env vers la base.
+
+---
+
 ### v1.24.0 — 2026-12-06
 
 #### PretGo 1.24.0 — réglages Pronote dans l'application
