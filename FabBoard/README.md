@@ -29,7 +29,7 @@ FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour 
 | **FabBoard** | Dashboard TV temps réel | 5580 |
 | **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et aux sources CalDAV configurées. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
+Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack, aux sources CalDAV configurées et, pour les widgets Pronote, à l'API de PretGo. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 
@@ -53,6 +53,8 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Statistiques Fabtrack** | Répartition par type d'activité avec barres colorées |
 | **Activités récentes** | Dernières consommations Fabtrack avec couleur par type d'activité |
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
+| **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle |
+| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
 | **Calendrier** | Événements CalDAV/Nextcloud avec code couleur d'urgence (imminent, proche, cette semaine) |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
@@ -67,6 +69,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 
 ### Sources de données
 - **Fabtrack** : connexion automatique via API REST, synchronisation configurable
+- **PretGo** : tournée du jour et menus de la semaine en lecture seule, via le jeton partagé `PRETGO_API_TOKEN`
 - **CalDAV / Nextcloud** : événements de calendrier avec authentification
 - **Open-Meteo** : météo gratuite par ville (pas de clé API requise)
 - **Repetier Server / PrusaLink** : état des imprimantes 3D (prévu)
@@ -137,6 +140,11 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `FLASK_SECRET_KEY` | Clé secrète Flask (recommandé en production) | Générée automatiquement |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
+| `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
+| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo (vide = widgets indisponibles) | vide |
+| `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
+| `FABBOARD_PRETGO_STALE_TTL` | Durée maximale de conservation de la dernière donnée connue, en secondes | `86400` |
+| `FABBOARD_PRETGO_TIMEOUT` | Délai maximal d'un appel PretGo, en secondes | `3` |
 
 #### Mise a jour / arret / relance (procedures precises)
 
@@ -418,6 +426,13 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 | `DELETE` | `/api/slides/<id>` | Supprimer une slide |
 | `POST` | `/api/slides/reorder` | Réordonner les slides |
 
+### PretGo
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/pretgo/tournee` | Proxy lecture seule de la tournée PretGo (`tri`, `date`, `time` optionnels) |
+| `GET` | `/api/pretgo/menus` | Proxy des menus de la semaine en cours uniquement |
+
 ### Sources de données
 
 | Méthode | Endpoint | Description |
@@ -458,6 +473,24 @@ Ajoutez vos sources via l'interface :
 3. **Open-Meteo** : configuré directement dans le widget (ville)
 
 Chaque source affiche son statut (OK / Erreur / Jamais testé) avec auto-refresh toutes les 30s.
+
+### Widgets PretGo et indisponibilité
+
+FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
+
+- `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
+- `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus`, borné à la semaine en cours.
+
+Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur), car `/api/parametres` est public.
+
+| Widget | Options |
+|---|---|
+| **Tournée du jour** (`pretgo_tournee`) | `nombre_max_arrets` (10), `afficher_eleves` (oui), `tri` (`heure_salle`, `salle`, `urgence`, `etablissement`), `intervalle_rafraichissement` (120 s, min 30), échelle TV |
+| **Menu de la semaine** (`pretgo_menus`) | `afficher_weekend` (non), `afficher_allergenes` (oui), `afficher_labels` (oui), `intervalle_rafraichissement` (300 s, min 30), échelle TV |
+
+Quand `afficher_weekend` est désactivé, le jour courant reste affiché s'il tombe un samedi ou un dimanche, pour conserver la mise en avant.
+
+Le proxy garde un cache mémoire de 60 secondes par défaut : plusieurs widgets et plusieurs écrans ne déclenchent qu'un seul appel PretGo par intervalle. En cas d'erreur réseau, de jeton refusé ou de Pronote indisponible, le widget continue d'afficher la dernière donnée connue avec son âge et un bandeau sobre. Sans donnée en cache, il affiche « Tournée indisponible » ou « Menus indisponibles » sans page vide ni plantage du slide. Une réponse de menus portant sur une autre semaine est rejetée, jamais affichée.
 
 ---
 
@@ -539,6 +572,17 @@ Navigation :
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.15.0 — 2026-12-06
+
+#### Widgets Tournée et Menus PretGo
+
+- Deux nouveaux widgets, « Tournée du jour » et « Menu de la semaine », lisent en lecture seule la tournée Pronote et les menus de la semaine en cours exposés par PretGo. La tournée affiche les arrêts, salles, élèves, le compteur, un bandeau de sélection partielle et l'horodatage ; les menus affichent midi et soir, le jour courant, les allergènes et les labels qualité.
+- Le client PretGo commun est ajouté aux quatre copies vendored de fabsuite_core. Il utilise le jeton PRETGO_API_TOKEN, un délai court, une seule tentative et distingue explicitement donnée fraîche, donnée en cache et indisponible. FabBoard ne se connecte jamais à Pronote et ne stocke aucun identifiant Pronote.
+- Le proxy FabBoard garde un cache mémoire de 60 secondes par défaut et conserve la dernière donnée connue jusqu'à 24 h : les widgets affichent son âge au lieu d'une page vide. Une réponse de menus hors semaine courante est rejetée. PRETGO_URL et PRETGO_API_TOKEN sont configurables dans le compose et les .env.example, avec les défauts localhost, host.docker.internal et service pretgo selon le déploiement.
+- Tests : widgets serveur et rendu JavaScript avec données injectées, sélection partielle, semaine courante seulement, repli sur cache, PretGo indisponible, jeton refusé, contrat des quatre copies fabsuite_core et non-régression FabBoard.
+
+---
 
 ### v3.14.0 — 2026-12-05
 

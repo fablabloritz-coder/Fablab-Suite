@@ -1,0 +1,338 @@
+/**
+ * Pilote Node des widgets FabBoard « Tournée du jour » et « Menu de la semaine ».
+ *
+ * Les widgets rendent leurs données côté navigateur : ce pilote exécute le
+ * script du template avec un DOM minimal et un faux `fetch` qui renvoie le
+ * payload injecté. Il produit le HTML et l'état des éléments clés en JSON ;
+ * les assertions restent dans test_pretgo_widgets_js.py.
+ *
+ * Usage : node pretgo_widgets_check.js <dossier templates/widgets>
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const dossier = process.argv[2];
+if (!dossier) {
+    console.error('usage : node pretgo_widgets_check.js <dossier widgets>');
+    process.exit(2);
+}
+
+function extraireScript(html) {
+    const ouverture = html.lastIndexOf('<script>');
+    const fermeture = html.lastIndexOf('</script>');
+    if (ouverture === -1 || fermeture <= ouverture) {
+        throw new Error('script du widget introuvable dans le template');
+    }
+    return html.slice(ouverture + '<script>'.length, fermeture);
+}
+
+function echapper(valeur) {
+    return String(valeur)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function element() {
+    let html = '';
+    let texte = '';
+    const classes = new Set();
+    return {
+        innerHTML: '',
+        textContent: '',
+        hidden: false,
+        title: '',
+        className: '',
+        isConnected: true,
+        style: {
+            setProperty: function () {},
+            removeProperty: function () {},
+        },
+        get innerHTML() { return html; },
+        set innerHTML(valeur) { html = String(valeur); },
+        get textContent() { return texte; },
+        set textContent(valeur) { texte = valeur == null ? '' : String(valeur); },
+        insertAdjacentHTML: function (_position, valeur) { html += String(valeur); },
+        classList: {
+            add: function (nom) { classes.add(nom); },
+            remove: function (nom) { classes.delete(nom); },
+            contains: function (nom) { return classes.has(nom); },
+        },
+    };
+}
+
+function executer(template, config, payload) {
+    const source = fs.readFileSync(path.join(dossier, template), 'utf8');
+    const script = extraireScript(source)
+        .replace(/\{\{\s*widget_id\s*\}\}/g, 'check')
+        .replace(/\{\{\s*config\s*\|\s*tojson\s*\|\s*safe\s*\}\}/g, JSON.stringify(config));
+
+    const stops = element();
+    const count = element();
+    const date = element();
+    const partial = element();
+    const partialText = element();
+    const state = element();
+    const fetched = element();
+    const grid = element();
+    const week = element();
+    const todayBadge = element();
+    todayBadge.hidden = true;
+
+    const elements = {
+        '.js-stops': stops,
+        '.js-count': count,
+        '.js-date': date,
+        '.js-partial': partial,
+        '.js-partial-text': partialText,
+        '.js-state': state,
+        '.js-fetched': fetched,
+        '.js-grid': grid,
+        '.js-week': week,
+        '.js-today-badge': todayBadge,
+    };
+    const root = element();
+    root.querySelector = function (selecteur) { return elements[selecteur] || null; };
+
+    const fauxDocument = {
+        getElementById: function (id) {
+            return id === 'widget-pretgo-tournee-check' || id === 'widget-pretgo-menus-check'
+                ? root
+                : null;
+        },
+        createElement: function () {
+            let valeur = '';
+            return {
+                set textContent(v) { valeur = v == null ? '' : String(v); },
+                get innerHTML() { return echapper(valeur); },
+            };
+        },
+    };
+
+    // Les minuteurs ne doivent pas garder le processus en vie.
+    const fauxSetTimeout = function () { return 1; };
+    const fauxClearTimeout = function () {};
+    const fauxSetInterval = function () { return 1; };
+    const fauxClearInterval = function () {};
+
+    let appelsFetch = 0;
+    const fauxFetch = async function () {
+        appelsFetch += 1;
+        return {
+            ok: true,
+            status: 200,
+            json: async function () { return payload; },
+        };
+    };
+
+    // eslint-disable-next-line no-new-func
+    new Function(
+        'document', 'fetch', 'AbortController', 'setTimeout', 'clearTimeout',
+        'setInterval', 'clearInterval', script
+    )(
+        fauxDocument, fauxFetch, AbortController, fauxSetTimeout,
+        fauxClearTimeout, fauxSetInterval, fauxClearInterval
+    );
+
+    return {
+        stops: stops,
+        count: count,
+        date: date,
+        partial: partial,
+        partialText: partialText,
+        state: state,
+        fetched: fetched,
+        grid: grid,
+        week: week,
+        todayBadge: todayBadge,
+        appelsFetch: function () { return appelsFetch; },
+    };
+}
+
+async function attendreRendu() {
+    await Promise.resolve();
+    await new Promise(function (resolve) { setImmediate(resolve); });
+    await Promise.resolve();
+    await new Promise(function (resolve) { setImmediate(resolve); });
+}
+
+async function scenario(template, config, payload) {
+    const resultat = executer(template, config, payload);
+    await attendreRendu();
+    return {
+        html: resultat.stops.innerHTML || resultat.grid.innerHTML,
+        count: resultat.count.textContent,
+        date: resultat.date.textContent,
+        partialHidden: resultat.partial.hidden,
+        partialText: resultat.partialText.textContent,
+        state: resultat.state.textContent,
+        stateClass: resultat.state.className,
+        fetched: resultat.fetched.textContent,
+        week: resultat.week.textContent,
+        todayHidden: resultat.todayBadge.hidden,
+        appelsFetch: resultat.appelsFetch(),
+    };
+}
+
+function tournee(extra) {
+    return Object.assign({
+        date: '2026-12-07',
+        at: '10:30',
+        sort_mode: 'salle',
+        count: 1,
+        total: 2,
+        truncated: true,
+        stops: [
+            {
+                start: '10:15',
+                end: '11:10',
+                room: 'L120',
+                students: [
+                    {
+                        name: 'DUPONT Marie',
+                        class: '506',
+                        materiel: ['Calculatrice'],
+                        status: 'en_cours',
+                    },
+                ],
+            },
+        ],
+    }, extra);
+}
+
+function menus(extra) {
+    return Object.assign({
+        week_start: '2026-12-07',
+        week_end: '2026-12-13',
+        today: '2026-12-07',
+        source: 'PageMenus',
+        days: [
+            {
+                date: '2026-12-07',
+                weekday: 'lundi',
+                meals: [
+                    {
+                        kind: 'midi',
+                        label: 'DÉJEUNER',
+                        dishes: [
+                            {
+                                category: 'Entrée',
+                                items: [
+                                    {
+                                        name: 'Salade composée',
+                                        allergens: ['Arachides'],
+                                        quality_labels: ['Produits locaux'],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        kind: 'soir',
+                        label: 'DÎNER',
+                        dishes: [
+                            {
+                                category: 'Plat',
+                                items: [{ name: 'Gratin', allergens: [], quality_labels: [] }],
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                date: '2026-12-14',
+                weekday: 'lundi',
+                meals: [{ kind: 'midi', label: 'DÉJEUNER', dishes: [] }],
+            },
+        ],
+    }, extra);
+}
+
+async function main() {
+    const resultats = {};
+
+    resultats.tournee_partielle = await scenario(
+        'pretgo_tournee.html',
+        { nombre_max_arrets: 10, afficher_eleves: true, tri: 'salle' },
+        {
+            state: 'fresh',
+            data: tournee(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.tournee_cache = await scenario(
+        'pretgo_tournee.html',
+        {},
+        {
+            state: 'cache',
+            data: tournee({ count: 2, total: 2, truncated: false }),
+            error: 'Pronote indisponible',
+            warning: 'Pronote indisponible. Dernière donnée connue conservée (120 s).',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 120,
+        }
+    );
+
+    resultats.tournee_indisponible = await scenario(
+        'pretgo_tournee.html',
+        {},
+        {
+            state: 'unavailable',
+            data: null,
+            error: 'Pronote ou PretGo est indisponible.',
+            fetched_at: '',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_semaine = await scenario(
+        'pretgo_menus.html',
+        { afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
+        {
+            state: 'fresh',
+            data: menus(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_cache = await scenario(
+        'pretgo_menus.html',
+        {},
+        {
+            state: 'cache',
+            data: menus(),
+            error: 'Pronote indisponible',
+            warning: 'Pronote indisponible. Dernière donnée connue conservée (300 s).',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 300,
+        }
+    );
+
+    resultats.menus_indisponible = await scenario(
+        'pretgo_menus.html',
+        {},
+        {
+            state: 'unavailable',
+            data: null,
+            error: 'Jeton PretGo absent ou refusé.',
+            fetched_at: '',
+            age_seconds: 0,
+        }
+    );
+
+    process.stdout.write(JSON.stringify(resultats));
+}
+
+main().catch(function (error) {
+    console.error(error && error.stack ? error.stack : error);
+    process.exit(1);
+});

@@ -386,6 +386,8 @@ def init_db():
             ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
             ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
+            ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
+            ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
             ('imprimantes', 'Imprimantes 3D', 'État des imprimantes 3D', '🖨️', 'imprimantes'),
             ('meteo', 'Météo', 'Météo locale', '🌤️', 'general'),
             ('texte_libre', 'Texte libre', 'Zone de texte personnalisée', '📝', 'general'),
@@ -549,6 +551,23 @@ def migrate_db():
              "Missions Fabtrack en attente d'un autre service (CMIL, rectorat…)", '🔗', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_dependances ajouté')
+
+    # Migration : widgets PretGo (tournée et menus de la semaine en cours).
+    pretgo_widgets = (
+        ('pretgo_tournee', 'Tournée du jour',
+         'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
+        ('pretgo_menus', 'Menu de la semaine',
+         'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
+    )
+    for code, nom, description, icone, categorie in pretgo_widgets:
+        if c.execute(
+            'SELECT COUNT(*) FROM widgets_disponibles WHERE code = ?', (code,)
+        ).fetchone()[0] == 0:
+            c.execute(
+                'INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)',
+                (code, nom, description, icone, categorie)
+            )
+            print(f'[FabBoard] Migration : widget {code} ajouté')
 
     # Migration : ajouter le widget fabtrack_conso s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_conso'").fetchone()[0] == 0:

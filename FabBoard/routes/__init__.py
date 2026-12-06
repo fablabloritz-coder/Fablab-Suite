@@ -7,7 +7,7 @@ from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.14.0"
+APP_VERSION = "3.15.0"
 
 
 def _health_check():
@@ -69,12 +69,14 @@ def register_blueprints(app):
     from routes.api_sources import bp as sources_bp
     from routes.api_media import bp as media_bp
     from routes.api_dashboard import bp as dashboard_bp
+    from routes.api_pretgo import bp as pretgo_bp
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(slides_bp)
     app.register_blueprint(sources_bp)
     app.register_blueprint(media_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(pretgo_bp)
 
     # FabSuite — via fabsuite_core (manifest + health + widgets + CORS + notifications)
     fabsuite_bp = create_fabsuite_blueprint(

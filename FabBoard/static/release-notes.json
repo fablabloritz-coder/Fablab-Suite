@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.15.0",
+      "date": "2026-12-06",
+      "title": "Widgets Tournée et Menus PretGo",
+      "notes": [
+        "Deux nouveaux widgets, « Tournée du jour » et « Menu de la semaine », lisent en lecture seule la tournée Pronote et les menus de la semaine en cours exposés par PretGo. La tournée affiche les arrêts, salles, élèves, le compteur, un bandeau de sélection partielle et l'horodatage ; les menus affichent midi et soir, le jour courant, les allergènes et les labels qualité.",
+        "Le client PretGo commun est ajouté aux quatre copies vendored de fabsuite_core. Il utilise le jeton PRETGO_API_TOKEN, un délai court, une seule tentative et distingue explicitement donnée fraîche, donnée en cache et indisponible. FabBoard ne se connecte jamais à Pronote et ne stocke aucun identifiant Pronote.",
+        "Le proxy FabBoard garde un cache mémoire de 60 secondes par défaut et conserve la dernière donnée connue jusqu'à 24 h : les widgets affichent son âge au lieu d'une page vide. Une réponse de menus hors semaine courante est rejetée. PRETGO_URL et PRETGO_API_TOKEN sont configurables dans le compose et les .env.example, avec les défauts localhost, host.docker.internal et service pretgo selon le déploiement.",
+        "Tests : widgets serveur et rendu JavaScript avec données injectées, sélection partielle, semaine courante seulement, repli sur cache, PretGo indisponible, jeton refusé, contrat des quatre copies fabsuite_core et non-régression FabBoard."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.15.0"
+    },
+    {
       "version": "3.14.0",
       "date": "2026-12-05",
       "title": "Planning d'affichage par slide",
@@ -297,16 +309,6 @@
         "Le numéro vient de la constante APP_VERSION, désormais seule source de version côté serveur et dans les templates."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.5.2"
-    },
-    {
-      "version": "3.5.1",
-      "date": "2026-11-14",
-      "title": "Widgets plus légers sur Fabtrack",
-      "notes": [
-        "Les widgets partageant la même source et la même période ne déclenchent plus qu'un seul appel vers Fabtrack par rafraichissement (cache de 10 secondes).",
-        "Un rechargement forcé reste possible avec le paramètre refresh, et les erreurs ne sont jamais mises en cache.",
-        "Nouvelle suite de tests FabBoard : bornes de période, proxy Fabtrack et comportement du cache sont couverts automatiquement."
-      ]
     }
   ],
   "_source": "manuel"
