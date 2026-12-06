@@ -6,6 +6,41 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.32.0 : des groupes de raccourcis sous les apps
+
+**Fonctionnel**
+- Le bloc « Mes raccourcis » devient un groupe parmi d'autres. `/raccourcis`
+  gère la création, le renommage, l'ordre, la visibilité et la suppression des
+  groupes, ainsi que le rattachement de chaque raccourci. Les tuiles gardent
+  le rendu validé de 1.29.0 à 1.31.0.
+- La migration crée `shortcut_groups` et rattache au groupe par défaut
+  « Mes raccourcis » tous les raccourcis existants. Un groupe vide ou masqué
+  n'apparaît pas sur `/`. Supprimer un groupe non par défaut réaffecte ses
+  raccourcis au groupe par défaut, sans perte.
+- La zone des quatre apps FabSuite est collante en haut : elle reste visible
+  pendant le défilement des groupes, à 1440 comme à 390 px. Le rendu et les
+  réglages de fond des cartes d'outils ne changent pas.
+- L'export/import conserve les groupes, leur ordre, leur visibilité et le
+  rattachement des raccourcis.
+
+**Vérifié**
+- Tests FabHome 227, racine 443, ruff, syntaxe JavaScript, `git diff --check`,
+  changelog et notes à jour.
+- Création réelle de trois groupes et de plusieurs raccourcis dans Chromium ;
+  le groupe masqué et le groupe vide restent absents du lanceur.
+- Captures Playwright clair/sombre, 1440 et 390, avec plusieurs groupes, et
+  captures après défilement vers le bas montrant les quatre apps toujours
+  visibles ; `/raccourcis` capturé avec la gestion des groupes.
+- Fenêtre courte 390 × 320 : les apps passent en 2 × 2 compact, la zone reste
+  collante et les quatre restent visibles ; aucun débordement horizontal.
+
+**Non vérifié**
+- La base et le navigateur de l'installation réelle de Steven : les captures
+  utilisent la base de test et Chromium. Les autres navigateurs ne sont pas
+  testés.
+
+---
+
 ## 2026-12-06 — FabHome 1.31.0 : le lanceur passe en mode édition
 
 **Fonctionnel**

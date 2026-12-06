@@ -106,11 +106,20 @@ exportable avec la configuration).
 **Raccourcis.** À la première ouverture, six raccourcis de départ sont
 installés en base (table `shortcuts`) : Pronote, Mon Bureau Numérique, GitHub
 FabLab, FabDesk, pc21.fr et la messagerie. Ce sont des destinations à adapter.
-Un admin connecté voit une tuile « Ajouter un raccourci » qui ouvre
-`/raccourcis` : ajout, renommage, changement d'adresse, suppression et ordre
-y sont possibles. Seules les adresses `http://` et `https://` sont acceptées.
-L'écran et ses actions sont réservés à l'administrateur ; la page d'accueil,
-elle, reste publique.
+Un admin connecté voit une tuile « Ajouter un raccourci » dans chaque groupe
+visible, qui ouvre `/raccourcis` : ajout, renommage, changement d'adresse,
+suppression, ordre et changement de groupe y sont possibles. Seules les
+adresses `http://` et `https://` sont acceptées. L'écran et ses actions sont
+réservés à l'administrateur ; la page d'accueil, elle, reste publique.
+
+**Groupes de raccourcis.** Les raccourcis sont rangés dans des groupes
+(`shortcut_groups`) ordonnés et affichés ou masqués individuellement. Le
+groupe par défaut « Mes raccourcis » reçoit les raccourcis existants lors de
+la migration ; il ne peut pas être supprimé. Supprimer un autre groupe
+réaffecte ses raccourcis à ce groupe par défaut, sans les perdre. Un groupe
+vide ou masqué n'apparaît pas sur le lanceur. La zone des quatre apps
+FabSuite reste collante en haut de la page pendant le défilement des groupes,
+y compris à 390 px.
 
 **Mode édition.** Un admin connecté voit un bouton « Mode édition » dans la
 barre haute ; il bascule le lanceur sur `/?edition=1`. Le bouton passe alors
@@ -251,6 +260,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.32.0 — 2026-12-06
+
+#### Des groupes de raccourcis sous les apps
+
+- Le bloc « Mes raccourcis » devient un groupe parmi d'autres. Un admin peut créer, renommer, ordonner, afficher ou masquer et supprimer des groupes dans /raccourcis, accessible depuis le mode édition ; les tuiles et leur charte restent celles livrées en 1.29.0, 1.30.0 et 1.31.0.
+- La migration crée la table shortcut_groups et rattache chaque raccourci existant au groupe par défaut « Mes raccourcis », sans perte. Un groupe vide ou masqué n'apparaît pas sur le lanceur. Supprimer un groupe réaffecte ses raccourcis au groupe par défaut, qui ne peut pas être supprimé.
+- La zone des quatre apps FabSuite est désormais collante en haut de la page : elle reste visible pendant le défilement des groupes, y compris à 390 px. Les réglages de fond et le rendu des cartes d'outils ne changent pas.
+- L'export et l'import conservent les groupes et le rattachement des raccourcis ; le formulaire de /raccourcis permet de choisir le groupe d'un raccourci.
+
+---
 
 ### v1.31.0 — 2026-12-06
 

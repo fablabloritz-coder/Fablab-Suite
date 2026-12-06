@@ -14,12 +14,13 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120602
+FABHOME_SCHEMA_VERSION = 2026120603
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
 # supprime depuis /raccourcis.
 SHORTCUT_ICON_DEFAULT = 'bi-link-45deg'
+SHORTCUT_GROUP_DEFAULT_NAME = 'Mes raccourcis'
 SHORTCUT_COLORS = ('bleu', 'vert', 'violet', 'orange', 'cyan')
 DEFAULT_SHORTCUTS = (
     ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
@@ -129,12 +130,21 @@ def init_db():
             sort_order INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_links_group ON links(group_id);
+        CREATE TABLE IF NOT EXISTS shortcut_groups (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            visible    INTEGER NOT NULL DEFAULT 1,
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE IF NOT EXISTS shortcuts (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             name       TEXT    NOT NULL,
             url        TEXT    NOT NULL,
             icon       TEXT    NOT NULL DEFAULT 'bi-link-45deg',
             color      TEXT,
+            group_id   INTEGER REFERENCES shortcut_groups(id) ON DELETE SET NULL,
             sort_order INTEGER NOT NULL DEFAULT 0,
             created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
@@ -297,6 +307,20 @@ def init_db():
         "PRAGMA table_info(shortcuts)").fetchall()]
     if 'color' not in shortcuts_cols:
         conn.execute('ALTER TABLE shortcuts ADD COLUMN color TEXT')
+    if 'group_id' not in shortcuts_cols:
+        conn.execute(
+            'ALTER TABLE shortcuts ADD COLUMN group_id INTEGER '
+            'REFERENCES shortcut_groups(id) ON DELETE SET NULL')
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_shortcuts_group '
+        'ON shortcuts(group_id)')
+
+    default_group_id = _default_shortcut_group_id(conn)
+    # Les raccourcis créés avant les groupes n'ont pas de rattachement :
+    # ils rejoignent le groupe par défaut sans être dupliqués ni supprimés.
+    conn.execute(
+        'UPDATE shortcuts SET group_id=? WHERE group_id IS NULL',
+        (default_group_id,))
 
     schema_version = get_schema_version(conn)
     if schema_version < 2026042802:
@@ -403,8 +427,10 @@ def init_db():
         if not conn.execute('SELECT 1 FROM shortcuts LIMIT 1').fetchone():
             for order, (name, url, icon) in enumerate(DEFAULT_SHORTCUTS):
                 conn.execute(
-                    'INSERT INTO shortcuts (name, url, icon, sort_order) VALUES (?,?,?,?)',
-                    (name, url, icon, order))
+                    'INSERT INTO shortcuts '
+                    '(name, url, icon, group_id, sort_order) '
+                    'VALUES (?,?,?,?,?)',
+                    (name, url, icon, default_group_id, order))
         conn.execute(
             "INSERT OR IGNORE INTO settings (profile_id, key, value) "
             "VALUES (1, 'shortcuts_seeded', '1')")
@@ -738,10 +764,148 @@ def reorder_links(group_id, ordered_ids):
 
 # ── Raccourcis du lanceur ─────────────────────────────────
 
-def get_shortcuts():
+def _default_shortcut_group_id(conn):
+    row = conn.execute(
+        'SELECT id FROM shortcut_groups WHERE is_default=1 '
+        'ORDER BY sort_order, id LIMIT 1').fetchone()
+    if row is None:
+        row = conn.execute(
+            'SELECT id FROM shortcut_groups ORDER BY sort_order, id '
+            'LIMIT 1').fetchone()
+    if row is not None:
+        conn.execute(
+            'UPDATE shortcut_groups SET is_default=1 WHERE id=?',
+            (row['id'],))
+        return row['id']
+    cursor = conn.execute(
+        'INSERT INTO shortcut_groups (name, sort_order, visible, '
+        'is_default) VALUES (?, 0, 1, 1)',
+        (SHORTCUT_GROUP_DEFAULT_NAME,))
+    return cursor.lastrowid
+
+
+def _resolve_shortcut_group(conn, group_id):
+    if group_id is not None:
+        row = conn.execute(
+            'SELECT id FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+        if row is not None:
+            return row['id']
+    return _default_shortcut_group_id(conn)
+
+
+def get_shortcut_groups(visible_only=False):
     conn = get_db()
-    rows = [dict(r) for r in conn.execute(
-        'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()]
+    query = (
+        'SELECT g.*, COUNT(s.id) AS shortcut_count '
+        'FROM shortcut_groups g '
+        'LEFT JOIN shortcuts s ON s.group_id=g.id ')
+    if visible_only:
+        query += 'WHERE g.visible=1 '
+    query += 'GROUP BY g.id ORDER BY g.sort_order, g.id'
+    rows = [dict(r) for r in conn.execute(query).fetchall()]
+    conn.close()
+    return rows
+
+
+def get_shortcut_group(group_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_shortcut_group(name, visible=True):
+    conn = get_db()
+    mx = conn.execute(
+        'SELECT COALESCE(MAX(sort_order),-1) '
+        'FROM shortcut_groups').fetchone()[0]
+    cur = conn.execute(
+        'INSERT INTO shortcut_groups (name, sort_order, visible, is_default) '
+        'VALUES (?,?,?,0)',
+        (name, mx + 1, 1 if visible else 0))
+    group_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return group_id
+
+
+def update_shortcut_group(group_id, name, visible):
+    conn = get_db()
+    cur = conn.execute(
+        'UPDATE shortcut_groups SET name=?, visible=? WHERE id=?',
+        (name, 1 if visible else 0, group_id))
+    changed = cur.rowcount > 0
+    conn.commit()
+    conn.close()
+    return changed
+
+
+def delete_shortcut_group(group_id):
+    """Supprime un groupe non par défaut et réaffecte ses raccourcis."""
+    conn = get_db()
+    group = conn.execute(
+        'SELECT * FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+    if group is None or group['is_default']:
+        conn.close()
+        return False
+    try:
+        conn.execute('BEGIN')
+        default_id = _default_shortcut_group_id(conn)
+        base = conn.execute(
+            'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+            'WHERE group_id=?', (default_id,)).fetchone()[0]
+        moved = conn.execute(
+            'SELECT id FROM shortcuts WHERE group_id=? '
+            'ORDER BY sort_order, id', (group_id,)).fetchall()
+        for offset, row in enumerate(moved, start=1):
+            conn.execute(
+                'UPDATE shortcuts SET group_id=?, sort_order=? WHERE id=?',
+                (default_id, base + offset, row['id']))
+        conn.execute('DELETE FROM shortcut_groups WHERE id=?', (group_id,))
+        conn.execute('COMMIT')
+    except Exception:
+        conn.execute('ROLLBACK')
+        raise
+    finally:
+        conn.close()
+    return True
+
+
+def move_shortcut_group(group_id, direction):
+    """Échange un groupe avec son voisin et réécrit l'ordre complet."""
+    if direction not in ('up', 'down'):
+        return False
+    conn = get_db()
+    ids = [r['id'] for r in conn.execute(
+        'SELECT id FROM shortcut_groups ORDER BY sort_order, id').fetchall()]
+    if group_id not in ids:
+        conn.close()
+        return False
+    index = ids.index(group_id)
+    target = index - 1 if direction == 'up' else index + 1
+    if target < 0 or target >= len(ids):
+        conn.close()
+        return False
+    ids[index], ids[target] = ids[target], ids[index]
+    for order, item in enumerate(ids):
+        conn.execute(
+            'UPDATE shortcut_groups SET sort_order=? WHERE id=?',
+            (order, item))
+    conn.commit()
+    conn.close()
+    return True
+
+
+def get_shortcuts(group_id=None):
+    conn = get_db()
+    if group_id is None:
+        rows = [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()]
+    else:
+        rows = [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts WHERE group_id=? '
+            'ORDER BY sort_order, id', (group_id,)).fetchall()]
     conn.close()
     return rows
 
@@ -754,32 +918,52 @@ def get_shortcut(shortcut_id):
     return dict(row) if row else None
 
 
-def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT, color=''):
+def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT, color='',
+                    group_id=None):
     conn = get_db()
+    target_group = _resolve_shortcut_group(conn, group_id)
     mx = conn.execute(
-        'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts').fetchone()[0]
+        'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+        'WHERE group_id=?', (target_group,)).fetchone()[0]
     cur = conn.execute(
-        'INSERT INTO shortcuts (name, url, icon, color, sort_order) '
-        'VALUES (?,?,?,?,?)',
-        (name, url, icon or SHORTCUT_ICON_DEFAULT, color or None, mx + 1))
+        'INSERT INTO shortcuts '
+        '(name, url, icon, color, group_id, sort_order) '
+        'VALUES (?,?,?,?,?,?)',
+        (name, url, icon or SHORTCUT_ICON_DEFAULT, color or None,
+         target_group, mx + 1))
     shortcut_id = cur.lastrowid
     conn.commit()
     conn.close()
     return shortcut_id
 
 
-def update_shortcut(shortcut_id, name, url, icon=None, color=''):
+def update_shortcut(shortcut_id, name, url, icon=None, color='',
+                    group_id=None):
     conn = get_db()
-    if icon is None:
-        conn.execute(
-            'UPDATE shortcuts SET name=?, url=?, color=? WHERE id=?',
-            (name, url, color or None, shortcut_id))
-    else:
-        conn.execute(
-            'UPDATE shortcuts SET name=?, url=?, icon=?, color=? WHERE id=?',
-            (name, url, icon, color or None, shortcut_id))
+    current = conn.execute(
+        'SELECT * FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    if current is None:
+        conn.close()
+        return False
+    target_group = (_resolve_shortcut_group(conn, group_id)
+                    if group_id is not None else current['group_id'])
+    fields = ['name=?', 'url=?', 'color=?']
+    params = [name, url, color or None]
+    if icon is not None:
+        fields.append('icon=?')
+        params.append(icon)
+    if target_group != current['group_id']:
+        mx = conn.execute(
+            'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+            'WHERE group_id=?', (target_group,)).fetchone()[0]
+        fields.extend(['group_id=?', 'sort_order=?'])
+        params.extend([target_group, mx + 1])
+    params.append(shortcut_id)
+    conn.execute(
+        'UPDATE shortcuts SET ' + ', '.join(fields) + ' WHERE id=?', params)
     conn.commit()
     conn.close()
+    return True
 
 
 def delete_shortcut(shortcut_id):
@@ -790,12 +974,18 @@ def delete_shortcut(shortcut_id):
 
 
 def move_shortcut(shortcut_id, direction):
-    """Échange un raccourci avec son voisin et réécrit l'ordre complet."""
+    """Échange un raccourci avec son voisin dans le même groupe."""
     if direction not in ('up', 'down'):
         return False
     conn = get_db()
+    current = conn.execute(
+        'SELECT group_id FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    if current is None:
+        conn.close()
+        return False
     ids = [r['id'] for r in conn.execute(
-        'SELECT id FROM shortcuts ORDER BY sort_order, id').fetchall()]
+        'SELECT id FROM shortcuts WHERE group_id=? '
+        'ORDER BY sort_order, id', (current['group_id'],)).fetchall()]
     if shortcut_id not in ids:
         conn.close()
         return False
@@ -1297,8 +1487,10 @@ def export_all(include_secrets=False):
         'pages': [dict(r) for r in conn.execute('SELECT * FROM pages ORDER BY sort_order').fetchall()],
         'groups': [dict(r) for r in conn.execute('SELECT * FROM groups_ ORDER BY id').fetchall()],
         'links': [dict(r) for r in conn.execute('SELECT * FROM links ORDER BY id').fetchall()],
+        'shortcut_groups': [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcut_groups ORDER BY sort_order, id').fetchall()],
         'shortcuts': [dict(r) for r in conn.execute(
-            'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()],
+            'SELECT * FROM shortcuts ORDER BY group_id, sort_order, id').fetchall()],
         'widgets': [],
         'services': [],
         'grid_widgets': [],
@@ -1337,6 +1529,8 @@ def import_all(data):
         if 'shortcuts' in data:
             # Un export antérieur au lanceur ne doit pas effacer les raccourcis.
             conn.execute('DELETE FROM shortcuts')
+        if 'shortcut_groups' in data:
+            conn.execute('DELETE FROM shortcut_groups')
         conn.execute('DELETE FROM groups_')
         conn.execute('DELETE FROM group_widgets')
         conn.execute('DELETE FROM pages')
@@ -1380,15 +1574,47 @@ def import_all(data):
                  g.get('grid_col', 0), g.get('grid_row', -1), g.get('sort_order', 0),
                  g.get('icon_size', 'medium'), g.get('text_size', 'medium'), g.get('background_color', '')))
 
+        for group in data.get('shortcut_groups') or []:
+            conn.execute(
+                'INSERT INTO shortcut_groups '
+                '(id, name, sort_order, visible, is_default) '
+                'VALUES (?,?,?,?,?)',
+                (group['id'], group['name'], group.get('sort_order', 0),
+                 1 if group.get('visible', 1) else 0,
+                 1 if group.get('is_default') else 0))
+
+        group_rows = conn.execute(
+            'SELECT id, is_default FROM shortcut_groups '
+            'ORDER BY sort_order, id').fetchall()
+        if not group_rows:
+            default_group_id = _default_shortcut_group_id(conn)
+        else:
+            default_row = next(
+                (row for row in group_rows if row['is_default']), None)
+            if default_row is None:
+                default_row = group_rows[0]
+                conn.execute(
+                    'UPDATE shortcut_groups SET is_default=1 WHERE id=?',
+                    (default_row['id'],))
+            default_group_id = default_row['id']
+
         for shortcut in data.get('shortcuts') or []:
+            group_id = shortcut.get('group_id')
+            valid_groups = {row['id'] for row in conn.execute(
+                'SELECT id FROM shortcut_groups').fetchall()}
+            if group_id not in valid_groups:
+                group_id = default_group_id
             conn.execute(
                 'INSERT INTO shortcuts '
-                '(id, name, url, icon, color, sort_order) '
-                'VALUES (?,?,?,?,?,?)',
+                '(id, name, url, icon, color, group_id, sort_order) '
+                'VALUES (?,?,?,?,?,?,?)',
                 (shortcut.get('id'), shortcut['name'], shortcut['url'],
                  shortcut.get('icon', SHORTCUT_ICON_DEFAULT),
-                 shortcut.get('color') or None,
+                 shortcut.get('color') or None, group_id,
                  shortcut.get('sort_order', 0)))
+        conn.execute(
+            'UPDATE shortcuts SET group_id=? WHERE group_id IS NULL',
+            (default_group_id,))
 
         for lnk in data.get('links', []):
             conn.execute(

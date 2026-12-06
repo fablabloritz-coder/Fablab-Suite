@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.32.0",
+      "date": "2026-12-06",
+      "title": "Des groupes de raccourcis sous les apps",
+      "notes": [
+        "Le bloc « Mes raccourcis » devient un groupe parmi d'autres. Un admin peut créer, renommer, ordonner, afficher ou masquer et supprimer des groupes dans /raccourcis, accessible depuis le mode édition ; les tuiles et leur charte restent celles livrées en 1.29.0, 1.30.0 et 1.31.0.",
+        "La migration crée la table shortcut_groups et rattache chaque raccourci existant au groupe par défaut « Mes raccourcis », sans perte. Un groupe vide ou masqué n'apparaît pas sur le lanceur. Supprimer un groupe réaffecte ses raccourcis au groupe par défaut, qui ne peut pas être supprimé.",
+        "La zone des quatre apps FabSuite est désormais collante en haut de la page : elle reste visible pendant le défilement des groupes, y compris à 390 px. Les réglages de fond et le rendu des cartes d'outils ne changent pas.",
+        "L'export et l'import conservent les groupes et le rattachement des raccourcis ; le formulaire de /raccourcis permet de choisir le groupe d'un raccourci."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.32.0"
+    },
+    {
       "version": "1.31.0",
       "date": "2026-12-06",
       "title": "Le lanceur passe en mode édition",
