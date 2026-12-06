@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{ csrf_script }}
-    <title>Mes raccourcis · FabHome</title>
+    <title>Raccourcis et groupes · FabHome</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
@@ -34,8 +34,8 @@
 
         <main class="lz-main">
             <section class="lz-head">
-                <h1 class="lz-greet">Mes raccourcis</h1>
-                <p class="lz-lede">Les sites que l'admin retrouve sur la page d'accueil : nom, adresse et ordre se modifient ici.</p>
+                <h1 class="lz-greet">Raccourcis et groupes</h1>
+                <p class="lz-lede">Les groupes et leurs tuiles apparaissent sur le lanceur dans cet ordre. Chaque groupe peut être affiché ou masqué ; un groupe vide reste invisible sur l'accueil.</p>
             </section>
 
             {% if message %}
@@ -45,13 +45,91 @@
             <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
             {% endif %}
 
-            <section class="lz-admin-block" aria-labelledby="lz-form-title">
+            <section class="lz-admin-block" id="groupes" aria-labelledby="lz-groups-title">
+                <h2 class="lz-admin-title" id="lz-groups-title">Groupes de raccourcis</h2>
+                <p class="lz-admin-hint">Un groupe n'apparaît sur le lanceur que s'il est affiché et contient au moins un raccourci.</p>
+                <form class="lz-group-create" method="post" action="{{ url_for('launcher.shortcut_group_create') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="lz-field">
+                        <label for="group-name">Nouveau groupe</label>
+                        <input id="group-name" name="name" type="text" maxlength="{{ group_name_max }}"
+                               required placeholder="Ex. École">
+                    </div>
+                    <label class="lz-check">
+                        <input type="checkbox" name="visible" value="1" checked>
+                        Afficher sur le lanceur
+                    </label>
+                    <button class="btn btn-sm btn-primary" type="submit">Créer le groupe</button>
+                </form>
+                <ul class="lz-group-list">
+                    {% for group in shortcut_groups %}
+                    <li class="lz-group-row">
+                        <form class="lz-group-form" method="post"
+                              action="{{ url_for('launcher.shortcut_group_update', group_id=group.id) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input class="lz-group-name-input" name="name" type="text"
+                                   maxlength="{{ group_name_max }}" required
+                                   aria-label="Nom du groupe {{ group.name }}"
+                                   value="{{ group.name }}">
+                            <label class="lz-check">
+                                <input type="checkbox" name="visible" value="1"
+                                       {% if group.visible %}checked{% endif %}>
+                                Affiché
+                            </label>
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Enregistrer</button>
+                        </form>
+                        <span class="lz-group-count">
+                            {{ group.shortcut_count }} raccourci{{ 's' if group.shortcut_count != 1 else '' }}
+                            {% if group.is_default %} · par défaut{% endif %}
+                        </span>
+                        <span class="lz-admin-actions">
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_move', group_id=group.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                        title="Monter" aria-label="Monter le groupe {{ group.name }}"
+                                        {% if loop.first %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_move', group_id=group.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                        title="Descendre" aria-label="Descendre le groupe {{ group.name }}"
+                                        {% if loop.last %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            {% if not group.is_default %}
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_delete', group_id=group.id) }}"
+                                  onsubmit="return confirm('Supprimer ce groupe ? Ses raccourcis reviendront dans le groupe par défaut.');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                            </form>
+                            {% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="lz-admin-block" id="raccourcis" aria-labelledby="lz-form-title">
                 <h2 class="lz-admin-title" id="lz-form-title">
                     {{ 'Modifier le raccourci' if editing else 'Ajouter un raccourci' }}
                 </h2>
                 <form class="lz-form" method="post"
                       action="{{ url_for('launcher.shortcut_update', shortcut_id=editing.id) if editing else url_for('launcher.shortcut_create') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="lz-field lz-field--full">
+                        <label for="shortcut-group">Groupe</label>
+                        <select id="shortcut-group" name="group_id" required>
+                            {% for group in shortcut_groups %}
+                            <option value="{{ group.id }}"
+                                    {% if selected_group_id == group.id %}selected{% endif %}>{{ group.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                     <div class="lz-field">
                         <label for="shortcut-name">Nom</label>
                         <input id="shortcut-name" name="name" type="text" maxlength="80" required
@@ -129,10 +207,16 @@
             </section>
 
             <section class="lz-admin-block" aria-labelledby="lz-list-title">
-                <h2 class="lz-admin-title" id="lz-list-title">Raccourcis affichés</h2>
-                {% if shortcuts %}
-                <ul class="lz-admin-list">
-                    {% for shortcut in shortcuts %}
+                <h2 class="lz-admin-title" id="lz-list-title">Raccourcis par groupe</h2>
+                {% for group in shortcut_groups %}
+                <section class="lz-admin-group" aria-labelledby="lz-group-title-{{ group.id }}">
+                    <h3 class="lz-admin-group-title" id="lz-group-title-{{ group.id }}">
+                        {{ group.name }}
+                        <span>{{ group.shortcut_count }} raccourci{{ 's' if group.shortcut_count != 1 else '' }}{% if not group.visible %} · masqué sur le lanceur{% endif %}</span>
+                    </h3>
+                    {% if group.shortcuts %}
+                    <ul class="lz-admin-list">
+                    {% for shortcut in group.shortcuts %}
                     <li class="lz-admin-row">
                         <span class="lz-admin-icon" aria-hidden="true">
                             {% if shortcut.icon.startswith('bi-') %}
@@ -171,10 +255,12 @@
                         </span>
                     </li>
                     {% endfor %}
-                </ul>
-                {% else %}
-                <p class="lz-hint">Aucun raccourci : ajoutez le premier avec le formulaire ci-dessus.</p>
-                {% endif %}
+                    </ul>
+                    {% else %}
+                    <p class="lz-hint">Aucun raccourci dans ce groupe.</p>
+                    {% endif %}
+                </section>
+                {% endfor %}
             </section>
         </main>
     </div>

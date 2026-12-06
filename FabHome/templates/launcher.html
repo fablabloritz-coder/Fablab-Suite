@@ -99,10 +99,11 @@
                 </ul>
             </section>
 
-            <section class="lz-shortcuts" aria-labelledby="lz-shortcuts-cap">
-                <p class="lz-cap" id="lz-shortcuts-cap">MES RACCOURCIS</p>
+            {% for group in shortcut_groups %}
+            <section class="lz-shortcuts" aria-labelledby="lz-shortcuts-cap-{{ group.id }}">
+                <p class="lz-cap" id="lz-shortcuts-cap-{{ group.id }}">{{ group.name|upper }}</p>
                 <ul class="lz-shortcut-grid">
-                    {% for shortcut in shortcuts %}
+                    {% for shortcut in group.shortcuts %}
                     <li>
                         <a class="lz-shortcut{% if shortcut.color %} lz-sc-{{ shortcut.color }}{% endif %}" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer"{% if shortcut.tint_style %} style="{{ shortcut.tint_style }}"{% endif %}>
                             {% if shortcut.color %}
@@ -128,7 +129,7 @@
                     {% endfor %}
                     {% if is_admin %}
                     <li>
-                        <a class="lz-shortcut lz-shortcut--add" href="{{ url_for('launcher.shortcuts_page') }}">
+                        <a class="lz-shortcut lz-shortcut--add" href="{{ url_for('launcher.shortcuts_page', group=group.id) }}">
                             <i class="bi bi-plus-lg lz-shortcut-icon" aria-hidden="true"></i>
                             <span>Ajouter un raccourci</span>
                         </a>
@@ -136,6 +137,7 @@
                     {% endif %}
                 </ul>
             </section>
+            {% endfor %}
         </main>
 
         <footer class="lz-foot">

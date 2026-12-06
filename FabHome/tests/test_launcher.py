@@ -329,6 +329,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         body = self.admin.get('/raccourcis').get_data(as_text=True)
         self.assertIn('Ajouter un raccourci', body)
         self.assertIn(raccourci['name'], body)
+        self.assertIn('Groupes de raccourcis', body)
+        self.assertIn('name="group_id"', body)
         self.assertIn('Ajouter', body)
 
         body = self.admin.get(
@@ -338,6 +340,169 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('data-shortcut-library', body)
         self.assertIn('data-shortcut-favicon', body)
         self.assertIn('data-shortcut-icon', body)
+
+    # ── Groupes de raccourcis ────────────────────────────
+
+    def test_migration_cree_le_groupe_par_defaut_et_rattache_les_raccourcis(self):
+        tmpdir = tempfile.mkdtemp(prefix='fabhome-group-migration-')
+        path = os.path.join(tmpdir, 'legacy-groupes.db')
+        conn = sqlite3.connect(path)
+        conn.execute(
+            "CREATE TABLE shortcuts (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL, url TEXT NOT NULL, "
+            "icon TEXT NOT NULL DEFAULT 'bi-link-45deg', "
+            "sort_order INTEGER NOT NULL DEFAULT 0, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        conn.executemany(
+            "INSERT INTO shortcuts (name, url) VALUES (?, ?)",
+            [('Ancien A', 'https://a.test'), ('Ancien B', 'https://b.test')])
+        conn.commit()
+        conn.close()
+        old_path = self.models.DB_PATH
+        try:
+            self.models.DB_PATH = path
+            self.models.init_db()
+            groups = self.models.get_shortcut_groups()
+            shortcuts = self.models.get_shortcuts()
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]['name'], 'Mes raccourcis')
+        self.assertTrue(groups[0]['is_default'])
+        self.assertTrue(groups[0]['visible'])
+        self.assertEqual({s['name'] for s in shortcuts},
+                         {'Ancien A', 'Ancien B'})
+        self.assertTrue(all(
+            s['group_id'] == groups[0]['id'] for s in shortcuts))
+
+    def test_affichage_conditionnel_des_groupes(self):
+        visible = self.models.create_shortcut_group('Groupe visible test')
+        hidden = self.models.create_shortcut_group(
+            'Groupe masque test', visible=False)
+        empty = self.models.create_shortcut_group('Groupe vide test')
+        raccourci_visible = self.models.create_shortcut(
+            'Raccourci groupe visible', 'https://visible.test',
+            group_id=visible)
+        raccourci_masque = self.models.create_shortcut(
+            'Raccourci groupe masque', 'https://masque.test',
+            group_id=hidden)
+        try:
+            body = self._home()
+            self.assertIn('GROUPE VISIBLE TEST', body)
+            self.assertIn('Raccourci groupe visible', body)
+            self.assertNotIn('GROUPE MASQUE TEST', body)
+            self.assertNotIn('Raccourci groupe masque', body)
+            self.assertNotIn('GROUPE VIDE TEST', body)
+        finally:
+            self.models.delete_shortcut(raccourci_visible)
+            self.models.delete_shortcut(raccourci_masque)
+            self.models.delete_shortcut_group(visible)
+            self.models.delete_shortcut_group(hidden)
+            self.models.delete_shortcut_group(empty)
+
+    def test_gestion_des_groupes_reservee_a_l_admin(self):
+        nom = 'Groupe admin test'
+        anonyme = self.app.test_client()
+        avant = self.models.get_shortcut_groups()
+        response = anonyme.post(
+            '/raccourcis/groupes/ajouter', data={'name': nom})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login', response.headers['Location'])
+        self.assertEqual(len(self.models.get_shortcut_groups()), len(avant))
+
+        response = self.admin.post(
+            '/raccourcis/groupes/ajouter',
+            data={'name': nom, 'visible': '1'})
+        self.assertEqual(response.status_code, 302)
+        groupe = next(
+            (g for g in self.models.get_shortcut_groups()
+             if g['name'] == nom), None)
+        self.assertIsNotNone(groupe)
+        body = self.admin.get('/raccourcis').get_data(as_text=True)
+        self.assertIn(nom, body)
+        self.assertIn('Groupes de raccourcis', body)
+
+        avant_doublon = len(self.models.get_shortcut_groups())
+        self.admin.post(
+            '/raccourcis/groupes/ajouter',
+            data={'name': nom.upper(), 'visible': '1'})
+        self.assertEqual(
+            len(self.models.get_shortcut_groups()), avant_doublon)
+        self.models.delete_shortcut_group(groupe['id'])
+
+    def test_visibilite_et_ordre_des_groupes(self):
+        premier = self.models.create_shortcut_group('Ordre groupe A')
+        second = self.models.create_shortcut_group('Ordre groupe B')
+        raccourci = self.models.create_shortcut(
+            'Raccourci ordre groupe', 'https://ordre.test', group_id=premier)
+        raccourci_b = self.models.create_shortcut(
+            'Tuile ordre groupe B', 'https://ordre-b.test', group_id=second)
+        try:
+            self.admin.post(
+                f'/raccourcis/groupes/{premier}/modifier',
+                data={'name': 'Ordre groupe A'})
+            self.assertNotIn('Raccourci ordre groupe', self._home())
+            self.assertEqual(
+                next(g for g in self.models.get_shortcut_groups()
+                     if g['id'] == premier)['visible'], 0)
+
+            self.admin.post(
+                f'/raccourcis/groupes/{premier}/modifier',
+                data={'name': 'Ordre groupe A', 'visible': '1'})
+            self.assertIn('Raccourci ordre groupe', self._home())
+
+            self.admin.post(
+                f'/raccourcis/groupes/{second}/deplacer',
+                data={'direction': 'up'})
+            ids = [g['id'] for g in self.models.get_shortcut_groups()]
+            self.assertLess(ids.index(second), ids.index(premier))
+            body = self._home()
+            self.assertLess(body.index('ORDRE GROUPE B'),
+                            body.index('ORDRE GROUPE A'))
+        finally:
+            self.models.delete_shortcut(raccourci)
+            self.models.delete_shortcut(raccourci_b)
+            self.models.delete_shortcut_group(premier)
+            self.models.delete_shortcut_group(second)
+
+    def test_init_db_est_idempotent_pour_les_groupes(self):
+        avant_groupes = self.models.get_shortcut_groups()
+        avant_raccourcis = self.models.get_shortcuts()
+        self.models.init_db()
+        apres_groupes = self.models.get_shortcut_groups()
+        apres_raccourcis = self.models.get_shortcuts()
+        self.assertEqual(
+            [(g['id'], g['name'], g['sort_order'], g['visible'])
+             for g in avant_groupes],
+            [(g['id'], g['name'], g['sort_order'], g['visible'])
+             for g in apres_groupes])
+        self.assertEqual(
+            [(s['id'], s['name'], s['group_id'], s['sort_order'])
+             for s in avant_raccourcis],
+            [(s['id'], s['name'], s['group_id'], s['sort_order'])
+             for s in apres_raccourcis])
+
+    def test_suppression_d_un_groupe_reaffecte_ses_raccourcis(self):
+        default = next(g for g in self.models.get_shortcut_groups()
+                       if g['is_default'])
+        groupe = self.models.create_shortcut_group('Groupe à supprimer')
+        raccourci = self.models.create_shortcut(
+            'Raccourci à conserver', 'https://conserver.test',
+            group_id=groupe)
+        try:
+            self.admin.post(f'/raccourcis/groupes/{groupe}/supprimer')
+            self.assertIsNone(self.models.get_shortcut_group(groupe))
+            conserve = self.models.get_shortcut(raccourci)
+            self.assertIsNotNone(conserve)
+            self.assertEqual(conserve['group_id'], default['id'])
+
+            self.admin.post(f'/raccourcis/groupes/{default["id"]}/supprimer')
+            self.assertIsNotNone(self.models.get_shortcut_group(default['id']))
+        finally:
+            self.models.delete_shortcut(raccourci)
+            if self.models.get_shortcut_group(groupe):
+                self.models.delete_shortcut_group(groupe)
 
     # ── Thème et icônes ──────────────────────────────────
 
@@ -579,6 +744,29 @@ class FabHomeLauncherTests(unittest.TestCase):
                 s for s in self.models.get_shortcuts()
                 if s['name'] == 'Export couleur')
             self.assertEqual(revenu['color'], 'orange')
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_export_import_conserve_les_groupes(self):
+        tmpdir = tempfile.mkdtemp(prefix='fabhome-export-groupes-')
+        path = os.path.join(tmpdir, 'export-groupes.db')
+        old_path = self.models.DB_PATH
+        try:
+            self.models.DB_PATH = path
+            self.models.init_db()
+            groupe = self.models.create_shortcut_group('Export groupe')
+            raccourci = self.models.create_shortcut(
+                'Export groupe lien', 'https://groupe.test',
+                group_id=groupe)
+            data = self.models.export_all()
+            self.models.delete_shortcut_group(groupe)
+            self.models.import_all(data)
+            revenu = next(
+                g for g in self.models.get_shortcut_groups()
+                if g['name'] == 'Export groupe')
+            lien = self.models.get_shortcut(raccourci)
+            self.assertEqual(lien['group_id'], revenu['id'])
         finally:
             self.models.DB_PATH = old_path
             shutil.rmtree(tmpdir, ignore_errors=True)

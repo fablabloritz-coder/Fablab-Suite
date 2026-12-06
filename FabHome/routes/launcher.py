@@ -40,6 +40,7 @@ WELCOME_NAME_DEFAULT = 'Steven'
 SHORTCUT_ICON_DEFAULT = models.SHORTCUT_ICON_DEFAULT
 SHORTCUT_NAME_MAX = 80
 SHORTCUT_URL_MAX = 500
+SHORTCUT_GROUP_NAME_MAX = 80
 SHORTCUT_COLOR_LABELS = (
     ('bleu', 'Bleu'),
     ('vert', 'Vert'),
@@ -444,7 +445,8 @@ def home():
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(),
         tools=_tools(settings),
-        shortcuts=_shortcut_views(),
+        shortcut_groups=_shortcut_group_tree(
+            visible_only=True, include_empty=False),
         versions=_versions(),
     )
 
@@ -596,11 +598,26 @@ def _shortcut_tint_style(color):
             f"--sc-icon-dark: {spec['icon_dark']}")
 
 
-def _shortcut_views():
-    shortcuts = models.get_shortcuts()
+def _shortcut_views(shortcuts=None):
+    shortcuts = models.get_shortcuts() if shortcuts is None else shortcuts
     for shortcut in shortcuts:
         shortcut['tint_style'] = _shortcut_tint_style(shortcut.get('color'))
     return shortcuts
+
+
+def _shortcut_group_tree(visible_only=False, include_empty=True):
+    shortcuts_by_group = {}
+    for shortcut in models.get_shortcuts():
+        shortcuts_by_group.setdefault(shortcut['group_id'], []).append(shortcut)
+    groups = []
+    for group in models.get_shortcut_groups(visible_only=visible_only):
+        shortcuts = _shortcut_views(
+            shortcuts_by_group.get(group['id'], []))
+        if not include_empty and not shortcuts:
+            continue
+        group['shortcuts'] = shortcuts
+        groups.append(group)
+    return groups
 
 
 def _clean_shortcut_form(form):
@@ -621,7 +638,31 @@ def _clean_shortcut_form(form):
     color = (form.get('color') or '').strip()
     if color and color not in models.SHORTCUT_COLORS:
         return None, 'Couleur inconnue.'
-    return {'name': name, 'url': url, 'icon': icon, 'color': color}, ''
+    group_id = None
+    raw_group = form.get('group_id')
+    if raw_group not in (None, ''):
+        try:
+            group_id = int(raw_group)
+        except (TypeError, ValueError):
+            return None, 'Groupe de raccourcis inconnu.'
+        if models.get_shortcut_group(group_id) is None:
+            return None, 'Groupe de raccourcis inconnu.'
+    return {'name': name, 'url': url, 'icon': icon, 'color': color,
+            'group_id': group_id}, ''
+
+
+def _clean_group_name(form, exclude_id=None):
+    name = (form.get('name') or '').strip()
+    if not name:
+        return None, 'Le nom du groupe est obligatoire.'
+    if len(name) > SHORTCUT_GROUP_NAME_MAX:
+        return None, (f'Le nom du groupe ne doit pas dépasser '
+                      f'{SHORTCUT_GROUP_NAME_MAX} caractères.')
+    if any(group['id'] != exclude_id
+           and group['name'].casefold() == name.casefold()
+           for group in models.get_shortcut_groups()):
+        return None, 'Un groupe porte déjà ce nom.'
+    return name, ''
 
 
 def _back_to_shortcuts(**params):
@@ -634,10 +675,18 @@ def shortcuts_page():
     edit_id = request.args.get('edit', type=int)
     editing = models.get_shortcut(edit_id) if edit_id else None
     selected_color = (editing.get('color') or '') if editing else ''
+    groups = _shortcut_group_tree()
+    default_group = next(
+        (group for group in groups if group['is_default']), groups[0] if groups else None)
+    requested_group = request.args.get('group', type=int)
+    if requested_group not in {group['id'] for group in groups}:
+        requested_group = default_group['id'] if default_group else None
+    selected_group_id = (editing['group_id'] if editing
+                         else requested_group)
     return render_template(
         'launcher_shortcuts.html',
         theme=_theme(models.get_settings(get_current_profile_id())),
-        shortcuts=_shortcut_views(),
+        shortcut_groups=groups,
         editing=editing,
         message=(request.args.get('ok') or '').strip(),
         error=(request.args.get('erreur') or '').strip(),
@@ -646,7 +695,55 @@ def shortcuts_page():
         color_styles=SHORTCUT_COLOR_STYLES,
         selected_color=selected_color,
         selected_style=_shortcut_tint_style(selected_color),
+        selected_group_id=selected_group_id,
+        group_name_max=SHORTCUT_GROUP_NAME_MAX,
     )
+
+
+@bp.route('/raccourcis/groupes/ajouter', methods=['POST'])
+@admin_required
+def shortcut_group_create():
+    name, error = _clean_group_name(request.form)
+    if error:
+        return _back_to_shortcuts(erreur=error)
+    models.create_shortcut_group(name, request.form.get('visible') == '1')
+    return _back_to_shortcuts(ok='Groupe de raccourcis créé.')
+
+
+@bp.route('/raccourcis/groupes/<int:group_id>/modifier', methods=['POST'])
+@admin_required
+def shortcut_group_update(group_id):
+    if models.get_shortcut_group(group_id) is None:
+        return _back_to_shortcuts(erreur='Groupe de raccourcis introuvable.')
+    name, error = _clean_group_name(request.form, exclude_id=group_id)
+    if error:
+        return _back_to_shortcuts(erreur=error)
+    models.update_shortcut_group(
+        group_id, name, request.form.get('visible') == '1')
+    return _back_to_shortcuts(ok='Groupe de raccourcis enregistré.')
+
+
+@bp.route('/raccourcis/groupes/<int:group_id>/deplacer', methods=['POST'])
+@admin_required
+def shortcut_group_move(group_id):
+    direction = 'up' if request.form.get('direction') == 'up' else 'down'
+    if not models.move_shortcut_group(group_id, direction):
+        return _back_to_shortcuts(erreur='Déplacement du groupe impossible.')
+    return _back_to_shortcuts(ok='Ordre des groupes enregistré.')
+
+
+@bp.route('/raccourcis/groupes/<int:group_id>/supprimer', methods=['POST'])
+@admin_required
+def shortcut_group_delete(group_id):
+    group = models.get_shortcut_group(group_id)
+    if group is None:
+        return _back_to_shortcuts(erreur='Groupe de raccourcis introuvable.')
+    if group['is_default']:
+        return _back_to_shortcuts(
+            erreur='Le groupe par défaut ne peut pas être supprimé.')
+    models.delete_shortcut_group(group_id)
+    return _back_to_shortcuts(
+        ok='Groupe supprimé ; ses raccourcis sont revenus dans le groupe par défaut.')
 
 
 @bp.route('/raccourcis/ajouter', methods=['POST'])
@@ -656,7 +753,8 @@ def shortcut_create():
     if error:
         return _back_to_shortcuts(erreur=error)
     models.create_shortcut(
-        values['name'], values['url'], values['icon'], values['color'])
+        values['name'], values['url'], values['icon'], values['color'],
+        values['group_id'])
     return _back_to_shortcuts(ok='Raccourci ajouté.')
 
 
@@ -670,7 +768,7 @@ def shortcut_update(shortcut_id):
         return _back_to_shortcuts(erreur=error)
     models.update_shortcut(
         shortcut_id, values['name'], values['url'], values['icon'],
-        values['color'])
+        values['color'], values['group_id'])
     return _back_to_shortcuts(ok='Raccourci modifié.')
 
 
