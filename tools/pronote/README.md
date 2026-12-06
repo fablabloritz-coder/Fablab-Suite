@@ -520,7 +520,7 @@ Hors tournée — EPS (1) :
   - PETIT Hugo (713) | 10:15-12:05 | ED.PHYSIQUE & SPORT. | M. GOMES K. | Matériel : Chargeur
 
 Personnel (1) :
-  - DUPONT Daniel | Personnel : M. DUPONT D. (professeur) | Matériel : Routeur
+  - DUPONT Daniel (Professeur) | Pronote : M. DUPONT D. | Matériel : Routeur
 
 Requêtes Pronote : 6
 ```
@@ -528,6 +528,15 @@ Requêtes Pronote : 6
 Les noms ci-dessus sont fictifs. Sur la vraie sauvegarde du 06/12/2026
 (9 retards), le tri réel donne : **2 élèves dans la tournée, 1 pause, 3 EPS,
 3 personnels, 0 à vérifier, 11 requêtes Pronote**.
+
+Exemples réels anonymisés de la rubrique Personnel :
+
+- `M. DUPONT D.` dans `listeProfesseurs` → `DUPONT Daniel (Professeur)` ;
+- `Mme LEFEBVRE Johanna`, fonction `Chef d'établissement adjoint` dans
+  l'onglet 131 → `LEFEBVRE Johanna (Personnel de direction — Chef
+  d'établissement adjoint)` ;
+- une ressource de l'onglet 131 sans fonction → `Personnel` (repli), avec le
+  libellé Pronote affiché à côté s'il existe.
 
 La ligne `Requêtes Pronote` est une estimation du nombre d'appels de liste,
 d'emploi du temps et de personnels effectués. Elle ne compte pas la connexion
@@ -584,8 +593,43 @@ Le JSON contient `date`, `at`, `count`, `total`, `truncated`, `tournee_count`,
 `pronote_requests`. Chaque élève a son nom, sa classe, son matériel, ses dates
 de prêt, son état, puis la matière, le professeur, la salle et les horaires
 quand un cours a été trouvé. Une ligne personnel porte aussi `personnel` (nom
-Pronote) et `personnel_type` (`professeur` ou `personnel`). Aucun identifiant
-Pronote ni aucune donnée personnelle inutile n'est exporté.
+Pronote), `personnel_type` (catégorie normalisée : `professeur`,
+`personnel_de_direction`, `vie_scolaire`, `aesh`, `agent`, `personnel`…),
+`personnel_label` (libellé lisible), `personnel_kind` (ancienne catégorie large
+`professeur`/`personnel`, conservée pour compatibilité) et `personnel_fonction`
+(libellé exact Pronote, seulement s'il est présent). Aucun identifiant Pronote
+ni aucune donnée personnelle inutile n'est exporté.
+
+### Champs Pronote réellement observés pour classer une personne
+
+Avec le compte vie scolaire du lycée, deux listes seulement sont accessibles :
+
+| Liste | Champs observés | Usage |
+|---|---|---|
+| `listeProfesseurs` (déjà chargé à la connexion) | `L` (civilité, nom, initiale), `N` (identifiant), `G=3`, `P` (ordre), `listeClasses` (identifiants de classes) | `G=3` confirme **Professeur**. Aucune matière, aucun service, aucun profil dans cette liste. |
+| `ListeRessourcesPourCommunication`, onglet 131, `G=34` | `L`, `N`, `G=34`, `P`, `fonction` (`_T=24`, `V.L` = libellé exact, `V.N` = identifiant), `email`, `avecDiscussion` | `fonction.V.L` est la seule classification précise : `Chef d'établissement adjoint`, `CPE`, `AESH`, `intendance`, `Service Général`… |
+
+`G` est un type large (3 = professeur, 34 = personnel) ; `P` est un ordre
+d'affichage et ne doit pas servir de catégorie. `PageEquipePedagogique`
+(onglet 37) est refusée à ce compte (« Action not permitted »), donc aucune
+matière ni service d'enseignement n'est disponible par cette voie. Les
+catégories sont déduites uniquement de `G=3` et de `fonction.V.L`, jamais du
+nom ni d'une supposition.
+
+### Ordre de priorité des catégories
+
+1. **Fonction explicite de l'onglet 131**, si elle est reconnue : direction,
+inspection, vie scolaire, AESH, santé, psychologue, documentaliste, secrétariat,
+gestion, intendance, laboratoire, informatique, maintenance, cuisine,
+magasinage, agent. C'est la donnée la plus précise.
+2. **`listeProfesseurs` avec `G=3`** : `Professeur`.
+3. **Repli `Personnel`** quand la fonction est absente ou inconnue. Une
+fonction vide ou inconnue ne remplace jamais une catégorie déjà connue.
+
+Quand la même personne apparaît dans les deux listes, les libellés sont
+fusionnés (par exemple `M. MARTIN E.` et `M. MARTIN Eric`). La catégorie de
+plus haute priorité gagne, et une seule ligne est produite. `personnel_kind`
+conserve l'ancienne valeur large (`professeur` ou `personnel`).
 
 ### Coût en requêtes Pronote
 
@@ -663,9 +707,10 @@ python tools\pronote\test_tournee.py -v
 Ce test reproduit notamment le cas `999` : une classe inexistante ne doit
 jamais être rapprochée d'une classe `919A`, ni produire de suggestion.
 
-Il couvre aussi la pause, l'EPS, un professeur reconnu, un personnel reconnu et
-un nom réellement inconnu : aucun ne doit apparaître dans la tournée, chacun
-doit atterrir dans sa rubrique.
+Il couvre aussi la pause, l'EPS, un professeur reconnu, un personnel de
+direction reconnu, un personnel sans fonction (repli), une personne présente
+dans les deux listes et un nom réellement inconnu : aucun ne doit apparaître
+dans la tournée, chacun doit atterrir dans sa rubrique.
 
 ---
 

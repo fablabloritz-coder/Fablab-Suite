@@ -126,8 +126,12 @@ class Person:
     """Professeur ou personnel Pronote, pour les retards sans classe."""
 
     name: str
-    kind: str = "personnel"
-    function: str = ""
+    kind: str = "personnel"  # ancienne categorie large : professeur/personnel
+    function: str = ""  # libelle exact de fonction (onglet 131)
+    category: str = "personnel"  # categorie normalisee
+    label: str = "Personnel"  # categorie lisible
+    priority: int = 0  # pour fusionner les doublons de listes
+    source: str = ""  # liste d'origine, pour le diagnostic
 
 
 @dataclass
@@ -149,6 +153,9 @@ class RouteEntry:
     candidates: list[str] = field(default_factory=list)
     matched_name: str = ""
     matched_kind: str = ""
+    matched_category: str = ""
+    matched_label: str = ""
+    matched_function: str = ""
 
 
 @dataclass
@@ -218,6 +225,132 @@ def _person_display(value: Any) -> str:
     return " ".join(text.split())
 
 
+_FUNCTION_CATEGORIES: dict[str, tuple[str, str, int]] = {
+    "professeur": ("professeur", "Professeur", 80),
+    "chef d'etablissement": (
+        "personnel_de_direction",
+        "Personnel de direction",
+        100,
+    ),
+    "chef d'etablissement adjoint": (
+        "personnel_de_direction",
+        "Personnel de direction",
+        100,
+    ),
+    "proviseur": ("personnel_de_direction", "Personnel de direction", 100),
+    "proviseur adjoint": ("personnel_de_direction", "Personnel de direction", 100),
+    "principal": ("personnel_de_direction", "Personnel de direction", 100),
+    "principal adjoint": ("personnel_de_direction", "Personnel de direction", 100),
+    "directeur": ("personnel_de_direction", "Personnel de direction", 100),
+    "directrice": ("personnel_de_direction", "Personnel de direction", 100),
+    "directeur adjoint": ("personnel_de_direction", "Personnel de direction", 100),
+    "directrice adjointe": ("personnel_de_direction", "Personnel de direction", 100),
+    "inspecteur": ("inspection", "Inspection", 95),
+    "inspectrice": ("inspection", "Inspection", 95),
+    "cpe": ("vie_scolaire", "Vie scolaire", 90),
+    "assistant d'education": ("vie_scolaire", "Vie scolaire", 90),
+    "aed": ("vie_scolaire", "Vie scolaire", 90),
+    "aed tice": ("vie_scolaire", "Vie scolaire", 90),
+    "aesh": ("aesh", "AESH", 88),
+    "infirmier": ("sante", "Santé", 86),
+    "infirmiere": ("sante", "Santé", 86),
+    "infirmier(e)": ("sante", "Santé", 86),
+    "psychologue": ("psychologue", "Psychologue", 86),
+    "psychologue e.n.": ("psychologue", "Psychologue", 86),
+    "documentaliste": ("documentaliste", "Documentaliste", 86),
+    "enseignant referent": ("enseignant_referent", "Enseignant référent", 86),
+    "enseignante referente": ("enseignant_referent", "Enseignant référent", 86),
+    "secretaire": ("secretariat", "Secrétariat", 85),
+    "gestionnaire": ("gestion", "Gestion", 85),
+    "intendance": ("intendance", "Intendance", 85),
+    "technicien de laboratoire": ("laboratoire", "Laboratoire", 84),
+    "technicien informatique": ("informatique", "Informatique", 84),
+    "assistant ingenieur": ("technique", "Technique", 84),
+    "maintenance": ("maintenance", "Maintenance", 83),
+    "electricien": ("maintenance", "Maintenance", 83),
+    "peintre": ("maintenance", "Maintenance", 83),
+    "plombier": ("maintenance", "Maintenance", 83),
+    "cuisinier": ("cuisine", "Cuisine", 83),
+    "aide cuisiniere": ("cuisine", "Cuisine", 83),
+    "magasinier alimentaire": ("magasinage", "Magasinage", 83),
+    "service general": ("agent", "Agent", 82),
+    "loge": ("agent", "Agent", 82),
+    "veilleur de nuit": ("agent", "Agent", 82),
+}
+
+
+def _staff_category(function: str) -> tuple[str, str, int]:
+    """Traduit la fonction Pronote en categorie lisible, sans inventer."""
+    key = _normalize(function)
+    if not key:
+        return "personnel", "Personnel", 10
+    found = _FUNCTION_CATEGORIES.get(key)
+    if found is not None:
+        return found
+    if key.startswith("intendant"):
+        return "intendance", "Intendance", 85
+    if key.startswith("inspect"):
+        return "inspection", "Inspection", 95
+    if key.startswith("infirmier"):
+        return "sante", "Santé", 86
+    if key.startswith("psychologue"):
+        return "psychologue", "Psychologue", 86
+    if key.startswith("chef d'etablissement") or key.startswith("proviseur"):
+        return "personnel_de_direction", "Personnel de direction", 100
+    return "personnel", "Personnel", 10
+
+
+def _person_category_text(label: str, function: str) -> str:
+    """Categorie lisible, suivie du libelle exact s'il apporte une precision."""
+    readable = label or "Personnel"
+    if function and _normalize(function) != _normalize(readable):
+        return f"{readable} — {function}"
+    return readable
+
+
+def _person_summary(person: Person) -> str:
+    return f"{person.name} ({_person_category_text(person.label, person.function)})"
+
+
+def _person_identity(value: str) -> tuple[str, str]:
+    tokens = _person_tokens(value)
+    if not tokens:
+        return "", ""
+    return _compact(" ".join(tokens[:-1])), _compact(tokens[-1])
+
+
+def _same_person_label(left: str, right: str) -> bool:
+    """Reconnait ``M. MARTIN E.`` et ``M. MARTIN Eric`` comme la meme personne."""
+    if _compact(left) == _compact(right):
+        return True
+    left_surname, left_given = _person_identity(left)
+    right_surname, right_given = _person_identity(right)
+    if not left_surname or not right_surname or left_surname != right_surname:
+        return False
+    if not left_given or not right_given:
+        return False
+    if len(left_given) == 1:
+        return right_given.startswith(left_given)
+    if len(right_given) == 1:
+        return left_given.startswith(right_given)
+    return False
+
+
+def _merge_person(people: list[Person], candidate: Person) -> None:
+    """Fusionne les doublons en gardant la categorie la plus precise."""
+    for index, existing in enumerate(people):
+        if not _same_person_label(existing.name, candidate.name):
+            continue
+        if candidate.priority > existing.priority or (
+            candidate.priority == existing.priority
+            and not existing.function
+            and candidate.function
+        ):
+            people[index] = candidate
+        return
+    people.append(candidate)
+
+
 def _person_matches(student: Student, person: Person) -> bool:
     """Nom de famille exact + initiale (ou prenom) exacte.
 
@@ -242,19 +375,21 @@ def _person_matches(student: Student, person: Person) -> bool:
         return False
     if len(candidate) == 1:
         return falls.startswith(candidate)
-    return candidate == falls or candidate.startswith(falls) or falls.startswith(candidate)
+    return (
+        candidate == falls
+        or candidate.startswith(falls)
+        or falls.startswith(candidate)
+    )
 
 
 def _match_personnel(student: Student, people: list[Person]) -> list[Person]:
     matches: list[Person] = []
-    seen: set[str] = set()
     for person in people:
         if not _person_matches(student, person):
             continue
-        key = _compact(person.name)
-        if key and key not in seen:
-            seen.add(key)
-            matches.append(person)
+        if any(_same_person_label(existing.name, person.name) for existing in matches):
+            continue
+        matches.append(person)
     return matches
 
 
@@ -263,7 +398,6 @@ def _load_personnel(
 ) -> tuple[list[Person], int]:
     """Charge professeurs (login) et personnels (onglet 131), en lecture seule."""
     people: list[Person] = []
-    seen: set[str] = set()
     if client is None:
         return people, 0
 
@@ -273,13 +407,31 @@ def _load_personnel(
     except Exception:  # noqa: BLE001
         teachers = []
 
-    def add(name_value: Any, kind: str, function: str = "") -> None:
+    def add(
+        name_value: Any,
+        *,
+        kind: str,
+        category: str,
+        label: str,
+        priority: int,
+        function: str = "",
+        source: str = "",
+    ) -> None:
         name = _person_display(name_value)
-        key = _compact(name)
-        if not name or not key or key in seen:
+        if not name:
             return
-        seen.add(key)
-        people.append(Person(name=name, kind=kind, function=function))
+        _merge_person(
+            people,
+            Person(
+                name=name,
+                kind=kind,
+                function=function,
+                category=category,
+                label=label,
+                priority=priority,
+                source=source,
+            ),
+        )
 
     for item in teachers:
         if not isinstance(item, dict):
@@ -289,7 +441,14 @@ def _load_personnel(
         except (TypeError, ValueError):
             kind = 0
         if kind == 3:
-            add(item.get("L"), "professeur")
+            add(
+                item.get("L"),
+                kind="professeur",
+                category="professeur",
+                label="Professeur",
+                priority=80,
+                source="listeProfesseurs",
+            )
 
     requests = 0
     try:
@@ -310,8 +469,19 @@ def _load_personnel(
             info(f"  [!] Liste des personnels indisponible : {type(exc).__name__}")
 
     for item in staff:
-        if isinstance(item, dict):
-            add(item.get("L"), "personnel", probe._label(item.get("fonction"), ""))
+        if not isinstance(item, dict):
+            continue
+        function = _person_display(item.get("fonction"))
+        category, label, priority = _staff_category(function)
+        add(
+            item.get("L"),
+            kind="professeur" if category == "professeur" else "personnel",
+            function=function,
+            category=category,
+            label=label,
+            priority=priority,
+            source="communication",
+        )
     return people, requests
 
 
@@ -1000,9 +1170,12 @@ def build_report(
                     RouteEntry(
                         student=student,
                         status="personnel",
-                        message=f"personnel Pronote ({person.kind})",
+                        message=f"personnel Pronote ({person.label})",
                         matched_name=person.name,
                         matched_kind=person.kind,
+                        matched_category=person.category,
+                        matched_label=person.label,
+                        matched_function=person.function,
                     )
                 )
             elif len(matches) > 1:
@@ -1012,8 +1185,7 @@ def build_report(
                         status="personnel_ambigue",
                         message="plusieurs personnels Pronote correspondent",
                         candidates=_dedupe_labels(
-                            f"{person.name} ({person.kind})"
-                            for person in matches[:3]
+                            _person_summary(person) for person in matches[:3]
                         ),
                     )
                 )
@@ -1258,8 +1430,14 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
             )
         if entry.matched_name:
             item["personnel"] = entry.matched_name
+        if entry.matched_category:
+            item["personnel_type"] = entry.matched_category
+        if entry.matched_label:
+            item["personnel_label"] = entry.matched_label
         if entry.matched_kind:
-            item["personnel_type"] = entry.matched_kind
+            item["personnel_kind"] = entry.matched_kind
+        if entry.matched_function:
+            item["personnel_fonction"] = entry.matched_function
         if entry.message:
             item["message"] = entry.message
         if entry.suggestions:
@@ -1301,7 +1479,8 @@ def report_to_dict(report: Report) -> dict[str, Any]:
 def _entry_text(entry: RouteEntry, *, with_slot: bool = False) -> str:
     student = entry.student
     if entry.status == "personnel":
-        line = f"  - {student.name}"
+        category = _person_category_text(entry.matched_label, entry.matched_function)
+        line = f"  - {student.name} ({category})"
     else:
         line = f"  - {_student_label(student)}"
     if with_slot and entry.lesson is not None:
@@ -1312,9 +1491,7 @@ def _entry_text(entry: RouteEntry, *, with_slot: bool = False) -> str:
             f" | {entry.lesson.teacher or 'professeur inconnu'}"
         )
     if entry.matched_name:
-        line += f" | Personnel : {entry.matched_name}"
-        if entry.matched_kind:
-            line += f" ({entry.matched_kind})"
+        line += f" | Pronote : {entry.matched_name}"
     line += f" | Matériel : {_materiel_label(student)}"
     return line
 

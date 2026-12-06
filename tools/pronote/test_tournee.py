@@ -389,7 +389,7 @@ class TourneeClassificationTests(unittest.TestCase):
         self.assertEqual(report.off_eps[0].lesson.teacher, "M. PROF")
         self.assertEqual(report.unresolved, [])
 
-    def test_known_teacher_without_class_is_personnel(self):
+    def test_known_teacher_without_class_is_professor(self):
         client = FakePersonnelClient(
             teachers=[{"L": "M. DORN D.", "N": "1", "G": 3}]
         )
@@ -407,17 +407,26 @@ class TourneeClassificationTests(unittest.TestCase):
         self.assertEqual(entry.status, "personnel")
         self.assertIn("DORN", entry.matched_name)
         self.assertEqual(entry.matched_kind, "professeur")
+        self.assertEqual(entry.matched_category, "professeur")
+        self.assertEqual(entry.matched_label, "Professeur")
+        self.assertEqual(entry.matched_function, "")
+        self.assertIn("DORN Daniel (Professeur)", tournee.format_report(report))
+        payload = tournee.report_to_dict(report)["personnel"][0]
+        self.assertEqual(payload["personnel_type"], "professeur")
+        self.assertEqual(payload["personnel_label"], "Professeur")
+        self.assertEqual(payload["personnel_kind"], "professeur")
+        self.assertNotIn("personnel_fonction", payload)
         self.assertEqual(report.unresolved, [])
         self.assertEqual(report.pronote_requests, 1)
 
-    def test_known_staff_without_class_is_personnel(self):
+    def test_known_direction_staff_is_personnel_de_direction(self):
         client = FakePersonnelClient(
             staff=[
                 {
                     "L": "Mme LELAQUAIS Johanna",
                     "N": "2",
                     "G": 34,
-                    "fonction": {"V": {"L": "Chef d'etablissement adjoint"}},
+                    "fonction": {"V": {"L": "Chef d'établissement adjoint"}},
                 }
             ]
         )
@@ -431,8 +440,96 @@ class TourneeClassificationTests(unittest.TestCase):
 
         self.assertEqual(report.stops, [])
         self.assertEqual(len(report.personnel), 1)
-        self.assertEqual(report.personnel[0].matched_kind, "personnel")
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_kind, "personnel")
+        self.assertEqual(entry.matched_category, "personnel_de_direction")
+        self.assertEqual(entry.matched_label, "Personnel de direction")
+        self.assertEqual(entry.matched_function, "Chef d'établissement adjoint")
+        self.assertIn(
+            "LELAQUAIS Johanna (Personnel de direction — "
+            "Chef d'établissement adjoint)",
+            tournee.format_report(report),
+        )
+        payload = tournee.report_to_dict(report)["personnel"][0]
+        self.assertEqual(payload["personnel_type"], "personnel_de_direction")
+        self.assertEqual(payload["personnel_label"], "Personnel de direction")
+        self.assertEqual(payload["personnel_kind"], "personnel")
+        self.assertEqual(
+            payload["personnel_fonction"], "Chef d'établissement adjoint"
+        )
         self.assertEqual(report.unresolved, [])
+
+    def test_missing_function_falls_back_to_personnel(self):
+        client = FakePersonnelClient(
+            staff=[{"L": "Mme SANSFONCTION Sofia", "N": "2", "G": 34}]
+        )
+
+        report = tournee.build_report(
+            [student("SANSFONCTION", "Sofia", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_kind, "personnel")
+        self.assertEqual(entry.matched_category, "personnel")
+        self.assertEqual(entry.matched_label, "Personnel")
+        self.assertEqual(entry.matched_function, "")
+        self.assertIn("SANSFONCTION Sofia (Personnel)", tournee.format_report(report))
+
+    def test_same_person_in_teacher_and_staff_takes_direction(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. MARTIN E.", "N": "1", "G": 3}],
+            staff=[
+                {
+                    "L": "M. MARTIN Eric",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"L": "Chef d'établissement adjoint"}},
+                }
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("MARTIN", "Eric", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_name, "M. MARTIN Eric")
+        self.assertEqual(entry.matched_category, "personnel_de_direction")
+        self.assertEqual(entry.matched_label, "Personnel de direction")
+
+    def test_generic_staff_entry_does_not_override_teacher(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DUPONT D.", "N": "1", "G": 3}],
+            staff=[
+                {
+                    "L": "M. DUPONT Daniel",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"N": "0"}},
+                }
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("DUPONT", "Daniel", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_name, "M. DUPONT D.")
+        self.assertEqual(entry.matched_category, "professeur")
+        self.assertEqual(entry.matched_label, "Professeur")
 
     def test_teacher_initial_must_match_first_name(self):
         client = FakePersonnelClient(
@@ -451,6 +548,8 @@ class TourneeClassificationTests(unittest.TestCase):
 
         self.assertEqual(len(report.personnel), 1)
         self.assertEqual(report.personnel[0].matched_kind, "professeur")
+        self.assertEqual(report.personnel[0].matched_category, "professeur")
+        self.assertEqual(report.personnel[0].matched_label, "Professeur")
         self.assertEqual(report.unresolved, [])
 
     def test_unknown_name_without_class_is_a_real_anomaly(self):
@@ -471,6 +570,34 @@ class TourneeClassificationTests(unittest.TestCase):
         entry = report.unresolved[0]
         self.assertEqual(entry.status, "classe_inconnue")
         self.assertIn("aucun personnel", entry.message)
+
+
+class PersonnelCategoryTests(unittest.TestCase):
+    def test_observed_functions_map_to_readable_categories(self):
+        cases = {
+            "Chef d'établissement": (
+                "personnel_de_direction",
+                "Personnel de direction",
+            ),
+            "Chef d'établissement adjoint": (
+                "personnel_de_direction",
+                "Personnel de direction",
+            ),
+            "CPE": ("vie_scolaire", "Vie scolaire"),
+            "Assistant d'éducation": ("vie_scolaire", "Vie scolaire"),
+            "AESH": ("aesh", "AESH"),
+            "Service Général": ("agent", "Agent"),
+            "Cuisinier": ("cuisine", "Cuisine"),
+            "Technicien de Laboratoire": ("laboratoire", "Laboratoire"),
+            "Intendant du Gondor": ("intendance", "Intendance"),
+            "RUGBY": ("personnel", "Personnel"),
+            "": ("personnel", "Personnel"),
+        }
+
+        for function, expected in cases.items():
+            with self.subTest(function=function):
+                category, label, _priority = tournee._staff_category(function)
+                self.assertEqual((category, label), expected)
 
 
 if __name__ == "__main__":
