@@ -96,6 +96,64 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 
 ---
 
+### Tournée du jour (Pronote)
+
+La page **Tournée du jour** est disponible sur **`/tournee`** et dans la
+navigation (« Tournée »). Elle demande la connexion administrateur de PretGo :
+contrairement aux pages de prêt publiques, elle affiche des noms d'élèves et
+n'est donc pas exposée sans session.
+
+Elle affiche les quatre rubriques utiles sur téléphone : **Tournée** (groupée
+par créneau puis par salle), **Hors tournée — pause**, **Hors tournée — EPS**
+et **Personnel**. Le compteur de requêtes Pronote reste discret en haut de
+page. Le bouton **Rafraîchir** recharge la même date et la même heure ;
+« Revenir à maintenant » reprend l'heure courante.
+
+Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
+`tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
+est conservée 30 secondes pour éviter de relancer une connexion bloquée à
+chaque clic. Un seul calcul Pronote est exécuté à la fois ; les autres
+requêtes attendent le cache.
+
+Configuration (dans le `.env` racine ou `PretGo/.env`, jamais dans le dépôt) :
+
+```dotenv
+PRONOTE_URL=https://…/pronote/viescolaire.html?login=true
+PRONOTE_USERNAME=…
+PRONOTE_PASSWORD=…
+PRONOTE_SPACE=viescolaire
+# Optionnel si la double authentification est déjà validée :
+# PRONOTE_ACCOUNT_PIN=…
+# PRONOTE_DEVICE_NAME=pretgo-tournee
+```
+
+`pronotepy` et ses dépendances sont dans `PretGo/requirements.txt` ; après une
+mise à jour, reconstruire l'image (`docker compose up -d --build pretgo`).
+
+**Si Pronote est absent, mal configuré ou injoignable**, la page répond toujours
+(HTTP 200) avec le message « Pronote injoignable, tournée indisponible. » ;
+le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
+SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
+la base. `routes/tournee.py` ne fait que lire ; aucun schéma n'est modifié.
+
+Le lecteur Pronote minimal est dans **`PretGo/pronote_tournee.py`** : il porte
+uniquement la connexion vie scolaire, les listes de classe et les emplois du
+temps nécessaires à `tournee_lib.py`. `tools/pronote/whereis.py` n'est pas dans
+le contexte Docker `./PretGo`, donc il n'est pas dupliqué en entier ; la CLI
+`tools/pronote/tournee.py` reste inchangée.
+
+Tests locaux :
+
+```bash
+cd PretGo
+python -m unittest tests.test_tournee_page -v
+python -m unittest discover -s tests -v
+```
+
+Pour un essai manuel, renseigner les variables Pronote puis lancer
+`python app.py`, se connecter à `/admin/login` et ouvrir
+`http://localhost:5000/tournee`.
+
 ## 🚀 Déploiement
 
 ### 🐳 Docker (recommandé)
@@ -478,6 +536,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.18.0 — 2026-12-06
+
+#### Tournée du jour et outils Pronote
+
+- Nouvelle page « Tournée du jour » dans PretGo, protégée par la connexion admin, avec cache de 5 minutes, formulaire date/heure et bouton Rafraîchir.
+- La page croise les prêts en retard avec les emplois du temps Pronote pour afficher la tournée par salle, la pause, l'EPS et le personnel, avec le compteur de requêtes.
+- Lecture seule : Pronote et la base PretGo ne sont jamais modifiés ; si Pronote est injoignable, la page affiche un message clair sans bloquer PretGo.
+- Les outils de diagnostic Pronote (whereis, tournee, probe) et leur documentation sont ajoutés dans tools/pronote ; PretGo/tournee_lib.py reste la logique réutilisable.
+
+---
 
 ### v1.17.0 — 2026-12-05
 

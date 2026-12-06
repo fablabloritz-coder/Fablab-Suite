@@ -1,0 +1,835 @@
+import datetime as dt
+import io
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import PretGo.tournee_lib as tournee  # noqa: E402
+import tournee as tournee_cli  # noqa: E402
+import whereis  # noqa: E402
+
+
+class FakeClass:
+    def __init__(self, name: str):
+        self.name = name
+        self.id = name
+
+
+def context(classes, client=None):
+    return tournee.PronoteGateway(
+        classes=[FakeClass(name) for name in classes],
+        class_kinds={},
+        roster=lambda class_obj, kind: whereis.fetch_roster(
+            client, class_obj, None, kind=kind
+        ),
+        timetable=lambda hit, day: whereis.fetch_timetable(
+            client, hit, day, window_days=1
+        ),
+        summarize=whereis.summarize_lessons,
+        personnel=lambda: tournee.load_personnel(client),
+    )
+
+
+class FakePersonnelClient:
+    """Client minimal : liste des professeurs + personnels G=34."""
+
+    def __init__(self, teachers=None, staff=None):
+        self.parametres_utilisateur = {
+            "dataSec": {
+                "data": {
+                    "ressource": {
+                        "listeProfesseurs": {"V": list(teachers or [])}
+                    }
+                }
+            }
+        }
+        self.staff = list(staff or [])
+        self.posts = []
+
+    def post(self, function, tab, payload):
+        self.posts.append((function, tab, payload))
+        if function == "ListeRessourcesPourCommunication":
+            return {
+                "dataSec": {
+                    "data": {
+                        "listeRessourcesPourCommunication": {"V": self.staff}
+                    }
+                }
+            }
+        raise AssertionError(function)
+
+
+def student(surname: str, first_name: str, class_name: str) -> tournee.Student:
+    return tournee.Student(
+        key="test:" + surname + ":" + first_name,
+        nom=surname,
+        prenom=first_name,
+        classe=class_name,
+        materiel=["Materiel"],
+    )
+
+
+def sheet(student_obj: tournee.Student, classes):
+    return tournee.build_report(
+        [student_obj],
+        context(classes),
+        dt.date(2026, 12, 5),
+        dt.time(23, 21),
+    )
+
+
+class ExactClassTests(unittest.TestCase):
+    def test_999_does_not_match_919a_or_any_fuzzy_class(self):
+        """Le cas reel : 999 n'existe pas et ne doit jamais devenir 919A."""
+        report = sheet(student("PETIT", "Hugo", "999"), ["919A", "999A", "999B"])
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.unresolved), 1)
+        entry = report.unresolved[0]
+        self.assertEqual(entry.status, "classe_introuvable")
+        self.assertIn("999", entry.message)
+        self.assertEqual(entry.suggestions, [])
+        self.assertEqual(entry.candidates, [])
+
+    def test_multiple_exact_classes_are_ambiguous_without_guessing(self):
+        report = sheet(student("MARTIN", "Paul", "777"), ["777", "777", "919A"])
+
+        entry = report.unresolved[0]
+        self.assertEqual(entry.status, "classe_ambigue")
+        self.assertIn("777", entry.message)
+        self.assertEqual(entry.suggestions, [])
+        self.assertEqual(report.stops, [])
+
+
+class ExactStudentTests(unittest.TestCase):
+    def setUp(self):
+        self.roster = [
+            whereis.StudentRef("DUPONT Marie", "1", "501"),
+            whereis.StudentRef("DUPONT Paul", "2", "501"),
+            whereis.StudentRef("MARTIN Paul", "3", "501"),
+        ]
+        self.state = tournee.ClassState(status="ok", roster=self.roster)
+
+    def test_exact_full_name_is_selected(self):
+        hit, exact, suggestions = tournee._student_match(
+            student("DUPONT", "Marie", "501"), self.state
+        )
+
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit.student_id, "1")
+        self.assertEqual(exact, [hit])
+        self.assertEqual(suggestions, [])
+
+    def test_same_surname_alone_never_selects_an_unknown_first_name(self):
+        hit, exact, suggestions = tournee._student_match(
+            student("DUPONT", "Jean", "501"), self.state
+        )
+
+        self.assertIsNone(hit)
+        self.assertEqual(exact, [])
+        self.assertEqual(
+            {item.name for item in suggestions},
+            {"DUPONT Marie", "DUPONT Paul"},
+        )
+        self.assertLessEqual(len(suggestions), 3)
+
+    def test_duplicate_full_name_is_never_chosen_automatically(self):
+        state = tournee.ClassState(
+            status="ok",
+            roster=[
+                whereis.StudentRef("DUPONT Marie", "4", "501"),
+                whereis.StudentRef("DUPONT Marie", "5", "501"),
+            ],
+        )
+
+        hit, exact, suggestions = tournee._student_match(
+            student("DUPONT", "Marie", "501"), state
+        )
+
+        self.assertIsNone(hit)
+        self.assertEqual(len(exact), 2)
+        self.assertEqual(suggestions, [])
+
+    def test_suggestions_are_limited_to_three_and_same_surname(self):
+        roster = [
+            whereis.StudentRef(f"PETIT {first}", str(index), "501")
+            for index, first in enumerate(("Hugo", "Lea", "Luc", "Emma"), start=10)
+        ]
+        roster.append(whereis.StudentRef("MARTIN Paul", "99", "501"))
+        state = tournee.ClassState(status="ok", roster=roster)
+
+        hit, exact, suggestions = tournee._student_match(
+            student("PETIT", "Jean", "501"), state
+        )
+
+        self.assertIsNone(hit)
+        self.assertEqual(exact, [])
+        self.assertEqual(len(suggestions), 3)
+        self.assertTrue(all(item.name.startswith("PETIT ") for item in suggestions))
+
+
+class BackupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="tournee-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.source_db = self.root / "source.db"
+        self._create_database(self.source_db)
+        self.db_bytes = self.source_db.read_bytes()
+
+    @staticmethod
+    def _create_database(path: Path) -> None:
+        conn = sqlite3.connect(path)
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE personnes (
+                    id INTEGER PRIMARY KEY,
+                    nom TEXT,
+                    prenom TEXT,
+                    classe TEXT
+                );
+                CREATE TABLE prets (
+                    id INTEGER PRIMARY KEY,
+                    personne_id INTEGER,
+                    descriptif_objets TEXT,
+                    date_emprunt TEXT,
+                    duree_pret_heures TEXT,
+                    duree_pret_jours TEXT,
+                    date_retour_prevue TEXT,
+                    classe_snapshot TEXT,
+                    retour_confirme INTEGER
+                );
+                CREATE TABLE pret_materiels (
+                    id INTEGER PRIMARY KEY,
+                    pret_id INTEGER,
+                    description TEXT,
+                    retour_confirme INTEGER
+                );
+                CREATE TABLE parametres (cle TEXT PRIMARY KEY, valeur TEXT);
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _archive(self, entries: dict[str, bytes]) -> Path:
+        path = self.root / "sauvegarde.pretgo"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, payload in entries.items():
+                archive.writestr(name, payload)
+        return path
+
+    def _assert_no_temp_dirs(self) -> None:
+        self.assertEqual(
+            list(self.root.glob(tournee.BACKUP_TEMP_PREFIX + "*")), []
+        )
+
+    def test_valid_backup_extracts_only_database_and_cleans_temp(self):
+        backup = self._archive(
+            {
+                "gestion_prets.db": self.db_bytes,
+                "uploads/materiel/photo.jpg": b"photo",
+                "documents/fiche.pdf": b"pdf",
+                "../evil.txt": b"evil",
+            }
+        )
+        original = backup.read_bytes()
+        temp_path = None
+
+        with tournee._open_pretgo_backup(
+            backup, temp_parent=self.root
+        ) as extracted:
+            temp_path = extracted.parent
+            self.assertEqual(extracted.name, "gestion_prets.db")
+            self.assertEqual(extracted.read_bytes(), self.db_bytes)
+            self.assertFalse((temp_path / "uploads").exists())
+            self.assertFalse((temp_path / "documents").exists())
+            self.assertFalse((self.root / "evil.txt").exists())
+            loans = tournee.read_pretgo_loans(
+                extracted, dt.datetime(2026, 12, 5, 23, 21)
+            )
+            self.assertEqual(loans, [])
+
+        self.assertIsNotNone(temp_path)
+        self.assertFalse(temp_path.exists())
+        self.assertEqual(backup.read_bytes(), original)
+        self._assert_no_temp_dirs()
+
+    def test_archive_without_database_is_refused(self):
+        backup = self._archive(
+            {"uploads/materiel/photo.jpg": b"photo"}
+        )
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("gestion_prets.db", str(caught.exception))
+        self.assertIn("absent", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_corrupt_archive_is_refused(self):
+        backup = self.root / "corrompue.pretgo"
+        backup.write_bytes(b"ceci n'est pas un zip")
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("corrompue", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_archive_with_non_sqlite_database_is_refused(self):
+        backup = self._archive({"gestion_prets.db": b"pas une base sqlite"})
+
+        with self.assertRaises(tournee.DataError) as caught:
+            with tournee._open_pretgo_backup(backup, temp_parent=self.root):
+                pass
+
+        self.assertIn("SQLite", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_extraction_failure_cleans_temp_directory(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+
+        with mock.patch.object(
+            tournee.shutil,
+            "copyfileobj",
+            side_effect=OSError("panne simulee"),
+        ):
+            with self.assertRaises(tournee.DataError) as caught:
+                with tournee._open_pretgo_backup(
+                    backup, temp_parent=self.root
+                ):
+                    pass
+
+        self.assertIn("Extraction", str(caught.exception))
+        self._assert_no_temp_dirs()
+
+    def test_reader_error_cleans_temp_directory(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+        temp_path = None
+
+        with self.assertRaises(tournee.DataError):
+            with tournee._open_pretgo_backup(
+                backup, temp_parent=self.root
+            ) as extracted:
+                temp_path = extracted.parent
+                raise tournee.DataError("lecture simulee impossible")
+
+        self.assertIsNotNone(temp_path)
+        self.assertFalse(temp_path.exists())
+        self._assert_no_temp_dirs()
+
+    def test_load_students_uses_backup_source(self):
+        backup = self._archive({"gestion_prets.db": self.db_bytes})
+        students, source = tournee.load_students(
+            backup,
+            source_kind="backup",
+            reference=dt.datetime(2026, 12, 5, 23, 21),
+        )
+
+        self.assertEqual(students, [])
+        self.assertIn("Sauvegarde PretGo", source)
+
+
+class TourneeClassificationTests(unittest.TestCase):
+    def _report_with_lesson(
+        self,
+        subject: str,
+        teacher: str,
+        at: dt.time,
+        start_hour: int,
+        end_hour: int,
+    ):
+        lesson = whereis.Lesson(
+            start=dt.datetime(2026, 12, 7, start_hour, 0),
+            end=dt.datetime(2026, 12, 7, end_hour, 0),
+            subject=subject,
+            teacher=teacher,
+            room="",
+            group="",
+            canceled=False,
+        )
+        result = whereis.TimetableResult(status="ok", tab=60, lessons=[lesson])
+        roster = [whereis.StudentRef("DUPONT Marie", "1", "501")]
+        with mock.patch.object(whereis, "fetch_roster", return_value=roster):
+            with mock.patch.object(
+                whereis, "fetch_timetable", return_value=result
+            ):
+                return tournee.build_report(
+                    [student("DUPONT", "Marie", "501")],
+                    context(["501"]),
+                    dt.date(2026, 12, 7),
+                    at,
+                )
+
+    def test_pause_is_not_in_tournee(self):
+        report = self._report_with_lesson(
+            "PAUSE MERIDIENNE", "", dt.time(12, 30), 12, 13
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.off_pause), 1)
+        self.assertEqual(report.off_pause[0].status, "pause")
+        self.assertEqual(report.unresolved, [])
+
+    def test_eps_is_not_in_tournee(self):
+        report = self._report_with_lesson(
+            "ED.PHYSIQUE & SPORT.", "M. PROF", dt.time(10, 15), 10, 11
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.off_eps), 1)
+        self.assertEqual(report.off_eps[0].status, "eps")
+        self.assertEqual(report.off_eps[0].lesson.teacher, "M. PROF")
+        self.assertEqual(report.unresolved, [])
+
+    def test_known_teacher_without_class_is_professor(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DORN D.", "N": "1", "G": 3}]
+        )
+
+        report = tournee.build_report(
+            [student("DORN", "Daniel", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.status, "personnel")
+        self.assertIn("DORN", entry.matched_name)
+        self.assertEqual(entry.matched_kind, "professeur")
+        self.assertEqual(entry.matched_category, "professeur")
+        self.assertEqual(entry.matched_label, "Professeur")
+        self.assertEqual(entry.matched_function, "")
+        compact = tournee_cli.format_report(report)
+        self.assertIn("DORN Daniel (Professeur)", compact)
+        self.assertNotIn("| Pronote :", compact)
+        detailed = tournee_cli.format_report(report, verbose=True)
+        self.assertIn("DORN Daniel (Professeur) | Pronote : M. DORN D.", detailed)
+        payload = tournee.report_to_dict(report)["personnel"][0]
+        self.assertEqual(payload["personnel_type"], "professeur")
+        self.assertEqual(payload["personnel_label"], "Professeur")
+        self.assertEqual(payload["personnel_kind"], "professeur")
+        self.assertNotIn("personnel_fonction", payload)
+        self.assertEqual(report.unresolved, [])
+        self.assertEqual(report.pronote_requests, 1)
+
+    def test_known_direction_staff_is_personnel_de_direction(self):
+        client = FakePersonnelClient(
+            staff=[
+                {
+                    "L": "Mme LELAQUAIS Johanna",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"L": "Chef d'établissement adjoint"}},
+                }
+            ]
+        )
+
+        report = tournee.build_report(
+            [student("LELAQUAIS", "Johanna", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_kind, "personnel")
+        self.assertEqual(entry.matched_category, "personnel_de_direction")
+        self.assertEqual(entry.matched_label, "Personnel de direction")
+        self.assertEqual(entry.matched_function, "Chef d'établissement adjoint")
+        compact = tournee_cli.format_report(report)
+        self.assertIn("LELAQUAIS Johanna (Personnel de direction)", compact)
+        self.assertNotIn("Chef d'établissement adjoint", compact)
+        self.assertNotIn("| Pronote :", compact)
+        detailed = tournee_cli.format_report(report, verbose=True)
+        self.assertIn(
+            "LELAQUAIS Johanna (Personnel de direction — "
+            "Chef d'établissement adjoint)",
+            detailed,
+        )
+        self.assertIn("Pronote : Mme LELAQUAIS Johanna", detailed)
+        payload = tournee.report_to_dict(report)["personnel"][0]
+        self.assertEqual(payload["personnel_type"], "personnel_de_direction")
+        self.assertEqual(payload["personnel_label"], "Personnel de direction")
+        self.assertEqual(payload["personnel_kind"], "personnel")
+        self.assertEqual(
+            payload["personnel_fonction"], "Chef d'établissement adjoint"
+        )
+        self.assertEqual(report.unresolved, [])
+
+    def test_missing_function_falls_back_to_personnel(self):
+        client = FakePersonnelClient(
+            staff=[{"L": "Mme SANSFONCTION Sofia", "N": "2", "G": 34}]
+        )
+
+        report = tournee.build_report(
+            [student("SANSFONCTION", "Sofia", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_kind, "personnel")
+        self.assertEqual(entry.matched_category, "personnel")
+        self.assertEqual(entry.matched_label, "Personnel")
+        self.assertEqual(entry.matched_function, "")
+        self.assertIn("SANSFONCTION Sofia (Personnel)", tournee_cli.format_report(report))
+
+    def test_same_person_in_teacher_and_staff_takes_direction(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. MARTIN E.", "N": "1", "G": 3}],
+            staff=[
+                {
+                    "L": "M. MARTIN Eric",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"L": "Chef d'établissement adjoint"}},
+                }
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("MARTIN", "Eric", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_name, "M. MARTIN Eric")
+        self.assertEqual(entry.matched_category, "personnel_de_direction")
+        self.assertEqual(entry.matched_label, "Personnel de direction")
+
+    def test_generic_staff_entry_does_not_override_teacher(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DUPONT D.", "N": "1", "G": 3}],
+            staff=[
+                {
+                    "L": "M. DUPONT Daniel",
+                    "N": "2",
+                    "G": 34,
+                    "fonction": {"V": {"N": "0"}},
+                }
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("DUPONT", "Daniel", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        entry = report.personnel[0]
+        self.assertEqual(entry.matched_name, "M. DUPONT D.")
+        self.assertEqual(entry.matched_category, "professeur")
+        self.assertEqual(entry.matched_label, "Professeur")
+
+    def test_teacher_initial_must_match_first_name(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. TOUSSAINT E.", "N": "3", "G": 3}],
+            staff=[
+                {"L": "Mme TOUSSAINT Florence", "N": "4", "G": 34}
+            ],
+        )
+
+        report = tournee.build_report(
+            [student("TOUSSAINT", "Eric", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        self.assertEqual(report.personnel[0].matched_kind, "professeur")
+        self.assertEqual(report.personnel[0].matched_category, "professeur")
+        self.assertEqual(report.personnel[0].matched_label, "Professeur")
+        self.assertEqual(report.unresolved, [])
+
+    def test_unknown_name_without_class_is_a_real_anomaly(self):
+        client = FakePersonnelClient(
+            teachers=[{"L": "M. DORN D.", "N": "1", "G": 3}]
+        )
+
+        report = tournee.build_report(
+            [student("INCONNU", "Xavier", "")],
+            context([], client=client),
+            dt.date(2026, 12, 7),
+            dt.time(10, 0),
+        )
+
+        self.assertEqual(report.personnel, [])
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.unresolved), 1)
+        entry = report.unresolved[0]
+        self.assertEqual(entry.status, "classe_inconnue")
+        self.assertIn("aucun personnel", entry.message)
+
+
+class TourneeTextTests(unittest.TestCase):
+    def _report(self) -> tournee.Report:
+        lesson = whereis.Lesson(
+            start=dt.datetime(2026, 12, 7, 10, 15),
+            end=dt.datetime(2026, 12, 7, 11, 10),
+            subject="FRANCAIS",
+            teacher="M. PROF",
+            room="L105",
+            group="",
+            canceled=False,
+        )
+        entry = tournee.RouteEntry(
+            student=student("DUPONT", "Marie", "501"),
+            status="en_cours",
+            lesson=lesson,
+        )
+        stop = tournee.Stop(
+            start=lesson.start, end=lesson.end, room="L105", entries=[entry]
+        )
+        return tournee.Report(
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            total_students=1,
+            selected_students=1,
+            stops=[stop],
+            no_course=[],
+            unresolved=[],
+            pronote_requests=3,
+        )
+
+    def test_compact_line_has_time_room_student_and_materiel_only(self):
+        text = tournee_cli.format_report(self._report())
+
+        self.assertIn(
+            "10:15-11:10 | Salle : L105 | DUPONT Marie (501) | "
+            "Matériel : Materiel",
+            text,
+        )
+        self.assertNotIn("FRANCAIS", text)
+        self.assertNotIn("M. PROF", text)
+        self.assertNotIn("10:15-11:10  Salle : L105", text)
+
+    def test_verbose_restores_group_header_subject_and_teacher(self):
+        text = tournee_cli.format_report(self._report(), verbose=True)
+
+        self.assertIn("10:15-11:10  Salle : L105", text)
+        self.assertIn(
+            "  - DUPONT Marie (501) | FRANCAIS | M. PROF | "
+            "Matériel : Materiel",
+            text,
+        )
+
+    def test_compact_no_course_does_not_repeat_the_section_message(self):
+        report = self._report()
+        report.stops = []
+        report.no_course = [
+            tournee.RouteEntry(
+                student=student("MARTIN", "Paul", "502"),
+                status="sans_cours",
+                message="aucun cours aujourd'hui",
+            )
+        ]
+
+        compact = tournee_cli.format_report(report)
+        self.assertIn("Sans cours aujourd'hui (1)", compact)
+        self.assertNotIn("aucun cours aujourd'hui", compact)
+
+        detailed = tournee_cli.format_report(report, verbose=True)
+        self.assertIn("aucun cours aujourd'hui", detailed)
+
+
+class PersonnelCategoryTests(unittest.TestCase):
+    def test_observed_functions_map_to_readable_categories(self):
+        cases = {
+            "Chef d'établissement": (
+                "personnel_de_direction",
+                "Personnel de direction",
+            ),
+            "Chef d'établissement adjoint": (
+                "personnel_de_direction",
+                "Personnel de direction",
+            ),
+            "CPE": ("vie_scolaire", "Vie scolaire"),
+            "Assistant d'éducation": ("vie_scolaire", "Vie scolaire"),
+            "AESH": ("aesh", "AESH"),
+            "Service Général": ("agent", "Agent"),
+            "Cuisinier": ("cuisine", "Cuisine"),
+            "Technicien de Laboratoire": ("laboratoire", "Laboratoire"),
+            "Intendant du Gondor": ("intendance", "Intendance"),
+            "RUGBY": ("personnel", "Personnel"),
+            "": ("personnel", "Personnel"),
+        }
+
+        for function, expected in cases.items():
+            with self.subTest(function=function):
+                category, label, _priority = tournee._staff_category(function)
+                self.assertEqual((category, label), expected)
+
+
+class TourneeLibContractTests(unittest.TestCase):
+    """Tests directs du contrat public de PretGo/tournee_lib.py."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="tournee-lib-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def _gateway(self):
+        lessons = {
+            "501": whereis.Lesson(
+                start=dt.datetime(2026, 12, 5, 10, 15),
+                end=dt.datetime(2026, 12, 5, 11, 10),
+                subject="MATHEMATIQUES",
+                teacher="DUPONT",
+                room="L105",
+                group="",
+                canceled=False,
+            ),
+            "502": whereis.Lesson(
+                start=dt.datetime(2026, 12, 5, 12, 5),
+                end=dt.datetime(2026, 12, 5, 12, 55),
+                subject="Pause meridienne",
+                teacher="",
+                room="Cantine",
+                group="",
+                canceled=False,
+            ),
+            "503": whereis.Lesson(
+                start=dt.datetime(2026, 12, 5, 10, 15),
+                end=dt.datetime(2026, 12, 5, 11, 10),
+                subject="EPS",
+                teacher="MARTIN",
+                room="Gymnase",
+                group="",
+                canceled=False,
+            ),
+        }
+        rosters = {
+            "501": [whereis.StudentRef("DUPONT Marie", "1", "501")],
+            "502": [whereis.StudentRef("MARTIN Paul", "2", "502")],
+            "503": [whereis.StudentRef("BERNARD Luc", "3", "503")],
+        }
+        return tournee.PronoteGateway(
+            classes=[FakeClass(name) for name in lessons],
+            class_kinds={},
+            roster=lambda class_obj, kind: rosters[class_obj.name],
+            timetable=lambda hit, day: whereis.TimetableResult(
+                status="ok", tab=60, lessons=[lessons[hit.class_name]]
+            ),
+            summarize=whereis.summarize_lessons,
+            personnel=lambda: (
+                [
+                    tournee.Person(
+                        name="DURAND Sophie",
+                        kind="personnel",
+                        function="Agent d'accueil",
+                        category="personnel",
+                        label="Personnel",
+                        priority=1,
+                        source="test",
+                    )
+                ],
+                1,
+            ),
+        )
+
+    def _csv(self) -> Path:
+        path = self.root / "retards.csv"
+        path.write_text(
+            "nom;prenom;classe;materiel;date_pret\n"
+            "DUPONT;Marie;501;Calculatrice;2026-11-24\n"
+            "MARTIN;Paul;502;Clé USB;2026-11-24\n"
+            "BERNARD;Luc;503;Casque;2026-11-24\n"
+            "DURAND;Sophie;;Badge;2026-11-24\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def test_structured_result_has_tournee_pause_eps_personnel_and_counters(self):
+        result = tournee.run_tournee(
+            self._csv(),
+            day=dt.date(2026, 12, 5),
+            at=dt.time(10, 30),
+            limit=0,
+            pronote=self._gateway(),
+            source_kind="csv",
+        )
+
+        self.assertEqual(result["count"], 4)
+        self.assertEqual(result["total"], 4)
+        self.assertFalse(result["truncated"])
+        self.assertEqual(result["tournee_count"], 1)
+        self.assertEqual(len(result["stops"]), 1)
+        self.assertEqual(result["stops"][0]["room"], "L105")
+        self.assertEqual(result["stops"][0]["students"][0]["name"], "DUPONT Marie")
+        self.assertEqual(len(result["pause"]), 1)
+        self.assertEqual(result["pause"][0]["status"], "pause")
+        self.assertEqual(len(result["eps"]), 1)
+        self.assertEqual(result["eps"][0]["status"], "eps")
+        self.assertEqual(len(result["personnel"]), 1)
+        self.assertEqual(result["personnel"][0]["status"], "personnel")
+        self.assertEqual(result["unresolved"], [])
+        self.assertEqual(result["pronote_requests"], 7)
+        json.dumps(result)
+
+    def test_run_tournee_prints_nothing(self):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            tournee.run_tournee(
+                self._csv(),
+                day=dt.date(2026, 12, 5),
+                at=dt.time(10, 30),
+                limit=0,
+                pronote=self._gateway(),
+                source_kind="csv",
+            )
+
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_pretgo_database_is_opened_read_only_and_left_untouched(self):
+        path = self.root / "gestion_prets.db"
+        BackupTests._create_database(path)
+        before = path.read_bytes()
+        before_mtime = path.stat().st_mtime_ns
+
+        self.assertIn("mode=ro", tournee._db_uri(path))
+        students, source = tournee.load_students(
+            path,
+            source_kind="db",
+            reference=dt.datetime(2026, 12, 5, 23, 21),
+        )
+
+        self.assertEqual(students, [])
+        self.assertIn("PretGo", source)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(path.stat().st_mtime_ns, before_mtime)
+
+
+if __name__ == "__main__":
+    unittest.main()
