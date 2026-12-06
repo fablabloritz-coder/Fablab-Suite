@@ -50,6 +50,12 @@ services:
     pids_limit: 256
     environment:
       FLASK_DEBUG: "0"
+      # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
+      # Sans jeton, le bandeau est masqué et la page reste utilisable.
+      PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
+      FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:3000/', timeout=5)"]
       interval: 30s

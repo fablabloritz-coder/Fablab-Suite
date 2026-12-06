@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.23.0",
+      "date": "2026-12-06",
+      "title": "Accueil lanceur : outils, raccourcis et bandeau PretGo",
+      "notes": [
+        "La page d'accueil devient un lanceur : outils FabSuite, raccourcis web et une seule alerte du jour, sur ordinateur comme sur téléphone.",
+        "Bandeau « ce qui presse aujourd'hui » alimenté par PretGo en lecture seule ; masqué sans erreur si PretGo est injoignable ou non configuré.",
+        "Raccourcis stockés en base et modifiables par l'admin : ajout, renommage, URL, suppression et ordre depuis /raccourcis.",
+        "Le tableau de bord configurable (grille, widgets, profils) reste disponible sur /tableau-de-bord."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.23.0"
+    },
+    {
       "version": "1.22.0",
       "date": "2026-12-06",
       "title": "Connexion FabDesk (OIDC) optionnelle",
@@ -304,34 +316,6 @@
         "Migrations SQLite durcies : version de schéma tracée dans la base et contrôlée au démarrage.",
         "Suivi centralisé des migrations avec historique idempotent pour limiter les régressions de mise à jour.",
         "Validation de compatibilité schéma au boot du hub avant activation complète des services."
-      ]
-    },
-    {
-      "version": "1.5.0",
-      "date": "2026-04-11",
-      "title": "Popup de nouveautés centralisée",
-      "notes": [
-        "Ajout de la popup de nouveautés basée sur fichier JSON.",
-        "Ajout d'un lien footer pour reconsulter les mises à jour à tout moment.",
-        "Affichage conditionnel une fois par release via signature stockée localement."
-      ]
-    },
-    {
-      "version": "1.4.2",
-      "date": "2026-03-21",
-      "title": "Confort de navigation et UX d'accueil",
-      "notes": [
-        "Autofocus automatique sur la barre de recherche au chargement de la page.",
-        "Amélioration de la fluidité du flux de recherche pour un usage quotidien plus rapide."
-      ]
-    },
-    {
-      "version": "1.4.0",
-      "date": "2026-03-15",
-      "title": "Personnalisation des groupes et widgets",
-      "notes": [
-        "Ajout de la couleur de fond par groupe pour différencier visuellement les zones.",
-        "Ajout d'un widget dédié pour enrichir le tableau de bord FabHome."
       ]
     }
   ],

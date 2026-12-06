@@ -32,7 +32,7 @@ def _services_for_view(services):
     return view
 
 
-@bp.route('/')
+@bp.route('/tableau-de-bord')
 def index():
     # Le mode edition modifie la configuration : il demande une connexion.
     if request.args.get('edit') and not session.get('admin_logged_in'):

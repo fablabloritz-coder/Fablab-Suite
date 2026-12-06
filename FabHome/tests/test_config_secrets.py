@@ -66,9 +66,9 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
                 self.service_id, "Service secret", "generic",
                 "http://service.test", API_SECRET)
 
-    def test_accueil_anonyme_ne_divulgue_aucun_secret(self):
+    def test_tableau_de_bord_anonyme_ne_divulgue_aucun_secret(self):
         client = self.app.test_client()
-        response = client.get("/")
+        response = client.get("/tableau-de-bord")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertNotIn(CALDAV_SECRET, body)

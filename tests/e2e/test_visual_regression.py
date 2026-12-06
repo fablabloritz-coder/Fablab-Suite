@@ -37,7 +37,7 @@ class LaunchpadVisualTests(unittest.TestCase):
     def _open_settings(self, run):
         """Ouvre les réglages depuis le mode édition, seul endroit qui les offre."""
         page = run.page
-        page.goto(run.base + "/?edit=1", wait_until="load")
+        page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         page.click('[data-action="open-settings"]')
         page.wait_for_selector("#settingsModal.show")
@@ -53,7 +53,7 @@ class LaunchpadVisualTests(unittest.TestCase):
 
     def _show_home(self, run) -> None:
         """Page d'accueil seule : ni palette d'édition, ni bouton d'édition."""
-        run.page.goto(run.base + "/", wait_until="load")
+        run.page.goto(run.base + "/tableau-de-bord", wait_until="load")
         run.dismiss_updates()
 
     def _slider(self, page, name: str, value: str) -> None:

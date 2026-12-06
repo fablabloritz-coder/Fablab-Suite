@@ -50,7 +50,7 @@ class FabHomeBentoLayoutTests(unittest.TestCase):
             grid_row=1, grid_col=2)
 
         with cls.app.test_client() as client:
-            cls.page = client.get('/').get_data(as_text=True)
+            cls.page = client.get('/tableau-de-bord').get_data(as_text=True)
 
     @classmethod
     def tearDownClass(cls):
