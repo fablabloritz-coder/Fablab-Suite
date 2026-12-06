@@ -6,7 +6,8 @@
       "title": "Correction du titre de la release 1.24.0",
       "notes": [
         "Le titre de la release 1.24.0 est publié sans préfixe dupliqué. Aucun changement fonctionnel."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.24.1"
     },
     {
       "version": "1.24.0",
