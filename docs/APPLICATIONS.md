@@ -54,6 +54,7 @@ Cas d'usage:
 Rôle:
 - afficher les informations de la suite sur écran (dashboard)
 - consommer les données de Fabtrack/PretGo en lecture
+- afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote
 - présenter des widgets dynamiques et des slides
 
 Pour qui:

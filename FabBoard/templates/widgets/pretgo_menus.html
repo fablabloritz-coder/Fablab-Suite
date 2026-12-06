@@ -1,0 +1,496 @@
+<div class="widget widget-pretgo-menus" id="widget-pretgo-menus-{{ widget_id }}" data-widget-code="pretgo_menus">
+    <header class="pm-head">
+        <div>
+            <h3><i class="bi bi-egg-fried"></i> Menu de la semaine</h3>
+            <div class="pm-week js-week">Chargement…</div>
+        </div>
+        <div class="pm-today-badge js-today-badge" hidden>Aujourd'hui</div>
+    </header>
+
+    <div class="pm-grid js-grid">
+        <div class="pm-loading"><span class="pm-spinner"></span> Chargement des menus…</div>
+    </div>
+
+    <footer class="pm-foot">
+        <span class="js-state">—</span>
+        <span class="js-fetched"></span>
+    </footer>
+</div>
+
+<style>
+.widget-pretgo-menus {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.45rem * var(--ws, 1));
+    padding: calc(0.65rem * var(--ws, 1));
+    overflow: hidden;
+    color: #e2e8f0;
+    background: linear-gradient(145deg, #0d1321 0%, #182033 100%);
+}
+.widget-pretgo-menus .pm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7rem;
+    flex: 0 0 auto;
+}
+.widget-pretgo-menus h3 {
+    margin: 0;
+    font-size: calc(1rem * var(--ws, 1));
+    font-weight: 750;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+.widget-pretgo-menus h3 i { color: #fbbf24; }
+.widget-pretgo-menus .pm-week {
+    margin-top: 0.15em;
+    color: #94a3b8;
+    font-size: calc(0.67rem * var(--ws, 1));
+    text-transform: capitalize;
+}
+.widget-pretgo-menus .pm-today-badge {
+    flex: 0 0 auto;
+    padding: 0.16em 0.55em;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    background: rgba(251, 191, 36, 0.16);
+    color: #fde68a;
+    font-size: calc(0.65rem * var(--ws, 1));
+    font-weight: 700;
+}
+.widget-pretgo-menus .pm-today-badge[hidden] { display: none; }
+.widget-pretgo-menus .pm-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--pm-days, 5), minmax(0, 1fr));
+    gap: calc(0.35rem * var(--ws, 1));
+    overflow: hidden;
+}
+.widget-pretgo-menus .pm-day {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid #263449;
+    border-radius: 0.5em;
+    overflow: hidden;
+}
+.widget-pretgo-menus .pm-day.is-today {
+    border-color: #fbbf24;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25) inset;
+    background: rgba(41, 37, 18, 0.72);
+}
+.widget-pretgo-menus .pm-day-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3em;
+    padding: 0.35em 0.45em;
+    border-bottom: 1px solid #263449;
+    background: rgba(30, 41, 59, 0.75);
+}
+.widget-pretgo-menus .pm-day.is-today .pm-day-head {
+    background: rgba(251, 191, 36, 0.15);
+}
+.widget-pretgo-menus .pm-weekday {
+    color: #e2e8f0;
+    font-size: calc(0.84rem * var(--ws, 1));
+    font-weight: 750;
+    text-transform: capitalize;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.widget-pretgo-menus .pm-date {
+    color: #94a3b8;
+    font-size: calc(0.68rem * var(--ws, 1));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.widget-pretgo-menus .pm-meals {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.35em 0.45em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+    scrollbar-width: thin;
+}
+.widget-pretgo-menus .pm-meal-title {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    color: #7dd3fc;
+    font-size: calc(0.7rem * var(--ws, 1));
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 0.22em;
+}
+.widget-pretgo-menus .pm-meal-title.soir { color: #c4b5fd; }
+.widget-pretgo-menus .pm-empty-meal {
+    color: #64748b;
+    font-size: calc(0.66rem * var(--ws, 1));
+}
+.widget-pretgo-menus .pm-dish { margin-bottom: 0.38em; }
+.widget-pretgo-menus .pm-dish:last-child { margin-bottom: 0; }
+.widget-pretgo-menus .pm-category {
+    color: #94a3b8;
+    font-size: calc(0.64rem * var(--ws, 1));
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 0.12em;
+}
+.widget-pretgo-menus .pm-item {
+    color: #e2e8f0;
+    font-size: calc(0.76rem * var(--ws, 1));
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+    margin-bottom: 0.18em;
+}
+.widget-pretgo-menus .pm-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.16em;
+    margin-top: 0.12em;
+}
+.widget-pretgo-menus .pm-tag {
+    display: inline-block;
+    padding: 0.04em 0.34em;
+    border-radius: 0.3em;
+    font-size: calc(0.62rem * var(--ws, 1));
+    font-weight: 650;
+    line-height: 1.35;
+}
+.widget-pretgo-menus .pm-tag.allergen {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(248, 113, 113, 0.42);
+}
+.widget-pretgo-menus .pm-tag.quality {
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(74, 222, 128, 0.4);
+}
+.widget-pretgo-menus .pm-empty,
+.widget-pretgo-menus .pm-loading {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55em;
+    min-height: 6em;
+    color: #94a3b8;
+    font-size: calc(0.8rem * var(--ws, 1));
+    text-align: center;
+}
+.widget-pretgo-menus .pm-empty-icon { font-size: 1.8em; }
+.widget-pretgo-menus .pm-spinner {
+    width: 1.35em;
+    height: 1.35em;
+    border: 2px solid #1e293b;
+    border-top-color: #fbbf24;
+    border-radius: 50%;
+    animation: pm-spin 1s linear infinite;
+}
+@keyframes pm-spin { to { transform: rotate(360deg); } }
+.widget-pretgo-menus .pm-foot {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6em;
+    border-top: 1px solid #1e293b;
+    padding-top: 0.32em;
+    font-size: calc(0.58rem * var(--ws, 1));
+    color: #94a3b8;
+    min-height: 1.25em;
+}
+.widget-pretgo-menus .pm-foot .is-warning { color: #fbbf24; }
+.widget-pretgo-menus .pm-foot .is-error { color: #f87171; }
+</style>
+
+<script>
+(function () {
+    const root = document.getElementById('widget-pretgo-menus-{{ widget_id }}');
+    if (!root) return;
+
+    const config = {{ config | tojson | safe }};
+    const gridEl = root.querySelector('.js-grid');
+    const weekEl = root.querySelector('.js-week');
+    const todayBadgeEl = root.querySelector('.js-today-badge');
+    const stateEl = root.querySelector('.js-state');
+    const fetchedEl = root.querySelector('.js-fetched');
+
+    const showWeekend = config.afficher_weekend === true;
+    const showAllergens = config.afficher_allergenes !== false;
+    const showLabels = config.afficher_labels !== false;
+    const interval = Math.min(3600, Math.max(30, Number(config.intervalle_rafraichissement) || 300)) * 1000;
+
+    let timer = null;
+    let inFlight = null;
+    let lastPayload = null;
+    let lastLoadedAt = 0;
+
+    function esc(value) {
+        const div = document.createElement('div');
+        div.textContent = value === null || value === undefined ? '' : String(value);
+        return div.innerHTML;
+    }
+
+    function civilDate(value) {
+        const parts = String(value || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        return Number.isNaN(dt.getTime()) ? null : dt;
+    }
+
+    function localToday() {
+        const now = new Date();
+        const pad = function (value) { return String(value).padStart(2, '0'); };
+        return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    }
+
+    function formatWeekRange(start, end) {
+        const a = civilDate(start);
+        const b = civilDate(end);
+        if (!a || !b) return '';
+        const left = a.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+        const right = b.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        return 'Semaine du ' + left + ' au ' + right;
+    }
+
+    function formatTime(value) {
+        if (!value) return '';
+        const dt = new Date(value);
+        if (Number.isNaN(dt.getTime())) return '';
+        return dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function ageLabel(seconds) {
+        const value = Math.max(0, Number(seconds) || 0);
+        if (value < 60) return "moins d'une minute";
+        if (value < 3600) return Math.round(value / 60) + ' min';
+        return Math.round(value / 3600) + ' h';
+    }
+
+    function asList(value) {
+        return Array.isArray(value) ? value.filter(Boolean) : [];
+    }
+
+    function tagsHtml(item) {
+        const tags = [];
+        if (showAllergens) {
+            asList(item.allergens).forEach(function (allergen) {
+                tags.push(`<span class="pm-tag allergen" title="Allergène">⚠ ${esc(allergen)}</span>`);
+            });
+        }
+        if (showLabels) {
+            asList(item.quality_labels).forEach(function (label) {
+                tags.push(`<span class="pm-tag quality" title="Label qualité">★ ${esc(label)}</span>`);
+            });
+        }
+        return tags.length ? `<div class="pm-tags">${tags.join('')}</div>` : '';
+    }
+
+    function renderMeal(meal, label, kindClass) {
+        if (!meal) {
+            return `
+                <div class="pm-meal">
+                    <div class="pm-meal-title ${kindClass}">${label}</div>
+                    <div class="pm-empty-meal">—</div>
+                </div>
+            `;
+        }
+        const dishes = Array.isArray(meal.dishes) ? meal.dishes : [];
+        const dishesHtml = dishes.map(function (dish) {
+            dish = dish || {};
+            const items = Array.isArray(dish.items) ? dish.items : [];
+            const itemsHtml = items.map(function (item) {
+                item = item || {};
+                return `
+                    <div class="pm-item">
+                        ${esc(item.name || '')}
+                        ${tagsHtml(item)}
+                    </div>
+                `;
+            }).join('');
+            return `
+                <div class="pm-dish">
+                    ${dish.category ? `<div class="pm-category">${esc(dish.category)}</div>` : ''}
+                    ${itemsHtml}
+                </div>
+            `;
+        }).join('');
+        return `
+            <div class="pm-meal">
+                <div class="pm-meal-title ${kindClass}">${label}</div>
+                ${dishesHtml || '<div class="pm-empty-meal">—</div>'}
+            </div>
+        `;
+    }
+
+    function renderDay(day, today) {
+        const date = civilDate(day.date);
+        const meals = Array.isArray(day.meals) ? day.meals : [];
+        const midi = meals.find(function (meal) { return meal && meal.kind === 'midi'; });
+        const soir = meals.find(function (meal) { return meal && meal.kind === 'soir'; });
+        const isToday = day.date === today;
+        const weekday = date
+            ? date.toLocaleDateString('fr-FR', { weekday: 'long' })
+            : (day.weekday || '');
+        const shortDate = date
+            ? String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0')
+            : esc(day.date || '');
+        return `
+            <section class="pm-day ${isToday ? 'is-today' : ''}">
+                <header class="pm-day-head">
+                    <span class="pm-weekday">${esc(weekday)}</span>
+                    <span class="pm-date">${shortDate}</span>
+                </header>
+                <div class="pm-meals">
+                    ${renderMeal(midi, 'Midi', 'midi')}
+                    ${renderMeal(soir, 'Soir', 'soir')}
+                </div>
+            </section>
+        `;
+    }
+
+    function render(payload) {
+        const data = payload && payload.data;
+        const state = payload && payload.state;
+        const age = payload ? Number(payload.age_seconds) || 0 : 0;
+
+        weekEl.textContent = 'Semaine en cours';
+        todayBadgeEl.hidden = true;
+        gridEl.style.removeProperty('--pm-days');
+        gridEl.innerHTML = '';
+
+        if (!data) {
+            const message = (payload && payload.error) || 'PretGo ou Pronote ne répond pas.';
+            gridEl.innerHTML = `
+                <div class="pm-empty">
+                    <div class="pm-empty-icon">🍽️</div>
+                    <div><strong>Menus indisponibles</strong></div>
+                    <div>${esc(message)}</div>
+                </div>
+            `;
+            stateEl.textContent = 'Indisponible';
+            stateEl.className = 'js-state is-error';
+            fetchedEl.textContent = payload && payload.fetched_at
+                ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+                : 'Aucune donnée reçue';
+            return;
+        }
+
+        const start = data.week_start || '';
+        const end = data.week_end || '';
+        const today = data.today || localToday();
+        const days = (Array.isArray(data.days) ? data.days : [])
+            .filter(function (day) {
+                if (!day || !day.date) return false;
+                if (start && day.date < start) return false;
+                if (end && day.date > end) return false;
+                const date = civilDate(day.date);
+                if (!showWeekend && day.date !== today && date && (date.getDay() === 0 || date.getDay() === 6)) {
+                    return false;
+                }
+                return true;
+            })
+            .sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+        weekEl.textContent = formatWeekRange(start, end) || 'Semaine en cours';
+        const hasToday = days.some(function (day) { return day.date === today; });
+        todayBadgeEl.hidden = !hasToday;
+
+        if (!days.length) {
+            gridEl.innerHTML = `
+                <div class="pm-empty">
+                    <div class="pm-empty-icon">🍽️</div>
+                    <div><strong>Aucun menu publié</strong></div>
+                    <div>La semaine en cours n'a pas encore de menu.</div>
+                </div>
+            `;
+        } else {
+            gridEl.style.setProperty('--pm-days', String(days.length));
+            gridEl.innerHTML = days.map(function (day) {
+                return renderDay(day, today);
+            }).join('');
+        }
+
+        if (state === 'cache') {
+            stateEl.textContent = 'Donnée en cache · ' + ageLabel(age);
+            stateEl.className = 'js-state is-warning';
+            stateEl.title = payload.warning || payload.error || 'PretGo indisponible';
+        } else {
+            stateEl.textContent = payload.warning || 'Donnée à jour';
+            stateEl.className = 'js-state' + (payload.warning ? ' is-warning' : '');
+            stateEl.title = payload.warning || '';
+        }
+        fetchedEl.textContent = payload.fetched_at
+            ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+            : '';
+    }
+
+    async function load() {
+        if (inFlight) inFlight.abort();
+        const controller = new AbortController();
+        inFlight = controller;
+        const abortTimer = setTimeout(function () { controller.abort(); }, 8000);
+
+        try {
+            const response = await fetch('/api/pretgo/menus', {
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            const payload = await response.json();
+            lastPayload = payload;
+            lastLoadedAt = Date.now();
+            render(payload);
+        } catch (error) {
+            if (lastPayload && lastPayload.data) {
+                render({
+                    ...lastPayload,
+                    state: 'cache',
+                    warning: 'Connexion à FabBoard interrompue ; dernière donnée connue affichée.',
+                    age_seconds: Math.round((Date.now() - lastLoadedAt) / 1000)
+                });
+            } else {
+                render({
+                    state: 'unavailable',
+                    data: null,
+                    error: 'FabBoard ne peut pas joindre PretGo pour le moment.'
+                });
+            }
+        } finally {
+            clearTimeout(abortTimer);
+            if (inFlight === controller) inFlight = null;
+        }
+    }
+
+    function tick() {
+        if (!root.isConnected) {
+            if (timer) clearInterval(timer);
+            timer = null;
+            if (inFlight) inFlight.abort();
+            return;
+        }
+        load();
+    }
+
+    load();
+    timer = setInterval(tick, interval);
+})();
+</script>

@@ -1442,6 +1442,31 @@ const WIDGET_CONFIG_DEFINITIONS = {
             ECHELLE_FIELD
         ]
     },
+    pretgo_tournee: {
+        titre: 'Tournée du jour',
+        fields: [
+            { key: 'nombre_max_arrets', label: "Nombre max d'arrêts affichés", type: 'number', default: 10, min: 1, max: 30 },
+            { key: 'afficher_eleves', label: 'Afficher le nom des élèves', type: 'checkbox', default: true },
+            { key: 'tri', label: 'Ordre de la tournée', type: 'select', options: [
+                { value: 'heure_salle', label: 'Heure puis salle' },
+                { value: 'salle', label: 'Salle' },
+                { value: 'urgence', label: 'Urgence (retard)' },
+                { value: 'etablissement', label: "Ordre de l'établissement" }
+            ], default: 'heure_salle' },
+            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 120, min: 30, max: 3600 },
+            ECHELLE_FIELD
+        ]
+    },
+    pretgo_menus: {
+        titre: 'Menu de la semaine',
+        fields: [
+            { key: 'afficher_weekend', label: 'Afficher samedi et dimanche', type: 'checkbox', default: false },
+            { key: 'afficher_allergenes', label: 'Afficher les allergènes', type: 'checkbox', default: true },
+            { key: 'afficher_labels', label: 'Afficher les labels qualité', type: 'checkbox', default: true },
+            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 300, min: 30, max: 3600 },
+            ECHELLE_FIELD
+        ]
+    },
     meteo: {
         titre: 'Météo',
         fields: [

@@ -10,6 +10,8 @@ il s'execute explicitement avec
 """
 import ast
 import hashlib
+import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
@@ -79,6 +81,169 @@ class FabsuiteCoreCopiesTests(unittest.TestCase):
         for route in MANIFEST_ROUTES:
             with self.subTest(route=route):
                 self.assertIn(route, manifest_source)
+
+
+def _pretgo_client_module():
+    """Charge le client commun depuis une copie vendored, sans réseau."""
+    path = ROOT / "FabBoard" / "fabsuite_core" / "pretgo_client.py"
+    spec = importlib.util.spec_from_file_location("_fabsuite_pretgo_contract", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+PRETGO = _pretgo_client_module()
+
+
+class PretGoClientContractTests(unittest.TestCase):
+    """Le client commun doit distinguer frais, cache et indisponible."""
+
+    TOURNEE = {
+        "date": "2026-12-07",
+        "at": "10:30",
+        "sort_mode": "salle",
+        "count": 2,
+        "total": 4,
+        "truncated": True,
+        "stops": [],
+    }
+    MENUS = {
+        "week_start": "2026-12-07",
+        "week_end": "2026-12-13",
+        "days": [{"date": "2026-12-07", "meals": []}],
+    }
+
+    def setUp(self):
+        self.now = 1000.0
+        self.calls = []
+        self.response = (200, self.TOURNEE, "")
+
+        def transport(url, headers, timeout):
+            self.calls.append((url, dict(headers), timeout))
+            return self.response
+
+        self.client = PRETGO.PretGoClient(
+            "http://pretgo:5000/",
+            "jeton-secret",
+            timeout=2,
+            cache_ttl=60,
+            stale_ttl=3600,
+            transport=transport,
+            clock=lambda: self.now,
+        )
+
+    def test_tournee_envoie_le_jeton_et_ne_reessaie_pas(self):
+        result = self.client.get_tournee(date="2026-12-07", tri="salle")
+
+        self.assertEqual(result.state, PRETGO.STATE_FRESH)
+        self.assertTrue(result.ok)
+        self.assertEqual(len(self.calls), 1)
+        url, headers, timeout = self.calls[0]
+        self.assertEqual(
+            url,
+            "http://pretgo:5000/api/fabsuite/tournee?date=2026-12-07&tri=salle",
+        )
+        self.assertEqual(headers["Authorization"], "Bearer jeton-secret")
+        self.assertEqual(timeout, 2)
+
+    def test_cache_frais_evite_un_second_appel(self):
+        first = self.client.get_tournee(date="2026-12-07")
+        self.now += 30
+        second = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(first.state, PRETGO.STATE_FRESH)
+        self.assertEqual(second.state, PRETGO.STATE_FRESH)
+        self.assertTrue(second.from_cache)
+        self.assertEqual(second.age_seconds, 30)
+        self.assertEqual(second.data, first.data)
+
+    def test_repli_sur_la_derniere_donnee_avec_son_age(self):
+        self.client.get_tournee(date="2026-12-07")
+        self.now += 120
+        self.response = (None, None, "timed out")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_CACHE)
+        self.assertTrue(result.ok)
+        self.assertTrue(result.from_cache)
+        self.assertEqual(result.code, "timeout")
+        self.assertEqual(result.age_seconds, 120)
+        self.assertEqual(result.data["count"], 2)
+        self.assertIn("Dernière donnée connue", result.warning)
+
+    def test_indisponible_sans_cache(self):
+        self.response = (None, None, "connexion refusée")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertFalse(result.ok)
+        self.assertIsNone(result.data)
+        self.assertEqual(result.code, "unreachable")
+
+    def test_jeton_refuse_est_explicite(self):
+        self.response = (401, {"code": "unauthorized", "error": "jeton refusé"}, "HTTP 401")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "unauthorized")
+        self.assertEqual(result.status, 401)
+
+    def test_menu_interdit_est_explicite(self):
+        self.response = (
+            403,
+            {"code": "menu_forbidden", "error": "Menus non autorisés pour ce compte."},
+            "HTTP 403",
+        )
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "menu_forbidden")
+        self.assertEqual(result.status, 403)
+        self.assertIn("non autorisés", result.error)
+
+    def test_menus_ne_demande_jamais_la_semaine_suivante(self):
+        self.response = (200, self.MENUS, "")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_FRESH)
+        self.assertEqual(len(self.calls), 1)
+        url = self.calls[0][0]
+        self.assertEqual(url, "http://pretgo:5000/api/fabsuite/menus")
+        self.assertNotIn("week", url)
+        self.assertNotIn("next", url)
+
+    def test_configuration_absente_ne_contacte_pas_le_reseau(self):
+        client = PRETGO.PretGoClient("http://pretgo:5000", "", transport=self._fail)
+
+        result = client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "not_configured")
+
+    def _fail(self, *args, **kwargs):  # pragma: no cover - ne doit pas être appelé
+        raise AssertionError("le transport ne doit pas être appelé")
+
+    def test_reponse_invalide_est_une_indisponibilite(self):
+        self.response = (200, {"inattendu": True}, "")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "invalid_response")
+
+    def test_la_sortie_ne_contient_jamais_le_jeton(self):
+        self.response = (200, self.MENUS, "")
+        self.client.get_menus()
+        result = self.client.get_menus()
+
+        self.assertNotIn("jeton-secret", str(result.to_dict()))
 
 
 class AdminAuthWiringTests(unittest.TestCase):

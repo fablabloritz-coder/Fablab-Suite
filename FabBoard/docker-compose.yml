@@ -20,6 +20,11 @@ services:
       # Adaptez les URLs si les apps tournent sur un autre hôte
       FABTRACK_URL: ${FABTRACK_URL:-http://host.docker.internal:5555}
       PRETGO_URL: ${PRETGO_URL:-http://host.docker.internal:5000}
+      # Même jeton que PretGo ; vide = widgets PretGo indisponibles, sans erreur bloquante.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
+      FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
+      FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
