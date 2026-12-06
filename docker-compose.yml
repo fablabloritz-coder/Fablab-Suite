@@ -130,6 +130,7 @@ services:
       PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5000/', timeout=5)"]
       interval: 30s

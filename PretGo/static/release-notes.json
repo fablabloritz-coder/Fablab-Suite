@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.22.0",
+      "date": "2026-12-06",
+      "title": "PretGo : API Pronote lecture seule pour FabBoard",
+      "notes": [
+        "PretGo expose deux endpoints inter-apps en lecture seule : GET /api/fabsuite/tournee (format exact de report_to_dict, avec le mode de tri utilisé) et GET /api/fabsuite/menus (semaine en cours, repas midi/soir, catégories, allergènes et labels qualité).",
+        "Les deux routes sont réservées aux applications de la suite par le jeton partagé PRETGO_API_TOKEN (Authorization Bearer ou X-FabSuite-Token) ; sans jeton configuré, l'API répond 503 et ne sert aucune donnée. Aucun mot de passe Pronote n'est renvoyé.",
+        "La lecture des menus est portée depuis tools/pronote (PageMenus onglet 10, contrôle du droit « consulter le menu », allergènes et labels distincts) et garde une seule requête Pronote par semaine en cache ; la tournée garde son cache de 5 minutes. Pronote injoignable ou droit manquant renvoient un JSON 401/403/502/503 explicite, jamais une 500 muette.",
+        "Documentation des endpoints, du cache et des codes d'erreur dans PretGo/README.md et tools/pronote/README.md ; FabBoard est le premier consommateur prévu."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.22.0"
+    },
+    {
       "version": "1.21.0",
       "date": "2026-12-06",
       "title": "Tournée : configuration d'établissement persistée en base",
@@ -293,14 +305,6 @@
         "<strong>Filtre « Retours partiels »</strong> — la page Retour n'affiche que les prêts entamés dont un objet au moins est déjà revenu, pour retrouver en un clic ce qu'il reste à récupérer ; la recherche par nom reste combinable avec le filtre."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.2"
-    },
-    {
-      "version": "1.10.1",
-      "date": "2026-11-14",
-      "title": "Retours partiels visibles dans la liste des retours",
-      "notes": [
-        "<strong>Progression affichée</strong> — chaque prêt de la page Retour indique le nombre d'objets qu'il contient, et remplace ce compteur par un badge « Retour partiel : 1/2 rendus » dès qu'un objet est revenu, avec un lien vers la fiche."
-      ]
     }
   ],
   "_source": "manuel"
