@@ -644,7 +644,10 @@ class MenuParsingTests(unittest.TestCase):
 
         self.assertEqual(
             str(caught.exception),
-            "Pronote injoignable, menus indisponibles.",
+            pronote_menus.UNAVAILABLE_MESSAGE,
+        )
+        self.assertIn(
+            "/admin/reglages#section-pronote", str(caught.exception)
         )
         self.assertNotIn("connexion refusee", str(caught.exception))
 

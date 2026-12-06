@@ -137,6 +137,12 @@ def get_tournee(
             message = str(exc) or UNAVAILABLE_MESSAGE
             _write_cache(key, data=None, error=message)
             raise TourneeUnavailable(message) from exc
+        except PronoteUnavailable as exc:
+            # Conserve « non configure » et le lien vers les reglages ; une
+            # panne reseau reste aussi affichable sans donnee sensible.
+            message = str(exc) or UNAVAILABLE_MESSAGE
+            _write_cache(key, data=None, error=message)
+            raise TourneeUnavailable(message) from exc
         except DataError as exc:
             # Une base absente ou illisible ne doit pas etre mise en cache longue.
             raise TourneeUnavailable(DB_UNAVAILABLE_MESSAGE) from exc

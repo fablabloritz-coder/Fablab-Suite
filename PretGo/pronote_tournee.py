@@ -4,19 +4,26 @@ Ce module porte uniquement les lectures necessaires a ``tournee_lib`` :
 connexion vie scolaire, listes de classe et emplois du temps. Il ne remplace
 pas ``tools/pronote/whereis.py`` et ne modifie aucune donnee Pronote.
 
-Configuration (variables d'environnement, jamais dans le depot) :
+Configuration : base PretGo (Reglages -> Connexion Pronote) en priorite,
+puls variables d'environnement en repli :
     PRONOTE_URL, PRONOTE_USERNAME, PRONOTE_PASSWORD
-    PRONOTE_ACCOUNT_PIN / PRONOTE_DEVICE_NAME (optionnel)
+    PRONOTE_SPACE, PRONOTE_ACCOUNT_PIN / PRONOTE_DEVICE_NAME (optionnel)
+Le mot de passe n'est jamais journalise ni renvoye par ce module.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import os
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from pronote_config import (
+    CONFIGURE_HINT,
+    PronoteConfig as _Config,
+    load_effective_config,
+    validate_config,
+)
 from tournee_lib import PronoteGateway, load_personnel
 
 ROSTER_TAB = 105
@@ -24,11 +31,46 @@ TIMETABLE_TABS_IN_ORDER = (60, 16, 171)
 SEARCH_WINDOW_DAYS = 14
 SEARCH_WINDOW_WEEKS = 3
 DEFAULT_SEATS_PER_HOUR = 2.0
-UNAVAILABLE_MESSAGE = "Pronote injoignable, tournée indisponible."
+UNAVAILABLE_MESSAGE = f"Pronote injoignable, tournée indisponible. {CONFIGURE_HINT}"
+NOT_CONFIGURED_MESSAGE = f"Pronote n'est pas configuré. {CONFIGURE_HINT}"
+AUTH_REFUSED_MESSAGE = (
+    "Identifiants Pronote refusés. Vérifiez l'identifiant, le mot de passe "
+    "et l'espace du compte."
+)
+MFA_MESSAGE = (
+    "Double authentification Pronote requise : renseignez le PIN et le nom "
+    "d'appareil, ou validez la double authentification sur le compte."
+)
+UNREACHABLE_MESSAGE = (
+    "Serveur Pronote injoignable. Vérifiez l'URL, le réseau et la "
+    "disponibilité du serveur."
+)
+SERVER_ERROR_MESSAGE = (
+    "Pronote n'a pas pu établir la connexion. Vérifiez l'URL, l'espace du "
+    "compte et l'état du serveur."
+)
 
 
 class PronoteUnavailable(Exception):
     """Pronote est absent, mal configure ou n'a pas repondu."""
+
+
+class PronoteNotConfigured(PronoteUnavailable):
+    """Aucune source complete (base ni environnement) n'est disponible."""
+
+    code = "pronote_non_configure"
+
+
+class PronoteAuthError(PronoteUnavailable):
+    """Pronote a refuse les identifiants."""
+
+    code = "identifiants_refuses"
+
+
+class PronoteMFAError(PronoteUnavailable):
+    """Le compte exige une double authentification (PIN/appareil)."""
+
+    code = "double_auth_requise"
 
 
 @dataclass(frozen=True)
@@ -67,19 +109,6 @@ class TimetableResult:
     lessons: list[Lesson] = field(default_factory=list)
     attempts: list[TimetableAttempt] = field(default_factory=list)
     detail: str = ""
-
-
-@dataclass(frozen=True)
-class _Config:
-    url: str
-    username: str
-    password: str
-    account_pin: str = ""
-    device_name: str = ""
-
-
-def _env(name: str) -> str:
-    return (os.environ.get(name) or "").strip()
 
 
 def _clean(value: Any, limit: int = 300) -> str:
@@ -695,33 +724,61 @@ def _install_pronotepy_compat() -> None:
 
 
 def _load_config() -> _Config:
-    url = _env("PRONOTE_URL")
-    username = _env("PRONOTE_USERNAME")
-    password = _env("PRONOTE_PASSWORD")
-    if not url or not username or not password:
-        raise PronoteUnavailable(UNAVAILABLE_MESSAGE)
-    if _env("PRONOTE_SPACE") not in ("", "auto", "viescolaire"):
-        raise PronoteUnavailable(UNAVAILABLE_MESSAGE)
-    return _Config(
-        url=url,
-        username=username,
-        password=password,
-        account_pin=_env("PRONOTE_ACCOUNT_PIN"),
-        device_name=_env("PRONOTE_DEVICE_NAME"),
-    )
+    """Base PretGo d'abord, variables d'environnement en repli."""
+    config = load_effective_config()
+    if config is None:
+        raise PronoteNotConfigured(NOT_CONFIGURED_MESSAGE)
+    return config
 
 
-def build_client() -> Any:
+def _classify_connection_error(exc: Exception) -> PronoteUnavailable:
+    """Traduit une erreur pronotepy en message fixe, sans donnee sensible."""
+    name = type(exc).__name__
+    text = str(exc).casefold()
+    if name == "MFAError" or any(
+        marker in text
+        for marker in ("pin is required", "invalid pin", "device identifier")
+    ):
+        return PronoteMFAError(MFA_MESSAGE)
+    if name in {"ENTLoginError", "CryptoError"} or any(
+        marker in text
+        for marker in (
+            "identifiant",
+            "password",
+            "mot de passe",
+            "credential",
+            "authentification",
+        )
+    ):
+        return PronoteAuthError(AUTH_REFUSED_MESSAGE)
+    if name in {
+        "ConnectionError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "Timeout",
+        "SSLError",
+        "ProxyError",
+    } or any(marker in text for marker in ("unable to connect", "timeout")):
+        return PronoteUnavailable(UNREACHABLE_MESSAGE)
+    return PronoteUnavailable(SERVER_ERROR_MESSAGE)
+
+
+def build_client(
+    config: Optional[_Config] = None, *, detailed: bool = False
+) -> Any:
     """Ouvre une session Pronote vie scolaire, sans aucune ecriture.
 
     La tournee et les menus partagent cette meme connexion : PretGo reste le
     seul proprietaire des identifiants et de la session Pronote.
+    ``detailed`` est reserve au bouton de test des reglages : il expose un
+    message fixe et categorise, jamais l'exception brute de pronotepy.
     """
-    config = _load_config()
+    config = config or _load_config()
+    validate_config(config)
     try:
         import pronotepy  # type: ignore[import-not-found]
     except ImportError as exc:
-        raise PronoteUnavailable(UNAVAILABLE_MESSAGE) from exc
+        raise PronoteUnavailable(SERVER_ERROR_MESSAGE) from exc
 
     _install_pronotepy_compat()
     kwargs: dict[str, Any] = {}
@@ -738,9 +795,13 @@ def build_client() -> Any:
             **kwargs,
         )
     except Exception as exc:  # noqa: BLE001
+        if detailed:
+            raise _classify_connection_error(exc) from exc
         raise PronoteUnavailable(UNAVAILABLE_MESSAGE) from exc
 
     if not getattr(client, "logged_in", False):
+        if detailed:
+            raise PronoteAuthError(AUTH_REFUSED_MESSAGE)
         raise PronoteUnavailable(UNAVAILABLE_MESSAGE)
     return client
 

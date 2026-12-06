@@ -3,6 +3,13 @@ from flask import Blueprint, Response, flash, jsonify, redirect, render_template
 from database import init_db, reset_db, get_setting, set_setting, DATA_DIR, DOCUMENTS_DIR, BACKUP_DIR
 from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, calcul_depassement_heures, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
 from fabsuite_core.auth import change_current_password
+from pronote_config import (
+    PronoteConfigError,
+    build_test_config,
+    describe_sources,
+    save_config as save_pronote_config,
+)
+from pronote_connection_test import check_connection
 from datetime import datetime, timedelta
 import csv
 import io
@@ -234,6 +241,34 @@ def admin_reglages():
                     flash('Veuillez entrer une valeur positive.', 'danger')
             except ValueError:
                 flash('Veuillez entrer une valeur numérique valide.', 'danger')
+
+        elif action == 'pronote_config':
+            # Le mot de passe n'est jamais reaffiche, journalise ni renvoye :
+            # un champ vide conserve celui deja stocke en base.
+            try:
+                save_pronote_config(
+                    url=request.form.get('pronote_url', ''),
+                    username=request.form.get('pronote_username', ''),
+                    password=request.form.get('pronote_password', ''),
+                    space=request.form.get('pronote_space', 'viescolaire'),
+                    account_pin=request.form.get('pronote_account_pin', ''),
+                    device_name=request.form.get('pronote_device_name', ''),
+                )
+            except PronoteConfigError as exc:
+                flash(str(exc), 'danger')
+            else:
+                # Une erreur Pronote en cache ne doit pas survivre a la
+                # correction de la configuration.
+                from menus_service import clear_cache as clear_menus_cache
+                from tournee_service import clear_cache as clear_tournee_cache
+
+                clear_tournee_cache()
+                clear_menus_cache()
+                flash(
+                    'Connexion Pronote enregistrée dans la base PretGo. '
+                    'Le mot de passe ne sera plus jamais réaffiché.',
+                    'success',
+                )
 
         elif action == 'changer_mdp':
             ancien = request.form.get('ancien_mdp', '')
@@ -597,7 +632,31 @@ def admin_reglages():
                            rappel_email_scheduler_heure=get_setting('rappel_email_scheduler_heure', '09'),
                            rappel_email_scheduler_minute=get_setting('rappel_email_scheduler_minute', '00'),
                            rappel_email_scheduler_jours=get_setting('rappel_email_scheduler_jours', 'mon,tue,wed,thu,fri'),
-                           rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'))
+                           rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'),
+                           pronote=describe_sources())
+
+
+@bp.route('/admin/reglages/pronote/test', methods=['POST'])
+@admin_required
+def admin_pronote_test():
+    """Teste la connexion Pronote sans rien enregistrer (lecture seule)."""
+    try:
+        config = build_test_config(
+            url=request.form.get('pronote_url', ''),
+            username=request.form.get('pronote_username', ''),
+            password=request.form.get('pronote_password', ''),
+            space=request.form.get('pronote_space', 'viescolaire'),
+            account_pin=request.form.get('pronote_account_pin', ''),
+            device_name=request.form.get('pronote_device_name', ''),
+        )
+    except PronoteConfigError as exc:
+        response = jsonify({'ok': False, 'code': exc.code, 'message': str(exc)})
+        response.status_code = 400
+    else:
+        response = jsonify(check_connection(config))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['Pragma'] = 'no-cache'
+    return response
 
 
 def _relancer_rappel_pret(conn, pret_id, rappel_mode):

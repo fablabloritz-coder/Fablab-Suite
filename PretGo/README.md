@@ -142,7 +142,34 @@ est conservée 30 secondes pour éviter de relancer une connexion bloquée à
 chaque clic. Un seul calcul Pronote est exécuté à la fois ; les autres
 requêtes attendent le cache.
 
-Configuration (dans le `.env` racine ou `PretGo/.env`, jamais dans le dépôt) :
+La connexion se configure désormais dans **Réglages → Connexion Pronote**
+(`/admin/reglages#section-pronote`), accessible aux administrateurs : URL,
+identifiant, mot de passe, espace (`viescolaire`), PIN et nom d'appareil
+optionnels. Les valeurs sont enregistrées dans la table `parametres` de la
+base PretGo. Le mot de passe n'est jamais réaffiché : le champ revient vide
+avec la mention « enregistré » et un nouveau mot de passe le remplace
+seulement. Il n'est jamais journalisé, exporté ni renvoyé dans une réponse
+HTML ou API ; seuls des booléens d'état sont exposés. Comme le mot de passe
+SMTP, il est stocké dans la base PretGo : la base et ses sauvegardes doivent
+être protégées comme tout secret local.
+
+**Priorité : base PretGo, puis `.env` en repli.** Une instance déjà configurée
+uniquement par `.env` continue donc de fonctionner sans modification ; dès
+qu'une configuration complète (URL + identifiant + mot de passe) est
+enregistrée en base, elle prend le relais. L'écran indique la source utilisée
+et, si la base est incomplète, le repli effectif.
+
+Le bouton **Tester la connexion** ouvre une session en lecture seule, lit la
+liste des classes puis les menus de la semaine (aucune écriture Pronote),
+n'enregistre rien et borne l'attente à 8 secondes. Il distingue succès,
+identifiants refusés, espace inconnu, serveur injoignable, double
+authentification requise et droit « consulter le menu » manquant (ce dernier
+reste un avertissement : la tournée peut fonctionner sans les menus). En cas
+d'absence de configuration ou de panne, `/tournee` affiche un bouton vers
+cette section et les API renvoient un champ `config_url`.
+
+Configuration historique, conservée en repli dans le `.env` racine ou
+`PretGo/.env` (jamais dans le dépôt) :
 
 ```dotenv
 PRONOTE_URL=https://…/pronote/viescolaire.html?login=true
@@ -743,6 +770,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.24.0 — 2026-12-06
+
+#### PretGo 1.24.0 — réglages Pronote dans l'application
+
+- Nouvelle section « Connexion Pronote » dans Réglages (/admin/reglages#section-pronote) : URL, identifiant, mot de passe, espace, PIN et nom d'appareil, enregistrés dans la base PretGo. Le mot de passe n'est jamais réaffiché.
+- Priorité à la base PretGo, avec repli sur les variables d'environnement existantes : les instances déjà configurées par .env continuent de fonctionner.
+- Bouton « Tester la connexion » en lecture seule (classes + menus, 8 s maximum), sans écriture Pronote ni enregistrement du formulaire.
+- Les erreurs de /tournee et des API renvoient vers la section de configuration ; le test distingue identifiants refusés, espace inconnu, serveur injoignable et droit menus manquant.
+
+---
 
 ### v1.23.0 — 2026-12-06
 
