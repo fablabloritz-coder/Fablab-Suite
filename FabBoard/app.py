@@ -66,6 +66,7 @@ app.secret_key = load_secret_key(data_dir=DATA_DIR)
 
 # Enregistrer les blueprints
 from routes import register_blueprints
+from routes.oidc import init_oidc_sso
 register_blueprints(app)
 
 # ── Administration : compte unique admin / 1234, cookie propre a FabBoard ──
@@ -76,6 +77,10 @@ init_admin_auth(
     brand='FabBoard',
     login_redirect='/',
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 
 @app.before_request

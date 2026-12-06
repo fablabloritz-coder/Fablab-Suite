@@ -9,6 +9,7 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
+from routes.oidc import init_oidc_sso
 from routes.api_admin import check_auto_backup
 import os, gzip, logging
 
@@ -59,6 +60,10 @@ init_admin_auth(
     brand='Fabtrack',
     login_redirect='/',
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 
 _API_WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})

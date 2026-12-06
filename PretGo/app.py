@@ -18,6 +18,7 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
+from routes.oidc import init_oidc_sso
 from scheduler import email_scheduler
 from password_reset import smtp_configured
 import os
@@ -168,6 +169,10 @@ init_admin_auth(
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
     forgot_password_url=_forgot_password_url,
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 # Le marqueur evite de reimporter l'ancien hash apres une reinitialisation
 # volontaire (suppression de data/admin_auth.json).

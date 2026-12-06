@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.26.0",
+      "date": "2026-12-06",
+      "title": "Connexion FabDesk (OIDC) optionnelle",
+      "notes": [
+        "PretGo peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.",
+        "Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.0"
+    },
+    {
       "version": "1.25.1",
       "date": "2026-12-06",
       "title": "Socle OIDC partagé (inactif)",
