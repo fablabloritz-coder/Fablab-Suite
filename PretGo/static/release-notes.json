@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.20.0",
+      "date": "2026-12-06",
+      "title": "Tournée : ordre de visite par établissement",
+      "notes": [
+        "La tournée propose désormais quatre ordres de visite : créneau puis salle (défaut), salle puis créneau, retard le plus long d'abord, et disposition de mon établissement.",
+        "Le mode établissement lit un fichier JSON commun à tous les lycées (zones ordonnées, motifs de salle comme L1* ou B2) ; les salles inconnues passent en dernier, et un fichier absent ou invalide retombe sur le tri par défaut sans erreur.",
+        "La page Tournée permet d'ajouter et supprimer zones et motifs avec validation et aperçu, et la CLI expose --tri et --layout ; sans option, la sortie reste identique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.20.0"
+    },
+    {
       "version": "1.19.0",
       "date": "2026-12-06",
       "title": "Tournée : sélection par ancienneté du retard",
@@ -287,17 +298,6 @@
         "<strong>Rendre un objet à la fois</strong> — la fiche d'un prêt liste chaque objet avec son bouton « Rendre cet objet » : l'objet repasse en stock et le prêt reste ouvert pour les autres.",
         "<strong>Clôture automatique</strong> — le prêt se ferme dès que le dernier objet est rendu ; « Enregistrer le retour » et le retour en masse continuent de clôturer l'ensemble d'un coup.",
         "<strong>Traçabilité</strong> — chaque objet porte sa propre date de retour, affichée dans la fiche du prêt."
-      ]
-    },
-    {
-      "version": "1.9.1",
-      "date": "2026-11-14",
-      "title": "Prêts longue durée hors des compteurs et date de fin masquée",
-      "notes": [
-        "<strong>Compteurs cohérents</strong> — les prêts longue durée sont exclus de la liste d'accueil et des compteurs « Prêts en cours » (accueil, tableau de bord admin, page Statistiques, widget FabHome) ; l'onglet dédié reste leur seul point de consultation.",
-        "<strong>Plus de 31/12/2999 à l'écran</strong> — la date technique n'apparaît plus dans la fiche de modification, le sélecteur d'emprunteur ni le planning des réservations, qui étale le prêt sur le mois affiché.",
-        "<strong>Rappels et exports protégés</strong> — une date sentinelle vaut désormais « pas d'échéance » dans les calculs : aucun rappel email ni export CSV ne peut la reprendre.",
-        "<strong>Couverture de tests</strong> — saisie avec inventaire lié seul, texte libre seul, réservations hybrides (catégorie seule, conflits, capacité) et leur cycle de vie admin (conversion, annulation, suppression), refus de prêt en conflit (objet déjà prêté, marge de sécurité, réservation imminente, capacité), retours, prolongations et retards, compteurs, écrans, exports et rappels sont vérifiés automatiquement."
       ]
     }
   ],

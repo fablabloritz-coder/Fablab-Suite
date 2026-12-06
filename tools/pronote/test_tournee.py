@@ -1025,5 +1025,300 @@ class TourneeLibContractTests(unittest.TestCase):
         self.assertEqual(path.stat().st_mtime_ns, before_mtime)
 
 
+def _lesson(room: str, hour: int, minute: int = 15) -> SimpleNamespace:
+    start = dt.datetime(2026, 12, 7, hour, minute)
+    return SimpleNamespace(
+        start=start,
+        end=start + dt.timedelta(minutes=55),
+        subject="MATHEMATIQUES",
+        teacher="",
+        room=room,
+        group="",
+        canceled=False,
+    )
+
+
+def _build_report(entries, *, sort_mode=tournee.DEFAULT_SORT_MODE, layout=None):
+    """entries : (classe, salle, heure, retard, nom complet)."""
+    lessons = {}
+    rosters = {}
+    students = []
+    for class_name, room, hour, overdue, full_name in entries:
+        surname, first_name = full_name.split(" ", 1)
+        lessons[class_name] = _lesson(room, hour)
+        rosters[class_name] = [
+            whereis.StudentRef(full_name, class_name, class_name)
+        ]
+        students.append(
+            tournee.Student(
+                key="test:" + full_name,
+                nom=surname,
+                prenom=first_name,
+                classe=class_name,
+                materiel=["Materiel"],
+                overdue_hours=overdue,
+            )
+        )
+    gateway = tournee.PronoteGateway(
+        classes=[FakeClass(name) for name in lessons],
+        class_kinds={},
+        roster=lambda class_obj, kind: rosters[class_obj.name],
+        timetable=lambda hit, day: SimpleNamespace(
+            status="ok", lessons=[lessons[hit.class_name]], attempts=[]
+        ),
+        summarize=lambda items, instant: (items[:1], None, []),
+        personnel=lambda: ([], 0),
+    )
+    return tournee.build_report(
+        students,
+        gateway,
+        dt.date(2026, 12, 7),
+        dt.time(10, 30),
+        sort_mode=sort_mode,
+        layout=layout,
+    )
+
+
+EXAMPLE_LAYOUT = {
+    "version": 1,
+    "etablissement": "Lycée Exemple",
+    "zones": [
+        {"id": "A1", "nom": "Bâtiment A — 1er étage", "ordre": 20},
+        {"id": "B1", "nom": "Bâtiment B", "ordre": 10},
+    ],
+    "salles": [
+        {"motif": "L1*", "zone": "A1"},
+        {"motif": "B2", "zone": "B1"},
+    ],
+    "defaut": {"zone": "ZZ", "nom": "Salles non déclarées"},
+}
+
+
+class SortModeTests(unittest.TestCase):
+    def test_default_mode_is_still_creneau_then_room(self):
+        report = _build_report(
+            [
+                ("501", "L120", 10, 10.0, "DUPONT Marie"),
+                ("502", "A12", 10, 10.0, "MARTIN Paul"),
+                ("503", "L110", 10, 10.0, "BERNARD Luc"),
+            ]
+        )
+
+        self.assertEqual(
+            [stop.room for stop in report.stops], ["A12", "L110", "L120"]
+        )
+
+    def test_salle_mode_groups_by_room_before_time(self):
+        entries = [
+            ("501", "Z1", 10, 10.0, "DUPONT Marie"),
+            ("502", "A1", 12, 10.0, "MARTIN Paul"),
+            ("503", "Z1", 14, 10.0, "BERNARD Luc"),
+        ]
+
+        default = _build_report(entries)
+        by_room = _build_report(entries, sort_mode=tournee.SORT_SALLE)
+
+        self.assertEqual(
+            [(stop.room, stop.start.hour) for stop in default.stops],
+            [("Z1", 10), ("A1", 12), ("Z1", 14)],
+        )
+        self.assertEqual(
+            [(stop.room, stop.start.hour) for stop in by_room.stops],
+            [("A1", 12), ("Z1", 10), ("Z1", 14)],
+        )
+
+    def test_urgence_puts_the_longest_overdue_first_inside_a_stop(self):
+        entries = [
+            ("501", "L120", 10, 10.0, "AAA Anna"),
+            ("502", "L120", 10, 200.0, "ZZZ Zoe"),
+        ]
+
+        default = _build_report(entries)
+        urgent = _build_report(entries, sort_mode=tournee.SORT_URGENCE)
+
+        self.assertEqual(
+            [entry.student.nom for entry in default.stops[0].entries],
+            ["AAA", "ZZZ"],
+        )
+        self.assertEqual(
+            [entry.student.nom for entry in urgent.stops[0].entries],
+            ["ZZZ", "AAA"],
+        )
+
+    def test_unknown_mode_falls_back_to_the_default(self):
+        self.assertEqual(
+            tournee.normalize_sort_mode("inconnu"), tournee.DEFAULT_SORT_MODE
+        )
+        self.assertEqual(tournee.normalize_sort_mode(""), tournee.DEFAULT_SORT_MODE)
+
+    def test_sort_payload_does_not_mutate_the_cached_result(self):
+        data = {
+            "stops": [
+                {"start": "10:15", "end": "11:10", "room": "Z1", "students": []},
+                {"start": "12:00", "end": "13:00", "room": "A1", "students": []},
+            ]
+        }
+
+        ordered = tournee.sort_payload(data, tournee.SORT_SALLE)
+
+        self.assertEqual([stop["room"] for stop in data["stops"]], ["Z1", "A1"])
+        self.assertEqual([stop["room"] for stop in ordered["stops"]], ["A1", "Z1"])
+
+
+class LayoutTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="tournee-layout-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def test_schema_is_parsed_and_zone_lookup_is_normalized(self):
+        layout = tournee.parse_layout(EXAMPLE_LAYOUT)
+
+        self.assertEqual(layout.etablissement, "Lycée Exemple")
+        self.assertEqual(set(layout.zones), {"a1", "b1"})
+        self.assertEqual(tournee.zone_for_room("L120", layout).id, "A1")
+        self.assertEqual(tournee.zone_for_room("l120", layout).id, "A1")
+        self.assertEqual(tournee.zone_for_room("B2", layout).id, "B1")
+        self.assertEqual(tournee.zone_for_room("B20", layout).id, "ZZ")
+
+    def test_unknown_room_goes_last_inside_its_creneau(self):
+        layout = tournee.parse_layout(EXAMPLE_LAYOUT)
+        report = _build_report(
+            [
+                ("501", "AAA", 10, 10.0, "DUPONT Marie"),
+                ("502", "L120", 10, 10.0, "MARTIN Paul"),
+                ("503", "B2", 10, 10.0, "BERNARD Luc"),
+            ],
+            sort_mode=tournee.SORT_ETABLISSEMENT,
+            layout=layout,
+        )
+
+        self.assertEqual(
+            [stop.room for stop in report.stops], ["B2", "L120", "AAA"]
+        )
+
+    def test_etablissement_mode_without_layout_keeps_the_default_order(self):
+        report = _build_report(
+            [
+                ("501", "Z1", 10, 10.0, "DUPONT Marie"),
+                ("502", "A1", 12, 10.0, "MARTIN Paul"),
+            ],
+            sort_mode=tournee.SORT_ETABLISSEMENT,
+        )
+
+        self.assertEqual([stop.room for stop in report.stops], ["Z1", "A1"])
+
+    def test_absent_and_empty_files_fall_back_silently(self):
+        absent, absent_message = tournee.read_layout(self.root / "absent.json")
+        empty_path = self.root / "vide.json"
+        empty_path.write_text("   \n", encoding="utf-8")
+        empty, empty_message = tournee.read_layout(empty_path)
+
+        self.assertIsNone(absent)
+        self.assertEqual(absent_message, "")
+        self.assertIsNone(empty)
+        self.assertEqual(empty_message, "")
+
+    def test_invalid_json_returns_a_clear_message_and_falls_back(self):
+        path = self.root / "invalide.json"
+        path.write_text("{", encoding="utf-8")
+
+        layout, message = tournee.read_layout(path)
+
+        self.assertIsNone(layout)
+        self.assertIn("Disposition invalide", message)
+        self.assertIn("JSON invalide", message)
+        self.assertIn("Tri par défaut utilisé", message)
+
+    def test_invalid_schema_is_refused_with_a_readable_reason(self):
+        cases = [
+            ({"version": 2}, "version"),
+            ({"version": 1, "salles": [{"motif": "L?1", "zone": "A"}]}, "motif"),
+            (
+                {
+                    "version": 1,
+                    "zones": [{"id": "A"}],
+                    "salles": [{"motif": "L1*", "zone": "B"}],
+                },
+                "non déclarée",
+            ),
+            (
+                {"version": 1, "zones": [{"id": "ZZ"}]},
+                "réutiliser",
+            ),
+        ]
+
+        for payload, expected in cases:
+            with self.subTest(payload=payload):
+                with self.assertRaises(tournee.LayoutError) as caught:
+                    tournee.parse_layout(payload)
+                self.assertIn(expected, str(caught.exception))
+
+    def test_write_and_read_layout_roundtrip_is_human_readable(self):
+        layout = tournee.parse_layout(EXAMPLE_LAYOUT)
+        path = tournee.write_layout(layout, self.root / "etablissement.json")
+
+        raw = path.read_text(encoding="utf-8")
+        self.assertIn('"version": 1', raw)
+        self.assertIn("Bâtiment A", raw)
+        loaded, message = tournee.read_layout(path)
+
+        self.assertEqual(message, "")
+        self.assertIsNotNone(loaded)
+        self.assertEqual(tournee.layout_to_dict(loaded), tournee.layout_to_dict(layout))
+
+    def test_form_operations_validate_and_delete(self):
+        layout = tournee.new_layout()
+        tournee.add_zone(layout, "A1", "Bâtiment A", "20")
+        tournee.add_room(layout, "L1*", "A1")
+
+        with self.assertRaises(tournee.LayoutError):
+            tournee.add_zone(layout, "a1", "Doublon", 30)
+        with self.assertRaises(tournee.LayoutError):
+            tournee.add_room(layout, "M1*", "Inconnue")
+        with self.assertRaises(tournee.LayoutError):
+            tournee.remove_zone(layout, "A1")
+
+        tournee.remove_room(layout, 0)
+        tournee.remove_zone(layout, "A1")
+
+        self.assertEqual(layout.zones, {})
+        self.assertEqual(layout.rules, [])
+
+    def test_layout_preview_lists_the_final_order(self):
+        layout = tournee.parse_layout(EXAMPLE_LAYOUT)
+        stops = [
+            {"start": "10:15", "end": "11:10", "room": "AAA", "students": [{}]},
+            {"start": "10:15", "end": "11:10", "room": "L120", "students": [{}, {}]},
+            {"start": "10:15", "end": "11:10", "room": "B2", "students": []},
+        ]
+
+        rows = tournee.layout_preview(stops, layout)
+
+        self.assertEqual([row["room"] for row in rows], ["B2", "L120", "AAA"])
+        self.assertEqual([row["zone"] for row in rows], ["Bâtiment B", "Bâtiment A — 1er étage", "Salles non déclarées"])
+
+
+class TourneeSortCliTests(unittest.TestCase):
+    def test_cli_accepts_tri_and_layout(self):
+        args = tournee_cli.parse_args(
+            ["--tri", "etablissement", "--layout", "etablissement.json"]
+        )
+
+        self.assertEqual(args.tri, "etablissement")
+        self.assertEqual(args.layout_file, "etablissement.json")
+
+    def test_cli_defaults_to_heure_salle(self):
+        args = tournee_cli.parse_args([])
+
+        self.assertEqual(args.tri, tournee.DEFAULT_SORT_MODE)
+        self.assertIsNone(args.layout_file)
+
+    def test_cli_refuses_an_unknown_sort_mode(self):
+        with redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                tournee_cli.parse_args(["--tri", "inconnu"])
+
+
 if __name__ == "__main__":
     unittest.main()

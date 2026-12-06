@@ -522,6 +522,84 @@ Tests : `cd PretGo && python -m unittest tests.test_tournee_page -v` (route,
 rendu, panne, cache et base inchangée), puis la suite PretGo complète. La page
 se teste à la main sur `http://localhost:5000/tournee` après connexion.
 
+### Choisir l'ordre de visite : deux modes
+
+Le regroupement des arrêts ne change pas (créneau, salle) ; seul **l'ordre de
+visite** change. Trois règles sont toujours disponibles, sans configuration :
+
+| `--tri` | Ordre |
+|---|---|
+| `heure_salle` (défaut) | créneau, puis salle, puis nom : comportement historique |
+| `salle` | salle, puis créneau : on fait le tour salle par salle |
+| `urgence` | créneaux habituels, mais retard le plus long d'abord dans chaque arrêt |
+
+La quatrième règle, `etablissement`, lit un **fichier de disposition JSON**
+commun à tous les lycées (même schéma, aucun nom d'établissement dans le
+code) :
+
+```json
+{
+  "version": 1,
+  "etablissement": "Lycée Exemple",
+  "zones": [
+    {"id": "B", "nom": "Bâtiment B", "ordre": 10},
+    {"id": "A1", "nom": "Bâtiment A — 1er étage", "ordre": 20}
+  ],
+  "salles": [
+    {"motif": "B2", "zone": "B"},
+    {"motif": "L1*", "zone": "A1"}
+  ],
+  "defaut": {"zone": "ZZ", "nom": "Salles non déclarées"}
+}
+```
+
+Règles de lecture :
+
+- `motif` : nom de salle exact (`B2`) ou préfixe terminé par `*` (`L1*`) ;
+  comparaison sans casse ni accents. Pas d'expression régulière.
+- Dans un même créneau, les arrêts passent par `ordre` de zone croissant, puis
+  par salle dans la zone.
+- Une salle qui ne correspond à aucun motif tombe dans la zone `defaut` et
+  passe **en fin de créneau** : elle n'est jamais perdue.
+- Fichier absent ou vide : retour silencieux à `heure_salle`. Fichier
+  invalide : message lisible et repli sur `heure_salle`, jamais un plantage.
+
+Emplacement par défaut : `PretGo/data/etablissement.json` (à côté de la base,
+donc persistant dans le volume Docker). Surcharge :
+
+```bash
+PRETGO_ETABLISSEMENT_CONFIG=/chemin/etablissement.json
+```
+
+En ligne de commande :
+
+```bash
+python tools/pronote/tournee.py --tri salle
+python tools/pronote/tournee.py --tri urgence
+python tools/pronote/tournee.py --tri etablissement --layout ./etablissement.json
+```
+
+Dans la page PretGo, un sélecteur « Ordre de visite » propose les quatre modes.
+Le panneau « Adapter l'ordre à mon établissement » permet d'ajouter une zone
+(identifiant, nom, ordre), d'ajouter/supprimer un motif rattaché à une zone,
+de nommer l'établissement et la zone par défaut. Chaque enregistrement est
+validé (zone inconnue, doublon, ordre non numérique, motif invalide) et le
+fichier reste du JSON lisible à la main. Un aperçu numéroté montre l'ordre
+obtenu sur la tournée du moment. Le tri est appliqué après le cache : changer
+de mode ou de disposition ne relance aucune requête Pronote.
+
+Le contrat Python accepte les mêmes options :
+
+```python
+layout, message = tournee_lib.read_layout()        # (None, "") si absent
+resultat = tournee_lib.run_tournee(
+    ..., sort_mode="etablissement", layout=layout
+)
+```
+
+Tests : `SortModeTests`, `LayoutTests` et `TourneeSortCliTests` dans
+`tools/pronote/test_tournee.py`, plus les tests de la page PretGo.
+
 ### D'où viennent les retards ?
 
 Les prêts de matériel du fablab sont gérés par **PretGo**, pas par Fabtrack.

@@ -8,6 +8,7 @@ modifie pas la base PretGo.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import shutil
 import sys
@@ -56,6 +57,15 @@ class TourneePageTests(unittest.TestCase):
         with self.admin.session_transaction() as session:
             session["admin_logged_in"] = True
             session["must_change_password"] = False
+        self._layout_dir = tempfile.mkdtemp(prefix="pretgo-layout-")
+        self._layout_path = os.path.join(self._layout_dir, "etablissement.json")
+        self.addCleanup(shutil.rmtree, self._layout_dir, True)
+        patcher = mock.patch.dict(
+            os.environ,
+            {"PRETGO_ETABLISSEMENT_CONFIG": self._layout_path},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     @staticmethod
     def _fixture():
@@ -228,6 +238,193 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(calls), 2)
         self.assertEqual(run.call_count, 2)
+
+    def _seed_layout(self):
+        import tournee_lib
+
+        layout = tournee_lib.parse_layout(
+            {
+                "version": 1,
+                "etablissement": "Lycée Test",
+                "zones": [{"id": "A1", "nom": "Bâtiment A", "ordre": 10}],
+                "salles": [{"motif": "L1*", "zone": "A1"}],
+                "defaut": {"zone": "ZZ", "nom": "Salles non déclarées"},
+            }
+        )
+        tournee_lib.write_layout(layout, self._layout_path)
+
+    def _saved_layout(self):
+        return json.loads(Path(self._layout_path).read_text(encoding="utf-8"))
+
+    def _post_layout(self, action, **fields):
+        payload = {"date": "2026-12-07", "time": "10:30", "action": action}
+        payload.update(fields)
+        return self.admin.post(
+            "/tournee/etablissement", data=payload, follow_redirects=True
+        )
+
+    def test_page_offers_the_four_sort_choices(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._url())
+
+        body = response.get_data(as_text=True)
+        for value in ("heure_salle", "salle", "urgence", "etablissement"):
+            self.assertIn(f'value="{value}"', body)
+        self.assertIn("Créneau, puis salle", body)
+        self.assertIn("Salle, puis créneau", body)
+        self.assertIn("Retard le plus long d&#39;abord", body)
+        self.assertIn("Adapter l'ordre à mon établissement", body)
+
+    def test_page_sorts_by_zones_and_shows_the_preview(self):
+        from routes import tournee as tournee_route
+
+        self._seed_layout()
+        payload = self._fixture()
+        payload["stops"] = [
+            {
+                "start": "10:15",
+                "end": "11:10",
+                "room": "Z9",
+                "students": [
+                    {"name": "AAA Anna", "class": "501", "materiel": ["X"]}
+                ],
+            },
+            {
+                "start": "10:15",
+                "end": "11:10",
+                "room": "L120",
+                "students": [
+                    {"name": "DUPONT Marie", "class": "506", "materiel": ["X"]}
+                ],
+            },
+            {
+                "start": "10:15",
+                "end": "11:10",
+                "room": "B2",
+                "students": [
+                    {"name": "MARTIN Paul", "class": "502", "materiel": ["X"]}
+                ],
+            },
+        ]
+        payload["tournee_count"] = 3
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._url() + "&tri=etablissement")
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        start = body.index("Aperçu de l'ordre obtenu")
+        preview = body[start : body.index("</ol>", start)]
+        self.assertLess(preview.index("L120"), preview.index("B2"))
+        self.assertLess(preview.index("B2"), preview.index("Z9"))
+        self.assertIn("Bâtiment A", body)
+
+    def test_missing_layout_falls_back_to_default_without_error(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._url() + "&tri=etablissement")
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Aucune disposition enregistrée", body)
+        self.assertIn("DUPONT Marie", body)
+
+    def test_invalid_layout_warns_and_falls_back(self):
+        from routes import tournee as tournee_route
+
+        Path(self._layout_path).write_text("{", encoding="utf-8")
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.get(self._url() + "&tri=etablissement")
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Disposition invalide", body)
+        self.assertIn("Tri par défaut utilisé", body)
+        self.assertIn("DUPONT Marie", body)
+
+    def test_form_adds_a_zone_then_a_room(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout(
+                "add_zone", zone_id="A1", zone_nom="Bâtiment A", zone_ordre="20"
+            )
+        self.assertIn("Zone « A1 » ajoutée.", response.get_data(as_text=True))
+        saved = self._saved_layout()
+        self.assertEqual(saved["zones"][0]["id"], "A1")
+        self.assertEqual(saved["zones"][0]["ordre"], 20)
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("add_room", motif="L1*", zone="A1")
+        self.assertIn("Motif « L1* » ajouté.", response.get_data(as_text=True))
+        saved = self._saved_layout()
+        self.assertEqual(saved["salles"], [{"motif": "L1*", "zone": "A1"}])
+
+    def test_form_refuses_a_room_in_an_unknown_zone(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("add_room", motif="L1*", zone="NOPE")
+
+        self.assertIn("n&#39;existe pas", response.get_data(as_text=True))
+        self.assertFalse(Path(self._layout_path).exists())
+
+    def test_form_refuses_to_delete_a_zone_still_used(self):
+        from routes import tournee as tournee_route
+
+        self._seed_layout()
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("remove_zone", zone_id="A1")
+
+        self.assertIn("Impossible de supprimer", response.get_data(as_text=True))
+        self.assertEqual(self._saved_layout()["zones"][0]["id"], "A1")
+
+    def test_form_deletes_a_room_then_its_zone(self):
+        from routes import tournee as tournee_route
+
+        self._seed_layout()
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            self._post_layout("remove_room", index="0")
+        self.assertEqual(self._saved_layout()["salles"], [])
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            self._post_layout("remove_zone", zone_id="A1")
+        self.assertEqual(self._saved_layout()["zones"], [])
+
+    def test_form_does_not_overwrite_an_invalid_file(self):
+        from routes import tournee as tournee_route
+
+        Path(self._layout_path).write_text("{", encoding="utf-8")
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("add_zone", zone_id="A1")
+
+        self.assertIn("Corrigez le fichier", response.get_data(as_text=True))
+        self.assertEqual(Path(self._layout_path).read_text(encoding="utf-8"), "{")
 
     def test_tournee_reading_leaves_the_pretgo_database_untouched(self):
         import tournee_service

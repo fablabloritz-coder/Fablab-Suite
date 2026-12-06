@@ -114,8 +114,21 @@ de **150 élèves** (`SAFETY_LIMIT` dans `tournee_lib.py`) : le coût Pronote es
 d'une liste et d'un emploi du temps par **classe**, pas par élève. Quand la
 sélection est partielle, les **retards les plus longs** restent (puis les prêts
 les plus anciens) et un bandeau indique « X élèves sur Y retards, les plus
-anciens d'abord ». L'affichage de la feuille de route ne change pas : créneau,
-puis salle, puis nom.
+anciens d'abord ». Par défaut, l'affichage de la feuille de route ne change
+pas : créneau, puis salle, puis nom.
+
+L'**ordre de visite** se choisit dans la page : créneau puis salle (défaut),
+salle puis créneau, retard le plus long d'abord, ou **disposition de mon
+établissement**. Ce dernier mode lit `PretGo/data/etablissement.json`
+(surchargeable par `PRETGO_ETABLISSEMENT_CONFIG`), un JSON commun à tous les
+lycées : des zones avec un `ordre`, des motifs de salle (`L1*`, `B2`) et une
+zone par défaut. Dans un même créneau, les zones passent par ordre croissant,
+puis les salles ; les salles non reconnues passent en dernier. Un fichier
+absent ou vide retombe silencieusement sur le tri par défaut, un fichier
+invalide affiche un message clair et retombe aussi, sans plantage. Le panneau
+« Adapter l'ordre à mon établissement » permet d'ajouter ou de supprimer
+zones et motifs, avec validation et aperçu de l'ordre obtenu ; le fichier
+reste modifiable à la main.
 
 Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
 `tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
@@ -149,6 +162,9 @@ uniquement la connexion vie scolaire, les listes de classe et les emplois du
 temps nécessaires à `tournee_lib.py`. `tools/pronote/whereis.py` n'est pas dans
 le contexte Docker `./PretGo`, donc il n'est pas dupliqué en entier ; la CLI
 `tools/pronote/tournee.py` reste inchangée.
+
+Les règles de tri et le schéma du fichier sont détaillés dans
+`tools/pronote/README.md` (section « Choisir l'ordre de visite »).
 
 Tests locaux :
 
@@ -544,6 +560,16 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.20.0 — 2026-12-06
+
+#### Tournée : ordre de visite par établissement
+
+- La tournée propose désormais quatre ordres de visite : créneau puis salle (défaut), salle puis créneau, retard le plus long d'abord, et disposition de mon établissement.
+- Le mode établissement lit un fichier JSON commun à tous les lycées (zones ordonnées, motifs de salle comme L1* ou B2) ; les salles inconnues passent en dernier, et un fichier absent ou invalide retombe sur le tri par défaut sans erreur.
+- La page Tournée permet d'ajouter et supprimer zones et motifs avec validation et aperçu, et la CLI expose --tri et --layout ; sans option, la sortie reste identique.
+
+---
 
 ### v1.19.0 — 2026-12-06
 
