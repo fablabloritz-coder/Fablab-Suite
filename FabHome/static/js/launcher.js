@@ -127,27 +127,30 @@
     var libraryUpload = document.querySelector('[data-shortcut-upload]');
     var faviconButton = document.querySelector('[data-shortcut-favicon]');
 
+    function escHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     function renderPreview(value) {
         if (!iconPreview) return;
         value = (value || '').trim();
-        iconPreview.textContent = '';
         if (!value) {
-            var fallback = document.createElement('i');
-            fallback.className = 'bi bi-link-45deg';
-            iconPreview.appendChild(fallback);
+            iconPreview.innerHTML = '<i class="bi bi-link-45deg"></i>';
             return;
         }
         if (value.indexOf('bi-') === 0) {
-            var icon = document.createElement('i');
-            icon.className = 'bi ' + value;
-            iconPreview.appendChild(icon);
+            iconPreview.innerHTML =
+                '<i class="bi ' + escHtml(value) + '"></i>';
             return;
         }
         if (value.indexOf('/') === 0 || value.indexOf('http') === 0) {
-            var image = document.createElement('img');
-            image.src = value;
-            image.alt = '';
-            iconPreview.appendChild(image);
+            iconPreview.innerHTML =
+                '<img alt="" src="' + escHtml(value) + '">';
             return;
         }
         iconPreview.textContent = value;
