@@ -29,20 +29,23 @@ from tournee_lib import (
     add_zone,
     layout_path,
     layout_preview,
+    layout_to_json,
     new_layout,
     normalize_sort_mode,
+    parse_layout_text,
     read_layout,
     remove_room,
     remove_zone,
+    save_layout,
     set_layout_meta,
     sort_payload,
-    write_layout,
 )
 from utils import admin_required
 
 bp = Blueprint("tournee", __name__)
 
 DEFAULT_ERROR = "Pronote injoignable, tournée indisponible."
+LAYOUT_IMPORT_MAX_BYTES = 256 * 1024
 
 
 def _parse_day(raw: str, default: dt.date) -> dt.date:
@@ -58,6 +61,28 @@ def _parse_time(raw: str, default: dt.time) -> dt.time:
     except (TypeError, ValueError):
         return default
     return parsed.replace(second=0, microsecond=0)
+
+
+def _imported_layout():
+    """Lit et valide le fichier JSON envoyé par le formulaire d'import."""
+    upload = request.files.get("fichier")
+    if upload is None or not upload.filename:
+        raise LayoutError("Choisissez un fichier JSON à importer.")
+    raw = upload.read(LAYOUT_IMPORT_MAX_BYTES + 1)
+    if len(raw) > LAYOUT_IMPORT_MAX_BYTES:
+        raise LayoutError("Fichier trop volumineux (maximum 256 Ko).")
+    if not raw.strip():
+        raise LayoutError("Le fichier importé est vide.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode("cp1252")
+        except UnicodeDecodeError as exc:
+            raise LayoutError(
+                "Fichier illisible : encodage UTF-8 attendu."
+            ) from exc
+    return parse_layout_text(text, origin="import")
 
 
 def _back_to_tournee() -> dict[str, str]:
@@ -97,7 +122,7 @@ def index():
     # Le tri est applique apres le cache : changer de mode ou de disposition
     # ne relance aucune requete Pronote.
     requested = normalize_sort_mode(request.args.get("tri"))
-    layout, layout_warning = read_layout()
+    layout, layout_warning = read_layout(db_path=database.DATABASE_PATH)
     effective = requested
     if requested == SORT_ETABLISSEMENT and layout is None:
         effective = DEFAULT_SORT_MODE
@@ -105,7 +130,7 @@ def index():
             layout_warning = (
                 "Aucune disposition enregistrée : tri par défaut "
                 "(créneau puis salle) utilisé. Ajoutez une zone ci-dessous "
-                "pour créer le fichier."
+                "pour l'enregistrer dans la base PretGo."
             )
 
     data = None
@@ -163,24 +188,22 @@ def index():
 @bp.route("/tournee/etablissement", methods=["POST"])
 @admin_required
 def etablissement():
-    """Ajoute ou supprime une zone ou un motif, avec validation."""
+    """Ajoute, supprime ou importe la disposition, avec validation."""
     target = _back_to_tournee()
-    layout, warning = read_layout()
-    if layout is None and warning:
-        flash(
-            warning
-            + " Corrigez le fichier ou renommez-le avant d'utiliser "
-            "le formulaire.",
-            "danger",
-        )
-        return redirect(url_for("tournee.index", **target))
+    layout, _warning = read_layout(db_path=database.DATABASE_PATH)
     if layout is None:
         layout = new_layout()
 
     action = (request.form.get("action") or "").strip()
     message = ""
     try:
-        if action == "add_zone":
+        if action == "import":
+            layout = _imported_layout()
+            message = (
+                f"Configuration importée : {len(layout.zones)} zone(s), "
+                f"{len(layout.rules)} motif(s)."
+            )
+        elif action == "add_zone":
             zone_id = (request.form.get("zone_id") or "").strip()
             add_zone(
                 layout,
@@ -209,10 +232,24 @@ def etablissement():
             message = "Informations enregistrées."
         else:
             raise LayoutError("Action inconnue.")
-        write_layout(layout)
+        save_layout(layout, database.DATABASE_PATH)
     except LayoutError as exc:
         flash(str(exc), "danger")
     else:
         if message:
             flash(message, "success")
     return redirect(url_for("tournee.index", **target))
+
+
+@bp.route("/tournee/etablissement/export")
+@admin_required
+def etablissement_export():
+    """Télécharge le JSON standard de la disposition effective."""
+    layout, _warning = read_layout(db_path=database.DATABASE_PATH)
+    response = make_response(layout_to_json(layout or new_layout()))
+    response.headers["Content-Type"] = "application/json; charset=utf-8"
+    response.headers["Content-Disposition"] = (
+        'attachment; filename="etablissement.json"'
+    )
+    response.headers["Cache-Control"] = "no-store, private"
+    return response

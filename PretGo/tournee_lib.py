@@ -61,6 +61,9 @@ SORT_LABELS = {
 LAYOUT_VERSION = 1
 LAYOUT_FILENAME = "etablissement.json"
 LAYOUT_ENV_VAR = "PRETGO_ETABLISSEMENT_CONFIG"
+# Cle unique dans la table ``parametres`` : la base PretGo est deja persistee,
+# la disposition survit donc aux rebuilds Docker sans montage supplementaire.
+LAYOUT_DB_KEY = "tournee_etablissement_json"
 DEFAULT_ZONE_ID = "ZZ"
 DEFAULT_ZONE_NAME = "Salles non déclarées"
 UNKNOWN_ROOM = "inconnue"
@@ -222,6 +225,7 @@ class Layout:
     default_name: str = DEFAULT_ZONE_NAME
     source: Optional[Path] = None
     signature: str = ""
+    origin: str = ""
 
 
 @dataclass
@@ -1706,6 +1710,7 @@ def parse_layout(
     *,
     source: Optional[Path] = None,
     signature: str = "",
+    origin: str = "",
 ) -> Layout:
     """Valide le schema JSON commun et renvoie une ``Layout``."""
     if not isinstance(data, dict):
@@ -1780,18 +1785,14 @@ def parse_layout(
         default_name=default_name,
         source=source,
         signature=signature,
+        origin=origin,
     )
 
 
-def read_layout(
+def _read_layout_file(
     path: Optional[Path | str] = None,
 ) -> tuple[Optional[Layout], str]:
-    """Lit le fichier de disposition sans jamais lever d'exception.
-
-    Fichier absent ou vide : ``(None, "")``, repli silencieux sur le tri par
-    defaut. Fichier invalide : ``(None, message lisible)``, meme repli. Le
-    message est destine a l'utilisateur, jamais a une trace technique.
-    """
+    """Lit le fichier de repli, sans jamais lever d'exception."""
     target = layout_path(path)
     try:
         raw = target.read_text(encoding="utf-8-sig")
@@ -1800,8 +1801,8 @@ def read_layout(
         return None, ""
     except OSError as exc:
         return None, (
-            f"Disposition illisible ({target}) : {type(exc).__name__}. "
-            "Tri par défaut utilisé."
+            f"Fichier de repli illisible ({target}) : "
+            f"{type(exc).__name__}. Tri par défaut utilisé."
         )
     if not raw.strip():
         return None, ""
@@ -1809,17 +1810,96 @@ def read_layout(
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         return None, (
-            f"Disposition invalide ({target}) : JSON invalide "
+            f"Fichier de repli invalide ({target}) : JSON invalide "
             f"(ligne {exc.lineno}). Tri par défaut utilisé."
         )
     signature = f"{target.resolve()}:{stat.st_mtime_ns}:{stat.st_size}"
     try:
-        layout = parse_layout(data, source=target, signature=signature)
+        layout = parse_layout(
+            data,
+            source=target,
+            signature=signature,
+            origin=str(target),
+        )
     except LayoutError as exc:
         return None, (
-            f"Disposition invalide ({target}) : {exc} Tri par défaut utilisé."
+            f"Fichier de repli invalide ({target}) : {exc} "
+            "Tri par défaut utilisé."
         )
     return layout, ""
+
+
+def _layout_setting(
+    db_path: Optional[Path | str],
+) -> tuple[Optional[str], str]:
+    """Lit la valeur brute de la configuration dans la base, sans ecrire."""
+    if not db_path:
+        return None, ""
+    path = Path(db_path).expanduser()
+    if not path.is_file():
+        return None, ""
+    try:
+        conn = sqlite3.connect(_db_uri(path), uri=True)
+    except sqlite3.Error:
+        return None, ""
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        row = conn.execute(
+            "SELECT valeur FROM parametres WHERE cle = ?",
+            (LAYOUT_DB_KEY,),
+        ).fetchone()
+    except sqlite3.Error:
+        return None, ""
+    finally:
+        conn.close()
+    if row is None or row[0] is None:
+        return None, ""
+    value = str(row[0]).strip()
+    return (value, "") if value else (None, "")
+
+
+def parse_layout_text(text: str, *, origin: str = "import") -> Layout:
+    """Valide un JSON texte (import ou base) sans toucher au disque."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise LayoutError(
+            f"JSON invalide (ligne {exc.lineno}, colonne {exc.colno})."
+        ) from exc
+    return parse_layout(data, origin=origin)
+
+
+def read_layout(
+    path: Optional[Path | str] = None,
+    *,
+    db_path: Optional[Path | str] = None,
+) -> tuple[Optional[Layout], str]:
+    """Lit la disposition effective, sans jamais lever d'exception.
+
+    Priorite : base PretGo (cle ``tournee_etablissement_json``), puis fichier
+    ``etablissement.json``, puis tri par defaut. Une valeur invalide en base ou
+    dans le fichier produit un message lisible et ne bloque jamais la tournee.
+    """
+    raw_db, _db_message = _layout_setting(db_path)
+    db_problem = ""
+    if raw_db:
+        try:
+            return parse_layout_text(raw_db, origin="base PretGo"), ""
+        except LayoutError as exc:
+            db_problem = f"Configuration en base invalide : {exc}"
+
+    file_layout, file_problem = _read_layout_file(path)
+    if file_layout is not None:
+        if db_problem:
+            return (
+                file_layout,
+                db_problem
+                + f" Fichier de repli utilisé ({file_layout.origin}).",
+            )
+        return file_layout, ""
+    if db_problem:
+        return None, db_problem + " Tri par défaut utilisé."
+    return None, file_problem
 
 
 def layout_to_dict(layout: Layout) -> dict[str, Any]:
@@ -1842,12 +1922,59 @@ def layout_to_dict(layout: Layout) -> dict[str, Any]:
     }
 
 
+def layout_to_json(layout: Layout, *, indent: Optional[int] = 2) -> str:
+    """JSON standard exportable, lisible et rechargeable tel quel."""
+    text = json.dumps(layout_to_dict(layout), ensure_ascii=False, indent=indent)
+    return text + "\n"
+
+
+def save_layout(layout: Layout, db_path: Path | str) -> None:
+    """Enregistre la disposition dans la base PretGo, en une transaction.
+
+    Le schema est revalide avant l'ecriture : une ``Layout`` incoherente est
+    refusee et la base garde sa valeur precedente. Une seule ligne (cle
+    unique) est ecrite ; aucune autre table n'est touchee.
+    """
+    target = Path(db_path).expanduser()
+    if not target.is_file():
+        raise LayoutError(
+            "Base PretGo introuvable pour enregistrer la disposition : "
+            f"{target}"
+        )
+    payload = layout_to_dict(layout)
+    parse_layout(payload)  # validation finale avant toute ecriture
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    try:
+        conn = sqlite3.connect(str(target))
+    except sqlite3.Error as exc:
+        raise LayoutError(
+            "Base PretGo illisible pour enregistrer la disposition "
+            f"({type(exc).__name__})."
+        ) from exc
+    try:
+        with conn:  # commit si tout passe, rollback sinon
+            conn.execute(
+                "INSERT OR REPLACE INTO parametres (cle, valeur) "
+                "VALUES (?, ?)",
+                (LAYOUT_DB_KEY, text),
+            )
+    except sqlite3.Error as exc:
+        raise LayoutError(
+            "Enregistrement de la disposition impossible dans la base "
+            f"PretGo ({type(exc).__name__})."
+        ) from exc
+    finally:
+        conn.close()
+
+
 def write_layout(layout: Layout, path: Optional[Path | str] = None) -> Path:
-    """Ecrit la disposition en JSON lisible, par remplacement atomique."""
+    """Ecrit la disposition dans un fichier JSON, par remplacement atomique.
+
+    Reserve au repli fichier, aux tests et a un usage manuel : la page
+    enregistre dans la base PretGo, pas dans ce fichier.
+    """
     target = layout_path(path)
-    payload = json.dumps(
-        layout_to_dict(layout), ensure_ascii=False, indent=2
-    ) + "\n"
+    payload = layout_to_json(layout)
     temporary = target.with_name(target.name + ".tmp")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)

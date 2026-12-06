@@ -269,10 +269,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         default=None,
         metavar="FICHIER",
         help=(
-            "Fichier JSON de disposition de l'établissement (défaut : "
+            "Fichier JSON de repli de la disposition (défaut : "
             f"{tournee_lib.LAYOUT_ENV_VAR} ou "
             f"PretGo/data/{tournee_lib.LAYOUT_FILENAME}). "
-            "Utilisé avec --tri etablissement."
+            "Utilisé avec --tri etablissement : la base PretGo reste lue "
+            "en priorité, puis ce fichier."
         ),
     )
     parser.add_argument(
@@ -428,8 +429,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         selected, total = tournee_lib.select_students(students, args.limit)
         tri = args.tri
         layout = None
+        layout_db = (
+            source if source_kind == "db" else tournee_lib.default_db_path()
+        )
         if tri == tournee_lib.SORT_ETABLISSEMENT:
-            layout, warning = tournee_lib.read_layout(args.layout_file)
+            layout, warning = tournee_lib.read_layout(
+                args.layout_file, db_path=layout_db
+            )
             if layout is None:
                 tri = tournee_lib.DEFAULT_SORT_MODE
                 info(
@@ -445,7 +451,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     "Disposition : "
                     f"{layout.etablissement or 'nom non renseigné'} "
                     f"({len(layout.zones)} zone(s), "
-                    f"{len(layout.rules)} motif(s))."
+                    f"{len(layout.rules)} motif(s), "
+                    f"source : {layout.origin})."
                 )
         elif args.layout_file:
             info("--layout ignoré sans --tri etablissement.")

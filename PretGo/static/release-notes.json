@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.21.0",
+      "date": "2026-12-06",
+      "title": "Tournée : configuration d'établissement persistée en base",
+      "notes": [
+        "La configuration d'établissement de la tournée est désormais stockée dans la base PretGo (clé tournee_etablissement_json), donc conservée aux rebuilds et aux mises à jour sans monter de volume.",
+        "Ordre de lecture : base PretGo d'abord, puis le fichier PretGo/data/etablissement.json s'il existe, puis le tri par défaut ; un fichier invalide affiche un message clair sans empêcher la tournée de s'afficher.",
+        "Le panneau « Adapter l'ordre à mon établissement » propose Exporter et Importer le JSON standard ; l'import est validé (doublons, zone inconnue, ordre non numérique, motif invalide) et enregistré en une seule ligne, sans aucune écriture Pronote.",
+        "La CLI --tri etablissement lit la base quand elle est disponible, sinon le fichier."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.21.0"
+    },
+    {
       "version": "1.20.0",
       "date": "2026-12-06",
       "title": "Tournée : ordre de visite par établissement",
@@ -288,16 +300,6 @@
       "title": "Retours partiels visibles dans la liste des retours",
       "notes": [
         "<strong>Progression affichée</strong> — chaque prêt de la page Retour indique le nombre d'objets qu'il contient, et remplace ce compteur par un badge « Retour partiel : 1/2 rendus » dès qu'un objet est revenu, avec un lien vers la fiche."
-      ]
-    },
-    {
-      "version": "1.10.0",
-      "date": "2026-11-14",
-      "title": "Retour partiel objet par objet",
-      "notes": [
-        "<strong>Rendre un objet à la fois</strong> — la fiche d'un prêt liste chaque objet avec son bouton « Rendre cet objet » : l'objet repasse en stock et le prêt reste ouvert pour les autres.",
-        "<strong>Clôture automatique</strong> — le prêt se ferme dès que le dernier objet est rendu ; « Enregistrer le retour » et le retour en masse continuent de clôturer l'ensemble d'un coup.",
-        "<strong>Traçabilité</strong> — chaque objet porte sa propre date de retour, affichée dans la fiche du prêt."
       ]
     }
   ],

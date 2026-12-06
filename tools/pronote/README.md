@@ -533,9 +533,10 @@ visite** change. Trois règles sont toujours disponibles, sans configuration :
 | `salle` | salle, puis créneau : on fait le tour salle par salle |
 | `urgence` | créneaux habituels, mais retard le plus long d'abord dans chaque arrêt |
 
-La quatrième règle, `etablissement`, lit un **fichier de disposition JSON**
-commun à tous les lycées (même schéma, aucun nom d'établissement dans le
-code) :
+La quatrième règle, `etablissement`, lit une **disposition JSON** commune à
+tous les lycées (même schéma, aucun nom d'établissement dans le code), stockée
+en priorité dans la **base PretGo** (clé `tournee_etablissement_json` de la
+table `parametres`) :
 
 ```json
 {
@@ -561,17 +562,20 @@ Règles de lecture :
   par salle dans la zone.
 - Une salle qui ne correspond à aucun motif tombe dans la zone `defaut` et
   passe **en fin de créneau** : elle n'est jamais perdue.
-- Fichier absent ou vide : retour silencieux à `heure_salle`. Fichier
-  invalide : message lisible et repli sur `heure_salle`, jamais un plantage.
+- La base PretGo est lue en premier ; si elle ne contient pas la clé, le
+  fichier de repli est utilisé, sinon le tri `heure_salle` par défaut. Un
+  fichier invalide n'empêche jamais l'affichage : message lisible et repli.
 
-Emplacement par défaut : `PretGo/data/etablissement.json` (à côté de la base,
-donc persistant dans le volume Docker). Surcharge :
+La configuration vit donc dans la **base PretGo**, déjà persistée : aucun
+montage de volume n'est nécessaire pour la conserver au rebuild ou à la mise
+à jour. Le fichier `PretGo/data/etablissement.json` reste un **repli
+facultatif** (versionnement à la main) ; son emplacement est surchargeable par
+`PRETGO_ETABLISSEMENT_CONFIG`. La page `/tournee` permet d'**exporter** le JSON
+standard et d'en **importer** un autre ; l'import est validé puis enregistré en
+une seule ligne, sans aucune écriture Pronote.
 
-```bash
-PRETGO_ETABLISSEMENT_CONFIG=/chemin/etablissement.json
-```
-
-En ligne de commande :
+En ligne de commande, `--tri etablissement` lit la base quand elle est
+disponible, sinon le fichier :
 
 ```bash
 python tools/pronote/tournee.py --tri salle
@@ -582,23 +586,26 @@ python tools/pronote/tournee.py --tri etablissement --layout ./etablissement.jso
 Dans la page PretGo, un sélecteur « Ordre de visite » propose les quatre modes.
 Le panneau « Adapter l'ordre à mon établissement » permet d'ajouter une zone
 (identifiant, nom, ordre), d'ajouter/supprimer un motif rattaché à une zone,
-de nommer l'établissement et la zone par défaut. Chaque enregistrement est
-validé (zone inconnue, doublon, ordre non numérique, motif invalide) et le
-fichier reste du JSON lisible à la main. Un aperçu numéroté montre l'ordre
-obtenu sur la tournée du moment. Le tri est appliqué après le cache : changer
-de mode ou de disposition ne relance aucune requête Pronote.
+de nommer l'établissement et la zone par défaut, et d'exporter ou d'importer
+le JSON. Chaque enregistrement est validé (zone inconnue, doublon, ordre non
+numérique, motif invalide) avant l'écriture en base, en un seul
+enregistrement transactionnel. Aucune autre table ni Pronote n'est modifiée.
+Un aperçu numéroté montre l'ordre obtenu sur la tournée du moment. Le tri est
+appliqué après le cache : changer de mode ou de disposition ne relance aucune
+requête Pronote.
 
 Le contrat Python accepte les mêmes options :
 
 ```python
-layout, message = tournee_lib.read_layout()        # (None, "") si absent
+layout, message = tournee_lib.read_layout(db_path=chemins.db)  # base puis fichier
 resultat = tournee_lib.run_tournee(
     ..., sort_mode="etablissement", layout=layout
 )
 ```
 
-Tests : `SortModeTests`, `LayoutTests` et `TourneeSortCliTests` dans
-`tools/pronote/test_tournee.py`, plus les tests de la page PretGo.
+Tests : `SortModeTests`, `LayoutTests`, `DbLayoutTests` et
+`TourneeSortCliTests` dans `tools/pronote/test_tournee.py`, plus les tests de
+la page PretGo (priorité base > fichier, import/export, repli).
 
 ### D'où viennent les retards ?
 
