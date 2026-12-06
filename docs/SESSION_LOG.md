@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.26.0 : une couleur par raccourci
+
+**Fonctionnel**
+- Colonne `color` nullable sur `shortcuts`, avec migration douce : les
+  raccourcis existants restent sans couleur. Valeurs fermées : `bleu`, `vert`,
+  `violet`, `orange`, `cyan` ou vide ; aucun hexadécimal libre.
+- `/raccourcis` : rangée de pastilles rondes de 24 px (boutons radio avec
+  intitulé lu par les lecteurs d'écran), anneau sur le choix, « Aucune
+  couleur » et aperçu de tuile qui suit la couleur, le nom et l'icône.
+- `/` : pastille carrée de 34 px teintée à 12 % en clair et 20 % en sombre,
+  icône en couleur pleine (éclaircie en sombre), y compris pour une icône
+  image. Sans couleur, la tuile garde exactement son rendu précédent. Les
+  tuiles d'outils ne changent pas.
+
+**Vérifications**
+- FabHome : 202 tests OK (dont migration, export/import, validation, palette
+  et icône image) ; racine : voir journal CI.
+- Captures Playwright 1440×900 et 390×844, clair et sombre, avec raccourcis
+  colorés et sans couleur, plus la palette et l'aperçu de `/raccourcis`.
+- Notes et changelog 1.26.0 générés, `--check` des deux générateurs OK.
+
+**Prochaine action**
+Faire confirmer par Steven les teintes sur son serveur et l'ajout d'une
+couleur à un raccourci existant.
+
 ## 2026-12-06 — FabHome 1.25.1 : boutons de la suite et connexion admin
 
 **Fonctionnel**

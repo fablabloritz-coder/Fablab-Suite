@@ -38,6 +38,13 @@ WELCOME_NAME_DEFAULT = 'Steven'
 SHORTCUT_ICON_DEFAULT = models.SHORTCUT_ICON_DEFAULT
 SHORTCUT_NAME_MAX = 80
 SHORTCUT_URL_MAX = 500
+SHORTCUT_COLOR_LABELS = (
+    ('bleu', 'Bleu'),
+    ('vert', 'Vert'),
+    ('violet', 'Violet'),
+    ('orange', 'Orange'),
+    ('cyan', 'Cyan'),
+)
 _SHORTCUT_ICON_RE = re.compile(r'^bi-[a-z0-9-]{1,40}$')
 _SHORTCUT_LIBRARY_RE = re.compile(r'^/uploads/icons/[A-Za-z0-9._-]{1,80}$')
 
@@ -332,7 +339,10 @@ def _clean_shortcut_form(form):
     icon, error = _clean_icon(form.get('icon'))
     if error:
         return None, error
-    return {'name': name, 'url': url, 'icon': icon}, ''
+    color = (form.get('color') or '').strip()
+    if color and color not in models.SHORTCUT_COLORS:
+        return None, 'Couleur inconnue.'
+    return {'name': name, 'url': url, 'icon': icon, 'color': color}, ''
 
 
 def _back_to_shortcuts(**params):
@@ -352,6 +362,8 @@ def shortcuts_page():
         message=(request.args.get('ok') or '').strip(),
         error=(request.args.get('erreur') or '').strip(),
         icon_default=SHORTCUT_ICON_DEFAULT,
+        colors=SHORTCUT_COLOR_LABELS,
+        selected_color=(editing.get('color') or '') if editing else '',
     )
 
 
@@ -361,7 +373,8 @@ def shortcut_create():
     values, error = _clean_shortcut_form(request.form)
     if error:
         return _back_to_shortcuts(erreur=error)
-    models.create_shortcut(values['name'], values['url'], values['icon'])
+    models.create_shortcut(
+        values['name'], values['url'], values['icon'], values['color'])
     return _back_to_shortcuts(ok='Raccourci ajouté.')
 
 
@@ -374,7 +387,8 @@ def shortcut_update(shortcut_id):
     if error:
         return _back_to_shortcuts(erreur=error)
     models.update_shortcut(
-        shortcut_id, values['name'], values['url'], values['icon'])
+        shortcut_id, values['name'], values['url'], values['icon'],
+        values['color'])
     return _back_to_shortcuts(ok='Raccourci modifié.')
 
 

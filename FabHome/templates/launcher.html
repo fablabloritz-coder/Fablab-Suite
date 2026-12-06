@@ -79,8 +79,18 @@
                 <ul class="lz-shortcut-grid">
                     {% for shortcut in shortcuts %}
                     <li>
-                        <a class="lz-shortcut" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">
-                            {% if shortcut.icon.startswith('bi-') %}
+                        <a class="lz-shortcut{% if shortcut.color %} lz-sc-{{ shortcut.color }}{% endif %}" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">
+                            {% if shortcut.color %}
+                            <span class="lz-shortcut-pill" aria-hidden="true">
+                                {% if shortcut.icon.startswith('bi-') %}
+                                <i class="bi {{ shortcut.icon }} lz-shortcut-icon"></i>
+                                {% elif shortcut.icon.startswith('/') or shortcut.icon.startswith('http') %}
+                                <img class="lz-shortcut-icon lz-shortcut-image" src="{{ shortcut.icon }}" alt="">
+                                {% else %}
+                                <span class="lz-shortcut-icon">{{ shortcut.icon }}</span>
+                                {% endif %}
+                            </span>
+                            {% elif shortcut.icon.startswith('bi-') %}
                             <i class="bi {{ shortcut.icon }} lz-shortcut-icon" aria-hidden="true"></i>
                             {% elif shortcut.icon.startswith('/') or shortcut.icon.startswith('http') %}
                             <img class="lz-shortcut-icon lz-shortcut-image" src="{{ shortcut.icon }}" alt="">

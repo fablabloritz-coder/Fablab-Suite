@@ -242,6 +242,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.26.0 — 2026-12-06
+
+#### Une couleur par raccourci
+
+- Chaque raccourci peut recevoir une couleur discrète (bleu, vert, violet, orange, cyan) depuis /raccourcis : une pastille teintée de 34 px porte l'icône, la tuile garde sa surface blanche ou sombre.
+- Sans couleur, le raccourci garde exactement le rendu précédent ; la migration ajoute une colonne nullable et aucun raccourci existant n'est modifié.
+- L'écran /raccourcis propose une rangée de pastilles accessibles au clavier avec un anneau sur le choix, « Aucune couleur » et un aperçu de tuile qui suit la couleur, le nom et l'icône. Les tuiles d'outils ne changent pas.
+
+---
+
 ### v1.25.1 — 2026-12-06
 
 #### Boutons de la suite et connexion admin

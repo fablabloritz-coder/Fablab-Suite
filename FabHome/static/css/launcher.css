@@ -385,6 +385,70 @@ body.lz-page {
     border-radius: 3px;
 }
 
+.lz-sc-bleu {
+    --sc-color: #2f5fe0;
+}
+
+.lz-sc-vert {
+    --sc-color: #1f9d55;
+}
+
+.lz-sc-violet {
+    --sc-color: #7c5cd6;
+}
+
+.lz-sc-orange {
+    --sc-color: #e07a1f;
+}
+
+.lz-sc-cyan {
+    --sc-color: #0e9aa7;
+}
+
+.lz-shortcut-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--lz-tint);
+    background: color-mix(in srgb, var(--sc-color) 12%, transparent);
+    color: var(--sc-color);
+}
+
+body.lz-theme-dark .lz-shortcut-pill {
+    background: color-mix(in srgb, var(--sc-color) 20%, transparent);
+    color: color-mix(in srgb, var(--sc-color) 58%, #ffffff);
+}
+
+.lz-shortcut-pill .lz-shortcut-icon {
+    color: inherit;
+}
+
+.lz-shortcut-preview {
+    cursor: default;
+    flex: 1 1 220px;
+    max-width: 300px;
+}
+
+.lz-shortcut-preview .lz-shortcut-pill {
+    display: none;
+}
+
+.lz-shortcut-preview[data-color] .lz-shortcut-pill {
+    display: inline-flex;
+}
+
+.lz-shortcut-preview[data-color] .lz-shortcut-plain {
+    display: none;
+}
+
+.lz-shortcut-plain {
+    display: contents;
+}
+
 .lz-shortcut--add {
     background: transparent;
     color: var(--lz-muted);
@@ -470,6 +534,72 @@ body.lz-page {
     border-color: var(--lz-primary);
     box-shadow: 0 0 0 3px var(--lz-focus-ring);
     background: var(--lz-surface);
+}
+
+.lz-color-field {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.lz-color-field legend {
+    float: none;
+    width: auto;
+    margin-bottom: 6px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lz-muted);
+}
+
+.lz-color-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+
+.lz-color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.lz-color-choice {
+    position: relative;
+    display: inline-flex;
+}
+
+.lz-color-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.lz-color-dot {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sc-color);
+    cursor: pointer;
+}
+
+.lz-color-dot--none {
+    background: transparent;
+    border: 1px dashed var(--lz-border-strong);
+}
+
+.lz-color-input:checked + .lz-color-dot {
+    outline: 2px solid var(--lz-text);
+    outline-offset: 2px;
+}
+
+.lz-color-input:focus-visible + .lz-color-dot {
+    box-shadow: 0 0 0 4px var(--lz-focus-ring);
 }
 
 .lz-form-actions {

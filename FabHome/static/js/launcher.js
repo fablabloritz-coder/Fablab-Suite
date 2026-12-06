@@ -126,6 +126,11 @@
     var libraryGrid = document.querySelector('[data-shortcut-library]');
     var libraryUpload = document.querySelector('[data-shortcut-upload]');
     var faviconButton = document.querySelector('[data-shortcut-favicon]');
+    var tilePreview = document.querySelector('[data-shortcut-tile]');
+    var tileIcons = document.querySelectorAll('[data-shortcut-tile-icon]');
+    var tileName = document.querySelector('[data-shortcut-tile-name]');
+    var nameInput = document.querySelector('#shortcut-name');
+    var colorInputs = document.querySelectorAll('[data-shortcut-color]');
 
     function escHtml(value) {
         return String(value)
@@ -136,24 +141,37 @@
             .replace(/'/g, '&#39;');
     }
 
-    function renderPreview(value) {
-        if (!iconPreview) return;
+    function iconHtml(value) {
         value = (value || '').trim();
         if (!value) {
-            iconPreview.innerHTML = '<i class="bi bi-link-45deg"></i>';
-            return;
+            return '<i class="bi bi-link-45deg"></i>';
         }
         if (value.indexOf('bi-') === 0) {
-            iconPreview.innerHTML =
-                '<i class="bi ' + escHtml(value) + '"></i>';
-            return;
+            return '<i class="bi ' + escHtml(value) + '"></i>';
         }
         if (value.indexOf('/') === 0 || value.indexOf('http') === 0) {
-            iconPreview.innerHTML =
-                '<img alt="" src="' + escHtml(value) + '">';
-            return;
+            return '<img alt="" src="' + escHtml(value) + '">';
         }
-        iconPreview.textContent = value;
+        return escHtml(value);
+    }
+
+    function renderPreview(value) {
+        var markup = iconHtml(value);
+        if (iconPreview) iconPreview.innerHTML = markup;
+        tileIcons.forEach(function (target) {
+            target.innerHTML = markup;
+        });
+    }
+
+    function applyTileColor(value) {
+        if (!tilePreview) return;
+        tilePreview.className = 'lz-shortcut lz-shortcut-preview' +
+            (value ? ' lz-sc-' + value : '');
+        if (value) {
+            tilePreview.setAttribute('data-color', value);
+        } else {
+            tilePreview.removeAttribute('data-color');
+        }
     }
 
     function selectIcon(value) {
@@ -219,6 +237,23 @@
             renderPreview(this.value);
         });
         renderPreview(iconInput.value);
+    }
+
+    if (colorInputs.length) {
+        colorInputs.forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (this.checked) applyTileColor(this.value);
+            });
+        });
+        var checkedColor = document.querySelector(
+            '[data-shortcut-color]:checked');
+        applyTileColor(checkedColor ? checkedColor.value : '');
+    }
+
+    if (nameInput && tileName) {
+        nameInput.addEventListener('input', function () {
+            tileName.textContent = this.value.trim() || 'Aperçu';
+        });
     }
 
     if (libraryUpload) {
