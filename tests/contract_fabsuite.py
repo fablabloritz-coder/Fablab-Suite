@@ -246,6 +246,65 @@ class PretGoClientContractTests(unittest.TestCase):
         self.assertNotIn("jeton-secret", str(result.to_dict()))
 
 
+OIDC_API = (
+    "configuration_depuis_env",
+    "configuration_fournisseur",
+    "url_autorisation",
+    "url_deconnexion",
+    "echanger_code",
+    "verifier_id_token",
+    "identite_depuis_revendications",
+)
+
+
+def oidc_module(app: str):
+    """Charge la copie vendored du module OIDC d'une application, sans réseau."""
+    path = ROOT / app / "fabsuite_core" / "oidc.py"
+    spec = importlib.util.spec_from_file_location(f"_fabsuite_oidc_{app.lower()}", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class OidcModuleContractTests(unittest.TestCase):
+    """Le module OIDC est présent, identique et importable dans chaque app."""
+
+    def test_oidc_present_dans_les_quatre_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "oidc.py").read_bytes()
+        for app in APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "oidc.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/oidc.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/oidc.py diverge de {APPS[0]}",
+                )
+
+    def test_oidc_importable_et_inerte_dans_chaque_app(self):
+        for app in APPS:
+            with self.subTest(app=app):
+                module = oidc_module(app)
+                for nom in OIDC_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+
+                # Sans activation, ou avec une configuration incomplète : None.
+                self.assertIsNone(module.configuration_depuis_env({}))
+                self.assertIsNone(
+                    module.configuration_depuis_env({"FABSUITE_OIDC_ENABLED": "1"})
+                )
+
+                config = module.configuration_depuis_env({
+                    "FABSUITE_OIDC_ENABLED": "1",
+                    "FABSUITE_OIDC_ISSUER": "https://auth.example/realms/test",
+                    "FABSUITE_OIDC_CLIENT_ID": "fabsuite",
+                    "FABSUITE_OIDC_REDIRECT_URL": "https://app.example/oidc/callback",
+                })
+                self.assertIsNotNone(config)
+                self.assertEqual(config.issuer, "https://auth.example/realms/test")
+                self.assertEqual(module.identite_depuis_revendications({}, config), None)
+
+
 class AdminAuthWiringTests(unittest.TestCase):
     def test_chaque_application_initiale_le_compte_admin_commun(self):
         for app in APPS:
