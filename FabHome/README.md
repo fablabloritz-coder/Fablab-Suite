@@ -242,6 +242,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.24.1 — 2026-12-06
+
+#### Correction du titre de la release 1.24.0
+
+- Le titre de la release 1.24.0 est publié sans préfixe dupliqué. Aucun changement fonctionnel.
+
+---
+
 ### v1.24.0 — 2026-12-06
 
 #### Boutons de la suite et suivi des mises à jour
