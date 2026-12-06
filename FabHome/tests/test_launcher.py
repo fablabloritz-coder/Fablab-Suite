@@ -888,8 +888,10 @@ class FabHomeLauncherTests(unittest.TestCase):
         with open(os.path.join(_APP_DIR, 'static', 'js', 'launcher.js'),
                   encoding='utf-8') as stream:
             script = stream.read()
-        self.assertIn("app.status === 'up_to_date'", script)
+        self.assertIn("status === 'up_to_date'", script)
+        self.assertIn("status === 'update_available'", script)
         self.assertIn("badge.textContent = 'À jour'", script)
+        self.assertIn("badge.textContent = 'Mise à jour'", script)
 
     def test_seule_une_app_en_ligne_affiche_sa_pastille(self):
         app = self._register_tool('pretgo', version='2.17.0')

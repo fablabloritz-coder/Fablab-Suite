@@ -6,6 +6,39 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.33.0 : un signal de mise à jour qui se voit
+
+**Fonctionnel**
+- Le badge « Mise à jour » d'une carte d'outil devient une pastille ambre pleine
+  avec flèche `↑`, texte sombre et libellé explicite. Il n'apparaît que sur une
+  carte en ligne dont l'application annonce une version plus récente ; la
+  pastille verte « À jour » reste discrète et une carte hors ligne n'affiche
+  aucun badge. En fenêtre courte, quand les pastilles sont masquées pour tenir
+  en 2 × 2, la carte à mettre à jour garde un liseré ambre.
+- Le badge global de la barre haute reprend la même famille ambre, en pill
+  contour, pour que les deux signaux se répondent sans se confondre.
+- Un anneau lumineux lent de 2,8 s attire l'œil sur la carte à mettre à jour ;
+  il est supprimé sous `prefers-reduced-motion: reduce`, sans clignotement ni
+  mouvement obligatoire.
+
+**Vérifié**
+- Contrastes calculés : badge ambre 11,13:1, badge d'en-tête clair 8,15:1 et
+  sombre 10,68:1.
+- Tests FabHome 230 et racine 443 ; test du rendu des trois états (mise à jour,
+  à jour, hors ligne) avec un pilote DOM Node.
+- Captures Playwright clair/sombre, 1440 et 390, avec Fabtrack en mise à jour à
+  côté de cartes à jour, et gros plans du badge.
+- Fenêtre courte 390 × 320 : les pastilles sont masquées, la carte Fabtrack
+  garde un liseré ambre et aucun élément ne déborde.
+
+**Non vérifié**
+- L'installation et le navigateur réels de Steven : les captures utilisent la
+  base de test, Chromium et une réponse `/api/suite/updates` simulée pour
+  montrer une mise à jour disponible. Les autres navigateurs ne sont pas
+  testés.
+
+---
+
 ## 2026-12-06 — FabHome 1.32.0 : des groupes de raccourcis sous les apps
 
 **Fonctionnel**
