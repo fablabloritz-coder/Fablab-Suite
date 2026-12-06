@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-06 — FabHome 1.28.0 : cartes d'outils plein cadre et états réels
+
+**Fonctionnel**
+- La photo des quatre cartes occupe toute la carte ; le texte repose sur le bas
+  de l'image. Une vignette d'icône translucide est posée en haut à gauche, les
+  pastilles d'état en haut à droite.
+- « EN LIGNE » vient du statut `running` de la suite ; « À JOUR » n'apparaît
+  qu'après `/api/suite/updates` et reste absent pour une app injoignable. Une
+  app non vérifiée n'affiche aucune des deux pastilles.
+- Le pied aligne la version, « Paramètres » sur FabBoard et « Ouvrir → » dans
+  la couleur d'accent de chaque app. Grille 4/2/1 colonnes, ratio 3:2 sur
+  ordinateur ; les réglages de `/outils` s'appliquent toujours à la photo.
+
+**Vérifié**
+- Tests FabHome 214, racine 443, ruff et syntaxe JavaScript de `launcher.js`.
+- Smoke FabHome et régression visuelle du launchpad (0,00 / 0,72 / 0,05 % de
+  pixels différents) verts.
+- Captures Playwright : cartes clair/sombre en 1440 et 390, petit téléphone en
+  360, app Fabtrack injoignable sans pastille, aperçu de `/outils`.
+
+**Non vérifié**
+- Les favicons réels des apps de production (les apps de test sont
+  injoignables, la vignette retombe sur l'icône Bootstrap) et le rendu sur les
+  données de production.
+
+---
+
 ## 2026-12-06 — FabHome 1.27.0/1.27.1 : cartes photo des outils et réglages
 
 **Fonctionnel**

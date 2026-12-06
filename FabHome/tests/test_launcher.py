@@ -107,10 +107,10 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("Loritz'Labs", body)
         self.assertIn("TES OUTILS", body)
         for name, description in (
-                ('PretGo', 'Tournée du jour'),
-                ('Fabtrack', 'Prêts aux élèves'),
-                ('FabBoard', 'Affichage des salles'),
-                ('FabInventory', 'Inventaire')):
+                ('PretGo', 'Gestion des prêts de matériel pour établissements'),
+                ('Fabtrack', 'Suivi des consommations machines et matériaux du FabLab'),
+                ('FabBoard', 'Dashboard TV temps réel pour le FabLab'),
+                ('FabInventory', "Gestionnaire d'inventaire de masters informatique")):
             self.assertIn(name, body)
             self.assertIn(description, body)
         self.assertIn("MES RACCOURCIS", body)
@@ -195,11 +195,11 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_bandeau_absent_sans_pret_en_retard(self):
         body = self._home(total=0)
         self.assertNotIn('prêt en retard', body)
-        self.assertNotIn('Ouvrir PretGo', body)
+        self.assertNotIn('lz-alert-text', body)
 
     def test_bandeau_absent_quand_pretgo_est_injoignable(self):
         body = self._home(status=503)
-        self.assertNotIn('Ouvrir PretGo', body)
+        self.assertNotIn('lz-alert-text', body)
         # Aucune erreur visible : la page reste le lanceur.
         self.assertNotIn('PretGo indisponible', body)
         self.assertNotIn('tournee_unavailable', body)
@@ -207,7 +207,7 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_bandeau_absent_quand_l_api_n_est_pas_configuree(self):
         body = self._home(configured=False)
-        self.assertNotIn('Ouvrir PretGo', body)
+        self.assertNotIn('lz-alert-text', body)
         self.assertIn('TES OUTILS', body)
 
     def test_bandeau_absent_si_pretgo_leve(self):
@@ -215,7 +215,7 @@ class FabHomeLauncherTests(unittest.TestCase):
                    side_effect=RuntimeError('panne')):
             response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn('Ouvrir PretGo', response.get_data(as_text=True))
+        self.assertNotIn('lz-alert-text', response.get_data(as_text=True))
 
     # ── Raccourcis : administration ──────────────────────
 
@@ -606,8 +606,53 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('Ouvrir', body)
         self.assertIn('--tool-blur: 0px', body)
         self.assertIn('--tool-vignette: 80', body)
+        self.assertIn('lz-tool-appicon', body)
+        self.assertIn('data-tool-uptodate', body)
+        self.assertIn('data-tool-online="0"', body)
         tools = body.split('lz-tools-grid', 1)[1].split('MES RACCOURCIS', 1)[0]
         self.assertNotIn('lz-tool-icon', tools)
+
+    def test_badge_a_jour_reste_masque_avant_la_verification(self):
+        body = self._home()
+        badge = re.search(
+            r'<span class="[^"]*lz-tool-badge--uptodate[^"]*"[^>]*>', body)
+        self.assertIsNotNone(badge)
+        self.assertIn('hidden', badge.group(0))
+        with open(os.path.join(_APP_DIR, 'static', 'js', 'launcher.js'),
+                  encoding='utf-8') as stream:
+            script = stream.read()
+        self.assertIn("app.status === 'up_to_date'", script)
+
+    def test_seule_une_app_en_ligne_affiche_sa_pastille(self):
+        app = self._register_tool('pretgo', version='2.17.0')
+        body = self._home()
+        self.assertIn('lz-tool-badge--online', body)
+        self.assertIn('data-tool-online="1"', body)
+        self.models.update_suite_app_status(app['id'], 'unreachable', 'timeout')
+        body = self._home()
+        card = re.search(
+            r'<article class="lz-tool lz-tool--photo"[^>]*data-tool-app="pretgo"[\s\S]*?</article>',
+            body)
+        self.assertIsNotNone(card)
+        self.assertNotIn('lz-tool-badge--online', card.group(0))
+        self.assertIn('data-tool-online="0"', card.group(0))
+
+    def test_accents_et_parametres_des_cartes(self):
+        fabboard = self._register_tool('fabboard', version='3.1.1')
+        self.models.update_suite_app_background(
+            fabboard['id'], 'https://images.test/fabboard.jpg')
+        self._register_tool('fabtrack', version='2.17.0', color='#123456')
+        body = self._home()
+        self.assertIn('--tool-accent: #a78bfa', body)
+        self.assertIn('--tool-accent: #3ecf8e', body)
+        self.assertNotIn('--tool-accent: #123456', body)
+        self.assertIn('https://fabboard.tools.test/parametres', body)
+        settings = re.search(
+            r'<a class="lz-tool-settings"[^>]*href="([^"]+)"[^>]*>', body)
+        self.assertIsNotNone(settings)
+        self.assertIn('fabboard.tools.test/parametres', settings.group(1))
+        self.assertIn('lz-tool-hit', body)
+        self.assertIn('aria-label="Ouvrir FabBoard"', body)
 
     def test_une_carte_outil_suit_les_reglages_de_son_app(self):
         app = self._register_tool('pretgo', version='2.17.0', color='#123456')
