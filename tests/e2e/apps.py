@@ -29,9 +29,11 @@ SPECS = {
     "fabhome": AppSpec(
         key="fabhome",
         cwd="FabHome",
-        public_pages=(("/", "FabHome"),),
-        admin_path="/admin",
-        admin_marker="FabHome",
+        # L'accueil est le lanceur ; le tableau de bord configurable et
+        # l'écran des raccourcis restent les pages d'administration.
+        public_pages=(("/", "Loritz'Labs"), ("/tableau-de-bord", "FabHome")),
+        admin_path="/raccourcis",
+        admin_marker="Mes raccourcis",
         protected_path="/api/profiles",
         protected_payload={"name": "E2E"},
         protected_body="json",

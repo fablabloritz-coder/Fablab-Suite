@@ -47,9 +47,17 @@
         }
         return null;
     }
+    // Le tableau de bord configurable vit sur /tableau-de-bord ; l'accueil
+    // « / » est le lanceur. Toute navigation interne repasse par ce helper.
+    var DASHBOARD_PATH = '/tableau-de-bord';
+    function dashboardUrl(page, edit) {
+        var params = [];
+        if (page && page !== 1) params.push('page=' + page);
+        if (edit) params.push('edit=1');
+        return DASHBOARD_PATH + (params.length ? '?' + params.join('&') : '');
+    }
     function editUrl() {
-        var pg = PAGE_DATA.currentPage;
-        return pg && pg !== 1 ? '/?page=' + pg + '&edit=1' : '/?edit=1';
+        return dashboardUrl(PAGE_DATA.currentPage, true);
     }
     function normalizeHttpUrl(rawUrl, fallbackUrl) {
         var url = (rawUrl || '').trim();
@@ -506,12 +514,9 @@
         renderEmptyCells();
         updateUnplacedSection();
         try { sessionStorage.setItem('fh_edit', on ? '1' : '0'); } catch (e) {}
-        var pageParam = PAGE_DATA.currentPage && PAGE_DATA.currentPage !== 1 ? 'page=' + PAGE_DATA.currentPage : '';
-        if (on) {
-            history.replaceState(null, '', pageParam ? '/?' + pageParam + '&edit=1' : '/?edit=1');
-        } else {
-            history.replaceState(null, '', pageParam ? '/?' + pageParam : '/');
-        }
+        history.replaceState(
+            null, '', dashboardUrl(PAGE_DATA.currentPage, on)
+        );
     }
     if (editBtn) {
         editBtn.addEventListener('click', function () { setEditMode(!editMode); });
@@ -1132,7 +1137,7 @@
                 try {
                     var data = JSON.parse(ev.target.result);
                     api('POST', '/api/config/import', data)
-                        .then(function () { location.href = '/tableau-de-bord'; })
+                        .then(function () { location.href = dashboardUrl(1, false); })
                         .catch(function (err) { showToast('Erreur import : ' + err.message, 'error'); });
                 } catch (ex) {
                     showToast('Fichier JSON invalide', 'error');
@@ -1950,7 +1955,7 @@
                 var profileId = this.getAttribute('data-profile-id');
                 api('POST', '/api/profiles/switch', { profile_id: parseInt(profileId) })
                     .then(function () {
-                        window.location.href = '/tableau-de-bord';
+                        window.location.href = dashboardUrl(1, false);
                     })
                     .catch(function (e) {
                         showToast('Erreur changement profil: ' + e.message, 'error');

@@ -166,7 +166,7 @@ def fabhome(run: "SmokeRun") -> None:
     """Basculer l'accueil, vérifier les statuts, le Bento et son glisser-déposer."""
     with run.step("launchpad"):
         page = run.page
-        page.goto(run.base + "/?edit=1", wait_until="load")
+        page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
 
         page.click('[data-action="open-settings"]')
@@ -294,7 +294,7 @@ def fabhome(run: "SmokeRun") -> None:
             f"réduction de la carte : HTTP {response.status} {response.text()}"
         )
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
 
         card_selector = '#gridBoard .group-card[data-group-id="{}"]'
@@ -383,7 +383,7 @@ def fabhome(run: "SmokeRun") -> None:
         )
         widget_id = response.json()["id"]
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
 
         expected_widths = [
@@ -465,7 +465,7 @@ def fabhome(run: "SmokeRun") -> None:
             atelier_id
         )
 
-        page.goto(run.base + "/?edit=1", wait_until="load")
+        page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         start_style = page.locator(selector).get_attribute("style") or ""
         assert "grid-column: 1 / span 6; grid-row: 1 / span 1;" in start_style, (
@@ -524,7 +524,7 @@ def fabhome(run: "SmokeRun") -> None:
         )
         widget_id = response.json()["id"]
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         selector = (
             '#gridBoard .grid-widget-card'
@@ -570,7 +570,7 @@ def fabhome(run: "SmokeRun") -> None:
             api, base, "Palette E2E", "bi-box-seam", 1, -1, 0
         )
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         block_selector = (
             f'#unplacedList .palette-block[data-group-id="{palette_id}"]'
@@ -652,7 +652,7 @@ def fabhome(run: "SmokeRun") -> None:
             )
             link_ids.append(response.json()["id"])
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         card = page.locator(
             '#gridBoard .group-card[data-group-id="{}"]'.format(ids[0])

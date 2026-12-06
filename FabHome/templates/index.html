@@ -122,7 +122,7 @@
     {% if pages|length > 0 and not (home_mode == 'launchpad' and pages|length == 1) %}
     <div class="page-tabs" id="pageTabs">
         {% for page in pages %}
-        <a href="/?page={{ page.id }}"
+        <a href="/tableau-de-bord?page={{ page.id }}"
            class="page-tab{% if page.id == current_page %} active{% endif %}"
            data-page-id="{{ page.id }}">
             <i class="bi {{ page.icon }}"></i>
