@@ -157,7 +157,9 @@ SMTP, il est stocké dans la base PretGo : la base et ses sauvegardes doivent
 uniquement par `.env` continue donc de fonctionner sans modification ; dès
 qu'une configuration complète (URL + identifiant + mot de passe) est
 enregistrée en base, elle prend le relais. L'écran indique la source utilisée
-et, si la base est incomplète, le repli effectif.
+et, si la base est incomplète, le repli effectif. Pour migrer une configuration
+`.env` vers la base, ressaisissez le mot de passe dans le formulaire : il n'est
+jamais recopié automatiquement depuis l'environnement.
 
 Le bouton **Tester la connexion** ouvre une session en lecture seule, lit la
 liste des classes puis les menus de la semaine (aucune écriture Pronote),
@@ -770,6 +772,15 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.24.1 — 2026-12-06
+
+#### Réglages Pronote : messages de repli clarifiés
+
+- En repli .env, le formulaire indique que le mot de passe doit être ressaisi pour être enregistré en base, car il n'est jamais recopié automatiquement.
+- L'aide du PIN ne prétend plus qu'il n'est pas réaffiché ; le README précise le parcours de migration .env vers la base.
+
+---
 
 ### v1.24.0 — 2026-12-06
 

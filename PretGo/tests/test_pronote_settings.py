@@ -164,6 +164,17 @@ class PronoteSettingsTests(unittest.TestCase):
         page = self.admin.get("/admin/reglages").get_data(as_text=True)
         self.assertIn("Variables d&#39;environnement (repli)", page)
 
+    def test_environment_password_hint_requires_reentry(self):
+        self._set_env()
+
+        page = self.admin.get("/admin/reglages").get_data(as_text=True)
+
+        self.assertIn("fourni par le .env", page)
+        self.assertIn("saisissez-le à nouveau", page)
+        self.assertNotIn("laisser vide pour conserver", page)
+        self.assertNotIn("env-password", page)
+        self.assertNotIn("PIN n'est pas réaffiché", page)
+
     def test_incomplete_database_falls_back_to_environment(self):
         database.set_setting(pronote_config.SETTING_URL, "https://partial.example")
         self._set_env()
