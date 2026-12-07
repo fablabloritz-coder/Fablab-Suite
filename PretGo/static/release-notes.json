@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.27.1",
+      "date": "2026-12-07",
+      "title": "Annuaire : une classe illisible ne bloque plus le diff",
+      "notes": [
+        "La lecture des élèves passe par la même route brute que la tournée (ListeRessources, onglet 105) au lieu de Class.students() : la classe 507, qui levait ParsingError: Could not follow path, n'interrompt plus toute la synchro.",
+        "Une classe illisible est nommée, comptée et journalisée avec repr(exc), le champ exact et la traceback ; les autres classes continuent. Si aucune classe n'a pu être lue, le message distingue un vrai refus de droit d'une réponse Pronote inattendue et ne demande plus de faire accorder un droit dans le second cas.",
+        "Si au moins une classe n'a pas pu être lue, le diff n'est pas calculé et aucune désactivation n'est proposée : l'interface liste les classes concernées et invite à relancer « Recalculer le diff ».",
+        "La compatibilité pronotepy complète désormais les champs Student manquants (sexe, entree, neLe, listeProjets, nom, prenoms) sans inventer de date, en plus de estResponsable.",
+        "Tests ajoutés : classe en échec parmi plusieurs, réponse sans listeRessources, élève sans identifiant ou de type inattendu, toutes classes en échec, diff refusé sur lecture partielle, champ Student manquant."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.27.1"
+    },
+    {
       "version": "1.27.0",
       "date": "2026-12-07",
       "title": "Mode application : manifeste PWA",

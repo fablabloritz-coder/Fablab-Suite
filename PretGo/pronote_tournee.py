@@ -14,6 +14,8 @@ Le mot de passe n'est jamais journalise ni renvoye par ce module.
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import traceback
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -25,6 +27,8 @@ from pronote_config import (
     validate_config,
 )
 from tournee_lib import PronoteGateway, load_personnel
+
+logger = logging.getLogger(__name__)
 
 ROSTER_TAB = 105
 TIMETABLE_TABS_IN_ORDER = (60, 16, 171)
@@ -73,6 +77,14 @@ class PronoteMFAError(PronoteUnavailable):
     code = "double_auth_requise"
 
 
+class RosterReadError(RuntimeError):
+    """La reponse ListeRessources n'est pas exploitable en mode strict."""
+
+    def __init__(self, message: str, *, champ: str = "") -> None:
+        super().__init__(message)
+        self.champ = champ
+
+
 @dataclass(frozen=True)
 class StudentRef:
     name: str
@@ -80,6 +92,9 @@ class StudentRef:
     class_name: str = ""
     class_id: str = ""
     source: str = ""
+    date_naissance: str = ""
+    nom: str = ""
+    prenom: str = ""
 
 
 @dataclass
@@ -336,23 +351,54 @@ def _dedupe_records(records: list[StudentRef]) -> list[StudentRef]:
     return unique
 
 
+def _date_naissance_item(item: dict[str, Any]) -> str:
+    """Date de naissance ISO si `neLe` est exploitable, sinon chaine vide."""
+    parsed = _parse_pronote_datetime(_value(item.get("neLe")))
+    return parsed.date().isoformat() if parsed else ""
+
+
 def _records_from_items(
     items: list[Any],
     *,
     fallback_class: str = "",
     fallback_class_id: str = "",
     source: str = "",
+    strict: bool = False,
 ) -> list[StudentRef]:
     records: list[StudentRef] = []
     for item in items:
         if not isinstance(item, dict):
+            if strict:
+                raise RosterReadError(
+                    "élément de listeRessources non exploitable",
+                    champ="listeRessources",
+                )
             continue
         kind = item.get("G")
         if kind is not None and str(kind) != "4":
+            if strict:
+                raise RosterReadError(
+                    f"élément de roster de type G={kind} au lieu d'un élève",
+                    champ="G",
+                )
             continue
         student_id = item.get("N") or item.get("id")
         name = _label(item.get("L") or item.get("label") or item.get("name"), "")
+        if not name:
+            # Certaines instances omettent `L` : reconstruire depuis les
+            # champs nominatifs sans rendre l'eleve invisible.
+            nom = _label(item.get("nom"), "")
+            prenom = _label(item.get("prenoms"), "")
+            name = " ".join(part for part in (nom, prenom) if part).strip()
         if not student_id or not name:
+            if strict:
+                champ = "N" if not student_id else "L"
+                raise RosterReadError(
+                    "élève sans identifiant exploitable"
+                    if champ == "N"
+                    else "élève sans nom exploitable",
+                    champ=champ,
+                )
             continue
         labels = _item_class_labels(item)
         primary = next((label for label, _, kind in labels if kind == 1), "")
@@ -369,36 +415,53 @@ def _records_from_items(
                 class_name=primary or fallback_class,
                 class_id=primary_id or fallback_class_id,
                 source=source,
+                date_naissance=_date_naissance_item(item),
+                nom=_label(item.get("nom"), ""),
+                prenom=_label(item.get("prenoms"), ""),
             )
         )
     return _dedupe_records(records)
 
 
 def fetch_roster(
-    client: Any, class_obj: Any, period: Any, *, kind: int = 1
+    client: Any, class_obj: Any, period: Any, *, kind: int = 1, strict: bool = False
 ) -> list[StudentRef]:
     class_id = _class_identifier(class_obj)
     if not class_id:
+        if strict:
+            raise RosterReadError("classe sans identifiant Pronote", champ="N")
         return []
     payload: dict[str, Any] = {"classe": {"N": class_id, "G": kind}}
     period_data = _period_payload(period)
     if period_data:
         payload["periode"] = period_data
-    try:
-        response = client.post("ListeRessources", ROSTER_TAB, payload)
-    except Exception:
-        raise
+    response = client.post("ListeRessources", ROSTER_TAB, payload)
     data = _response_data(response)
     items: list[Any] = []
+    liste_presente = False
     for key in ("listeRessources", "ListeRessources"):
-        items = _elements(data.get(key))
+        if key not in data:
+            continue
+        liste_presente = True
+        raw = data.get(key)
+        items = _elements(raw)
         if items:
             break
+        valeur = _value(raw)
+        if strict and not (isinstance(valeur, list) and not valeur):
+            raise RosterReadError(
+                "listeRessources présente mais illisible", champ="listeRessources"
+            )
+    if strict and not liste_presente:
+        raise RosterReadError(
+            "réponse Pronote sans listeRessources", champ="listeRessources"
+        )
     return _records_from_items(
         items,
         fallback_class=_class_label(class_obj),
         fallback_class_id=class_id,
         source=f"classe {_class_label(class_obj)}",
+        strict=strict,
     )
 
 
@@ -708,24 +771,99 @@ def _fetch_timetable(
     return TimetableResult(status=status, tab=None, attempts=attempts)
 
 
+def _valeur_compat_student(champ: str, json_dict: dict[str, Any]) -> Any:
+    """Valeur de remplacement minimale pour un champ `Student` absent."""
+    if champ in {"entree", "neLe"}:
+        # Date technique : elle sera remise a None apres l'initialisation pour
+        # ne jamais inventer une date de naissance ou d'entree.
+        return {"V": "01/01/1970"}
+    if champ == "listeProjets":
+        return {"V": []}
+    if champ in {"nom", "prenoms"}:
+        morceaux = str(json_dict.get("L") or "").split()
+        if len(morceaux) == 1:
+            return morceaux[0] if champ == "nom" else ""
+        if morceaux and morceaux[0].isupper() and not morceaux[-1].isupper():
+            return morceaux[0] if champ == "nom" else " ".join(morceaux[1:])
+        return morceaux[-1] if champ == "nom" else " ".join(morceaux[:-1])
+    if champ == "sexe":
+        return ""
+    return ""
+
+
 def _install_pronotepy_compat() -> None:
-    """Ajoute estResponsable=False quand l'instance Pronote l'omet."""
+    """Complete les champs optionnels omis par certaines instances Pronote.
+
+    `StudentClass` exige `estResponsable`, et `Student` exige notamment
+    `sexe`, `entree`, `neLe` et `listeProjets`. Une seule classe peut ainsi
+    faire echouer toute une lecture. Le correctif ajoute uniquement les champs
+    absents, journalise le chemin exact (`ParsingError.path`) et n'ecrit rien
+    cote Pronote.
+    """
     try:
-        from pronotepy.dataClasses import StudentClass  # type: ignore[import-not-found]
+        from pronotepy.dataClasses import (  # type: ignore[import-not-found]
+            Student,
+            StudentClass,
+        )
+        from pronotepy.exceptions import ParsingError  # type: ignore[import-not-found]
     except Exception:  # noqa: BLE001
         return
-    if getattr(StudentClass.__init__, "_pretgo_compat", False):
+
+    if not getattr(StudentClass.__init__, "_pretgo_compat", False):
+        original_class_init = StudentClass.__init__
+
+        def compatible_class_init(
+            self: Any, client: Any, json_dict: dict[str, Any]
+        ) -> None:
+            if isinstance(json_dict, dict) and "estResponsable" not in json_dict:
+                json_dict = dict(json_dict)
+                json_dict["estResponsable"] = False
+            original_class_init(self, client, json_dict)
+
+        compatible_class_init._pretgo_compat = True  # type: ignore[attr-defined]
+        StudentClass.__init__ = compatible_class_init
+
+    if getattr(Student.__init__, "_pretgo_compat", False):
         return
-    original_init = StudentClass.__init__
+    original_student_init = Student.__init__
 
-    def compatible_init(self: Any, client: Any, json_dict: dict[str, Any]) -> None:
-        if isinstance(json_dict, dict) and "estResponsable" not in json_dict:
-            json_dict = dict(json_dict)
-            json_dict["estResponsable"] = False
-        original_init(self, client, json_dict)
+    def compatible_student_init(
+        self: Any, client: Any, json_dict: dict[str, Any]
+    ) -> None:
+        if not isinstance(json_dict, dict):
+            original_student_init(self, client, json_dict)
+            return
+        courant = dict(json_dict)
+        remplis: set[str] = set()
+        for _ in range(8):
+            try:
+                original_student_init(self, client, courant)
+                if "neLe" in remplis:
+                    self.date_of_birth = None
+                if "entree" in remplis:
+                    self.enrollment_date = None
+                return
+            except ParsingError as exc:
+                chemin = tuple(getattr(exc, "path", ()) or ())
+                if not chemin:
+                    raise
+                champ = chemin[0]
+                if champ in remplis:
+                    raise
+                logger.warning(
+                    "Compat pronotepy : champ Student absent %s (chemin=%s, "
+                    "erreur=%r)\n%s",
+                    champ,
+                    chemin,
+                    exc,
+                    traceback.format_exc(),
+                )
+                courant[champ] = _valeur_compat_student(champ, courant)
+                remplis.add(champ)
+        original_student_init(self, client, courant)
 
-    compatible_init._pretgo_compat = True  # type: ignore[attr-defined]
-    StudentClass.__init__ = compatible_init
+    compatible_student_init._pretgo_compat = True  # type: ignore[attr-defined]
+    Student.__init__ = compatible_student_init
 
 
 def _load_config() -> _Config:

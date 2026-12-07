@@ -63,17 +63,30 @@ def synchronisation():
     preparer = request.args.get('preparer') == '1'
     diff = None
     erreur = None
+    erreur_titre = None
+    echecs = []
 
     if preparer:
         try:
-            diff = build_diff(conn, fetch_students())
+            eleves = fetch_students()
+            echecs = list(getattr(eleves, "echecs", []) or [])
+            if echecs:
+                # Ne jamais calculer un diff sur une lecture partielle : une
+                # classe illisible ne doit produire aucune desactivation.
+                erreur = eleves.message_incomplet
+                erreur_titre = "Diff non calculé : lecture Pronote incomplète"
+            else:
+                diff = build_diff(conn, eleves)
         except AnnuaireUnavailable as exc:
             erreur = str(exc)
+            erreur_titre = "Synchro impossible"
 
     return render_template(
         'annuaire_sync.html',
         diff=diff,
         erreur=erreur,
+        erreur_titre=erreur_titre,
+        echecs=echecs,
         preparer=preparer,
         journal=_journal(conn),
         pronote=describe_sources(),
@@ -91,7 +104,12 @@ def appliquer():
         return redirect(url_for('annuaire.synchronisation', preparer=1))
 
     try:
-        diff = build_diff(conn, fetch_students())
+        eleves = fetch_students()
+        echecs = list(getattr(eleves, "echecs", []) or [])
+        if echecs:
+            flash(eleves.message_incomplet, 'danger')
+            return redirect(url_for('annuaire.synchronisation', preparer=1))
+        diff = build_diff(conn, eleves)
     except AnnuaireUnavailable as exc:
         flash(str(exc), 'danger')
         return redirect(url_for('annuaire.synchronisation', preparer=1))

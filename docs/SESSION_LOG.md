@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Annuaire PretGo : une classe Pronote illisible ne bloque plus le diff (PretGo 1.27.1)
+
+**Cause**
+- `PretGo/pronote_annuaire.py` lisait chaque classe avec `Class.students()`, qui construit des objets `Student` stricts. La classe 507 levait `ParsingError: Could not follow path` ; l'`except Exception` de la boucle transformait cet échec en `AnnuaireUnavailable(ANNUAIRE_FORBIDDEN_MESSAGE)` et interrompait toute la synchro. Steven a vu six fois le bandeau « Pronote n'a pas autorisé… » et le log `lecture des eleves refusee pour 507 : Could not follow path`.
+- `Could not follow path` signale un champ JSON absent, pas un refus de droit. Le correctif `pronotepy_compat` ne couvrait que `estResponsable` ; un autre champ `Student` manquait.
+
+**Corrigé**
+- La lecture de l'annuaire passe par `fetch_roster()` de la tournée (`ListeRessources`, onglet 105, JSON brut), en mode `strict=True` : plus de `Class.students()` et plus d'instanciation de `Student` sur ce chemin.
+- Le mode strict transforme en échec de classe une réponse sans `listeRessources`, un élément non élève (`G != 4`), un élève sans identifiant ou sans nom exploitable. Chaque échec est nommé, compté et journalisé avec `repr(exc)`, le chemin du champ (`ParsingError.path` ou `RosterReadError.champ`) et la traceback ; les autres classes continuent.
+- Si aucune classe n'a pu être lue, le message distingue un vrai refus de droit (`annuaire_refuse`) d'une réponse Pronote inattendue (`annuaire_inattendu`) ou d'un mélange des deux ; le libellé « faites accorder ce droit » est réservé au refus explicite. Le message de connexion générique n'accuse plus les droits.
+- Si une seule classe échoue, le diff est refusé : `build_diff()` lève `DiffIncompleteError` et la route n'affiche ni diff ni désactivation ; l'interface liste les classes concernées et renvoie vers « Recalculer le diff ».
+- La compatibilité pronotepy complète désormais les champs `Student` manquants (`sexe`, `entree`, `neLe`, `listeProjets`, `nom`, `prenoms`) avec une valeur neutre ; les dates techniques sont remises à `None` après l'initialisation, sans inventer de date réelle. Même correctif dans `tools/pronote/pronotepy_compat.py` et dans l'import inline de PretGo.
+- Documentation : `PretGo/README.md` et `tools/pronote/README.md` (cas 507, champ exact dans le journal, garde-fou du diff, mode strict).
+
+**Versions**
+- PretGo 1.27.0 → 1.27.1. Release : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.27.1
+
+**Vérifié**
+- PretGo : 336 tests OK. Racine : 547 tests OK (5 skips) après pose du tag ; `changelog_gen --check` et `release_notes_gen --check` à rejouer après la release.
+- Tests ajoutés : classe en échec parmi plusieurs avec `ParsingError.path`, réponse sans `listeRessources`, élément `G != 4`, élève sans identifiant, élève sans `nom` mais avec `prenom`, toutes classes en échec (réponse inattendue), refus de droits explicite, diff refusé sur lecture partielle, route qui ne propose aucune désactivation, champ `Student` manquant et `neLe` absent.
+- Deux revues indépendantes : la première a trouvé une lecture partielle silencieuse (réponse vide, élève sans `N`, nom partiel), la seconde le cas `G != 4` ; les trois chemins sont maintenant des échecs de classe et ont leurs tests.
+- `git diff --check` OK ; aucune écriture Pronote (uniquement `ListeRessources` en lecture).
+
+**Non vérifié**
+- Aucun accès au vrai serveur Pronote ni à la classe 507 : le champ exact manquant sera visible dans la ligne « classe 507 illisible (repr=…, champ=…, droits=False) » au prochain clic. Le correctif générique couvre les champs connus, mais un champ inconnu plus profond doit encore être identifié par cette trace.
+- Une réponse `listeRessources` vide reste indiscernable d'une classe réellement vide : elle est comptée comme lue. Le risque est documenté ; aucune déactivation n'est calculée si une autre classe échoue.
+- L'interface n'a pas été cliquée dans un navigateur ; les tests de route couvrent le rendu et l'absence de diff, pas le rendu visuel.
+
+**Prochaine action** : Steven ouvre PretGo → Annuaire et Pronote, clique sur « Recalculer le diff », puis transmet la ligne de journal de la classe 507 si elle existe encore. Si le diff s'affiche, il vérifie les ajouts/classes avant d'appliquer ; aucune désactivation ne doit être proposée pour une classe en échec.
+
+---
+
 ## 2026-12-07 — Sauvegarde : snapshot SQLite dans le conteneur pour les bases WAL (GUI 2.3)
 
 **Cause**

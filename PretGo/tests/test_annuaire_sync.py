@@ -480,6 +480,58 @@ class AnnuaireSyncTests(unittest.TestCase):
         self.assertEqual(journal[0]["classes"], 1)
         self.assertEqual(journal[0]["ajouts"], 1)
 
+    def test_build_diff_refuse_une_lecture_partielle(self):
+        conn = self._conn()
+        try:
+            source = pronote_annuaire.AnnuaireEleves(
+                [],
+                echecs=[pronote_annuaire.ClassFailure("507", "Could not follow path")],
+                classes_lues=3,
+                classes_total=4,
+            )
+            with self.assertRaises(annuaire_sync.DiffIncompleteError) as ctx:
+                build_diff(conn, source)
+        finally:
+            conn.close()
+        self.assertIn("507", str(ctx.exception))
+
+    def test_une_classe_en_echec_bloque_le_diff_et_les_desactivations(self):
+        from routes import annuaire as annuaire_routes
+
+        personne_id = self._personne(pronote_id="P15", classe="3A")
+        source = pronote_annuaire.AnnuaireEleves(
+            [],
+            echecs=[
+                pronote_annuaire.ClassFailure(
+                    "507", "ParsingError: Could not follow path", "sexe"
+                )
+            ],
+            classes_lues=3,
+            classes_total=4,
+        )
+        with mock.patch.object(
+            annuaire_routes, "fetch_students", return_value=source
+        ):
+            apercu = self.client.get("/annuaire/synchronisation?preparer=1")
+            texte = apercu.get_data(as_text=True)
+            self.assertEqual(apercu.status_code, 200)
+            self.assertIn("Diff non calculé", texte)
+            self.assertIn("507", texte)
+            self.assertIn("Could not follow path", texte)
+            self.assertNotIn("Appliquer la sélection", texte)
+            self.assertNotIn("Désactivation", texte)
+
+            reponse = self.client.post(
+                "/annuaire/synchronisation/appliquer",
+                data={"lignes": ["off:%s" % personne_id]},
+                follow_redirects=True,
+            )
+        texte = reponse.get_data(as_text=True)
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("Lecture Pronote incomplète", texte)
+        self.assertIn("507", texte)
+        self.assertEqual(self._state(personne_id)["actif"], 1)
+
     def test_import_csv_protege_une_reservation_a_venir(self):
         personne_id = self._personne(nom="ABSENT", prenom="Test", pronote_id="", classe="1A")
         conn = self._conn()
@@ -515,49 +567,190 @@ class AnnuaireSyncTests(unittest.TestCase):
         self.assertIn("Aperçu avant import", texte)
         self.assertIn("previewCsv", texte)
 
+    def _fake_client(self, classes):
+        """Client Pronote minimal qui répond à ListeRessources (onglet 105)."""
+
+        class FakeClient:
+            def __init__(self, entries):
+                self.classes = [entry[0] for entry in entries]
+                self._entries = {entry[0].id: entry for entry in entries}
+
+            def post(self, function, tab, payload):
+                assert function == "ListeRessources"
+                assert tab == 105
+                entry = self._entries[payload["classe"]["N"]]
+                if entry[2] is not None:
+                    raise entry[2]
+                if len(entry) > 3:
+                    return entry[3]
+                items = entry[1]
+                return {"dataSec": {"data": {"listeRessources": {"V": items}}}}
+
+        return FakeClient(classes)
+
+    @staticmethod
+    def _fake_class(class_id, name):
+        return SimpleNamespace(id=class_id, name=name)
+
     def test_fetch_students_normalise_et_deduplique(self):
-        dob = dt.date(2010, 5, 4)
-
-        class FakeClass:
-            def __init__(self, name, students):
-                self.name = name
-                self._students = students
-
-            def students(self, period=None):
-                return self._students
-
-        eleve = SimpleNamespace(
-            id="S1", last_name="Dupont", first_names="Marie",
-            date_of_birth=dob, full_name="",
-        )
-        client = SimpleNamespace(
-            classes=[
-                FakeClass("3A", [eleve]),
-                FakeClass("3A", [eleve]),
-                FakeClass("4B", []),
-            ]
-        )
+        eleve = {
+            "G": 4,
+            "N": "S1",
+            "L": "DUPONT Marie",
+            "neLe": {"V": "04/05/2010"},
+        }
+        classes = [
+            (self._fake_class("C1", "3A"), [eleve], None),
+            (self._fake_class("C2", "3A"), [eleve], None),
+            (self._fake_class("C3", "4B"), [], None),
+        ]
+        client = self._fake_client(classes)
         with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
                 mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
             eleves = pronote_annuaire.fetch_students(dt.date(2026, 12, 7))
         self.assertEqual(len(eleves), 1)
+        self.assertTrue(eleves.complet)
+        self.assertEqual(eleves.classes_lues, 3)
+        self.assertEqual(eleves.classes_total, 3)
         self.assertEqual(eleves[0].source_id, "S1")
-        self.assertEqual(eleves[0].nom, "Dupont")
+        self.assertEqual(eleves[0].nom, "DUPONT")
         self.assertEqual(eleves[0].prenom, "Marie")
         self.assertEqual(eleves[0].classe, "3A")
         self.assertEqual(eleves[0].date_naissance, "2010-05-04")
 
+    def test_une_classe_en_echec_est_ignoree_et_signalee(self):
+        try:
+            from pronotepy.exceptions import ParsingError
+        except ImportError as exc:
+            self.skipTest(f"pronotepy indisponible : {exc}")
+        eleve = {"G": 4, "N": "S1", "L": "DUPONT Marie"}
+        classes = [
+            (self._fake_class("C1", "3A"), [eleve], None),
+            (
+                self._fake_class("C507", "507"),
+                [],
+                ParsingError("Could not follow path", {}, ("sexe",)),
+            ),
+        ]
+        client = self._fake_client(classes)
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            eleves = pronote_annuaire.fetch_students()
+        self.assertEqual(len(eleves), 1)
+        self.assertFalse(eleves.complet)
+        self.assertEqual(eleves.classes_lues, 1)
+        self.assertEqual(eleves.classes_total, 2)
+        self.assertEqual(eleves.echecs[0].classe, "507")
+        self.assertEqual(eleves.echecs[0].champ, "sexe")
+        self.assertIn("ParsingError", eleves.echecs[0].erreur)
+        self.assertIn("Could not follow path", eleves.echecs[0].erreur)
+        self.assertIn("507", eleves.details_echecs)
+
+    def test_reponse_sans_liste_ressources_est_classee_en_echec(self):
+        eleve = {"G": 4, "N": "S1", "L": "DUPONT Marie"}
+        classes = [
+            (self._fake_class("C1", "506"), [eleve], None),
+            (
+                self._fake_class("C507", "507"),
+                [],
+                None,
+                {"dataSec": {"data": {}}},
+            ),
+        ]
+        client = self._fake_client(classes)
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            eleves = pronote_annuaire.fetch_students()
+        self.assertEqual(len(eleves), 1)
+        self.assertFalse(eleves.complet)
+        self.assertEqual(eleves.classes_lues, 1)
+        self.assertEqual(eleves.echecs[0].classe, "507")
+        self.assertEqual(eleves.echecs[0].champ, "listeRessources")
+        self.assertIn("sans listeRessources", eleves.echecs[0].erreur)
+
+    def test_element_non_eleve_est_classee_en_echec(self):
+        eleve = {"G": 4, "N": "S1", "L": "DUPONT Marie"}
+        classes = [
+            (self._fake_class("C1", "506"), [eleve], None),
+            (
+                self._fake_class("C507", "507"),
+                [{"G": 3, "N": "S2", "L": "MARTIN Luc"}],
+                None,
+            ),
+        ]
+        client = self._fake_client(classes)
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            eleves = pronote_annuaire.fetch_students()
+        self.assertEqual(len(eleves), 1)
+        self.assertFalse(eleves.complet)
+        self.assertEqual(eleves.classes_lues, 1)
+        self.assertEqual(eleves.echecs[0].classe, "507")
+        self.assertEqual(eleves.echecs[0].champ, "G")
+        self.assertIn("G=3", eleves.echecs[0].erreur)
+
+    def test_eleve_sans_identifiant_est_classee_en_echec(self):
+        eleve = {"G": 4, "N": "S1", "L": "DUPONT Marie"}
+        classes = [
+            (self._fake_class("C1", "506"), [eleve], None),
+            (
+                self._fake_class("C507", "507"),
+                [{"G": 4, "L": "MARTIN Luc"}],
+                None,
+            ),
+        ]
+        client = self._fake_client(classes)
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            eleves = pronote_annuaire.fetch_students()
+        self.assertEqual(len(eleves), 1)
+        self.assertFalse(eleves.complet)
+        self.assertEqual(eleves.echecs[0].classe, "507")
+        self.assertEqual(eleves.echecs[0].champ, "N")
+        self.assertIn("sans identifiant", eleves.echecs[0].erreur)
+
+    def test_eleve_sans_nom_mais_avec_prenom_est_normalise(self):
+        eleve = {
+            "G": 4,
+            "N": "S1",
+            "L": "DUPONT Marie",
+            "prenoms": "Marie",
+        }
+        client = self._fake_client([(self._fake_class("C1", "3A"), [eleve], None)])
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            eleves = pronote_annuaire.fetch_students()
+        self.assertTrue(eleves.complet)
+        self.assertEqual(len(eleves), 1)
+        self.assertEqual(eleves[0].nom, "DUPONT")
+        self.assertEqual(eleves[0].prenom, "Marie")
+
+    def test_toutes_classes_en_echec_reponse_inattendue(self):
+        client = self._fake_client(
+            [
+                (
+                    self._fake_class("C507", "507"),
+                    [],
+                    RuntimeError("Could not follow path ('sexe',)"),
+                )
+            ]
+        )
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+            with self.assertRaises(AnnuaireUnavailable) as ctx:
+                pronote_annuaire.fetch_students()
+        self.assertEqual(ctx.exception.code, "annuaire_inattendu")
+        self.assertIn("réponse inattendue", str(ctx.exception))
+        self.assertIn("507", str(ctx.exception))
+        self.assertIn("Could not follow path", str(ctx.exception))
+        self.assertNotIn("n'a pas autorisé", str(ctx.exception))
+
     def test_fetch_students_refus_et_liste_vide(self):
-        class BoomClass:
-            name = "3A"
-
-            def students(self, period=None):
-                raise RuntimeError("droit refusé")
-
-        with mock.patch.object(
-            pronote_annuaire, "build_client",
-            return_value=SimpleNamespace(classes=[BoomClass()]),
-        ), mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
+        client = self._fake_client(
+            [(self._fake_class("C1", "3A"), [], RuntimeError("droit refusé"))]
+        )
+        with mock.patch.object(pronote_annuaire, "build_client", return_value=client), \
+                mock.patch.object(pronote_annuaire, "_pick_period", return_value=None):
             with self.assertRaises(AnnuaireUnavailable) as ctx:
                 pronote_annuaire.fetch_students()
         self.assertEqual(ctx.exception.code, "annuaire_refuse")
@@ -572,6 +765,32 @@ class AnnuaireSyncTests(unittest.TestCase):
                 pronote_annuaire.fetch_students()
         self.assertEqual(ctx.exception.code, "annuaire_vide")
 
+    def test_compat_pronotepy_champ_student_manquant(self):
+        try:
+            import pronote_tournee
+            from pronotepy.dataClasses import Student
+        except ImportError as exc:
+            self.skipTest(f"pronotepy indisponible : {exc}")
+        pronote_tournee._install_pronotepy_compat()
+        payload = {
+            "L": "DUPONT Marie",
+            "N": "S1",
+            "entree": {"V": "01/09/2024"},
+            "neLe": {"V": "04/05/2010"},
+            "listeProjets": {"V": []},
+            "nom": "Dupont",
+            "prenoms": "Marie",
+        }
+        eleve = Student(object(), payload)
+        self.assertEqual(eleve.id, "S1")
+        self.assertEqual(eleve.full_name, "DUPONT Marie")
+        self.assertEqual(eleve.sex, "")
+
+        sans_date = dict(payload)
+        sans_date.pop("neLe")
+        eleve_sans_date = Student(object(), sans_date)
+        self.assertIsNone(eleve_sans_date.date_of_birth)
+
     def test_erreur_generique_mentionne_aussi_les_droits(self):
         from pronote_tournee import PronoteUnavailable
 
@@ -582,7 +801,8 @@ class AnnuaireSyncTests(unittest.TestCase):
             with self.assertRaises(AnnuaireUnavailable) as ctx:
                 pronote_annuaire.fetch_students()
         self.assertEqual(ctx.exception.code, "pronote_indisponible")
-        self.assertIn("droit de consulter les élèves", str(ctx.exception))
+        self.assertIn("Vérifiez la connexion", str(ctx.exception))
+        self.assertIn("refuse explicitement", str(ctx.exception))
         self.assertIn("Réglages", str(ctx.exception))
 
     def test_configuration_invalide_message_actionnable(self):

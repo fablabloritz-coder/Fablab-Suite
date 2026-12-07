@@ -46,8 +46,18 @@
 
 {% if erreur %}
 <div class="alert alert-danger">
-    <h5 class="alert-heading"><i class="bi bi-exclamation-octagon"></i> Synchro impossible</h5>
+    <h5 class="alert-heading"><i class="bi bi-exclamation-octagon"></i> {{ erreur_titre or 'Synchro impossible' }}</h5>
     <p class="mb-2">{{ erreur }}</p>
+    {% if echecs %}
+    <ul class="small mb-2">
+        {% for echec in echecs %}
+        <li>
+            <strong>{{ echec.classe }}</strong> — {{ echec.erreur }}
+            {% if echec.champ %}<span class="text-muted">(champ {{ echec.champ }})</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
     <div class="d-flex gap-2 flex-wrap">
         <a href="{{ config_url }}" class="btn btn-sm btn-outline-danger">
             <i class="bi bi-gear"></i> Ouvrir les réglages Pronote
