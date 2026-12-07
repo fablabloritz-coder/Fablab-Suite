@@ -308,9 +308,21 @@ class HealthReportCasesTest(unittest.TestCase):
 
         self.assertEqual(controle["state"], "attention")
         ids = [b["id"] for b in controle["buttons"]]
+        self.assertIn("quarantine", ids)
         self.assertIn("backup", ids)
         self.assertIn("verify", ids)
         self.assertIn("update-no-backup", ids)
+        self.assertIn("Mettre de côté", controle["action"])
+
+    def test_snapshots_mis_de_cote_ne_degradent_plus_la_sante(self):
+        backup = _backup_sain()
+        backup["invalid"] = 0
+        backup["valid"] = 2
+        backup["quarantined"] = 5
+        controle = _controle(_rapport(backup=backup), "backup")
+
+        self.assertEqual(controle["state"], "ok")
+        self.assertIn("mis de côté", controle["detail"])
 
     def test_sauvegardes_en_echec_bloquent_et_proposent_les_deux_issues(self):
         backup = _backup_sain()

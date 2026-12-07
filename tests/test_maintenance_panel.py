@@ -295,6 +295,19 @@ class MaintenanceBackendTest(unittest.TestCase):
     def test_parse_backup_report_absent(self):
         self.assertIsNone(self.backend._parse_backup_report("bruit\n"))
 
+    def test_parse_backup_report_compte_les_snapshots_mis_de_cote(self):
+        etat = self.backend._parse_backup_report(
+            "[report] snapshots: 2 (2 valide(s), 0 invalide(s))\n"
+            "[report] mis de cote: 5 snapshot(s)\n"
+            "[report] ecarte: suite-2026-12-05-092427\n"
+            "[report] statut: ok\n"
+        )
+
+        self.assertEqual(etat["valid"], 2)
+        self.assertEqual(etat["invalid"], 0)
+        self.assertEqual(etat["quarantined"], 5)
+        self.assertEqual(etat["status"], "ok")
+
 
 class MaintenanceHelperReadonlyTest(unittest.TestCase):
     def test_report_snapshots_et_logs_ne_modifient_pas_env_ni_arborescence(self):

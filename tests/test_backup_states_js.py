@@ -569,8 +569,10 @@ class TimersDesactivesRendTest(unittest.TestCase):
                 "verify_reel",
                 self.etat_verify,
                 "Vérification planifiée — timer désactivé — "
-                "dernière vérification : exit-code (code 3) "
-                "le Thu 2026-11-20 04:30:00 CET — marqueur dégradé : absent",
+                "dernière vérification planifiée : exit-code (code 3) "
+                "le Thu 2026-11-20 04:30:00 CET — "
+                "dernière vérification manuelle : aucune vérification manuelle "
+                "enregistrée — marqueur dégradé : absent",
             ),
             (
                 "backupTimerState",
@@ -605,8 +607,10 @@ class TimersDesactivesRendTest(unittest.TestCase):
                 self.etat_verify_relance,
                 "Vérification planifiée — timer actif (désactivé au démarrage) — "
                 "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
-                "dernière vérification : exit-code (code 3) "
-                "le Thu 2026-11-20 04:30:00 CET — marqueur dégradé : absent",
+                "dernière vérification planifiée : exit-code (code 3) "
+                "le Thu 2026-11-20 04:30:00 CET — "
+                "dernière vérification manuelle : aucune vérification manuelle "
+                "enregistrée — marqueur dégradé : absent",
             ),
             (
                 "backupTimerState",
@@ -708,9 +712,12 @@ class TimersInstallesRendTest(unittest.TestCase):
             mesure["texts"]["verifyTimerState"],
             "Vérification planifiée — timer active — "
             "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
-            "dernière vérification : exit-code (code 3) "
+            "dernière vérification planifiée : exit-code (code 3) "
             "le Thu 2026-11-20 04:30:00 CET — "
-            f"MARQUEUR DÉGRADÉ : {marqueur}",
+            "dernière vérification manuelle : aucune vérification manuelle "
+            "enregistrée — "
+            f"MARQUEUR DÉGRADÉ : {marqueur} (clique sur « Mettre de côté les "
+            "snapshots invalides », puis « Vérifier les snapshots »)"
         )
         self.assertEqual(mesure["classes"]["verifyTimerState"], "text-danger")
         self.assertEqual(

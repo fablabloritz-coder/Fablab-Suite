@@ -116,6 +116,10 @@ SQLITE_MAGIC = b"SQLite format 3\x00"
 NOM_VALIDE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 NOM_CONTENEUR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 NOM_SNAPSHOT = re.compile(r"^suite-(\d{4}-\d{2}-\d{2}-\d{6})(?:-[A-Za-z0-9._-]+)?$")
+# Les snapshots invalides sont deplaces ici, jamais supprimes. `_snapshots`
+# n'explore que les dossiers directs : `verify --all` et `report` ignorent
+# donc naturellement ce sous-dossier.
+DOSSIER_INVALIDES = "invalides"
 RETENTION_COUNT_DEFAUT = 7
 RETENTION_DAYS_DEFAUT = 0
 # Marge minimale exigee en plus de la taille estimee : une archive peut grossir
@@ -1419,6 +1423,137 @@ def lister_snapshots(destination: Path | str) -> list[dict]:
     )
 
 
+def dossier_invalides(destination: Path | str) -> Path:
+    """Sous-dossier de mise de cote des snapshots invalides."""
+    return Path(destination).expanduser() / DOSSIER_INVALIDES
+
+
+def _snapshots_ecartes(destination: Path) -> list[Path]:
+    """Snapshots deplaces dans `<racine>/invalides`, sans suivre les liens."""
+    racine = dossier_invalides(destination)
+    if racine.is_symlink():
+        return []
+    return _snapshots(racine)
+
+
+def _raison_courte(errors: list[str]) -> str:
+    """Premiere erreur lisible, sans chemin absolu envahissant."""
+    if not errors:
+        return "snapshot invalide"
+    raison = " ; ".join(str(erreur).strip() for erreur in errors[:2])
+    return raison if len(raison) <= 220 else raison[:217].rstrip() + "..."
+
+
+def inventaire_snapshots_invalides(destination: Path | str) -> list[dict]:
+    """Inventaire verifie des snapshots invalides encore actifs.
+
+    Chaque candidat est revalide avant d'etre propose : un snapshot qui a
+    ete repare entre-temps n'est jamais deplace. Les archives sont relues,
+    comme pour `verify --all`, afin d'afficher une raison exacte (marqueur,
+    archive alteree, etc.).
+    """
+    destination = Path(destination).expanduser()
+    entrees: list[dict] = []
+    # `lister_snapshots` ne lit que le manifeste et le marqueur. Une archive
+    # alteree reste donc « ok » a ce stade : l'inventaire revalide tout pour
+    # ne jamais rater une corruption et ne jamais proposer un snapshot sain.
+    for entree in lister_snapshots(destination):
+        dossier = Path(entree["path"])
+        verification = verifier_snapshot(dossier)
+        if verification.ok:
+            continue
+        octets = _taille_octets(dossier)
+        entrees.append(
+            {
+                "name": dossier.name,
+                "path": str(dossier),
+                "created_at": entree["created_at"],
+                "bytes": octets,
+                "taille": _taille_lisible(octets),
+                "raison": _raison_courte(verification.errors),
+                "errors": list(verification.errors),
+            }
+        )
+    return entrees
+
+
+def deplacer_snapshots_invalides(
+    destination: Path | str, noms: list[str] | None = None
+) -> dict:
+    """Deplace les snapshots invalides vers `<racine>/invalides/<nom>`.
+
+    Aucune suppression : `Path.rename` deplace le dossier complet. Un
+    snapshot valide, un nom inconnu, un lien symbolique ou une destination
+    deja occupee sont refuses. Le dernier snapshot valide reste donc toujours
+    en place.
+    """
+    destination = Path(destination).expanduser()
+    inventaire = inventaire_snapshots_invalides(destination)
+    par_nom = {entree["name"]: entree for entree in inventaire}
+    demandes = list(par_nom) if noms is None else list(dict.fromkeys(noms))
+    # `lister_snapshots` est superficiel : un snapshot dont une archive est
+    # alteree reste « ok » tant que le manifeste et le marqueur existent. La
+    # liste des valides vient donc de l'inventaire complet ci-dessus.
+    noms_invalides = {entree["name"] for entree in inventaire}
+    valides = {
+        entree["name"]
+        for entree in lister_snapshots(destination)
+        if entree["name"] not in noms_invalides
+    }
+    resultat = {
+        "root": str(destination),
+        "quarantine_dir": str(dossier_invalides(destination)),
+        "invalides": inventaire,
+        "deplaces": [],
+        "refuses": [],
+    }
+    if dossier_invalides(destination).is_symlink():
+        resultat["refuses"].append(
+            f"{dossier_invalides(destination)}: dossier invalides est un lien "
+            "symbolique, deplacement refuse"
+        )
+        return resultat
+    for nom in demandes:
+        if nom in valides:
+            resultat["refuses"].append(
+                f"{nom}: snapshot valide, jamais deplace"
+            )
+            continue
+        entree = par_nom.get(nom)
+        if entree is None:
+            resultat["refuses"].append(
+                f"{nom}: inconnu ou plus invalide, non deplace"
+            )
+            continue
+        source = destination / nom
+        try:
+            if source.parent != destination or not source.is_dir():
+                resultat["refuses"].append(f"{nom}: chemin de snapshot invalide")
+                continue
+            if source.is_symlink():
+                resultat["refuses"].append(f"{nom}: lien symbolique refuse")
+                continue
+            # Revalidation juste avant le renommage : un snapshot repare
+            # entre l'inventaire et la confirmation reste en place.
+            if verifier_snapshot(source).ok:
+                resultat["refuses"].append(
+                    f"{nom}: plus invalide, deplacement refuse"
+                )
+                continue
+            cible = dossier_invalides(destination) / nom
+            if cible.exists() or cible.is_symlink():
+                resultat["refuses"].append(
+                    f"{nom}: destination deja presente ({cible})"
+                )
+                continue
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(cible)
+            resultat["deplaces"].append({"name": nom, "path": str(cible)})
+        except OSError as exc:
+            resultat["refuses"].append(f"{nom}: deplacement impossible ({exc})")
+    return resultat
+
+
 def lister_volumes(snapshot: Path | str) -> list[dict]:
     """Volumes restaurables d'un snapshot valide, dans l'ordre du manifeste.
 
@@ -1556,9 +1691,11 @@ class ReportResult:
     total: int = 0
     valides: int = 0
     invalides: list[str] = field(default_factory=list)
+    ecartes: list[str] = field(default_factory=list)
+    octets: int = 0
+    octets_ecartes: int = 0
     dernier: Path | None = None
     age_jours: float | None = None
-    octets: int = 0
     cassees_depuis: datetime | None = None
     copy_root: Path | None = None
     copy_dernier: Path | None = None
@@ -1812,6 +1949,11 @@ def rapport_sauvegardes(
         resultat.valides += 1
         if resultat.dernier is None:
             resultat.dernier = dossier
+    # Les snapshots mis de cote ne sont ni actifs ni valides : ils ne
+    # declenchent aucune alerte et ne comptent pas dans `verify --all`.
+    for dossier in _snapshots_ecartes(destination):
+        resultat.ecartes.append(dossier.name)
+        resultat.octets_ecartes += _taille_octets(dossier)
     if resultat.dernier is not None:
         resultat.age_jours = round(_age_jours(resultat.dernier), 2)
 
@@ -2379,6 +2521,35 @@ def _commande_depuis_sauvegardes(args, parseur) -> int:
         print("[drill] statut: ok")
         return 0
 
+    if args.command == "quarantine":
+        if args.inventory:
+            inventaire = inventaire_snapshots_invalides(args.dest)
+            print(f"[quarantine] racine: {Path(args.dest).expanduser()}")
+            print(f"[quarantine] invalides={len(inventaire)}")
+            for entree in inventaire:
+                print("[quarantine] snapshot: " + json.dumps(entree, ensure_ascii=False))
+            return 0
+        if not args.confirm:
+            print(
+                "[quarantine] ECHEC: --confirm requis pour deplacer les "
+                "snapshots invalides (aucun fichier n'est supprime).",
+                file=sys.stderr,
+            )
+            return 2
+        resultat = deplacer_snapshots_invalides(args.dest, args.name or None)
+        for deplace in resultat["deplaces"]:
+            print(f"[quarantine] deplace={deplace['path']}")
+        for refus in resultat["refuses"]:
+            print(f"[quarantine] refuse={refus}")
+        print(
+            f"[quarantine] bilan={len(resultat['deplaces'])} deplace(s), "
+            f"{len(resultat['refuses'])} refuse(s)"
+        )
+        if not resultat["deplaces"] and not resultat["refuses"]:
+            print("[quarantine] aucun snapshot invalide a mettre de cote")
+            return 0
+        return 0 if not resultat["refuses"] else 3
+
     if args.command == "report":
         resultat = rapport_sauvegardes(
             args.dest,
@@ -2390,8 +2561,18 @@ def _commande_depuis_sauvegardes(args, parseur) -> int:
             f"[report] snapshots: {resultat.total} "
             f"({resultat.valides} valide(s), {len(resultat.invalides)} invalide(s))"
         )
+        print(
+            f"[report] mis de cote: {len(resultat.ecartes)} snapshot(s)"
+            + (
+                f" ({_taille_lisible(resultat.octets_ecartes)})"
+                if resultat.ecartes
+                else ""
+            )
+        )
         for nom in resultat.invalides:
             print(f"[report] invalide: {nom}")
+        for nom in resultat.ecartes:
+            print(f"[report] ecarte: {nom}")
         if resultat.dernier is None:
             print("[report] dernier valide: aucun")
         else:
@@ -2424,7 +2605,29 @@ def _commande_depuis_sauvegardes(args, parseur) -> int:
             and not resultat.perime
             and resultat.cassees_depuis is None
         )
-        print(f"[report] statut: {'ok' if sain else 'ATTENTION'}")
+        if sain:
+            print("[report] statut: ok")
+        else:
+            causes = []
+            if resultat.valides == 0:
+                causes.append("aucun snapshot valide")
+            if resultat.invalides:
+                causes.append(
+                    f"{len(resultat.invalides)} snapshot(s) invalide(s) encore "
+                    "actif(s) : utilise « Mettre de cote les snapshots "
+                    "invalides » dans le GUI"
+                )
+            if resultat.perime:
+                causes.append("dernier snapshot valide perime")
+            if resultat.cassees_depuis is not None:
+                causes.append("sauvegardes cassees depuis le dernier echec")
+            print("[report] statut: ATTENTION")
+            print("[report] cause: " + " ; ".join(causes))
+        if resultat.ecartes:
+            print(
+                "[report] detail: les snapshots mis de cote sont ignores par "
+                "verify --all et par le statut ci-dessus."
+            )
         return 0
 
     # stale
@@ -2463,6 +2666,7 @@ def main(argv: list[str] | None = None) -> int:
             "copy",
             "drill",
             "report",
+            "quarantine",
             "stale",
         ],
     )
@@ -2483,6 +2687,23 @@ def main(argv: list[str] | None = None) -> int:
         "--all",
         action="store_true",
         help="verifier tous les snapshots du dossier --dest",
+    )
+    parseur.add_argument(
+        "--inventory",
+        action="store_true",
+        help="quarantine : afficher l'inventaire sans rien deplacer",
+    )
+    parseur.add_argument(
+        "--confirm",
+        action="store_true",
+        help="quarantine : confirmer le deplacement (jamais de suppression)",
+    )
+    parseur.add_argument(
+        "--name",
+        action="append",
+        default=[],
+        metavar="NOM",
+        help="quarantine : limiter le deplacement aux noms montres dans l'inventaire",
     )
     parseur.add_argument(
         "--source",
@@ -2530,7 +2751,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parseur.parse_args(argv)
 
     if (
-        args.command in ("snapshot", "list", "restore", "report", "stale")
+        args.command in ("snapshot", "list", "restore", "report", "stale", "quarantine")
         and not args.dest.strip()
     ):
         parseur.error("--dest requis pour cette commande")
@@ -2596,7 +2817,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[verify] statut: ok")
         return 0
 
-    if args.command in ("copy", "drill", "report", "stale"):
+    if args.command in ("copy", "drill", "report", "quarantine", "stale"):
         return _commande_depuis_sauvegardes(args, parseur)
 
     if args.command == "volumes":

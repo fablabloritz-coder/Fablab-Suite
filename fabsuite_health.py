@@ -175,6 +175,7 @@ def _check_backup(backup: dict[str, Any] | None) -> dict[str, Any]:
 
     valid = int(backup.get("valid") or 0)
     invalid = int(backup.get("invalid") or 0)
+    quarantined = int(backup.get("quarantined") or 0)
     stale = str(backup.get("stale") or "").strip()
     age = backup.get("age_days")
     dernier = str(backup.get("last") or "").strip()
@@ -259,12 +260,24 @@ def _check_backup(backup: dict[str, Any] | None) -> dict[str, Any]:
                 "ils ne peuvent pas servir a restaurer."
             ),
             action=(
-                "Clique sur « Verifier les snapshots » pour identifier le "
-                "snapshot degrade, puis sur « Relancer la sauvegarde » pour en "
-                "produire un valide."
+                "Clique sur « Mettre de côté les snapshots invalides » : « Verifier "
+                "les snapshots » les a identifiés, et cette action les déplace "
+                "dans <racine>/invalides sans rien supprimer. Relance ensuite la "
+                "vérification pour retirer le marqueur."
             ),
-            detail=f"Dernier snapshot valide : {dernier or 'aucun'}.",
+            detail=(
+                f"Dernier snapshot valide : {dernier or 'aucun'}."
+                + (
+                    f" {quarantined} snapshot(s) déjà mis de côté."
+                    if quarantined
+                    else ""
+                )
+            ),
             buttons=[
+                _button(
+                    "quarantine",
+                    "Mettre de côté les snapshots invalides",
+                ),
                 _button("verify", "Vérifier les snapshots"),
                 _button("backup", "Relancer la sauvegarde"),
                 _button(
@@ -311,6 +324,12 @@ def _check_backup(backup: dict[str, Any] | None) -> dict[str, Any]:
         detail=(
             f"{valid} snapshot(s) valide(s), dernier {dernier or 'inconnu'} "
             f"({_format_age(age if isinstance(age, (int, float)) else None)})."
+            + (
+                f" {quarantined} snapshot(s) invalide(s) mis de côté, "
+                "sans effet sur la santé actuelle."
+                if quarantined
+                else ""
+            )
         ),
     )
 
@@ -358,11 +377,23 @@ def _check_timer(
                 f"« {timer.get('marker')} » : {consequence}"
             ),
             action=(
-                "Traite d'abord le blocage Sauvegarde ci-dessus, puis relance "
-                "le timer. Le marqueur disparaît après un passage réussi."
+                "Traite d'abord le blocage Sauvegarde ci-dessus : mets de côté "
+                "les snapshots invalides, puis relance « Vérifier les "
+                "snapshots ». Le marqueur disparaît après une vérification "
+                "complète saine."
             ),
             detail=str(timer.get("hint") or ""),
-            buttons=[_button(install_button, "Réactiver le timer")],
+            buttons=(
+                [
+                    _button(
+                        "quarantine",
+                        "Mettre de côté les snapshots invalides",
+                    ),
+                    _button("verify", "Vérifier les snapshots"),
+                ]
+                if ident == "timer-verify"
+                else [_button(install_button, "Réactiver le timer")]
+            ),
         )
 
     if str(timer.get("enabled", "")).lower() == "disabled":
