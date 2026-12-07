@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.20.2",
+      "date": "2026-12-07",
+      "title": "Nettoyage : scripts et styles obsolètes",
+      "notes": [
+        "Retrait de huit scripts de test manuels à la racine de l'application, remplacés par le dossier tests/ et non exécutés par la CI.",
+        "Retrait de deux fonds de cartes d'action jamais utilisés ; la page Export garde ses trois cartes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.20.2"
+    },
+    {
       "version": "2.20.1",
       "date": "2026-12-07",
       "title": "Sécurité : uploads vérifiés",
@@ -8,8 +18,7 @@
         "Les images envoyées (icônes, bibliothèque) sont vérifiées par leur signature réelle, pas seulement par leur extension.",
         "Un fichier texte renommé en image est refusé et rien n'est écrit sur le disque.",
         "Les erreurs d'enregistrement ne renvoient plus le message SQLite au navigateur."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.20.1"
+      ]
     },
     {
       "version": "2.20.0",

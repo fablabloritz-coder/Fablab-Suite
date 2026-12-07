@@ -881,6 +881,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v1.26.2 — 2026-12-07
+
+#### Nettoyage : scripts et styles morts
+
+- Retrait de sept scripts de test et de diagnostic à la racine, non référencés ; tests/ reste la référence.
+- Retrait des fonds de gabarit par rôle et du style de suggestion de tag, jamais appliqués par un template ou un script.
+
+---
+
 ### v1.26.1 — 2026-12-07
 
 #### Sécurité : images et messages

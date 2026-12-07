@@ -634,6 +634,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v2.20.2 — 2026-12-07
+
+#### Nettoyage : scripts et styles obsolètes
+
+- Retrait de huit scripts de test manuels à la racine de l'application, remplacés par le dossier tests/ et non exécutés par la CI.
+- Retrait de deux fonds de cartes d'action jamais utilisés ; la page Export garde ses trois cartes.
+
+---
+
 ### v2.20.1 — 2026-12-07
 
 #### Sécurité : uploads vérifiés

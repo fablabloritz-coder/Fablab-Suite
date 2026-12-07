@@ -301,6 +301,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.12.1 — 2026-12-07
+
+#### Nettoyage : utilitaire et style morts
+
+- Retrait du script add_phase3_csv.py, patch ponctuel déjà appliqué et jamais référencé.
+- Retrait de la classe .bg-purple, sans usage dans les templates ni le JavaScript.
+
+---
+
 ### v2.12.0 — 2026-12-05
 
 #### Récupération admin et révocation des sessions
