@@ -332,7 +332,7 @@ def _tool_background(settings, app_id, app):
         url = ''
     blur = (app or {}).get('background_blur')
     if blur is None:
-        blur = 0
+        blur = models.SUITE_BLUR_DEFAULT
     vignette = (app or {}).get('background_vignette')
     if vignette is None:
         vignette = settings.get('launchpad_vignette')

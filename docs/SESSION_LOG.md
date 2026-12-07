@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Flou par défaut du lanceur FabHome à 3 px (FabHome 1.37.0)
+
+**Livré**
+- Les cartes d'outils du lanceur FabHome utilisent `models.SUITE_BLUR_DEFAULT` (3 px) quand aucun flou n'est enregistré, au lieu d'un 0 codé en dur. Fond photo, voile et teinte inchangés.
+- Migration de schéma 2026120702 : les profils dont le flou n'a jamais été réglé (`NULL` ou `0`, l'ancien défaut) passent une seule fois à 3 px ; les valeurs 1 à 10 px sont conservées et la migration n'est pas rejouée, donc un 0 choisi ensuite reste un choix explicite.
+- Le curseur et l'aperçu de /outils lisent la même valeur ; le repli CSS `3px` est supprimé et le lanceur historique reçoit la constante depuis le contexte.
+
+**Versions**
+- FabHome 1.36.0 → 1.37.0.
+
+**Vérifié**
+- 270 tests FabHome OK, dont défaut 3 px sur un profil neuf, valeur personnalisée préservée, migration idempotente et 0 explicite après migration conservé.
+- Captures Playwright avant/après en clair et sombre : `artifacts/blur-2026-12-07/lanceur-{avant,apres}-{light,dark}.png`.
+
+**Non vérifié**
+- Aucune base de production de Steven : la migration est testée sur des bases reconstruites.
+- Les valeurs intermédiaires 1 à 10 ne sont pas toutes testées une à une ; le chemin 4 est couvert et la condition SQL ne touche que `NULL`/`0`.
+
+**Prochaine action** : après connexion SSH, mettre FabHome à jour puis vérifier sur /outils que le curseur affiche 3 px et qu'un réglage personnalisé reste intact.
+
+---
+
 ## 2026-12-07 — Centre de contrôle : aucun blocage sans cause ni action (GUI FabSuite 2.1)
 
 **Livré**

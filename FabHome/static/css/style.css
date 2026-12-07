@@ -1851,7 +1851,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
     background-position: center;
     background-repeat: no-repeat;
     background-size: cover;
-    filter: blur(var(--launchpad-app-blur, 3px));
+    filter: blur(var(--launchpad-app-blur));
     transform: scale(1.02);
     pointer-events: none;
 }

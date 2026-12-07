@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120701
+FABHOME_SCHEMA_VERSION = 2026120702
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -384,6 +384,16 @@ def init_db():
                 conn.execute(
                     'UPDATE suite_apps SET ' + ', '.join(sets) + ' WHERE id=?',
                     params)
+
+    if schema_version < 2026120702:
+        # 1.36.0 laissait les cartes d'outils sans flou (0 px) par défaut.
+        # Aligner une seule fois les réglages jamais modifiés (NULL ou 0) sur
+        # le nouveau défaut ; 1..10 restent intacts, y compris un 0 choisi
+        # après cette migration puisque le bloc ne sera plus rejoué.
+        conn.execute(
+            'UPDATE suite_apps SET background_blur=? '
+            'WHERE background_blur IS NULL OR background_blur=0',
+            (SUITE_BLUR_DEFAULT,))
 
     # Retrait définitif de CalDAV : les anciennes URL, identifiants et
     # mots de passe ne servent plus, et les widgets calendrier ne peuvent

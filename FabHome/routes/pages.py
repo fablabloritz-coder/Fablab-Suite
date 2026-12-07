@@ -77,6 +77,7 @@ def index():
                            suite_apps=suite_apps,
                            launchpad_apps=launchpad_apps,
                            launchpad_online=launchpad_online,
+                           suite_blur_default=models.SUITE_BLUR_DEFAULT,
                            home_mode=home_mode,
                            suite_gui_command=gui_launcher_command(),
                            groups_json=json.dumps(groups),
