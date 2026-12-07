@@ -9,7 +9,8 @@
         "Manifeste PWA manifest.webmanifest avec affichage standalone, icônes 192 et 512 dérivées du logo existant et theme-color cohérent.",
         "Bouton « Installer l'application » quand le navigateur le propose, et page /installer avec les instructions Edge/Chrome et les commandes --app pour le repli en http://.",
         "Les liens vers des sites externes gardent noopener ; seules les apps de la suite utilisent la fenêtre nommée."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.38.0"
     },
     {
       "version": "1.37.1",
