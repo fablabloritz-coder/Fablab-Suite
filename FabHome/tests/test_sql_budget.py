@@ -5,9 +5,10 @@ trace callback de SQLite. Une page dont le coût dépend du nombre de groupes, d
 liens, de profils ou d'applications signale un N+1 : son budget est donc fixé,
 avec une marge, juste au-dessus de la valeur mesurée.
 
-Repères actuels : l'accueil en grille exécute 37 requêtes, le launchpad 41,
-`/api/suite/apps` en exécute 4, et ces valeurs ne bougent pas quand on ajoute
-des groupes, des liens, des profils ou des services.
+Repères actuels : l'accueil exécute 4 requêtes applicatives (réglages, apps
+annoncées, raccourcis, groupes), `/api/suite/apps` en exécute 1, et ces valeurs
+ne bougent pas quand on ajoute des groupes, des liens, des profils ou des
+services. Le launchpad ne lit la table des applications qu'une seule fois.
 """
 import os
 import shutil
@@ -29,9 +30,9 @@ import models  # noqa: E402
 import app as app_module  # noqa: E402
 
 BUDGETS = {
-    '/': 50,
-    '/launchpad': 45,
-    '/api/suite/apps': 8,
+    '/': 5,
+    '/launchpad': 5,
+    '/api/suite/apps': 2,
 }
 
 
@@ -63,25 +64,34 @@ class SqlQueryBudgetTests(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(_TMPDIR, ignore_errors=True)
 
-    def _compter_requetes(self, chemin):
-        compteur = {'n': 0}
+    def _requetes(self, chemin):
+        """Instructions SQL d'un GET, apres un premier appel (caches chauds)."""
+        instructions = []
         vrai_connect = sqlite3.connect
 
         def connect_compte(*args, **kwargs):
             conn = vrai_connect(*args, **kwargs)
-            conn.set_trace_callback(lambda _sql: compteur.__setitem__('n', compteur['n'] + 1))
+            conn.set_trace_callback(_enregistrer)
             return conn
+
+        def _enregistrer(sql):
+            # Les PRAGMA de connexion ne mesurent pas le travail de la page.
+            if not sql.strip().upper().startswith('PRAGMA'):
+                instructions.append(sql)
 
         sqlite3.connect = connect_compte
         try:
             self.client.get(chemin)
-            compteur['n'] = 0
+            instructions.clear()
             reponse = self.client.get(chemin)
         finally:
             sqlite3.connect = vrai_connect
 
         self.assertEqual(reponse.status_code, 200, chemin)
-        return compteur['n']
+        return instructions
+
+    def _compter_requetes(self, chemin):
+        return len(self._requetes(chemin))
 
     def test_accueil_respecte_son_budget(self):
         requetes = self._compter_requetes('/')
@@ -95,6 +105,18 @@ class SqlQueryBudgetTests(unittest.TestCase):
             models.update_setting('home_mode', 'grid', 1)
         self.assertLessEqual(requetes, BUDGETS['/launchpad'],
                              f"{requetes} requêtes SQL pour / en launchpad")
+
+    def test_lanceur_lit_les_applications_une_seule_fois(self):
+        """Tuiles, bandeau et pied de page partagent la meme lecture.
+
+        Deux lectures de `suite_apps` par page suffisaient a rendre chaque
+        affichage du lanceur plus cher que necessaire.
+        """
+        instructions = self._requetes('/')
+        lectures = [sql for sql in instructions
+                    if 'FROM suite_apps' in ' '.join(sql.split())]
+        self.assertEqual(len(lectures), 1,
+                         f"{len(lectures)} lectures de suite_apps : {lectures}")
 
     def test_liste_des_applications_respecte_son_budget(self):
         requetes = self._compter_requetes('/api/suite/apps')

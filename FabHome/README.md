@@ -268,6 +268,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.33.3 — 2026-12-07
+
+#### Performance : lanceur et tableau de bord
+
+- Le lanceur lit la liste des applications une seule fois par affichage : tuiles, bandeau et pied de page partagent la même lecture.
+- Les notifications et les widgets du tableau de bord interrogent les applications en parallèle, avec le même ordre et les mêmes erreurs tolérées.
+- Garde-fous ajoutés : budget SQL du lanceur et un test qui vérifie le parallélisme des appels inter-apps.
+
+---
+
 ### v1.33.2 — 2026-12-07
 
 #### Sécurité : erreurs neutres

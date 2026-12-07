@@ -26,10 +26,11 @@ def personnes():
     params = []
     count_params = []
 
+    cats = get_categories_personnes()
+
     if filtre != 'tous':
         if filtre == '_autres':
-            cats_connues = get_categories_personnes()
-            cles = [c['cle'] for c in cats_connues]
+            cles = [c['cle'] for c in cats]
             if cles:
                 placeholders = ','.join('?' * len(cles))
                 clause = f' AND categorie NOT IN ({placeholders})'
@@ -59,25 +60,22 @@ def personnes():
     params.extend([par_page, offset])
     personnes_list = conn.execute(query, params).fetchall()
 
-    # Comptages par catégorie (dynamique depuis la base)
-    comptages = {}
-    cats = get_categories_personnes()
-    for cat in cats:
-        comptages[cat['cle']] = conn.execute(
-            'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-        ).fetchone()[0]
+    # Comptages par catégorie : une seule requête groupée, quel que soit le
+    # nombre de catégories configurées.
+    par_categorie = {
+        row['categorie']: row['total']
+        for row in conn.execute(
+            'SELECT categorie, COUNT(*) AS total FROM personnes '
+            'WHERE actif = 1 GROUP BY categorie'
+        ).fetchall()
+    }
     cles_connues = [c['cle'] for c in cats]
-    if cles_connues:
-        placeholders = ','.join('?' * len(cles_connues))
-        autres = conn.execute(
-            f'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie NOT IN ({placeholders})',
-            cles_connues
-        ).fetchone()[0]
-    else:
-        autres = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
+    comptages = {cle: par_categorie.get(cle, 0) for cle in cles_connues}
+    autres = sum(total for categorie, total in par_categorie.items()
+                 if categorie not in cles_connues)
     if autres > 0:
         comptages['_autres'] = autres
-    comptages['total'] = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
+    comptages['total'] = sum(par_categorie.values())
 
     return render_template(
         'personnes.html',

@@ -1,14 +1,24 @@
 {
   "history": [
     {
+      "version": "1.26.3",
+      "date": "2026-12-07",
+      "title": "Performance : page Personnes et réglages",
+      "notes": [
+        "La page Personnes calcule les compteurs par catégorie en une seule requête groupée, quel que soit le nombre de catégories configurées.",
+        "Les réglages du thème, du mode scanner et de l'alerte de sauvegarde sont lus en une seule requête par page, sans cache : un réglage modifié est visible dès le chargement suivant.",
+        "Tests ajoutés : exactitude des compteurs par catégorie et budget SQL de la page Personnes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.3"
+    },
+    {
       "version": "1.26.2",
       "date": "2026-12-07",
       "title": "Nettoyage : scripts et styles morts",
       "notes": [
         "Retrait de sept scripts de test et de diagnostic à la racine, non référencés ; tests/ reste la référence.",
         "Retrait des fonds de gabarit par rôle et du style de suggestion de tag, jamais appliqués par un template ou un script."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.2"
+      ]
     },
     {
       "version": "1.26.1",

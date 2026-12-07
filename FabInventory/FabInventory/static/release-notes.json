@@ -1,14 +1,24 @@
 {
   "history": [
     {
+      "version": "2.12.2",
+      "date": "2026-12-07",
+      "title": "Performance : catalogue et demandes",
+      "notes": [
+        "Les pages Catalogue logiciels et Professeurs comptent les demandes en une requête groupée au lieu d'une requête par ligne.",
+        "Index sur les colonnes filtrées de la table demandes (logiciel, professeur, statut) : migration 16, appliquée automatiquement au démarrage.",
+        "Tests ajoutés : exactitude des compteurs affichés et coût SQL constant des deux pages."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.2"
+    },
+    {
       "version": "2.12.1",
       "date": "2026-12-07",
       "title": "Nettoyage : utilitaire et style morts",
       "notes": [
         "Retrait du script add_phase3_csv.py, patch ponctuel déjà appliqué et jamais référencé.",
         "Retrait de la classe .bg-purple, sans usage dans les templates ni le JavaScript."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.1"
+      ]
     },
     {
       "version": "2.12.0",

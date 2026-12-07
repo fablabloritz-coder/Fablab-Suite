@@ -369,6 +369,19 @@ def _browser_safe_url(base_url):
     return (base_url or '').replace('host.docker.internal', 'localhost')
 
 
+def _parallel_fetch(func, items, workers=4):
+    """Applique ``func`` a chaque element, en parallele, dans l'ordre recu.
+
+    Une app lente ne doit pas retarder les autres : sans cela, N apps
+    injoignables cumulent N fois le delai d'attente.
+    """
+    items = list(items)
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+        return list(pool.map(func, items))
+
+
 def _check_health_endpoint(base_url, endpoint):
     """Teste un endpoint health JSON et retourne (ok, payload)."""
     error = outbound.url_error(
@@ -656,37 +669,53 @@ def api_suite_widget_data(app_id, widget_id):
 
 @bp.route('/api/suite/notifications')
 def api_suite_notifications():
-    """Agrège les notifications de toutes les apps suite."""
-    apps = models.get_suite_apps()
-    all_notifs = []
-    for a in apps:
-        if not a['enabled']:
-            continue
+    """Agrège les notifications de toutes les apps suite, interrogées en parallèle."""
+    apps = [app for app in models.get_suite_apps() if app['enabled']]
+
+    def fetch(a):
         endpoint = a.get('notifications_endpoint') or '/api/fabsuite/notifications'
         try:
-            data = _fetch_widget_data(a['url'], endpoint)
-            app_notifs = _extract_notifications(data)
-            app_notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
-            # Évite qu'une app très bavarde masque les autres dans la topbar.
-            for n in app_notifs[:25]:
-                n['source_app'] = a['app_id']
-                n['source_name'] = a['name']
-                n['source_color'] = a['color']
-                all_notifs.append(n)
+            notifs = _extract_notifications(_fetch_widget_data(a['url'], endpoint))
+            notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
+            return a, notifs, None
         except Exception as exc:
-            logger.warning("Notifications indisponibles pour %s (%s): %s", a.get('name'), a.get('url'), exc)
+            return a, [], exc
+
+    all_notifs = []
+    for a, app_notifs, error in _parallel_fetch(fetch, apps):
+        if error is not None:
+            logger.warning("Notifications indisponibles pour %s (%s): %s",
+                           a.get('name'), a.get('url'), error)
+            continue
+        # Évite qu'une app très bavarde masque les autres dans la topbar.
+        for n in app_notifs[:25]:
+            n['source_app'] = a['app_id']
+            n['source_name'] = a['name']
+            n['source_color'] = a['color']
+            all_notifs.append(n)
     all_notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
     return jsonify({"notifications": all_notifs})
 
 
 @bp.route('/api/suite/dashboard')
 def api_suite_dashboard():
-    """Données complètes du dashboard suite : apps + widgets + notifications."""
-    apps = models.get_suite_apps()
+    """Données complètes du dashboard suite : apps + widgets, en parallèle."""
+    apps = [app for app in models.get_suite_apps() if app['enabled']]
+    tasks = [(a, w) for a in apps for w in a.get('widgets_json', [])[:2]]
+
+    def fetch(task):
+        a, w = task
+        meta = {'id': w['id'], 'label': w['label'], 'type': w['type']}
+        try:
+            wdata = _fetch_widget_data(a['url'], w['endpoint'])
+            wdata['_meta'] = meta
+            return wdata
+        except Exception:
+            return {'_meta': meta, 'error': True}
+
+    payloads = iter(_parallel_fetch(fetch, tasks))
     dashboard = []
     for a in apps:
-        if not a['enabled']:
-            continue
         app_data = {
             'id': a['id'],
             'app_id': a['app_id'],
@@ -700,16 +729,8 @@ def api_suite_dashboard():
             'last_seen': a['last_seen'],
             'widgets': []
         }
-        for w in a.get('widgets_json', [])[:2]:
-            try:
-                wdata = _fetch_widget_data(a['url'], w['endpoint'])
-                wdata['_meta'] = {'id': w['id'], 'label': w['label'], 'type': w['type']}
-                app_data['widgets'].append(wdata)
-            except Exception:
-                app_data['widgets'].append({
-                    '_meta': {'id': w['id'], 'label': w['label'], 'type': w['type']},
-                    'error': True
-                })
+        for _w in a.get('widgets_json', [])[:2]:
+            app_data['widgets'].append(next(payloads))
         dashboard.append(app_data)
     return jsonify(dashboard)
 
