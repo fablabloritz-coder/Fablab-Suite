@@ -4,6 +4,7 @@ import os
 import gzip
 import hashlib
 import logging
+import mimetypes
 
 from flask import Flask, request, jsonify, redirect, url_for, session
 
@@ -19,6 +20,7 @@ import models
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600

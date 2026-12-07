@@ -272,6 +272,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.38.0 — 2026-12-07
+
+#### Mode application : fenêtres nommées et installation
+
+- Mode application : les cartes d'outils ouvrent PretGo, Fabtrack, FabBoard et FabInventory dans une fenêtre nommée (fabsuite-pretgo, etc.) ; un second clic réutilise l'onglet au lieu d'en créer un autre.
+- Manifeste PWA manifest.webmanifest avec affichage standalone, icônes 192 et 512 dérivées du logo existant et theme-color cohérent.
+- Bouton « Installer l'application » quand le navigateur le propose, et page /installer avec les instructions Edge/Chrome et les commandes --app pour le repli en http://.
+- Les liens vers des sites externes gardent noopener ; seules les apps de la suite utilisent la fenêtre nommée.
+
+---
+
 ### v1.37.1 — 2026-12-07
 
 #### Client PretGo : tournée à l'heure de départ

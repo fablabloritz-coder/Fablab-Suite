@@ -185,7 +185,8 @@
                 <div class="group-links" data-group-id="{{ group.id }}">
                     {% for link in group.links %}
                     <div class="link-wrap" data-link-id="{{ link.id }}" draggable="false">
-                        <a href="{{ link.url }}" class="link-item" target="_blank" rel="noopener noreferrer">
+                        {% set link_target = link.url|window_target(suite_window_targets) %}
+                        <a href="{{ link.url }}" class="link-item" target="{{ link_target }}"{% if link_target == '_blank' %} rel="noopener noreferrer"{% endif %}>
                             <div class="link-icon">
                                 {% if link.icon.startswith('http') or link.icon.startswith('/') %}
                                 <img src="{{ link.icon }}" alt="">
@@ -278,9 +279,10 @@
                 {% set sc_name = gw.config.get('name', 'Raccourci') %}
                 {% set sc_url = gw.config.get('url', '') %}
                 {% set sc_icon = gw.config.get('icon', 'bi-box-arrow-up-right') %}
+                {% set sc_target = sc_url|window_target(suite_window_targets) %}
                 <div class="gw-card-body gw-shortcut">
                     <a href="{{ sc_url if sc_url else '#' }}" class="gw-shortcut-link"
-                       {% if sc_url %}target="_blank" rel="noopener noreferrer"{% endif %}
+                       {% if sc_url %}target="{{ sc_target }}"{% if sc_target == '_blank' %} rel="noopener noreferrer"{% endif %}{% endif %}
                        title="{{ sc_name }}">
                         <div class="gw-shortcut-icon" aria-hidden="true">
                             {% if sc_icon.startswith('http') or sc_icon.startswith('/') %}
@@ -308,7 +310,7 @@
                                 <i class="bi {{ sa.icon }}"></i>
                             </div>
                             <div class="suite-app-info">
-                                <a href="{{ sa.browser_url }}" target="_blank" class="suite-app-name">{{ sa.name }}</a>
+                                <a href="{{ sa.browser_url }}" target="fabsuite-{{ sa.app_id }}" class="suite-app-name">{{ sa.name }}</a>
                                 {% if sa.app_id == 'fabboard' %}
                                 <a href="{{ (sa.browser_url or sa.url).rstrip('/') }}/parametres" target="_blank" class="suite-app-desc" style="text-decoration: underline;">
                                     Paramètres FabBoard

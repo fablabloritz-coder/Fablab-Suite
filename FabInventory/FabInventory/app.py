@@ -6,6 +6,7 @@ Flask + SQLite - Compatible Fablab-Suite
 import os
 import gzip
 import hashlib
+import mimetypes
 import hmac
 import ipaddress
 from collections import defaultdict
@@ -37,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.12.2"
+APP_VERSION = "2.13.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -118,6 +119,7 @@ def _normalize_software_name(value):
     return " ".join(tokens)
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 
 # Fichiers du compagnon PowerShell : source unique pour le telechargement, le
 # pack ZIP et l'empreinte SHA256 affichee.

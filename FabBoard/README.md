@@ -354,7 +354,7 @@ FabBoard/
 │   │   ├── slides.js       # Éditeur de slides CRUD
 │   │   └── utils.js        # Utilitaires partagés
 │   ├── img/                # Images statiques
-│   └── manifest.json       # PWA manifest
+│   └── manifest.webmanifest # PWA manifest
 └── templates/
     ├── base.html            # Layout principal
     ├── dashboard.html       # Page TV plein écran
@@ -627,6 +627,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.18.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés.
+
+---
 
 ### v3.17.2 — 2026-12-07
 

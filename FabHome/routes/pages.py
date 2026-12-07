@@ -9,10 +9,19 @@ import models
 from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 from routes.api_suite import gui_launcher_command
+from routes.launcher import _url_origin, _window_targets
 
 bp = Blueprint('pages', __name__)
 
 UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
+
+
+@bp.app_template_filter('window_target')
+def window_target(url, targets=None):
+    """Cible d'un lien : fenêtre nommée si l'URL est une app de la suite."""
+    if not url or not targets:
+        return '_blank'
+    return targets.get(_url_origin(url), '_blank')
 
 THEME_LABELS = {
     'auto': 'Auto (système)',
@@ -58,6 +67,11 @@ def index():
     current_profile = models.get_profile(profile_id)
     grid_widgets = models.get_grid_widgets(page_id)
     suite_apps = models.get_suite_apps()
+    suite_window_targets = _window_targets([
+        {'app_id': app['app_id'],
+         'url': (app.get('browser_url') or app.get('url') or '')}
+        for app in suite_apps
+    ])
     home_mode = settings.get('home_mode', 'grid')
     if home_mode not in ('launchpad', 'grid'):
         home_mode = 'grid'
@@ -75,6 +89,7 @@ def index():
                            current_profile=current_profile,
                            grid_widgets=grid_widgets,
                            suite_apps=suite_apps,
+                           suite_window_targets=suite_window_targets,
                            launchpad_apps=launchpad_apps,
                            launchpad_online=launchpad_online,
                            suite_blur_default=models.SUITE_BLUR_DEFAULT,

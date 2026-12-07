@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "FabInventory",
+  "short_name": "FabInventory",
+  "description": "Gestionnaire d'inventaire de masters informatique",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0891b2",
+  "background_color": "#f1f5f9",
+  "icons": [
+    {
+      "src": "/static/img/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/img/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ]
+}

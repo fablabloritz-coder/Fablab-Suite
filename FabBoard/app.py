@@ -4,7 +4,8 @@ Tableau de bord TV pour Fablab
 Architecture blueprints + fabsuite_core
 """
 
-from flask import Flask, render_template, request, jsonify, session
+from flask import (Flask, render_template, request, jsonify, session,
+                   redirect, url_for)
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
@@ -13,6 +14,7 @@ from sync_worker import start_sync_worker, stop_sync_worker
 import os
 import gzip
 import logging
+import mimetypes
 import requests as http_requests
 from urllib.parse import urlparse
 import atexit
@@ -22,6 +24,14 @@ import atexit
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
+
+
+@app.route('/static/manifest.json')
+def legacy_manifest():
+    """Ancienne URL du manifeste : redirection pour les installations PWA."""
+    return redirect(
+        url_for('static', filename='manifest.webmanifest'), code=301)
 
 # Logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')

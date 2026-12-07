@@ -112,7 +112,8 @@ body.lz-page {
     flex: none;
 }
 
-.lz-edit-toggle-label-short {
+.lz-edit-toggle-label-short,
+.lz-install-label-short {
     display: none;
 }
 
@@ -1154,6 +1155,14 @@ body.lz-theme-dark .lz-flash--error {
 @media (max-width: 860px) {
     .lz-date {
         display: none;
+    }
+
+    .lz-install-label {
+        display: none;
+    }
+
+    .lz-install-label-short {
+        display: inline;
     }
 }
 

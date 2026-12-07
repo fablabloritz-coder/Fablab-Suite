@@ -934,6 +934,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.27.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Aucun changement de routes, de données ni de comportement métier.
+
+---
+
 ### v1.26.7 — 2026-12-07
 
 #### Tournée : l'heure de départ redevient le mode principal

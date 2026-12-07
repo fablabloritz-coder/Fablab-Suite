@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "3.18.0",
+      "date": "2026-12-07",
+      "title": "Mode application : manifeste PWA",
+      "notes": [
+        "Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.",
+        "Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.",
+        "Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.0"
+    },
+    {
       "version": "3.17.2",
       "date": "2026-12-07",
       "title": "Client PretGo : tournée à l'heure de départ",
       "notes": [
         "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.2"
+      ]
     },
     {
       "version": "3.17.1",

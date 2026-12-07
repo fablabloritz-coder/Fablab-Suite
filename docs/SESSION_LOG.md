@@ -8185,3 +8185,53 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   des tableaux PowerShell est la meme sous pwsh Linux, mais l'ouverture de la
   fenetre Edge/Chrome et le vrai couple `py -3` / `python` restent a confirmer
   sur le poste de Steven.
+
+## Passe « Mode application : fenêtres nommées et PWA » (P32)
+
+**Construit**
+- FabHome ouvre chaque app de la suite dans une fenêtre nommée et stable
+  (`fabsuite-pretgo`, `fabsuite-fabtrack`, `fabsuite-fabboard`,
+  `fabsuite-fabinventory`) : un second clic réutilise l'onglet existant. Les
+  liens d'apps ne portent plus `rel="noopener"`   (Chromium crée sinon un
+  nouvel onglet malgré le `target` nommé). Ce compromis ne concerne que les
+  URL d'apps administrées ; tous les liens externes gardent `noopener`.
+  Les raccourcis personnalisés du lanceur qui pointent vers une app utilisent
+  la même cible ; les autres restent en `_blank`.
+- Les cinq apps servent `static/manifest.webmanifest` (`display: standalone`,
+  jamais `fullscreen`), avec `id`, nom, nom court, `start_url`, `scope`,
+  couleurs et icônes 192/512 dérivées des logos existants. FabBoard abandonne
+  son ancien `manifest.json` au profit du même nom de fichier.
+- Chaque `base.html` lie le manifeste et déclare `theme-color` ; les apps
+  ajoutent le type MIME `application/manifest+json` pour `.webmanifest`.
+- FabHome ajoute un bouton « Installer l'application » dans l'en-tête du
+  lanceur et une page `/installer` : installation directe si
+  `beforeinstallprompt` est émis, sinon explication du contexte sécurisé et
+  commandes de repli `msedge --app=<url>` / `chrome --app=<url>` pour les
+  cinq apps. Aucun service worker n'est ajouté.
+
+**Vérifié**
+- Cinq suites vertes : FabHome 276 tests, PretGo 327, Fabtrack 143,
+  FabBoard 241, FabInventory 46 modules ; racine 525 tests (après pose des
+  tags) ; `ruff check .` et `git diff --check` OK.
+- Tests PWA dédiés : manifeste 200 avec `application/manifest+json`, champs
+  attendus, `display=standalone`, absence de `fullscreen`, icônes 192/512 aux
+  dimensions réelles, liens manifeste/theme-color dans les cinq gabarits,
+  noms de fenêtre FabHome, page d'installation et repli.
+- Playwright (Chromium local, `http://127.0.0.1:5099`) : deux clics sur la
+  carte PretGo laissent exactement deux pages (FabHome + PretGo), donc la
+  fenêtre nommée est réutilisée. Les quatre apps répondent avec un manifeste
+  lié, `standalone` et les icônes 192/512 ; FabBoard garde son rendu kiosque.
+  Captures 1280 et 390 px de FabHome avant/après et de `/installer`.
+  Comparaison pixel des quatre cartes : 0 pixel différent sur 330 400 px
+  (1280) et sur la zone équivalente en 390, la charte est inchangée.
+  Le bouton d'installation directe reste masqué en `http://` (attendu) ; le
+  lien vers `/installer` et les instructions de repli sont visibles.
+
+**Non vérifié**
+- L'installation réelle depuis Edge/Chrome et l'événement
+  `beforeinstallprompt` en HTTPS ou sur `localhost` : le navigateur de test
+  est piloté en `http://` sur une IP, contexte non sécurisé.
+- Windows : les commandes `msedge --app=` et `chrome --app=`, la création du
+  raccourci Bureau et l'ouverture réelle de la fenêtre sans onglets.
+- Le comportement du kiosque TV FabBoard sur un vrai écran : seule la
+  non-régression de son rendu et de ses tests est constatée.
