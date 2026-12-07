@@ -40,14 +40,14 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 ### Gestion des personnes
 - Fiche personne avec nom, prénom, catégorie (élève, enseignant, agent…) et classe
 - Catégories personnalisables avec icônes, couleurs et badges visuels
-- Import CSV en masse (avec gabarit dynamique reflétant les catégories configurées)
+- Import CSV en masse (avec gabarit dynamique et aperçu des premières lignes avant envoi)
 - Suppression logique (soft delete) — les personnes avec des prêts actifs sont protégées
 
 ### Inventaire de matériel
 - Fiche matériel : type, marque, modèle, n° de série, n° d'inventaire, état, image
 - Numérotation automatique par préfixe de catégorie (ex : `PC-00001`, `VID-00012`)
 - Catégories de matériel personnalisables avec préfixes
-- Import CSV en masse (avec gabarit dynamique reflétant les catégories configurées)
+- Import CSV en masse (avec gabarit dynamique et aperçu des premières lignes avant envoi)
 - Synchronisation automatique de l'état (disponible / prêté) avec les prêts
 
 ### Étiquettes & impression
@@ -191,6 +191,30 @@ mise à jour, reconstruire l'image (`docker compose up -d --build pretgo`).
 le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
 SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
 la base. `routes/tournee.py` ne fait que lire ; aucun schéma n'est modifié.
+
+### Annuaire et synchro Pronote
+
+La page **`/annuaire/synchronisation`** (bouton « Synchro Pronote » sur
+`/personnes`, menu Admin) compare la base locale avec les élèves Pronote et
+propose un **diff**, jamais appliqué directement. Le compte Pronote doit voir
+les classes et la liste de leurs élèves (`ListeRessources`, onglet 105) ; le
+droit « consulter le menu » ne suffit pas.
+
+Le rapprochement se fait par identifiant Pronote, puis nom + prénom normalisés
+avec la date de naissance quand elle existe, puis nom + prénom uniques : un
+homonyme n'est jamais fusionné. Les personnes sans identifiant Pronote et les
+personnes absentes de Pronote ne sont jamais désactivées automatiquement. Un
+départ est bloqué, avec le motif affiché, s'il reste un prêt non rendu ou une
+réservation à venir. Les ajouts, changements de classe, réactivations et
+désactivations ne s'appliquent qu'aux lignes cochées ; chaque application est
+journalisée dans l'interface. Aucune synchro ne tourne en tâche de fond.
+
+Sans Pronote, l'import CSV reste le chemin complet : l'aperçu des premières
+lignes s'affiche après le choix du fichier, et le mode « Synchroniser » protège
+désormais aussi les personnes ayant une réservation à venir.
+
+Pour brancher un CSV, une saisie manuelle ou un autre ENT, voir
+**`docs/ANNUAIRE_SYNC_PRETGO.md`**.
 
 ### Feuille de tournée imprimable
 
@@ -885,6 +909,18 @@ ni dans la base.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.26.5 — 2026-12-07
+
+#### Annuaire : synchro Pronote proposée, validée et journalisée
+
+- La synchro de l'annuaire compare la base locale et Pronote, propose un diff (ajouts, classes, réactivations, départs) et n'applique que les lignes cochées ; les homonymes et les identifiants Pronote différents ne sont jamais fusionnés
+- Un départ est bloqué par un prêt non rendu ou une réservation à venir, avec le motif affiché ; un volume anormal de départs (droits partiels) demande une confirmation explicite
+- Les droits élèves de Pronote sont vérifiés : un refus ou une configuration invalide affiche un message actionnable vers les réglages, sans trace brute ; le droit « consulter le menu » ne suffit pas
+- Chaque synchro appliquée est journalisée dans l'interface (compteurs et noms) ; aucune synchro ne tourne en tâche de fond
+- L'import CSV affiche les premières lignes avant envoi et protège aussi les personnes ayant une réservation à venir
+
+---
 
 ### v1.26.4 — 2026-12-07
 

@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.26.5",
+      "date": "2026-12-07",
+      "title": "Annuaire : synchro Pronote proposée, validée et journalisée",
+      "notes": [
+        "La synchro de l'annuaire compare la base locale et Pronote, propose un diff (ajouts, classes, réactivations, départs) et n'applique que les lignes cochées ; les homonymes et les identifiants Pronote différents ne sont jamais fusionnés",
+        "Un départ est bloqué par un prêt non rendu ou une réservation à venir, avec le motif affiché ; un volume anormal de départs (droits partiels) demande une confirmation explicite",
+        "Les droits élèves de Pronote sont vérifiés : un refus ou une configuration invalide affiche un message actionnable vers les réglages, sans trace brute ; le droit « consulter le menu » ne suffit pas",
+        "Chaque synchro appliquée est journalisée dans l'interface (compteurs et noms) ; aucune synchro ne tourne en tâche de fond",
+        "L'import CSV affiche les premières lignes avant envoi et protège aussi les personnes ayant une réservation à venir"
+      ]
+    },
+    {
       "version": "1.26.4",
       "date": "2026-12-07",
       "title": "Menus : droit manquant actionnable et cache documenté",

@@ -1,0 +1,113 @@
+# Annuaire PretGo — synchro Pronote et autres sources
+
+**Date** : 7 décembre 2026 · **État** : implémenté et testé avec des élèves
+injectés ; **aucune vérification sur un compte Pronote réel disposant des
+droits élèves n'a pu être faite depuis ce poste** (voir §7).
+
+## 1. Ce que fait la synchro
+
+PretGo garde sa table `personnes` comme **source de vérité locale**. Pronote ne
+sert qu'à **proposer un diff** :
+
+- **ajout** d'un élève présent dans Pronote et absent de PretGo, avec sa classe ;
+- **classe** : seule la colonne `classe` change ;
+- **désactivation** d'un élève absent de Pronote — jamais de suppression ;
+- **réactivation** d'une personne déjà connue mais inactive, sans doublon ;
+- **rattachement** d'une personne locale à son identifiant Pronote.
+
+Rien n'est appliqué sans cases cochées et bouton « Appliquer la sélection ».
+Aucune synchro automatique n'existe ; la préparation du diff est elle-même un
+bouton.
+
+## 2. Droits Pronote réellement nécessaires
+
+Lire l'annuaire demande **plus** que le droit « consulter le menu » :
+
+- voir les **classes** de l'établissement (liste des classes du compte) ;
+- voir la **liste des élèves d'une classe** (`ListeRessources`, onglet 105),
+  avec la période scolaire courante. C'est le même accès que la tournée du jour.
+
+Les libellés exacts des droits varient selon la version de Pronote ; ce qui
+compte est que le compte voie les classes et leurs élèves. Sans cela, PretGo
+affiche un refus actionnable (réglages Pronote, aucun message brut) au lieu
+d'un diff vide trompeur. La classe n'est **jamais** utilisée pour reconnaître
+une personne.
+
+## 3. Rapprochement
+
+Ordre strict :
+
+1. `pronote_id` identique (rattachement déjà validé) ;
+2. nom + prénom **normalisés** (sans accents, casse ni ponctuation) avec la
+   même date de naissance quand les deux côtés en ont une ;
+3. nom + prénom **uniques des deux côtés** quand la date manque.
+
+Un homonyme (plusieurs candidats locaux, ou plusieurs élèves Pronote du même
+nom) n'est jamais fusionné : il apparaît en « À vérifier », hors sélection.
+Un identifiant Pronote déjà enregistré n'est **jamais** remplacé par simple
+homonymie : un identifiant différent produit aussi une ligne « À vérifier »,
+et la personne locale n'est pas désactivée dans le même diff.
+Les personnes locales **sans `pronote_id`** et absentes de Pronote ne sont
+jamais désactivées : enseignants, agents et saisies manuelles restent hors du
+périmètre.
+
+## 4. Départs bloqués
+
+Un élève absent de Pronote ne peut pas être désactivé si :
+
+- il a un **prêt non rendu** ;
+- ou une **réservation à venir** (demandée/confirmée dont la fin n'est pas
+  passée).
+
+La ligne indique lequel des deux bloque, avec l'objet ou la date. Si le nombre
+de départs dépasse un tiers des personnes rattachées (ou 5), un avertissement de
+volume demande une confirmation explicite : c'est le garde-fou contre un compte
+Pronote qui ne verrait qu'une partie des classes. L'historique
+reste lisible : `personnes.actif = 0`, aucun prêt n'est modifié, et
+`prets.classe_snapshot` conserve la classe de l'époque.
+
+## 5. Journal et réversibilité
+
+Chaque application écrit une ligne dans `annuaire_sync_log` : date, nombre
+d'ajouts, de classes, de rattachements, de réactivations, de désactivations et
+de départs bloqués, plus le détail nominatif. Le journal est affiché en bas de
+`/annuaire/synchronisation`.
+
+Une personne désactivée peut être réactivée par la synchro suivante si elle
+réapparaît ; elle n'est jamais recréée.
+
+## 6. Brancher une autre source (CSV, MME, autre ENT)
+
+Le cœur (`PretGo/annuaire_sync.py`) ne connaît que des `SourcePerson` :
+`source_id`, nom, prénom, classe, date de naissance. Il suffit de produire
+cette liste :
+
+| Source | Où brancher | Ce qui change |
+|---|---|---|
+| CSV | import existant `/personnes/importer` (aperçu des 8 premières lignes, modes ajouter/synchroniser) | aucun code : le CSV reste le secours sans Pronote |
+| MME / autre ENT | nouveau `PretGo/pronote_annuaire.py` équivalent, par ex. `PretGo/annuaire_ent.py` | une fonction `fetch_students() -> list[SourcePerson]` |
+| Saisie manuelle | pages Personnes existantes | rien : la synchro ne touche pas les personnes sans `pronote_id` |
+
+**À changer** : le module de source et son import dans
+`PretGo/routes/annuaire.py` ; éventuellement un réglage de choix de source dans
+`PretGo/routes/admin.py` et `templates/admin_reglages.html`.
+
+**À ne pas changer** : `PretGo/annuaire_sync.py` (diff, blocages, journal),
+`PretGo/database.py` (colonnes et journal), `templates/annuaire_sync.html`,
+les personnes, les prêts et les réservations.
+
+## 7. Vérification réelle et limites
+
+Aucun identifiant Pronote n'est disponible sur ce poste. À faire avec un
+compte ayant les droits élèves :
+
+1. **Préparer** : `/personnes` → « Synchro Pronote » → « Préparer l'aperçu ».
+   Attendu : les compteurs correspondent à l'écart réel, sans erreur de droit.
+2. **Valider** : cocher quelques lignes, appliquer, vérifier le résumé et le
+   journal ; les personnes non cochées ne changent pas.
+3. **Contrôler un départ** : un élève avec prêt ouvert ou réservation à venir
+   doit être bloqué avec le motif ; un élève libre doit passer inactif.
+
+Limites assumées : les libellés de droits Pronote ne sont pas vérifiés sur un
+serveur réel ; l'import CSV affiche un aperçu du fichier, pas un diff
+nominatif ; aucune source alternative (MME/ENT) n'est implémentée ni testée.
