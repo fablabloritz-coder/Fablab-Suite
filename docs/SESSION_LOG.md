@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Maintenance documentaire : notes FabHome, variables OIDC et pistes vérifiées
+
+**Fonctionnel**
+- Aucun changement de comportement. Documentation seule : notes de release FabHome 1.7.1 à 1.9.1 reconstituées, variables `FABSUITE_OIDC_*` documentées, et statuts des documents `PISTES_FABBOARD_PRETGO.md` et `CONTROL_CENTER_MVP.md` confrontés au code de `main`.
+
+**Vérifié**
+- Les huit notes reprennent le changelog FabHome de l'époque. Sept sont confirmées par leur commit ou leur merge de tag ; la 1.7.1 vient du seul changelog, son tag ayant été posé plus tard sur un commit de CI. `release_notes_gen --check` et `changelog_gen --check` sont verts, et les huit entrées pointent vers leur release.
+- Les six variables OIDC lues par `fabsuite_core/oidc.py` sont documentées avec obligation, défaut et comportement en cas d'absence ; exemples anonymisés, aucun domaine interne ni secret.
+- Chaque piste et chaque phase du Control Center a été relue sur `main` (`a6865fe`) avec une référence de code ; les pistes encore ouvertes restent listées.
+- Tests racine et ruff verts.
+
+**Non vérifié**
+- Le tag `fabhome-v1.7.1` a été créé le 15 novembre 2026 sur un commit de CI, alors que la note est datée du 14 mai 2026 : la note 1.7.1 vient du changelog, pas du contenu du tag.
+- Aucun test d'un parcours OIDC réel n'a été lancé ; cette session ne modifie que la documentation.
+
+**Prochaine action** : ouvrir la PR de documentation, vérifier les liens et laisser les workflows existants confirmer l'absence de régression.
+
+---
+
 ## 2026-12-07 — Lanceur FabHome : thème clair/sombre au choix
 
 **Fonctionnel**

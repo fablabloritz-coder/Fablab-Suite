@@ -620,6 +620,41 @@ En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (va
 | fabboard | 5580 → 5580 | `FABBOARD_PORT` |
 | fabinventory | 5590 → 5590 | `FABINVENTORY_PORT` |
 
+### Authentification unique FabDesk (OIDC, optionnel)
+
+Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par FabHome, FabBoard,
+Fabtrack et PretGo (FabInventory n'est pas concerné). **Sans configuration complète, le SSO
+reste inactif** : aucun bouton sur la page de connexion, routes `/oidc/*` en 404, connexion
+locale et déconnexion inchangées.
+
+| Variable | Rôle | Obligatoire | Défaut | Si absente ou invalide |
+|---|---|---|---|---|
+| `FABSUITE_OIDC_ENABLED` | Active le SSO ; valeurs `1`, `true`, `yes` ou `on`, sans tenir compte de la casse | Non | Vide, donc désactivé | Toute autre valeur laisse le SSO inactif |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC, lue via `.well-known/openid-configuration` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client OIDC de l'application | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret d'un client confidentiel ; vide pour un client public en PKCE seul | Non | Vide | Aucun secret n'est envoyé : le flux PKCE reste utilisé |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvre la session d'administration | Non, mais sans lui aucun compte SSO n'administre | Vide | Le compte est authentifié puis refusé avec un message ; la connexion locale reste disponible |
+
+Exemple anonymisé, avec un client par application :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=fabhome
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Ces variables sont lues dans l'environnement du processus, au démarrage. Un fichier `.env`
+n'est pas chargé automatiquement par les applications : exportez les variables dans le shell
+qui les lance (`set -a; . ./.env; set +a`), ou déclarez-les dans `environment:` du service
+Docker. Le `.env` racine sert à `docker compose` pour les ports, mais le compose actuel ne
+transmet pas `FABSUITE_OIDC_*` aux conteneurs : il faut les ajouter service par service.
+Chaque application a son propre `client_id` et sa propre URL de retour, déclarée à l'identique
+chez le fournisseur. Le secret reste dans l'environnement, jamais dans le dépôt ni dans la base.
+
 ### Symptômes courants
 
 **`port 55xx deja utilise` (smoke test) ou `Address already in use`** — une instance tourne encore.

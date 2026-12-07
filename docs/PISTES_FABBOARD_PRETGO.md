@@ -1,6 +1,6 @@
 # FabBoard & PretGo — pistes après la 3.9.1
 
-**Date** : 26 novembre 2026 · **État** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026 ; les pistes 1 à 6 sont implémentées (PretGo 1.11.4 à 1.17.0, FabBoard 3.13.0 et 3.14.0), la piste 7 reste à faire.
+**Date** : 26 novembre 2026 · **État vérifié le 7 décembre 2026 sur `main` (`a6865fe`)** : proposition révisée après relecture critique, versée au dépôt le 26 novembre 2026. Les pistes 1, 2, 3, 5 et 6 sont implémentées (PretGo 1.11.4 à 1.17.0, FabBoard 3.14.0) ; la piste 4 n'a que son étape 1 (FabBoard 3.13.0), ses étapes 2 et 3 restent ouvertes ; la piste 7 reste ouverte, alors que FabBoard 3.15.0 a déjà livré deux widgets PretGo (Tournée et Menus).
 
 ## Ce qui change dans cette révision
 
@@ -15,7 +15,9 @@ La première version plaçait deux sujets d'écran en tête. La relecture critiq
 
 La 3.9.1 a réglé un doublon *à l'intérieur* d'un widget (missions vs dépendances externes). Les prochains gains ne sont plus dans un widget isolé : ils sont aux **jointures** — entre le comptoir et PretGo, entre l'écran et ce qu'il affiche.
 
-Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau de vérification en fin de document donne le verdict et la preuve.
+Chaque constat a été revérifié dans le code le 26 novembre 2026, puis de nouveau le 7 décembre 2026 ; le tableau de vérification en fin de document donne le verdict et la preuve.
+
+Les constats et propositions de chaque piste sont conservés tels qu'ils ont été écrits ; pour une piste livrée, l'**État** en tête de section et le tableau de vérification font foi.
 
 ## Classement révisé
 
@@ -33,7 +35,7 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 
 ## 1. PretGo — retour avec état constaté
 
-**État** : implémentée dans PretGo 1.11.4 (26 novembre 2026) avec les états `disponible`, `en_reparation` et `hors_service`, alignés sur ceux de Fabtrack ; les anciens libellés `en_panne`/`reforme` sont convertis au démarrage. Motif et horodatage conservés, retour en masse inchangé.
+**État** : implémentée dans PretGo 1.11.4 (26 novembre 2026) avec les états `disponible`, `en_reparation` et `hors_service`, alignés sur ceux de Fabtrack ; les anciens libellés `en_panne`/`reforme` sont convertis au démarrage. Motif et horodatage conservés, retour en masse inchangé. Depuis, la vigilance « objet en réparation non réservable » est aussi couverte : `reservations_logic.py:247` et `routes/reservations.py:357,576` excluent ces objets des réservations.
 
 **Constat.** Le retour remet **toujours** le matériel en `disponible` : `confirmer_retour` ne lit que la signature, `retourner_objet_pret` et `liberer_materiels_pret` écrivent `etat = 'disponible'` sans condition. Le formulaire de retour ne propose aucun champ d'état, et l'état `hors_service` existe pourtant dans le modèle, les statistiques et l'API de scan — mais aucun chemin ne permet d'y arriver depuis un retour.
 
@@ -51,6 +53,8 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 
 ## 2. PretGo — prolongation en un clic
 
+**État** : implémentée dans PretGo 1.15.0 (PR #149). Le bouton « Prolonger » de la fiche prêt propose +1 jour, +7 jours, la fin de journée ou une date précise, avec contrôle de la réservation suivante et de la marge. Le constat ci-dessous décrit l'état d'avant la livraison.
+
 **Constat.** La prolongation n'existe qu'en passant par la modification du prêt : aucune route ni action « prolonger » dans `routes/prets.py`, aucun libellé correspondant dans les templates ou le JS. Le test `test_prolongation_repousse_l_echeance_et_sort_du_retard` emprunte `modifier_pret`, et la fiche prêt ne propose que retour, modifier, fiche et supprimer.
 
 **Proposition.** Un bouton « Prolonger » sur un prêt actif, avec des durées rapides (+1 jour, +7 jours, fin de journée, date précise). La date de retour prévue est recalculée ; la réservation suivante et la marge (`reservation_buffer_hours`, fenêtre de verrouillage) sont contrôlées ; en cas de conflit, refus explicite avec la date qui bloque.
@@ -64,6 +68,8 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 ---
 
 ## 3. PretGo — relancer un rappel à la demande
+
+**État** : implémentée dans PretGo 1.16.0 (PR #150). Le bouton « Relancer » se trouve sur chaque destinataire éligible de la page Admin → Rappel Mail, avec les mêmes garde-fous que l'envoi automatique ; il n'est pas sur la fiche prêt comme le proposait ce document.
 
 **Constat.** Le scheduler envoie selon un cron ; `/api/admin/email-actions` ne propose que `test_smtp` et `save_template`. Aucun moyen d'envoyer un rappel maintenant pour un prêt précis.
 
@@ -79,7 +85,7 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 
 ## 4. FabBoard — bandeau d'état non bloquant
 
-**État** : étape 1 (message manuel + échéance) implémentée dans FabBoard 3.13.0 (5 décembre 2026) ; les étapes 2 (âge des données/panne) et 3 (alertes conditionnelles) restent à faire.
+**État** : étape 1 (message manuel + échéance) implémentée dans FabBoard 3.13.0 (5 décembre 2026). Les étapes 2 (âge des données/panne) et 3 (alertes conditionnelles) restent ouvertes au 7 décembre 2026 : `routes/api_dashboard.py:360` ne sert que le message et son échéance, et `static/js/dashboard.js:77-80` ne fait toujours qu'un `console.error` sur une panne globale.
 
 **Constat.** Trois besoins distincts n'ont aujourd'hui qu'une réponse partielle :
 
@@ -131,7 +137,9 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 
 ## 7. FabBoard — widget « Prêts PretGo » (conditionnel)
 
-**Constat.** PretGo expose déjà trois widgets FabSuite (`active-loans`, `overdue-loans`, `equipment-status`) et des notifications. FabBoard n'a **aucune intégration de données** : `PRETGO_URL` est déclarée dans son compose mais aucun code ne la lit ; le README ne cite PretGo que comme application de la suite.
+**État** : ouverte, mais le constat ci-dessous est partiellement obsolète. FabBoard 3.15.0 (PR #161) lit désormais `PRETGO_URL` et affiche les widgets « Tournée du jour » et « Menu de la semaine » ; il n'existe toujours pas de widget agrégé des prêts et des retards. La condition « écran à l'accueil » reste à trancher.
+
+**Constat d'origine (obsolète depuis 3.15.0).** PretGo expose déjà trois widgets FabSuite (`active-loans`, `overdue-loans`, `equipment-status`) et des notifications. FabBoard n'a **aucune intégration de données** : `PRETGO_URL` est déclarée dans son compose mais aucun code ne la lit ; le README ne cite PretGo que comme application de la suite.
 
 **Proposition.** Une source `pretgo` et un widget agrégé (prêts en cours, retards, éventuellement les trois plus anciens), **sans noms par défaut**.
 
@@ -153,7 +161,7 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 ## Fusions et arbitrages
 
 - **Âge des données + slide d'alerte + message manuel → un seul bandeau.** Trois mécanismes d'affichage prioritaires auraient produit trois réglages concurrents et une TV illisible. Un seul bandeau, livré par étapes.
-- **Widget PretGo : conditionnel, pas supprimé.** Il reste la seule intégration absente de la suite, mais il ne mérite pas le sommet tant que l'emplacement de l'écran n'est pas connu.
+- **Widget PretGo : conditionnel, pas supprimé.** FabBoard 3.15.0 a livré les widgets Tournée et Menus ; le widget agrégé des prêts reste la seule brique de cette piste, et il ne mérite pas le sommet tant que l'emplacement de l'écran n'est pas connu.
 - **Le haut du classement est désormais 100 % comptoir.** C'est là que se jouent les gestes répétés et les erreurs de données ; l'écran, lui, est déjà très couvert par les versions 3.8.x et 3.9.0.
 
 ## Ce que je ne recommande pas
@@ -173,23 +181,25 @@ Chaque constat a été revérifié dans le code le 26 novembre 2026 ; le tableau
 | 3 — Écran | 4 puis 5 | Un bandeau, puis le contexte horaire |
 | 4 — Suivi | 6 puis 7 (si écran à l'accueil) | Réservations, puis intégration |
 
+**État au 7 décembre 2026** : lots 1 et 2 livrés ; lot 3 partiel (bandeau manuel seulement, planning par slide livré) ; piste 6 livrée et piste 7 toujours ouverte.
+
 Chaque lot suit le flux du projet : une amélioration livrée, testée, revue en risque, journalisée, puis taguée par Auto release — sans tag rétroactif.
 
 ## Estimation
 
 Environ six à huit sessions pour les six premières pistes. La piste 7 s'ajoute conditionnellement (une à deux sessions).
 
-## Vérification des constats (26 novembre 2026)
+## Vérification des constats (revérifiés le 7 décembre 2026 sur `main` `a6865fe`)
 
 | Constat | Verdict | Preuve dans le code |
 |---|---|---|
-| Le retour remet toujours le matériel « disponible » | **Confirmé** | `prets.py:513` (retour partiel) et `utils.py:201/206` (libération) écrivent `etat = 'disponible'` ; `confirmer_retour` ne lit que la signature ; `retour.html` n'a aucun champ d'état ; `hors_service` existe mais n'est atteignable que par la fiche matériel. |
-| Prolongation uniquement via la modification | **Confirmé** | Aucune route ni action « prolonger » ; `test_retours_retards.py:284` passe par `modifier_pret`. |
-| Aucun email de réservation | **Confirmé sur le fond** | `lister_prets_pour_rappel_mail` ne lit que `prets` ; les modes couvrent retard **et retour dans 24 h**, pas les réservations. |
-| Fraîcheur limitée aux Paramètres | **Corrigé** | Vrai pour l'âge (`parametres.js:711`, `slides.js:1670`) ; mais `get_cached_source_data` refuse le cache expiré et `dashboard.js:827` affiche une erreur par widget. Le manque réel : âge absent et panne globale muette. |
-| Aucune intégration PretGo dans FabBoard | **Corrigé** | `PRETGO_URL` déclarée dans le compose, lue par aucun code ; seule `FABTRACK_URL` est utilisée. |
-| Aucune source imprimantes implémentée | **Faux, corrigé** | `sync_worker.py:263` implémente Repetier et PrusaLink ; aucun test, README encore « prévu ». |
-| Le scan au retour manque | **Faux, écarté** | `api.py` renvoie `pret_actif` avec l'URL de la fiche de prêt, qui porte le bouton Retour. |
+| Le retour remet toujours le matériel « disponible » | **Obsolète** | Depuis PretGo 1.11.4, le retour complet et partiel accepte un état par objet (`routes/prets.py:615-648`, `templates/retour.html:109-118`) ; `tests/test_retour_etat.py` couvre disponible, en réparation et hors service. |
+| Prolongation uniquement via la modification | **Obsolète** | Route dédiée « Prolonger » dans `routes/prets.py:913`, avec +1 j, +7 j, fin de journée et date ; conflit de réservation contrôlé (`:940`) ; test `tests/test_prolongation_pret.py`. Livrée en 1.15.0 (PR #149). |
+| Aucun email de réservation | **Obsolète** | Rappel J-1 dans `utils.py:1157`, planifié par `scheduler.py:67`, avec journal unique et interrupteur ; test `tests/test_rappel_reservation.py`. Livré en 1.17.0 (PR #154). |
+| Fraîcheur limitée aux Paramètres | **Encore ouvert (étapes 2 et 3)** | Le bandeau manuel de 3.13.0 ne lit ni l'âge ni la panne : `routes/api_dashboard.py:360` ne sert que le message et son échéance, et `static/js/dashboard.js:77-80` ne journalise qu'un `console.error` sur une panne globale. |
+| Aucune intégration PretGo dans FabBoard | **Obsolète** | FabBoard 3.15.0 (PR #161) lit `PRETGO_URL` via `routes/api_pretgo.py` et affiche les widgets `pretgo_tournee.html` et `pretgo_menus.html`. Il manque seulement le widget agrégé prêts/retards de la piste 7. |
+| Aucune source imprimantes implémentée | **Faux, corrigé** | `sync_worker.py:258` implémente Repetier et PrusaLink ; aucun test dédié, et `FabBoard/README.md:75` annonce encore les imprimantes « prévu ». |
+| Le scan au retour manque | **Faux, écarté** | `PretGo/routes/api.py:312-323` renvoie `pret_actif` avec l'URL de la fiche de prêt, qui porte le bouton Retour. |
 
 ## Ce que ce document n'est pas
 
