@@ -170,47 +170,17 @@
 {% endif %}
 
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3">
-        <i class="bi bi-diagram-3-fill text-primary me-2"></i>
-        <strong>Adapter l'ordre à mon établissement</strong>
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <i class="bi bi-diagram-3-fill text-primary me-2"></i>
+            <strong>Adapter l'ordre à mon établissement</strong>
+        </div>
+        <a class="btn btn-sm btn-primary"
+           href="{{ url_for('tournee.etablissement_page', date=day.isoformat(), time=at.strftime('%H:%M')) }}">
+            <i class="bi bi-sliders"></i> Configurer l'ordre de passage
+        </a>
     </div>
     <div class="card-body">
-        <p class="small text-muted mb-2">
-            Configuration enregistrée dans la <strong>base PretGo</strong>
-            (persistée avec les données, aucun montage de volume nécessaire).
-            Elle est lue avant le fichier de repli
-            <code>{{ layout_file }}</code>, puis le tri par défaut. Dans un même
-            créneau, les zones passent par <code>ordre</code> croissant, puis
-            les salles ; les salles non reconnues passent en dernier.
-        </p>
-        {% if layout %}
-        <p class="small text-muted mb-2">
-            Source utilisée :
-            <span class="badge text-bg-light border">{{ layout.origin }}</span>
-        </p>
-        {% endif %}
-
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-            <a class="btn btn-sm btn-outline-primary"
-               href="{{ url_for('tournee.etablissement_export') }}">
-                <i class="bi bi-download"></i> Exporter le JSON
-            </a>
-            <form method="post" action="{{ url_for('tournee.etablissement') }}"
-                  enctype="multipart/form-data"
-                  class="d-flex flex-wrap gap-2 align-items-center">
-                <input type="hidden" name="date" value="{{ day.isoformat() }}">
-                <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-                <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-                <input type="hidden" name="action" value="import">
-                <input type="file" name="fichier"
-                       class="form-control form-control-sm w-auto"
-                       accept=".json,application/json"
-                       aria-label="Fichier JSON à importer" required>
-                <button type="submit" class="btn btn-sm btn-outline-primary">
-                    <i class="bi bi-upload"></i> Importer
-                </button>
-            </form>
-        </div>
         {% if layout_warning %}
         <div class="alert alert-warning py-2 small" role="alert">
             <i class="bi bi-exclamation-triangle me-1"></i>{{ layout_warning }}
@@ -218,198 +188,18 @@
         {% elif not layout %}
         <div class="alert alert-info py-2 small" role="alert">
             Aucune disposition enregistrée : le tri par défaut s'applique.
-            Ajoutez une zone puis un motif de salle, ou importez un JSON,
-            pour l'enregistrer dans la base PretGo.
+            Vous pouvez classer les salles par zone depuis la page de configuration.
         </div>
-        {% elif layout.etablissement %}
-        <div class="small text-muted mb-2">
-            <i class="bi bi-building me-1"></i>{{ layout.etablissement }}
-        </div>
+        {% else %}
+        <p class="small text-muted mb-2">
+            <span class="badge text-bg-light border">{{ layout.origin }}</span>
+            {{ layout_zones|length }} zone{% if layout_zones|length != 1 %}s{% endif %}
+            · {{ layout_room_count }} salle{% if layout_room_count != 1 %}s{% endif %} classée{% if layout_room_count != 1 %}s{% endif %}
+            · les salles non reconnues passent dans « {{ layout_default_name }} ».
+        </p>
         {% endif %}
 
-        <div class="row g-3">
-            <div class="col-12 col-xl-6">
-                <h2 class="h6">Zones</h2>
-                {% if zones %}
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-2">
-                        <thead>
-                            <tr><th>Zone</th><th>Nom</th><th class="text-end">Ordre</th><th></th></tr>
-                        </thead>
-                        <tbody>
-                            {% for zone in zones %}
-                            <tr>
-                                <td><code>{{ zone.id }}</code></td>
-                                <td>{{ zone.nom }}</td>
-                                <td class="text-end">{{ zone.ordre }}</td>
-                                <td class="text-end">
-                                    <form method="post" action="{{ url_for('tournee.etablissement') }}">
-                                        <input type="hidden" name="date" value="{{ day.isoformat() }}">
-                                        <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-                                        <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-                                        <input type="hidden" name="action" value="remove_zone">
-                                        <input type="hidden" name="zone_id" value="{{ zone.id }}">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1"
-                                                title="Supprimer la zone {{ zone.id }}">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="small text-muted">Aucune zone déclarée.</p>
-                {% endif %}
-                <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-1">
-                    <input type="hidden" name="date" value="{{ day.isoformat() }}">
-                    <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-                    <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-                    <input type="hidden" name="action" value="add_zone">
-                    <div class="col-4">
-                        <input type="text" name="zone_id" class="form-control form-control-sm"
-                               placeholder="A1" aria-label="Identifiant de zone" required>
-                    </div>
-                    <div class="col-5">
-                        <input type="text" name="zone_nom" class="form-control form-control-sm"
-                               placeholder="Bâtiment A — 1er étage" aria-label="Nom de la zone">
-                    </div>
-                    <div class="col-2">
-                        <input type="number" name="zone_ordre" class="form-control form-control-sm"
-                               value="10" aria-label="Ordre de la zone" title="Ordre">
-                    </div>
-                    <div class="col-1">
-                        <button type="submit" class="btn btn-sm btn-primary w-100" title="Ajouter la zone">
-                            <i class="bi bi-plus-lg"></i>
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <div class="col-12 col-xl-6">
-                <h2 class="h6">Motifs de salle</h2>
-                {% if regles %}
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-2">
-                        <thead>
-                            <tr><th>Motif</th><th>Zone</th><th></th></tr>
-                        </thead>
-                        <tbody>
-                            {% for regle in regles %}
-                            <tr>
-                                <td><code>{{ regle.motif }}</code></td>
-                                <td>{{ regle.zone }}</td>
-                                <td class="text-end">
-                                    <form method="post" action="{{ url_for('tournee.etablissement') }}">
-                                        <input type="hidden" name="date" value="{{ day.isoformat() }}">
-                                        <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-                                        <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-                                        <input type="hidden" name="action" value="remove_room">
-                                        <input type="hidden" name="index" value="{{ loop.index0 }}">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1"
-                                                title="Supprimer le motif {{ regle.motif }}">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="small text-muted">Aucun motif déclaré.</p>
-                {% endif %}
-                <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-1">
-                    <input type="hidden" name="date" value="{{ day.isoformat() }}">
-                    <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-                    <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-                    <input type="hidden" name="action" value="add_room">
-                    <div class="col-5">
-                        <input type="text" name="motif" class="form-control form-control-sm"
-                               placeholder="L1*" aria-label="Motif de salle" required>
-                    </div>
-                    <div class="col-5">
-                        <select name="zone" class="form-select form-select-sm" aria-label="Zone du motif" required>
-                            {% for zone in zones %}
-                            <option value="{{ zone.id }}">{{ zone.id }} — {{ zone.nom }}</option>
-                            {% endfor %}
-                            <option value="{{ layout_form.default_zone }}">
-                                {{ layout_form.default_zone }} — {{ layout_form.default_name }}
-                            </option>
-                        </select>
-                    </div>
-                    <div class="col-2">
-                        <button type="submit" class="btn btn-sm btn-primary w-100" title="Ajouter le motif">
-                            <i class="bi bi-plus-lg"></i>
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <hr class="my-3">
-
-        <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
-            <input type="hidden" name="date" value="{{ day.isoformat() }}">
-            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-            <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-            <input type="hidden" name="action" value="meta">
-            <div class="col-12 col-md-5">
-                <label for="tournee-etablissement" class="form-label small mb-1">
-                    Nom de l'établissement (libre, informatif)
-                </label>
-                <input type="text" class="form-control form-control-sm" id="tournee-etablissement"
-                       name="etablissement" value="{{ layout_form.etablissement }}">
-            </div>
-            <div class="col-12 col-md-5">
-                <label for="tournee-defaut" class="form-label small mb-1">
-                    Nom de la zone par défaut (salles non déclarées)
-                </label>
-                <input type="text" class="form-control form-control-sm" id="tournee-defaut"
-                       name="defaut_nom" value="{{ layout_form.default_name }}">
-            </div>
-            <div class="col-12 col-md-2">
-                <button type="submit" class="btn btn-sm btn-outline-primary w-100">
-                    Enregistrer
-                </button>
-            </div>
-        </form>
-
-        <hr class="my-3">
-
-        <h2 class="h6">Lieu de repli du personnel</h2>
-        <p class="small text-muted mb-2">
-            La direction et les agents n'ont souvent aucune salle dans leur emploi
-            du temps. Indiquez ici le lieu où les chercher (cantine, vie scolaire,
-            secrétariat…). Laissé vide, la fiche affiche honnêtement
-            « {{ no_fallback_label }} », sans salle inventée.
-        </p>
-        <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
-            <input type="hidden" name="date" value="{{ day.isoformat() }}">
-            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-            <input type="hidden" name="duree" value="{{ tournee_minutes }}">
-            <input type="hidden" name="action" value="fallback">
-            <div class="col-12 col-md-8">
-                <label for="tournee-lieu-repli" class="form-label small mb-1">
-                    Lieu de repli (facultatif, 80 caractères maximum)
-                </label>
-                <input type="text" class="form-control form-control-sm" id="tournee-lieu-repli"
-                       name="lieu_repli" value="{{ fallback_place }}"
-                       placeholder="Cantine, vie scolaire, secrétariat…">
-            </div>
-            <div class="col-12 col-md-4">
-                <button type="submit" class="btn btn-sm btn-outline-primary w-100">
-                    <i class="bi bi-geo-alt"></i> Enregistrer le lieu de repli
-                </button>
-            </div>
-        </form>
-
-        <hr class="my-3">
-
-        <h2 class="h6">Aperçu de l'ordre obtenu</h2>
+        <h2 class="h6 mt-3">Aperçu de l'ordre obtenu</h2>
         {% if apercu %}
         <ol class="small mb-0">
             {% for row in apercu %}
@@ -423,7 +213,7 @@
         </ol>
         {% elif data and data.stops %}
         <p class="small text-muted mb-0">
-            Ajoutez une zone puis un motif pour voir l'ordre de la tournée du moment.
+            Aucune salle de la tournée n'est encore classée. Ouvrez la configuration pour proposer les zones.
         </p>
         {% else %}
         <p class="small text-muted mb-0">

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
-from typing import Optional
+from typing import Any, Optional
 
 from flask import (
     Blueprint,
@@ -24,6 +25,7 @@ from tournee_lib import (
     DEFAULT_DAY_START,
     DEFAULT_SORT_MODE,
     DEFAULT_TOURNEE_MINUTES,
+    DEFAULT_ZONE_NAME,
     FALLBACK_SETTING_KEY,
     NO_FALLBACK_LABEL,
     SORT_ETABLISSEMENT,
@@ -31,22 +33,38 @@ from tournee_lib import (
     SORT_LABELS,
     SORT_SALLE,
     SORT_URGENCE,
+    ZONE_MODE_LABELS,
+    ZONE_MODES,
+    Layout,
     LayoutError,
+    RoomRule,
+    Zone,
     add_room,
     add_zone,
+    catalog_rows,
     layout_path,
     layout_preview,
+    layout_to_dict,
     layout_to_json,
+    matching_rule,
+    merge_room_catalog,
     new_layout,
     normalize_sort_mode,
     normalize_tournee_minutes,
+    normalize_zone_mode,
+    parse_layout,
     parse_layout_text,
+    propose_layout_from_rooms,
     read_layout,
+    read_room_catalog,
     remove_room,
     remove_zone,
+    room_prefix,
     save_layout,
+    save_room_catalog,
     set_layout_meta,
     sort_payload,
+    zone_for_room,
 )
 from utils import admin_required
 
@@ -212,14 +230,17 @@ def index():
     )
     fallback_place = database.get_setting(FALLBACK_SETTING_KEY, "") or ""
 
-    form_layout = layout or new_layout()
-    zones = sorted(
-        form_layout.zones.values(),
-        key=lambda zone: (zone.ordre, zone.id.casefold()),
-    )
     apercu = (
         layout_preview(data.get("stops") or [], layout)
         if data is not None and layout is not None
+        else []
+    )
+    layout_zones = (
+        sorted(
+            layout.zones.values(),
+            key=lambda zone: (zone.ordre, zone.id.casefold()),
+        )
+        if layout is not None
         else []
     )
 
@@ -242,11 +263,13 @@ def index():
             tri_labels=SORT_LABELS,
             tri_par_defaut=(SORT_HEURE_SALLE, SORT_SALLE, SORT_URGENCE),
             layout=layout,
-            layout_form=form_layout,
             layout_warning=layout_warning,
             layout_file=str(layout_path()),
-            zones=zones,
-            regles=form_layout.rules,
+            layout_zones=layout_zones,
+            layout_room_count=len(layout.rules) if layout is not None else 0,
+            layout_default_name=(
+                layout.default_name if layout is not None else DEFAULT_ZONE_NAME
+            ),
             apercu=apercu,
         )
     )
@@ -297,23 +320,383 @@ def imprimer():
     return response
 
 
+def _config_target() -> dict[str, str]:
+    """Garde la date et l'heure en revenant sur la page de configuration."""
+    target: dict[str, str] = {}
+    raw_date = (request.form.get("date") or "").strip()
+    raw_time = (request.form.get("time") or "").strip()
+    if raw_date:
+        target["date"] = raw_date
+    if raw_time:
+        target["time"] = raw_time
+    return target
+
+
+def _form_rooms(field: str = "salles_vues") -> list[str]:
+    """Liste blanche des salles lues, envoyée par la page de configuration."""
+    raw = request.form.get(field) or "[]"
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(values, list):
+        return []
+    rooms: list[str] = []
+    for value in values:
+        name = " ".join(str(value or "").split())
+        if name and len(name) <= 60 and name not in rooms:
+            rooms.append(name)
+    return rooms
+
+
+def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
+    """Charge l'écran sans écrire : Pronote peut être indisponible."""
+    layout, warning = read_layout(db_path=database.DATABASE_PATH)
+    catalog = read_room_catalog(database.DATABASE_PATH)
+    data = None
+    error = ""
+    try:
+        data = get_tournee(
+            database.DATABASE_PATH,
+            day,
+            at,
+            tournee_minutes=DEFAULT_TOURNEE_MINUTES,
+        )
+    except TourneeUnavailable as exc:
+        error = str(exc) or DEFAULT_ERROR
+    except Exception as exc:  # noqa: BLE001
+        current_app.logger.warning(
+            "Salles indisponibles (%s).", type(exc).__name__
+        )
+        error = DEFAULT_ERROR
+    rooms_seen = list((data or {}).get("rooms_seen") or [])
+    merged = merge_room_catalog(catalog, rooms_seen)
+
+    # Les salles déjà enregistrées mais jamais cataloguées restent visibles.
+    if layout is not None:
+        for rule in layout.rules:
+            if "*" in rule.motif:
+                continue
+            name = rule.motif
+            if any(
+                item.get("nom", "").casefold() == name.casefold()
+                for item in merged.values()
+            ):
+                continue
+            merged[name.casefold()] = {
+                "nom": name,
+                "premiere_vue": "",
+                "derniere_vue": "",
+            }
+
+    rows: list[dict[str, Any]] = []
+    for item in catalog_rows(merged, today=day):
+        name = str(item["nom"])
+        rule = matching_rule(name, layout)
+        zone = zone_for_room(name, layout)
+        rows.append(
+            {
+                **item,
+                "zone_id": zone.id if zone is not None else "",
+                "zone_nom": zone.nom if zone is not None else "",
+                "ordre": (
+                    rule.ordre
+                    if rule is not None and "*" not in rule.motif
+                    else None
+                ),
+                "prefixe": room_prefix(name),
+                "vu_pronote": name in rooms_seen,
+            }
+        )
+    rows.sort(
+        key=lambda row: (
+            row["ancienne"],
+            row["zone_nom"].casefold(),
+            row["nom"].casefold(),
+        )
+    )
+    zones = (
+        sorted(
+            layout.zones.values(),
+            key=lambda zone: (zone.ordre, zone.id.casefold()),
+        )
+        if layout is not None
+        else []
+    )
+    proposed = propose_layout_from_rooms(
+        [row["nom"] for row in rows if not row["ancienne"]],
+        etablissement=(layout.etablissement if layout is not None else ""),
+    )
+    return {
+        "layout": layout,
+        "layout_warning": warning,
+        "layout_form": layout or new_layout(),
+        "zones": zones,
+        "rooms": rows,
+        "rooms_active": [row for row in rows if not row["ancienne"]],
+        "rooms_old": [row for row in rows if row["ancienne"]],
+        "default_zone_id": (
+            layout.default_zone if layout is not None else propose_layout_from_rooms([]).default_zone
+        ),
+        "default_name": (
+            layout.default_name if layout is not None else DEFAULT_ZONE_NAME
+        ),
+        "proposed": proposed,
+        "proposed_json": layout_to_dict(proposed),
+        "show_proposal": bool(proposed.rules)
+        and (layout is None or not layout.rules),
+        "rooms_seen": rooms_seen,
+        "rooms_seen_json": json.dumps(rooms_seen, ensure_ascii=False),
+        "rooms_active_json": json.dumps(
+            [row["nom"] for row in rows if not row["ancienne"]],
+            ensure_ascii=False,
+        ),
+        "data": data,
+        "error": error,
+        "mode_labels": ZONE_MODE_LABELS,
+        "zone_modes": ZONE_MODES,
+        "fallback_place": database.get_setting(FALLBACK_SETTING_KEY, "") or "",
+        "no_fallback_label": NO_FALLBACK_LABEL,
+    }
+
+
+@bp.route("/tournee/etablissement", methods=["GET"])
+@admin_required
+def etablissement_page():
+    """Écran lisible pour classer les salles et régler l'ordre de passage."""
+    now = dt.datetime.now()
+    day = _parse_day(request.args.get("date", ""), now.date())
+    at = _parse_time(
+        request.args.get("time", ""),
+        now.time().replace(second=0, microsecond=0),
+    )
+    context = _config_context(day, at)
+    response = make_response(
+        render_template(
+            "tournee_etablissement.html",
+            day=day,
+            at=at,
+            **context,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _posted_zones() -> dict[str, Zone]:
+    ids = request.form.getlist("zone_id")
+    names = request.form.getlist("zone_nom")
+    modes = request.form.getlist("zone_mode")
+    zones: dict[str, Zone] = {}
+    for index, raw_id in enumerate(ids):
+        zone_id = " ".join(str(raw_id or "").split())
+        if not zone_id:
+            continue
+        key = zone_id.casefold()
+        if key in zones:
+            raise LayoutError(
+                f"La zone « {zone_id} » apparaît deux fois. "
+                "Renommez ou retirez l'une des deux, puis enregistrez."
+            )
+        name = " ".join(
+            str(names[index] if index < len(names) else "").split()
+        ) or zone_id
+        if len(name) > 120:
+            raise LayoutError(
+                f"Le nom de la zone « {name[:40]}… » dépasse 120 caractères. "
+                "Raccourcissez-le, puis enregistrez."
+            )
+        mode = normalize_zone_mode(modes[index] if index < len(modes) else "")
+        zones[key] = Zone(
+            id=zone_id,
+            nom=name,
+            ordre=(index + 1) * 10,
+            mode=mode,
+        )
+    return zones
+
+
+def _posted_rules(layout: Layout) -> list[RoomRule]:
+    names = request.form.getlist("salle_nom")
+    zones = request.form.getlist("salle_zone")
+    orders = request.form.getlist("salle_ordre")
+    if len(names) > 1500:
+        raise LayoutError(
+            "Trop de salles d'un coup (1500 maximum). "
+            "Retirez les salles inutiles, puis réessayez."
+        )
+    rules: list[RoomRule] = []
+    seen: set[str] = set()
+    for index, raw_name in enumerate(names):
+        name = " ".join(str(raw_name or "").split())
+        if not name:
+            continue
+        if "*" in name or len(name) > 60:
+            raise LayoutError(
+                f"Le nom de salle « {name[:40]} » n'est pas valide. "
+                "Utilisez le nom exact affiché par Pronote, sans astérisque."
+            )
+        key = name.casefold()
+        if key in seen:
+            raise LayoutError(
+                f"La salle « {name} » apparaît deux fois. "
+                "Retirez la ligne en trop, puis enregistrez."
+            )
+        seen.add(key)
+        zone_id = " ".join(
+            str(zones[index] if index < len(zones) else "").split()
+        )
+        if zone_id.casefold() not in layout.zones and zone_id.casefold() != layout.default_zone.casefold():
+            raise LayoutError(
+                f"La salle « {name} » est rattachée à une zone qui n'existe plus. "
+                f"Choisissez « {layout.default_name} » ou une autre zone, "
+                "puis enregistrez."
+            )
+        order = None
+        raw_order = orders[index] if index < len(orders) else ""
+        if str(raw_order).strip():
+            try:
+                order = int(raw_order)
+            except (TypeError, ValueError) as exc:
+                raise LayoutError(
+                    f"L'ordre manuel de la salle « {name} » doit être un nombre."
+                ) from exc
+            if order < 0:
+                raise LayoutError(
+                    f"L'ordre manuel de la salle « {name} » doit être positif."
+                )
+        rules.append(RoomRule(motif=name, zone=zone_id, ordre=order))
+
+    # Les anciennes règles larges (L1*) restent valables : l'écran ne les
+    # affiche pas, mais les effacer changerait silencieusement des salles.
+    for rule in layout.rules:
+        if "*" not in rule.motif or rule.motif.casefold() in seen:
+            continue
+        zone_id = rule.zone
+        if (
+            zone_id.casefold() not in layout.zones
+            and zone_id.casefold() != layout.default_zone.casefold()
+        ):
+            zone_id = layout.default_zone
+        rules.append(RoomRule(motif=rule.motif, zone=zone_id, ordre=rule.ordre))
+    return rules
+
+
+def _save_catalog(rooms_seen: list[str]) -> str:
+    """Met à jour l'historique des salles ; renvoie un avertissement lisible."""
+    try:
+        catalog = read_room_catalog(database.DATABASE_PATH)
+        merged = merge_room_catalog(catalog, rooms_seen)
+        save_room_catalog(merged, database.DATABASE_PATH)
+    except LayoutError as exc:
+        return (
+            "La configuration est enregistrée, mais l'historique des salles "
+            f"n'a pas pu l'être : {exc}"
+        )
+    return ""
+
+
 @bp.route("/tournee/etablissement", methods=["POST"])
 @admin_required
 def etablissement():
-    """Ajoute, supprime ou importe la disposition, avec validation."""
-    target = _back_to_tournee()
+    """Enregistre les choix de l'écran, avec validation et message clair."""
+    target = _config_target()
     layout, _warning = read_layout(db_path=database.DATABASE_PATH)
     if layout is None:
         layout = new_layout()
 
     action = (request.form.get("action") or "").strip()
     message = ""
+    warning = ""
+    remove_name = " ".join((request.form.get("retirer_salle") or "").split())
+    if remove_name:
+        try:
+            matching = [
+                index
+                for index, rule in enumerate(layout.rules)
+                if "*" not in rule.motif
+                and rule.motif.casefold() == remove_name.casefold()
+            ]
+            catalog = read_room_catalog(database.DATABASE_PATH)
+            catalog_keys = [
+                key
+                for key, item in catalog.items()
+                if str(item.get("nom", "")).casefold() == remove_name.casefold()
+            ]
+            if not matching and not catalog_keys:
+                raise LayoutError(
+                    f"La salle « {remove_name} » n'est plus dans l'ordre. "
+                    "Rechargez la page, puis réessayez."
+                )
+            for index in reversed(matching):
+                remove_room(layout, index)
+            for key in catalog_keys:
+                del catalog[key]
+            save_layout(layout, database.DATABASE_PATH)
+            save_room_catalog(catalog, database.DATABASE_PATH)
+        except LayoutError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash(
+                f"Salle « {remove_name} » retirée. "
+                "Elle réapparaîtra si Pronote la mentionne à nouveau.",
+                "success",
+            )
+        return redirect(url_for("tournee.etablissement_page", **target))
     try:
         if action == "import":
             layout = _imported_layout()
             message = (
                 f"Configuration importée : {len(layout.zones)} zone(s), "
-                f"{len(layout.rules)} motif(s)."
+                f"{len(layout.rules)} salle(s)."
+            )
+        elif action == "save_config":
+            zones = _posted_zones()
+            candidate = Layout(
+                etablissement=" ".join(
+                    (request.form.get("etablissement") or "").split()
+                ),
+                zones=zones,
+                default_zone=layout.default_zone,
+                default_name=" ".join(
+                    (request.form.get("defaut_nom") or "").split()
+                )
+                or DEFAULT_ZONE_NAME,
+                origin="page de configuration",
+            )
+            if len(candidate.etablissement) > 120:
+                raise LayoutError(
+                    "Le nom de l'établissement est limité à 120 caractères."
+                )
+            if len(candidate.default_name) > 120:
+                raise LayoutError(
+                    "Le nom des cas particuliers est limité à 120 caractères."
+                )
+            candidate.rules = _posted_rules(candidate)
+            parse_layout(layout_to_dict(candidate))
+            layout = candidate
+            message = (
+                f"Ordre de passage enregistré : {len(zones)} zone(s), "
+                f"{len(candidate.rules)} salle(s)."
+            )
+        elif action == "auto_zones":
+            rooms = _form_rooms("salles_disponibles")
+            if not rooms:
+                raise LayoutError(
+                    "Aucune salle n'a été lue pour le moment. "
+                    "Vérifiez la connexion Pronote, cliquez sur Réessayer, "
+                    "ou ajoutez une salle à la main plus bas."
+                )
+            layout = propose_layout_from_rooms(rooms)
+            if not layout.rules:
+                raise LayoutError(
+                    "Aucune salle exploitable n'a été trouvée. "
+                    "Ajoutez une salle à la main, puis enregistrez."
+                )
+            message = (
+                f"Zones proposées créées : {len(layout.zones)} zone(s). "
+                "Renommez-les et vérifiez l'ordre avant de terminer."
             )
         elif action == "add_zone":
             zone_id = (request.form.get("zone_id") or "").strip()
@@ -322,19 +705,38 @@ def etablissement():
                 zone_id,
                 request.form.get("zone_nom"),
                 request.form.get("zone_ordre"),
+                request.form.get("zone_mode"),
             )
             message = f"Zone « {zone_id} » ajoutée."
         elif action == "add_room":
-            motif = (request.form.get("motif") or "").strip()
-            add_room(layout, motif, request.form.get("zone"))
-            message = f"Motif « {motif} » ajouté."
+            room = (request.form.get("motif") or "").strip()
+            add_room(layout, room, request.form.get("zone"))
+            zone = layout.zones.get((request.form.get("zone") or "").casefold())
+            where = zone.nom if zone is not None else layout.default_name
+            message = f"Salle « {room} » ajoutée dans « {where} »."
+        elif action == "delete_zone":
+            zone_id = (request.form.get("zone_id") or "").strip()
+            key = zone_id.casefold()
+            zone = layout.zones.get(key)
+            if zone is None:
+                raise LayoutError(f"La zone « {zone_id} » n'existe plus.")
+            moved = 0
+            for rule in layout.rules:
+                if rule.zone.casefold() == key:
+                    rule.zone = layout.default_zone
+                    moved += 1
+            del layout.zones[key]
+            message = (
+                f"Zone « {zone.nom} » retirée. "
+                f"{moved} salle(s) passent dans « {layout.default_name} »."
+            )
         elif action == "remove_zone":
             zone_id = (request.form.get("zone_id") or "").strip()
             remove_zone(layout, zone_id)
             message = f"Zone « {zone_id} » supprimée."
         elif action == "remove_room":
             remove_room(layout, request.form.get("index"))
-            message = "Motif supprimé."
+            message = "Salle retirée de l'ordre."
         elif action == "meta":
             set_layout_meta(
                 layout,
@@ -355,15 +757,22 @@ def etablissement():
                 else "Lieu de repli effacé : la fiche personnel affichera « Sans salle »."
             )
         else:
-            raise LayoutError("Action inconnue.")
+            raise LayoutError(
+                "Cette action n'est pas reconnue. Rechargez la page, "
+                "puis utilisez les boutons affichés."
+            )
         if action != "fallback":
             save_layout(layout, database.DATABASE_PATH)
+            if action in ("save_config", "auto_zones", "add_room"):
+                warning = _save_catalog(_form_rooms())
     except LayoutError as exc:
         flash(str(exc), "danger")
     else:
         if message:
             flash(message, "success")
-    return redirect(url_for("tournee.index", **target))
+        if warning:
+            flash(warning, "warning")
+    return redirect(url_for("tournee.etablissement_page", **target))
 
 
 @bp.route("/tournee/etablissement/export")

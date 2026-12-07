@@ -691,7 +691,10 @@ class TourneePageTests(unittest.TestCase):
             tournee_route, "get_tournee", return_value=self._fixture()
         ):
             response = self._post_layout("add_room", motif="L1*", zone="A1")
-        self.assertIn("Motif « L1* » ajouté.", response.get_data(as_text=True))
+        self.assertIn(
+            "Salle « L1* » ajoutée dans « Bâtiment A ».",
+            response.get_data(as_text=True),
+        )
         saved = self._saved_layout()
         self.assertEqual(saved["salles"], [{"motif": "L1*", "zone": "A1"}])
 
@@ -715,7 +718,7 @@ class TourneePageTests(unittest.TestCase):
         ):
             response = self._post_layout("remove_zone", zone_id="B1")
 
-        self.assertIn("Impossible de supprimer", response.get_data(as_text=True))
+        self.assertIn("Impossible de retirer", response.get_data(as_text=True))
         self.assertEqual(self._saved_layout()["zones"][0]["id"], "B1")
 
     def test_form_deletes_a_room_then_its_zone(self):
@@ -833,7 +836,7 @@ class TourneePageTests(unittest.TestCase):
             )
 
         body = response.get_data(as_text=True)
-        self.assertIn("non déclarée", body)
+        self.assertIn("n&#39;existe pas", body)
         self.assertIsNone(self._db_layout_raw())
 
     def test_import_invalid_json_is_refused_with_a_message(self):
@@ -854,7 +857,10 @@ class TourneePageTests(unittest.TestCase):
                 follow_redirects=True,
             )
 
-        self.assertIn("JSON invalide", response.get_data(as_text=True))
+        self.assertIn(
+            "Fichier de configuration illisible",
+            response.get_data(as_text=True),
+        )
         self.assertIsNone(self._db_layout_raw())
 
     def test_export_returns_the_standard_json(self):
@@ -875,7 +881,7 @@ class TourneePageTests(unittest.TestCase):
             set(payload),
             {"version", "etablissement", "zones", "salles", "defaut"},
         )
-        self.assertEqual(payload["version"], 1)
+        self.assertEqual(payload["version"], 2)
         self.assertEqual(payload["zones"][0]["id"], "B1")
         self.assertEqual(payload["salles"], [{"motif": "L1*", "zone": "B1"}])
 
@@ -944,6 +950,310 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(data["count"], 1)
         self.assertEqual(path.read_bytes(), before)
         self.assertEqual(path.stat().st_mtime_ns, before_mtime)
+
+
+    def test_config_page_shows_detected_rooms_and_plain_vocabulary(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["rooms_seen"] = [
+            "L115",
+            "V302",
+            "G1",
+            "G2",
+            "Forum",
+            "Multimédia",
+            "PSDS",
+        ]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(
+                "/tournee/etablissement?date=2026-12-07&time=10:30"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        for expected in (
+            "Ordre de passage",
+            "1. Zones de l’établissement",
+            "2. Salles",
+            "Salles",
+            "L115",
+            "V302",
+            "G1",
+            "G2",
+            "Forum",
+            "Multimédia",
+            "PSDS",
+            "vue aujourd’hui",
+            "Numéro simple",
+            "Étage puis numéro",
+            "Ordre manuel",
+            "3. Aperçu de l’ordre",
+        ):
+            self.assertIn(expected, body)
+        self.assertNotIn("schéma", body.casefold())
+        self.assertNotIn(">Motif<", body)
+
+    def test_auto_zones_builds_lobau_vallin_geometres_and_special_rooms(self):
+        from routes import tournee as tournee_route
+
+        rooms = [
+            "L115",
+            "L132",
+            "V302",
+            "V132",
+            "G1",
+            "G2",
+            "Forum",
+            "Multimédia",
+            "PSDS",
+        ]
+        payload = self._fixture()
+        payload["rooms_seen"] = rooms
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.post(
+                "/tournee/etablissement",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "action": "auto_zones",
+                    "salles_disponibles": json.dumps(rooms),
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Zones proposées créées", response.get_data(as_text=True))
+        saved = self._saved_layout()
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(
+            {zone["id"]: zone["nom"] for zone in saved["zones"]},
+            {"L": "LOBEAU", "V": "VALLIN", "G": "GÉOMÈTRES"},
+        )
+        modes = {zone["id"]: zone["mode"] for zone in saved["zones"]}
+        self.assertEqual(modes, {"G": "simple", "L": "etage", "V": "etage"})
+        for name in ("Forum", "Multimédia", "PSDS"):
+            self.assertIn({"motif": name, "zone": "ZZ"}, saved["salles"])
+
+    def test_save_config_keeps_dragged_zone_order_modes_and_manual_room(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["rooms_seen"] = ["L115", "V302", "V132", "Forum"]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.post(
+                "/tournee/etablissement",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "action": "save_config",
+                    "etablissement": "Lycée Henri Loritz",
+                    "defaut_nom": "Cas particuliers / ADMIN",
+                    "salles_vues": json.dumps(payload["rooms_seen"]),
+                    "zone_id": ["V", "L"],
+                    "zone_nom": ["VALLIN", "LOBEAU"],
+                    "zone_mode": ["etage", "etage"],
+                    "salle_nom": ["V302", "V132", "L115", "Forum"],
+                    "salle_zone": ["V", "V", "L", "ZZ"],
+                    "salle_ordre": ["", "", "", "1"],
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Ordre de passage enregistré", response.get_data(as_text=True))
+        saved = self._saved_layout()
+        self.assertEqual(
+            [(zone["id"], zone["mode"], zone["ordre"]) for zone in saved["zones"]],
+            [("V", "etage", 10), ("L", "etage", 20)],
+        )
+        self.assertIn(
+            {"motif": "Forum", "zone": "ZZ", "ordre": 1}, saved["salles"]
+        )
+
+    def test_save_config_names_the_room_and_action_when_its_zone_disappeared(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self.admin.post(
+                "/tournee/etablissement",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "action": "save_config",
+                    "zone_id": ["L"],
+                    "zone_nom": ["LOBEAU"],
+                    "zone_mode": ["etage"],
+                    "salle_nom": ["L115"],
+                    "salle_zone": ["NOPE"],
+                    "salle_ordre": [""],
+                },
+                follow_redirects=True,
+            )
+
+        body = response.get_data(as_text=True)
+        self.assertIn("La salle « L115 »", body)
+        self.assertIn("zone qui n&#39;existe plus", body)
+        self.assertIn("Choisissez « Cas particuliers / ADMIN »", body)
+        self.assertIsNone(self._db_layout_raw())
+
+    def test_delete_zone_reassigns_its_rooms_to_special_rooms(self):
+        from routes import tournee as tournee_route
+
+        self._seed_db_layout()
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("delete_zone", zone_id="B1")
+
+        self.assertIn("retirée", response.get_data(as_text=True))
+        self.assertIn("passent dans", response.get_data(as_text=True))
+        saved = self._saved_layout()
+        self.assertEqual(saved["zones"], [])
+        self.assertEqual(saved["salles"], [{"motif": "L1*", "zone": "ZZ"}])
+
+    def test_remove_button_is_offered_for_rooms_absent_from_pronote(self):
+        from routes import tournee as tournee_route
+        import tournee_lib
+
+        layout = tournee_lib.parse_layout(
+            {
+                "version": 2,
+                "zones": [{"id": "L", "nom": "LOBEAU", "ordre": 10}],
+                "salles": [
+                    {"motif": "L115", "zone": "L"},
+                    {"motif": "L999", "zone": "L"},
+                ],
+                "defaut": {"zone": "ZZ", "nom": "Cas particuliers / ADMIN"},
+            }
+        )
+        tournee_lib.save_layout(layout, database.DATABASE_PATH)
+        payload = self._fixture()
+        payload["rooms_seen"] = ["L115"]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(
+                "/tournee/etablissement?date=2026-12-07&time=10:30"
+            )
+
+        body = response.get_data(as_text=True)
+        self.assertIn('name="retirer_salle" value="L999"', body)
+        self.assertNotIn('name="retirer_salle" value="L115"', body)
+
+        unknown = tournee_lib.catalog_rows(
+            {"l999": {"nom": "L999", "premiere_vue": "", "derniere_vue": ""}}
+        )
+        self.assertEqual(unknown[0]["derniere_vue"], "")
+        self.assertFalse(unknown[0]["ancienne"])
+
+    def test_manual_room_can_be_removed_from_the_order_and_the_catalog(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            self._post_layout("add_room", motif="L999", zone="ZZ")
+        self.assertEqual(
+            self._saved_layout()["salles"], [{"motif": "L999", "zone": "ZZ"}]
+        )
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("save_config", retirer_salle="L999")
+
+        body = response.get_data(as_text=True)
+        self.assertIn("Salle « L999 » retirée", body)
+        self.assertEqual(self._saved_layout()["salles"], [])
+
+    def test_removing_an_unknown_room_explains_what_to_do(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ):
+            response = self._post_layout("save_config", retirer_salle="L999")
+
+        body = response.get_data(as_text=True)
+        self.assertIn("n&#39;est plus dans l&#39;ordre", body)
+        self.assertIn("Rechargez la page", body)
+
+    def test_room_prefix_is_read_without_a_complex_regular_expression(self):
+        import tournee_lib
+
+        self.assertEqual(tournee_lib.room_prefix("L115"), "L")
+        self.assertEqual(tournee_lib.room_prefix(" L 115 "), "L")
+        self.assertEqual(tournee_lib.room_prefix("G-10"), "G")
+        self.assertEqual(tournee_lib.room_prefix("V_302"), "V")
+        self.assertEqual(tournee_lib.room_prefix("Forum"), "")
+        self.assertEqual(tournee_lib.room_prefix("L"), "")
+        self.assertEqual(tournee_lib.room_prefix("   "), "")
+        self.assertEqual(tournee_lib.room_prefix("ABCD115"), "")
+        self.assertEqual(tournee_lib.proposed_zone_mode("L115"), "etage")
+        self.assertEqual(tournee_lib.proposed_zone_mode("G1"), "simple")
+
+    def test_version_one_layout_is_migrated_and_room_modes_are_ordered(self):
+        import tournee_lib
+
+        layout = tournee_lib.parse_layout(
+            {
+                "version": 1,
+                "zones": [
+                    {"id": "G", "nom": "GÉOMÈTRES", "ordre": 10},
+                    {"id": "L", "nom": "LOBEAU", "ordre": 20},
+                ],
+                "salles": [
+                    {"motif": "G10", "zone": "G"},
+                    {"motif": "G2", "zone": "G"},
+                    {"motif": "G1", "zone": "G"},
+                    {"motif": "L115", "zone": "L"},
+                    {"motif": "L205", "zone": "L"},
+                    {"motif": "L99", "zone": "L"},
+                ],
+                "defaut": {"zone": "ZZ", "nom": "Cas particuliers / ADMIN"},
+            }
+        )
+        self.assertEqual(layout.zones["g"].mode, "simple")
+        simple = sorted(
+            ["G10", "G2", "G1"],
+            key=lambda room: tournee_lib._room_order_key(room, layout),
+        )
+        self.assertEqual(simple, ["G1", "G2", "G10"])
+
+        layout.zones["l"].mode = "etage"
+        floors = sorted(
+            ["L205", "L115", "L99"],
+            key=lambda room: tournee_lib._room_order_key(room, layout),
+        )
+        self.assertEqual(floors, ["L115", "L205", "L99"])
+
+        layout.zones["l"].mode = "manuel"
+        layout.rules[3].ordre = 2
+        layout.rules[4].ordre = 1
+        manual = sorted(
+            ["L205", "L115", "L99"],
+            key=lambda room: tournee_lib._room_order_key(room, layout),
+        )
+        self.assertEqual(manual, ["L205", "L115", "L99"])
+
+        # Repasser en numéro simple ignore les ordres manuels sans les effacer.
+        layout.zones["l"].mode = "simple"
+        simple_again = sorted(
+            ["L205", "L115", "L99"],
+            key=lambda room: tournee_lib._room_order_key(room, layout),
+        )
+        self.assertEqual(simple_again, ["L99", "L115", "L205"])
+        self.assertEqual(layout.rules[3].ordre, 2)
+        self.assertEqual(tournee_lib.layout_to_dict(layout)["version"], 2)
 
 
 if __name__ == "__main__":

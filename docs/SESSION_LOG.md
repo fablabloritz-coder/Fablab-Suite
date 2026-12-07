@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Tournée PretGo : ordre de passage par zones (PretGo 1.28.0)
+
+**Cause**
+- La configuration d’établissement ne connaissait que des zones et des règles de salle larges (`L1*`), sans catalogue des salles réellement vues dans Pronote. Steven ne pouvait pas classer les salles LOBEAU, VALLIN, GÉOMÈTRES et ADMIN depuis l’application, ni régler un ordre manuel par zone.
+- Les salles anciennes et les salles ajoutées à la main n’avaient aucun chemin de correction : une faute de frappe restait dans l’ordre et un import remplaçait toute la configuration.
+
+**Construit**
+- Page **Ordre de passage** (`/tournee/etablissement`, administrateurs), accessible depuis le résumé de `/tournee` : zones renommables et déplaçables par poignée ou flèches, suppression avec réaffectation des salles, ajout de zone, choix du mode d’ordre, salles classées par liste, aperçu avant enregistrement.
+- Trois modes par zone : numéro simple, étage puis numéro, ordre manuel. Un ordre manuel n’est pris en compte que dans une zone réglée en manuel ; repasser en simple ou en étage l’ignore sans effacer les valeurs, et le retour en manuel les retrouve.
+- Catalogue des salles lu dans les emplois du temps Pronote, stocké séparément (`tournee_salles_connues_json`) et conservé 30 jours. Les salles non vues depuis 30 jours sont repliées dans la page, restent visibles et marquées dans l’aperçu, et restent enregistrées.
+- Détection initiale LOBEAU, VALLIN, GÉOMÈTRES et « Cas particuliers / ADMIN » ; ajout manuel d’une salle avec bouton de retrait pour les salles absentes de Pronote ; lieu de repli du personnel ; export/import v2.
+- Configuration v2 avec lecture des fichiers v1 ; les règles larges `L1*` sont conservées. Tous les refus sont nommés avec une action : zone disparue, salle en double, ordre invalide, nom trop long, Pronote indisponible, salle déjà retirée.
+- Deux revues indépendantes : la première a trouvé l’ordre manuel encore prioritaire en mode simple, l’absence des nouvelles zones dans les listes, l’aperçu divergent des salles anciennes et le nom de la zone par défaut figé ; la seconde a trouvé l’ordre de reconstruction des choix lors de « Refaire les propositions » et l’absence de retrait d’une salle. Tous ces chemins sont corrigés et couverts.
+
+**Versions**
+- PretGo 1.27.1 → 1.28.0. Release : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.28.0
+- Aucune autre application ne change de version.
+
+**Vérifié**
+- PretGo : 346 tests OK ; ciblé Tournée/API : 108 tests OK. Racine : 551 tests OK (5 skips). `ruff check` et `git diff --check` OK.
+- Tests ajoutés : migration v1→v2, ordre manuel ignoré en simple puis restauré, sauvegarde des zones/modes/ordres, zone disparue, suppression d’une zone avec réaffectation, salle manuelle retirée de l’ordre et du catalogue, bouton de retrait absent pour une salle vue dans Pronote.
+- Chromium sur serveur de démonstration : capture pleine page de l’écran, ajout d’une zone immédiatement proposée dans les choix de salles, affectation d’une salle, aperçu, passage manuel→simple avec valeurs conservées, glisser-déposer d’une zone, salle ancienne marquée dans l’aperçu. Un enregistrement réel avait été validé plus tôt avec 3 zones, 13 salles et l’ordre manuel G2/G10/G1.
+
+**Non vérifié**
+- Aucun accès au vrai Pronote : les salles, dates et réponses sont simulées ; le prochain clic réel doit confirmer les noms exacts et le catalogue.
+- Le glisser-déposer a été exercé par événements de glissement dans Chromium, pas à la souris sur le poste de Steven ; le retrait d’une salle est couvert par les tests de route, pas cliqué dans le navigateur.
+- Captures en largeur intermédiaire (936 px), pas sur un écran de bureau large ni sur tablette tactile. Le bandeau « Nouveautés » a été fermé pour la capture.
+
+**Prochaine action** : Steven ouvre `/tournee`, clique sur « Ordre de passage », vérifie les zones proposées et l’ordre de chaque zone, puis enregistre. Si une salle manque ou est mal nommée, il la corrige depuis la page sans toucher à Pronote.
+
+---
+
 ## 2026-12-07 — GUI : sortir du cul-de-sac des snapshots invalides anciens (GUI 2.4)
 
 **Cause**
