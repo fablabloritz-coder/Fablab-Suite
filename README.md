@@ -2,13 +2,22 @@
 
 Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Docker simple.
 
-Ce monorepo regroupe :
-- FabHome : hub central et tableau de supervision
-- Fabtrack : machines, consommations, stock, missions
-- PretGo : gestion des prêts de matériel
-- FabBoard : affichage TV / dashboard visuel
-- FabInventory : inventaire IT des masters
-- Outils d'installation : `fabsuite-ubuntu.sh` + `fabsuite_ssh_gui.py`
+## Les cinq applications
+
+| Application | En une phrase | Port local | Version |
+|---|---|---|---|
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.33.3 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.20.2 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.26.3 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.16.2 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.12.2 |
+
+Ces versions sont celles du code (`APP_VERSION`) et des tags `fabhome-vX.Y.Z`, `fabtrack-vX.Y.Z`,
+`pretgo-vX.Y.Z`, `fabboard-vX.Y.Z`, `fabinventory-vX.Y.Z` publiés sur GitHub (07/12/2026).
+Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
+Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
+
+Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
 
 ## Objectif
 
@@ -36,7 +45,10 @@ Structure principale :
 - `web/` (interface HTML/CSS/JS du GUI)
 - `LICENSE` (MIT), `CONTRIBUTING.md`, `SECURITY.md`
 - `INSTALL_UBUNTU.md` (guide serveur pas à pas)
-- `docs/APPLICATIONS.md` (détail métier par application)
+- `MEMORY.md` (contexte de reprise pour une nouvelle session)
+- `docs/SESSION_LOG.md` (journal des chantiers livrés, le plus récent en premier)
+- `docs/APPLICATIONS.md` (détail métier par application, compte admin et contrat `fabsuite_core`)
+- `docs/FABINVENTORY_FONCTIONNEMENT.md` (fonctionnement de l'inventaire IT)
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)

@@ -6,6 +6,71 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Nuit de livraison (2/2) : sécurité, nettoyage et pages moins coûteuses
+
+Série publiée de 00:32 à 02:06, une ligne par application et par version. Le détail de chaque
+changement est dans la fenêtre « Nouveautés » de l'application.
+
+**Fonctionnel**
+- FabHome 1.33.1 — nettoyage : environ 560 lignes de style mortes retirées ; l'écran reste identique au pixel.
+- FabHome 1.33.2 — sécurité : une erreur interne ne montre plus son détail technique au navigateur.
+- FabHome 1.33.3 — performance : le lanceur lit une seule fois la liste des applications, et le tableau de bord les interroge en parallèle (1 204 ms → 305 ms mesurés avec cinq applications lentes).
+- Fabtrack 2.20.1 — sécurité : une image envoyée est reconnue par son contenu, plus seulement par son extension.
+- Fabtrack 2.20.2 — nettoyage : huit scripts de test manuels retirés, le dossier `tests/` fait foi.
+- PretGo 1.26.1 — sécurité : images vérifiées par leur contenu ; une panne de mail ou d'imprimante ne détaille plus l'erreur.
+- PretGo 1.26.2 — nettoyage : sept scripts de diagnostic à la racine retirés.
+- PretGo 1.26.3 — performance : la page Personnes compte les catégories en une requête (21 → 11 requêtes) et lit ses réglages une seule fois.
+- FabBoard 3.16.1 — sécurité : un GIF distant ne peut plus viser le réseau local, et la réponse est bornée en taille.
+- FabBoard 3.16.2 — nettoyage : styles jamais appliqués retirés, affichage inchangé.
+- FabInventory 2.12.1 — nettoyage : script `add_phase3_csv.py` (déjà appliqué) et classe de couleur inutilisée retirés.
+- FabInventory 2.12.2 — performance : catalogue et professeurs comptent les demandes en une requête groupée (615 → 9 requêtes mesurées) ; la migration 16 ajoute les index de la table `demandes`.
+
+**Vérifié**
+- Suites vertes : FabHome 237, PretGo 253, Fabtrack 142, FabBoard 205, FabInventory 312, racine 443 ; contrat FabSuite et les neuf checks CI verts avant fusion.
+- Mesures sur jeu de données contrôlé, de 200 à 50 000 lignes ; captures 1440 clair/sombre du lanceur et des pages touchées : aucun déplacement, seuls les textes de version diffèrent.
+
+**Non vérifié**
+- Aucun test de charge sur les données de production ; la migration 16 n'a tourné que sur une copie de test.
+
+**Prochaine action** : vérifier sur le serveur que la migration 16 est passée et que les compteurs de `/admin/logiciels` restent justes.
+
+---
+
+## 2026-12-06 — Nuit de livraison (1/2) : FabHome refait son lanceur, les apps préparent FabDesk
+
+Série publiée de 17:35 à 23:46, une ligne par application et par version. FabHome garde une entrée
+détaillée par version plus bas dans ce journal ; celle-ci résume la série.
+
+**Fonctionnel**
+- FabHome 1.24.1 — correction du titre de la release 1.24.0, sans changement.
+- FabHome 1.25.0 — réglages allégés : le menu ne garde que le thème et l'export/import, le lanceur suit le thème clair ou sombre, la bibliothèque d'icônes rejoint les raccourcis.
+- FabHome 1.25.1 — boutons de la suite et connexion administrateur dans le lanceur.
+- FabHome 1.26.0 — une couleur par raccourci.
+- FabHome 1.27.0/1.27.1 — les tuiles d'outils redeviennent des cartes photo, avec un écran `/outils` pour la photo, le flou, le vignettage et le voile.
+- FabHome 1.28.0 — cartes d'outils plein cadre et pastilles d'état réelles (« En ligne », « À jour »), aucune pastille pour une application injoignable.
+- FabHome 1.28.1 — les réglages de fond s'appliquent vraiment.
+- FabHome 1.29.0 — les cartes d'origine reviennent, avec un voile visible et un vignettage.
+- FabHome 1.30.0 — la teinte choisie pour un raccourci arrive à l'écran.
+- FabHome 1.31.0 — mode édition du lanceur pour l'administrateur, avec accès à `/outils` et `/raccourcis`.
+- FabHome 1.32.0 — groupes de raccourcis sous les applications, avec la zone des quatre apps collante.
+- FabHome 1.33.0 — le badge « Mise à jour » devient une pastille ambre visible, sans mouvement imposé.
+- Fabtrack 2.19.1 — le socle de connexion FabDesk est embarqué, inactif par défaut.
+- Fabtrack 2.20.0 — bouton « Se connecter avec FabDesk » optionnel, sinon connexion locale inchangée.
+- PretGo 1.26.0 — même connexion FabDesk optionnelle.
+- FabBoard 3.15.2 — socle FabDesk embarqué, inactif.
+- FabBoard 3.16.0 — connexion FabDesk optionnelle.
+- FabInventory 2.12.0 — réinitialisation du compte admin en ligne de commande et révocation des sessions déjà ouvertes.
+
+**Vérifié**
+- Chaque version a son tag et sa release GitHub, son entrée de notes et sa ligne de changelog ; les neuf checks CI ont accompagné les PR de la série.
+
+**Non vérifié**
+- La connexion FabDesk réelle : le bouton et le flux sont testés avec un fournisseur simulé, pas avec le Keycloak de production.
+
+**Prochaine action** : brancher le vrai Keycloak FabDesk quand les clients par application seront prêts.
+
+---
+
 ## 2026-12-06 — FabBoard : tests déterministes sur l'échéance du bandeau
 
 **Fonctionnel**
