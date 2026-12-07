@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Docker : SSO FabDesk transmis par application
+
+**Fonctionnel**
+- Les composes racine et par application transmettent désormais les six `FABSUITE_OIDC_*` aux services FabHome, Fabtrack, PretGo et FabBoard. Les valeurs communes sont `FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` et `FABSUITE_OIDC_ADMIN_GROUP` ; chaque application fournit sa paire `FABHOME_OIDC_CLIENT_ID` / `FABHOME_OIDC_REDIRECT_URL`, idem `FABTRACK_*`, `PRETGO_*` et `FABBOARD_*`, transmise au conteneur sous les noms lus par le code. Vide ou `0` conserve la connexion locale. FabInventory n'est pas concerné.
+- `.env.example`, les quatre `.env.example` d'application et `fabsuite-ubuntu.env.example` documentent les mêmes noms avec des exemples anonymisés ; aucune valeur réelle ni domaine interne.
+- Aucune version d'application ni de suite n'est incrémentée : changement de plomberie compose uniquement, comme le durcissement des conteneurs `d1023c8` qui n'avait pas modifié `APP_VERSION`.
+
+**Vérifié**
+- Test étendu dans `tests/test_pretgo_token.py` : les quatre services du compose racine et les quatre composes d'application reçoivent les six clés, avec les bonnes surcharges et des défauts vides ; FabInventory n'en reçoit aucune. Les exemples `.env` sont aussi contrôlés.
+- Rendu statique des composes (PyYAML + interpolation `${VAR:-}`) : sans variable, les six valeurs sont vides pour les huit services ; avec l'exemple anonymisé, chaque service reçoit son propre `CLIENT_ID` et sa propre `REDIRECT_URL`.
+- Tests racine 450 OK, ruff OK.
+
+**Non vérifié**
+- Docker n'est pas installé dans cet environnement : `docker compose config` n'a pas pu être exécuté. Le rendu statique et le test de structure remplacent cette preuve, sans valider le moteur Compose lui-même.
+
+**Prochaine action** : lancer `docker compose --env-file .env config` sur un poste avec Docker, puis vérifier qu'un compte du groupe admin ouvre bien la session FabHome.
+
+---
+
 ## 2026-12-07 — Maintenance documentaire : notes FabHome, variables OIDC et pistes vérifiées
 
 **Fonctionnel**

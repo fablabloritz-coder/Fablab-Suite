@@ -46,6 +46,9 @@ Paramètres importants:
 - Ports (`FABHOME_PORT`, `FABTRACK_PORT`, `PRETGO_PORT`, `FABBOARD_PORT`, `FABINVENTORY_PORT`)
 - URLs inter-apps (`FABTRACK_URL`, `PRETGO_URL`, `FABBOARD_URL`, `FABINVENTORY_URL`) : laissez vide pour utiliser automatiquement `host.docker.internal:<port>`
 - `PRETGO_API_TOKEN` : laissez la ligne vide. Le script génère automatiquement un jeton partagé PretGo/FabBoard au premier `install` ou `update`, l'écrit dans `fabsuite-ubuntu.env` et le réutilise ensuite. Ne le saisissez pas à la main ; pour une rotation volontaire, modifiez la ligne puis relancez `update` (la valeur modifiée est respectée).
+- Connexion unique FabDesk (optionnelle) : renseignez les valeurs communes `FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` et `FABSUITE_OIDC_ADMIN_GROUP`.
+- Puis, pour chaque application, son client et son URL de retour : `FABHOME_OIDC_CLIENT_ID` / `FABHOME_OIDC_REDIRECT_URL`, idem `FABTRACK_*`, `PRETGO_*` et `FABBOARD_*`.
+- Laisser `FABSUITE_OIDC_ENABLED` vide ou à `0` conserve la connexion locale. `fabsuite-ubuntu.env` est transmis au compose par le helper et doit rester hors du dépôt.
 
 Important:
 - Le mode legacy (un repo Git par app) n'est plus utilisé pour `install`/`update`.

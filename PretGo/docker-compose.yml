@@ -23,6 +23,14 @@ services:
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Connexion unique FabDesk : commun + client/URL propres à PretGo.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${PRETGO_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_REDIRECT_URL: ${PRETGO_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

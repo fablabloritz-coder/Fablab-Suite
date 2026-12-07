@@ -603,7 +603,7 @@ renvoie d'abord vers FabDesk pour fermer sa session.
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
 
-Exemple pour le Keycloak FabDesk :
+Exemple pour un lancement direct (sans Docker) :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
@@ -624,11 +624,10 @@ redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
 utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
 dans l'ID token. Le groupe admin doit figurer dans cette revendication.
 
-En Docker, ces variables doivent être ajoutées au service de l'application dans
-`docker-compose.yml` : chaque app a son propre `client_id` et son URI de retour,
-et le `.env` racine n'est pas transmis automatiquement aux conteneurs. Le secret
-OIDC se place uniquement dans l'environnement du service, jamais dans le dépôt
-ni dans la base.
+En Docker, le compose Fabtrack transmet les six variables au service depuis le `.env` :
+chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
+`FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
+se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
 
 ## 📜 Changelog
 
