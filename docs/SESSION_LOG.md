@@ -22,7 +22,7 @@ action imperative.
 - Sante : bouton `quarantine`, detail des snapshots mis de cote sans effet sur la sante actuelle, memes boutons sur le timer de verification degrade.
 
 **Versions**
-- GUI FabSuite 2.3 -> 2.4 ; cache du lanceur 5 -> 6 ; `HELPER_VERSION` -> `2026-12-08-snapshots-invalides-v26`. Aucune des cinq applications ne change de version. Release GUI 2.4 : a completer apres publication.
+- GUI FabSuite 2.3 -> 2.4 ; cache du lanceur 5 -> 6 ; `HELPER_VERSION` -> `2026-12-08-snapshots-invalides-v26`. Aucune des cinq applications ne change de version. Release GUI 2.4 : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabsuite-gui-v2.4
 
 **Vérifié**
 - Tests ajoutes : invalides tous mis de cote -> `verify --all` code 0 et `report` `statut: ok` ; refus d'un snapshot valide ; inventaire JSON et commande `--confirm` ; report listant les mis de cote ; aucun traceback pour un bilan non vert ; message d'acquittement nommant la cause et le bouton ; `verify --manual` retire le marqueur et date `verify-manual.state` ; parseur du voyant manuel et du compteur `mis de cote`.
