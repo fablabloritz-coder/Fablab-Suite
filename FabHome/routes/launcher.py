@@ -31,7 +31,7 @@ from fabsuite_core import oidc
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
 from routes import APP_VERSION, get_current_profile_id
-from routes.api_suite import (delete_suite_background_file,
+from routes.api_suite import (GITHUB_REPOSITORY, delete_suite_background_file,
                               store_suite_background)
 
 bp = Blueprint('launcher', __name__)
@@ -441,6 +441,7 @@ def home():
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(suite_apps),
+        releases_url=f'https://github.com/{GITHUB_REPOSITORY}/releases',
         tools=_tools(settings, suite_apps),
         shortcut_groups=_shortcut_group_tree(
             visible_only=True, include_empty=False),

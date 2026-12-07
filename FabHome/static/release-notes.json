@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.34.0",
+      "date": "2026-12-07",
+      "title": "Lanceur : des mises à jour fiables et une cloche utile",
+      "notes": [
+        "Le bandeau de mise à jour résume désormais la suite : il indique le nombre d'applications concernées et renvoie vers la page des releases, au lieu d'afficher la version d'une app avec le lien d'une autre.",
+        "Clochette : un panneau s'ouvre et dit clairement quand il n'y a aucune notification. Le compteur n'apparaît que s'il y a réellement des notifications ; la source reste l'agrégat FabSuite existant.",
+        "Nouveau bouton « Vérifier » dans le pied de page : il relit les versions installées puis force la comparaison GitHub sans attendre le cache de cinq minutes, et affiche le résultat (vérification en cours, à jour ou mise à jour disponible).",
+        "Faux positif après mise à jour corrigé : le lanceur comparait les releases GitHub aux versions de la dernière annonce des apps, jamais relues depuis le lanceur. La vérification manuelle relit les manifestes avant de comparer."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.34.0"
+    },
+    {
       "version": "1.33.3",
       "date": "2026-12-07",
       "title": "Performance : lanceur et tableau de bord",

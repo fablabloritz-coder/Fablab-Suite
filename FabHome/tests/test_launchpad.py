@@ -1198,6 +1198,90 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertIn('<div class="homepage"', html)
         self.assertNotIn('homepage--launchpad', html)
 
+    def test_verification_manuelle_bypass_le_cache_de_cinq_minutes(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        with patch.object(
+            api_suite, '_fetch_github_releases',
+            return_value=self._releases(),
+        ) as fetch:
+            first = self.client.get(
+                '/api/suite/updates?refresh=1').get_json()
+            second = self.client.get(
+                '/api/suite/updates?refresh=1').get_json()
+
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(first['label'], 'Suite à jour')
+        self.assertEqual(second['label'], 'Suite à jour')
+
+    def test_relecture_des_manifestes_leve_le_faux_positif_apres_maj(self):
+        import routes.api_suite as api_suite
+
+        api_suite._reset_updates_cache()
+        self.addCleanup(api_suite._reset_updates_cache)
+        app = self._app('fabtrack')
+        original = dict(app)
+        # Après une mise à jour par le GUI, les apps tournent en 2.99.0 mais
+        # FabHome garde la version de la dernière annonce (2.x installée).
+        new_version = '2.99.0'
+        refreshed_manifest = {
+            'app': 'fabtrack',
+            'name': original['name'],
+            'version': new_version,
+            'suite_version': original['suite_version'],
+            'description': original['description'],
+            'icon': original['icon'],
+            'color': original['color'],
+            'status': 'running',
+        }
+
+        def fake_manifest(url):
+            if url.rstrip('/').endswith('fabtrack.test'):
+                return refreshed_manifest
+            raise OSError('hors ligne')
+
+        try:
+            with patch.object(
+                api_suite, '_fetch_github_releases',
+                return_value=self._releases({'fabtrack': new_version}),
+            ):
+                before = self.client.get(
+                    '/api/suite/updates?refresh=1').get_json()
+                before_apps = {
+                    item['app_id']: item for item in before['apps']}
+                self.assertEqual(
+                    before_apps['fabtrack']['status'], 'update_available')
+
+                with patch.object(
+                    api_suite, '_fetch_manifest',
+                    side_effect=fake_manifest,
+                ):
+                    response = self.client.post('/api/suite/apps/refresh')
+                self.assertEqual(response.status_code, 200)
+
+                after = self.client.get(
+                    '/api/suite/updates?refresh=1').get_json()
+                after_apps = {
+                    item['app_id']: item for item in after['apps']}
+                self.assertEqual(
+                    after_apps['fabtrack']['installed'], new_version)
+                self.assertEqual(
+                    after_apps['fabtrack']['status'], 'up_to_date')
+        finally:
+            self.models.create_suite_app(
+                original['url'], {
+                    'app': original['app_id'],
+                    'name': original['name'],
+                    'version': original['version'],
+                    'suite_version': original['suite_version'],
+                    'description': original['description'],
+                    'icon': original['icon'],
+                    'color': original['color'],
+                    'status': 'running',
+                })
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,9 +2,11 @@
 /**
  * Pilote DOM minimal du badge d'état d'une carte d'outil.
  *
- * `renderToolBadges` de launcher.js est extrait de son IIFE et exécuté avec
- * quatre cartes : mise à jour disponible, à jour, hors ligne et état inconnu.
- * Les assertions sont dans test_launcher_badge_states.py.
+ * `renderToolBadges` et `showBadge` de launcher.js sont extraits de leur IIFE
+ * et exécutés avec quatre cartes : mise à jour disponible, à jour, hors ligne
+ * et état inconnu, puis un bandeau à une, deux ou zéro mise à jour.
+ * Les assertions sont dans test_launcher_badge_states.py et
+ * test_launcher_update_controls.py.
  */
 "use strict";
 
@@ -141,5 +143,47 @@ rendered.forEach((card) => {
     ariaLabel: card.attributes["aria-label"] || "",
   };
 });
+
+// ── Bandeau : résumé global, jamais le tag d'une app ──
+const releasesUrl = "https://github.com/fablabloritz-coder/Fablab-Suite/releases";
+const badge = {
+  hidden: true,
+  href: "#",
+  target: "",
+  rel: "",
+  getAttribute(name) {
+    return null;
+  },
+};
+const badgeLabel = { textContent: "" };
+
+const showBadge = vm.runInNewContext(
+  `(function () { ${extractFunction(source, "showBadge")} return showBadge; })()`,
+  { badge, badgeLabel, SUITE_RELEASES_URL: releasesUrl },
+);
+
+function bannerState(updates) {
+  badge.hidden = true;
+  badge.href = "#";
+  badgeLabel.textContent = "";
+  showBadge(updates);
+  return {
+    hidden: badge.hidden,
+    href: badge.href,
+    label: badgeLabel.textContent,
+    target: badge.target,
+  };
+}
+
+payload.banner = {
+  multiple: bannerState([
+    { app_id: "fabtrack", latest: "2.21.0", release_url: "https://github.com/x/releases/tag/fabtrack-v2.21.0" },
+    { app_id: "fabboard", latest: "3.17.0", release_url: "https://github.com/x/releases/tag/fabboard-v3.17.0" },
+  ]),
+  single: bannerState([
+    { app_id: "fabboard", latest: "3.17.0", release_url: "https://github.com/x/releases/tag/fabboard-v3.17.0" },
+  ]),
+  none: bannerState([]),
+};
 
 process.stdout.write(JSON.stringify(payload) + "\n");

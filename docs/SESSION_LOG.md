@@ -6,6 +6,23 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Lanceur FabHome : mises à jour fiables et cloche utile
+
+**Fonctionnel**
+- FabHome 1.34.0 — le bandeau de mise à jour indique le nombre d'applications concernées et renvoie vers la page des releases, sans mélanger la version d'une app et le tag d'une autre. La clochette ouvre un panneau de notifications avec un état vide explicite et un compteur seulement quand il y a quelque chose à signaler. Un bouton « Vérifier » relit les manifestes puis force la comparaison GitHub sans attendre le cache de cinq minutes.
+
+**Vérifié**
+- Suite FabHome 252 tests verte, dont les nouveaux pilotes DOM (bandeau, cloche, vérification), le test de cache et le test CSRF réel (POST refusé en 403 sans jeton, accepté avec celui rendu par la page) ; contrat FabSuite et ruff verts.
+- Causes confirmées : le bandeau prenait le tag de la première app et la version maximale d'une autre ; le faux positif venait des versions installées lues en base, jamais relues depuis le lanceur. Captures Playwright 1440/390 en clair et sombre pour zéro, une et deux mises à jour, plus la cloche ouverte vide.
+- Interaction réelle dans Chromium, sans intercepter le POST : clic « Vérifier » = `POST /api/suite/apps/refresh` (200 après CSRF) puis `GET /api/suite/updates?refresh=1`, fin en « 1 app à mettre à jour » ; la cloche vide reçoit le focus et son panneau reste entièrement visible à 390 px.
+
+**Non vérifié**
+- Pas de test sur la base de production de Steven ; le cas « mise à jour par le GUI » a été reproduit avec des manifestes simulés, pas avec un vrai redémarrage de conteneurs.
+
+**Prochaine action** : sur le serveur, après une mise à jour par le GUI, ouvrir le lanceur et cliquer « Vérifier » pour confirmer que le faux positif disparaît sans attendre cinq minutes.
+
+---
+
 ## 2026-12-07 — Nuit de livraison (2/2) : sécurité, nettoyage et pages moins coûteuses
 
 Série publiée de 00:32 à 02:06, une ligne par application et par version. Le détail de chaque

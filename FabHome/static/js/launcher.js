@@ -9,24 +9,6 @@
         return number < 10 ? '0' + number : String(number);
     }
 
-    function versionKey(value) {
-        return String(value || '').split('.').map(function (part) {
-            var number = parseInt(part, 10);
-            return isNaN(number) ? 0 : number;
-        });
-    }
-
-    function compareVersions(left, right) {
-        var a = versionKey(left);
-        var b = versionKey(right);
-        var length = Math.max(a.length, b.length);
-        for (var i = 0; i < length; i += 1) {
-            var diff = (a[i] || 0) - (b[i] || 0);
-            if (diff !== 0) return diff;
-        }
-        return 0;
-    }
-
     /** « ce matin à 07:00 » ou « le 05/12 à 18:20 », heure du navigateur. */
     function momentLabel(iso) {
         if (!iso) return '';
@@ -51,6 +33,10 @@
         return pad(date.getHours()) + ':' + pad(date.getMinutes());
     }
 
+    /* Lien fixe : le bandeau est un résumé multi-apps, un tag de release
+       unique n'aurait pas de sens. Jamais lu depuis le DOM (CodeQL). */
+    var SUITE_RELEASES_URL = 'https://github.com/fablabloritz-coder/'
+        + 'Fablab-Suite/releases';
     var badge = document.querySelector('[data-lz-update]');
     var badgeLabel = document.querySelector('[data-lz-update-label]');
     var prefix = document.querySelector('[data-lz-state-prefix]');
@@ -58,22 +44,21 @@
     var timeEl = document.querySelector('[data-lz-check-time]');
     var suffixEl = document.querySelector('[data-lz-check-suffix]');
 
+    /* Le bandeau résume la suite : nombre d'apps concernées et lien vers la
+       page des releases. Un tag unique serait faux dès que deux apps sont
+       en mise à jour ; le détail par app reste sur chaque carte. */
     function showBadge(updates) {
-        if (!badge || !badgeLabel || !updates.length) return;
-        var latest = updates.reduce(function (best, app) {
-            return compareVersions(app.latest, best) > 0 ? app.latest : best;
-        }, updates[0].latest);
-        badgeLabel.textContent = latest;
-        var release = updates.filter(function (app) {
-            return app.release_url;
-        })[0];
-        if (release) {
-            badge.href = release.release_url;
-            badge.target = '_blank';
-            badge.rel = 'noopener noreferrer';
-        } else {
-            badge.removeAttribute('href');
+        if (!badge || !badgeLabel) return;
+        if (!updates.length) {
+            badge.hidden = true;
+            return;
         }
+        badgeLabel.textContent = updates.length === 1
+            ? '1 app'
+            : updates.length + ' apps';
+        badge.href = SUITE_RELEASES_URL;
+        badge.target = '_blank';
+        badge.rel = 'noopener noreferrer';
         badge.hidden = false;
     }
 
@@ -138,29 +123,286 @@
         timeEl.textContent = shortTime(data && data.checked_at) || "à l'instant";
         if (updates.length) {
             suffixEl.textContent = ' · ' + updates.length
-                + (updates.length > 1 ? ' mises à jour à faire' : ' mise à jour à faire');
+                + (updates.length > 1 ? ' apps à mettre à jour'
+                    : ' app à mettre à jour');
         } else {
             suffixEl.textContent = ' · à jour';
         }
     }
 
+    var updatesRequest = 0;
+
+    function applyUpdates(data) {
+        var updates = (data.apps || []).filter(function (app) {
+            return app.status === 'update_available';
+        });
+        renderState(data, updates);
+        showBadge(updates);
+        renderToolBadges(data.apps);
+        return updates;
+    }
+
+    function fetchUpdates(force) {
+        var url = '/api/suite/updates' + (force ? '?refresh=1' : '');
+        return fetch(url, {
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin'
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        });
+    }
+
+    function loadUpdates(force) {
+        updatesRequest += 1;
+        var request = updatesRequest;
+        return fetchUpdates(force).then(function (data) {
+            if (request !== updatesRequest) return data;
+            applyUpdates(data);
+            return data;
+        }, function (error) {
+            if (request === updatesRequest) renderUnavailable();
+            throw error;
+        });
+    }
+
+    /* Vérification manuelle : relit d'abord les manifestes des apps — sinon
+       la version installée reste celle de la dernière annonce — puis force
+       la comparaison GitHub (?refresh=1), sans attendre le cache de 300 s. */
+    function csrfToken() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
+    function checkNow(fetchImpl) {
+        var doFetch = fetchImpl || fetch;
+        var headers = { 'Accept': 'application/json' };
+        var token = csrfToken();
+        if (token) headers['X-CSRF-Token'] = token;
+        return Promise.resolve().then(function () {
+            return doFetch('/api/suite/apps/refresh', {
+                method: 'POST',
+                headers: headers,
+                credentials: 'same-origin'
+            });
+        }).catch(function () {
+            // Un manifeste lent ou hors ligne ne doit pas bloquer GitHub.
+            return null;
+        }).then(function () {
+            return doFetch('/api/suite/updates?refresh=1', {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        });
+    }
+
     if (whenEl) {
-        fetch('/api/suite/updates', {
+        // Une vérification manuelle lancée plus tard doit gagner sur cette
+        // lecture automatique, même si elle répond moins vite.
+        loadUpdates(false).catch(function () {});
+    }
+
+    var checkButton = document.querySelector('[data-lz-check-updates]');
+    var checkButtonLabel = document.querySelector('[data-lz-check-label]');
+    var checking = false;
+
+    function setCheckBusy(busy) {
+        checking = busy;
+        if (!checkButton) return;
+        checkButton.disabled = busy;
+        checkButton.classList.toggle('is-busy', busy);
+        if (checkButtonLabel) {
+            checkButtonLabel.textContent = busy ? 'Vérification…' : 'Vérifier';
+        }
+    }
+
+    if (checkButton && whenEl) {
+        checkButton.addEventListener('click', function () {
+            if (checking) return;
+            updatesRequest += 1;
+            var request = updatesRequest;
+            var settled = false;
+            setCheckBusy(true);
+            prefix.hidden = false;
+            prefix.classList.remove('d-none');
+            whenEl.textContent = 'Vérification des mises à jour…';
+            timeEl.textContent = '';
+            suffixEl.textContent = '';
+            var watchdog = setTimeout(function () {
+                if (settled || request !== updatesRequest) return;
+                settled = true;
+                renderUnavailable();
+                setCheckBusy(false);
+            }, 15000);
+            checkNow().then(function (data) {
+                clearTimeout(watchdog);
+                if (settled || request !== updatesRequest) return;
+                settled = true;
+                applyUpdates(data);
+            }).catch(function () {
+                clearTimeout(watchdog);
+                if (settled || request !== updatesRequest) return;
+                settled = true;
+                renderUnavailable();
+            }).then(function () {
+                if (settled && request === updatesRequest) setCheckBusy(false);
+            });
+        });
+    }
+
+    /* ── Clochette : notifications FabSuite ─────────────── */
+
+    var bell = document.querySelector('[data-lz-bell]');
+    var bellPanel = document.querySelector('[data-lz-bell-panel]');
+    var bellCount = document.querySelector('[data-lz-bell-count]');
+    var bellList = document.querySelector('[data-lz-bell-list]');
+    var bellEmpty = document.querySelector('[data-lz-bell-empty]');
+    var bellLoading = document.querySelector('[data-lz-bell-loading]');
+    var bellError = document.querySelector('[data-lz-bell-error]');
+    var notificationsLoaded = false;
+    var notificationsLoading = false;
+    var notificationsAt = 0;
+
+    function setBellCount(items) {
+        if (bell) {
+            bell.setAttribute('aria-label', items.length
+                ? 'Notifications (' + items.length + ')' : 'Notifications');
+        }
+        if (!bellCount) return;
+        if (!items.length) {
+            bellCount.hidden = true;
+            bellCount.textContent = '';
+            bellCount.removeAttribute('aria-label');
+            return;
+        }
+        bellCount.textContent = items.length > 9 ? '9+' : String(items.length);
+        bellCount.setAttribute('aria-label', items.length
+            + (items.length > 1 ? ' notifications' : ' notification'));
+        bellCount.hidden = false;
+    }
+
+    function notificationItem(item) {
+        var li = document.createElement('li');
+        var type = item.type === 'warning' || item.type === 'error'
+            ? item.type : 'info';
+        li.className = 'lz-bell-item lz-bell-item--' + type;
+        var dot = document.createElement('span');
+        dot.className = 'lz-bell-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        li.appendChild(dot);
+        var body = document.createElement('div');
+        var title = document.createElement('p');
+        title.className = 'lz-bell-item-title';
+        title.textContent = item.title || 'Notification';
+        body.appendChild(title);
+        if (item.message && item.message !== item.title) {
+            var message = document.createElement('p');
+            message.className = 'lz-bell-item-message';
+            message.textContent = item.message;
+            body.appendChild(message);
+        }
+        if (item.source_name) {
+            var meta = document.createElement('p');
+            meta.className = 'lz-bell-item-meta';
+            meta.textContent = item.source_name;
+            body.appendChild(meta);
+        }
+        li.appendChild(body);
+        return li;
+    }
+
+    function renderNotifications(items) {
+        if (!bellList || !bellEmpty) return;
+        setBellCount(items);
+        bellList.replaceChildren();
+        if (items.length) {
+            items.forEach(function (item) {
+                bellList.appendChild(notificationItem(item));
+            });
+            bellList.hidden = false;
+            bellEmpty.hidden = true;
+        } else {
+            bellList.hidden = true;
+            bellEmpty.hidden = false;
+        }
+        if (bellLoading) bellLoading.hidden = true;
+        if (bellError) bellError.hidden = true;
+    }
+
+    function renderNotificationsError() {
+        setBellCount([]);
+        if (bellList) {
+            bellList.replaceChildren();
+            bellList.hidden = true;
+        }
+        if (bellEmpty) bellEmpty.hidden = true;
+        if (bellLoading) bellLoading.hidden = true;
+        if (bellError) bellError.hidden = false;
+    }
+
+    function loadNotifications(force) {
+        if (!bell || notificationsLoading) return;
+        if (!force && notificationsLoaded
+                && Date.now() - notificationsAt < 60000) {
+            return;
+        }
+        notificationsLoading = true;
+        if (!notificationsLoaded && bellLoading) bellLoading.hidden = false;
+        if (bellError) bellError.hidden = true;
+        fetch('/api/suite/notifications', {
             headers: { 'Accept': 'application/json' },
             credentials: 'same-origin'
         }).then(function (response) {
             if (!response.ok) throw new Error('HTTP ' + response.status);
             return response.json();
         }).then(function (data) {
-            var updates = (data.apps || []).filter(function (app) {
-                return app.status === 'update_available';
-            });
-            renderState(data, updates);
-            showBadge(updates);
-            renderToolBadges(data.apps);
+            notificationsLoaded = true;
+            notificationsAt = Date.now();
+            renderNotifications(data.notifications || []);
         }).catch(function () {
-            renderUnavailable();
+            notificationsLoaded = false;
+            renderNotificationsError();
+        }).then(function () {
+            notificationsLoading = false;
         });
+    }
+
+    function setBellOpen(open) {
+        if (!bell || !bellPanel) return;
+        bellPanel.hidden = !open;
+        bell.setAttribute('aria-expanded', open ? 'true' : 'false');
+        bell.classList.toggle('is-open', open);
+        if (open) {
+            bellPanel.focus();
+        } else if (bellPanel.contains(document.activeElement)) {
+            bell.focus();
+        }
+    }
+
+    if (bell && bellPanel) {
+        bell.addEventListener('click', function (event) {
+            event.stopPropagation();
+            var open = bellPanel.hidden;
+            setBellOpen(open);
+            if (open) loadNotifications(true);
+        });
+        document.addEventListener('click', function (event) {
+            if (bellPanel.hidden) return;
+            if (bellPanel.contains(event.target)
+                    || bell.contains(event.target)) return;
+            setBellOpen(false);
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !bellPanel.hidden) {
+                setBellOpen(false);
+                bell.focus();
+            }
+        });
+        // Le compteur doit être juste sans ouvrir le panneau.
+        loadNotifications(false);
     }
 
     document.querySelectorAll('[data-tool-favicon]').forEach(function (image) {

@@ -154,8 +154,13 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_pastille_de_mise_a_jour_masquee_par_defaut(self):
         body = self._home()
-        self.assertRegex(
-            body, r'<a class="lz-update" data-lz-update href="#" hidden>')
+        badge = re.search(r'<a class="lz-update".*?</a>', body, re.DOTALL)
+        self.assertIsNotNone(badge)
+        self.assertIn('data-lz-update', badge.group(0))
+        self.assertIn('hidden>', badge.group(0))
+        self.assertIn(
+            'href="https://github.com/fablabloritz-coder/'
+            'Fablab-Suite/releases"', badge.group(0))
 
     def test_version_dune_app_annoncee_remplace_le_tiret(self):
         self.models.create_suite_app('https://pretgo.test', {
