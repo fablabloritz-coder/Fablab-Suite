@@ -8154,3 +8154,34 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Le déplacement réel dans l'établissement et la pertinence des signalements de
   durée sur un vrai emploi du temps.
 - La fenêtre Windows : rien de spécifique à P30 n'y a été exercé.
+
+## Passe « Lanceur Windows : resolveur Python sans tableau » (P31)
+
+**Construit**
+- `Resolve-PythonCommand` renvoie toujours une chaine (`"py"` ou `"python"`)
+  au lieu d'un tableau. Quand seul `python` existait, `@("python")` etait
+  deroule en chaine par PowerShell et `$pythonCmd[0]` valait `p` : le GUI ne
+  demarrait pas. Le lanceur construit maintenant `$pythonArgs` (`-3` pour le
+  lanceur `py`) et appelle `& $pythonCmd @pythonArgs $guiToRun`.
+- Si aucun des deux n'existe, le message « Python introuvable. Installe
+  Python 3 puis relance. » s'affiche seul en rouge et le script sort en 1,
+  sans trace d'erreur PowerShell ni traceback.
+- Aucun autre changement : cache, liste de fichiers, schema 3 et lancement du
+  GUI inchanges.
+
+**Verifie**
+- `tests/test_launcher_python_command.py` (4 tests) execute le vrai script
+  sous pwsh avec un PATH simule : `py` absent + `python` present -> `python`
+  recoit le chemin du GUI ; `py` present -> `py` recoit `-3` puis le GUI ;
+  `py` et `python` presents -> `py` reste prioritaire ; aucun des deux ->
+  message `[ERREUR]` seul, stderr vide, code 1, aucun appel, sans decoration
+  PowerShell. Sur l'ancien code, le cas `python` seul echoue bien avec
+  `The term 'p' is not recognized`.
+- Racine : 512 tests OK (508 + 4), `ruff check .` OK, `git diff --check` OK.
+  Le parse PowerShell existant reste vert sous pwsh 7.4.6 Linux.
+
+**Non verifie**
+- Windows : l'environnement de build n'a pas de poste Windows. La semantique
+  des tableaux PowerShell est la meme sous pwsh Linux, mais l'ouverture de la
+  fenetre Edge/Chrome et le vrai couple `py -3` / `python` restent a confirmer
+  sur le poste de Steven.
