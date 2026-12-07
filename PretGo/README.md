@@ -224,6 +224,16 @@ propose un **diff**, jamais appliqué directement. Le compte Pronote doit voir
 les classes et la liste de leurs élèves (`ListeRessources`, onglet 105) ; le
 droit « consulter le menu » ne suffit pas.
 
+La lecture utilise la même route brute que la tournée (`ListeRessources`,
+onglet 105) et non `Class.students()`, qui échoue en bloc sur une fiche élève
+incomplète (`ParsingError: Could not follow path`). Une classe illisible est
+nommée dans le journal avec le champ et la traceback, sans interrompre les
+autres. Si au moins une classe n'a pas pu être lue, **le diff n'est pas
+calculé** et aucune désactivation n'est proposée : l'interface liste les
+classes concernées et distingue un refus de droit d'une réponse Pronote
+inattendue. Voir `tools/pronote/README.md`, « Correctif local
+`estResponsable` et champs `Student` ».
+
 Le rapprochement se fait par identifiant Pronote, puis nom + prénom normalisés
 avec la date de naissance quand elle existe, puis nom + prénom uniques : un
 homonyme n'est jamais fusionné. Les personnes sans identifiant Pronote et les
@@ -933,6 +943,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.27.1 — 2026-12-07
+
+#### Annuaire : une classe illisible ne bloque plus le diff
+
+- La lecture des élèves passe par la même route brute que la tournée (ListeRessources, onglet 105) au lieu de Class.students() : la classe 507, qui levait ParsingError: Could not follow path, n'interrompt plus toute la synchro.
+- Une classe illisible est nommée, comptée et journalisée avec repr(exc), le champ exact et la traceback ; les autres classes continuent. Si aucune classe n'a pu être lue, le message distingue un vrai refus de droit d'une réponse Pronote inattendue et ne demande plus de faire accorder un droit dans le second cas.
+- Si au moins une classe n'a pas pu être lue, le diff n'est pas calculé et aucune désactivation n'est proposée : l'interface liste les classes concernées et invite à relancer « Recalculer le diff ».
+- La compatibilité pronotepy complète désormais les champs Student manquants (sexe, entree, neLe, listeProjets, nom, prenoms) sans inventer de date, en plus de estResponsable.
+- Tests ajoutés : classe en échec parmi plusieurs, réponse sans listeRessources, élève sans identifiant ou de type inattendu, toutes classes en échec, diff refusé sur lecture partielle, champ Student manquant.
+
+---
 
 ### v1.27.0 — 2026-12-07
 

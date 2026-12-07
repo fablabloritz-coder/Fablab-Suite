@@ -1108,6 +1108,7 @@ bloque.
 | `Mauvais type d'espace pour la direction mobile` | La page annonce `a=16` (direction desktop) au lieu de `a=17`. | Utilise `mobile.direction.html` : le script normalise `direction.html`. |
 | `Page mobile.direction.html lue, mais initialisation Pronote echouee` | La page est correcte, mais la version Pronote ne repond pas au handshake attendu. | Envoie la sortie : c'est un probleme de version ou de page, pas de mot de passe. |
 | `Could not follow path ('estResponsable',)` | Le serveur ne renvoie pas `estResponsable` dans les classes vie scolaire, alors que pronotepy 2.15.7 l'exige. | Le correctif local `pronotepy_compat.py` doit être actif ; relance et vérifie la ligne « Correctif local pronotepy actif ». |
+| `Could not follow path ('sexe',)` ou un autre champ `Student` (`entree`, `neLe`, `listeProjets`, `nom`, `prenoms`) | Une classe renvoie une fiche élève incomplète ; pronotepy 2.15.7 lit ces champs en mode strict. Ce n'est **pas** un refus de droit. | Le correctif local ajoute le champ manquant, journalise le chemin exact et poursuit. Vérifie la ligne « champ Student absent » dans le journal ; transmets-la si un autre champ apparaît. |
 | `La page a ete redirigee vers l'ENT` | Le serveur exige Mon Bureau Numérique. | Le diagnostic s'arrête : aucun contournement ENT n'est tenté. |
 | `double authentification` | Le compte direction demande un PIN ou l'enregistrement d'un appareil. | Le diagnostic ne fait aucune écriture : fais valider l'appareil dans le client officiel, puis relance. |
 | `ParsingError` | La page ou la version de Pronote n'est pas gérée. | Envoie la sortie : c'est une information de diagnostic. |
@@ -1138,43 +1139,78 @@ bloque.
 - En vie scolaire, `PageMenus` onglet 10 fonctionne depuis que le droit
   « consulter le menu » a été accordé au compte du dépôt ; voir la section
   8 bis pour le test réel du 06/12/2026.
-- Le correctif `estResponsable` est volontairement limité à ce champ. Il ne
-  transforme pas pronotepy en client direction et ne rend pas tolérants les
-  autres champs manquants.
+- Le correctif de compatibilité couvre `estResponsable` sur les classes et
+  les champs obligatoires de `Student` (`sexe`, `entree`, `neLe`,
+  `listeProjets`, `nom`, `prenoms`). Il ne transforme pas pronotepy en client
+  direction et ne rend pas tolérant un champ inconnu qui apparaîtrait plus
+  loin : dans ce cas, la classe est nommée dans le journal avec le chemin
+  exact, sans faire tomber les autres classes.
 - Le script ne gère pas l'ENT. Si Pronote exige l'ENT, le diagnostic direction
   s'arrête avec un message explicite ; le QR/jeton reste disponible pour les
   espaces élève/parent/vie scolaire, pas pour la direction.
 - Le script ne fait pas de cache et ne tourne pas en permanence : c'est un test
   ponctuel.
 
-### Correctif local `estResponsable`
+### Correctif local `estResponsable` et champs `Student`
 
 Certaines instances Pronote 2026.x ne renvoient pas le champ `estResponsable`
-dans la liste des classes d'un compte vie scolaire. `pronotepy` 2.15.7 le lit
-en mode strict et lève alors :
+dans la liste des classes d'un compte vie scolaire, ni certains champs
+obligatoires d'une fiche élève. `pronotepy` 2.15.7 les lit en mode strict et
+lève alors, par exemple :
 
 ```text
 ParsingError: Could not follow path ('estResponsable',)
+ParsingError: Could not follow path ('sexe',)
 ```
 
+Le second cas a été observé le 07/12/2026 dans PretGo → Annuaire et Pronote :
+seule la classe **507** échouait, avec `Could not follow path` ; le message
+affiché accusait à tort un défaut de droits. `Class.students()` construisait
+un `Student` strict pour chaque élève. La lecture de l'annuaire passe
+désormais par la même route brute que la tournée (`ListeRessources` onglet 105,
+JSON non typé), et la compatibilité pronotepy est étendue en secours.
+
 Le `master` du dépôt pronotepy et les PR consultées au 05/12/2026 gardent encore
-cette lecture stricte ; il n'y a donc pas de commit amont à épingler. Le dossier
+ces lectures strictes ; il n'y a donc pas de commit amont à épingler. Le dossier
 contient un petit module local, `pronotepy_compat.py`, importé automatiquement
-par `probe.py` avant la connexion. Il copie le dictionnaire de la classe et
-ajoute `estResponsable=False` **uniquement** si le champ manque. Il ne modifie
-pas la réponse du serveur et ne touche à aucune donnée scolaire.
+par `probe.py` avant la connexion. Il copie le dictionnaire d'entrée et :
+
+- ajoute `estResponsable=False` **uniquement** si le champ manque ;
+- ajoute une valeur neutre au champ `Student` absent (`sexe` vide,
+  `listeProjets` vide, `nom`/`prenoms` dérivés de `L`) ; pour `entree` et
+  `neLe`, une date technique permet le parsing puis est remise à `None` après
+  l'initialisation, afin de ne jamais inventer une date réelle ;
+- journalise `repr(exc)`, le chemin `ParsingError.path` et la traceback, puis
+  relance la construction.
+
+Il ne modifie pas la réponse du serveur et ne touche à aucune donnée scolaire.
 
 Le script affiche au démarrage :
 
 ```text
-[i] Correctif local pronotepy actif : estResponsable absent dans les classes vie scolaire -> False.
+[i] Correctif local pronotepy actif : estResponsable absent dans les classes vie scolaire -> False ; champs Student obligatoires absents (sexe, entree, neLe, listeProjets) -> valeur neutre, sans inventer de date.
 ```
 
-À retirer le jour où `StudentClass.__init__` de la version pronotepy installée
-utilise `default=False` ou `strict=False` pour `estResponsable`, ou si la version
-minimale de `requirements.txt` contient ce correctif. Si un autre champ manque
-ensuite, ce n'est pas couvert automatiquement : envoie la sortie, le correctif
-sera étendu au cas réel, pas à l'aveugle.
+À retirer le jour où `StudentClass.__init__` et `Student.__init__` de la version
+pronotepy installée utilisent `default=` ou `strict=False` pour ces champs, ou
+si la version minimale de `requirements.txt` contient ce correctif.
+
+### Cas 507 : diagnostic et garde-fou
+
+Dans PretGo, un échec de lecture d'une classe est maintenant isolé :
+
+- la classe est journalisée avec `repr(exc)`, le chemin du champ et la
+traceback, puis les autres classes continuent ;
+- si aucune classe n'a pu être lue, le message distingue un vrai refus de
+droit (`annuaire_refuse`) d'une réponse Pronote inattendue
+  (`annuaire_inattendu`, qui nomme la classe et l'erreur réelle) ;
+- si une seule classe échoue, le diff est **refusé** : aucune désactivation
+  n'est proposée pour ses élèves, et l'interface liste les classes concernées.
+
+Le champ exact manquant sur le serveur de l'établissement ne peut pas être
+connu sans la traceback réelle : la ligne « classe 507 illisible (repr=...,
+champ=..., droits=False) » la donnera au prochain clic sur « Recalculer le
+diff ».
 
 ### Alternatives si `pronotepy` ne suffit pas
 

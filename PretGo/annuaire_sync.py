@@ -44,6 +44,11 @@ SELECTABLE_KINDS = (
     KIND_DESACTIVATION,
 )
 
+
+class DiffIncompleteError(ValueError):
+    """Le diff est refuse car la source Pronote n'a pas ete lue entierement."""
+
+
 def normalize_identity(value: Any) -> str:
     """Forme comparable d'un nom : sans accent, casse ni ponctuation."""
     text = str(value or "").strip()
@@ -250,6 +255,16 @@ def build_diff(
     now: Optional[dt.datetime] = None,
 ) -> Diff:
     """Construit le diff proposé sans rien écrire en base."""
+    echecs = list(getattr(source, "echecs", []) or [])
+    if echecs:
+        details = ", ".join(
+            str(getattr(echec, "classe", echec)) for echec in echecs
+        )
+        raise DiffIncompleteError(
+            "Diff refusé : la lecture Pronote est incomplète pour "
+            f"{details}. Aucune désactivation ne peut être calculée sur une "
+            "lecture partielle."
+        )
     now = now or dt.datetime.now()
     source_list = list(source)
     local = conn.execute(

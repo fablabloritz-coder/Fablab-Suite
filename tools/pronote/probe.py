@@ -578,7 +578,9 @@ def import_pronotepy() -> Optional[Any]:
     if install_pronotepy_compat():
         print(
             "[i] Correctif local pronotepy actif : estResponsable absent "
-            "dans les classes vie scolaire -> False."
+            "dans les classes vie scolaire -> False ; champs Student "
+            "obligatoires absents (sexe, entree, neLe, listeProjets) -> "
+            "valeur neutre, sans inventer de date."
         )
     return pronotepy
 
