@@ -198,6 +198,27 @@ class ApiPronoteTests(unittest.TestCase):
             dt.time(10, 30),
         )
 
+    def test_tournee_accepts_an_explicit_day_window(self):
+        from routes import api_pronote
+
+        with mock.patch.object(
+            api_pronote, "get_tournee", return_value=self._report()
+        ) as get:
+            response = self.client.get(
+                "/api/fabsuite/tournee"
+                "?date=2026-12-07&time=10:30&debut=08:00&fin=12:00",
+                headers=self.headers,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        get.assert_called_once_with(
+            database.DATABASE_PATH,
+            dt.date(2026, 12, 7),
+            dt.time(10, 30),
+            day_start=dt.time(8, 0),
+            day_end=dt.time(12, 0),
+        )
+
     def test_tournee_sorts_and_reports_the_used_mode(self):
         from routes import api_pronote
 

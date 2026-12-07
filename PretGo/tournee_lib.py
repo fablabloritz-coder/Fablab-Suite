@@ -96,6 +96,44 @@ PAUSE_LABELS = (
 # L'EPS se passe aux gymnases, hors du batiment : elle sort de la tournee.
 EPS_LABELS = ("ed.physique", "ed physique", "education physique", "e.p.s")
 
+# Plage horaire normale de la tournee : la journee entiere du lycee. Une
+# plage personnalisee reste possible, mais c'est une option avancee : sans
+# precision, on ne suppose jamais une demi-journee.
+DEFAULT_DAY_START = dt.time(8, 0)
+DEFAULT_DAY_END = dt.time(18, 0)
+
+# Cle de reglage (table ``parametres``) : lieu ou chercher la direction et les
+# agents, qui n'ont pas de salle dans leur emploi du temps. Vide = « Sans
+# salle », jamais une salle inventee.
+FALLBACK_SETTING_KEY = "tournee_lieu_repli"
+FALLBACK_LABEL = "Lieu de repli"
+NO_FALLBACK_LABEL = "Sans salle"
+NO_KNOWN_PLACE = "Pas de lieu connu pour ce créneau"
+
+# Libelles de salle des professeurs rencontres dans les emplois du temps.
+# La comparaison ignore casse et accents ; aucune salle n'est devinee.
+STAFF_ROOM_LABELS = (
+    "salle des professeurs",
+    "salle des profs",
+    "salle des enseignants",
+    "salle des maitres",
+    "salle de reunion des professeurs",
+)
+
+# Un lieu qui peut etre hors de l'enceinte n'est jamais propose en deduction :
+# Steven ne se deplace pas au-dela du lycee. Le libelle est cherche dans la
+# salle indiquee par Pronote, jamais devine.
+OUTSIDE_ROOM_LABELS = (
+    "gymnase",
+    "stade",
+    "piscine",
+    "exterieur",
+    "city stade",
+    "plein air",
+    "dojo",
+    "complexe sportif",
+)
+
 PERSONNEL_TAB = 131
 
 
@@ -148,6 +186,7 @@ class Person:
     label: str = "Personnel"  # categorie lisible
     priority: int = 0  # pour fusionner les doublons de listes
     source: str = ""  # liste d'origine, pour le diagnostic
+    identifier: str = ""  # identifiant Pronote (N), pour l'emploi du temps adulte
 
 
 @dataclass
@@ -172,6 +211,13 @@ class RouteEntry:
     matched_category: str = ""
     matched_label: str = ""
     matched_function: str = ""
+    # Lieu propose sans salle de cours : deduction (pause/EPS), salle des
+    # professeurs ou lieu de repli du personnel. Jamais une salle inventee.
+    recommended_room: str = ""
+    recommendation: str = ""
+    deduction: bool = False
+    staff_room: bool = False
+    fallback: bool = False
 
 
 @dataclass
@@ -196,6 +242,8 @@ class Report:
     off_pause: list[RouteEntry] = field(default_factory=list)
     off_eps: list[RouteEntry] = field(default_factory=list)
     sort_mode: str = DEFAULT_SORT_MODE
+    day_start: Optional[dt.time] = None  # None = mode instantane historique
+    day_end: Optional[dt.time] = None
 
 
 @dataclass
@@ -245,6 +293,9 @@ class PronoteGateway:
         [list[Any], dt.datetime], tuple[list[Any], Any, list[Any]]
     ]
     personnel: Callable[[], tuple[list[Person], int]]
+    # Emploi du temps d'un adulte (professeur), ressource Pronote G=3. Absent
+    # si la passerelle ne le fournit pas : la tournee reste alors honnete.
+    person_timetable: Optional[Callable[[Person, dt.date], Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -465,6 +516,10 @@ def _merge_person(people: list[Person], candidate: Person) -> None:
             and candidate.function
         ):
             people[index] = candidate
+            if not candidate.identifier:
+                candidate.identifier = existing.identifier
+        elif candidate.identifier and not existing.identifier:
+            existing.identifier = candidate.identifier
         return
     people.append(candidate)
 
@@ -532,6 +587,7 @@ def load_personnel(client: Any) -> tuple[list[Person], int]:
         priority: int,
         function: str = "",
         source: str = "",
+        identifier: str = "",
     ) -> None:
         name = _person_display(name_value)
         if not name:
@@ -546,6 +602,7 @@ def load_personnel(client: Any) -> tuple[list[Person], int]:
                 label=label,
                 priority=priority,
                 source=source,
+                identifier=identifier,
             ),
         )
 
@@ -564,6 +621,7 @@ def load_personnel(client: Any) -> tuple[list[Person], int]:
                 label="Professeur",
                 priority=80,
                 source="listeProfesseurs",
+                identifier=str(item.get("N") or "").strip(),
             )
 
     requests = 0
@@ -595,6 +653,7 @@ def load_personnel(client: Any) -> tuple[list[Person], int]:
             label=label,
             priority=priority,
             source="communication",
+            identifier=str(item.get("N") or "").strip(),
         )
     return people, requests
 
@@ -812,6 +871,27 @@ def _setting_float(conn: sqlite3.Connection, key: str, default: float) -> float:
     except (TypeError, ValueError):
         return default
     return value if value >= 0 else default
+
+
+def read_fallback_place(db_path: Optional[Path | str]) -> str:
+    """Lieu de repli du personnel, lu sans ecrire dans la base PretGo."""
+    if not db_path:
+        return ""
+    path = Path(str(db_path)).expanduser()
+    if not path.is_file():
+        return ""
+    try:
+        conn = sqlite3.connect(_db_uri(path), uri=True)
+    except sqlite3.Error:
+        return ""
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        value = _setting(conn, FALLBACK_SETTING_KEY, "")
+    except sqlite3.Error:
+        return ""
+    finally:
+        conn.close()
+    return " ".join(str(value or "").split())
 
 
 def _split_materiel(value: str) -> list[str]:
@@ -1238,6 +1318,375 @@ def _schedule_entry(
     return RouteEntry(student=student, status="sans_cours", message=message)
 
 
+def normalize_day_range(
+    start: Optional[dt.time], end: Optional[dt.time]
+) -> Optional[tuple[dt.time, dt.time]]:
+    """Plage valide, ou ``None`` pour le mode instantane historique."""
+    if start is None or end is None or start >= end:
+        return None
+    return (
+        start.replace(second=0, microsecond=0),
+        end.replace(second=0, microsecond=0),
+    )
+
+
+def _is_staff_room(room: str) -> bool:
+    """Vrai uniquement pour un libelle explicite de salle des professeurs."""
+    text = _normalize(room)
+    return bool(text) and any(label in text for label in STAFF_ROOM_LABELS)
+
+
+def _is_outside_room(room: str) -> bool:
+    """Vrai pour un lieu sportif ou exterieur, qui peut sortir du lycee."""
+    text = _normalize(room)
+    return bool(text) and any(label in text for label in OUTSIDE_ROOM_LABELS)
+
+
+def _in_window(
+    lesson: Any, start_dt: dt.datetime, end_dt: dt.datetime
+) -> bool:
+    lesson_end = lesson.end or lesson.start
+    return lesson.start < end_dt and lesson_end > start_dt
+
+
+def _lesson_status(lesson: Any, at_dt: dt.datetime) -> str:
+    if lesson.start <= at_dt and (
+        lesson.end is None or at_dt < lesson.end
+    ):
+        return "en_cours"
+    if lesson.start > at_dt:
+        return "prochain"
+    return "termine"
+
+
+def _next_known_lesson(lessons: list[Any], at_dt: dt.datetime) -> Optional[Any]:
+    """Prochain vrai cours avec une salle, dans l'enceinte."""
+    for lesson in sorted(lessons, key=lambda item: item.start):
+        if lesson.start < at_dt or lesson.canceled:
+            continue
+        if _lesson_exclusion(lesson):
+            continue
+        if (lesson.room or "").strip():
+            return lesson
+    return None
+
+
+def _with_alternative(
+    entry: RouteEntry,
+    lessons: list[Any],
+    at_dt: dt.datetime,
+    *,
+    eps: bool,
+) -> RouteEntry:
+    """Ajoute un lieu deduit, jamais une certitude ni une salle inventee.
+
+    Pause : la salle indiquee pour la pause si elle existe (cantine, self…),
+    sinon le prochain cours avec une salle. EPS : uniquement le prochain cours
+    en salle, car le gymnase peut etre hors de l'enceinte. Sans information,
+    on ecrit noir sur blanc qu'aucun lieu n'est connu.
+    """
+    if entry.lesson is not None and not eps:
+        room = (entry.lesson.room or "").strip()
+        if room and not _is_outside_room(room):
+            entry.recommended_room = room
+            entry.recommendation = (
+                f"Déduction : {room} — salle indiquée pour cette pause."
+            )
+            entry.deduction = True
+            return entry
+
+    following = _next_known_lesson(lessons, at_dt)
+    if following is not None:
+        room = (following.room or "").strip()
+        entry.recommended_room = room
+        entry.recommendation = (
+            "Déduction : prochain lieu connu — "
+            f"{room} à {following.start:%H:%M}."
+        )
+        entry.deduction = True
+    else:
+        entry.recommendation = NO_KNOWN_PLACE
+    return entry
+
+
+def _window_entries(
+    student: Student,
+    result: Any,
+    day: dt.date,
+    at_dt: dt.datetime,
+    start_dt: dt.datetime,
+    end_dt: dt.datetime,
+) -> list[RouteEntry]:
+    """Tous les cours de la plage, pour lire la journee entiere d'un coup."""
+    lessons = [
+        lesson
+        for lesson in result.lessons
+        if lesson.start.date() == day
+        and _in_window(lesson, start_dt, end_dt)
+        # Un cours termine n'a plus d'utilite pour aller chercher quelqu'un :
+        # la journee complete reste la plage, mais on n'affiche pas l'historique.
+        and (lesson.end is None or lesson.end > at_dt)
+    ]
+    if not lessons:
+        return [
+            RouteEntry(
+                student=student,
+                status="sans_cours",
+                message=(
+                    "aucun cours restant sur la plage "
+                    f"{start_dt:%H:%M}–{end_dt:%H:%M}"
+                ),
+            )
+        ]
+
+    entries: list[RouteEntry] = []
+    for lesson in sorted(lessons, key=lambda item: item.start):
+        if lesson.canceled:
+            continue
+        exclusion = _lesson_exclusion(lesson)
+        status = _lesson_status(lesson, at_dt)
+        if exclusion == "pause":
+            if status == "en_cours":
+                entries.append(
+                    _with_alternative(
+                        RouteEntry(
+                            student=student,
+                            status="pause",
+                            lesson=lesson,
+                            message="hors tournée (pause)",
+                        ),
+                        lessons,
+                        at_dt,
+                        eps=False,
+                    )
+                )
+            continue
+        if exclusion == "eps":
+            if status == "en_cours":
+                entries.append(
+                    _with_alternative(
+                        RouteEntry(
+                            student=student,
+                            status="eps",
+                            lesson=lesson,
+                            message="hors tournée (EPS)",
+                        ),
+                        lessons,
+                        at_dt,
+                        eps=True,
+                    )
+                )
+            continue
+        entries.append(
+            RouteEntry(student=student, status=status, lesson=lesson)
+        )
+
+    if not entries:
+        entries.append(
+            RouteEntry(
+                student=student,
+                status="sans_cours",
+                message="aucun cours à retrouver sur cette plage (pause/EPS)",
+            )
+        )
+    return entries
+
+
+def _staff_room_for(lessons: list[Any]) -> str:
+    for lesson in sorted(lessons, key=lambda item: item.start):
+        room = (lesson.room or "").strip()
+        if room and _is_staff_room(room):
+            return room
+    return ""
+
+
+def _personnel_entry(
+    student: Student,
+    person: Person,
+    *,
+    fallback_place: str,
+) -> RouteEntry:
+    """Direction et agents : lieu de repli configure, sinon « Sans salle ». """
+    entry = RouteEntry(
+        student=student,
+        status="personnel",
+        message=f"personnel Pronote ({person.label})",
+        matched_name=person.name,
+        matched_kind=person.kind,
+        matched_category=person.category,
+        matched_label=person.label,
+        matched_function=person.function,
+    )
+    place = (fallback_place or "").strip()
+    if place:
+        entry.recommended_room = place
+        entry.recommendation = f"{FALLBACK_LABEL} (configuré dans PretGo)"
+        entry.fallback = True
+    else:
+        entry.recommendation = (
+            f"{NO_FALLBACK_LABEL} — aucun lieu de repli configuré."
+        )
+    return entry
+
+
+def _teacher_entries(
+    student: Student,
+    person: Person,
+    ctx: PronoteGateway,
+    result: Any,
+    day: dt.date,
+    at_dt: dt.datetime,
+    window: Optional[tuple[dt.datetime, dt.datetime]],
+) -> list[RouteEntry]:
+    """Cours d'un professeur, avec la salle des professeurs prioritaire."""
+    day_lessons = [
+        lesson
+        for lesson in getattr(result, "lessons", []) or []
+        if lesson.start.date() == day and not lesson.canceled
+    ]
+    if window is not None:
+        start_dt, end_dt = window
+        lessons = [
+            lesson
+            for lesson in day_lessons
+            if _in_window(lesson, start_dt, end_dt)
+            and (lesson.end is None or lesson.end > at_dt)
+        ]
+    else:
+        current, following, _canceled = ctx.summarize(day_lessons, at_dt)
+        lessons = list(current)
+        if following is not None:
+            lessons.append(following)
+
+    # La salle des professeurs reste un lieu connu meme si le creneau qui la
+    # mentionnait est deja termine : c'est la seule deduction autorisee.
+    staff_room = _staff_room_for(day_lessons)
+    entries: list[RouteEntry] = []
+    for lesson in sorted(lessons, key=lambda item: item.start):
+        if _lesson_exclusion(lesson):
+            continue
+        entry = RouteEntry(
+            student=student,
+            status=_lesson_status(lesson, at_dt),
+            lesson=lesson,
+            matched_name=person.name,
+            matched_kind=person.kind,
+            matched_category=person.category,
+            matched_label=person.label,
+            matched_function=person.function,
+        )
+        if _is_staff_room(lesson.room):
+            entry.staff_room = True
+            entry.message = "Salle des professeurs indiquée par l'emploi du temps"
+        entries.append(entry)
+
+    # Professeur libre a cet instant mais salle des professeurs connue : on la
+    # propose en premier, explicitement comme deduction.
+    has_current = any(entry.status == "en_cours" for entry in entries)
+    if staff_room and not has_current:
+        synthetic = SimpleNamespace(
+            start=at_dt,
+            end=None,
+            subject="Salle des professeurs",
+            teacher=person.name,
+            room=staff_room,
+            group="",
+            canceled=False,
+        )
+        entries.insert(
+            0,
+            RouteEntry(
+                student=student,
+                status="deduction",
+                lesson=synthetic,
+                message="Déduction : salle des professeurs",
+                matched_name=person.name,
+                matched_kind=person.kind,
+                matched_category=person.category,
+                matched_label=person.label,
+                matched_function=person.function,
+                recommended_room=staff_room,
+                recommendation=(
+                    f"Déduction : {staff_room} — emploi du temps du professeur."
+                ),
+                deduction=True,
+                staff_room=True,
+            ),
+        )
+
+    if not entries:
+        entries.append(
+            RouteEntry(
+                student=student,
+                status="personnel",
+                message="professeur sans cours connu sur cette plage",
+                matched_name=person.name,
+                matched_kind=person.kind,
+                matched_category=person.category,
+                matched_label=person.label,
+                matched_function=person.function,
+                recommendation=f"{NO_FALLBACK_LABEL} — aucun cours ni salle des professeurs connu.",
+            )
+        )
+    return entries
+
+
+def _person_entries(
+    student: Student,
+    person: Person,
+    ctx: PronoteGateway,
+    day: dt.date,
+    at_dt: dt.datetime,
+    window: Optional[tuple[dt.datetime, dt.datetime]],
+    fallback_place: str,
+    cache: dict[str, tuple[Any, int]],
+) -> tuple[list[RouteEntry], int]:
+    """Professeur : son emploi du temps. Personnel : lieu de repli.
+
+    Un professeur et une proviseure adjointe ou un agent ne sont jamais
+    traites de la meme facon : seul le professeur a un emploi du temps.
+    """
+    if person.category == "professeur" and (
+        not person.identifier or ctx.person_timetable is None
+    ):
+        # Un professeur n'est jamais envoye au lieu de repli du personnel :
+        # sans emploi du temps, on dit honnetement qu'aucune salle n'est connue.
+        entry = _personnel_entry(student, person, fallback_place="")
+        entry.recommendation = (
+            "Sans salle — aucun emploi du temps de professeur disponible."
+        )
+        return [entry], 0
+    if person.category != "professeur":
+        return [_personnel_entry(student, person, fallback_place=fallback_place)], 0
+
+    cached = cache.get(person.identifier)
+    if cached is None:
+        try:
+            result = ctx.person_timetable(person, day)
+        except Exception as exc:  # noqa: BLE001
+            result = SimpleNamespace(
+                status="error",
+                lessons=[],
+                attempts=[],
+                detail=type(exc).__name__,
+            )
+        cost = 1 + len(getattr(result, "attempts", []) or [])
+        cache[person.identifier] = (result, cost)
+        cached = (result, cost)
+    result, cost = cached
+
+    if getattr(result, "status", "") != "ok":
+        entry = _personnel_entry(student, person, fallback_place="")
+        entry.recommendation = (
+            "Sans salle — emploi du temps du professeur indisponible "
+            f"({getattr(result, 'status', 'inconnu')})."
+        )
+        return [entry], cost
+
+    entries = _teacher_entries(student, person, ctx, result, day, at_dt, window)
+    return entries, cost
+
+
 def build_report(
     students: list[Student],
     ctx: PronoteGateway,
@@ -1247,14 +1696,30 @@ def build_report(
     total_students: Optional[int] = None,
     sort_mode: str = DEFAULT_SORT_MODE,
     layout: Optional[Layout] = None,
+    day_start: Optional[dt.time] = None,
+    day_end: Optional[dt.time] = None,
+    fallback_place: str = "",
 ) -> Report:
-    """Construit la feuille de route en cachant roster et EDT par classe."""
+    """Construit la feuille de route en cachant roster et EDT par classe.
+
+    ``day_start`` et ``day_end`` activent la journee complete (8h-18h pour
+    PretGo). Sans eux, le mode instantane historique reste disponible pour la
+    CLI et les appels qui demandent explicitement une position.
+    """
     mode = normalize_sort_mode(sort_mode)
     if mode == SORT_ETABLISSEMENT and layout is None:
         mode = DEFAULT_SORT_MODE
     at_dt = dt.datetime.combine(day, at)
+    day_range = normalize_day_range(day_start, day_end)
+    window: Optional[tuple[dt.datetime, dt.datetime]] = None
+    if day_range is not None:
+        window = (
+            dt.datetime.combine(day, day_range[0]),
+            dt.datetime.combine(day, day_range[1]),
+        )
     class_states: dict[str, ClassState] = {}
     counted_rosters: set[int] = set()
+    person_cache: dict[str, tuple[Any, int]] = {}
     entries: list[RouteEntry] = []
     requests = 0
     personnel_people: Optional[list[Person]] = None
@@ -1268,18 +1733,18 @@ def build_report(
             matches = _match_personnel(student, personnel_people)
             if len(matches) == 1:
                 person = matches[0]
-                entries.append(
-                    RouteEntry(
-                        student=student,
-                        status="personnel",
-                        message=f"personnel Pronote ({person.label})",
-                        matched_name=person.name,
-                        matched_kind=person.kind,
-                        matched_category=person.category,
-                        matched_label=person.label,
-                        matched_function=person.function,
-                    )
+                person_entries, extra_requests = _person_entries(
+                    student,
+                    person,
+                    ctx,
+                    day,
+                    at_dt,
+                    window,
+                    fallback_place,
+                    person_cache,
                 )
+                entries.extend(person_entries)
+                requests += extra_requests
             elif len(matches) > 1:
                 entries.append(
                     RouteEntry(
@@ -1370,7 +1835,22 @@ def build_report(
                 )
             )
             continue
-        entries.append(_schedule_entry(student, ctx, result, day, at_dt))
+        if window is not None:
+            entries.extend(
+                _window_entries(
+                    student, result, day, at_dt, window[0], window[1]
+                )
+            )
+            continue
+        entry = _schedule_entry(student, ctx, result, day, at_dt)
+        if entry.status in ("pause", "eps") and entry.lesson is not None:
+            entry = _with_alternative(
+                entry,
+                result.lessons,
+                at_dt,
+                eps=entry.status == "eps",
+            )
+        entries.append(entry)
 
     stops_by_key: dict[tuple[Any, ...], Stop] = {}
     no_course: list[RouteEntry] = []
@@ -1451,6 +1931,8 @@ def build_report(
         off_pause=off_pause,
         off_eps=off_eps,
         sort_mode=mode,
+        day_start=day_start if window is not None else None,
+        day_end=day_end if window is not None else None,
     )
 
 
@@ -1507,6 +1989,16 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
             item["personnel_kind"] = entry.matched_kind
         if entry.matched_function:
             item["personnel_fonction"] = entry.matched_function
+        if entry.recommended_room:
+            item["recommended_room"] = entry.recommended_room
+        if entry.recommendation:
+            item["recommendation"] = entry.recommendation
+        if entry.deduction:
+            item["deduction"] = True
+        if entry.staff_room:
+            item["staff_room"] = True
+        if entry.fallback:
+            item["fallback"] = True
         if entry.message:
             item["message"] = entry.message
         if entry.suggestions:
@@ -1528,7 +2020,7 @@ def report_to_dict(report: Report) -> dict[str, Any]:
                 "students": entries_to_dict(stop.entries),
             }
         )
-    return {
+    payload: dict[str, Any] = {
         "date": report.day.isoformat(),
         "at": report.at.strftime("%H:%M"),
         "sort_mode": report.sort_mode,
@@ -1544,6 +2036,10 @@ def report_to_dict(report: Report) -> dict[str, Any]:
         "unresolved": entries_to_dict(report.unresolved),
         "pronote_requests": report.pronote_requests,
     }
+    if report.day_start is not None and report.day_end is not None:
+        payload["day_start"] = report.day_start.strftime("%H:%M")
+        payload["day_end"] = report.day_end.strftime("%H:%M")
+    return payload
 
 
 def load_students(
@@ -2245,6 +2741,9 @@ def run_report(
     reference: Optional[dt.datetime] = None,
     sort_mode: str = DEFAULT_SORT_MODE,
     layout: Optional[Layout] = None,
+    day_start: Optional[dt.time] = None,
+    day_end: Optional[dt.time] = None,
+    fallback_place: str = "",
 ) -> Report:
     """Construit la representation interne de la tournee, sans affichage."""
     students, _source_label = load_students(
@@ -2265,6 +2764,8 @@ def run_report(
             unresolved=[],
             pronote_requests=0,
             sort_mode=mode,
+            day_start=day_start,
+            day_end=day_end,
         )
     if pronote is None:
         raise TourneeError(
@@ -2278,6 +2779,9 @@ def run_report(
         total_students=total,
         sort_mode=sort_mode,
         layout=layout,
+        day_start=day_start,
+        day_end=day_end,
+        fallback_place=fallback_place,
     )
 
 
@@ -2292,6 +2796,9 @@ def run_tournee(
     reference: Optional[dt.datetime] = None,
     sort_mode: str = DEFAULT_SORT_MODE,
     layout: Optional[Layout] = None,
+    day_start: Optional[dt.time] = None,
+    day_end: Optional[dt.time] = None,
+    fallback_place: str = "",
 ) -> dict[str, Any]:
     """Contrat public PretGo : renvoie directement le dict serialisable."""
     return report_to_dict(
@@ -2305,5 +2812,8 @@ def run_tournee(
             reference=reference,
             sort_mode=sort_mode,
             layout=layout,
+            day_start=day_start,
+            day_end=day_end,
+            fallback_place=fallback_place,
         )
     )

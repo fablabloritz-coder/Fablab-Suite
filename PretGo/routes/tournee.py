@@ -18,7 +18,11 @@ from flask import (
 import database
 from tournee_service import CACHE_TTL_SECONDS, TourneeUnavailable, get_tournee
 from tournee_lib import (
+    DEFAULT_DAY_END,
+    DEFAULT_DAY_START,
     DEFAULT_SORT_MODE,
+    FALLBACK_SETTING_KEY,
+    NO_FALLBACK_LABEL,
     SORT_ETABLISSEMENT,
     SORT_HEURE_SALLE,
     SORT_LABELS,
@@ -86,18 +90,39 @@ def _imported_layout():
 
 
 def _back_to_tournee() -> dict[str, str]:
-    """Garde la date, l'heure et le mode établissement après un POST."""
+    """Garde la date, l'heure et la plage après un POST."""
     target = {"tri": SORT_ETABLISSEMENT}
     raw_date = (request.form.get("date") or "").strip()
     raw_time = (request.form.get("time") or "").strip()
+    raw_start = (request.form.get("debut") or "").strip()
+    raw_end = (request.form.get("fin") or "").strip()
     if raw_date:
         target["date"] = raw_date
     if raw_time:
         target["time"] = raw_time
+    if raw_start:
+        target["debut"] = raw_start
+    if raw_end:
+        target["fin"] = raw_end
     return target
 
 
-def _load_tournee(day: dt.date, at: dt.time, requested: str):
+def _day_window(raw_start: str, raw_end: str) -> tuple[dt.time, dt.time]:
+    """Journée complète par défaut ; une plage personnalisée reste possible."""
+    start = _parse_time(raw_start, DEFAULT_DAY_START)
+    end = _parse_time(raw_end, DEFAULT_DAY_END)
+    if start >= end:
+        return DEFAULT_DAY_START, DEFAULT_DAY_END
+    return start, end
+
+
+def _load_tournee(
+    day: dt.date,
+    at: dt.time,
+    requested: str,
+    day_start: dt.time,
+    day_end: dt.time,
+):
     """Charge la tournee et applique le tri, sans ecrire en base.
 
     La page d'affichage et la feuille imprimee partagent exactement cette
@@ -117,7 +142,13 @@ def _load_tournee(day: dt.date, at: dt.time, requested: str):
     data = None
     error = None
     try:
-        data = get_tournee(database.DATABASE_PATH, day, at)
+        data = get_tournee(
+            database.DATABASE_PATH,
+            day,
+            at,
+            day_start=day_start,
+            day_end=day_end,
+        )
     except TourneeUnavailable as exc:
         error = str(exc) or DEFAULT_ERROR
     except Exception as exc:  # noqa: BLE001
@@ -137,15 +168,19 @@ def index():
     now = dt.datetime.now()
     raw_date = request.args.get("date", "").strip()
     raw_time = request.args.get("time", "").strip()
+    raw_start = request.args.get("debut", "").strip()
+    raw_end = request.args.get("fin", "").strip()
+    day_start, day_end = _day_window(raw_start, raw_end)
 
-    # Une URL canonique fixe la date et l'heure : un rafraichissement du
+    # Une URL canonique fixe la date et la plage : un rafraichissement du
     # navigateur retombe ainsi sur le meme cache de 5 minutes.
-    if not raw_date or not raw_time:
+    if not raw_date:
         return redirect(
             url_for(
                 "tournee.index",
-                date=raw_date or now.date().isoformat(),
-                time=raw_time or now.strftime("%H:%M"),
+                date=now.date().isoformat(),
+                debut=day_start.strftime("%H:%M"),
+                fin=day_end.strftime("%H:%M"),
                 tri=normalize_sort_mode(request.args.get("tri")),
             )
         )
@@ -157,8 +192,9 @@ def index():
     # ne relance aucune requete Pronote.
     requested = normalize_sort_mode(request.args.get("tri"))
     data, error, layout, layout_warning, effective = _load_tournee(
-        day, at, requested
+        day, at, requested, day_start, day_end
     )
+    fallback_place = database.get_setting(FALLBACK_SETTING_KEY, "") or ""
 
     form_layout = layout or new_layout()
     zones = sorted(
@@ -178,6 +214,14 @@ def index():
             error=error,
             day=day,
             at=at,
+            day_start=day_start,
+            day_end=day_end,
+            full_day=(
+                day_start == DEFAULT_DAY_START
+                and day_end == DEFAULT_DAY_END
+            ),
+            fallback_place=fallback_place,
+            no_fallback_label=NO_FALLBACK_LABEL,
             cache_minutes=CACHE_TTL_SECONDS // 60,
             tri=requested,
             tri_effectif=effective,
@@ -204,11 +248,15 @@ def imprimer():
     now = dt.datetime.now()
     raw_date = request.args.get("date", "").strip()
     raw_time = request.args.get("time", "").strip()
+    day_start, day_end = _day_window(
+        request.args.get("debut", "").strip(),
+        request.args.get("fin", "").strip(),
+    )
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
     requested = normalize_sort_mode(request.args.get("tri"))
     data, error, _layout, _layout_warning, effective = _load_tournee(
-        day, at, requested
+        day, at, requested, day_start, day_end
     )
 
     response = make_response(
@@ -218,6 +266,8 @@ def imprimer():
             error=error,
             day=day,
             at=at,
+            day_start=day_start,
+            day_end=day_end,
             tri=requested,
             tri_effectif=effective,
             tri_labels=SORT_LABELS,
@@ -274,9 +324,22 @@ def etablissement():
                 request.form.get("defaut_nom"),
             )
             message = "Informations enregistrées."
+        elif action == "fallback":
+            place = " ".join((request.form.get("lieu_repli") or "").split())
+            if len(place) > 80:
+                raise LayoutError(
+                    "Le lieu de repli est limité à 80 caractères."
+                )
+            database.set_setting(FALLBACK_SETTING_KEY, place)
+            message = (
+                f"Lieu de repli enregistré : {place}."
+                if place
+                else "Lieu de repli effacé : la fiche personnel affichera « Sans salle »."
+            )
         else:
             raise LayoutError("Action inconnue.")
-        save_layout(layout, database.DATABASE_PATH)
+        if action != "fallback":
+            save_layout(layout, database.DATABASE_PATH)
     except LayoutError as exc:
         flash(str(exc), "danger")
     else:

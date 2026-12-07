@@ -22,6 +22,8 @@ from menus_service import get_menus
 from pronote_config import CONFIGURE_HINT, PRONOTE_SETTINGS_PATH
 from pronote_menus import MenusError
 from tournee_lib import (
+    DEFAULT_DAY_END,
+    DEFAULT_DAY_START,
     DEFAULT_SORT_MODE,
     SORT_ETABLISSEMENT,
     normalize_sort_mode,
@@ -151,6 +153,14 @@ def tournee():
         request.args.get("time", ""),
         now.time().replace(second=0, microsecond=0),
     )
+    raw_start = request.args.get("debut", "").strip()
+    raw_end = request.args.get("fin", "").strip()
+    window: dict[str, dt.time] = {}
+    if raw_start or raw_end:
+        day_start = _parse_time(raw_start, DEFAULT_DAY_START)
+        day_end = _parse_time(raw_end, DEFAULT_DAY_END)
+        if day_start < day_end:
+            window = {"day_start": day_start, "day_end": day_end}
     requested = normalize_sort_mode(request.args.get("tri"))
     layout, _warning = read_layout(db_path=database.DATABASE_PATH)
     effective = requested
@@ -158,7 +168,7 @@ def tournee():
         effective = DEFAULT_SORT_MODE
 
     try:
-        data = get_tournee(database.DATABASE_PATH, day, at)
+        data = get_tournee(database.DATABASE_PATH, day, at, **window)
     except TourneeUnavailable as exc:
         return _error(
             503,

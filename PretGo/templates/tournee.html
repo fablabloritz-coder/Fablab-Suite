@@ -13,8 +13,8 @@
     <div class="d-flex justify-content-between align-items-start gap-2">
         <div class="flex-grow-1">
             <div class="fw-semibold text-break">{{ entry.name }}</div>
-            {% if avec_classe %}
-            <div class="small text-muted">{{ entry.class or 'Classe inconnue' }}</div>
+            {% if avec_classe and entry.class %}
+            <div class="small text-muted">{{ entry.class }}</div>
             {% elif entry.personnel_label %}
             <div class="small"><span class="badge text-bg-light border">{{ entry.personnel_label }}</span></div>
             {% endif %}
@@ -30,6 +30,18 @@
         {% endif %}
     </div>
     <div class="small mt-1"><span class="text-muted">Matériel :</span> {{ materiel(entry) }}</div>
+    {% if entry.recommendation %}
+    <div class="small mt-1">
+        {% if entry.fallback %}
+        <span class="badge text-bg-secondary">Lieu de repli</span>
+        {% elif entry.staff_room %}
+        <span class="badge text-bg-info">Salle des professeurs</span>
+        {% elif entry.deduction %}
+        <span class="badge text-bg-warning">Déduction</span>
+        {% endif %}
+        {{ entry.recommendation }}
+    </div>
+    {% endif %}
 {%- endmacro %}
 
 {% block content %}
@@ -39,13 +51,16 @@
             <i class="bi bi-signpost-split-fill"></i> Tournée du jour
         </h1>
         <div class="text-muted small">
-            {{ day.strftime('%d/%m/%Y') }} à {{ at.strftime('%H:%M') }}
+            {{ day.strftime('%d/%m/%Y') }}
+            · {{ day_start.strftime('%H:%M') }}–{{ day_end.strftime('%H:%M') }}
+            {% if full_day %}<span class="badge text-bg-light border ms-1">Journée complète</span>{% endif %}
+            · maintenant {{ at.strftime('%H:%M') }}
             · ordre : {{ tri_labels[tri_effectif] }}
         </div>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
         <a class="btn btn-outline-dark"
-           href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), tri=tri) }}"
+           href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), debut=day_start.strftime('%H:%M'), fin=day_end.strftime('%H:%M'), tri=tri) }}"
            target="_blank" rel="noopener">
             <i class="bi bi-printer-fill"></i> Imprimer la tournée
         </a>
@@ -66,11 +81,6 @@
                 <label for="tournee-date" class="form-label small mb-1">Date</label>
                 <input type="date" class="form-control" id="tournee-date" name="date"
                        value="{{ day.isoformat() }}" required>
-            </div>
-            <div class="col-6 col-md-2">
-                <label for="tournee-time" class="form-label small mb-1">Heure</label>
-                <input type="time" class="form-control" id="tournee-time" name="time"
-                       value="{{ at.strftime('%H:%M') }}" required>
             </div>
             <div class="col-12 col-md-4">
                 <label for="tournee-tri" class="form-label small mb-1">Ordre de visite</label>
@@ -96,9 +106,28 @@
                 </a>
             </div>
         </form>
+        <details class="mt-2">
+            <summary class="small text-muted">Option avancée — plage horaire personnalisée</summary>
+            <div class="row g-2 align-items-end mt-1">
+                <div class="col-6 col-md-3">
+                    <label for="tournee-debut" class="form-label small mb-1">Début</label>
+                    <input type="time" class="form-control form-control-sm" id="tournee-debut"
+                           name="debut" value="{{ day_start.strftime('%H:%M') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="tournee-fin" class="form-label small mb-1">Fin</label>
+                    <input type="time" class="form-control form-control-sm" id="tournee-fin"
+                           name="fin" value="{{ day_end.strftime('%H:%M') }}">
+                </div>
+                <div class="col-12 col-md-6 small text-muted">
+                    Par défaut : journée complète 08:00–18:00. Une plage plus courte
+                    reste possible, elle est alors indiquée en haut de page.
+                </div>
+            </div>
+        </details>
         <div class="small text-muted mt-2">
             <i class="bi bi-clock-history"></i>
-            Résultat conservé {{ cache_minutes }} minutes pour cette date et cette heure.
+            Résultat conservé {{ cache_minutes }} minutes pour cette date et cette plage.
         </div>
     </div>
 </div>
@@ -319,6 +348,36 @@
 
         <hr class="my-3">
 
+        <h2 class="h6">Lieu de repli du personnel</h2>
+        <p class="small text-muted mb-2">
+            La direction et les agents n'ont souvent aucune salle dans leur emploi
+            du temps. Indiquez ici le lieu où les chercher (cantine, vie scolaire,
+            secrétariat…). Laissé vide, la fiche affiche honnêtement
+            « {{ no_fallback_label }} », sans salle inventée.
+        </p>
+        <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
+            <input type="hidden" name="date" value="{{ day.isoformat() }}">
+            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+            <input type="hidden" name="debut" value="{{ day_start.strftime('%H:%M') }}">
+            <input type="hidden" name="fin" value="{{ day_end.strftime('%H:%M') }}">
+            <input type="hidden" name="action" value="fallback">
+            <div class="col-12 col-md-8">
+                <label for="tournee-lieu-repli" class="form-label small mb-1">
+                    Lieu de repli (facultatif, 80 caractères maximum)
+                </label>
+                <input type="text" class="form-control form-control-sm" id="tournee-lieu-repli"
+                       name="lieu_repli" value="{{ fallback_place }}"
+                       placeholder="Cantine, vie scolaire, secrétariat…">
+            </div>
+            <div class="col-12 col-md-4">
+                <button type="submit" class="btn btn-sm btn-outline-primary w-100">
+                    <i class="bi bi-geo-alt"></i> Enregistrer le lieu de repli
+                </button>
+            </div>
+        </form>
+
+        <hr class="my-3">
+
         <h2 class="h6">Aperçu de l'ordre obtenu</h2>
         {% if apercu %}
         <ol class="small mb-0">
@@ -356,14 +415,20 @@
     <div class="card-header bg-white py-3">
         <i class="bi bi-door-open-fill text-primary me-2"></i>
         <strong>Tournée</strong>
-        <span class="badge text-bg-primary ms-1">{{ data.tournee_count }}</span>
+        <span class="badge text-bg-primary ms-1">{{ data.tournee_count }} arrêt{% if data.tournee_count != 1 %}s{% endif %}</span>
     </div>
     <div class="card-body">
         {% for stop in data.stops %}
         <div class="{% if not loop.last %}mb-3 pb-3 border-bottom{% endif %}">
+            {% set maintenant = stop.students|selectattr('status', 'equalto', 'en_cours')|list %}
+            {% set deductions = stop.students|selectattr('deduction')|list %}
+            {% set staff = stop.students|selectattr('staff_room')|list %}
             <div class="d-flex flex-wrap justify-content-between gap-2 bg-light rounded px-3 py-2 mb-2">
                 <span class="fw-semibold">
                     <i class="bi bi-clock me-1"></i>{{ stop.start }}{% if stop.end %}–{{ stop.end }}{% endif %}
+                    {% if maintenant %}<span class="badge text-bg-primary ms-1">Maintenant</span>{% endif %}
+                    {% if deductions %}<span class="badge text-bg-warning ms-1">Déduction</span>{% endif %}
+                    {% if staff %}<span class="badge text-bg-info ms-1">Salle des professeurs</span>{% endif %}
                 </span>
                 <span class="text-muted">
                     <i class="bi bi-geo-alt me-1"></i>{{ stop.room or 'Salle non précisée' }}
@@ -380,7 +445,7 @@
 </div>
 {% else %}
 <div class="alert alert-success" role="alert">
-    <i class="bi bi-check-circle me-2"></i>Aucun élève à retrouver en cours à cet instant.
+    <i class="bi bi-check-circle me-2"></i>Aucun élève à retrouver en cours sur cette plage horaire.
 </div>
 {% endif %}
 
