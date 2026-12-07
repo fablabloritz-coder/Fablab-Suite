@@ -70,6 +70,7 @@ Examples:
   ./fabsuite-ubuntu.sh audit
   ./fabsuite-ubuntu.sh cleanup-safe --confirm
   ./fabsuite-ubuntu.sh repair-env
+  ./fabsuite-ubuntu.sh register-apps
   ./fabsuite-ubuntu.sh check-data-safety
   ./fabsuite-ubuntu.sh backup
   ./fabsuite-ubuntu.sh restore --snapshot ~/backup-fabsuite/suite-2026-11-19-120000
@@ -87,7 +88,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -2377,6 +2378,9 @@ print_status() {
 autoregister_suite_apps() {
   # Auto-registers Fabtrack, PretGo, FabBoard and FabInventory in FabHome via its REST API.
   # Safe to call multiple times (skips already-registered URLs).
+  # $1=1 (strict) : retourne 1 si FabHome est injoignable ou si un POST echoue,
+  # pour que le bouton « Reenregistrer les sources » ne mente jamais.
+  local strict="${1:-0}" rc=0
   local fabhome_url="http://localhost:${FABHOME_PORT:-3001}"
   local register_host register_scheme
 
@@ -2411,6 +2415,9 @@ autoregister_suite_apps() {
 
   if ! curl -sf -o /dev/null "${fabhome_url}/api/suite/apps" 2>/dev/null; then
     echo "WARNING: FabHome not reachable — skipping auto-registration"
+    if [[ "$strict" == "1" ]]; then
+      return 1
+    fi
     return 0
   fi
 
@@ -2508,6 +2515,7 @@ PY
 
     if ! curl -sf -o /dev/null "$local_url" 2>/dev/null; then
       echo "  WARNING: [$app] endpoint santé indisponible (${local_url}) — enregistrement reporté"
+      rc=1
       continue
     fi
 
@@ -2525,8 +2533,10 @@ PY
         result='{"error":"curl failed"}'
       fi
       echo "  WARNING: [$app] registration failed (HTTP ${register_http}): $result"
+      rc=1
     fi
   done
+  return "$rc"
 }
 
 run_reset_password() {
@@ -2734,9 +2744,13 @@ run_update_prebackup() {
   fi
 
   echo ""
-  echo "[update] ERREUR BLOQUANTE: aucun snapshot valide n'a pu etre produit."
+  echo "[update] ERREUR BLOQUANTE: aucun snapshot de sauvegarde valide n'a pu etre produit."
+  echo "[update] CAUSE: le snapshot de sauvegarde n'a pas pu etre verifie."
   echo "[update] Les donnees ne sont PAS sauvegardees par cette mise a jour."
-  echo "[update] Voir les erreurs [backup] ci-dessus et le rapport: ./fabsuite-ubuntu.sh report"
+  echo "[update] ACTION: dans le GUI FabSuite > Sante de la suite, clique"
+  echo "[update]         'Relancer la sauvegarde', puis relance la mise a jour."
+  echo "[update] ACTION (sans GUI): ./fabsuite-ubuntu.sh backup, puis ./fabsuite-ubuntu.sh update"
+  echo "[update] Detail des erreurs: lignes [backup] ci-dessus et ./fabsuite-ubuntu.sh report"
 
   if [[ "${FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP:-0}" == "1" ]]; then
     echo "[update] Mise a jour annulee (FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1)."
@@ -2764,8 +2778,11 @@ run_update_prebackup() {
   fi
 
   echo "[update] Mise a jour annulee: aucun snapshot valide."
-  echo "[update] Corrige la sauvegarde (./fabsuite-ubuntu.sh backup), ou assume"
-  echo "[update] explicitement le risque avec FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
+  echo "[update] ACTION: corrige la sauvegarde (GUI: Sante de la suite >"
+  echo "[update]         Relancer la sauvegarde, ou sans GUI: ./fabsuite-ubuntu.sh backup),"
+  echo "[update]         puis relance la mise a jour."
+  echo "[update] DEROGATION (risque assume): GUI > 'Mettre a jour sans sauvegarde"
+  echo "[update]         verifiee', ou FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
   return 1
 }
 
@@ -2775,7 +2792,9 @@ run_update() {
   mkdir -p "$INSTALL_DIR"
 
   if ! run_update_prebackup; then
-    echo "ERROR: update annule (snapshot de sauvegarde non valide)."
+    echo "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide."
+    echo "ACTION: relance la sauvegarde depuis le GUI FabSuite (Sante de la suite),"
+    echo "        puis relance la mise a jour."
     exit 2
   fi
 
@@ -2856,6 +2875,12 @@ case "$ACTION" in
     ;;
   repair-env)
     run_repair_env
+    ;;
+  register-apps)
+    # Redeclare les applications aupres de FabHome : aucune reinstallation,
+    # aucun redemarrage, uniquement les sources manquantes. Mode strict :
+    # code non nul si FabHome est injoignable ou si un POST echoue.
+    autoregister_suite_apps 1
     ;;
   check-data-safety)
     run_check_data_safety

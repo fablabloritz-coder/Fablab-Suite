@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Centre de contrôle : aucun blocage sans cause ni action (GUI FabSuite 2.1)
+
+**Livré**
+- Nouvelle carte « Santé de la suite » dans le GUI FabSuite : une ligne par contrôle, état `OK` / `Attention` / `Bloqué` / `Information`, avec la cause en clair, l'action exacte et un bouton qui l'exécute côté serveur.
+- Cas couverts : sauvegarde invalide ou snapshot échoué (boutons « Relancer la sauvegarde » et « Mettre à jour sans sauvegarde vérifiée », dérogation explicite jamais par défaut), conteneur arrêté ou `unhealthy` (nommé, bouton « Relancer »), configuration OIDC ou sources FabHome manquantes (variable et fichier nommés, formulaire d'écriture dans `fabsuite-ubuntu.env`), droits Pronote insuffisants (droit et administrateur nommés, jamais un 403 muet), timers absents ou désactivés, aucun canal d'alerte (webhook/e-mail), icônes absentes signalées comme information.
+- Les boutons réutilisent les garde-fous existants : confirmation avant dérogation, `docker restart`/`start` limité aux conteneurs FabSuite, timers installés par le helper, copie horodatée du fichier d'environnement avant écriture.
+- Messages CLI `update` enrichis : `CAUSE`, `ACTION` (GUI puis équivalent CLI), dérogation nommée ; le marqueur `ERREUR BLOQUANTE` est conservé.
+- `fabsuite_health.py` : construction pure du journal, testable sans serveur.
+- Écriture de `fabsuite-ubuntu.env` par le GUI protégée par des quotes simples échappées (le helper `source` ce fichier) : une valeur hostile reste une valeur, testée en sourçant réellement le fichier.
+- « Réenregistrer les sources » est une vraie action du helper (`register-apps`, mode strict) : FabHome injoignable ou POST en échec renvoie un code non nul, jamais un faux succès. FabHome n'est pas compté comme sa propre source (quatre applications attendues).
+- Droits Pronote détectés sur les lignes réellement journalisées (`Annuaire Pronote : lecture des classes/élèves refusée`) sur 24 h, pas sur un 403 générique.
+
+**Versions**
+- GUI FabSuite 2.0 → 2.1. Aucune des cinq applications ne change de comportement : pas de nouvelle version d'application ni de release.
+
+**Vérifié**
+- 38 tests dédiés (`tests/test_health_center.py` + pilote `tests/js/health_check.js`) : chaque blocage vérifie la cause, l'action et le bouton ; l'état sain affiche `OK`. Le pilote JS consomme une sortie réelle de `build_health_report`.
+- Captures Playwright des états OK, Attention et Bloqué.
+
+**Non vérifié**
+- Le GUI n'a qu'un thème clair : pas de capture sombre sans refonte visuelle, volontairement exclue.
+- Aucun serveur réel de Steven : les états viennent de jeux de données représentatifs, pas de sa production.
+
+**Prochaine action** : ouvrir « Santé de la suite » sur le serveur après connexion SSH et traiter les lignes bloquées affichées.
+
+---
+
 ## 2026-12-07 — Ménage des notifications : CalDAV et Raise3D retirés
 
 **Retiré**

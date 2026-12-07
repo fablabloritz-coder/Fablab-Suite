@@ -14,7 +14,7 @@
     <span class="header-icon me-2">&#x2692;</span>
     <span class="header-title">FabSuite</span>
     <span class="header-subtitle ms-1">Installer</span>
-    <span class="badge bg-accent ms-3">v2.0</span>
+    <span class="badge bg-accent ms-3">v2.1</span>
     <div class="ms-auto d-flex align-items-center gap-2">
       <span id="actionState" class="small text-warning me-2"></span>
       <button type="button" id="cancelActionBtn" class="btn btn-outline-danger btn-sm d-none me-2" onclick="cancelCurrentAction()" title="Ferme le canal de capture ; le helper peut continuer sur le serveur.">Annuler</button>
@@ -160,6 +160,22 @@
               <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" value="Fabtrack" style="width:120px"></div>
               <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: Fabtrack ou FabInventory).">Afficher</button></div>
             </div>
+          </div>
+        </div>
+
+        <!-- Sante de la suite : centre de controle -->
+        <div class="card card-dark mb-2" id="healthCard">
+          <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+            <small>&#x2764; Sant&eacute; de la suite</small>
+            <span class="badge health-summary" id="healthSummary">Non lu</span>
+            <button class="btn btn-outline-secondary btn-sm ssh-btn ms-auto" type="button" id="healthRefresh" data-help="Relit les controles de sante sur le serveur : sauvegarde, timers, canaux d'alerte, conteneurs, configuration et sources. Aucune action n'est lancee.">V&eacute;rifier maintenant</button>
+          </div>
+          <div class="card-body py-2 px-2">
+            <div class="health-last" id="healthLastRead">Non lu &mdash; clique sur V&eacute;rifier maintenant.</div>
+            <div class="health-list" id="healthChecks">
+              <div class="health-empty">Non lu. Connecte-toi en SSH puis clique sur &laquo; V&eacute;rifier maintenant &raquo;.</div>
+            </div>
+            <div class="maintenance-note mt-2">Chaque ligne dit la cause et l'action exacte. Les boutons ex&eacute;cutent l'action c&ocirc;t&eacute; serveur : aucune ligne de commande n'est n&eacute;cessaire.</div>
           </div>
         </div>
 
@@ -330,6 +346,27 @@
   </div>
 
   <!-- ═══ MODALS ═══ -->
+
+  <!-- Sante : configuration (SSO / notifications) -->
+  <div class="modal fade" id="healthConfigModal" tabindex="-1" aria-labelledby="healthConfigTitle">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title" id="healthConfigTitle">Configuration</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted" id="healthConfigHint"></p>
+          <div id="healthConfigFields" class="health-config-fields"></div>
+          <p class="small text-muted mt-2 mb-0" id="healthConfigFile"></p>
+        </div>
+        <div class="modal-footer py-1">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+          <button type="button" class="btn btn-primary btn-sm" id="healthConfigSave">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Alert modal -->
   <div class="modal fade" id="alertModal" tabindex="-1">

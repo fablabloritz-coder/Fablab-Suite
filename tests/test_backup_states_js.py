@@ -80,12 +80,16 @@ class BackupStatesJsTest(unittest.TestCase):
             )
 
     def assertLuDepuisLeServeur(self, nom):
-        """Les trois lignes et la fraicheur sont relues (4 appels)."""
+        """Les trois lignes, la fraicheur et le journal de sante (5 appels).
+
+        La carte Sauvegarde relit ses quatre etats ; la connexion declenche en
+        plus une lecture du journal de sante (`health_report`).
+        """
         mesures = self.mesures_de(nom)
         self.assertEqual(
             mesures["calls"],
-            4,
-            f"{nom} : les trois etats et la fraicheur doivent etre relus",
+            5,
+            f"{nom} : les trois etats, la fraicheur et la sante doivent etre relus",
         )
         for identifiant in IDS:
             texte = mesures["texts"][identifiant]

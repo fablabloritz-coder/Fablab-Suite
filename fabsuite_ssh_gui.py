@@ -11,13 +11,31 @@ import sys
 import threading
 import time
 import traceback
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
+from fabsuite_health import (
+    APP_CONTAINERS,
+    EDITABLE_ENV_KEYS,
+    build_health_report,
+    container_pattern,
+    parse_env,
+)
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
 from deploy_core.models import CommandResult, StepSpec
+
+
+def env_literal(value):
+    """Valeur sure pour un fichier que le helper charge avec `source`.
+
+    Le fichier d'environnement est execute par bash : une valeur non quotee
+    contenant `&`, `;` ou `$(...)` serait une commande. Les quotes simples
+    neutralisent toute interpretation ; l'apostrophe est echappee.
+    """
+    return "'" + str(value).replace("'", "'\\''") + "'"
 
 
 def _ensure_package(name):
@@ -364,6 +382,30 @@ class FabSuiteBackend:
         @eel.expose
         def action_clear_markers():
             self.action_clear_markers()
+
+        @eel.expose
+        def health_report():
+            return self.health_report()
+
+        @eel.expose
+        def action_health_restart_container(name):
+            self.action_health_restart_container(name)
+
+        @eel.expose
+        def action_update_without_backup():
+            self.action_update_without_backup()
+
+        @eel.expose
+        def action_register_apps():
+            self.action_register_apps()
+
+        @eel.expose
+        def health_save_env(values):
+            return self.health_save_env(values)
+
+        @eel.expose
+        def health_open_url(target):
+            return self.health_open_url(target)
 
         @eel.expose
         def action_scan_dirs():
@@ -1304,7 +1346,7 @@ class FabSuiteBackend:
 
     # ─── Deploy_core integration (SSH) ───
 
-    def _run_operation_via_core(self, operation, raise_on_failure=True):
+    def _run_operation_via_core(self, operation, raise_on_failure=True, extra_env=""):
         try:
             self._ensure_remote_helper_ready()
 
@@ -1314,7 +1356,10 @@ class FabSuiteBackend:
                 helper_script="fabsuite-ubuntu.sh",
                 logs_app=(self.state.get("logs_app", "Fabtrack").strip() or "Fabtrack"),
             )
-            ctx.extras["env_prefix"] = self._core_env_prefix()
+            prefix = self._core_env_prefix()
+            if extra_env:
+                prefix = f"{extra_env} {prefix}"
+            ctx.extras["env_prefix"] = prefix
 
             service = DeploymentService(GuiRemoteCommandExecutor(self._exec_remote_logged))
             result = service.run(operation, ctx)
@@ -1976,6 +2021,21 @@ exit 0
                     "Mise a jour stoppee. Consulte le journal pour les details.",
                 )
                 raise RuntimeError("Alerte securite donnees: risque detecte, mise a jour interrompue.")
+            if failed.step_id == "update" and failed.exit_code == 2:
+                # Le helper a refuse de continuer faute de snapshot valide :
+                # nommer la cause et l'action evite un simple code 2 muet.
+                self._show_alert(
+                    "Mise a jour arretee : sauvegarde non verifiee",
+                    "CAUSE : aucun snapshot valide n'a pu etre produit ; la mise "
+                    "a jour s'arrete pour ne pas modifier des donnees non "
+                    "sauvegardees.\n\n"
+                    "ACTION : dans « Sante de la suite », clique sur « Relancer la "
+                    "sauvegarde », puis relance la mise a jour. Pour continuer "
+                    "malgre tout, utilise le bouton « Mettre a jour sans sauvegarde "
+                    "verifiee » : il demande une confirmation explicite et n'est "
+                    "jamais choisi par defaut.",
+                )
+                raise RuntimeError("sauvegarde non verifiee: mise a jour interrompue")
             raise RuntimeError(
                 f"Workflow update interrompu sur '{failed.label}' (code {failed.exit_code})"
             )
@@ -2141,15 +2201,20 @@ exit 0
                 "Le chemin du snapshot et le bilan de rotation sont dans le journal ([backup]).",
             )
             return
-        detail = self._helper_error_detail(sortie, "[backup] ECHEC:")
+        detail = self._helper_error_detail(
+            sortie, "[backup] ERREUR:"
+        ) or self._helper_error_detail(sortie, "[backup] ECHEC:")
         self._show_alert(
             "Sauvegarde invalide",
             (
-                f"{detail}\n\n"
+                f"CAUSE : {detail}\n\n"
                 if detail
-                else f"Le snapshot n'a pas ete valide (code {code}).\n\n"
+                else f"CAUSE : le snapshot n'a pas ete valide (code {code}).\n\n"
             )
-            + "Consulte le journal [backup] pour identifier la source ou la base en cause.",
+            + "ACTION : corrige la cause ci-dessus (base illisible, espace disque, "
+            "permission), puis clique de nouveau sur « Sauvegarder ». Le journal "
+            "[backup] donne la source ou la base en cause ; la carte Sante propose "
+            "aussi « Relancer la sauvegarde ».",
         )
         raise RuntimeError(f"snapshot invalide (code {code})")
 
@@ -3311,6 +3376,7 @@ exit 0
             "offsite": "",
             "stale": "",
             "status": "",
+            "broken_since": "",
         }
         vu = False
         for ligne in sortie.splitlines():
@@ -3344,6 +3410,8 @@ exit 0
             elif cle == "perime":
                 correspondance = re.search(r"(\d+)", valeur)
                 etat["stale"] = correspondance.group(1) if correspondance else valeur
+            elif cle == "sauvegardes cassees depuis":
+                etat["broken_since"] = "" if valeur.lower() in ("aucune",) else valeur
             elif cle == "statut":
                 etat["status"] = valeur
         return etat if vu else None
@@ -3492,6 +3560,492 @@ exit 0
             "source": "docker logs",
             "text": sortie,
         }
+
+    # ─── Centre de controle : journal de sante et actions ───
+
+    # Ports et pages des applications ouvertes depuis un bouton du journal.
+    HEALTH_APP_PORTS = {
+        "fabhome": (3001, "/"),
+        "pretgo": (5000, "/admin/reglages#section-pronote"),
+    }
+
+    @staticmethod
+    def _health_env_path(remote_dir):
+        return f"{str(remote_dir).rstrip('/')}/fabsuite-ubuntu.env"
+
+    @staticmethod
+    def _health_find(conteneurs, app_id):
+        motif = container_pattern(app_id)
+        for conteneur in conteneurs or []:
+            if motif.search(str(conteneur.get("name", "")).lower()):
+                return conteneur
+        return None
+
+    def _health_containers(self):
+        """Tous les conteneurs, pour distinguer arreter, unhealthy et absent."""
+        code, sortie = self._exec_remote_capture(
+            "docker ps -a --format '{{json .}}'", timeout_sec=30
+        )
+        if code != 0:
+            return [], (sortie or "docker ps a echoue").strip()[:300]
+        conteneurs = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                element = json.loads(ligne)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(element, dict):
+                continue
+            conteneurs.append(
+                {
+                    "name": str(element.get("Names", "")),
+                    "state": str(element.get("State", "")),
+                    "status": str(element.get("Status", "")),
+                    "image": str(element.get("Image", "")),
+                }
+            )
+        return conteneurs, ""
+
+    def _health_timer(self, action, prefixe):
+        """Lit un timer sans `_ensure_remote_helper_ready` (aucun upload)."""
+        code, sortie = self._exec_remote_capture(
+            self._helper_command(action), timeout_sec=45
+        )
+        etat = self._parse_timer_status(sortie, prefixe)
+        if code != 0 and not etat.get("installed"):
+            return {
+                "error": (sortie or f"lecture impossible (code {code})").strip()[:300]
+            }
+        return etat
+
+    def _health_notify(self):
+        code, sortie = self._exec_remote_capture(
+            self._helper_command("notify-status"), timeout_sec=45
+        )
+        etat = self._parse_notify_status(sortie)
+        if etat is None:
+            return {
+                "error": "Helper trop ancien pour lire les notifications "
+                "(relance Upload fichiers puis Mettre a jour)."
+            }
+        if code != 0:
+            return {"error": f"Lecture des notifications impossible (code {code})."}
+        return etat
+
+    def _health_apps(self, env_text=""):
+        """Liste des sources FabHome, sur le port configure (FABHOME_PORT)."""
+        port = 3001
+        configure = parse_env(env_text).get("FABHOME_PORT", "").strip()
+        if configure.isdigit():
+            port = int(configure)
+        code, sortie = self._exec_remote_capture(
+            f"curl -fsS --max-time 6 http://127.0.0.1:{port}/api/suite/apps",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code != 0:
+            return None, (sortie or "FabHome n'a pas repondu").strip()[:300]
+        try:
+            donnees = json.loads(sortie)
+        except (TypeError, ValueError):
+            return None, "Reponse FabHome illisible (JSON attendu)."
+        if not isinstance(donnees, list):
+            return None, "Reponse FabHome inattendue."
+        return [element for element in donnees if isinstance(element, dict)], ""
+
+    def _health_pretgo_logs(self, conteneurs):
+        conteneur = self._health_find(conteneurs, "pretgo")
+        if not conteneur or str(conteneur.get("state", "")).lower() != "running":
+            return ""
+        # Fenetre limitee : un ancien refus ne doit pas bloquer le journal
+        # des mois plus tard, et les motifs ci-dessous restent specifiques a
+        # Pronote (jamais un 403 generique d'une autre source).
+        code, sortie = self._exec_remote_capture(
+            f"docker logs --since 24h --tail 300 {shlex.quote(str(conteneur['name']))}",
+            timeout_sec=30,
+            log_output=False,
+        )
+        return sortie if code == 0 else ""
+
+    def _health_icons(self, conteneurs):
+        conteneur = self._health_find(conteneurs, "fabhome")
+        if not conteneur or str(conteneur.get("state", "")).lower() != "running":
+            return None, ""
+        code, sortie = self._exec_remote_capture(
+            f"docker exec {shlex.quote(str(conteneur['name']))} "
+            "sh -c 'ls -1 /app/static/icons 2>/dev/null | wc -l'",
+            timeout_sec=20,
+            log_output=False,
+        )
+        if code != 0:
+            return None, (sortie or "lecture impossible").strip()[:200]
+        try:
+            return int(sortie.strip().split()[-1]), ""
+        except (AttributeError, IndexError, ValueError):
+            return None, "Reponse illisible."
+
+    def health_report(self):
+        """Journal de sante : une lecture par controle, aucune action."""
+        if self._is_local_mode():
+            return {
+                "error": "Le centre de controle est disponible uniquement "
+                "en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de preparer la lecture : {exc}"}
+
+        env_path = self._health_env_path(remote_dir)
+        try:
+            env_text, env_error = "", ""
+            code, sortie = self._exec_remote_capture(
+                f"cat {shlex.quote(env_path)}",
+                timeout_sec=15,
+                log_output=False,
+            )
+            if code != 0:
+                env_error = (sortie or f"{env_path} illisible").strip()[:200]
+            else:
+                env_text = sortie
+
+            conteneurs, conteneurs_erreur = self._health_containers()
+            try:
+                backup = self._maintenance_backup(remote_dir)
+            except Exception as exc:  # lecture ponctuelle, pas une coupure
+                backup = {"error": str(exc)[:200]}
+
+            backup_timer = self._health_timer("backup-timer-status", "[backup-timer] ")
+            verify_timer = self._health_timer("verify-timer-status", "[verify-timer] ")
+            notify = self._health_notify()
+            apps, apps_error = self._health_apps(env_text)
+            pretgo_logs = self._health_pretgo_logs(conteneurs)
+            icons, icon_error = self._health_icons(conteneurs)
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            # Une lecture inattendue ne doit jamais laisser la carte vide :
+            # mieux vaut un message lisible qu'une exception remontee au front.
+            return {"error": f"Lecture du journal de sante impossible : {exc}"}
+
+        rapport = build_health_report(
+            env_text=env_text,
+            env_file=env_path,
+            env_error=env_error,
+            containers=conteneurs,
+            containers_error=conteneurs_erreur,
+            backup=backup,
+            backup_timer=backup_timer,
+            verify_timer=verify_timer,
+            notify=notify,
+            apps=apps,
+            apps_error=apps_error,
+            pretgo_logs=pretgo_logs,
+            icons_count=icons,
+            icon_error=icon_error,
+        )
+        rapport["remote_dir"] = remote_dir
+        rapport["env_file"] = env_path
+        return rapport
+
+    def action_health_restart_container(self, name):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Relancer un conteneur")
+            return
+        nom = (name or "").strip()
+        if not nom:
+            self._show_alert(
+                "Relance impossible",
+                "CAUSE : aucun conteneur n'a ete transmis.\n\n"
+                "ACTION : rafraichis le journal de sante puis reclique sur Relancer.",
+            )
+            return
+        self._run_async(f"Relance {nom}", lambda: self._health_restart_worker(nom))
+
+    def _health_restart_worker(self, nom):
+        try:
+            conteneurs, erreur = self._health_containers()
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la relance du conteneur", "[health]")
+            raise RuntimeError(f"relance interrompue: {exc}") from exc
+        if erreur:
+            self._show_alert(
+                "Relance impossible",
+                f"CAUSE : l'etat des conteneurs n'a pas pu etre lu ({erreur}).\n\n"
+                "ACTION : clique sur Audit serveur, puis relance.",
+            )
+            raise RuntimeError(f"conteneurs illisibles: {erreur}")
+
+        cible = next((c for c in conteneurs if c.get("name") == nom), None)
+        if cible is None:
+            self._show_alert(
+                "Relance impossible",
+                f"CAUSE : le conteneur {nom} n'existe plus sur le serveur.\n\n"
+                "ACTION : clique sur « Installer la suite » ou « Rafraichir l'etat ».",
+            )
+            raise RuntimeError(f"conteneur absent: {nom}")
+
+        # Garde-fou : seuls les conteneurs FabSuite connus peuvent etre relances
+        # depuis ce bouton, jamais un conteneur arbitraire du serveur.
+        if not any(container_pattern(motif).search(nom.lower()) for motif, _ in APP_CONTAINERS):
+            self._show_alert(
+                "Relance refusee",
+                f"CAUSE : {nom} n'est pas un conteneur FabSuite reconnu.\n\n"
+                "ACTION : utilise le bouton correspondant dans la carte Sante.",
+            )
+            raise RuntimeError(f"conteneur non autorise: {nom}")
+
+        commande = (
+            f"docker restart {shlex.quote(nom)}"
+            if str(cible.get("state", "")).lower() == "running"
+            else f"docker start {shlex.quote(nom)}"
+        )
+        code, sortie = self._exec_remote_capture(commande, timeout_sec=120)
+        if code != 0:
+            detail = (sortie or "docker a echoue").strip()[:300]
+            self._show_alert(
+                "Relance impossible",
+                f"CAUSE : {detail}\n\n"
+                f"ACTION : ouvre « Espace & maintenance » et lis les journaux de {nom}, "
+                "puis relance. Si le conteneur reste arrete, utilise « Mettre a jour ».",
+            )
+            raise RuntimeError(f"relance echouee: {nom}")
+
+        self._log(f"[health] conteneur {nom} relance.")
+        self._show_alert(
+            "Conteneur relance",
+            f"{nom} a ete relance. Le journal de sante est relu automatiquement.",
+        )
+
+    def action_register_apps(self):
+        """Redéclare les applications auprès de FabHome (sources manquantes)."""
+        if self._is_local_mode():
+            self._show_ssh_only_info("Réenregistrer les sources")
+            return
+        self._run_async("Réenregistrement des sources", self._register_apps_worker)
+
+    def _register_apps_worker(self):
+        try:
+            code, sortie = self._run_helper_action_capture(
+                "register-apps", timeout_sec=240
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue(
+                "le réenregistrement des sources", "[register-apps]"
+            )
+            raise RuntimeError(f"réenregistrement interrompu: {exc}") from exc
+        except Exception as exc:
+            self._show_alert(
+                "Réenregistrement impossible",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis réessaie. Si le helper "
+                "est ancien, clique sur « Mettre à jour ».",
+            )
+            raise RuntimeError(f"réenregistrement impossible: {exc}") from exc
+        if code != 0:
+            detail = (
+                self._helper_error_detail(sortie, "[register-apps] ERREUR:")
+                or (sortie or "").strip().splitlines()[-1:]
+                or ["le helper a échoué"]
+            )
+            if isinstance(detail, list):
+                detail = detail[0] if detail else "le helper a échoué"
+            self._show_alert(
+                "Réenregistrement impossible",
+                f"CAUSE : {detail}\n\n"
+                "ACTION : vérifie que FabHome tourne (relance son conteneur ci-dessus), "
+                "puis réessaie. Le journal [register-apps] donne le détail.",
+            )
+            raise RuntimeError(f"réenregistrement échoué (code {code})")
+        self._log("[health] sources réenregistrées dans FabHome.")
+        self._show_alert(
+            "Sources réenregistrées",
+            "Les applications ont été redéclarées dans FabHome. "
+            "Le journal de santé est relu automatiquement.",
+        )
+
+    def action_update_without_backup(self):
+        if self._is_local_mode():
+            self._run_async(
+                "Update local",
+                lambda: self._run_operation_local_via_core(Operation.UPDATE),
+            )
+            return
+        self._run_async(
+            "Mise à jour sans sauvegarde vérifiée",
+            self._update_without_backup_worker,
+        )
+
+    def _update_without_backup_worker(self):
+        """Derogation explicite : jamais lancee sans confirmation du GUI."""
+        result = self._run_operation_via_core(
+            Operation.UPDATE,
+            raise_on_failure=False,
+            extra_env="FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1",
+        )
+        if result.stopped_early and result.results:
+            failed = result.results[-1]
+            self._show_alert(
+                "Mise a jour arretee",
+                f"CAUSE : l'etape « {failed.label} » a echoue (code {failed.exit_code}).\n\n"
+                "ACTION : lis le journal, corrige la cause, puis relance la mise a jour.",
+            )
+            raise RuntimeError(
+                f"mise a jour sans sauvegarde interrompue: {failed.label}"
+            )
+        self._show_alert(
+            "Mise a jour terminee",
+            "La mise a jour a ete faite sans sauvegarde verifiee, comme demande. "
+            "Relance une sauvegarde des maintenant pour revenir a un etat protege.",
+        )
+
+    def _read_remote_text(self, path):
+        sftp = self._open_sftp()
+        try:
+            with sftp.open(path, "r") as fichier:
+                return fichier.read().decode("utf-8")
+        except IOError as exc:
+            if getattr(exc, "errno", None) == 2 or "No such file" in str(exc):
+                raise FileNotFoundError(path) from exc
+            raise
+        finally:
+            sftp.close()
+
+    def _write_remote_env(self, path, contenu):
+        """Ecrit le fichier d'environnement en gardant une copie horodatee."""
+        sftp = self._open_sftp()
+        try:
+            horodatage = datetime.now().strftime("%Y%m%d-%H%M%S")
+            try:
+                with sftp.open(path, "r") as source:
+                    ancien = source.read()
+                sauvegarde = f"{path}.bak-{horodatage}"
+                with sftp.open(sauvegarde, "w") as copie:
+                    copie.write(ancien)
+                # Le fichier contient des secrets : la copie garde les droits
+                # du fichier d'origine, jamais un 0644 cree par l'umask.
+                try:
+                    mode = sftp.stat(path).st_mode & 0o777
+                except IOError:
+                    mode = 0o600
+                sftp.chmod(sauvegarde, mode or 0o600)
+            except IOError:
+                pass
+            with sftp.open(path, "w") as fichier:
+                fichier.write(contenu.encode("utf-8"))
+        finally:
+            sftp.close()
+
+    def health_save_env(self, values):
+        """Ecrit uniquement les cles whitelistees du centre de controle."""
+        if self._is_local_mode():
+            return {
+                "error": "L'enregistrement de configuration est disponible "
+                "uniquement en mode Serveur SSH."
+            }
+        if not isinstance(values, dict):
+            return {"error": "Valeurs invalides."}
+
+        propres = {}
+        refusees = []
+        for cle, valeur in values.items():
+            cle = str(cle or "").strip()
+            if cle not in EDITABLE_ENV_KEYS:
+                refusees.append(cle)
+                continue
+            texte = "" if valeur is None else str(valeur).strip()
+            # Aucun caractere de controle : le helper `source` ce fichier.
+            if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
+                return {"error": f"Valeur invalide pour {cle}."}
+            propres[cle] = texte
+        if refusees:
+            return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
+        if not propres:
+            return {"error": "Aucune valeur a enregistrer."}
+
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de preparer l'ecriture : {exc}"}
+
+        chemin = self._health_env_path(remote_dir)
+        try:
+            contenu = self._read_remote_text(chemin)
+        except FileNotFoundError:
+            return {
+                "error": f"{chemin} est absent. Clique sur « Reparer "
+                "l'environnement », puis rouvre ce formulaire."
+            }
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Lecture impossible : {exc}"}
+
+        lignes = contenu.splitlines()
+        vues = set()
+        nouvelles = []
+        for ligne in lignes:
+            depouillee = ligne.strip()
+            cle = ""
+            if depouillee and not depouillee.startswith("#") and "=" in depouillee:
+                cle = depouillee.split("=", 1)[0].strip()
+            if cle in propres:
+                nouvelles.append(f"{cle}={env_literal(propres[cle])}")
+                vues.add(cle)
+            else:
+                nouvelles.append(ligne)
+        for cle, valeur in propres.items():
+            if cle not in vues:
+                nouvelles.append(f"{cle}={env_literal(valeur)}")
+
+        try:
+            self._write_remote_env(chemin, "\n".join(nouvelles) + "\n")
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Ecriture impossible : {exc}"}
+
+        # Les valeurs ne sont jamais journalisees : seules les cles le sont.
+        self._log(
+            "[health] configuration enregistree : " + ", ".join(sorted(propres))
+        )
+        return {"ok": True, "file": chemin, "changed": sorted(propres)}
+
+    def health_open_url(self, target):
+        """Ouvre la page utile dans le navigateur, sans action serveur."""
+        cible = (target or "").strip().lower()
+        if cible not in self.HEALTH_APP_PORTS:
+            return {"error": "Cible inconnue."}
+        port, chemin = self.HEALTH_APP_PORTS[cible]
+        hote = self._registration_host_for_server()
+        if not hote:
+            return {
+                "error": "Hote du serveur inconnu : reconnecte-toi en SSH, "
+                "puis rouvre la page."
+            }
+        url = f"http://{hote}:{port}{chemin}"
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            return {"error": f"Ouverture impossible : {exc}"}
+        return {"ok": True, "url": url}
 
 
 def main():

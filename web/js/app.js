@@ -62,6 +62,14 @@ function set_action_running(label) {
     else cancel.classList.add("d-none");
   }
   renderActionState();
+  // Une seule action a la fois : les boutons du journal suivent le meme
+  // garde-fou que les autres boutons SSH pendant une operation.
+  document.querySelectorAll("[data-health-action]").forEach(bouton => {
+    bouton.disabled = !!actionLabel;
+  });
+  // Fin d'action : le journal de sante est relu pour montrer le resultat
+  // (conteneur relance, snapshot cree, timer installe) sans clic supplementaire.
+  if (!actionLabel && sshConnected) refreshHealthPanel();
 }
 
 async function cancelCurrentAction() {
@@ -97,6 +105,7 @@ function set_connection_status(text, connected) {
   // Etats de la carte Sauvegarde : lecture des la connexion ; a la
   // deconnexion on repasse a inconnu, sans appel au backend (plus de cible).
   refreshBackupCardStates();
+  refreshHealthPanel();
 }
 
 eel.expose(set_dir_rows);
@@ -644,6 +653,399 @@ async function refreshBackupFreshness() {
     (perime
       ? ` — plus de ${BACKUP_FRESHNESS_LIMIT_DAYS} jours : verifie la sauvegarde planifiee.`
       : "");
+}
+
+/* ─── Sante de la suite (centre de controle) ─── */
+
+const HEALTH_STATE_LABELS = {
+  ok: "OK",
+  attention: "Attention",
+  blocked: "Bloqué",
+  info: "Information",
+};
+
+// Une reponse lente ne doit pas ecraser une lecture plus recente.
+let healthRequest = 0;
+let lastHealthReport = null;
+let healthConfigMode = "notify";
+
+const HEALTH_CONFIG = {
+  notify: {
+    title: "Canaux d'alerte",
+    hint:
+      "Renseigne au moins un canal. Laisse vide un champ deja correct : il ne sera pas reecrit.",
+    fields: [
+      {
+        key: "FABSUITE_NOTIFY_WEBHOOK_URL",
+        label: "URL du webhook",
+        placeholder: "https://exemple.invalid/hook/fabsuite",
+        type: "text",
+      },
+      {
+        key: "FABSUITE_NOTIFY_EMAIL",
+        label: "Adresse e-mail",
+        placeholder: "admin@exemple.invalid",
+        type: "email",
+      },
+    ],
+  },
+  oidc: {
+    title: "Configuration SSO (OIDC)",
+    hint:
+      "Renseigne les valeurs manquantes. Laisse vide un champ deja correct : il ne sera pas reecrit.",
+    enabledToggle: true,
+    fields: [
+      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "https://auth.exemple.org/realms/fablab" },
+      { key: "FABSUITE_OIDC_CLIENT_SECRET", label: "Secret client OIDC", type: "password" },
+      { key: "FABSUITE_OIDC_ADMIN_GROUP", label: "Groupe administrateur", placeholder: "fablab-admins" },
+      { key: "FABHOME_OIDC_CLIENT_ID", label: "FabHome \u2014 identifiant client", placeholder: "fabhome" },
+      { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "https://fabhome.exemple.org/oidc/callback" },
+      { key: "FABTRACK_OIDC_CLIENT_ID", label: "Fabtrack \u2014 identifiant client", placeholder: "fabtrack" },
+      { key: "FABTRACK_OIDC_REDIRECT_URL", label: "Fabtrack \u2014 URL de retour", placeholder: "https://fabtrack.exemple.org/oidc/callback" },
+      { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
+      { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "https://pretgo.exemple.org/oidc/callback" },
+      { key: "FABBOARD_OIDC_CLIENT_ID", label: "FabBoard \u2014 identifiant client", placeholder: "fabboard" },
+      { key: "FABBOARD_OIDC_REDIRECT_URL", label: "FabBoard \u2014 URL de retour", placeholder: "https://fabboard.exemple.org/oidc/callback" },
+    ],
+  },
+};
+
+function resetHealthPanel(texte) {
+  const liste = document.getElementById("healthChecks");
+  const resume = document.getElementById("healthSummary");
+  if (liste) {
+    liste.innerHTML = "";
+    const vide = document.createElement("div");
+    vide.className = "health-empty";
+    vide.textContent = texte;
+    liste.appendChild(vide);
+  }
+  if (resume) {
+    resume.className = "badge health-summary";
+    resume.textContent = "Non lu";
+  }
+  const lu = document.getElementById("healthLastRead");
+  if (lu) {
+    lu.textContent = "Non lu \u2014 clique sur Vérifier maintenant.";
+    lu.className = "health-last";
+  }
+  lastHealthReport = null;
+}
+
+function healthSummaryClass(state) {
+  if (state === "blocked") return "badge health-summary health-summary--blocked";
+  if (state === "attention") return "badge health-summary health-summary--attention";
+  return "badge health-summary health-summary--ok";
+}
+
+function renderHealthReport(rapport) {
+  const liste = document.getElementById("healthChecks");
+  const resume = document.getElementById("healthSummary");
+  const lu = document.getElementById("healthLastRead");
+  if (!liste || !resume) return;
+
+  liste.innerHTML = "";
+  (rapport.checks || []).forEach(controle => {
+    const ligne = document.createElement("div");
+    ligne.className = `health-row health-row--${controle.state}`;
+    ligne.dataset.healthCheck = controle.id;
+
+    const entete = document.createElement("div");
+    entete.className = "health-head";
+    const badge = document.createElement("span");
+    badge.className = `health-state health-state--${controle.state}`;
+    badge.textContent = HEALTH_STATE_LABELS[controle.state] || controle.label_state || controle.state;
+    const libelle = document.createElement("span");
+    libelle.className = "health-label";
+    libelle.textContent = controle.label || controle.id;
+    entete.append(badge, libelle);
+
+    const corps = document.createElement("div");
+    corps.className = "health-body";
+    if (controle.cause) {
+      const cause = document.createElement("div");
+      cause.className = "health-cause";
+      cause.textContent = controle.cause;
+      corps.appendChild(cause);
+    }
+    if (controle.detail) {
+      const detail = document.createElement("div");
+      detail.className = "health-detail";
+      detail.textContent = controle.detail;
+      corps.appendChild(detail);
+    }
+    if (controle.action) {
+      const action = document.createElement("div");
+      action.className = "health-action";
+      const prefixe = document.createElement("span");
+      prefixe.className = "health-action-label";
+      prefixe.textContent = "Action : ";
+      action.append(prefixe, document.createTextNode(controle.action));
+      corps.appendChild(action);
+    }
+
+    const boutons = document.createElement("div");
+    boutons.className = "health-buttons";
+    (controle.buttons || []).forEach(def => {
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className =
+        "btn btn-sm " + (def.danger ? "btn-outline-danger" : "btn-outline-primary") +
+        " health-action-btn";
+      bouton.dataset.healthAction = def.id;
+      bouton.dataset.healthArg = def.arg || "";
+      bouton.dataset.healthConfirm = def.confirm || "";
+      if (def.confirm) bouton.dataset.confirm = def.confirm;
+      bouton.textContent = def.label;
+      boutons.appendChild(bouton);
+    });
+
+    ligne.append(entete, corps, boutons);
+    liste.appendChild(ligne);
+  });
+
+  if (!(rapport.checks || []).length) {
+    const vide = document.createElement("div");
+    vide.className = "health-empty";
+    vide.textContent = "Aucun controle disponible.";
+    liste.appendChild(vide);
+  }
+
+  resume.className = healthSummaryClass(rapport.state);
+  resume.textContent = HEALTH_STATE_LABELS[rapport.state] || rapport.label_state || rapport.state;
+  if (lu) {
+    const heure = rapport.generated_at ? rapport.generated_at.slice(11, 19) : "";
+    lu.textContent = `${rapport.summary || ""}${heure ? ` (lu a ${heure})` : ""}`;
+    lu.className =
+      rapport.state === "blocked"
+        ? "health-last health-last--blocked"
+        : rapport.state === "attention"
+          ? "health-last health-last--attention"
+          : "health-last";
+  }
+}
+
+eel.expose(refreshHealthPanel);
+async function refreshHealthPanel() {
+  const liste = document.getElementById("healthChecks");
+  if (!liste) return;
+  if (currentMode === "local") {
+    resetHealthPanel("Le centre de controle est disponible uniquement en mode Serveur SSH.");
+    return;
+  }
+  if (!sshConnected) {
+    resetHealthPanel("Non lu : connexion SSH requise.");
+    return;
+  }
+
+  const request = ++healthRequest;
+  const resume = document.getElementById("healthSummary");
+  if (resume) {
+    resume.className = "badge health-summary";
+    resume.textContent = "Lecture...";
+  }
+  const lu = document.getElementById("healthLastRead");
+  if (lu) lu.textContent = "Lecture des controles...";
+
+  let rapport;
+  try {
+    rapport = await eel.health_report()();
+  } catch (e) {
+    if (request !== healthRequest) return;
+    resetHealthPanel("Lecture impossible : " + e);
+    return;
+  }
+  if (request !== healthRequest) return;
+  if (!rapport || rapport.error) {
+    resetHealthPanel((rapport && rapport.error) || "Lecture impossible.");
+    return;
+  }
+  lastHealthReport = rapport;
+  renderHealthReport(rapport);
+}
+
+function openHealthConfig(mode) {
+  const config = HEALTH_CONFIG[mode];
+  if (!config) return;
+  healthConfigMode = mode;
+  document.getElementById("healthConfigTitle").textContent = config.title;
+  document.getElementById("healthConfigHint").textContent = config.hint;
+  const fichier = lastHealthReport && lastHealthReport.env_file;
+  document.getElementById("healthConfigFile").textContent = fichier
+    ? "Fichier serveur : " + fichier + " (une copie horodatee est gardee avant ecriture)."
+    : "Fichier serveur : fabsuite-ubuntu.env (une copie horodatee est gardee avant ecriture).";
+
+  const zone = document.getElementById("healthConfigFields");
+  zone.innerHTML = "";
+
+  if (config.enabledToggle) {
+    const groupe = document.createElement("div");
+    groupe.className = "form-check health-config-toggle";
+    const casee = document.createElement("input");
+    casee.className = "form-check-input";
+    casee.type = "checkbox";
+    casee.id = "healthOidcEnabled";
+    const controle = (lastHealthReport && lastHealthReport.checks || []).find(
+      c => c.id === "config-oidc"
+    );
+    casee.checked = !controle || controle.state !== "info";
+    const etiquette = document.createElement("label");
+    etiquette.className = "form-check-label";
+    etiquette.htmlFor = "healthOidcEnabled";
+    etiquette.textContent = "Activer le SSO (FABSUITE_OIDC_ENABLED=1)";
+    groupe.append(casee, etiquette);
+    zone.appendChild(groupe);
+  }
+
+  config.fields.forEach(champ => {
+    const groupe = document.createElement("div");
+    groupe.className = "health-config-field";
+    const etiquette = document.createElement("label");
+    etiquette.textContent = champ.label;
+    etiquette.htmlFor = "healthConfig-" + champ.key;
+    const entree = document.createElement("input");
+    entree.className = "form-control form-control-sm";
+    entree.id = "healthConfig-" + champ.key;
+    entree.type = champ.type || "text";
+    entree.placeholder = champ.placeholder || "";
+    entree.autocomplete = "off";
+    entree.dataset.healthKey = champ.key;
+    const code = document.createElement("div");
+    code.className = "health-config-key";
+    code.textContent = champ.key;
+    groupe.append(etiquette, entree, code);
+    zone.appendChild(groupe);
+  });
+
+  getModal("healthConfigModal").show();
+}
+
+async function saveHealthConfig() {
+  const config = HEALTH_CONFIG[healthConfigMode];
+  if (!config) return;
+  const valeurs = {};
+  document.querySelectorAll("#healthConfigFields [data-health-key]").forEach(entree => {
+    const valeur = (entree.value || "").trim();
+    if (valeur) valeurs[entree.dataset.healthKey] = valeur;
+  });
+  if (config.enabledToggle) {
+    const casee = document.getElementById("healthOidcEnabled");
+    valeurs["FABSUITE_OIDC_ENABLED"] = casee && casee.checked ? "1" : "0";
+  }
+  if (!Object.keys(valeurs).length) {
+    show_alert(
+      "Aucune valeur",
+      "Renseigne au moins un champ. Laisse vide un champ deja correct : il ne sera pas reecrit."
+    );
+    return;
+  }
+
+  let resultat;
+  try {
+    resultat = await eel.health_save_env(valeurs)();
+  } catch (e) {
+    show_alert("Configuration non enregistree", "Erreur : " + e);
+    return;
+  }
+  if (!resultat || resultat.error) {
+    show_alert(
+      "Configuration non enregistree",
+      (resultat && resultat.error) || "Erreur inconnue."
+    );
+    return;
+  }
+
+  // Attendre la fermeture complete : sinon le backdrop de la modale de
+  // configuration reste au-dessus de l'alerte et bloque les clics.
+  const modale = document.getElementById("healthConfigModal");
+  let affichee = false;
+  const afficher = () => {
+    if (affichee) return;
+    affichee = true;
+    show_alert(
+      "Configuration enregistree",
+      `Fichier : ${resultat.file}\n\nClique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».`
+    );
+  };
+  if (modale) {
+    modale.addEventListener("hidden.bs.modal", afficher, { once: true });
+    getModal("healthConfigModal").hide();
+    setTimeout(afficher, 500);
+  } else {
+    afficher();
+  }
+  refreshHealthPanel();
+}
+
+async function runHealthAction(bouton) {
+  const action = bouton.dataset.healthAction;
+  const arg = bouton.dataset.healthArg || "";
+  const confirmation = bouton.dataset.healthConfirm;
+  if (confirmation) {
+    const ok = await confirmDialog("Confirmation", confirmation);
+    if (!ok) return;
+  }
+
+  switch (action) {
+    case "backup":
+      eel.action_backup();
+      break;
+    case "verify":
+      eel.action_verify_snapshots();
+      break;
+    case "refresh":
+      refreshHealthPanel();
+      break;
+    case "update-no-backup":
+      eel.action_update_without_backup();
+      break;
+    case "restart-container":
+      eel.action_health_restart_container(arg);
+      break;
+    case "install-backup-timer":
+      eel.action_install_backup_timer();
+      break;
+    case "install-verify-timer":
+      eel.action_install_verify_timer();
+      break;
+    case "repair-env":
+      eel.action_repair_env();
+      break;
+    case "register-apps":
+      eel.action_register_apps();
+      break;
+    case "install":
+      eel.action_install();
+      break;
+    case "audit":
+      eel.action_audit();
+      break;
+    case "configure-notify":
+      openHealthConfig("notify");
+      break;
+    case "configure-oidc":
+      openHealthConfig("oidc");
+      break;
+    case "open-fabhome":
+    case "open-pretgo":
+      openHealthUrl(action === "open-fabhome" ? "fabhome" : "pretgo");
+      break;
+    default:
+      show_alert("Action inconnue", "Rafraîchis le journal de santé puis réessaie.");
+  }
+}
+
+async function openHealthUrl(cible) {
+  let resultat;
+  try {
+    resultat = await eel.health_open_url(cible)();
+  } catch (e) {
+    show_alert("Ouverture impossible", "Erreur : " + e);
+    return;
+  }
+  if (!resultat || resultat.error) {
+    show_alert("Ouverture impossible", (resultat && resultat.error) || "Erreur inconnue.");
+  }
 }
 
 /* ─── Action dispatch ─── */
@@ -1312,6 +1714,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Un passage en Local (ou un onglet SSH sans connexion) ne doit pas
       // laisser les lignes d'etat issues du serveur.
       refreshBackupCardStates();
+      refreshHealthPanel();
       eel.refresh_actions_state();
     });
   });
@@ -1389,6 +1792,24 @@ document.addEventListener("DOMContentLoaded", () => {
   const pretgoResetResultModal = document.getElementById("pretgoResetResultModal");
   if (pretgoResetResultModal) {
     pretgoResetResultModal.addEventListener("hide.bs.modal", clearPretgoResetResult);
+  }
+
+  // Sante de la suite : actions et configuration. Delegation sur la liste :
+  // les lignes sont reconstruites a chaque lecture.
+  const healthChecks = document.getElementById("healthChecks");
+  if (healthChecks) {
+    healthChecks.addEventListener("click", evenement => {
+      const bouton = evenement.target.closest("[data-health-action]");
+      if (bouton) runHealthAction(bouton);
+    });
+  }
+  const healthRefreshBtn = document.getElementById("healthRefresh");
+  if (healthRefreshBtn) {
+    healthRefreshBtn.addEventListener("click", refreshHealthPanel);
+  }
+  const healthConfigSaveBtn = document.getElementById("healthConfigSave");
+  if (healthConfigSaveBtn) {
+    healthConfigSaveBtn.addEventListener("click", saveHealthConfig);
   }
 
   // Espace & maintenance : rafraichissement manuel uniquement.
