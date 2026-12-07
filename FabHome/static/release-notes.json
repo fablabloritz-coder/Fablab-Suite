@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.37.1",
+      "date": "2026-12-07",
+      "title": "Client PretGo : tournée à l'heure de départ",
+      "notes": [
+        "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.37.1"
+    },
+    {
       "version": "1.37.0",
       "date": "2026-12-07",
       "title": "Lanceur : 3 px de flou par défaut sur les cartes d'outils",
