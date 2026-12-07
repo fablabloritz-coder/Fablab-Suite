@@ -19,7 +19,8 @@
         "La table des statuts d'outil n'est plus recopiée dans les routes : le lanceur lit celle de models, une seule source pour « En ligne », « Attention », « Maintenance » et « Hors ligne ».",
         "Fenêtre « Nouveautés » : accents rétablis dans les textes d'historique (évolutions, récente, mise à jour, renseignée, détail).",
         "Documentation : la règle de synchronisation des quatre copies de fabsuite_core est explicitée dans docs/APPLICATIONS.md."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.1"
     },
     {
       "version": "1.33.0",
