@@ -335,6 +335,158 @@
         "Le signalement est rattaché à la fiche de la personne, pas à sa classe ni à son année : il est conservé lors d'un changement de classe, d'une absence ou d'un retour à la rentrée."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.13.0"
+    },
+    {
+      "version": "1.12.1",
+      "date": "2026-12-03",
+      "title": "Catégories supprimées conservées",
+      "notes": [
+        "Les catégories de matériel, les catégories de personnes et les lieux supprimés ne réapparaissent plus après un redémarrage ou une mise à jour : les valeurs par défaut ne sont semées qu'à la création de la base."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.12.1"
+    },
+    {
+      "version": "1.12.0",
+      "date": "2026-11-30",
+      "title": "Authentification unifiée et suite e2e",
+      "notes": [
+        "Authentification unifiée : PretGo adopte le module de session commun à la suite et abandonne ses anciens écrans de connexion et de réinitialisation.",
+        "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.12.0"
+    },
+    {
+      "version": "1.11.4",
+      "date": "2026-11-26",
+      "title": "Retour : état du matériel constaté",
+      "notes": [
+        "Au retour, l'état du matériel peut être constaté : disponible, en réparation ou hors service, avec un motif facultatif — sur le retour complet comme sur le retour objet par objet.",
+        "Un matériel en réparation ou hors service n'est plus proposé aux réservations ; le scan et la fiche affichent ces états, et le motif reste consultable dans l'historique. Les anciens libellés « en panne » et « réformé » sont convertis automatiquement.",
+        "Sans choix explicite, le retour remet le matériel disponible comme avant ; le retour en masse reste inchangé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.11.4"
+    },
+    {
+      "version": "1.11.3",
+      "date": "2026-11-26",
+      "title": "Purge des rappels réversible",
+      "notes": [
+        "La purge des lignes de blocage redondantes ne supprime plus l'historique sans trace : chaque ligne retirée est archivée dans `rappels_email_log_archive` avec ses colonnes d'origine, la date d'archivage et le motif, ce qui permet une restauration SQL.",
+        "La table d'archive est créée dès `init_db()` et remplie en un seul `INSERT ... SELECT` avant le `DELETE` ; les tests vérifient le contenu colonne par colonne et la restauration complète de l'historique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.11.3"
+    },
+    {
+      "version": "1.11.2",
+      "date": "2026-11-18",
+      "title": "Historique des rappels alleger",
+      "notes": [
+        "Reprise douce au demarrage : les lignes de blocage redondantes des anciennes bases sont supprimees, une seule est conservee par episode",
+        "Les lignes envoyees et en echec ne sont jamais touchees : le rang de chaque tentative reste inchange"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.11.2"
+    },
+    {
+      "version": "1.11.1",
+      "date": "2026-11-18",
+      "title": "Historique des rappels plus lisible",
+      "notes": [
+        "Chaque tentative reelle affiche son rang sur la limite configuree (ex. 8/12) ; les lignes de blocage affichent « — » avec une infobulle",
+        "Dates et en-tetes tiennent sur une ligne, colonne Tentative centree"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.11.1"
+    },
+    {
+      "version": "1.11.0",
+      "date": "2026-11-18",
+      "title": "Compteur de rappels fiable",
+      "notes": [
+        "Le compteur de rappels ne compte plus les lignes de blocage : seules les tentatives reelles (envoyees ou en echec) comptent",
+        "L'affichage et les mails indiquent « tentative / limite configuree » (ex. 3/12) au lieu de « tentative suivante / tentatives passees »",
+        "Un seul enregistrement de blocage par episode : relever la limite debloque a nouveau le pret, et l'historique conserve le numero de chaque tentative"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.11.0"
+    },
+    {
+      "version": "1.10.10",
+      "date": "2026-11-15",
+      "title": "Badge d'alertes borne et chevauchements indexes",
+      "notes": [
+        "Le badge d'alertes affiche sur toutes les pages ne calcule plus la liste complete des alertes : il est plafonne a 99 et affiche \"99+\" au-dela, avec un calcul lui-meme borne (limite de risques et parcours des couples pret/reservation sans materialisation prealable). Le cumul des demandes des reservations chevauchantes passe d'une boucle par reservation a un index trie avec sommes cumulees, ce qui ramene N carres analyses de dates a N log N. Sur un jeu de 800 reservations actives, le badge tombe de 8 897 ms a 73 ms et le comptage complet de 8 584 ms a 1 102 ms. Les 84 alertes produites par le jeu de controle sont identiques a la version precedente, comme les 30 cas de conflits de creation."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.10"
+    },
+    {
+      "version": "1.10.9",
+      "date": "2026-11-15",
+      "title": "Un seul contexte par formulaire de reservation",
+      "notes": [
+        "Un formulaire de reservation verifie plusieurs materiaux et plusieurs categories d'un coup : capacites, prets actifs, reglages de retard, reservations existantes et materiaux etaient relus a chaque ligne. Ces lectures sont desormais faites une seule fois par soumission, puis partagees par tous les controles : un formulaire de 4 materiaux et 3 categories passe de 55 a 13 requetes SQL, avec exactement les memes messages de conflit (30 cas de controle compares, aucun ecart). Les fonctions restent utilisables sans contexte partage, avec le comportement precedent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.9"
+    },
+    {
+      "version": "1.10.8",
+      "date": "2026-11-15",
+      "title": "Controles de creation sans requetes par ligne",
+      "notes": [
+        "Les controles de creation d'un pret et d'une reservation par categorie relisent desormais capacites, prets actifs, reglages de retard et materiaux une seule fois par verification, au lieu d'une requete par reservation, par categorie et par materiel : sur un jeu de 30 prets et 30 reservations, la verification d'un pret passe de 254 a 9 requetes SQL. La lecture des materiaux est aussi decoupee en lots de 900 identifiants, pour rester sous la limite de parametres des anciennes versions de SQLite. Six tests couvrent ces controles, dont les demandes portees par materiel_id historique et par items_json multi-materiels, et mesurent leur budget SQL."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.8"
+    },
+    {
+      "version": "1.10.7",
+      "date": "2026-11-15",
+      "title": "Alertes de reservation sans requetes en boucle",
+      "notes": [
+        "Le calcul des alertes de reservation ne relance plus une requete par couple (reservation x categorie) : demandes, capacites de stock et prets actifs sont lus une seule fois puis reutilises, et les materiels d'une reservation arrivent en une requete au lieu d'un SELECT par identifiant. Sur un jeu de 40 prets et 40 reservations generant 40 alertes, une page passe de 5038 a 42 requetes SQL. Un test mesure desormais le budget SQL des pages pour empecher le retour de ces requetes en boucle."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.7"
+    },
+    {
+      "version": "1.10.6",
+      "date": "2026-11-15",
+      "title": "Reglages lus une seule fois par page",
+      "notes": [
+        "Les reglages de retard ne sont plus relus pour chaque pret affiche : ils viennent du cache de la requete au lieu d'ouvrir une connexion par ligne. Sur un jeu de 40 prets et 40 reservations, une page courante passe de 90 a 18 requetes SQL (292 avant les deux corrections)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.6"
+    },
+    {
+      "version": "1.10.5",
+      "date": "2026-11-15",
+      "title": "Alertes sans recalcul a chaque page",
+      "notes": [
+        "Le badge d'alertes ne recalcule plus l'ensemble des risques de reservation a chaque page : le compte est conserve 60 secondes en cache et vide des qu'une action modifie les donnees, donc une action de l'utilisateur se voit immediatement. Mesure sur une base de 12 reservations : une page courante passe de 164 a 98 requetes SQL et ne recalcule les risques qu'une fois par minute."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.5"
+    },
+    {
+      "version": "1.10.4",
+      "date": "2026-11-15",
+      "title": "Cache et compression HTTP",
+      "notes": [
+        "Le navigateur garde desormais les fichiers CSS, JavaScript et images une heure (Cache-Control public, max-age=3600), ce qui supprime une revalidation a chaque page ; les pages HTML et les reponses JSON sont compressees en gzip quand le navigateur l'accepte (Vary: Accept-Encoding)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.4"
+    },
+    {
+      "version": "1.10.3",
+      "date": "2026-11-15",
+      "title": "Attente de verrou SQLite",
+      "notes": [
+        "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.3"
+    },
+    {
+      "version": "1.10.2",
+      "date": "2026-11-14",
+      "title": "Filtre des retours partiels",
+      "notes": [
+        "<strong>Filtre « Retours partiels »</strong> — la page Retour n'affiche que les prêts entamés dont un objet au moins est déjà revenu, pour retrouver en un clic ce qu'il reste à récupérer ; la recherche par nom reste combinable avec le filtre."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.2"
     }
   ],
   "_source": "manuel"
