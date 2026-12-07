@@ -56,10 +56,10 @@ function Get-MissingCacheFiles {
 
 function Resolve-PythonCommand {
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        return @("py", "-3")
+        return "py"
     }
     if (Get-Command python -ErrorAction SilentlyContinue) {
-        return @("python")
+        return "python"
     }
     throw "Python introuvable. Installe Python 3 puis relance."
 }
@@ -307,7 +307,13 @@ else {
     Write-WarnMsg "Aucun workspace local valide detecte. Le mode local GUI restera indisponible."
 }
 
-$pythonCmd = Resolve-PythonCommand
+try {
+    $pythonCmd = Resolve-PythonCommand
+}
+catch {
+    Write-Host "[ERREUR] $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
 
 $scriptRoot = $null
 if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
@@ -337,12 +343,11 @@ else {
 }
 
 Write-Info "Lancement de fabsuite_ssh_gui.py"
-if ($pythonCmd.Count -eq 2) {
-    & $pythonCmd[0] $pythonCmd[1] $guiToRun
+$pythonArgs = @()
+if ($pythonCmd -eq "py") {
+    $pythonArgs = @("-3")
 }
-else {
-    & $pythonCmd[0] $guiToRun
-}
+& $pythonCmd @pythonArgs $guiToRun
 
 # Fermeture automatique du terminal quand le GUI se ferme
 exit $LASTEXITCODE
