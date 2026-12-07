@@ -272,6 +272,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.37.0 — 2026-12-07
+
+#### Lanceur : 3 px de flou par défaut sur les cartes d'outils
+
+- Les cartes d'outils du lanceur démarrent à 3 px de flou au lieu de 0, sans toucher au fond photo, au voile ni à la teinte.
+- Les profils existants dont le flou n'a jamais été réglé (valeur absente ou 0 px, l'ancien défaut) sont alignés une seule fois sur 3 px ; toute valeur choisie entre 1 et 10 px est conservée et la migration n'est pas rejouée.
+- Le curseur et l'aperçu des Réglages des outils affichent la même valeur par défaut.
+
+---
+
 ### v1.36.0 — 2026-12-07
 
 #### Retrait de CalDAV et des widgets calendrier

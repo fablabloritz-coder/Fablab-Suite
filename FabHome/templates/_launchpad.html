@@ -1,5 +1,5 @@
 <section class="launchpad" aria-labelledby="launchpad-title"
-         style="--launchpad-app-vignette: {{ (settings.get('launchpad_vignette', 80)|int) / 100 }}; --launchpad-app-blur: {{ settings.get('launchpad_blur', 3)|int }}px; --launchpad-app-tint: {{ (settings.get('launchpad_tint', 30)|int) / 100 }};">
+         style="--launchpad-app-vignette: {{ (settings.get('launchpad_vignette', 80)|int) / 100 }}; --launchpad-app-blur: {{ settings.get('launchpad_blur', suite_blur_default)|int }}px; --launchpad-app-tint: {{ (settings.get('launchpad_tint', 30)|int) / 100 }};">
     <header class="launchpad-header">
         <h2 class="launchpad-title" id="launchpad-title">Applications FabSuite</h2>
         <div class="launchpad-status-panel">

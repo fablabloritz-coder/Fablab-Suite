@@ -1691,7 +1691,7 @@ body.lz-theme-light .launchpad-app {
     background-position: center;
     background-repeat: no-repeat;
     background-size: cover;
-    filter: blur(var(--launchpad-app-blur, 3px));
+    filter: blur(var(--launchpad-app-blur));
     transform: scale(1.04);
     pointer-events: none;
 }

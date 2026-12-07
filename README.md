@@ -6,7 +6,7 @@ Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Do
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.33.3 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.37.0 |
 | Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.20.2 |
 | PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.26.3 |
 | FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.16.2 |

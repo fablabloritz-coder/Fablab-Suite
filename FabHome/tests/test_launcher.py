@@ -940,7 +940,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         for app_id in ('pretgo', 'fabtrack', 'fabboard', 'fabinventory'):
             self.assertIn(f'/static/img/apps/{app_id}.webp', body)
         self.assertIn('Ouvrir', body)
-        self.assertIn('--launchpad-app-blur: 0px', body)
+        self.assertIn('--launchpad-app-blur: 3px', body)
         self.assertIn('--launchpad-app-vignette: 0.8', body)
         self.assertIn('--launchpad-app-tint: 0.25', body)
         self.assertIn('launchpad-app-media', body)
@@ -1145,6 +1145,71 @@ class FabHomeLauncherTests(unittest.TestCase):
             [tuple(row) for row in again.values()],
             [tuple(row) for row in rows.values()])
 
+    def test_le_flou_par_defaut_est_3px_sur_un_profil_neuf(self):
+        app = self._register_tool('pretgo')
+        self.assertIsNone(app['background_blur'])
+        body = self._home()
+        self.assertIn('--launchpad-app-blur: 3px', body)
+        reglages = self.admin.get('/outils').get_data(as_text=True)
+        self.assertIn('value="3"', reglages)
+        self.assertIn('3 px', reglages)
+
+    def test_la_migration_du_flou_ne_touche_pas_une_valeur_choisie(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'blur-default.db')
+            conn = sqlite3.connect(path)
+            conn.execute("""
+                CREATE TABLE suite_apps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE,
+                    app_id TEXT NOT NULL DEFAULT '',
+                    background_url TEXT NOT NULL DEFAULT '',
+                    background_opacity INTEGER NOT NULL DEFAULT 20,
+                    background_blur INTEGER,
+                    background_vignette INTEGER,
+                    background_color TEXT,
+                    color TEXT NOT NULL DEFAULT '#6c757d'
+                )
+            """)
+            conn.executemany(
+                "INSERT INTO suite_apps (url, app_id, background_blur) "
+                "VALUES (?, ?, ?)",
+                [('http://absent.test', 'absent', None),
+                 ('http://zero.test', 'zero', 0),
+                 ('http://regle.test', 'regle', 4)])
+            conn.execute('PRAGMA user_version = 2026120701')
+            conn.commit()
+            conn.close()
+
+            old_path = self.models.DB_PATH
+            self.models.DB_PATH = path
+            try:
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                first = {row['app_id']: row['background_blur']
+                         for row in conn.execute(
+                             'SELECT app_id, background_blur FROM suite_apps')}
+                # Un 0 explicitement choisi APRES la migration doit survivre
+                # à un redémarrage : la migration n'est pas rejouée.
+                conn.execute(
+                    'UPDATE suite_apps SET background_blur=0 '
+                    "WHERE app_id='regle'")
+                conn.commit()
+                conn.close()
+                self.models.init_db()
+                conn = sqlite3.connect(path)
+                conn.row_factory = sqlite3.Row
+                second = {row['app_id']: row['background_blur']
+                          for row in conn.execute(
+                              'SELECT app_id, background_blur FROM suite_apps')}
+                conn.close()
+            finally:
+                self.models.DB_PATH = old_path
+
+        self.assertEqual(first, {'absent': 3, 'zero': 3, 'regle': 4})
+        self.assertEqual(second, {'absent': 3, 'zero': 3, 'regle': 0})
+
     def test_les_colonnes_de_rendu_sont_nullables_et_migrent(self):
         app = self._register_tool('fabboard')
         self.assertIsNone(app['background_blur'])
@@ -1188,7 +1253,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertEqual(migrated['background_url'], '/uploads/suite-bg/a.png')
         self.assertEqual(migrated['background_opacity'], 25)
         self.assertEqual(migrated['color'], '#abcdef')
-        self.assertIsNone(migrated['background_blur'])
+        self.assertEqual(migrated['background_blur'], 3)
         self.assertIsNone(migrated['background_vignette'])
 
     # ── Écran de réglages des outils ──────────────────────

@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.37.0",
+      "date": "2026-12-07",
+      "title": "Lanceur : 3 px de flou par défaut sur les cartes d'outils",
+      "notes": [
+        "Les cartes d'outils du lanceur démarrent à 3 px de flou au lieu de 0, sans toucher au fond photo, au voile ni à la teinte.",
+        "Les profils existants dont le flou n'a jamais été réglé (valeur absente ou 0 px, l'ancien défaut) sont alignés une seule fois sur 3 px ; toute valeur choisie entre 1 et 10 px est conservée et la migration n'est pas rejouée.",
+        "Le curseur et l'aperçu des Réglages des outils affichent la même valeur par défaut."
+      ]
+    },
+    {
       "version": "1.36.0",
       "date": "2026-12-07",
       "title": "Retrait de CalDAV et des widgets calendrier",
