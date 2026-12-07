@@ -524,6 +524,186 @@ html, body {
   font-family: 'Consolas', monospace;
 }
 
+/* ═══ SANTE DE LA SUITE (CENTRE DE CONTROLE) ═══ */
+#healthCard .card-header {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+#healthCard #healthRefresh {
+  flex: 0 0 auto;
+}
+.health-last {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+.health-last--blocked {
+  color: #a02c20;
+}
+.health-last--attention {
+  color: #8a5a00;
+}
+.health-summary {
+  background: #e4e7eb;
+  color: #4b5563;
+  font-family: 'Consolas', monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.health-summary--ok {
+  background: #e3f3e8;
+  color: #1e6b3a;
+}
+.health-summary--attention {
+  background: #fdf0d5;
+  color: #8a5a00;
+}
+.health-summary--blocked {
+  background: #fbe3e0;
+  color: #a02c20;
+}
+.health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.health-empty {
+  padding: 8px 10px;
+  border: 1px dashed var(--card-border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.health-row {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.1fr) minmax(220px, 1.6fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 7px 9px;
+  border: 1px solid var(--card-border);
+  border-left: 4px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+.health-row--ok {
+  border-left-color: #2e8b57;
+}
+.health-row--attention {
+  border-left-color: #d68910;
+  background: #fffdf7;
+}
+.health-row--blocked {
+  border-left-color: #c0392b;
+  background: #fffafa;
+}
+.health-row--info {
+  border-left-color: var(--accent);
+}
+.health-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.health-state {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 10px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: #e4e7eb;
+  color: #4b5563;
+}
+.health-state--ok {
+  background: #e3f3e8;
+  color: #1e6b3a;
+}
+.health-state--attention {
+  background: #fdf0d5;
+  color: #8a5a00;
+}
+.health-state--blocked {
+  background: #fbe3e0;
+  color: #a02c20;
+}
+.health-state--info {
+  background: #e6eef6;
+  color: #335b7d;
+}
+.health-label {
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.health-body {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.42;
+}
+.health-cause {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.health-detail {
+  color: var(--text-muted);
+}
+.health-action {
+  margin-top: 3px;
+  color: var(--text-secondary);
+}
+.health-action-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.health-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+.health-action-btn {
+  white-space: normal;
+  max-width: 230px;
+  font-size: 0.72rem;
+}
+.health-config-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.health-config-toggle {
+  margin-bottom: 4px;
+}
+.health-config-field label {
+  display: block;
+  margin-bottom: 1px;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.health-config-key {
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-family: 'Consolas', monospace;
+  font-size: 0.65rem;
+}
+@media (max-width: 1100px) {
+  .health-row {
+    grid-template-columns: 1fr;
+  }
+  .health-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .health-action-btn {
+    max-width: none;
+  }
+}
+
 /* ═══ RESPONSIVE ═══ */
 @media (max-height: 700px) {
   .terminal-section {

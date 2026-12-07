@@ -19,7 +19,15 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
       disabled: false,
       selectedOptions: [],
       style: {},
-      appendChild() {},
+      dataset: {},
+      children: [],
+      appendChild(enfant) {
+        this.children.push(enfant);
+        return enfant;
+      },
+      append(...enfants) {
+        enfants.forEach((enfant) => this.appendChild(enfant));
+      },
       classList: { add() {}, remove() {} },
       addEventListener(type, fonction) {
         (ecouteurs[type] = ecouteurs[type] || []).push(fonction);
@@ -67,6 +75,9 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
   const document = {
     getElementById: getElement,
     createElement,
+    createTextNode(texte) {
+      return { textContent: String(texte) };
+    },
     querySelectorAll(selector) {
       if (selector === ".ssh-btn") return sshButtons;
       if (selector === ".modal.show") return Array.from(modals);

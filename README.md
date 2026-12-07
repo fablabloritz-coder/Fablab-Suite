@@ -54,6 +54,19 @@ Structure principale :
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
 - `deploy_core/` (scaffold moteur de workflow unifié)
 
+## Centre de contrôle (GUI FabSuite)
+
+La carte **Santé de la suite** du GUI (`fabsuite_ssh_gui.py`, mode Serveur SSH)
+relit chaque contrôle et affiche, pour chacun, une cause en clair et l'action
+exacte, avec un bouton qui l'exécute côté serveur : relancer un conteneur
+arrêté, relancer la sauvegarde, installer un timer, configurer les alertes
+webhook/e-mail, renseigner le SSO ou rouvrir FabHome. Une sauvegarde non
+vérifiée arrête la mise à jour ; la dérogation « Mettre à jour sans sauvegarde
+vérifiée » demande une confirmation explicite et n'est jamais choisie par
+défaut. Une source absente est nommée ; « Réenregistrer les sources » les
+redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
+comme sa propre source). Aucune action ne demande de ligne de commande.
+
 ## Installation recommandée (méthode unique)
 
 Lancer le GUI depuis Windows (PowerShell) — utilise le cache local, télécharge si absent :
