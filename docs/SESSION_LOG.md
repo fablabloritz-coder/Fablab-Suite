@@ -21,7 +21,7 @@ action imperative.
 - Un échec d'écriture SFTP (droit, disque plein) n'est plus présenté comme une coupure SSH.
 
 **Versions**
-- GUI FabSuite 2.1 → 2.2 ; cache du lanceur schéma 3 → 4. Aucune des cinq applications ne change de comportement : pas de nouvelle version d'application ni de release.
+- GUI FabSuite 2.1 → 2.2 ; cache du lanceur schéma 3 → 4. Aucune des cinq applications ne change de comportement : pas de nouvelle version d'application. Release GUI 2.2 : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabsuite-gui-v2.2
 
 **Vérifié**
 - 539 tests racine OK (5 skips), dont 13 nouveaux tests de réparation : module absent renvoyé, helper non exécutable corrigé, module dans `INSTALL_DIR` seul accepté, helper sain non réécrit, upload qui refuse de dire « prêt » si le module reste absent, refus d'écriture SFTP non confondu avec une coupure, messages avec chemins et droits `x`/`r`/`w`.
