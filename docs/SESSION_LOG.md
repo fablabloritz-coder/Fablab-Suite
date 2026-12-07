@@ -8052,3 +8052,50 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   les données Pronote réelles : captures sur payloads représentatifs.
 - Le déplacement réel dans l'établissement et la pertinence du lieu de repli
   choisi par Steven.
+
+## Passe « Lanceur Windows : module racine du cache » (P29)
+
+**Construit**
+- `fabsuite_health.py` est ajoute aux fichiers **obligatoires** du cache de
+  `run_fabsuite_ssh.ps1`. Le GUI l'importe depuis la piece du centre de
+  controle (PR #213) : sans lui, le lanceur telechargeait un cache incomplet et
+  mourait sur `ModuleNotFoundError: No module named 'fabsuite_health'` avant
+  d'ouvrir la fenetre.
+- `$cacheSchemaVersion` passe de 2 a 3. Le manifeste compare toujours
+  `file_count` aux deux listes (17 avant, 18 apres) : un cache v2 est donc
+  retelecharge meme sans `-Update`. Un fichier liste mais absent du disque force
+  aussi le rafraichissement (antivirus, suppression manuelle).
+- Le garde-fou `$requiresCore` est etendu, pas double : a chaque lancement, le
+  script verifie que tous les fichiers obligatoires sont dans le cache et
+  s'arrete sur un message lisible (« Le GUI necessite fabsuite_health.py,
+  absent(s) du cache (...) ») au lieu du traceback Python. Un echec de
+  telechargement d'un fichier obligatoire donne le meme type de message. La
+  presence est lue sur le disque (helper unique `Get-MissingCacheFiles`), donc
+  un 404 transitoire sur un fichier optionnel ne bloque plus le lancement tant
+  que la copie en cache est la.
+- `tests/test_launcher_cache_modules.py` (8 tests) : extraction AST des imports
+  de premier niveau de `fabsuite_ssh_gui.py`, exclusion de la stdlib et des
+  modules installes par `_ensure_package`, puis controle que chaque module
+  racine figure dans `$requiredFiles` / `$optionalFiles` lus dans le script.
+  Le test verifie aussi le schema 3, le compte de fichiers du manifeste, la
+  presence des fichiers obligatoires dans le depot et le parse PowerShell.
+
+**Verifie**
+- `pwsh 7.7` (Linux) : le script se parse sans erreur ; execution reelle avec
+  `LOCALAPPDATA` simule et un stub de lancement Python :
+  cache vide -> 18 fichiers telecharges dont `fabsuite_health.py` ;
+  cache v2 (schema 2, 17 fichiers, module supprime) -> retelecharge et repare ;
+  cache a jour -> « Cache deja pret », aucun telechargement.
+- Injection 1 (module obligatoire non telecharge) et injection 2 (fichier
+  absent de GitHub, 404) : message lisible, pas de traceback.
+- GUI lance depuis le cache reconstruit (Python, eel/paramiko installes) :
+  serveur Eel demarre et `index.html` servi en HTTP 200 (40 Ko, « FabSuite »).
+- Racine : 508 tests OK (500 + 8), ruff OK, `git diff --check` OK.
+
+**Non verifie**
+- Fenetre Windows reelle : l'environnement de build n'a pas de bureau Windows.
+  Le lanceur a ete execute sous PowerShell 7 Linux, et le GUI a demarre en
+  serveur sans fenetre visible ; l'ouverture de la fenetre Edge/Chrome reste a
+  confirmer sur le poste de Steven.
+- Le couple Windows `py -3` / `python` (resolveur du lanceur) n'a pas ete
+  exerce sur Windows : un stub a servi a la place.

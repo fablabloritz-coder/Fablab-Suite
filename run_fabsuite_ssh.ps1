@@ -40,6 +40,20 @@ function Invoke-Download {
     Invoke-WebRequest @invokeParams
 }
 
+function Get-MissingCacheFiles {
+    param([string[]]$Files)
+
+    # Verite du disque : un telechargement en echec peut laisser la copie
+    # precedente en place, et un fichier peut avoir ete supprime ou bloque.
+    $missing = @()
+    foreach ($rel in $Files) {
+        if (-not (Test-Path -Path (Join-Path $cacheRoot $rel) -PathType Leaf)) {
+            $missing += $rel
+        }
+    }
+    return $missing
+}
+
 function Resolve-PythonCommand {
     if (Get-Command py -ErrorAction SilentlyContinue) {
         return @("py", "-3")
@@ -154,10 +168,11 @@ $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
 $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 2
+$cacheSchemaVersion = 3
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
+    "fabsuite_health.py",
     "fabsuite-ubuntu.sh",
     "fabsuite-ubuntu.env.example",
     "INSTALL_UBUNTU.md",
@@ -200,6 +215,11 @@ if (-not $needRefresh -and (Test-Path $manifestPath)) {
         if ($manifest.PSObject.Properties.Name -contains "schema_version") {
             $manifestSchema = [int]$manifest.schema_version
         }
+        # Un fichier efface ou bloque par l'antivirus doit etre retente meme si
+        # le manifeste est a jour : le GUI importe ces modules au demarrage.
+        if (@(Get-MissingCacheFiles -Files ($requiredFiles + $optionalFiles)).Count -gt 0) {
+            $needRefresh = $true
+        }
         if (($manifest.raw_base -ne $rawBase) -or ($manifest.file_count -ne $expectedCount) -or ($manifestSchema -ne $cacheSchemaVersion)) {
             $needRefresh = $true
         }
@@ -219,10 +239,14 @@ if ($needRefresh) {
         $url = "$rawBase/$rel"
         $out = Join-Path $cacheRoot $rel
         Write-Info "Telechargement: $rel"
-        Invoke-Download -Url $url -OutFile $out
+        try {
+            Invoke-Download -Url $url -OutFile $out
+        }
+        catch {
+            throw "Le GUI necessite $rel, absent du cache : telechargement impossible depuis $url. Verifie la connexion puis relance ce script."
+        }
     }
 
-    $optionalMissing = @()
     foreach ($rel in $optionalFiles) {
         $url = "$rawBase/$rel"
         $out = Join-Path $cacheRoot $rel
@@ -231,22 +255,8 @@ if ($needRefresh) {
             Invoke-Download -Url $url -OutFile $out
         }
         catch {
-            $optionalMissing += $rel
             Write-WarnMsg "Fichier optionnel indisponible: $rel"
         }
-    }
-
-    $guiText = ""
-    try {
-        $guiText = Get-Content -Raw -Path $guiPath
-    }
-    catch {
-        $guiText = ""
-    }
-
-    $requiresCore = ($guiText -match "(?m)^from deploy_core import") -or ($guiText -match "(?m)^import deploy_core")
-    if ($requiresCore -and $optionalMissing.Count -gt 0) {
-        throw "Le GUI telecharge necessite deploy_core, mais certains fichiers sont manquants sur GitHub: $($optionalMissing -join ', ')"
     }
 
     $manifestObj = @{
@@ -261,6 +271,31 @@ if ($needRefresh) {
 else {
     Write-Info "Cache deja pret: $cacheRoot"
     Write-WarnMsg "Ajoute -Update pour forcer la recuperation de la derniere version."
+}
+
+# Garde-fou : le GUI importe des modules racine du depot (deploy_core,
+# fabsuite_health). S'il en manque un dans le cache, Python s'arrete sur un
+# `ModuleNotFoundError` avant d'ouvrir la fenetre. On verifie donc, a chaque
+# lancement, que les fichiers listes ci-dessus sont bien la, avec un message
+# actionnable. `tests/test_launcher_cache_modules.py` verifie qu'aucun import
+# racine du GUI n'est oublie dans `$requiredFiles` / `$optionalFiles`.
+$guiText = ""
+try {
+    $guiText = Get-Content -Raw -Path $guiPath
+}
+catch {
+    $guiText = ""
+}
+
+$guiNeedsCore = $guiText -match '(?m)^(from|import)\s+deploy_core'
+$guardedFiles = $requiredFiles
+if ($guiNeedsCore) {
+    $guardedFiles += $optionalFiles
+}
+$missingFiles = @(Get-MissingCacheFiles -Files $guardedFiles)
+
+if ($missingFiles.Count -gt 0) {
+    throw "Le GUI necessite $($missingFiles -join ', '), absent(s) du cache ($cacheRoot). Verifie la connexion puis relance ce script avec -Update."
 }
 
 $localWorkspace = Ensure-LocalWorkspace -AppRoot $appRoot -RepoOwner $RepoOwner -RepoName $RepoName -Branch $Branch -ForceRefresh:$Update.IsPresent
