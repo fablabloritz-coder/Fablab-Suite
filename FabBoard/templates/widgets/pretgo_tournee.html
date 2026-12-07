@@ -169,7 +169,8 @@
     font-size: calc(0.82rem * var(--ws, 1));
     text-align: center;
 }
-.widget-pretgo-tournee .pt-empty-icon { font-size: 1.8em; }
+.widget-pretgo-tournee .pt-empty-icon { font-size: 1.8em; color: #38bdf8; }
+.widget-pretgo-tournee .pt-empty-icon.success { color: #4ade80; }
 .widget-pretgo-tournee .pt-spinner {
     width: 1.35em;
     height: 1.35em;
@@ -279,7 +280,7 @@
             const message = (payload && payload.error) || 'PretGo ou Pronote ne répond pas.';
             stopsEl.innerHTML = `
                 <div class="pt-empty">
-                    <div class="pt-empty-icon">🚶</div>
+                    <i class="bi bi-signpost-split pt-empty-icon" aria-hidden="true"></i>
                     <div><strong>Tournée indisponible</strong></div>
                     <div>${esc(message)}</div>
                 </div>
@@ -310,7 +311,7 @@
         if (!stops.length) {
             stopsEl.innerHTML = `
                 <div class="pt-empty">
-                    <div class="pt-empty-icon">✅</div>
+                    <i class="bi bi-check-circle pt-empty-icon success" aria-hidden="true"></i>
                     <div><strong>Aucun élève en tournée</strong></div>
                     <div>Aucun arrêt à afficher pour cette sélection.</div>
                 </div>

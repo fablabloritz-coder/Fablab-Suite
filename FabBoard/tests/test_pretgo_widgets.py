@@ -236,6 +236,8 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertIn("Tournée du jour", html)
         self.assertIn("Sélection partielle", html)
         self.assertIn("Dernière récupération", html)
+        self.assertIn("bi bi-signpost-split", html)
+        self.assertIn("bi bi-check-circle", html)
         self.assertIn("/api/pretgo/tournee", html)
         self.assertNotIn("http://pretgo.test:5000", html)
         self.assertIn('"nombre_max_arrets": 4', html)
@@ -260,6 +262,9 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertIn("Allergène", html)
         self.assertIn("Label qualité", html)
         self.assertIn('"afficher_weekend": true', html)
+        self.assertIn("container-type: inline-size", html)
+        self.assertIn("bi bi-egg-fried", html)
+        self.assertIn("max-width: 70ch", html)
 
     def test_url_docker_remplace_localhost_par_le_gateway(self):
         with mock.patch.object(self.api_pretgo.os.path, "exists", return_value=True):

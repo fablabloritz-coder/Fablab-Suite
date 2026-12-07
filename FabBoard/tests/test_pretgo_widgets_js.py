@@ -101,6 +101,18 @@ class PretGoWidgetsJsTests(unittest.TestCase):
         self.assertNotIn("14/12", html)
         self.assertNotIn("lundi 14", html)
 
+    def test_menus_cinq_jours_complets_sans_semaine_suivante(self):
+        scenario = self.scenarios["menus_semaine_longue"]
+        html = scenario["html"]
+        self.assertEqual(html.count('class="pm-day '), 5)
+        self.assertIn("lundi", html)
+        self.assertIn("vendredi", html)
+        self.assertIn("Salade de lentilles vertes", html)
+        self.assertIn("purée de pommes de terre maison", html)
+        self.assertNotIn("NE DOIT PAS APPARAÎTRE", html)
+        self.assertNotIn("2026-12-14", html)
+        self.assertFalse(scenario["todayHidden"])
+
     def test_menus_cache_conserve_la_donnee_et_affiche_son_age(self):
         scenario = self.scenarios["menus_cache"]
         self.assertIn("Donnée en cache", scenario["state"])

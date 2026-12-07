@@ -250,6 +250,44 @@ function menus(extra) {
     }, extra);
 }
 
+function menusLongue() {
+    const jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
+    const days = [];
+    for (let i = 0; i < jours.length; i += 1) {
+        const numero = String(7 + i).padStart(2, '0');
+        days.push({
+            date: '2026-12-' + numero,
+            weekday: jours[i],
+            meals: ['midi', 'soir'].map(function (kind) {
+                return {
+                    kind: kind,
+                    label: kind === 'midi' ? 'DÉJEUNER' : 'DÎNER',
+                    dishes: [
+                        { category: 'Entrée', items: [{ name: 'Salade de lentilles vertes, œuf mimosa et vinaigrette à l\'échalote', allergens: ['Œuf', 'Moutarde'], quality_labels: ['Produits locaux'] }] },
+                        { category: 'Plat', items: [{ name: 'Filet de poulet rôti aux herbes, purée de pommes de terre maison', allergens: ['Lait'], quality_labels: ['Fait maison'] }] },
+                        { category: 'Accompagnement', items: [{ name: 'Haricots verts persillés', allergens: [], quality_labels: ['Produits locaux'] }] },
+                        { category: 'Dessert', items: [{ name: 'Compote de pommes et biscuit sablé', allergens: ['Gluten', 'Lait'], quality_labels: [] }] },
+                    ],
+                };
+            }),
+        });
+    }
+    days.push({
+        date: '2026-12-14',
+        weekday: 'lundi',
+        meals: [{ kind: 'midi', label: 'DÉJEUNER', dishes: [
+            { category: 'Plat', items: [{ name: 'NE DOIT PAS APPARAÎTRE', allergens: [], quality_labels: [] }] },
+        ] }],
+    });
+    return {
+        week_start: '2026-12-07',
+        week_end: '2026-12-13',
+        today: '2026-12-09',
+        source: 'PageMenus',
+        days: days,
+    };
+}
+
 async function main() {
     const resultats = {};
 
@@ -300,6 +338,19 @@ async function main() {
             error: '',
             warning: '',
             fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_semaine_longue = await scenario(
+        'pretgo_menus.html',
+        { afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
+        {
+            state: 'fresh',
+            data: menusLongue(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-09T09:30:00+00:00',
             age_seconds: 0,
         }
     );

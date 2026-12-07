@@ -213,7 +213,7 @@ def menus():
             exc.code,
             config_url=(
                 PRONOTE_SETTINGS_PATH
-                if exc.code == "pronote_unavailable"
+                if exc.code in ("pronote_unavailable", "menu_forbidden")
                 else ""
             ),
         )

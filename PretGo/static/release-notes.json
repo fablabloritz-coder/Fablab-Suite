@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.26.4",
+      "date": "2026-12-07",
+      "title": "Menus : droit manquant actionnable et cache documenté",
+      "notes": [
+        "Un refus Pronote renvoie un message français actionnable (droit probablement manquant, sinon vérifier la connexion) avec config_url vers les réglages ; le message Pronote brut reste dans le journal",
+        "Le cache hebdomadaire est documenté comme mémoire de processus, perdu au redémarrage ; les tests couvrent lundi 00:00, dimanche soir, le passage de semaine et l'absence de requête automatique pour la semaine suivante"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.4"
+    },
+    {
       "version": "1.26.3",
       "date": "2026-12-07",
       "title": "Performance : page Personnes et réglages",

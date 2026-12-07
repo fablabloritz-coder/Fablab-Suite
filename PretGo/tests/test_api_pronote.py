@@ -362,12 +362,13 @@ class ApiPronoteTests(unittest.TestCase):
 
     def test_menus_forbidden_returns_a_json_403(self):
         from routes import api_pronote
+        from pronote_config import PRONOTE_SETTINGS_PATH
 
         with mock.patch.object(
             api_pronote,
             "get_menus",
             side_effect=pronote_menus.MenusAccessDenied(
-                "refus Pronote : droit « consulter le menu » manquant"
+                pronote_menus.MENU_FORBIDDEN_MESSAGE
             ),
         ):
             response = self.client.get(
@@ -377,7 +378,10 @@ class ApiPronoteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         payload = response.get_json()
         self.assertEqual(payload["code"], "menu_forbidden")
-        self.assertIn("refus Pronote", payload["error"])
+        self.assertIn("consulter le menu", payload["error"])
+        self.assertEqual(payload["config_url"], PRONOTE_SETTINGS_PATH)
+        self.assertNotIn("Droit insuffisant", payload["error"])
+        self.assertNotIn("Traceback", response.get_data(as_text=True))
 
     def test_menus_unavailable_returns_a_json_503(self):
         from routes import api_pronote
@@ -464,6 +468,63 @@ class MenusServiceTests(unittest.TestCase):
         )
 
         self.assertEqual(calls, [dt.date(2026, 12, 7), dt.date(2026, 12, 14)])
+
+    def test_monday_midnight_and_sunday_evening_share_one_request(self):
+        """Lundi 00:00 et dimanche 23:59 tombent dans la meme semaine ISO."""
+        calls = []
+        gateway = pronote_menus.MenusGateway(
+            fetch_week=lambda week: calls.append(week) or self._payload(week)
+        )
+
+        lundi = menus_service.get_menus(
+            dt.date(2026, 12, 7), gateway_factory=lambda: gateway
+        )
+        dimanche = menus_service.get_menus(
+            dt.date(2026, 12, 13), gateway_factory=lambda: gateway
+        )
+
+        self.assertEqual(lundi["week_start"], "2026-12-07")
+        self.assertEqual(dimanche["week_start"], "2026-12-07")
+        self.assertEqual(calls, [dt.date(2026, 12, 7)])
+
+    def test_sunday_evening_then_monday_midnight_starts_a_new_week(self):
+        """Le passage de semaine change la cle et ne fait qu'une requete."""
+        calls = []
+        gateway = pronote_menus.MenusGateway(
+            fetch_week=lambda week: calls.append(week) or self._payload(week)
+        )
+
+        dimanche = menus_service.get_menus(
+            dt.date(2026, 12, 13), gateway_factory=lambda: gateway
+        )
+        lundi = menus_service.get_menus(
+            dt.date(2026, 12, 14), gateway_factory=lambda: gateway
+        )
+        mardi = menus_service.get_menus(
+            dt.date(2026, 12, 15), gateway_factory=lambda: gateway
+        )
+
+        self.assertEqual(dimanche["week_start"], "2026-12-07")
+        self.assertEqual(lundi["week_start"], "2026-12-14")
+        self.assertEqual(mardi["week_start"], "2026-12-14")
+        self.assertEqual(calls, [dt.date(2026, 12, 7), dt.date(2026, 12, 14)])
+
+    def test_cache_is_lost_when_the_pretgo_process_restarts(self):
+        """Le cache est en memoire : un redemarrage refait une requete."""
+        calls = []
+        gateway = pronote_menus.MenusGateway(
+            fetch_week=lambda week: calls.append(week) or self._payload(week)
+        )
+
+        menus_service.get_menus(
+            dt.date(2026, 12, 7), gateway_factory=lambda: gateway
+        )
+        menus_service.clear_cache()
+        menus_service.get_menus(
+            dt.date(2026, 12, 7), gateway_factory=lambda: gateway
+        )
+
+        self.assertEqual(calls, [dt.date(2026, 12, 7), dt.date(2026, 12, 7)])
 
 
 class MenuParsingTests(unittest.TestCase):
@@ -632,7 +693,11 @@ class MenuParsingTests(unittest.TestCase):
         with self.assertRaises(pronote_menus.MenusAccessDenied) as caught:
             pronote_menus.fetch_menu_week(client, dt.date(2026, 12, 7))
 
-        self.assertIn("refus Pronote : Droit insuffisant", str(caught.exception))
+        self.assertEqual(str(caught.exception), pronote_menus.MENU_FORBIDDEN_MESSAGE)
+        self.assertIn("consulter le menu", str(caught.exception))
+        self.assertIn("Connexion Pronote", str(caught.exception))
+        self.assertNotIn("Droit insuffisant", str(caught.exception))
+        self.assertLess(len(str(caught.exception)), 300)
         self.assertEqual(caught.exception.status, 403)
         self.assertEqual(caught.exception.code, "menu_forbidden")
 

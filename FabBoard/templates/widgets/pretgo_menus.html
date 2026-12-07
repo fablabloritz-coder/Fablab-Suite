@@ -28,7 +28,11 @@
     overflow: hidden;
     color: #e2e8f0;
     background: linear-gradient(145deg, #0d1321 0%, #182033 100%);
+    /* Le texte suit la largeur réelle du widget, pas celle de l'écran :
+       plein écran 1920 il grossit, en demi-largeur il reste compact. */
+    container-type: inline-size;
 }
+
 .widget-pretgo-menus .pm-head {
     display: flex;
     align-items: center;
@@ -38,7 +42,7 @@
 }
 .widget-pretgo-menus h3 {
     margin: 0;
-    font-size: calc(1rem * var(--ws, 1));
+    font-size: calc(1.05rem * var(--ws, 1));
     font-weight: 750;
     color: #f8fafc;
     display: flex;
@@ -49,8 +53,7 @@
 .widget-pretgo-menus .pm-week {
     margin-top: 0.15em;
     color: #94a3b8;
-    font-size: calc(0.67rem * var(--ws, 1));
-    text-transform: capitalize;
+    font-size: calc(0.72rem * var(--ws, 1));
 }
 .widget-pretgo-menus .pm-today-badge {
     flex: 0 0 auto;
@@ -101,7 +104,7 @@
 }
 .widget-pretgo-menus .pm-weekday {
     color: #e2e8f0;
-    font-size: calc(0.84rem * var(--ws, 1));
+    font-size: calc(0.9rem * var(--ws, 1));
     font-weight: 750;
     text-transform: capitalize;
     white-space: nowrap;
@@ -110,7 +113,7 @@
 }
 .widget-pretgo-menus .pm-date {
     color: #94a3b8;
-    font-size: calc(0.68rem * var(--ws, 1));
+    font-size: calc(0.7rem * var(--ws, 1));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -129,7 +132,7 @@
     align-items: center;
     gap: 0.3em;
     color: #7dd3fc;
-    font-size: calc(0.7rem * var(--ws, 1));
+    font-size: calc(0.72rem * var(--ws, 1));
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -144,7 +147,7 @@
 .widget-pretgo-menus .pm-dish:last-child { margin-bottom: 0; }
 .widget-pretgo-menus .pm-category {
     color: #94a3b8;
-    font-size: calc(0.64rem * var(--ws, 1));
+    font-size: calc(0.66rem * var(--ws, 1));
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -152,7 +155,7 @@
 }
 .widget-pretgo-menus .pm-item {
     color: #e2e8f0;
-    font-size: calc(0.76rem * var(--ws, 1));
+    font-size: calc(0.85rem * var(--ws, 1));
     line-height: 1.22;
     overflow-wrap: anywhere;
     margin-bottom: 0.18em;
@@ -167,7 +170,7 @@
     display: inline-block;
     padding: 0.04em 0.34em;
     border-radius: 0.3em;
-    font-size: calc(0.62rem * var(--ws, 1));
+    font-size: calc(0.64rem * var(--ws, 1));
     font-weight: 650;
     line-height: 1.35;
 }
@@ -191,10 +194,11 @@
     gap: 0.55em;
     min-height: 6em;
     color: #94a3b8;
-    font-size: calc(0.8rem * var(--ws, 1));
+    font-size: calc(0.82rem * var(--ws, 1));
     text-align: center;
 }
-.widget-pretgo-menus .pm-empty-icon { font-size: 1.8em; }
+.widget-pretgo-menus .pm-empty-icon { font-size: 1.8em; color: #fbbf24; }
+.widget-pretgo-menus .pm-empty > div { max-width: 70ch; line-height: 1.35; }
 .widget-pretgo-menus .pm-spinner {
     width: 1.35em;
     height: 1.35em;
@@ -210,13 +214,24 @@
     justify-content: space-between;
     gap: 0.6em;
     border-top: 1px solid #1e293b;
-    padding-top: 0.32em;
-    font-size: calc(0.58rem * var(--ws, 1));
+    padding-top: 0.35em;
+    font-size: calc(0.68rem * var(--ws, 1));
     color: #94a3b8;
     min-height: 1.25em;
 }
 .widget-pretgo-menus .pm-foot .is-warning { color: #fbbf24; }
 .widget-pretgo-menus .pm-foot .is-error { color: #f87171; }
+@container (min-width: 1500px) {
+    .widget-pretgo-menus .pm-item {
+        font-size: calc(0.95rem * var(--ws, 1));
+    }
+    .widget-pretgo-menus .pm-category {
+        font-size: calc(0.7rem * var(--ws, 1));
+    }
+    .widget-pretgo-menus .pm-empty {
+        font-size: calc(0.95rem * var(--ws, 1));
+    }
+}
 </style>
 
 <script>
@@ -379,7 +394,7 @@
             const message = (payload && payload.error) || 'PretGo ou Pronote ne répond pas.';
             gridEl.innerHTML = `
                 <div class="pm-empty">
-                    <div class="pm-empty-icon">🍽️</div>
+                    <i class="bi bi-egg-fried pm-empty-icon" aria-hidden="true"></i>
                     <div><strong>Menus indisponibles</strong></div>
                     <div>${esc(message)}</div>
                 </div>
@@ -415,7 +430,7 @@
         if (!days.length) {
             gridEl.innerHTML = `
                 <div class="pm-empty">
-                    <div class="pm-empty-icon">🍽️</div>
+                    <i class="bi bi-egg-fried pm-empty-icon" aria-hidden="true"></i>
                     <div><strong>Aucun menu publié</strong></div>
                     <div>La semaine en cours n'a pas encore de menu.</div>
                 </div>

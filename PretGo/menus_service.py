@@ -4,6 +4,10 @@ Une seule requete est faite par semaine (cle = lundi ISO). Le resultat reste
 en cache sept jours ; la semaine suivante utilise une nouvelle cle. Les erreurs
 sont gardees 30 secondes pour ne pas marteler Pronote tout en permettant une
 reprise rapide apres correction des droits.
+
+Le cache vit dans la memoire du processus PretGo : il est perdu a chaque
+redemarrage ou rechargement de l'application, et une requete Pronote est alors
+refaite. Il n'est ni partage entre plusieurs workers, ni persiste sur disque.
 """
 
 from __future__ import annotations

@@ -356,7 +356,9 @@ curl -s -H "X-FabSuite-Token: $PRETGO_API_TOKEN" \
 Les menus font **une seule requête Pronote par semaine** : le lundi de la
 semaine courante est la clé, le résultat reste 7 jours, et aucun appel n'est
 fait pour la semaine suivante. Une erreur de menus est conservée 30 secondes
-pour laisser une chance à une correction de droits.
+pour laisser une chance à une correction de droits. Ce cache est **en mémoire
+du processus** : il est perdu au redémarrage de PretGo (une requête est alors
+refaite) et n'est pas partagé entre plusieurs workers.
 
 **Dégradation.** Pronote injoignable, base PretGo illisible ou droit manquant
 ne produisent jamais une 500 muette : la réponse est un JSON
@@ -365,7 +367,7 @@ ne produisent jamais une 500 muette : la réponse est un JSON
 | HTTP | `code` | Cas |
 |---|---|---|
 | 401 | `unauthorized` | jeton absent ou invalide |
-| 403 | `menu_forbidden` | droit « consulter le menu » manquant (message Pronote conservé) |
+| 403 | `menu_forbidden` | droit « consulter le menu » manquant : message français actionnable et `config_url` vers les réglages Pronote ; le message Pronote brut reste dans le journal serveur |
 | 502 | `pronote_invalid_response` | réponse Pronote inexploitable |
 | 503 | `api_not_configured` | `PRETGO_API_TOKEN` absent côté PretGo (généré automatiquement dans la suite ; l'application démarre quand même avec un avertissement) |
 | 503 | `tournee_unavailable` | Pronote ou base indisponible pour la tournée |
@@ -377,6 +379,9 @@ onglet 10, contrôle `Signature.Erreur`, allergènes/labels) et
 **`menus_service.py`** (cache hebdomadaire). Le blueprint est
 `routes/api_pronote.py`. Aucune donnée nominative supplémentaire n'est exposée
 par rapport à la page Tournée ; les menus ne contiennent aucun nom d'élève.
+Pour brancher plus tard un CSV, une saisie manuelle ou un autre ENT sans
+toucher à FabBoard, voir **`docs/MENUS_SOURCES_PRETGO.md`** : `MenusGateway`
+est déjà le point de branchement.
 
 Tests locaux :
 
@@ -881,6 +886,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v1.26.4 — 2026-12-07
+
+#### Menus : droit manquant actionnable et cache documenté
+
+- Un refus Pronote renvoie un message français actionnable (droit probablement manquant, sinon vérifier la connexion) avec config_url vers les réglages ; le message Pronote brut reste dans le journal
+- Le cache hebdomadaire est documenté comme mémoire de processus, perdu au redémarrage ; les tests couvrent lundi 00:00, dimanche soir, le passage de semaine et l'absence de requête automatique pour la semaine suivante
+
+---
+
 ### v1.26.3 — 2026-12-07
 
 #### Performance : page Personnes et réglages
@@ -974,7 +988,7 @@ ni dans la base.
 
 #### Jeton partagé automatique et démarrage sans jeton
 
-- Le jeton partagé PRETGO_API_TOKEN est généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
 - Sans jeton, PretGo démarre quand même : l'API inter-apps répond 503 api_not_configured, les widgets FabBoard restent indisponibles et un avertissement explicite est écrit dans le journal.
 - Documentation du jeton dans README.md, INSTALL_UBUNTU.md et PretGo/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
 
