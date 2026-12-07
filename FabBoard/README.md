@@ -503,7 +503,9 @@ Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il
 
 Quand `afficher_weekend` est désactivé, le jour courant reste affiché s'il tombe un samedi ou un dimanche, pour conserver la mise en avant.
 
-Le proxy garde un cache mémoire de 60 secondes par défaut : plusieurs widgets et plusieurs écrans ne déclenchent qu'un seul appel PretGo par intervalle. En cas d'erreur réseau, de jeton refusé ou de Pronote indisponible, le widget continue d'afficher la dernière donnée connue avec son âge et un bandeau sobre. Sans donnée en cache, il affiche « Tournée indisponible » ou « Menus indisponibles » sans page vide ni plantage du slide. Une réponse de menus portant sur une autre semaine est rejetée, jamais affichée.
+Le texte du menu suit la **largeur réelle du widget** : plein écran sur un 1920, il s'agrandit ; placé en demi-largeur, il reste compact pour ne pas déborder. Une semaine de cinq jours très fournie tient à l'échelle 1× ; à 2×, la colonne du jour défile intérieurement, et une TV sans pointeur ne permet pas d'atteindre la fin. Vérifié en captures à 1920×1080, en demi-largeur et à 1366×768 ; les états vide et droit refusé ont aussi été relus.
+
+Le proxy garde un cache mémoire de 60 secondes par défaut, indexé par lundi pour les menus : plusieurs widgets et plusieurs écrans ne déclenchent qu'un seul appel PretGo par intervalle, et au passage de semaine la nouvelle semaine est redemandée au lieu de servir l'ancienne. En cas d'erreur réseau, de jeton refusé ou de Pronote indisponible, le widget continue d'afficher la dernière donnée connue avec son âge et un bandeau sobre. Sans donnée en cache, il affiche « Tournée indisponible » ou « Menus indisponibles » sans page vide ni plantage du slide. Une réponse de menus portant sur une autre semaine est rejetée, jamais affichée.
 
 ---
 
@@ -633,6 +635,16 @@ ni dans la base.
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.16.4 — 2026-12-07
+
+#### Menu de la semaine : lisibilité TV et états propres
+
+- Menu de la semaine : le cache est indexé par lundi ; au passage de semaine, FabBoard redemande la nouvelle semaine au lieu de servir l'ancienne ou d'afficher une erreur
+- Le texte suit la largeur réelle du widget (plus grand plein écran 1920, compact en demi-largeur) ; à l'échelle 2×, la colonne du jour défile
+- Les états vide et refus de droit des deux widgets PretGo utilisent Bootstrap Icons et ont été relus à 1920×1080, sans débordement de page
+
+---
 
 ### v3.16.3 — 2026-12-07
 

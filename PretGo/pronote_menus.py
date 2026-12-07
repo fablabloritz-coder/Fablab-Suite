@@ -7,23 +7,33 @@ allergenes et les labels qualite, qui sont deux champs Pronote distincts, et
 regroupe les plats par categorie.
 
 Aucune ecriture n'est faite : le client Pronote est seulement interroge en
-lecture, et un refus de droits est remonte avec le message du serveur.
+lecture. Un refus de droits est remonte avec un message actionnable ; le
+message Pronote brut reste dans le journal serveur.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from pronote_config import CONFIGURE_HINT
 from pronote_tournee import PronoteNotConfigured, PronoteUnavailable, build_client
 
+logger = logging.getLogger(__name__)
+
 MENUS_TAB = 10
 UNAVAILABLE_MESSAGE = (
     f"Pronote injoignable, menus indisponibles. {CONFIGURE_HINT}"
 )
 NOT_CONFIGURED_MESSAGE = f"Pronote n'est pas configuré. {CONFIGURE_HINT}"
+MENU_FORBIDDEN_MESSAGE = (
+    "Pronote a refusé l'accès aux menus. Le droit « consulter le menu » est "
+    "probablement manquant : faites-le accorder par l'administrateur Pronote, "
+    "puis réessayez dans PretGo → Réglages → Connexion Pronote. Si le droit "
+    "est déjà accordé, vérifiez la connexion Pronote."
+)
 INVALID_RESPONSE_MESSAGE = "Réponse Pronote inattendue pour les menus."
 FRENCH_WEEKDAYS = (
     "lundi",
@@ -278,10 +288,13 @@ def fetch_menu_week(client: Any, week_start: dt.date) -> dict[str, Any]:
         else None
     )
     if isinstance(signature, dict) and signature.get("Erreur"):
-        message = signature.get("MessageErreur") or "refus Pronote sans message"
-        raise MenusAccessDenied(
-            f"refus Pronote : {_clean(message, 200)}"
+        # Le message Pronote peut être technique ou en anglais : il reste dans
+        # le journal serveur, jamais dans la réponse rendue au navigateur.
+        message = signature.get("MessageErreur") or "refus sans message"
+        logger.warning(
+            "Pronote a refusé l'accès aux menus : %s", _clean(message, 200)
         )
+        raise MenusAccessDenied(MENU_FORBIDDEN_MESSAGE) from None
 
     data = _response_data(response)
     if not data:

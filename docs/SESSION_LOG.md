@@ -7755,3 +7755,42 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - La troncature signalee a 390/360/320 n'a pas ete reproduite : a ces largeurs
   le pied de page tient deja. Le defaut reproduit est celui du telephone en
   paysage / tablette (701–1000 px), corrige et capture a 844, 861 et 932.
+
+## Passe « Menu de la semaine » — audit, finition, preuve
+
+**Existant audité**
+- `PretGo/menus_service.py` : semaine courante, clé = lundi ISO, cache 7 jours,
+  erreurs 30 s. `GET /api/fabsuite/menus` protégé par jeton, sans paramètre de
+  semaine. `FabBoard/routes/api_pretgo.py` filtre les jours hors semaine et
+  rejette une autre semaine. Le widget et son pilote Node existaient déjà.
+
+**Corrigé**
+- Droit Pronote manquant : message français actionnable, `config_url` vers les
+  réglages PretGo, message Pronote brut uniquement dans le journal. Le message
+  qualifie aussi le cas « droit déjà accordé, vérifier la connexion ».
+- Cache FabBoard des menus indexé par lundi : au passage de semaine, la
+  nouvelle semaine est redemandée au lieu de servir l'ancienne ou d'afficher
+  « indisponible » jusqu'au prochain rafraîchissement.
+- Cache PretGo documenté comme mémoire de processus, perdu au redémarrage.
+- Widget : texte lié à la largeur réelle (container query), semaine plus
+  lisible, icônes d'état Bootstrap Icons pour les deux widgets PretGo,
+  messages vide/erreur limités à 70 caractères de large.
+
+**Ajouté**
+- Tests lundi 00:00 / dimanche soir, passage de semaine, cache perdu au
+  redémarrage, cache FabBoard par semaine, aucune requête automatique pour la
+  semaine suivante, cinq jours rendus sans la semaine suivante.
+- `docs/MENUS_SOURCES_PRETGO.md` : où brancher CSV, saisie manuelle ou autre
+  ENT, fichiers à changer et à ne pas changer, commande de vérification réelle.
+
+**Vérifié**
+- PretGo 256 OK, FabBoard 217 OK, racine 443 OK (hors tags), ruff OK.
+- Captures 1920 plein écran 1×, demi-largeur, 1366, duo Menus/Tournée, vide et
+  droit refusé relues ; `document == viewport` partout.
+
+**Non vérifié**
+- Le compte Pronote réel de Steven : aucun identifiant disponible ici. La
+  commande `curl` est dans la note de découplage.
+- Lisibilité à 3 mètres et police emoji sur la TV réelle.
+- À l'échelle 2×, une semaine très fournie dépasse la hauteur de colonne et
+  défile : non atteignable sans pointeur sur une TV.

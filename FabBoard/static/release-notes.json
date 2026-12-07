@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.16.4",
+      "date": "2026-12-07",
+      "title": "Menu de la semaine : lisibilité TV et états propres",
+      "notes": [
+        "Menu de la semaine : le cache est indexé par lundi ; au passage de semaine, FabBoard redemande la nouvelle semaine au lieu de servir l'ancienne ou d'afficher une erreur",
+        "Le texte suit la largeur réelle du widget (plus grand plein écran 1920, compact en demi-largeur) ; à l'échelle 2×, la colonne du jour défile",
+        "Les états vide et refus de droit des deux widgets PretGo utilisent Bootstrap Icons et ont été relus à 1920×1080, sans débordement de page"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.4"
+    },
+    {
       "version": "3.16.3",
       "date": "2026-12-07",
       "title": "Entretien : résolveur de GIF protégé contre le DNS rebinding",

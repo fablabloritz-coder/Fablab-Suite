@@ -30,7 +30,7 @@ Usage :
 import json
 import time as _time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -244,17 +244,32 @@ class PretGoClient:
         query = {key: value for key, value in query.items() if value}
         return self._get("/api/fabsuite/tournee", query, _valid_tournee)
 
-    def get_menus(self) -> PretGoResult:
-        """Une seule route, sans paramètre de semaine : jamais la suivante."""
-        return self._get("/api/fabsuite/menus", {}, _valid_menus)
+    def get_menus(self, *, today: Optional[date] = None) -> PretGoResult:
+        """Une seule route, sans paramètre de semaine : jamais la suivante.
+
+        Le cache est indexé par lundi : au passage de semaine, la réponse de
+        la semaine précédente n'est pas servie comme fraîche, et une requête
+        est refaite. Le lundi envoyé à PretGo reste implicite (date du jour
+        côté PretGo).
+        """
+        current = today or date.today()
+        monday = current - timedelta(days=current.weekday())
+        return self._get(
+            "/api/fabsuite/menus",
+            {},
+            _valid_menus,
+            cache_key_override="/api/fabsuite/menus#" + monday.isoformat(),
+        )
 
     def _get(
         self,
         path: str,
         query: Dict[str, str],
         validator: Callable[[Any], bool],
+        *,
+        cache_key_override: Optional[str] = None,
     ) -> PretGoResult:
-        cache_key = path
+        cache_key = cache_key_override or path
         if query:
             cache_key += "?" + urlencode(sorted(query.items()))
 
