@@ -102,6 +102,13 @@ EPS_LABELS = ("ed.physique", "ed physique", "education physique", "e.p.s")
 DEFAULT_DAY_START = dt.time(8, 0)
 DEFAULT_DAY_END = dt.time(18, 0)
 
+# Duree proposee pour une tournee. Elle ne cree aucun arret : elle sert a
+# signaler qu'une salle change ou qu'un cours se termine pendant le parcours.
+DEFAULT_TOURNEE_MINUTES = 45
+TOURNEE_MINUTES_CHOICES = (30, 45, 60)
+MODE_INSTANT = "instant"
+MODE_WINDOW = "window"
+
 # Cle de reglage (table ``parametres``) : lieu ou chercher la direction et les
 # agents, qui n'ont pas de salle dans leur emploi du temps. Vide = « Sans
 # salle », jamais une salle inventee.
@@ -217,6 +224,10 @@ class RouteEntry:
     recommendation: str = ""
     deduction: bool = False
     staff_room: bool = False
+    # Mode instantane : la salle change (ou le cours se termine) avant la fin
+    # de la tournee. Signale, jamais transforme en arret supplementaire.
+    room_change: Optional[dict[str, str]] = None
+    ends_before_tour: str = ""
     fallback: bool = False
 
 
@@ -242,8 +253,11 @@ class Report:
     off_pause: list[RouteEntry] = field(default_factory=list)
     off_eps: list[RouteEntry] = field(default_factory=list)
     sort_mode: str = DEFAULT_SORT_MODE
-    day_start: Optional[dt.time] = None  # None = mode instantane historique
+    day_start: Optional[dt.time] = None  # None = mode instantane (defaut)
     day_end: Optional[dt.time] = None
+    mode: str = MODE_INSTANT
+    tournee_minutes: int = DEFAULT_TOURNEE_MINUTES
+    pause_notice: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -1371,6 +1385,101 @@ def _next_known_lesson(lessons: list[Any], at_dt: dt.datetime) -> Optional[Any]:
     return None
 
 
+def normalize_tournee_minutes(value: Any) -> int:
+    """Duree de tournee proposee (30, 45 ou 60 min), sinon le defaut."""
+    try:
+        minutes = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_TOURNEE_MINUTES
+    return minutes if minutes in TOURNEE_MINUTES_CHOICES else DEFAULT_TOURNEE_MINUTES
+
+
+def _annotate_tour_span(
+    entry: RouteEntry,
+    lessons: list[Any],
+    at_dt: dt.datetime,
+    tour_end: dt.datetime,
+) -> RouteEntry:
+    """Signale un changement de salle ou une fin de cours pendant la tournee.
+
+    Aucune salle n'est inventee et aucun arret n'est ajoute : on lit seulement
+    les cours deja fournis par Pronote pour rester honnete sur le parcours.
+    """
+    lesson = entry.lesson
+    if lesson is None or entry.deduction or entry.status in ("pause", "eps"):
+        return entry
+
+    if lesson.end is not None and lesson.end <= tour_end:
+        entry.ends_before_tour = lesson.end.strftime("%H:%M")
+
+    current_room = _normalize(lesson.room or "")
+    for following in sorted(lessons, key=lambda item: item.start):
+        if following.start <= at_dt or following.canceled:
+            continue
+        if following.start > tour_end:
+            break
+        if _lesson_exclusion(following):
+            continue
+        room = (following.room or "").strip()
+        if not room or _is_outside_room(room):
+            continue
+        if _normalize(room) != current_room:
+            entry.room_change = {
+                "at": following.start.strftime("%H:%M"),
+                "room": room,
+            }
+        break
+    return entry
+
+
+def _pause_notice(
+    entries: list[RouteEntry],
+    selected_students: int,
+    at_dt: dt.datetime,
+) -> dict[str, Any]:
+    """Bandeau de pause meridienne : jamais une tournee vide sans explication."""
+    # Le denominateur ne compte que les eleves : un personnel sans cours ne
+    # doit pas masquer une pause majoritaire (et laisser une tournee vide).
+    student_entries = [entry for entry in entries if entry.status != "personnel"]
+    total = len(student_entries) or selected_students
+    pause_entries = [entry for entry in student_entries if entry.status == "pause"]
+    count = len(pause_entries)
+    deducted = sum(1 for entry in pause_entries if entry.deduction)
+    active = bool(
+        total > 0
+        and count > 0
+        and (count * 2 >= total or deducted * 2 > total)
+    )
+    ends = [
+        entry.lesson.end
+        for entry in pause_entries
+        if entry.lesson is not None and entry.lesson.end is not None
+    ]
+    resume = max(ends) if ends else None
+    notice: dict[str, Any] = {
+        "active": active,
+        "count": count,
+        "total": total,
+        "at": at_dt.strftime("%H:%M"),
+        "resume_at": resume.strftime("%H:%M") if resume else "",
+    }
+    if active:
+        people = "élève" if count == 1 else "élèves"
+        if resume:
+            notice["message"] = (
+                f"La tournée de {at_dt:%H:%M} tombe pendant la pause méridienne "
+                f"({count} {people} sur {total}). "
+                f"Reprendre à {resume:%H:%M}."
+            )
+        else:
+            notice["message"] = (
+                f"La tournée de {at_dt:%H:%M} tombe pendant la pause méridienne "
+                f"({count} {people} sur {total}). "
+                "Aucune heure de reprise connue."
+            )
+    return notice
+
+
 def _with_alternative(
     entry: RouteEntry,
     lessons: list[Any],
@@ -1537,6 +1646,7 @@ def _teacher_entries(
     day: dt.date,
     at_dt: dt.datetime,
     window: Optional[tuple[dt.datetime, dt.datetime]],
+    tour_end: Optional[dt.datetime] = None,
 ) -> list[RouteEntry]:
     """Cours d'un professeur, avec la salle des professeurs prioritaire."""
     day_lessons = [
@@ -1553,10 +1663,12 @@ def _teacher_entries(
             and (lesson.end is None or lesson.end > at_dt)
         ]
     else:
-        current, following, _canceled = ctx.summarize(day_lessons, at_dt)
-        lessons = list(current)
-        if following is not None:
-            lessons.append(following)
+        # Mode instantane : une seule salle par personne. Le cours suivant
+        # n'est pas un second arret, il sert au signalement de changement.
+        current, _following, _canceled = ctx.summarize(day_lessons, at_dt)
+        # Une seule salle par personne, y compris en co-enseignement : le
+        # premier cours en cours fait foi, comme pour les eleves.
+        lessons = list(current[:1])
 
     # La salle des professeurs reste un lieu connu meme si le creneau qui la
     # mentionnait est deja termine : c'est la seule deduction autorisee.
@@ -1578,6 +1690,8 @@ def _teacher_entries(
         if _is_staff_room(lesson.room):
             entry.staff_room = True
             entry.message = "Salle des professeurs indiquée par l'emploi du temps"
+        if tour_end is not None:
+            _annotate_tour_span(entry, day_lessons, at_dt, tour_end)
         entries.append(entry)
 
     # Professeur libre a cet instant mais salle des professeurs connue : on la
@@ -1640,6 +1754,7 @@ def _person_entries(
     window: Optional[tuple[dt.datetime, dt.datetime]],
     fallback_place: str,
     cache: dict[str, tuple[Any, int]],
+    tour_end: Optional[dt.datetime] = None,
 ) -> tuple[list[RouteEntry], int]:
     """Professeur : son emploi du temps. Personnel : lieu de repli.
 
@@ -1683,7 +1798,9 @@ def _person_entries(
         )
         return [entry], cost
 
-    entries = _teacher_entries(student, person, ctx, result, day, at_dt, window)
+    entries = _teacher_entries(
+        student, person, ctx, result, day, at_dt, window, tour_end
+    )
     return entries, cost
 
 
@@ -1699,12 +1816,15 @@ def build_report(
     day_start: Optional[dt.time] = None,
     day_end: Optional[dt.time] = None,
     fallback_place: str = "",
+    tournee_minutes: int = DEFAULT_TOURNEE_MINUTES,
 ) -> Report:
     """Construit la feuille de route en cachant roster et EDT par classe.
 
-    ``day_start`` et ``day_end`` activent la journee complete (8h-18h pour
-    PretGo). Sans eux, le mode instantane historique reste disponible pour la
-    CLI et les appels qui demandent explicitement une position.
+    Sans plage, le mode principal est l'heure de depart : un seul arret par
+    personne, dans sa salle a cet instant. ``day_start`` et ``day_end`` sont
+    reserves au planning imprime et aux appelants qui demandent explicitement
+    une plage. ``tournee_minutes`` ne cree aucun arret : elle signale les
+    changements de salle et les cours qui se terminent pendant le parcours.
     """
     mode = normalize_sort_mode(sort_mode)
     if mode == SORT_ETABLISSEMENT and layout is None:
@@ -1717,6 +1837,8 @@ def build_report(
             dt.datetime.combine(day, day_range[0]),
             dt.datetime.combine(day, day_range[1]),
         )
+    minutes = normalize_tournee_minutes(tournee_minutes)
+    tour_end = at_dt + dt.timedelta(minutes=minutes) if window is None else None
     class_states: dict[str, ClassState] = {}
     counted_rosters: set[int] = set()
     person_cache: dict[str, tuple[Any, int]] = {}
@@ -1742,6 +1864,7 @@ def build_report(
                     window,
                     fallback_place,
                     person_cache,
+                    tour_end,
                 )
                 entries.extend(person_entries)
                 requests += extra_requests
@@ -1843,6 +1966,8 @@ def build_report(
             )
             continue
         entry = _schedule_entry(student, ctx, result, day, at_dt)
+        if tour_end is not None:
+            _annotate_tour_span(entry, result.lessons, at_dt, tour_end)
         if entry.status in ("pause", "eps") and entry.lesson is not None:
             entry = _with_alternative(
                 entry,
@@ -1933,6 +2058,19 @@ def build_report(
         sort_mode=mode,
         day_start=day_start if window is not None else None,
         day_end=day_end if window is not None else None,
+        mode=MODE_WINDOW if window is not None else MODE_INSTANT,
+        tournee_minutes=minutes,
+        pause_notice=(
+            _pause_notice(entries, len(students), at_dt)
+            if window is None
+            else {
+                "active": False,
+                "count": 0,
+                "total": len(students),
+                "at": "",
+                "resume_at": "",
+            }
+        ),
     )
 
 
@@ -1999,6 +2137,10 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
             item["staff_room"] = True
         if entry.fallback:
             item["fallback"] = True
+        if entry.room_change:
+            item["room_change"] = dict(entry.room_change)
+        if entry.ends_before_tour:
+            item["ends_before_tour"] = entry.ends_before_tour
         if entry.message:
             item["message"] = entry.message
         if entry.suggestions:
@@ -2035,7 +2177,11 @@ def report_to_dict(report: Report) -> dict[str, Any]:
         "no_course": entries_to_dict(report.no_course),
         "unresolved": entries_to_dict(report.unresolved),
         "pronote_requests": report.pronote_requests,
+        "mode": report.mode,
+        "pause_notice": dict(report.pause_notice),
     }
+    if report.mode == MODE_INSTANT:
+        payload["tournee_minutes"] = report.tournee_minutes
     if report.day_start is not None and report.day_end is not None:
         payload["day_start"] = report.day_start.strftime("%H:%M")
         payload["day_end"] = report.day_end.strftime("%H:%M")
@@ -2744,6 +2890,7 @@ def run_report(
     day_start: Optional[dt.time] = None,
     day_end: Optional[dt.time] = None,
     fallback_place: str = "",
+    tournee_minutes: int = DEFAULT_TOURNEE_MINUTES,
 ) -> Report:
     """Construit la representation interne de la tournee, sans affichage."""
     students, _source_label = load_students(
@@ -2766,6 +2913,7 @@ def run_report(
             sort_mode=mode,
             day_start=day_start,
             day_end=day_end,
+            tournee_minutes=normalize_tournee_minutes(tournee_minutes),
         )
     if pronote is None:
         raise TourneeError(
@@ -2782,6 +2930,7 @@ def run_report(
         day_start=day_start,
         day_end=day_end,
         fallback_place=fallback_place,
+        tournee_minutes=tournee_minutes,
     )
 
 
@@ -2799,6 +2948,7 @@ def run_tournee(
     day_start: Optional[dt.time] = None,
     day_end: Optional[dt.time] = None,
     fallback_place: str = "",
+    tournee_minutes: int = DEFAULT_TOURNEE_MINUTES,
 ) -> dict[str, Any]:
     """Contrat public PretGo : renvoie directement le dict serialisable."""
     return report_to_dict(
@@ -2815,5 +2965,6 @@ def run_tournee(
             day_start=day_start,
             day_end=day_end,
             fallback_place=fallback_place,
+            tournee_minutes=tournee_minutes,
         )
     )

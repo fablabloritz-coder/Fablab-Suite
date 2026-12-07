@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.21.0"
+APP_VERSION = "2.21.1"
 
 
 def register_blueprints(app):

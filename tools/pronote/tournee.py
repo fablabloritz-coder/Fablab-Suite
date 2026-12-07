@@ -53,6 +53,15 @@ def _date_label(day: dt.date) -> str:
     return f"{whereis.FRENCH_WEEKDAYS[day.weekday()]} {day:%d/%m/%Y}"
 
 
+def _heure(value: str) -> dt.time:
+    try:
+        return dt.time.fromisoformat(value).replace(second=0, microsecond=0)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "heure attendue au format HH:MM"
+        ) from exc
+
+
 def _student_label(student: Any) -> str:
     return f"{student.name} ({student.classe or 'classe inconnue'})"
 
@@ -289,6 +298,32 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Heure de référence (défaut : maintenant).",
     )
     parser.add_argument(
+        "--duree",
+        type=int,
+        choices=tournee_lib.TOURNEE_MINUTES_CHOICES,
+        default=tournee_lib.DEFAULT_TOURNEE_MINUTES,
+        metavar="MINUTES",
+        help=(
+            "Durée de la tournée : 30, 45 ou 60 minutes (défaut 45). "
+            "Elle signale les changements de salle et les cours qui se "
+            "terminent pendant le parcours, sans créer d'arrêt."
+        ),
+    )
+    parser.add_argument(
+        "--debut",
+        type=_heure,
+        default=None,
+        metavar="HH:MM",
+        help="Début d'une plage explicite (planning, avec --fin).",
+    )
+    parser.add_argument(
+        "--fin",
+        type=_heure,
+        default=None,
+        metavar="HH:MM",
+        help="Fin d'une plage explicite (planning, avec --debut).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
@@ -317,6 +352,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.limit < 0:
         parser.error("--limit doit etre positif ou nul.")
+    if bool(args.debut) != bool(args.fin):
+        parser.error("--debut et --fin vont ensemble.")
+    if args.debut is not None and args.debut >= args.fin:
+        parser.error("--debut doit etre avant --fin.")
     return args
 
 
@@ -473,6 +512,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             total_students=total,
             sort_mode=tri,
             layout=layout,
+            day_start=args.debut,
+            day_end=args.fin,
+            tournee_minutes=args.duree,
         )
         if args.as_json:
             print(

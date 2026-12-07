@@ -17,11 +17,11 @@ from typing import Any, Callable, Optional
 
 from pronote_tournee import UNAVAILABLE_MESSAGE, PronoteUnavailable, build_gateway
 from tournee_lib import (
-    DEFAULT_DAY_END,
-    DEFAULT_DAY_START,
     DEFAULT_LIMIT,
+    DEFAULT_TOURNEE_MINUTES,
     DataError,
     PronoteGateway,
+    normalize_tournee_minutes,
     read_fallback_place,
     run_tournee,
 )
@@ -56,6 +56,7 @@ def _cache_key(
     day_start: Optional[dt.time],
     day_end: Optional[dt.time],
     fallback_place: str,
+    tournee_minutes: int,
 ) -> tuple[Any, ...]:
     return (
         str(Path(db_path).resolve()),
@@ -64,6 +65,7 @@ def _cache_key(
         day_start.strftime("%H:%M") if day_start else "",
         day_end.strftime("%H:%M") if day_end else "",
         (fallback_place or "").strip(),
+        normalize_tournee_minutes(tournee_minutes),
     )
 
 
@@ -99,6 +101,7 @@ def _compute(
     day_start: Optional[dt.time],
     day_end: Optional[dt.time],
     fallback_place: str,
+    tournee_minutes: int,
 ) -> dict[str, Any]:
     gateway = gateway_factory(day)
     # Plafond de securite par defaut : 150 eleves (voir tournee_lib.SAFETY_LIMIT).
@@ -112,6 +115,7 @@ def _compute(
         day_start=day_start,
         day_end=day_end,
         fallback_place=fallback_place,
+        tournee_minutes=tournee_minutes,
     )
 
 
@@ -123,6 +127,7 @@ def _compute_with_timeout(
     day_start: Optional[dt.time],
     day_end: Optional[dt.time],
     fallback_place: str,
+    tournee_minutes: int,
 ) -> dict[str, Any]:
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(
@@ -134,6 +139,7 @@ def _compute_with_timeout(
         day_start,
         day_end,
         fallback_place,
+        tournee_minutes,
     )
     try:
         return future.result(timeout=PRONOTE_TIMEOUT_SECONDS)
@@ -151,17 +157,21 @@ def get_tournee(
     at: dt.time,
     *,
     gateway_factory: Optional[GatewayFactory] = None,
-    day_start: Optional[dt.time] = DEFAULT_DAY_START,
-    day_end: Optional[dt.time] = DEFAULT_DAY_END,
+    day_start: Optional[dt.time] = None,
+    day_end: Optional[dt.time] = None,
+    tournee_minutes: int = DEFAULT_TOURNEE_MINUTES,
 ) -> dict[str, Any]:
     """Retourne la tournee, depuis le cache ou en interrogeant Pronote.
 
-    La journee complete 08:00-18:00 est le defaut, y compris pour les autres
-    applications. Passer ``day_start=None, day_end=None`` demande explicitement
-    le mode instantane historique (la CLI garde ce mode).
+    Le defaut est le mode principal : heure de depart, une seule salle par
+    personne, duree de tournee indicative. ``day_start``/``day_end`` restent
+    disponibles pour le planning imprime et les appelants qui demandent
+    explicitement une plage ; la CLI garde ce choix.
     """
     fallback_place = read_fallback_place(db_path)
-    key = _cache_key(db_path, day, at, day_start, day_end, fallback_place)
+    key = _cache_key(
+        db_path, day, at, day_start, day_end, fallback_place, tournee_minutes
+    )
     found, data, error = _read_cache(key, time.monotonic())
     if found:
         if error:
@@ -186,6 +196,7 @@ def get_tournee(
                 day_start,
                 day_end,
                 fallback_place,
+                normalize_tournee_minutes(tournee_minutes),
             )
         except TourneeUnavailable as exc:
             message = str(exc) or UNAVAILABLE_MESSAGE

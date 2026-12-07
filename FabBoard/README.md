@@ -628,6 +628,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.17.2 — 2026-12-07
+
+#### Client PretGo : tournée à l'heure de départ
+
+- Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage.
+
+---
+
 ### v3.17.1 — 2026-12-07
 
 #### Menu de la semaine lisible à 3 m

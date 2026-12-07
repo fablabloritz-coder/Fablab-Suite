@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.17.2",
+      "date": "2026-12-07",
+      "title": "Client PretGo : tournée à l'heure de départ",
+      "notes": [
+        "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.2"
+    },
+    {
       "version": "3.17.1",
       "date": "2026-12-07",
       "title": "Menu de la semaine lisible à 3 m",

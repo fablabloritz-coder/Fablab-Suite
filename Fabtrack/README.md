@@ -633,6 +633,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.21.1 — 2026-12-07
+
+#### Client PretGo : tournée à l'heure de départ
+
+- Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage.
+
+---
+
 ### v2.21.0 — 2026-12-07
 
 #### Retrait de la surveillance Raise3D

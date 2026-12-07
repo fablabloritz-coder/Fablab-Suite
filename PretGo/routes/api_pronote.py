@@ -27,6 +27,7 @@ from tournee_lib import (
     DEFAULT_SORT_MODE,
     SORT_ETABLISSEMENT,
     normalize_sort_mode,
+    normalize_tournee_minutes,
     read_layout,
     sort_payload,
 )
@@ -143,9 +144,11 @@ def _parse_time(raw: str, default: dt.time) -> dt.time:
 def tournee():
     """Tournee du jour, au meme format que ``report_to_dict``.
 
-    Parametres optionnels : ``date`` (AAAA-MM-JJ), ``time`` (HH:MM) et ``tri``
-    (``heure_salle``, ``salle``, ``urgence`` ou ``etablissement``). Sans
-    parametre, la date et l'heure courantes sont utilisees.
+    Defaut : l'heure de depart. Parametres optionnels : ``date`` (AAAA-MM-JJ),
+    ``time`` (HH:MM), ``duree`` (30, 45 ou 60 minutes) et ``tri``
+    (``heure_salle``, ``salle``, ``urgence`` ou ``etablissement``). Une plage
+    explicite ``debut``/``fin`` reste acceptee pour le planning et les anciens
+    appelants ; elle n'est jamais le defaut.
     """
     now = dt.datetime.now()
     day = _parse_day(request.args.get("date", ""), now.date())
@@ -153,10 +156,11 @@ def tournee():
         request.args.get("time", ""),
         now.time().replace(second=0, microsecond=0),
     )
+    tournee_minutes = normalize_tournee_minutes(request.args.get("duree"))
     raw_start = request.args.get("debut", "").strip()
     raw_end = request.args.get("fin", "").strip()
     window: dict[str, dt.time] = {}
-    if raw_start or raw_end:
+    if raw_start and raw_end:
         day_start = _parse_time(raw_start, DEFAULT_DAY_START)
         day_end = _parse_time(raw_end, DEFAULT_DAY_END)
         if day_start < day_end:
@@ -168,7 +172,13 @@ def tournee():
         effective = DEFAULT_SORT_MODE
 
     try:
-        data = get_tournee(database.DATABASE_PATH, day, at, **window)
+        data = get_tournee(
+            database.DATABASE_PATH,
+            day,
+            at,
+            tournee_minutes=tournee_minutes,
+            **window,
+        )
     except TourneeUnavailable as exc:
         return _error(
             503,

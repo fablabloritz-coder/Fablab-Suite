@@ -196,6 +196,7 @@ class ApiPronoteTests(unittest.TestCase):
             database.DATABASE_PATH,
             dt.date(2026, 12, 7),
             dt.time(10, 30),
+            tournee_minutes=45,
         )
 
     def test_tournee_accepts_an_explicit_day_window(self):
@@ -215,6 +216,7 @@ class ApiPronoteTests(unittest.TestCase):
             database.DATABASE_PATH,
             dt.date(2026, 12, 7),
             dt.time(10, 30),
+            tournee_minutes=45,
             day_start=dt.time(8, 0),
             day_end=dt.time(12, 0),
         )
