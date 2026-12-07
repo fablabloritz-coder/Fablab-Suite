@@ -1,14 +1,23 @@
 {
   "history": [
     {
+      "version": "1.26.2",
+      "date": "2026-12-07",
+      "title": "Nettoyage : scripts et styles morts",
+      "notes": [
+        "Retrait de sept scripts de test et de diagnostic à la racine, non référencés ; tests/ reste la référence.",
+        "Retrait des fonds de gabarit par rôle et du style de suggestion de tag, jamais appliqués par un template ou un script."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.2"
+    },
+    {
       "version": "1.26.1",
       "date": "2026-12-07",
       "title": "Sécurité : images et messages",
       "notes": [
         "Les images de matériel sont vérifiées par leur contenu réel (PNG, JPEG, GIF, WebP).",
         "Les erreurs SMTP et d'imprimante ne renvoient plus le détail technique ; il reste dans les journaux."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.1"
+      ]
     },
     {
       "version": "1.26.0",

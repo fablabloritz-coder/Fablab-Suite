@@ -23,10 +23,6 @@
     position: relative;
 }
 
-.dashboard-full.override-active {
-    background: #0b1120;
-}
-
 /* ========== BANDEAU D'ÉTAT (NON BLOQUANT) ========== */
 /*
  * Barre fixe au-dessus des slides, sous l'overlay prioritaire (z-index 1000).
@@ -924,25 +920,6 @@ html {
     100% { background: #1e293b; opacity: 0.92; }
 }
 
-/* ========== POLICES PERSONNALISÉES ========== */
-.dashboard-tv.font-inter { font-family: 'Inter', sans-serif; }
-.dashboard-tv.font-roboto { font-family: 'Roboto', sans-serif; }
-.dashboard-tv.font-poppins { font-family: 'Poppins', sans-serif; }
-.dashboard-tv.font-montserrat { font-family: 'Montserrat', sans-serif; }
-.dashboard-tv.font-opensans { font-family: 'Open Sans', sans-serif; }
-.dashboard-tv.font-sourcesans { font-family: 'Source Sans 3', sans-serif; }
-.dashboard-tv.font-orbitron { font-family: 'Orbitron', sans-serif; }
-.dashboard-tv.font-rajdhani { font-family: 'Rajdhani', sans-serif; }
-
-/* Police héritée pour l'horloge quand une police custom est choisie */
-.dashboard-tv[class*="font-"] .horloge-heure {
-    font-family: inherit !important;
-}
-.dashboard-tv[class*="font-"] .horloge-date,
-.dashboard-tv[class*="font-"] .horloge-info {
-    font-family: inherit !important;
-}
-
 /* ========== EMPLACEMENTS VIDES (TRANSPARENTS) ========== */
 .dashboard-widget.widget-slot-empty {
     background: transparent !important;
@@ -1120,32 +1097,6 @@ html {
     height: 100%;
     object-fit: cover;
 }
-.widget-gif .gif-tenor-container {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.widget-gif .gif-loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    color: #64748b;
-    font-size: 0.85rem;
-}
-.widget-gif .gif-error {
-    text-align: center;
-    color: #64748b;
-    font-size: 0.85rem;
-}
-.widget-gif .gif-error i {
-    font-size: 2rem;
-    display: block;
-    margin-bottom: 0.4em;
-}
-
 /* ========== FOND DE SLIDE ========== */
 .dashboard-full.slide-bg-color {
     background-size: cover;

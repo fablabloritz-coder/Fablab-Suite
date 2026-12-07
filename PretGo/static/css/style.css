@@ -572,12 +572,6 @@ body {
    TAGS DE SUGGESTION
    ============================================ */
 
-.tag-suggestion {
-    border-radius: 20px !important;
-    font-size: 0.9rem !important;
-    min-height: 38px !important;
-}
-
 /* ============================================
    RESPONSIVE & TACTILE
    ============================================ */
@@ -717,9 +711,6 @@ body {
     font-size: 0.65rem;
     letter-spacing: 0.05em;
 }
-.gabarit-eleve { background: #e8f0fe; }
-.gabarit-enseignant { background: #e6f4ea; }
-.gabarit-agent { background: #fef7e0; }
 .gabarit-row { padding: 1px 0; }
 .gabarit-empty { color: var(--text-muted); font-style: italic; }
 

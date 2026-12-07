@@ -549,8 +549,6 @@ body {
 .action-card.bg-saisie { background: linear-gradient(135deg, #d35400, #e67e22); }
 .action-card.bg-historique { background: linear-gradient(135deg, #0a7c42, #34a853); }
 .action-card.bg-stats { background: linear-gradient(135deg, #1557b0, #4285f4); }
-.action-card.bg-params { background: linear-gradient(135deg, #444950, #80868b); }
-.action-card.bg-export { background: linear-gradient(135deg, #6d28d9, #8b5cf6); }
 
 /* ============================================
    CHART CONTAINERS

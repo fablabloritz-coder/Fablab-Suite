@@ -634,6 +634,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v3.16.2 — 2026-12-07
+
+#### Nettoyage : styles morts
+
+- Retrait de règles CSS jamais appliquées : anciennes classes de police, états du widget GIF, animation d'apparition et surcharge d'affichage.
+- Aucun changement d'affichage : aucun template ni script ne générait ces classes.
+
+---
+
 ### v3.16.1 — 2026-12-07
 
 #### Sécurité : résolution de GIF bornée
