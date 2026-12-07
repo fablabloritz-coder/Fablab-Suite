@@ -170,7 +170,13 @@ class PermissionLectureTest(unittest.TestCase):
             f"    raise SystemExit({code})\n"
             "index = args.index('python3')\n"
             "reste = args[index + 1:]\n"
-            "reste[-1] = source\n"
+            "dernier = reste[-1]\n"
+            "if os.path.isdir(source):\n"
+            "    suffixe = dernier.split('/app/data/', 1)[1] if '/app/data/' in dernier else ''\n"
+            "    dernier = os.path.join(source, suffixe) if suffixe else source\n"
+            "else:\n"
+            "    dernier = source\n"
+            "reste[-1] = dernier\n"
             "script = sys.stdin.buffer.read()\n"
             "raise SystemExit(subprocess.run([sys.executable, *reste], input=script).returncode)\n",
             encoding="utf-8",
@@ -288,6 +294,53 @@ class PermissionLectureTest(unittest.TestCase):
         self.assertTrue(resultat.manifest["sources"][0]["exists"])
         self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
 
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_archive_conteneur_garde_les_ecritures_recentes_du_wal(self):
+        """La voie archive complete conteneur snapshot aussi les bases WAL."""
+        conteneur_db = self.conteneur / "fabtrack.db"
+        creer_base(conteneur_db, ("ancien",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host / "absent", "fabtrack", "/app/data"
+        )
+
+        conn = sqlite3.connect(conteneur_db)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute(
+                "INSERT INTO Personnes (nom) VALUES ('wal-archive-conteneur')"
+            )
+            conn.commit()
+            self.assertTrue(Path(str(conteneur_db) + "-wal").exists())
+
+            with self._faux_docker(fake_source=self.conteneur):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+            self.assertEqual(resultat.status, "ok", resultat.errors)
+            entree = resultat.manifest["sources"][0]
+            self.assertEqual(entree["reader"], "conteneur")
+            verification = suite_backup.verifier_snapshot(resultat.directory)
+            self.assertTrue(verification.ok, verification.errors)
+            self.assertEqual(verification.verified_databases, 1)
+
+            archive = resultat.directory / "Fabtrack-data.tgz"
+            restauration = self.root / "restauration-wal-archive-conteneur"
+            extraire(archive, restauration)
+            copie = restauration / "Fabtrack" / "data" / "fabtrack.db"
+            conn_copie = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in conn_copie.execute(
+                        "SELECT nom FROM Personnes ORDER BY id"
+                    )
+                ]
+            finally:
+                conn_copie.close()
+            self.assertEqual(valeurs, ["ancien", "wal-archive-conteneur"])
+        finally:
+            conn.close()
+
     def test_conteneur_arrete_n_est_pas_une_source_absente(self):
         script = self.faux_bin / "docker"
         script.write_text(
@@ -357,6 +410,92 @@ class PermissionLectureTest(unittest.TestCase):
             resultat.errors,
         )
         self.assertFalse((resultat.directory / "snapshot.ok").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_base_wal_app_0600_garde_les_ecritures_recentes_via_le_conteneur(self):
+        """Le snapshot conteneur lit le WAL d'une base que l'hote ne peut ouvrir."""
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("ancien",))
+        host_db.chmod(0)
+        conteneur_db = self.conteneur / "fabtrack.db"
+        creer_base(conteneur_db, ("ancien",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        conn = sqlite3.connect(conteneur_db)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute(
+                "INSERT INTO Personnes (nom) VALUES ('wal-recent')"
+            )
+            conn.commit()
+            self.assertTrue(Path(str(conteneur_db) + "-wal").exists())
+
+            with self._faux_docker(fake_source=conteneur_db):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+            self.assertEqual(resultat.status, "ok", resultat.errors)
+            entree = resultat.manifest["sources"][0]
+            self.assertEqual(entree["reader"], "conteneur")
+            self.assertEqual(
+                entree["sqlite_readers"],
+                [
+                    {
+                        "member": "Fabtrack/data/fabtrack.db",
+                        "reader": "conteneur",
+                    }
+                ],
+            )
+            verification = suite_backup.verifier_snapshot(resultat.directory)
+            self.assertTrue(verification.ok, verification.errors)
+            self.assertEqual(verification.verified_databases, 1)
+
+            archive = resultat.directory / "Fabtrack-data.tgz"
+            with tarfile.open(archive, "r:gz") as tar:
+                noms = tar.getnames()
+            self.assertFalse(
+                any(nom.endswith(("-wal", "-shm")) for nom in noms), noms
+            )
+
+            restauration = self.root / "restauration-wal-conteneur"
+            extraire(archive, restauration)
+            copie = restauration / "Fabtrack" / "data" / "fabtrack.db"
+            conn_copie = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in conn_copie.execute(
+                        "SELECT nom FROM Personnes ORDER BY id"
+                    )
+                ]
+            finally:
+                conn_copie.close()
+            self.assertEqual(valeurs, ["ancien", "wal-recent"])
+        finally:
+            conn.close()
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_echec_snapshot_sqlite_conteneur_est_explicite_et_sans_copie_brute(self):
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("alpha",))
+        host_db.chmod(0)
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        with self._faux_docker(code=1):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+        self.assertFalse((resultat.directory / "Fabtrack-data.tgz").exists())
+        detail = " ".join(resultat.errors)
+        self.assertIn("fabtrack.db", detail)
+        self.assertIn("conteneur fabtrack", detail)
+        self.assertIn("inscriptible par l'utilisateur app", detail)
+        self.assertIn("aucune copie brute", detail)
 
     def test_icones_vides_avec_fichiers_dans_le_conteneur_signalent_un_chemin_faux(self):
         icons = self.host / "icons"
@@ -1591,6 +1730,46 @@ class RotationTest(unittest.TestCase):
         self.assertTrue(recent.is_dir())
         self.assertEqual(resultat.conserves, 2)
 
+    def test_rotation_repart_apres_un_snapshot_valide_malgre_les_invalides(self):
+        maintenant = datetime.now().astimezone()
+        for jours in range(8, 0, -1):
+            self._snapshot(
+                maintenant - timedelta(days=jours),
+                valide=jours % 3 != 0,
+                suffixe=f"-v{jours}",
+            )
+        data = self.root / "data-reprise"
+        creer_base(data / "fabhome.db")
+        env = os.environ.copy()
+        env["FABSUITE_BACKUP_RETENTION_COUNT"] = "7"
+        env.pop("FABSUITE_BACKUP_RETENTION_DAYS", None)
+        processus = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "snapshot",
+                "--dest",
+                str(self.dest),
+                "--source",
+                f"FabHome|data|{data}",
+                "--label",
+                "reprise",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=60,
+        )
+        sortie = processus.stdout + processus.stderr
+
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn("rotation (snapshots 7): 2 supprime(s), 7 conserve(s)", sortie)
+        restants = list(self.dest.glob("suite-*"))
+        self.assertEqual(len(restants), 7)
+        nouveau = next(dossier for dossier in restants if dossier.name.endswith("-reprise"))
+        self.assertTrue((nouveau / "snapshot.ok").is_file())
+
     def test_cli_applique_la_retention_par_nombre(self):
         data = self.root / "data"
         creer_base(data / "fabhome.db")
@@ -1626,6 +1805,66 @@ class RotationTest(unittest.TestCase):
 
 
 class HelperWiringTest(unittest.TestCase):
+    def test_logs_app_inconnue_sort_en_2_et_renvoie_vers_timers(self):
+        """Un nom inconnu ne doit jamais finir en exit 1 + traceback."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+            faux_bin = racine / "bin"
+            faux_bin.mkdir()
+            faux_docker = faux_bin / "docker"
+            faux_docker.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "$1" == "compose" && "$2" == "version" ]]; then exit 0; fi\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            faux_docker.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{faux_bin}:{env['PATH']}"
+            env["HOME"] = str(racine / "home")
+
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "logs",
+                    "Timer",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=60,
+            )
+            sortie = processus.stdout + processus.stderr
+
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("application inconnue", sortie)
+            self.assertIn("FabHome Fabtrack PretGo FabBoard FabInventory", sortie)
+            self.assertIn("onglet « Timers »", sortie)
+            self.assertNotIn("Traceback", sortie)
+
     def test_le_helper_transmet_conteneur_et_chemin_pour_chaque_volume(self):
         script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
         for attendu in (
@@ -4734,7 +4973,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-07-backup-lecture-conteneur-v24", script)
+        self.assertIn("2026-12-07-backup-wal-conteneur-v25", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

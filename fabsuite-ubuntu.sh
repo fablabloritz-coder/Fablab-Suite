@@ -23,7 +23,7 @@ NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-07-backup-lecture-conteneur-v24"
+HELPER_VERSION="2026-12-07-backup-wal-conteneur-v25"
 
 usage() {
   cat <<'EOF'
@@ -2831,8 +2831,10 @@ run_logs() {
     if repo_exists "$LOG_APP"; then
       with_repo "$LOG_APP" logs --tail 150
     else
-      echo "ERROR: app not found or not cloned: $LOG_APP"
-      exit 1
+      echo "ERROR: application inconnue ou non clonee: $LOG_APP"
+      echo "Applications valides: ${APPS:-FabHome Fabtrack PretGo FabBoard FabInventory}"
+      echo "Pour les unites systemd, ouvrir « Journaux recents » -> onglet « Timers » (journalctl -u fabsuite-backup.service -u fabsuite-verify.service)."
+      exit 2
     fi
     return
   fi

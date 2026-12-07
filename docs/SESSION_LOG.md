@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Sauvegarde : snapshot SQLite dans le conteneur pour les bases WAL (GUI 2.3)
+
+**Cause**
+- Le service systemd tourne sous `steven`, alors que les bases et leurs fichiers `-wal`/`-shm` appartiennent à l'utilisateur `app` du conteneur. Une lecture hôte en `mode=ro` doit tout de même créer le `-shm` dans le dossier de la base : SQLite répond `attempt to write a readonly database` et le backup échoue.
+- Le secours conteneur existant archivait tout le volume via `/tmp` ; il ne produisait pas un snapshot SQLite ciblé et laissait le cas WAL dépendre du bon vouloir du conteneur.
+
+**Corrigé**
+- Chaque base SQLite est d'abord copiée par l'API `backup` côté hôte. Si l'ouverture WAL échoue, un script `docker exec --user app` prend le snapshot dans le conteneur, sur un fichier temporaire du volume, vérifie `integrity_check`, puis le renvoie en streaming vers le staging hôte.
+- Le fichier récupéré est remis en journal `DELETE` et ses compagnons `-wal`/`-shm` sont retirés : l'archive contient une base autonome, jamais un fichier WAL orphelin.
+- Aucune copie brute ne peut valider un snapshot : `OperationalError` ne retombe jamais sur `shutil.copy2`; une copie brute éventuelle est marquée et force `status=failed`. Une erreur de conteneur est remontée avec la base, le conteneur, le dossier et l'action `Status`/`Redémarrer`.
+- Le bilan `verify` reste la référence : chaque base du snapshot est relue et passée à `PRAGMA integrity_check`.
+- La rotation ne repart qu'après un snapshot valide ; les snapshots invalides existants ne sont pas supprimés par une série d'échecs.
+- « Logs » avec « Timer » : le GUI refuse le nom avant d'appeler le helper, liste les applications valides et renvoie vers « Journaux récents » → onglet « Timers ». Le helper sort en code 2 avec le même message, plus de traceback pour un nom inconnu.
+
+**Versions**
+- GUI FabSuite 2.2 → 2.3 ; cache du lanceur 4 → 5 ; `HELPER_VERSION` → `2026-12-07-backup-wal-conteneur-v25`. Aucune des cinq applications ne change de version.
+
+**Vérifié**
+- `test_suite_backup` : 145 OK ; `test_ssh_gui_backup` : 166 OK ; `test_launcher_cache_modules` : 9 OK (1 skip `pwsh`) ; racine : 547 OK (5 skips).
+- Cas WAL : base 0600 illisible par l'hôte, snapshot conteneur, écriture récente `wal-recent` retrouvée dans l'archive restaurée, `verify` ok, aucun `-wal`/`-shm` dans l'archive. Même contrôle pour la voie archive complète conteneur (`wal-archive-conteneur`).
+- Échec conteneur : aucun `snapshot.ok`, aucune archive, message avec base, conteneur, dossier et « aucune copie brute ».
+- Rotation : après un snapshot valide, 2 anciens supprimés et 7 conservés malgré les snapshots invalides.
+- Logs « Timer » : code 2, liste des applications valides, renvoi vers l'onglet « Timers », pas de traceback ; le GUI valide aussi la casse et propose « Status »/« Redémarrer » pour une erreur SQLite conteneur.
+
+**Non vérifié**
+- Aucun vrai serveur Ubuntu : `docker exec`, les uid réels des fichiers et le WAL sous une écriture concurrente restent à valider sur la machine de Steven.
+
+**Prochaine action** : Steven relance le lanceur (cache 5), clique sur « 💾 Sauvegarder », puis transmet la ligne `[backup]` affichée. Le prochain échec éventuel doit être traité à partir de ce message, sans le deviner.
+
+---
+
 ## 2026-12-07 — Sauvegarde GUI : réparer le helper sans commande manuelle (GUI 2.2)
 
 **Cause**
