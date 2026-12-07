@@ -1437,6 +1437,12 @@ const WIDGET_CONFIG_DEFINITIONS = {
     pretgo_menus: {
         titre: 'Menu de la semaine',
         fields: [
+            { key: 'service', label: 'Service affiché', type: 'select', options: [
+                { value: 'midi', label: 'Midi seul' },
+                { value: 'soir', label: 'Soir seul' },
+                { value: 'les_deux', label: 'Midi et soir' }
+            ], default: 'midi' },
+            { key: 'mode_compact', label: 'Mode compact : masquer les lignes identiques chaque jour', type: 'checkbox', default: true },
             { key: 'afficher_weekend', label: 'Afficher samedi et dimanche', type: 'checkbox', default: false },
             { key: 'afficher_allergenes', label: 'Afficher les allergènes', type: 'checkbox', default: true },
             { key: 'afficher_labels', label: 'Afficher les labels qualité', type: 'checkbox', default: true },

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
 from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -265,6 +266,27 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertIn("container-type: inline-size", html)
         self.assertIn("bi bi-egg-fried", html)
         self.assertIn("max-width: 70ch", html)
+
+    def test_render_menus_transmet_service_et_mode_compact(self):
+        html = self._render(
+            "pretgo_menus", {"service": "soir", "mode_compact": False}
+        )
+        self.assertIn('"service": "soir"', html)
+        self.assertIn('"mode_compact": false', html)
+        self.assertIn("DISH_EMOJIS", html)
+        self.assertIn("--pm-fit", html)
+
+    def test_reglages_menus_service_et_mode_compact_dans_l_editeur(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "static" / "js" / "slides.js"
+        ).read_text(encoding="utf-8")
+        bloc = source.split("pretgo_menus: {", 1)[1].split("meteo: {", 1)[0]
+        self.assertIn("key: 'service'", bloc)
+        self.assertIn("value: 'midi', label: 'Midi seul'", bloc)
+        self.assertIn("default: 'midi'", bloc)
+        self.assertIn("key: 'mode_compact'", bloc)
+        self.assertIn("default: true", bloc)
 
     def test_url_docker_remplace_localhost_par_le_gateway(self):
         with mock.patch.object(self.api_pretgo.os.path, "exists", return_value=True):

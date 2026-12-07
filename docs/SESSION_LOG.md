@@ -7965,3 +7965,44 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Compte Pronote réel avec droits élèves : aucun identifiant ici.
 - Les libellés exacts des droits varient selon la version Pronote.
 - Le CSV affiche le fichier, pas un diff nominatif.
+
+## Passe « Menu de la semaine lisible à 3 m » (P27b)
+
+**Construit**
+- Réglage `service` du widget : midi seul par défaut, soir seul ou midi et
+  soir ; les données PretGo ne changent pas.
+- Mode compact `mode_compact` actif par défaut : une ligne (catégorie de plat
+  d'un service) n'est masquée que si son texte — nom, allergènes, labels —
+  est identique pour chacun des jours affichés. Un seul jour différent
+  (menu de Noël) la garde visible partout ; si tout masquer viderait la
+  semaine, le menu reste affiché. Comparaison sans liste de libellés,
+  insensible à la casse, aux accents et au pluriel.
+- Emojis de plats par mots-clés français (~40 entrées, ordre = premier mot
+  du nom), aucune icône si rien ne correspond.
+- Tailles TV : ~32 px pour le nom des plats plein écran 1920 (15 px avant),
+  titres de jours agrandis ; ajustement automatique `--pm-fit` qui réduit le
+  texte pour qu'aucune colonne ne déborde, rejoué sur redimensionnement
+  (ResizeObserver + resize), et défilement de secours dans une cellule plus
+  petite que le menu.
+- États dégradés conservés : jour sans menu publié, cache, indisponible.
+
+**Vérifié**
+- FabBoard : 233 tests OK, dont compact/menu de Noël/semaine spéciale,
+  service midi par défaut, soir seul, emojis accentués et au pluriel, absence
+  d'emoji sans mot-clé.
+- Captures 1920×1080 avant/après en 1× et 2× (semaine ordinaire, semaine de
+  Noël, jour sans menu) : après, 0 colonne qui déborde ; à 2× le texte reste
+  plus grand qu'en 1× (38 à 51 px selon la semaine). Avant : 15 px en 1×,
+  et 5 colonnes défilent à 2× pour la semaine ordinaire.
+- Revue indépendante : compactage vérifié avec entrée de Noël, catégorie
+  absente et allergène modifié ; XSS et états dégradés sans régression.
+- ruff OK, changelog et notes à jour.
+
+**Non vérifié**
+- Lisibilité réelle à 3 m : seule une lecture en salle sur la TV le dira.
+- Rendu des emojis couleur sur la TV de Steven : le bac de capture n'avait
+  aucune police emoji, la capture a donc utilisé Noto Color Emoji uniquement
+  pour l'image.
+- Données Pronote réelles : captures sur payloads représentatifs.
+- Petite cellule + échelle 2× : le texte atteint son plancher de lisibilité
+  et la colonne défile ; non mesuré sur la TV réelle.

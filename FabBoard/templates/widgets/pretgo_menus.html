@@ -13,18 +13,22 @@
 
     <footer class="pm-foot">
         <span class="js-state">—</span>
+        <span class="pm-compact-note js-compact" hidden></span>
         <span class="js-fetched"></span>
     </footer>
 </div>
 
 <style>
 .widget-pretgo-menus {
+    /* --pm-fit est réduit par le script quand le contenu ne tient pas :
+       le texte ne dépasse jamais la carte du jour, quelle que soit l'échelle. */
+    --pm-fit: 1;
     height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: calc(0.45rem * var(--ws, 1));
-    padding: calc(0.65rem * var(--ws, 1));
+    gap: calc(0.4rem * var(--ws, 1));
+    padding: calc(0.55rem * var(--ws, 1));
     overflow: hidden;
     color: #e2e8f0;
     background: linear-gradient(145deg, #0d1321 0%, #182033 100%);
@@ -42,7 +46,9 @@
 }
 .widget-pretgo-menus h3 {
     margin: 0;
-    font-size: calc(1.05rem * var(--ws, 1));
+    padding: 0;
+    border: 0;
+    font-size: calc(0.95rem * var(--ws, 1));
     font-weight: 750;
     color: #f8fafc;
     display: flex;
@@ -53,7 +59,7 @@
 .widget-pretgo-menus .pm-week {
     margin-top: 0.15em;
     color: #94a3b8;
-    font-size: calc(0.72rem * var(--ws, 1));
+    font-size: calc(0.68rem * var(--ws, 1));
 }
 .widget-pretgo-menus .pm-today-badge {
     flex: 0 0 auto;
@@ -95,7 +101,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 0.3em;
-    padding: 0.35em 0.45em;
+    padding: 0.3em 0.45em;
     border-bottom: 1px solid #263449;
     background: rgba(30, 41, 59, 0.75);
 }
@@ -103,74 +109,91 @@
     background: rgba(251, 191, 36, 0.15);
 }
 .widget-pretgo-menus .pm-weekday {
-    color: #e2e8f0;
-    font-size: calc(0.9rem * var(--ws, 1));
-    font-weight: 750;
-    text-transform: capitalize;
+    color: #f8fafc;
+    font-size: calc(0.95rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .widget-pretgo-menus .pm-date {
     color: #94a3b8;
-    font-size: calc(0.7rem * var(--ws, 1));
+    font-size: calc(0.68rem * var(--ws, 1));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 .widget-pretgo-menus .pm-meals {
     flex: 1 1 auto;
     min-height: 0;
+    /* Filet de sécurité : si même la taille minimale ne tient pas (petite
+       cellule à l'échelle 2×), la colonne défile au lieu d'être rognée. */
     overflow-y: auto;
+    scrollbar-width: thin;
     padding: 0.35em 0.45em;
     display: flex;
     flex-direction: column;
-    gap: 0.55em;
-    scrollbar-width: thin;
 }
-.widget-pretgo-menus .pm-meal-title {
+.widget-pretgo-menus .pm-service + .pm-service {
+    margin-top: 0.4em;
+    padding-top: 0.4em;
+    border-top: 1px dashed rgba(148, 163, 184, 0.35);
+}
+.widget-pretgo-menus .pm-service-title {
     display: flex;
     align-items: center;
     gap: 0.3em;
     color: #7dd3fc;
-    font-size: calc(0.72rem * var(--ws, 1));
+    font-size: calc(0.62rem * var(--ws, 1) * var(--pm-fit));
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     margin-bottom: 0.22em;
 }
-.widget-pretgo-menus .pm-meal-title.soir { color: #c4b5fd; }
+.widget-pretgo-menus .pm-service-title.soir { color: #c4b5fd; }
 .widget-pretgo-menus .pm-empty-meal {
     color: #64748b;
-    font-size: calc(0.66rem * var(--ws, 1));
+    font-size: calc(0.62rem * var(--ws, 1) * var(--pm-fit));
 }
-.widget-pretgo-menus .pm-dish { margin-bottom: 0.38em; }
-.widget-pretgo-menus .pm-dish:last-child { margin-bottom: 0; }
+.widget-pretgo-menus .pm-row {
+    margin-bottom: 0.4em;
+}
+.widget-pretgo-menus .pm-row:last-child { margin-bottom: 0; }
 .widget-pretgo-menus .pm-category {
     color: #94a3b8;
-    font-size: calc(0.66rem * var(--ws, 1));
+    font-size: calc(0.58rem * var(--ws, 1) * var(--pm-fit));
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
-    margin-bottom: 0.12em;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.1em;
 }
 .widget-pretgo-menus .pm-item {
-    color: #e2e8f0;
-    font-size: calc(0.85rem * var(--ws, 1));
-    line-height: 1.22;
-    overflow-wrap: anywhere;
+    color: #f1f5f9;
+    font-size: calc(0.92rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 600;
+    line-height: 1.18;
+    overflow-wrap: break-word;
+    hyphens: auto;
     margin-bottom: 0.18em;
+}
+.widget-pretgo-menus .pm-item:last-child { margin-bottom: 0; }
+.widget-pretgo-menus .pm-emoji {
+    margin-right: 0.28em;
+    font-size: 1.05em;
+    line-height: 1;
 }
 .widget-pretgo-menus .pm-tags {
     display: flex;
     flex-wrap: wrap;
     gap: 0.16em;
-    margin-top: 0.12em;
+    margin-top: 0.14em;
 }
 .widget-pretgo-menus .pm-tag {
     display: inline-block;
-    padding: 0.04em 0.34em;
+    padding: 0.03em 0.3em;
     border-radius: 0.3em;
-    font-size: calc(0.64rem * var(--ws, 1));
+    font-size: calc(0.55rem * var(--ws, 1) * var(--pm-fit));
     font-weight: 650;
     line-height: 1.35;
 }
@@ -183,6 +206,11 @@
     color: #bbf7d0;
     background: rgba(34, 197, 94, 0.16);
     border: 1px solid rgba(74, 222, 128, 0.4);
+}
+.widget-pretgo-menus .pm-all-compact {
+    color: #94a3b8;
+    font-size: calc(0.6rem * var(--ws, 1) * var(--pm-fit));
+    font-style: italic;
 }
 .widget-pretgo-menus .pm-empty,
 .widget-pretgo-menus .pm-loading {
@@ -211,26 +239,51 @@
 .widget-pretgo-menus .pm-foot {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 0.6em;
+    gap: 0.3em 0.6em;
     border-top: 1px solid #1e293b;
-    padding-top: 0.35em;
-    font-size: calc(0.68rem * var(--ws, 1));
+    padding-top: 0.3em;
+    font-size: calc(0.6rem * var(--ws, 1));
     color: #94a3b8;
-    min-height: 1.25em;
+    min-height: 1.2em;
 }
+.widget-pretgo-menus .pm-compact-note[hidden] { display: none; }
+.widget-pretgo-menus .pm-compact-note { color: #94a3b8; }
 .widget-pretgo-menus .pm-foot .is-warning { color: #fbbf24; }
 .widget-pretgo-menus .pm-foot .is-error { color: #f87171; }
+
+/* Plein écran 1920 : le texte doit rester lisible à 3 m. */
+@container (min-width: 1200px) {
+    .widget-pretgo-menus h3 { font-size: calc(1.05rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-week { font-size: calc(0.78rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-weekday { font-size: calc(1.3rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-date { font-size: calc(0.9rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-service-title { font-size: calc(0.8rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-category { font-size: calc(0.78rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-item { font-size: calc(1.5rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-tag { font-size: calc(0.68rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-foot { font-size: calc(0.7rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty,
+    .widget-pretgo-menus .pm-loading { font-size: calc(0.95rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty-meal,
+    .widget-pretgo-menus .pm-all-compact { font-size: calc(0.75rem * var(--ws, 1) * var(--pm-fit)); }
+}
 @container (min-width: 1500px) {
-    .widget-pretgo-menus .pm-item {
-        font-size: calc(0.95rem * var(--ws, 1));
-    }
-    .widget-pretgo-menus .pm-category {
-        font-size: calc(0.7rem * var(--ws, 1));
-    }
-    .widget-pretgo-menus .pm-empty {
-        font-size: calc(0.95rem * var(--ws, 1));
-    }
+    .widget-pretgo-menus h3 { font-size: calc(1.2rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-week { font-size: calc(0.85rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-weekday { font-size: calc(1.55rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-date { font-size: calc(1.02rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-service-title { font-size: calc(0.9rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-category { font-size: calc(0.92rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-item { font-size: calc(1.98rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-tag { font-size: calc(0.78rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-foot { font-size: calc(0.78rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty,
+    .widget-pretgo-menus .pm-loading { font-size: calc(1rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty-meal,
+    .widget-pretgo-menus .pm-all-compact { font-size: calc(0.9rem * var(--ws, 1) * var(--pm-fit)); }
 }
 </style>
 
@@ -244,12 +297,78 @@
     const weekEl = root.querySelector('.js-week');
     const todayBadgeEl = root.querySelector('.js-today-badge');
     const stateEl = root.querySelector('.js-state');
+    const compactEl = root.querySelector('.js-compact');
     const fetchedEl = root.querySelector('.js-fetched');
 
     const showWeekend = config.afficher_weekend === true;
     const showAllergens = config.afficher_allergenes !== false;
     const showLabels = config.afficher_labels !== false;
+    const compact = config.mode_compact !== false;
+
+    // Service choisi par le réglage du widget : midi seul par défaut.
+    const SERVICE_CHOICES = ['midi', 'soir', 'les_deux'];
+    const serviceChoice = SERVICE_CHOICES.indexOf(config.service) >= 0 ? config.service : 'midi';
+    const services = serviceChoice === 'midi'
+        ? ['midi']
+        : (serviceChoice === 'soir' ? ['soir'] : ['midi', 'soir']);
+    const SERVICE_LABELS = { midi: 'Midi', soir: 'Soir' };
+
     const interval = Math.min(3600, Math.max(30, Number(config.intervalle_rafraichissement) || 300)) * 1000;
+
+    // Emoji de plat par mots-clés français. L'ordre compte : les expressions
+    // longues passent avant les mots courts (« pomme de terre » avant « pomme »).
+    const DISH_EMOJIS = [
+        ['pomme de terre', '🥔'],
+        ['pomme vapeur', '🥔'],
+        ['pomme sautee', '🥔'],
+        ['gratin dauphinois', '🥔'],
+        ['puree', '🥔'],
+        ['pomme frite', '🍟'],
+        ['frite', '🍟'],
+        ['poulet', '🍗'],
+        ['volaille', '🍗'],
+        ['poisson', '🐟'],
+        ['saumon', '🐟'],
+        ['thon', '🐟'],
+        ['cabillaud', '🐟'],
+        ['boeuf', '🥩'],
+        ['steak', '🥩'],
+        ['porc', '🥓'],
+        ['lardon', '🥓'],
+        ['foie gras', '🍖'],
+        ['jambon', '🍖'],
+        ['saucisse', '🌭'],
+        ['oeuf', '🥚'],
+        ['omelette', '🍳'],
+        ['riz', '🍚'],
+        ['pate', '🍝'],
+        ['lasagne', '🍝'],
+        ['pizza', '🍕'],
+        ['legume', '🥦'],
+        ['brocoli', '🥦'],
+        ['carotte', '🥕'],
+        ['haricot', '🥬'],
+        ['tomate', '🍅'],
+        ['soupe', '🍲'],
+        ['potage', '🍲'],
+        ['salade', '🥗'],
+        ['crudite', '🥗'],
+        ['fromage', '🧀'],
+        ['yaourt', '🥛'],
+        ['yogourt', '🥛'],
+        ['tarte', '🥧'],
+        ['gateau', '🍰'],
+        ['compote', '🍎'],
+        ['crepe', '🥞'],
+        ['glace', '🍦'],
+        ['chocolat', '🍫'],
+        ['fruit', '🍎'],
+        ['pomme', '🍎'],
+        ['banane', '🍌'],
+        ['orange', '🍊'],
+        ['pain', '🥖'],
+        ['baguette', '🥖']
+    ];
 
     let timer = null;
     let inFlight = null;
@@ -302,6 +421,61 @@
         return Array.isArray(value) ? value.filter(Boolean) : [];
     }
 
+    // ── Comparaison des lignes entre les jours ─────────────────────
+    // Insensible à la casse, aux accents et au pluriel ; seuls les mots
+    // comptent (aucune liste de libellés, aucun mot-clé en dur).
+    function normalize(value) {
+        return String(value === null || value === undefined ? '' : value)
+            .toLowerCase()
+            .replace(/œ/g, 'oe')
+            .replace(/æ/g, 'ae')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .trim();
+    }
+
+    function singular(word) {
+        if (word.length > 3 && word.slice(-1) === 's') return word.slice(0, -1);
+        if (word.length > 3 && word.slice(-1) === 'x') return word.slice(0, -1);
+        return word;
+    }
+
+    function words(value) {
+        return normalize(value).split(' ').filter(Boolean).map(singular);
+    }
+
+    function indexOfWords(haystack, needle) {
+        if (!needle.length || needle.length > haystack.length) return -1;
+        for (let start = 0; start + needle.length <= haystack.length; start += 1) {
+            let match = true;
+            for (let offset = 0; offset < needle.length; offset += 1) {
+                if (haystack[start + offset] !== needle[offset]) { match = false; break; }
+            }
+            if (match) return start;
+        }
+        return -1;
+    }
+
+    /**
+     * Emoji du plat principal : le premier mot-clé rencontré dans le nom gagne
+     * (« poulet … purée de pommes de terre » donne le poulet, pas la pomme de
+     * terre). Aucun mot reconnu : aucune icône.
+     */
+    function emojiFor(name) {
+        const tokens = words(name);
+        let best = null;
+        DISH_EMOJIS.forEach(function (entry) {
+            const key = words(entry[0]);
+            const at = indexOfWords(tokens, key);
+            if (at < 0) return;
+            if (!best || at < best.at || (at === best.at && key.length > best.length)) {
+                best = { emoji: entry[1], at: at, length: key.length };
+            }
+        });
+        return best ? best.emoji : '';
+    }
+
     function tagsHtml(item) {
         const tags = [];
         if (showAllergens) {
@@ -317,48 +491,106 @@
         return tags.length ? `<div class="pm-tags">${tags.join('')}</div>` : '';
     }
 
-    function renderMeal(meal, label, kindClass) {
-        if (!meal) {
-            return `
-                <div class="pm-meal">
-                    <div class="pm-meal-title ${kindClass}">${label}</div>
-                    <div class="pm-empty-meal">—</div>
-                </div>
-            `;
-        }
-        const dishes = Array.isArray(meal.dishes) ? meal.dishes : [];
-        const dishesHtml = dishes.map(function (dish) {
+    /**
+     * Lignes d'un service : une ligne par catégorie (Entrée, Plat, Dessert…).
+     * Retourne null quand aucun menu n'est publié pour ce service ce jour-là.
+     */
+    function serviceRows(day, kind) {
+        const meals = day && Array.isArray(day.meals) ? day.meals : [];
+        const meal = meals.find(function (entry) { return entry && entry.kind === kind; });
+        if (!meal) return null;
+        const rows = [];
+        asList(meal.dishes).forEach(function (dish) {
             dish = dish || {};
-            const items = Array.isArray(dish.items) ? dish.items : [];
-            const itemsHtml = items.map(function (item) {
+            const items = asList(dish.items).filter(function (item) {
+                return item && String(item.name || '').trim();
+            });
+            if (!items.length) return;
+            const label = String(dish.category || '').trim() || 'Menu';
+            const key = normalize(label) || 'menu';
+            let row = rows.find(function (entry) { return entry.key === key; });
+            if (!row) {
+                row = { key: key, label: label, items: [] };
+                rows.push(row);
+            }
+            items.forEach(function (item) { row.items.push(item); });
+        });
+        return rows;
+    }
+
+    function rowSignature(row) {
+        // Nom + étiquettes : si un allergène ou un label change d'un jour à
+        // l'autre, la ligne n'est plus « identique » et reste affichée.
+        return row.items
+            .map(function (item) {
+                return normalize([
+                    item.name || '',
+                    asList(item.allergens).join(' '),
+                    asList(item.quality_labels).join(' ')
+                ].join(' '));
+            })
+            .filter(Boolean)
+            .sort()
+            .join('|');
+    }
+
+    /**
+     * Une ligne n'est masquée que si son texte est identique pour chacun des
+     * jours affichés et qu'elle existe partout. Un seul jour différent (menu de
+     * Noël) suffit à la garder visible pour tous les jours.
+     */
+    function repeatedRowKeys(rowsByDay) {
+        const keys = [];
+        rowsByDay.forEach(function (rows) {
+            (rows || []).forEach(function (row) {
+                if (keys.indexOf(row.key) < 0) keys.push(row.key);
+            });
+        });
+        return keys.filter(function (key) {
+            const signatures = rowsByDay.map(function (rows) {
+                const row = (rows || []).find(function (entry) { return entry.key === key; });
+                if (!row) return null;
+                const signature = rowSignature(row);
+                return signature || null;
+            });
+            if (signatures.some(function (signature) { return !signature; })) return false;
+            return signatures.every(function (signature) { return signature === signatures[0]; });
+        });
+    }
+
+    function rowsHtml(rows, hiddenKeys) {
+        const visible = compact
+            ? rows.filter(function (row) { return hiddenKeys.indexOf(row.key) < 0; })
+            : rows;
+        if (!rows.length) {
+            return '<div class="pm-empty-meal">—</div>';
+        }
+        if (!visible.length) {
+            return '<div class="pm-all-compact">Menu identique chaque jour</div>';
+        }
+        return visible.map(function (row) {
+            const itemsHtml = row.items.map(function (item) {
                 item = item || {};
+                const name = String(item.name || '').trim();
+                const emoji = emojiFor(name);
                 return `
                     <div class="pm-item">
-                        ${esc(item.name || '')}
+                        ${emoji ? `<span class="pm-emoji" aria-hidden="true">${emoji}</span>` : ''}${esc(name)}
                         ${tagsHtml(item)}
                     </div>
                 `;
             }).join('');
             return `
-                <div class="pm-dish">
-                    ${dish.category ? `<div class="pm-category">${esc(dish.category)}</div>` : ''}
+                <div class="pm-row">
+                    <div class="pm-category">${esc(row.label)}</div>
                     ${itemsHtml}
                 </div>
             `;
         }).join('');
-        return `
-            <div class="pm-meal">
-                <div class="pm-meal-title ${kindClass}">${label}</div>
-                ${dishesHtml || '<div class="pm-empty-meal">—</div>'}
-            </div>
-        `;
     }
 
-    function renderDay(day, today) {
+    function renderDay(day, today, hiddenByKind) {
         const date = civilDate(day.date);
-        const meals = Array.isArray(day.meals) ? day.meals : [];
-        const midi = meals.find(function (meal) { return meal && meal.kind === 'midi'; });
-        const soir = meals.find(function (meal) { return meal && meal.kind === 'soir'; });
         const isToday = day.date === today;
         const weekday = date
             ? date.toLocaleDateString('fr-FR', { weekday: 'long' })
@@ -366,6 +598,18 @@
         const shortDate = date
             ? String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0')
             : esc(day.date || '');
+
+        const servicesHtml = services.map(function (kind) {
+            const rows = serviceRows(day, kind);
+            const title = services.length > 1
+                ? `<div class="pm-service-title ${kind}">${SERVICE_LABELS[kind]}</div>`
+                : '';
+            const body = rows === null
+                ? '<div class="pm-empty-meal">Pas de menu publié</div>'
+                : rowsHtml(rows, hiddenByKind[kind] || []);
+            return `<div class="pm-service ${kind}">${title}${body}</div>`;
+        }).join('');
+
         return `
             <section class="pm-day ${isToday ? 'is-today' : ''}">
                 <header class="pm-day-head">
@@ -373,11 +617,48 @@
                     <span class="pm-date">${shortDate}</span>
                 </header>
                 <div class="pm-meals">
-                    ${renderMeal(midi, 'Midi', 'midi')}
-                    ${renderMeal(soir, 'Soir', 'soir')}
+                    ${servicesHtml}
                 </div>
             </section>
         `;
+    }
+
+    /** Réduit --pm-fit jusqu'à ce que chaque colonne tienne en hauteur. */
+    function fitContent() {
+        if (typeof root.querySelectorAll !== 'function') return;
+        const cells = Array.prototype.slice.call(root.querySelectorAll('.pm-meals'));
+        if (!cells.length) return;
+        let scale = 1;
+        if (typeof getComputedStyle === 'function') {
+            const raw = parseFloat(getComputedStyle(root).getPropertyValue('--ws'));
+            if (!Number.isNaN(raw) && raw > 1) scale = raw;
+        }
+        // Jamais plus petit que le texte de base : à 2×, le widget plafonne
+        // plutôt que de rogner ou de faire défiler une colonne.
+        const minimum = Math.max(0.5, Math.round((1 / scale) * 100) / 100);
+        let fit = 1;
+        root.style.setProperty('--pm-fit', '1');
+        for (let step = 0; step < 16; step += 1) {
+            const overflow = cells.some(function (cell) {
+                return cell.clientHeight > 0 && cell.scrollHeight > cell.clientHeight + 1;
+            });
+            if (!overflow) return;
+            fit = Math.round((fit - 0.04) * 100) / 100;
+            if (fit < minimum) fit = minimum;
+            root.style.setProperty('--pm-fit', String(fit));
+            if (fit === minimum) return;
+        }
+    }
+
+    let fitTimer = null;
+
+    function scheduleFit() {
+        // Regroupe les demandes : rendu, redimensionnement, bandeau d'état.
+        if (fitTimer) clearTimeout(fitTimer);
+        fitTimer = setTimeout(function () {
+            fitTimer = null;
+            fitContent();
+        }, 0);
     }
 
     function render(payload) {
@@ -387,6 +668,8 @@
 
         weekEl.textContent = 'Semaine en cours';
         todayBadgeEl.hidden = true;
+        compactEl.hidden = true;
+        compactEl.textContent = '';
         gridEl.style.removeProperty('--pm-days');
         gridEl.innerHTML = '';
 
@@ -435,11 +718,37 @@
                     <div>La semaine en cours n'a pas encore de menu.</div>
                 </div>
             `;
+            scheduleFit();
         } else {
+            const hiddenByKind = {};
+            let hiddenCount = 0;
+            services.forEach(function (kind) {
+                const rowsByDay = days.map(function (day) { return serviceRows(day, kind); });
+                // Un seul jour affiché : rien n'est « identique chaque jour ».
+                let keys = compact && days.length > 1 ? repeatedRowKeys(rowsByDay) : [];
+                // Si tout masquer ne laisse aucune ligne à aucun jour, on garde
+                // le menu : une colonne vide n'apprend rien à personne.
+                if (keys.length) {
+                    const anyVisible = rowsByDay.some(function (rows) {
+                        return (rows || []).some(function (row) { return keys.indexOf(row.key) < 0; });
+                    });
+                    if (!anyVisible) keys = [];
+                }
+                hiddenByKind[kind] = keys;
+                hiddenCount += keys.length;
+            });
+
             gridEl.style.setProperty('--pm-days', String(days.length));
             gridEl.innerHTML = days.map(function (day) {
-                return renderDay(day, today);
+                return renderDay(day, today, hiddenByKind);
             }).join('');
+
+            if (compact && hiddenCount > 0) {
+                const plural = hiddenCount > 1 ? 's' : '';
+                compactEl.textContent = `Mode compact : ${hiddenCount} ligne${plural} identique${plural} masquée${plural}`;
+                compactEl.hidden = false;
+            }
+            scheduleFit();
         }
 
         if (state === 'cache') {
@@ -507,5 +816,14 @@
 
     load();
     timer = setInterval(tick, interval);
+
+    // La taille disponible change (bandeau d'état, rotation, redimensionnement
+    // du navigateur) : on réajuste au lieu de garder une échelle périmée.
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(scheduleFit).observe(root);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', scheduleFit);
+    }
 })();
 </script>

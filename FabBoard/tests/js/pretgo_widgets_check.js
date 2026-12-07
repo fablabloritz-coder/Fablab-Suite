@@ -78,6 +78,8 @@ function executer(template, config, payload) {
     const fetched = element();
     const grid = element();
     const week = element();
+    const compact = element();
+    compact.hidden = true;
     const todayBadge = element();
     todayBadge.hidden = true;
 
@@ -91,6 +93,7 @@ function executer(template, config, payload) {
         '.js-fetched': fetched,
         '.js-grid': grid,
         '.js-week': week,
+        '.js-compact': compact,
         '.js-today-badge': todayBadge,
     };
     const root = element();
@@ -146,6 +149,7 @@ function executer(template, config, payload) {
         fetched: fetched,
         grid: grid,
         week: week,
+        compact: compact,
         todayBadge: todayBadge,
         appelsFetch: function () { return appelsFetch; },
     };
@@ -171,6 +175,8 @@ async function scenario(template, config, payload) {
         stateClass: resultat.state.className,
         fetched: resultat.fetched.textContent,
         week: resultat.week.textContent,
+        compact: resultat.compact.textContent,
+        compactHidden: resultat.compact.hidden,
         todayHidden: resultat.todayBadge.hidden,
         appelsFetch: resultat.appelsFetch(),
     };
@@ -288,6 +294,134 @@ function menusLongue() {
     };
 }
 
+const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
+
+/** Semaine ordinaire : entrée et dessert identiques, plat différent. */
+function semaineCompacte(modifs) {
+    const plats = [
+        'Filet de poulet rôti aux herbes',
+        'Poisson pané et frites',
+        'Bœuf bourguignon',
+        'Pâtes à la bolognaise',
+        'Hachis parmentier',
+    ];
+    const days = JOURS.map(function (nom, i) {
+        const date = '2026-12-' + String(7 + i).padStart(2, '0');
+        const day = {
+            date: date,
+            weekday: nom,
+            meals: [{
+                kind: 'midi',
+                label: 'DÉJEUNER',
+                dishes: [
+                    { category: 'Entrée', items: [{ name: 'Salade verte', allergens: [], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: plats[i], allergens: [], quality_labels: [] }] },
+                    { category: 'Dessert', items: [{ name: 'Yaourt nature', allergens: ['Lait'], quality_labels: [] }] },
+                ],
+            }],
+        };
+        if (modifs && modifs[date]) modifs[date](day);
+        return day;
+    });
+    return {
+        week_start: '2026-12-07',
+        week_end: '2026-12-13',
+        today: '2026-12-09',
+        days: days,
+    };
+}
+
+/** Jeudi de Noël : l'entrée change, le dessert reste identique. */
+function semaineNoel() {
+    return semaineCompacte({
+        '2026-12-10': function (day) {
+            day.meals[0].dishes[0].items[0].name = 'Foie gras et pain brioché';
+        },
+    });
+}
+
+/** Toute la semaine est spéciale : chaque ligne diffère au moins un jour. */
+function semaineTouteSpeciale() {
+    return semaineCompacte({
+        '2026-12-08': function (day) {
+            day.meals[0].dishes[0].items[0].name = 'Velouté de potiron';
+            day.meals[0].dishes[2].items[0].name = 'Bûche de Noël';
+        },
+        '2026-12-10': function (day) {
+            day.meals[0].dishes[0].items[0].name = 'Foie gras et pain brioché';
+            day.meals[0].dishes[2].items[0].name = 'Tarte aux pommes';
+        },
+    });
+}
+
+/** Semaine entièrement identique : tout masquer viderait les colonnes. */
+function semaineIdentique() {
+    const days = JOURS.map(function (nom, i) {
+        return {
+            date: '2026-12-' + String(7 + i).padStart(2, '0'),
+            weekday: nom,
+            meals: [{
+                kind: 'midi',
+                label: 'DÉJEUNER',
+                dishes: [
+                    { category: 'Entrée', items: [{ name: 'Salade verte', allergens: [], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: 'Poulet rôti', allergens: [], quality_labels: [] }] },
+                    { category: 'Dessert', items: [{ name: 'Yaourt nature', allergens: [], quality_labels: [] }] },
+                ],
+            }],
+        };
+    });
+    return { week_start: '2026-12-07', week_end: '2026-12-13', today: '2026-12-09', days: days };
+}
+
+function semaineDeuxServices() {
+    const data = semaineCompacte();
+    data.days.forEach(function (day) {
+        day.meals.push({
+            kind: 'soir',
+            label: 'DÎNER',
+            dishes: [{ category: 'Plat', items: [{ name: 'Soupe maison', allergens: [], quality_labels: [] }] }],
+        });
+    });
+    return data;
+}
+
+/** Mardi sans menu publié : l'état dégradé doit rester lisible. */
+function semaineJourSansMenu() {
+    return semaineCompacte({
+        '2026-12-08': function (day) {
+            day.meals = [];
+        },
+    });
+}
+
+/** Emojis par mots-clés : casse, accents et pluriels. */
+function semaineEmojis() {
+    return {
+        week_start: '2026-12-07',
+        week_end: '2026-12-13',
+        today: '2026-12-07',
+        days: [{
+            date: '2026-12-07',
+            weekday: 'lundi',
+            meals: [{
+                kind: 'midi',
+                label: 'DÉJEUNER',
+                dishes: [
+                    { category: 'Plat', items: [{ name: 'FRITES maison', allergens: [], quality_labels: [] }] },
+                    { category: 'Entrée', items: [{ name: 'Œufs mimosa', allergens: ['Œuf'], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: 'Pâtes au beurre', allergens: ['Gluten'], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: 'Hachis parmentier', allergens: [], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: 'Filet de poulet rôti et purée de pommes de terre', allergens: [], quality_labels: [] }] },
+                    { category: 'Plat', items: [{ name: 'Dos de cabillaud pané et frites maison', allergens: [], quality_labels: [] }] },
+                    { category: 'Accompagnement', items: [{ name: 'Pommes vapeur', allergens: [], quality_labels: [] }] },
+                    { category: 'Dessert', items: [{ name: 'Tarte aux pommes', allergens: [], quality_labels: [] }] },
+                ],
+            }],
+        }],
+    };
+}
+
 async function main() {
     const resultats = {};
 
@@ -331,7 +465,7 @@ async function main() {
 
     resultats.menus_semaine = await scenario(
         'pretgo_menus.html',
-        { afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
+        { service: 'les_deux', afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
         {
             state: 'fresh',
             data: menus(),
@@ -344,13 +478,220 @@ async function main() {
 
     resultats.menus_semaine_longue = await scenario(
         'pretgo_menus.html',
-        { afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
+        { service: 'les_deux', mode_compact: false, afficher_weekend: false, afficher_allergenes: true, afficher_labels: true },
         {
             state: 'fresh',
             data: menusLongue(),
             error: '',
             warning: '',
             fetched_at: '2026-12-09T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_defaut = await scenario(
+        'pretgo_menus.html',
+        {},
+        {
+            state: 'fresh',
+            data: menus(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_sans_emoji = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: false },
+        {
+            state: 'fresh',
+            data: {
+                week_start: '2026-12-07',
+                week_end: '2026-12-13',
+                today: '2026-12-07',
+                days: [{
+                    date: '2026-12-07',
+                    weekday: 'lundi',
+                    meals: [{
+                        kind: 'midi',
+                        label: 'DÉJEUNER',
+                        dishes: [
+                            { category: 'Plat', items: [{ name: 'Hachis parmentier', allergens: [], quality_labels: [] }] },
+                            { category: 'Plat', items: [{ name: 'Blanquette de veau', allergens: [], quality_labels: [] }] },
+                        ],
+                    }],
+                }],
+            },
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_compact = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineCompacte(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-09T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_noel = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineNoel(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-10T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_special = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineTouteSpeciale(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-10T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_soir = await scenario(
+        'pretgo_menus.html',
+        { service: 'soir', mode_compact: true },
+        {
+            state: 'fresh',
+            data: {
+                week_start: '2026-12-07',
+                week_end: '2026-12-13',
+                today: '2026-12-07',
+                days: [{
+                    date: '2026-12-07',
+                    weekday: 'lundi',
+                    meals: [
+                        { kind: 'midi', label: 'DÉJEUNER', dishes: [{ category: 'Plat', items: [{ name: 'Plat du midi', allergens: [], quality_labels: [] }] }] },
+                        { kind: 'soir', label: 'DÎNER', dishes: [{ category: 'Plat', items: [{ name: 'Soupe du soir', allergens: [], quality_labels: [] }] }] },
+                    ],
+                }],
+            },
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_identique = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineIdentique(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-09T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_categorie_absente = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineCompacte({
+                '2026-12-09': function (day) {
+                    day.meals[0].dishes = day.meals[0].dishes.filter(function (dish) {
+                        return dish.category !== 'Dessert';
+                    });
+                },
+            }),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-09T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_allergene_modifie = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineCompacte({
+                '2026-12-10': function (day) {
+                    day.meals[0].dishes[2].items[0].allergens = ['Lait', 'Gluten'];
+                },
+            }),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-10T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_deux_services = await scenario(
+        'pretgo_menus.html',
+        { service: 'les_deux', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineDeuxServices(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-09T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_service_invalide = await scenario(
+        'pretgo_menus.html',
+        { service: 'brunch', mode_compact: true },
+        {
+            state: 'fresh',
+            data: menus(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_sans_menu = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: true },
+        {
+            state: 'fresh',
+            data: semaineJourSansMenu(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-08T09:30:00+00:00',
+            age_seconds: 0,
+        }
+    );
+
+    resultats.menus_emojis = await scenario(
+        'pretgo_menus.html',
+        { service: 'midi', mode_compact: false },
+        {
+            state: 'fresh',
+            data: semaineEmojis(),
+            error: '',
+            warning: '',
+            fetched_at: '2026-12-07T09:30:00+00:00',
             age_seconds: 0,
         }
     );

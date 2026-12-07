@@ -7,7 +7,7 @@ from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.17.0"
+APP_VERSION = "3.17.1"
 
 
 def _health_check():
