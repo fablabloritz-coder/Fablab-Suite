@@ -11,7 +11,6 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
-CALDAV_SECRET = "caldav-secret-8f3a1c"
 API_SECRET = "api-secret-51d9be"
 
 
@@ -52,7 +51,6 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
-        self.models.update_setting("caldav_password", CALDAV_SECRET, 1)
         service = next(
             (s for s in self.models.get_services()
              if s["name"] == "Service secret"),
@@ -71,16 +69,13 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
         response = client.get("/tableau-de-bord")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertNotIn(CALDAV_SECRET, body)
         self.assertNotIn(API_SECRET, body)
-        self.assertIn('"has_caldav_password": true', body)
         self.assertIn('"has_api_key": true', body)
 
     def test_export_anonyme_refuse(self):
         response = self.app.test_client().get("/api/config/export")
         self.assertEqual(response.status_code, 401)
         body = response.get_data(as_text=True)
-        self.assertNotIn(CALDAV_SECRET, body)
         self.assertNotIn(API_SECRET, body)
 
     def test_export_admin_masque_les_secrets_par_defaut(self):
@@ -88,17 +83,14 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         payload = response.get_json()
-        self.assertNotIn("caldav_password", payload["settings"])
         self.assertTrue(all("api_key" not in s for s in payload["services"]))
         body = response.get_data(as_text=True)
-        self.assertNotIn(CALDAV_SECRET, body)
         self.assertNotIn(API_SECRET, body)
 
     def test_export_avec_secrets_reserve_admin_et_audite(self):
         response = self.admin.get("/api/config/export?include_secrets=1")
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
-        self.assertEqual(payload["settings"]["caldav_password"], CALDAV_SECRET)
         service = next(
             s for s in payload["services"] if s["id"] == self.service_id)
         self.assertEqual(service["api_key"], API_SECRET)
@@ -116,8 +108,6 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
         response = self.admin.post("/api/config/import", json=exported)
         self.assertEqual(response.status_code, 200)
 
-        settings = self.models.get_settings(1)
-        self.assertEqual(settings["caldav_password"], CALDAV_SECRET)
         service = next(
             s for s in self.models.get_services()
             if s["name"] == "Service secret")
@@ -149,17 +139,6 @@ class FabHomeConfigSecretsTests(unittest.TestCase):
         service = next(
             s for s in self.models.get_services() if s["id"] == self.service_id)
         self.assertEqual(service["api_key"], "")
-
-    def test_settings_mot_de_passe_vide_conserve_puis_clear_efface(self):
-        response = self.admin.put("/api/settings", json={"caldav_password": ""})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            self.models.get_settings(1)["caldav_password"], CALDAV_SECRET)
-
-        response = self.admin.put(
-            "/api/settings", json={"clear_caldav_password": True})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.models.get_settings(1)["caldav_password"], "")
 
     def test_uploads_anonymes_refuses(self):
         client = self.app.test_client()

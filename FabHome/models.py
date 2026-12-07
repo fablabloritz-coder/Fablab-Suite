@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120603
+FABHOME_SCHEMA_VERSION = 2026120701
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -385,6 +385,16 @@ def init_db():
                     'UPDATE suite_apps SET ' + ', '.join(sets) + ' WHERE id=?',
                     params)
 
+    # Retrait définitif de CalDAV : les anciennes URL, identifiants et
+    # mots de passe ne servent plus, et les widgets calendrier ne peuvent
+    # plus être rendus. Le nettoyage est idempotent et ne touche qu'à ces
+    # clés et qu'aux widgets de type 'calendar'.
+    conn.execute(
+        "DELETE FROM settings WHERE key IN "
+        "('caldav_url', 'caldav_username', 'caldav_password')")
+    conn.execute("DELETE FROM widgets WHERE type='calendar'")
+    conn.execute("DELETE FROM group_widgets WHERE type='calendar'")
+
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
 
@@ -405,9 +415,6 @@ def init_db():
         'search_provider': 'google',
         'grid_cols': '4',
         'grid_rows': '3',
-        'caldav_url': '',
-        'caldav_username': '',
-        'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
@@ -434,7 +441,6 @@ def init_db():
         ('clock',    '{}', 1, 1),
         ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
         ('health',   '{}', 0, 3),
-        ('calendar', '{"nextcloud_url":"","username":"","password":""}', 0, 4),
         ('camera',   '{"streams":[]}', 0, 5),
     ]:
         conn.execute(
@@ -502,9 +508,6 @@ def create_profile(name, icon='👤', color='#6c757d'):
         'search_provider': 'google',
         'grid_cols': '4',
         'grid_rows': '3',
-        'caldav_url': '',
-        'caldav_username': '',
-        'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
@@ -525,7 +528,6 @@ def create_profile(name, icon='👤', color='#6c757d'):
         ('clock',    '{}', 1, 1),
         ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
         ('health',   '{}', 0, 3),
-        ('calendar', '{"nextcloud_url":"","username":"","password":""}', 1, 4),
         ('camera',   '{"streams":[]}', 0, 5),
     ]:
         conn.execute(

@@ -14,7 +14,7 @@ If something conflicts with old notes, trust this file + current code in reposit
 
 ## 3) Applications in scope
 - FabHome: central hub, dashboard, suite registry, notifications
-- Fabtrack: machines, consumptions, stock, missions, Raise3D integration
+- Fabtrack: machines, consumptions, stock, missions (inventaire Raise3D sans surveillance réseau)
 - PretGo: equipment loans
 - FabBoard: display dashboard (TV mode), reads Fabtrack data
 - FabInventory: IT inventory masters (nested project at `FabInventory/FabInventory`)
@@ -173,7 +173,7 @@ Server maintenance:
 ## 15) Current baseline snapshot (2026-12-07)
 
 App versions (`APP_VERSION` dans le code, tags et releases sur GitHub) :
-- FabHome 1.33.3 | Fabtrack 2.20.2 | PretGo 1.26.3 | FabBoard 3.16.2 | FabInventory 2.12.2
+- FabHome 1.36.0 | Fabtrack 2.21.0 | PretGo 1.26.5 | FabBoard 3.17.0 | FabInventory 2.12.2
 - `fabsuite_core` : VERSION 1.0.0, identique dans FabHome, Fabtrack, PretGo et FabBoard (FabInventory n'en a pas). Source de vérité : `FabHome/fabsuite_core/` ; regle et commande de recopie dans `docs/APPLICATIONS.md`.
 
 Ou lire l'historique :

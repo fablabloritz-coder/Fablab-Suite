@@ -633,6 +633,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.21.0 — 2026-12-07
+
+#### Retrait de la surveillance Raise3D
+
+- La surveillance réseau des imprimantes Raise3D, sa route API, son widget et ses notifications « Authentification échouée » sont retirés.
+- Les machines Raise3D restent dans l'inventaire ; les alertes légitimes (missions, stock, seuils) sont conservées.
+
+---
+
 ### v2.20.2 — 2026-12-07
 
 #### Nettoyage : scripts et styles obsolètes

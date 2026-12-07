@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.36.0",
+      "date": "2026-12-07",
+      "title": "Retrait de CalDAV et des widgets calendrier",
+      "notes": [
+        "La route CalDAV, les réglages d'identification et le widget calendrier sont retirés de FabHome.",
+        "Les anciens réglages caldav_* et les widgets calendrier sont purgés au démarrage ; les autres widgets et les clés API des services sont conservés."
+      ]
+    },
+    {
       "version": "1.35.1",
       "date": "2026-12-07",
       "title": "Entretien : pied de page mobile et erreurs d'API",

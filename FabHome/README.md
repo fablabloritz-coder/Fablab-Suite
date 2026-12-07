@@ -272,6 +272,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.36.0 — 2026-12-07
+
+#### Retrait de CalDAV et des widgets calendrier
+
+- La route CalDAV, les réglages d'identification et le widget calendrier sont retirés de FabHome.
+- Les anciens réglages caldav_* et les widgets calendrier sont purgés au démarrage ; les autres widgets et les clés API des services sont conservés.
+
+---
+
 ### v1.35.1 — 2026-12-07
 
 #### Entretien : pied de page mobile et erreurs d'API

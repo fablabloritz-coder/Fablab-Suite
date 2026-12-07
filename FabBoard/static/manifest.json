@@ -1,7 +1,7 @@
 {
   "name": "FabBoard",
   "short_name": "FabBoard",
-  "description": "Tableau de bord TV pour Fablab — Activités, calendrier, imprimantes 3D",
+  "description": "Tableau de bord TV pour Fablab — Activités, météo, imprimantes 3D",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1a1a2e",

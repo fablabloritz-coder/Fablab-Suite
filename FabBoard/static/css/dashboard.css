@@ -405,15 +405,12 @@ html {
 
 /* ========== LISTES ========== */
 .widget-activites,
-.widget-fabtrack-conso,
-.widget-calendrier { padding: 0; }
+.widget-fabtrack-conso { padding: 0; }
 
 .activites-list,
 .conso-list,
-.calendrier-list,
 .js-activites-list,
-.js-conso-list,
-.js-cal-list {
+.js-conso-list {
     flex: 1;
     overflow-y: auto;
     display: flex;
@@ -517,83 +514,6 @@ html {
 
 /* ========== STATS ========== */
 .widget-fabtrack-stats { padding: 0; }
-
-/* ========== CALENDRIER TV ========== */
-.cal-day-header {
-    font-weight: 700;
-    color: #818cf8;
-    text-transform: capitalize;
-    padding: 0.5rem 0.2rem 0.3rem;
-    border-bottom: 1px solid #1e293b;
-    margin-bottom: 0.3rem;
-    font-size: 0.85rem;
-    letter-spacing: 0.02em;
-}
-.cal-day-header:not(:first-child) {
-    margin-top: 0.5rem;
-}
-
-.cal-event-card {
-    background: #0f172a;
-    border: 1px solid #1e293b;
-    border-left: 3px solid #818cf8;
-    border-radius: 8px;
-    padding: 0.8rem 1rem;
-}
-
-.cal-event-time {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: #94a3b8;
-    font-size: 0.78rem;
-    margin-bottom: 0.3rem;
-}
-.cal-event-time i { color: #818cf8; font-size: 0.8rem; }
-
-.cal-event-title {
-    font-weight: 600;
-    color: #e2e8f0;
-    font-size: 0.88rem;
-    line-height: 1.3;
-}
-
-.cal-event-location {
-    color: #64748b;
-    font-size: 0.75rem;
-    margin-top: 0.2rem;
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-/* ---- Text sizes ---- */
-.cal-text-small .cal-day-header { font-size: 0.75rem; }
-.cal-text-small .cal-event-title { font-size: 0.78rem; }
-.cal-text-small .cal-event-time { font-size: 0.7rem; }
-.cal-text-small .cal-event-location { font-size: 0.65rem; }
-
-.cal-text-large .cal-day-header { font-size: 1.1rem; }
-.cal-text-large .cal-event-title { font-size: 1.15rem; }
-.cal-text-large .cal-event-time { font-size: 0.95rem; }
-.cal-text-large .cal-event-location { font-size: 0.85rem; }
-
-.cal-text-xlarge .cal-day-header { font-size: 1.4rem; }
-.cal-text-xlarge .cal-event-title { font-size: 1.5rem; }
-.cal-text-xlarge .cal-event-time { font-size: 1.15rem; }
-.cal-text-xlarge .cal-event-location { font-size: 1rem; }
-
-/* ---- Card sizes ---- */
-.cal-card-compact .cal-event-card { padding: 0.5rem 0.7rem; }
-.cal-card-compact .js-cal-list { gap: 0.3rem; }
-
-.cal-card-large .cal-event-card { padding: 1.1rem 1.3rem; }
-.cal-card-large .js-cal-list { gap: 0.7rem; }
-.cal-card-large .cal-day-header { padding: 0.7rem 0.2rem 0.4rem; }
-
-.cal-card-xlarge .cal-event-card { padding: 1.4rem 1.6rem; border-left-width: 5px; border-radius: 10px; }
-.cal-card-xlarge .js-cal-list { gap: 1rem; }
-.cal-card-xlarge .cal-day-header { padding: 0.9rem 0.2rem 0.5rem; font-size: 1.2rem; }
 
 /* ========== HORLOGE ========== */
 .widget-horloge { height: 100%; }
@@ -783,10 +703,6 @@ html {
 .dashboard-widget[class*="widget-scale-"] .machine-name { font-size: clamp(0.7rem, calc(0.8rem * var(--ws)), 1.4rem); }
 .dashboard-widget[class*="widget-scale-"] .machine-card .badge { font-size: clamp(0.6rem, calc(0.65rem * var(--ws)), 1.1rem); }
 .dashboard-widget[class*="widget-scale-"] .printer-name { font-size: calc(0.8rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .cal-day-header { font-size: calc(0.85rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .cal-event-title { font-size: calc(0.88rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .cal-event-time { font-size: calc(0.78rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .cal-event-location { font-size: calc(0.75rem * var(--ws)); }
 .dashboard-widget[class*="widget-scale-"] .badge { font-size: calc(0.7rem * var(--ws)); }
 .dashboard-widget[class*="widget-scale-"] .widget-empty p,
 .dashboard-widget[class*="widget-scale-"] .widget-error p { font-size: calc(0.82rem * var(--ws)); }
@@ -926,37 +842,6 @@ html {
     border: none !important;
     box-shadow: none !important;
 }
-
-/* ========== URGENCE CALENDRIER ========== */
-.cal-event-card.cal-urgence-critique {
-    border-left-color: #ef4444;
-    background: linear-gradient(90deg, rgba(239,68,68,0.08) 0%, #0f172a 30%);
-}
-.cal-event-card.cal-urgence-proche {
-    border-left-color: #f97316;
-    background: linear-gradient(90deg, rgba(249,115,22,0.07) 0%, #0f172a 30%);
-}
-.cal-event-card.cal-urgence-moyen {
-    border-left-color: #eab308;
-    background: linear-gradient(90deg, rgba(234,179,8,0.05) 0%, #0f172a 30%);
-}
-.cal-event-card.cal-urgence-loin {
-    border-left-color: #22c55e;
-}
-
-.cal-urgence-badge {
-    display: inline-block;
-    font-size: 0.65em;
-    font-weight: 600;
-    padding: 0.15em 0.4em;
-    border-radius: 4px;
-    margin-left: 0.5em;
-    vertical-align: middle;
-}
-.cal-urgence-badge.critique { background: rgba(239,68,68,0.2); color: #f87171; }
-.cal-urgence-badge.proche { background: rgba(249,115,22,0.2); color: #fb923c; }
-.cal-urgence-badge.moyen { background: rgba(234,179,8,0.15); color: #fbbf24; }
-.cal-urgence-badge.loin { background: rgba(34,197,94,0.15); color: #4ade80; }
 
 /* ========== WIDGET IMAGE ========== */
 .widget-image {

@@ -1419,29 +1419,6 @@ const WIDGET_CONFIG_DEFINITIONS = {
             ECHELLE_FIELD
         ]
     },
-    calendrier: {
-        titre: 'Événements calendrier',
-        fields: [
-            { key: 'source_id', label: 'Source CalDAV', type: 'source_select', source_type: 'nextcloud_caldav', default: '' },
-            { key: 'nombre_max', label: "Nombre max d'événements", type: 'number', default: 10, min: 1, max: 30 },
-            { key: 'jours_avance', label: "Jours à l'avance", type: 'number', default: 7, min: 1, max: 60 },
-            { key: 'taille_texte', label: 'Taille du texte', type: 'select', options: [
-                { value: 'small', label: 'Petit' },
-                { value: 'normal', label: 'Normal' },
-                { value: 'large', label: 'Grand' },
-                { value: 'xlarge', label: 'Très grand' }
-            ], default: 'normal' },
-            { key: 'taille_cartes', label: 'Taille des cartes', type: 'select', options: [
-                { value: 'compact', label: 'Compact' },
-                { value: 'normal', label: 'Normal' },
-                { value: 'large', label: 'Grand' },
-                { value: 'xlarge', label: 'Très grand' }
-            ], default: 'normal' },
-            { key: 'afficher_date_dessus', label: 'Afficher la date au-dessus', type: 'checkbox', default: true },
-            { key: 'code_couleur_urgence', label: 'Code couleur urgence', type: 'checkbox', default: true },
-            ECHELLE_FIELD
-        ]
-    },
     pretgo_tournee: {
         titre: 'Tournée du jour',
         fields: [

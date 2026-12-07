@@ -7,7 +7,7 @@ from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.16.4"
+APP_VERSION = "3.17.0"
 
 
 def _health_check():
@@ -86,7 +86,7 @@ def register_blueprints(app):
         description="Dashboard TV temps réel pour le FabLab",
         icon="bi-tv",
         color="#6f42c1",
-        capabilities=["display", "calendar"],
+        capabilities=["display"],
         widgets=[
             {
                 "id": "active-slides",

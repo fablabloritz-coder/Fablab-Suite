@@ -3,7 +3,7 @@
 <img width="520" height="520" alt="logo fabboard" src="https://github.com/user-attachments/assets/b806fd6c-6712-4771-accc-bd4646e1ea89" />
 
 
-**Dashboard TV temps réel pour Fablab** — Affiche statistiques, calendrier, météo et état des machines sur un écran dédié via un système de slides configurables.
+**Dashboard TV temps réel pour Fablab** — Affiche statistiques, météo et état des machines sur un écran dédié via un système de slides configurables.
 
 > **Monorepo** : FabBoard est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
 
@@ -17,7 +17,7 @@
 
 ## 📋 Présentation
 
-FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour votre Fablab. Il agrège les données de **Fabtrack** (consommations machines), de votre **calendrier Nextcloud/CalDAV**, de la **météo** (Open-Meteo), et affiche le tout dans un diaporama plein écran entièrement configurable.
+FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour votre Fablab. Il agrège les données de **Fabtrack** (consommations machines), de la **météo** (Open-Meteo) et de **PretGo**, et affiche le tout dans un diaporama plein écran entièrement configurable.
 
 ### Fait partie de la FabLab Suite
 
@@ -29,7 +29,7 @@ FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour 
 | **FabBoard** | Dashboard TV temps réel | 5580 |
 | **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack, aux sources CalDAV configurées et, pour les widgets Pronote, à l'API de PretGo. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
+Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et, pour les widgets Pronote, à l'API de PretGo. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 
@@ -55,7 +55,6 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
 | **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle |
 | **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
-| **Calendrier** | Événements CalDAV/Nextcloud avec code couleur d'urgence (imminent, proche, cette semaine) |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
 | **Texte libre** | Texte HTML personnalisé |
@@ -70,7 +69,6 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 ### Sources de données
 - **Fabtrack** : connexion automatique via API REST, synchronisation configurable
 - **PretGo** : tournée du jour et menus de la semaine en lecture seule, via le jeton partagé `PRETGO_API_TOKEN`
-- **CalDAV / Nextcloud** : événements de calendrier avec authentification
 - **Open-Meteo** : météo gratuite par ville (pas de clé API requise)
 - **Repetier Server / PrusaLink** : état des imprimantes 3D (prévu)
 - Auto-refresh configurable (10s à 5min) + bouton de re-synchronisation forcée
@@ -368,7 +366,6 @@ FabBoard/
         ├── compteurs.html
         ├── fabtrack_stats.html
         ├── activites.html
-        ├── calendrier.html
         ├── meteo.html
         └── image.html
 ```
@@ -386,7 +383,6 @@ FabBoard/
 | Frontend | Bootstrap 5.3 + Bootstrap Icons + Vanilla JS ES6 |
 | Synchronisation | Thread daemon (sync_worker) polling toutes les 10s |
 | Météo | Open-Meteo API (gratuit, sans clé) |
-| Calendrier | CalDAV (requête HTTP + parsing iCal RFC 5545) |
 | Conteneurisation | Docker + Docker Compose |
 
 ### Flux de données
@@ -397,12 +393,11 @@ Sources externes                  FabBoard
 │  Fabtrack   │────────────────────│  sources_cache    │
 │  API REST   │   (poll 10s)       │  (SQLite)         │
 ├─────────────┤                    ├──────────────────┤
-│  CalDAV     │────────────────────│                    │
-│  Nextcloud  │                    │  /api/dashboard/  │──→ FabBoardStore (JS)
-├─────────────┤                    │      data         │        │
-│  Open-Meteo │────────────────────│                    │        ▼
-│  API        │   (direct fetch)   │  /api/meteo       │    fabboard:refresh
-└─────────────┘                    └──────────────────┘    (CustomEvent)
+│  Open-Meteo │────────────────────│  /api/dashboard/  │──→ FabBoardStore (JS)
+│  API        │   (direct fetch)   │      data         │        │
+└─────────────┘                    │  /api/meteo       │        ▼
+                                   └──────────────────┘    fabboard:refresh
+                                                               (CustomEvent)
                                                                │
                                                                ▼
                                                         Widgets HTML
@@ -425,7 +420,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, calendrier, machines) |
+| `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, machines) |
 | `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique |
 | `GET` | `/api/meteo?ville=Nancy,FR` | Météo par ville |
 
@@ -482,8 +477,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 Ajoutez vos sources via l'interface :
 
 1. **Fabtrack** : URL de l'API (ex : `http://fabtrack:5555`)
-2. **CalDAV** : URL du calendrier + identifiants (user/pass)
-3. **Open-Meteo** : configuré directement dans le widget (ville)
+2. **Open-Meteo** : configuré directement dans le widget (ville)
 
 Chaque source affiche son statut (OK / Erreur / Jamais testé) avec auto-refresh toutes les 30s.
 
@@ -534,7 +528,7 @@ Layout optimisé 1920×1080 en grille 3×2 :
 
 ```
 ┌─────────────┬─────────────────────┬──────────────────┐
-│  COMPTEURS  │  PROCHAINES TÂCHES  │  CALENDRIER      │
+│  COMPTEURS  │  PROCHAINES TÂCHES  │  MÉTÉO           │
 ├─────────────┼─────────────────────┼──────────────────┤
 │  FABTRACK   │  IMPRIMANTES 3D     │  DERNIÈRES CONSO │
 └─────────────┴─────────────────────┴──────────────────┘
@@ -561,8 +555,7 @@ Navigation :
 - [ ] Affichage cartes Fabtrack sur dashboard
 
 ### Phase 3
-- [ ] Intégration Nextcloud CalDAV
-- [ ] Sync événements calendrier
+- [ ] Intégration Repetier Server
 
 ### Phase 4
 - [ ] Intégration Repetier Server
@@ -634,6 +627,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.17.0 — 2026-12-07
+
+#### Retrait définitif de CalDAV
+
+- Le type de source Nextcloud CalDAV et le widget calendrier sont retirés ; la source « Calendrier Fablab » et son cache sont supprimés au démarrage, sans toucher aux autres sources ni aux autres widgets.
+- Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent.
+
+---
 
 ### v3.16.4 — 2026-12-07
 

@@ -233,11 +233,6 @@ SUPPORTED_SOURCE_TYPES = {
         'description': 'Etat des imprimantes 3D via API Repetier',
         'default_url': 'http://localhost:3344',
     },
-    'nextcloud_caldav': {
-        'label': 'Nextcloud CalDAV',
-        'description': 'Evenements calendrier depuis Nextcloud',
-        'default_url': 'https://cloud.exemple.fr/remote.php/dav/calendars/user/calendrier',
-    },
     'prusalink': {
         'label': 'PrusaLink',
         'description': 'Etat des imprimantes Prusa via PrusaLink',

@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Ménage des notifications : CalDAV et Raise3D retirés
+
+**Retiré**
+- FabBoard : type de source `nextcloud_caldav`, récupération et parsing iCal dans `sync_worker.py`, widget `calendrier` (définition, template, CSS, JS), entrées de l'écran des sources, dépendance `caldav`, documentation. Le worker ne récupère plus aucun calendrier.
+- FabHome : route `/api/calendar/events`, réglages `caldav_*`, widget `calendar`, JS/CSS/template et dépendances `caldav` + `icalendar`.
+- Fabtrack : `raise3d.py`, route `/api/raise3d/status`, widget et capability `x-raise3d`, alertes réseau « Authentification échouée ». Les machines Raise3D restent dans l'inventaire.
+
+**Migration des données**
+- FabBoard `migrate_db()` : supprime la source `nextcloud_caldav` (« Calendrier Fablab »), son cache et ses événements, puis le widget `calendrier` et les paramètres associés. Le reste de `sources`, des widgets et des placements n'est pas touché ; migration idempotente, schéma `2026120701`.
+- FabHome `init_db()` : supprime les clés `caldav_url`/`caldav_username`/`caldav_password` et les widgets `calendar` (y compris les placements `group_widgets`), sans toucher aux autres clés ni aux autres widgets ; schéma `2026120701`.
+- Les alertes n'étant pas persistées (FabHome agrège en direct), la suppression des générateurs suffit : après redémarrage, les 3 alertes Raise3D et l'alerte CalDAV disparaissent, les prêts en retard et les missions restent.
+
+**Enquête e-mail PretGo #97**
+- `envoyer_rappels_alertes_email` sort avant toute journalisation si l'hôte ou l'expéditeur manque, et `server.login` est hors du `try` par message : une ligne `failed` prouve donc connexion et authentification réussies, et un refus au `send_message` (adresse destinataire ou règle du serveur du lycée).
+- L'erreur est visible pour l'utilisateur : alerte du panneau (max 5 prêts, groupée par prêt) et `error_message` en info-bulle dans Admin → Historique des rappels. Elle ne boucle pas : le compteur de tentatives et le cooldown s'appliquent ; elle reste affichée tant que le journal contient une ligne `failed`.
+- Aucun serveur de messagerie n'a été configuré.
+
+**Versions**
+- FabBoard 3.17.0, Fabtrack 2.21.0, FabHome 1.36.0 : `APP_VERSION`, notes de version et changelogs ; historique complet conservé.
+
+**Vérifié**
+- FabBoard 221 OK, Fabtrack 141 OK, FabHome 268 OK, racine 462 OK (hors contrôle de tags, normal avant tag), `ruff` et `compileall` OK.
+- Captures avant/après : écran des sources FabBoard (3 → 2 sources) et panneau de notifications FabHome (7 → 3 alertes), mêmes largeurs.
+
+**Non vérifié**
+- Aucun accès à la base ni aux journaux du serveur de Steven : le message SMTP exact du prêt #97 reste à lire dans `rappels_email_log.error_message`.
+- Le rendu des slides FabBoard sur la TV réelle n'a pas été revu après le retrait du widget calendrier.
+
+**Prochaine action** : lire `error_message` du prêt #97 en production, puis décider d'une correction côté serveur de messagerie.
+
+---
+
 ## 2026-12-07 — Sauvegarde : relire les fichiers app:app 0600 via le conteneur
 
 **Cause**

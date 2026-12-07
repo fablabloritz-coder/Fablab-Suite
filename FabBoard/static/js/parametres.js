@@ -756,7 +756,6 @@ async function loadSourceTypes() {
         sourceTypes = [
             { code: 'fabtrack', label: 'Fabtrack', description: 'Statistiques et consommations Fabtrack', default_url: fabtrackDefaultUrl },
             { code: 'repetier', label: 'Repetier Server', description: 'Etat des imprimantes 3D', default_url: 'http://localhost:3344' },
-            { code: 'nextcloud_caldav', label: 'Nextcloud CalDAV', description: 'Calendrier externe', default_url: 'https://cloud.exemple.fr/remote.php/dav/calendars/user/calendrier' },
             { code: 'prusalink', label: 'PrusaLink', description: 'Imprimantes Prusa', default_url: 'http://localhost:8080' },
             { code: 'openweathermap', label: 'OpenWeatherMap', description: 'Données météo', default_url: 'https://api.openweathermap.org' },
             { code: 'rss', label: 'Flux RSS', description: 'Flux RSS ou Atom', default_url: 'https://example.com/feed.xml' },

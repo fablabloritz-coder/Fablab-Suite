@@ -189,7 +189,6 @@ http://localhost:5580/slides
 - [ ] **fabtrack_machines** : État machines
 - [ ] **fabtrack_conso** : Dernières consommations
 - [ ] **imprimantes** : État imprimantes 3D
-- [ ] **calendrier** : Événements CalDAV
 
 ### Améliorations dashboard.js
 - [ ] Rafraîchissement intelligent par type de widget

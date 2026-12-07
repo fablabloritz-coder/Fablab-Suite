@@ -693,7 +693,7 @@ chemins du conteneur. En local, pointez-les vers un dossier inscriptible :
 DB_PATH=./data/fabinventory.db UPLOAD_FOLDER=./data/uploads python3 app.py
 ```
 
-**`ModuleNotFoundError: No module named 'flask' / 'apscheduler' / 'caldav'`** — l'interpréteur utilisé
+**`ModuleNotFoundError: No module named 'flask' / 'apscheduler' / 'psutil'`** — l'interpréteur utilisé
 n'a pas les dépendances de l'application : créez un venv et installez le `requirements.txt` concerné
 (voir « Smoke test des cinq applications »). C'est le cas typique de PretGo, qui a besoin
 `d'apscheduler` en plus de Flask.
