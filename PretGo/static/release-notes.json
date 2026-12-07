@@ -21,7 +21,8 @@
         "Bandeau pause méridienne : si l'heure tombe pendant la pause, ou si la majorité des élèves est en « Déduction », la page l'explique et propose « Reprendre à HH:MM » au lieu d'une tournée vide.",
         "« Journée complète » reste uniquement dans la feuille « Planning du jour (imprimable) » : c'est un planning, pas un parcours ; /tournee ne l'utilise plus par défaut et debut/fin restent acceptés pour les appelants.",
         "Contrat multi-app, widget FabBoard et CLI à jour ; acquis P28 conservés (salle des professeurs G=3, lieu de repli, distinction prof/personnel, pause/EPS, cours terminés masqués, lecture seule Pronote)."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.7"
     },
     {
       "version": "1.26.6",
