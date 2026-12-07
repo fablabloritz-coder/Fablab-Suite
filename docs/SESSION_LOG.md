@@ -8211,7 +8211,7 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 
 **Vérifié**
 - Cinq suites vertes : FabHome 276 tests, PretGo 327, Fabtrack 143,
-  FabBoard 241, FabInventory 46 modules ; racine 526 tests (après pose des
+  FabBoard 241, FabInventory 46 modules ; racine 525 tests (après pose des
   tags) ; `ruff check .` et `git diff --check` OK.
 - Tests PWA dédiés : manifeste 200 avec `application/manifest+json`, champs
   attendus, `display=standalone`, absence de `fullscreen`, icônes 192/512 aux
