@@ -8,7 +8,8 @@
         "Le lanceur lit la liste des applications une seule fois par affichage : tuiles, bandeau et pied de page partagent la même lecture.",
         "Les notifications et les widgets du tableau de bord interrogent les applications en parallèle, avec le même ordre et les mêmes erreurs tolérées.",
         "Garde-fous ajoutés : budget SQL du lanceur et un test qui vérifie le parallélisme des appels inter-apps."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.3"
     },
     {
       "version": "1.33.2",
@@ -17,7 +18,8 @@
       "notes": [
         "Les erreurs internes des API ne renvoient plus le détail technique au navigateur ; il reste dans le journal du serveur.",
         "Les erreurs CalDAV et de services externes sont neutralisées de la même façon."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.2"
     },
     {
       "version": "1.33.1",
