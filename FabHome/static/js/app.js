@@ -165,9 +165,6 @@
         qsa('.gw-fabsuite-apps').forEach(function(el) {
             clampListWidget(el, '.suite-app-card');
         });
-        qsa('.gw-calendar .calendar-events').forEach(function(el) {
-            clampListWidget(el, '.calendar-event');
-        });
     }
     /* Les widgets à liste ajustent leurs items à leur hauteur réelle. */
     function refreshWidgetClamps() {
@@ -1658,33 +1655,6 @@
     setInterval(loadWeather, 1800000);
     loadHealth();
     setInterval(loadHealth, 30000);
-    // ── Grid Widget live updates ──
-    function loadGridWidgetCalendars() {
-        qsa('.grid-widget-card[data-widget-type="calendar"]').forEach(function(card) {
-            var eventsDiv = card.querySelector('.gw-calendar-events');
-            if (!eventsDiv) return;
-            api('GET', '/api/calendar/events')
-                .then(function (data) {
-                    if (!data.events || data.events.length === 0) {
-                        eventsDiv.innerHTML = '<div class="calendar-empty">Aucun événement à venir</div>';
-                        return;
-                    }
-                    eventsDiv.innerHTML = data.events.slice(0, 8).map(function (ev) {
-                        var html = '<div class="calendar-event">';
-                        html += '<div class="calendar-event-title">' + escHtml(ev.title || 'Sans titre') + '</div>';
-                        if (ev.start) html += '<div class="calendar-event-time"><i class="bi bi-clock"></i> ' + escHtml(ev.start) + '</div>';
-                        if (ev.location) html += '<div class="calendar-event-location"><i class="bi bi-geo-alt"></i> ' + escHtml(ev.location) + '</div>';
-                        html += '</div>';
-                        return html;
-                    }).join('');
-                })
-                .catch(function () {
-                    eventsDiv.innerHTML = '<div class="calendar-empty">Erreur de chargement</div>';
-                });
-        });
-    }
-    loadGridWidgetCalendars();
-    setInterval(loadGridWidgetCalendars, 300000);
     // ── Grid Widget service live updates ──
     function loadGridWidgetServices() {
         qsa('.gw-service').forEach(function(el) {

@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.21.0",
+      "date": "2026-12-07",
+      "title": "Retrait de la surveillance Raise3D",
+      "notes": [
+        "La surveillance réseau des imprimantes Raise3D, sa route API, son widget et ses notifications « Authentification échouée » sont retirés.",
+        "Les machines Raise3D restent dans l'inventaire ; les alertes légitimes (missions, stock, seuils) sont conservées."
+      ]
+    },
+    {
       "version": "2.20.2",
       "date": "2026-12-07",
       "title": "Nettoyage : scripts et styles obsolètes",

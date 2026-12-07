@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.17.0",
+      "date": "2026-12-07",
+      "title": "Retrait définitif de CalDAV",
+      "notes": [
+        "Le type de source Nextcloud CalDAV et le widget calendrier sont retirés ; la source « Calendrier Fablab » et son cache sont supprimés au démarrage, sans toucher aux autres sources ni aux autres widgets.",
+        "Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent."
+      ]
+    },
+    {
       "version": "3.16.4",
       "date": "2026-12-07",
       "title": "Menu de la semaine : lisibilité TV et états propres",

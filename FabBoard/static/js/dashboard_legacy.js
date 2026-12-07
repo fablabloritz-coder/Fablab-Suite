@@ -299,17 +299,6 @@ function renderWidgetHorloge(widgetData) {
     `;
 }
 
-function renderWidgetCalendrier(widgetData) {
-    return `
-        <div class="widget-calendrier">
-            <h3><i class="bi bi-calendar"></i> Événements à venir</h3>
-            <div class="calendrier-list" id="widget-calendrier-data">
-                <div class="spinner-border" role="status"></div>
-            </div>
-        </div>
-    `;
-}
-
 function renderWidgetFabtrackStats(widgetData) {
     return `
         <div class="widget-fabtrack-stats">
@@ -401,9 +390,6 @@ async function refreshWidget(widgetCode) {
                 break;
             case 'horloge':
                 refreshWidgetHorloge();
-                break;
-            case 'calendrier':
-                await refreshWidgetCalendrier();
                 break;
             case 'fabtrack_stats':
                 await refreshWidgetFabtrackStats();
@@ -502,13 +488,6 @@ function refreshWidgetHorloge() {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
         });
     }
-}
-
-async function refreshWidgetCalendrier() {
-    const el = document.getElementById('widget-calendrier-data');
-    if (!el) return;
-    
-    el.innerHTML = '<p class="text-muted">CalDAV non encore intégré (Phase 3)</p>';
 }
 
 async function refreshWidgetFabtrackStats() {

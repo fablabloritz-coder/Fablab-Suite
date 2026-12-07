@@ -492,76 +492,6 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 }
 
 /* ══════════════════════════════════════════
-   WIDGET CALENDRIER
-   ══════════════════════════════════════════ */
-.widget-calendar {
-    background: var(--fh-card-bg);
-    border: 1px solid var(--fh-card-border);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-    max-width: 400px;
-    width: 100%;
-}
-
-.widget-cal-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
-    margin-bottom: 12px;
-    color: var(--fh-text);
-}
-
-.widget-cal-header i {
-    font-size: 18px;
-    color: var(--fh-accent);
-}
-
-.calendar-events {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.calendar-event {
-    background: rgba(255,255,255,0.05);
-    border-left: 3px solid var(--fh-accent);
-    padding: 8px 12px;
-    border-radius: 4px;
-    transition: background 0.2s;
-}
-
-.calendar-event:hover {
-    background: rgba(255,255,255,0.08);
-}
-
-.calendar-event-title {
-    font-weight: 500;
-    font-size: 14px;
-    margin-bottom: 2px;
-}
-
-.calendar-event-time {
-    font-size: 12px;
-    color: var(--fh-text-muted);
-}
-
-.calendar-event-location {
-    font-size: 11px;
-    color: var(--fh-text-muted);
-    margin-top: 2px;
-}
-
-.calendar-empty {
-    text-align: center;
-    color: var(--fh-text-muted);
-    font-size: 13px;
-    padding: 20px;
-}
-
-/* ══════════════════════════════════════════
    WIDGET CAMÉRA
    ══════════════════════════════════════════ */
 .homepage {
@@ -1137,7 +1067,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 }
 /* Les widgets plein-hauteur gèrent leur propre layout interne */
 .grid-widget-card:has(.gw-fabsuite),
-.grid-widget-card:has(.gw-calendar),
 .grid-widget-card:has(.gw-camera) {
     padding: 0;
     align-items: stretch;
@@ -1160,46 +1089,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 .gw-health-item { display: flex; align-items: center; gap: clamp(4px, 4cqi, 8px); font-size: clamp(0.65rem, 7cqb, 0.9rem); }
 .gw-health-item i { font-size: clamp(0.8rem, 9cqb, 1.1rem); color: var(--fh-accent); }
 .gw-health-value { font-weight: 600; color: var(--fh-text); }
-.gw-calendar {
-    display: flex; flex-direction: column;
-    width: 100%; height: 100%;
-    overflow: hidden; padding: clamp(6px, 8cqb, 16px);
-}
-.gw-calendar .widget-cal-header {
-    display: flex; align-items: center; gap: clamp(4px, 4cqi, 8px);
-    font-size: clamp(0.7rem, 8cqb, 0.95rem); font-weight: 600;
-    margin-bottom: clamp(4px, 5cqb, 10px); color: var(--fh-text);
-    flex-shrink: 0;
-}
-.gw-calendar .widget-cal-header i { font-size: clamp(0.8rem, 10cqb, 1.1rem); color: var(--fh-accent); }
-.gw-calendar .calendar-events {
-    display: flex; flex-direction: column; gap: clamp(3px, 3cqb, 6px);
-    overflow: hidden; flex: 1;
-    position: relative;
-}
-.gw-calendar .calendar-events::after {
-    content: '';
-    position: absolute; bottom: 0; left: 0; right: 0;
-    height: 20px;
-    background: linear-gradient(to bottom, transparent, var(--fh-card-bg));
-    pointer-events: none;
-    opacity: 0; transition: opacity 0.2s;
-}
-.gw-calendar .calendar-events.has-overflow::after { opacity: 1; }
-.gw-calendar .calendar-event {
-    background: rgba(255,255,255,0.05);
-    border-left: 3px solid var(--fh-accent);
-    padding: clamp(3px, 4cqb, 6px) clamp(6px, 5cqi, 10px); border-radius: 4px; transition: background 0.2s;
-    flex-shrink: 0; /* ne se compresse pas */
-}
-.gw-calendar .calendar-event:hover { background: rgba(255,255,255,0.08); }
-.gw-calendar .calendar-event-title { font-weight: 500; font-size: clamp(0.6rem, 7cqb, 0.85rem); margin-bottom: 2px; }
-.gw-calendar .calendar-event-time { font-size: clamp(0.5rem, 6cqb, 0.7rem); color: var(--fh-text-muted); }
-.gw-calendar .calendar-event-time i,
-.gw-calendar .calendar-event-location i { font-size: clamp(0.45rem, 5cqb, 0.62rem); margin-right: 3px; }
-.gw-calendar .calendar-event-location { font-size: clamp(0.45rem, 5cqb, 0.62rem); color: var(--fh-text-muted); margin-top: 1px; }
-.gw-calendar .calendar-empty { text-align: center; color: var(--fh-text-muted); font-size: clamp(0.6rem, 7cqb, 0.75rem); padding: clamp(8px, 10cqb, 16px); }
-
 .gw-service { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .gw-service-header {
     display: flex; align-items: center; gap: 6px;

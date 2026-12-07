@@ -32,8 +32,7 @@ Sont notamment concernés :
 
 ## Secrets de configuration FabHome
 
-FabHome stocke les mots de passe CalDAV et les clés API des services dans sa
-base. Depuis la version 1.19.0 :
+FabHome stocke les clés API des services dans sa base. Depuis la version 1.19.0 :
 
 - la page d'accueil ne renvoie plus ces valeurs ; elle indique seulement
   qu'un secret est défini ;
@@ -45,7 +44,7 @@ base. Depuis la version 1.19.0 :
 
 Après une mise à jour depuis une version antérieure, considérer que les
 secrets affichables par l'ancienne interface ont pu être exposés : les
-renouveler (CalDAV, Pi-hole, AdGuard, Plex, Proxmox, etc.) puis les ressaisir
+renouveler (Pi-hole, AdGuard, Plex, Proxmox, etc.) puis les ressaisir
 dans FabHome, Réglages → Connexions et Services.
 
 ## Appels sortants FabHome

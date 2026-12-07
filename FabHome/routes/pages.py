@@ -25,13 +25,6 @@ THEME_LABELS = {
 }
 
 
-def _settings_for_view(settings):
-    """Copie des réglages sans secret, avec un marqueur de présence."""
-    view = dict(settings)
-    view['has_caldav_password'] = bool(view.pop('caldav_password', ''))
-    return view
-
-
 def _services_for_view(services):
     """Copie des services sans clé API, avec un marqueur de présence."""
     view = []
@@ -61,7 +54,6 @@ def index():
 
     services = models.get_services()
     services_view = _services_for_view(services)
-    settings_view = _settings_for_view(settings)
     profiles = models.get_profiles()
     current_profile = models.get_profile(profile_id)
     grid_widgets = models.get_grid_widgets(page_id)
@@ -75,7 +67,7 @@ def index():
         1 for app in launchpad_apps if app['status'] == 'running')
 
     return render_template('index.html',
-                           settings=settings_view, groups=groups, widgets=widgets,
+                           settings=settings, groups=groups, widgets=widgets,
                            theme_labels=THEME_LABELS,
                            pages=pages, current_page=page_id,
                            services=services_view,

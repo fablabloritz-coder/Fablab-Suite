@@ -263,14 +263,6 @@
                     <div class="gw-health-item"><i class="bi bi-memory"></i> <span class="gw-health-value">--%</span></div>
                     <div class="gw-health-item"><i class="bi bi-device-hdd"></i> <span class="gw-health-value">--%</span></div>
                 </div>
-                {% elif gw.type == 'calendar' %}
-                <div class="gw-card-body gw-calendar">
-                    <div class="widget-cal-header">
-                        <i class="bi bi-calendar3"></i>
-                        <span>Calendrier</span>
-                    </div>
-                    <div class="calendar-events gw-calendar-events"></div>
-                </div>
                 {% elif gw.type == 'camera' %}
                 {% set cam_url = gw.config.get('camera_url', '') %}
                 <div class="gw-card-body gw-camera" data-camera-url="{{ cam_url }}">
@@ -603,7 +595,6 @@
                         <select class="form-select" name="type" id="gridWidgetType" required>
                             <option value="">-- Choisir --</option>
                             <option value="note">📝 Note</option>
-                            <option value="calendar">📅 Calendrier</option>
                             <option value="camera">📷 Caméra</option>
                             <option value="service">🔌 Service</option>
                             <option value="shortcut">🖇️ Icône lien</option>
