@@ -15,6 +15,7 @@ bp = Blueprint('pages', __name__)
 UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
 
 THEME_LABELS = {
+    'auto': 'Auto (système)',
     'nord': 'Nord',
     'dracula': 'Dracula',
     'ocean': 'Océan',

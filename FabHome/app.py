@@ -123,6 +123,9 @@ _ADMIN_EXEMPT_API_WRITES = {
     # Relit les manifestes des apps (versions/statuts) : rafraîchissement
     # du launchpad, sans modification d'un réglage utilisateur.
     '/api/suite/apps/refresh',
+    # Préférence d'affichage personnelle du profil courant : chaque visiteur
+    # peut basculer clair/sombre sans être administrateur.
+    '/api/theme',
 }
 
 

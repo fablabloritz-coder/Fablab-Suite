@@ -253,6 +253,107 @@
         });
     }
 
+    /* ── Thème clair / sombre ───────────────────────────── */
+
+    var themeButton = document.querySelector('[data-lz-theme-toggle]');
+    var themeIcon = document.querySelector('[data-lz-theme-icon]');
+    var themeMedia = window.matchMedia
+        ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function themeIsDark() {
+        return document.documentElement.getAttribute('data-lz-theme') === 'dark';
+    }
+
+    function applyTheme(theme, button) {
+        var dark = theme === 'dark';
+        document.documentElement.setAttribute(
+            'data-bs-theme', dark ? 'dark' : 'light');
+        document.documentElement.setAttribute(
+            'data-lz-theme', dark ? 'dark' : 'light');
+        if (document.body) {
+            document.body.classList.toggle('lz-theme-dark', dark);
+            document.body.classList.toggle('lz-theme-light', !dark);
+        }
+        if (!button) return;
+        button.setAttribute('aria-pressed', dark ? 'true' : 'false');
+        button.setAttribute('aria-label', dark
+            ? 'Passer en thème clair' : 'Passer en thème sombre');
+        button.setAttribute('title', dark
+            ? 'Passer en thème clair' : 'Passer en thème sombre');
+        if (themeIcon) {
+            themeIcon.classList.toggle('bi-sun', dark);
+            themeIcon.classList.toggle('bi-moon-stars', !dark);
+        }
+    }
+
+    function followSystemTheme() {
+        if (document.documentElement.getAttribute('data-lz-theme-pref')
+                !== 'auto') return;
+        applyTheme(themeMedia && themeMedia.matches ? 'dark' : 'light',
+            themeButton);
+    }
+
+    function saveTheme(theme) {
+        var headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        };
+        var token = csrfToken();
+        if (token) headers['X-CSRF-Token'] = token;
+        var controller = window.AbortController
+            ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () {
+            controller.abort();
+        }, 8000) : null;
+        return fetch('/api/theme', {
+            method: 'PUT',
+            headers: headers,
+            credentials: 'same-origin',
+            body: JSON.stringify({ theme: theme }),
+            signal: controller ? controller.signal : undefined
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        }).finally(function () {
+            if (timer) clearTimeout(timer);
+        });
+    }
+
+    if (themeButton) {
+        // Le rendu serveur peut précéder la résolution système : on synchronise
+        // l'icône et aria-pressed dès que le script est chargé.
+        applyTheme(themeIsDark() ? 'dark' : 'light', themeButton);
+        followSystemTheme();
+        themeButton.addEventListener('click', function () {
+            if (themeButton.disabled) return;
+            var previous = themeIsDark() ? 'dark' : 'light';
+            var previousPref = document.documentElement.getAttribute(
+                'data-lz-theme-pref');
+            var next = previous === 'dark' ? 'light' : 'dark';
+            // Optimiste : le choix explicite prend le pas immédiatement sur le
+            // système, même si l'enregistrement répond après un changement.
+            document.documentElement.setAttribute('data-lz-theme-pref', next);
+            applyTheme(next, themeButton);
+            themeButton.disabled = true;
+            saveTheme(next).then(function () {
+                themeButton.disabled = false;
+            }).catch(function () {
+                // Échec d'enregistrement : on ne laisse pas croire au choix.
+                document.documentElement.setAttribute(
+                    'data-lz-theme-pref', previousPref);
+                applyTheme(previous, themeButton);
+                themeButton.disabled = false;
+            });
+        });
+        if (themeMedia) {
+            if (themeMedia.addEventListener) {
+                themeMedia.addEventListener('change', followSystemTheme);
+            } else if (themeMedia.addListener) {
+                themeMedia.addListener(followSystemTheme);
+            }
+        }
+    }
+
     /* ── Clochette : notifications FabSuite ─────────────── */
 
     var bell = document.querySelector('[data-lz-bell]');

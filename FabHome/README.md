@@ -268,6 +268,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.35.0 — 2026-12-07
+
+#### Lanceur : choisir son thème clair ou sombre
+
+- Le lanceur suit le thème du système (clair ou sombre) tant qu'aucun choix n'a été fait. Une installation encore en sombre repasse une seule fois en Auto, car l'ancien sombre était le défaut ; ensuite tout choix explicite est conservé.
+- Nouveau bouton soleil/lune dans la barre haute du lanceur : bascule immédiate clair ↔ sombre, avec libellé accessible et aria-pressed. Accessible à l'admin comme à un utilisateur connecté, sans page de réglages.
+- Le choix est enregistré par utilisateur et prend le pas sur le système ; il est conservé au rechargement. Le tableau de bord et les pages outils/raccourcis lisent la même clé.
+- Le thème s'applique au lanceur, au bandeau de mise à jour, au panneau de notifications et aux cartes, en 1440 comme en 390.
+
+---
+
 ### v1.34.0 — 2026-12-07
 
 #### Lanceur : des mises à jour fiables et une cloche utile
@@ -346,7 +357,7 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 #### La teinte des raccourcis arrive enfin à l'écran
 
-- La pastille colorée des raccourcis ne dépend plus de `color-mix()` : le serveur fournit une teinte `rgba()` précalculée pour chaque couleur, avec sa variante sombre. Elle reste donc colorée même sur un navigateur qui ne comprend pas `color-mix()`.
+- La pastille colorée des raccourcis ne dépend plus de color-mix() : le serveur fournit une teinte rgba précalculée pour chaque couleur, avec sa variante sombre. Elle reste donc colorée même sur un navigateur qui ne comprend pas color-mix().
 - La teinte passe à 20 % en clair et 32 % en sombre, avec une icône éclaircie précalculée en sombre. La tuile du raccourci reste blanche ou sombre, seule la pastille derrière l'icône prend la couleur, et l'icône garde sa couleur pleine en clair.
 - L'aperçu de /raccourcis suit immédiatement la couleur choisie avec les mêmes variables, sans attendre l'enregistrement. Un raccourci sans couleur garde exactement le rendu précédent.
 

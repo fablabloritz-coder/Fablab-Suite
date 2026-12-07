@@ -1,0 +1,7 @@
+{# Aligne la classe de thème du body sur la résolution faite dans le head. #}
+<script>
+    document.body.classList.toggle('lz-theme-dark',
+        document.documentElement.getAttribute('data-lz-theme') === 'dark');
+    document.body.classList.toggle('lz-theme-light',
+        document.documentElement.getAttribute('data-lz-theme') !== 'dark');
+</script>

@@ -6,6 +6,24 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Lanceur FabHome : thème clair/sombre au choix
+
+**Fonctionnel**
+- FabHome 1.35.0 — le lanceur suivait un thème sombre enregistré par défaut (`settings.theme = 'dark'`), sans aucune lecture de `prefers-color-scheme`. Un bouton soleil/lune dans la barre haute bascule désormais clair ↔ sombre immédiatement, pour l'admin comme pour un utilisateur connecté, avec `aria-pressed` et libellé accessible. Le choix est enregistré par utilisateur et prend le pas sur le système ; sans choix, le thème suit le système. Une installation encore en sombre repasse une seule fois en Auto.
+
+**Vérifié**
+- Cause prouvée dans le code : `FabHome/models.py` initialisait `theme` à `dark` et `_theme()` dans `FabHome/routes/launcher.py` ne rendait clair que pour `light` ; le lanceur applique ce thème depuis `ef2db50` (1.25.0).
+- Suite FabHome verte (261 tests), dont 9 tests dédiés : défaut auto, choix conservé après rechargement, aller-retour, non-admin autorisé, CSRF, migration unique, pages outils/raccourcis, admin, pilote DOM `aria-pressed`/icône. Racine verte à l'exception des deux contrôles de tag qui attendent `fabhome-v1.35.0` (exclus de la CI PR).
+- Chromium réel, sans interception du POST : auto clair puis auto sombre, changement système à chaud, clic → sombre, rechargement → sombre, clic → clair, rechargement → clair, deux `PUT /api/theme` en 200. Échec simulé du PUT : retour au thème précédent, bouton réactivé, `aria-pressed` coherent.
+- Captures Playwright 1440/390 en clair et sombre, avec et sans mise à jour, cloche ouverte et bascule avant/après ; bouton, bandeau, panneau et cartes relus.
+
+**Non vérifié**
+- Pas de test sur la base de production de Steven, ni de session admin réelle en capture 390 (le markup admin est couvert par un test Flask).
+
+**Prochaine action** : sur le serveur, ouvrir le lanceur, cliquer le soleil/lune, recharger et vérifier que le choix tient ; puis tester la même bascule avec un compte non-admin.
+
+---
+
 ## 2026-12-07 — Lanceur FabHome : mises à jour fiables et cloche utile
 
 **Fonctionnel**

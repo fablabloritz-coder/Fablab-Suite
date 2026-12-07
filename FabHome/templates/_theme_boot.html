@@ -1,0 +1,14 @@
+{# Résout « auto » avant le premier rendu, sur toutes les pages du lanceur. #}
+<script>
+    (function () {
+        var pref = document.documentElement.getAttribute('data-lz-theme-pref');
+        var media = window.matchMedia
+            ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        var dark = pref === 'dark'
+            || (pref === 'auto' && !!media && media.matches);
+        document.documentElement.setAttribute(
+            'data-lz-theme', dark ? 'dark' : 'light');
+        document.documentElement.setAttribute(
+            'data-bs-theme', dark ? 'dark' : 'light');
+    })();
+</script>
