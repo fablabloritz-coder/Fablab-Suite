@@ -159,7 +159,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('data-lz-update', badge.group(0))
         self.assertIn('hidden>', badge.group(0))
         self.assertIn(
-            'data-lz-releases-url="https://github.com/fablabloritz-coder/'
+            'href="https://github.com/fablabloritz-coder/'
             'Fablab-Suite/releases"', badge.group(0))
 
     def test_version_dune_app_annoncee_remplace_le_tiret(self):

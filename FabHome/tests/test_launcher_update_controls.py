@@ -184,9 +184,6 @@ class LauncherMarkupTest(unittest.TestCase):
     def test_bandeau_lie_la_page_des_releases_et_pas_un_tag(self):
         body = self._home()
         self.assertIn(
-            'data-lz-releases-url="https://github.com/fablabloritz-coder/'
-            'Fablab-Suite/releases"', body)
-        self.assertIn(
             'href="https://github.com/fablabloritz-coder/Fablab-Suite/'
             'releases"', body)
         badge = re.search(
@@ -244,7 +241,8 @@ class LauncherMarkupTest(unittest.TestCase):
         script = (APP_DIR / "static" / "js" / "launcher.js").read_text(
             encoding="utf-8")
         self.assertNotIn("release_url", script)
-        self.assertIn("data-lz-releases-url", script)
+        self.assertIn("'https://github.com/fablabloritz-coder/'", script)
+        self.assertNotIn("data-lz-releases-url", script)
         self.assertIn("'/api/suite/apps/refresh'", script)
         self.assertIn("/api/suite/updates?refresh=1", script)
         # Un seul vocabulaire pour le nombre d'apps (bandeau et pied de page).

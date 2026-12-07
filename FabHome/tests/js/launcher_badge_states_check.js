@@ -152,14 +152,14 @@ const badge = {
   target: "",
   rel: "",
   getAttribute(name) {
-    return name === "data-lz-releases-url" ? releasesUrl : null;
+    return null;
   },
 };
 const badgeLabel = { textContent: "" };
 
 const showBadge = vm.runInNewContext(
   `(function () { ${extractFunction(source, "showBadge")} return showBadge; })()`,
-  { badge, badgeLabel, releasesUrl },
+  { badge, badgeLabel, SUITE_RELEASES_URL: releasesUrl },
 );
 
 function bannerState(updates) {

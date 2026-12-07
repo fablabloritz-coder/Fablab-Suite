@@ -33,10 +33,12 @@
         return pad(date.getHours()) + ':' + pad(date.getMinutes());
     }
 
+    /* Lien fixe : le bandeau est un résumé multi-apps, un tag de release
+       unique n'aurait pas de sens. Jamais lu depuis le DOM (CodeQL). */
+    var SUITE_RELEASES_URL = 'https://github.com/fablabloritz-coder/'
+        + 'Fablab-Suite/releases';
     var badge = document.querySelector('[data-lz-update]');
     var badgeLabel = document.querySelector('[data-lz-update-label]');
-    var releasesUrl = (badge
-        && badge.getAttribute('data-lz-releases-url')) || '';
     var prefix = document.querySelector('[data-lz-state-prefix]');
     var whenEl = document.querySelector('[data-lz-check-when]');
     var timeEl = document.querySelector('[data-lz-check-time]');
@@ -54,11 +56,9 @@
         badgeLabel.textContent = updates.length === 1
             ? '1 app'
             : updates.length + ' apps';
-        if (releasesUrl) {
-            badge.href = releasesUrl;
-            badge.target = '_blank';
-            badge.rel = 'noopener noreferrer';
-        }
+        badge.href = SUITE_RELEASES_URL;
+        badge.target = '_blank';
+        badge.rel = 'noopener noreferrer';
         badge.hidden = false;
     }
 
