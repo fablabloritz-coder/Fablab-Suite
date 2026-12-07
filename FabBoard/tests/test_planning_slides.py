@@ -22,6 +22,15 @@ from planning import (  # noqa: E402
 )
 
 
+MAINTENANT = datetime.datetime(2026, 12, 7, 10, 0)  # lundi
+
+
+class HorlogeFixe(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return MAINTENANT
+
+
 def _slide(id, ordre=1, actif=1, planning=None):
     return {'id': id, 'ordre': ordre, 'actif': actif, 'planning': planning or {}}
 
@@ -79,12 +88,12 @@ class PlanningPurTests(unittest.TestCase):
         self.assertEqual([s['id'] for s in cycle], [2, 3, 1])
 
     def test_repli_si_aucune_slide_ne_s_applique(self):
-        demain_seulement = {'jours': [(datetime.datetime.now().isoweekday() % 7) + 1]}
+        demain_seulement = {'jours': [(MAINTENANT.isoweekday() % 7) + 1]}
         slides = [
             _slide(1, ordre=1, planning=demain_seulement),
             _slide(2, ordre=2),
         ]
-        cycle, repli, actif = resoudre_cycle(slides, 2, datetime.datetime.now())
+        cycle, repli, actif = resoudre_cycle(slides, 2, MAINTENANT)
         self.assertTrue(actif)
         self.assertTrue(repli)
         self.assertEqual([s['id'] for s in cycle], [2])
@@ -97,9 +106,9 @@ class PlanningPurTests(unittest.TestCase):
         self.assertEqual([s['id'] for s in cycle], [1, 2])
 
     def test_aucun_repli_et_aucune_slide(self):
-        demain_seulement = {'jours': [(datetime.datetime.now().isoweekday() % 7) + 1]}
+        demain_seulement = {'jours': [(MAINTENANT.isoweekday() % 7) + 1]}
         cycle, repli, actif = resoudre_cycle(
-            [_slide(1, planning=demain_seulement)], 0, datetime.datetime.now()
+            [_slide(1, planning=demain_seulement)], 0, MAINTENANT
         )
         self.assertTrue(actif)
         self.assertFalse(repli)
@@ -182,7 +191,8 @@ class PlanningApiTests(unittest.TestCase):
         )
 
     def _display(self, ecran=1):
-        return self.client.get(f'/api/display/slides?ecran={ecran}')
+        with mock.patch('routes.api_slides.datetime', HorlogeFixe):
+            return self.client.get(f'/api/display/slides?ecran={ecran}')
 
     # ── Validation à l'enregistrement ────────────────────────
     def test_planning_sans_repli_refuse(self):
@@ -254,7 +264,7 @@ class PlanningApiTests(unittest.TestCase):
 
     # ── Résolution pour l'écran ──────────────────────────────
     def test_display_utilise_le_repli(self):
-        aujourd_hui = datetime.datetime.now().isoweekday()
+        aujourd_hui = MAINTENANT.isoweekday()
         demain = (aujourd_hui % 7) + 1
 
         repli = self._creer('Repli').get_json()['data']
@@ -270,7 +280,7 @@ class PlanningApiTests(unittest.TestCase):
         self.assertEqual([s['id'] for s in data['data']], [repli['id']])
 
     def test_display_priorite_et_exclusion_du_repli(self):
-        aujourd_hui = datetime.datetime.now().isoweekday()
+        aujourd_hui = MAINTENANT.isoweekday()
         repli = self._creer('Repli').get_json()['data']
         self._definir_repli(repli['id'])
         normale = self._creer(
