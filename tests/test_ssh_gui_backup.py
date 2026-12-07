@@ -181,7 +181,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_backup_refuse_si_le_helper_est_incomplet(self):
         """Helper non executable ou module absent : refus avant de lancer."""
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action("backup", allow_failure=True)
@@ -191,7 +193,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_backup_passe_quand_le_helper_est_complet(self):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "ok\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper()
         self.backend._exec_remote_capture = lambda commande, **kwargs: (0, "")
 
         code = self.backend._run_helper_action("backup")
@@ -201,7 +203,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_cleanup_safe_refuse_si_le_helper_est_incomplet(self):
         """Le cleanup exige le module de sauvegarde avant de lancer le helper."""
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action_capture(
@@ -213,12 +217,32 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_restore_verifie_aussi_le_helper(self):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action("restore")
 
         self.assertIn("Helper indisponible", str(contexte.exception))
+
+    def test_backup_worker_helper_indisponible_ne_conseille_pas_ssh(self):
+        def echouer(action, **kwargs):
+            raise RuntimeError(
+                "Helper indisponible sur le serveur — cause exacte :\n"
+                "- /opt/fabsuite/suite_backup.py : absent."
+            )
+
+        self.backend._run_helper_action_capture = echouer
+
+        with self.assertRaises(RuntimeError):
+            self.backend._backup_worker_run()
+
+        self.assertEqual(self.alertes[0][0], "Sauvegarde impossible")
+        message = self.alertes[0][1]
+        self.assertIn("suite_backup.py", message)
+        self.assertIn("Corrige la cause", message)
+        self.assertNotIn("Verifie la connexion SSH", message)
 
     def test_backup_worker_message_de_succes(self):
         self.backend._run_helper_action_capture = lambda action, **kwargs: (0, "")
@@ -1622,6 +1646,37 @@ def _restaurer_paramiko():
     fabsuite_ssh_gui.paramiko = _PARAMIKO_INITIAL
 
 
+def _etat_helper(
+    module_present=True,
+    module_readable=True,
+    helper_present=True,
+    helper_exec=True,
+    remote_writable=True,
+):
+    """Sortie structuree du diagnostic helper, pour les tests unitaires."""
+    module = "/opt/fabsuite/suite_backup.py" if module_present else ""
+    return (
+        "__FABSUITE_HELPER_STATE_BEGIN__\n"
+        "helper_path=/opt/fabsuite/fabsuite-ubuntu.sh\n"
+        f"helper_exists={1 if helper_present else 0}\n"
+        f"helper_exec={1 if helper_exec else 0}\n"
+        f"helper_mode={'755' if helper_exec else '644'}\n"
+        "install_dir=/home/fablab/fablab-suite\n"
+        "module_install=/home/fablab/fablab-suite/suite_backup.py\n"
+        f"module_install_exists={1 if module_present else 0}\n"
+        f"module_install_readable={1 if module_present and module_readable else 0}\n"
+        "module_script=/opt/fabsuite/suite_backup.py\n"
+        f"module_script_exists={1 if module_present else 0}\n"
+        f"module_script_readable={1 if module_present and module_readable else 0}\n"
+        f"module_path={module}\n"
+        f"module_readable={1 if module_present and module_readable else 0}\n"
+        f"module_mode={'644' if module_present else '?'}\n"
+        "remote_dir=/opt/fabsuite\n"
+        f"remote_writable={1 if remote_writable else 0}\n"
+        "__FABSUITE_HELPER_STATE_END__\n"
+    )
+
+
 class GuiSshSessionTest(unittest.TestCase):
     """La session SSH ne doit pas s'epuiser ni rester faussement « connectee ».
 
@@ -1741,7 +1796,9 @@ class GuiSshSessionTest(unittest.TestCase):
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
         # Helper absent : `_ensure_remote_helper_ready` part en upload complet.
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         def sftp_injoignable():
@@ -1761,9 +1818,11 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        # Helper present : `_ensure_remote_helper_ready` ne resynchronise que
-        # le script, ce qui suffit a exercer le `put` en echec.
-        self.backend._exec_remote_simple = lambda commande: "1\n"
+        # Helper present mais module absent : `_ensure_remote_helper_ready`
+        # declenche un `put`, ce qui exerce la coupure.
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -1792,7 +1851,9 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         def sftp_injoignable():
@@ -1815,9 +1876,11 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        # Helper present : `_ensure_remote_helper_ready` ne resynchronise que
-        # le script, ce qui exerce le `put` de `_upload_helper_script_only`.
-        self.backend._exec_remote_simple = lambda commande: "1\n"
+        # Helper present mais module absent : `_ensure_remote_helper_ready`
+        # exerce le `put` du module, donc la coupure SFTP.
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -1849,7 +1912,9 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -3549,6 +3614,236 @@ class _ClientCoupure(_ClientLocal):
         return canal
 
 
+class HelperSynchronisationRepairTest(unittest.TestCase):
+    """Le GUI repare lui-meme le helper et le module, sans commande manuelle.
+
+    Le diagnostic et les uploads tournent contre un vrai systeme de fichiers
+    local : les droits, les deux emplacements du module et le contenu du
+    message sont verifies sans serveur Ubuntu.
+    """
+
+    def setUp(self):
+        self._dossier = tempfile.TemporaryDirectory()
+        self.racine = Path(self._dossier.name)
+        self.scripts = self.racine / "scripts"
+        self.install = self.racine / "install"
+        self.cache = self.racine / "cache"
+        for dossier in (self.scripts, self.install, self.cache):
+            dossier.mkdir()
+
+        self.helper = self.scripts / "fabsuite-ubuntu.sh"
+        self.module_script = self.scripts / "suite_backup.py"
+        self.module_install = self.install / "suite_backup.py"
+        shutil.copy2(ROOT / "fabsuite-ubuntu.sh", self.helper)
+        shutil.copy2(ROOT / "suite_backup.py", self.module_install)
+        self.helper.chmod(0o755)
+        self.module_install.chmod(0o644)
+
+        for nom in (
+            "fabsuite-ubuntu.sh",
+            "suite_backup.py",
+            "fabsuite-ubuntu.env.example",
+            "INSTALL_UBUNTU.md",
+        ):
+            shutil.copy2(ROOT / nom, self.cache / nom)
+        # Le cache Windows peut perdre le bit x : l'upload doit le remettre.
+        (self.cache / "fabsuite-ubuntu.sh").chmod(0o644)
+
+        # Le module est d'abord dans INSTALL_DIR, comme chez Steven.
+        self.module_script.unlink(missing_ok=True)
+        self.env_file = self.scripts / "fabsuite-ubuntu.env"
+        self.env_file.write_text(
+            f"INSTALL_DIR={self.install}\n"
+            'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"\n',
+            encoding="utf-8",
+        )
+
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = str(self.scripts)
+        self.backend.remote_home = str(self.racine / "home")
+        self.backend._exec_remote_simple = self._executer
+        self.backend._installer_local_files = lambda: [
+            self.cache / "fabsuite-ubuntu.sh",
+            self.cache / "suite_backup.py",
+            self.cache / "fabsuite-ubuntu.env.example",
+            self.cache / "INSTALL_UBUNTU.md",
+        ]
+        self.sftp = _SftpLocal()
+        self.backend._open_sftp = lambda: self.sftp
+        self.backend._log = lambda message: None
+
+    def tearDown(self):
+        self._dossier.cleanup()
+
+    def _executer(self, commande):
+        resultat = subprocess.run(
+            ["bash", "-c", commande],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if resultat.returncode != 0:
+            raise RuntimeError(
+                resultat.stderr.strip()
+                or resultat.stdout.strip()
+                or f"commande locale en echec ({resultat.returncode})"
+            )
+        return resultat.stdout
+
+    def _noms_envoyes(self):
+        return [Path(local).name for local, _ in self.sftp.puts]
+
+    def test_module_absent_est_envoye_avec_le_helper(self):
+        self.module_install.unlink()
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertIn("suite_backup.py", self._noms_envoyes())
+        self.assertTrue(self.module_script.is_file())
+        self.assertTrue(os.access(self.helper, os.X_OK))
+
+    def test_helper_non_executable_est_rendu_executable(self):
+        self.helper.chmod(0o644)
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertTrue(
+            os.access(self.helper, os.X_OK),
+            "le GUI doit appliquer chmod +x apres chaque synchronisation",
+        )
+
+    def test_module_dans_install_dir_seulement_suffit(self):
+        # Le helper resout INSTALL_DIR avant SCRIPT_DIR : le GUI doit faire pareil.
+        self.backend._require_helper_files(str(self.scripts))
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertFalse(self.module_script.exists())
+        self.assertNotIn("suite_backup.py", self._noms_envoyes())
+        self.assertTrue(self.module_install.is_file())
+
+    def test_message_nomme_les_deux_chemins_du_module_absent(self):
+        self.module_install.unlink()
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._require_helper_files(str(self.scripts))
+
+        message = str(contexte.exception)
+        self.assertIn("Helper indisponible", message)
+        self.assertIn(f"{self.install}/suite_backup.py", message)
+        self.assertIn(f"{self.scripts}/suite_backup.py", message)
+        self.assertIn("absent", message)
+        self.assertIn("↑ Upload fichiers", message)
+
+    def test_message_module_illisible_nomme_le_droit_r_et_permissions(self):
+        etat = self.backend._parse_remote_helper_state(
+            _etat_helper(module_readable=False)
+        )
+
+        message = self.backend._helper_unavailable_message(etat, str(self.scripts))
+
+        self.assertIn("illisible", message)
+        self.assertIn("droit r manquant", message)
+        self.assertIn("Permissions", message)
+
+    def test_message_dossier_non_inscriptible_nomme_le_droit_w(self):
+        etat = self.backend._parse_remote_helper_state(
+            _etat_helper(remote_writable=False)
+        )
+
+        message = self.backend._helper_unavailable_message(etat, str(self.scripts))
+
+        self.assertIn("non inscriptible", message)
+        self.assertIn("droit w manquant", message)
+        self.assertIn("Permissions", message)
+
+    def test_refus_ecriture_sftp_n_est_pas_une_connexion_perdue(self):
+        class _SftpRefus:
+            def put(self, local, distant):
+                raise PermissionError(13, "Permission denied")
+
+            def close(self):
+                pass
+
+        self.backend._open_sftp = lambda: _SftpRefus()
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._upload_helper_script_only(str(self.scripts))
+
+        self.assertNotIsInstance(
+            contexte.exception, fabsuite_ssh_gui.ConnexionSSHPerdue
+        )
+        self.assertIn(str(self.helper), str(contexte.exception))
+        self.assertIn("Impossible d'écrire", str(contexte.exception))
+
+    def test_message_nomme_le_helper_et_le_droit_x_manquant(self):
+        self.helper.chmod(0o644)
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._require_helper_files(str(self.scripts))
+
+        message = str(contexte.exception)
+        self.assertIn(str(self.helper), message)
+        self.assertIn("non exécutable", message)
+        self.assertIn("droit x manquant", message)
+        self.assertIn("644", message)
+
+    def test_upload_fichiers_ne_dit_pas_succes_si_le_module_reste_absent(self):
+        self.backend._require_connection = lambda: None
+        self.backend._upload_installer_files = lambda remote_dir: None
+        self.backend._remote_helper_state = lambda remote_dir: (
+            self.backend._parse_remote_helper_state(
+                _etat_helper(module_present=False)
+            )
+        )
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._action_upload_files_worker()
+
+        self.assertIn("suite_backup.py", str(contexte.exception))
+        self.assertIn("↑ Upload fichiers", str(contexte.exception))
+
+    def test_helper_sain_ne_declenche_aucun_upload(self):
+        self.backend._upload_installer_files = lambda remote_dir: self.fail(
+            "un helper sain ne doit pas etre reecrit"
+        )
+        self.backend._upload_helper_script_only = lambda remote_dir: self.fail(
+            "un helper sain ne doit pas etre reecrit"
+        )
+
+        self.backend._ensure_remote_helper_ready()
+
+    def test_upload_installateur_envoie_les_quatre_fichiers_et_les_droits(self):
+        self.backend._upload_installer_files(str(self.scripts))
+
+        noms = set(self._noms_envoyes())
+        self.assertEqual(
+            noms,
+            {
+                "fabsuite-ubuntu.sh",
+                "suite_backup.py",
+                "fabsuite-ubuntu.env.example",
+                "INSTALL_UBUNTU.md",
+            },
+        )
+        self.assertTrue(os.access(self.helper, os.X_OK))
+        self.assertEqual(self.module_script.stat().st_mode & 0o777, 0o644)
+
+
+class _SftpLocal:
+    """SFTP minimal : copie locale, pour verifier les fichiers reellement envoyes."""
+
+    def __init__(self):
+        self.puts = []
+
+    def put(self, local, distant):
+        self.puts.append((local, distant))
+        Path(distant).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(local, distant)
+
+    def close(self):
+        pass
+
+
 class GuiHelperIntegrationTest(unittest.TestCase):
     """Chaine GUI -> helper -> suite_backup.py, sans mocker le helper.
 
@@ -3697,6 +3992,28 @@ class GuiHelperIntegrationTest(unittest.TestCase):
                     canal.procede.kill()
                     canal.procede.wait()
                     raise
+
+    def test_backup_utilise_le_module_dans_install_dir_seulement(self):
+        """Le module est dans INSTALL_DIR, pas dans le dossier des scripts."""
+        scripts = self.racine / "scripts"
+        scripts.mkdir()
+        shutil.copy2(ROOT / "fabsuite-ubuntu.sh", scripts / "fabsuite-ubuntu.sh")
+        (scripts / "fabsuite-ubuntu.sh").chmod(0o755)
+        shutil.copy2(self.env_file, scripts / "fabsuite-ubuntu.env")
+        self.backend.state["remote_dir"] = str(scripts)
+
+        self._executer_sans_thread(self.backend.action_backup)
+
+        self.assertEqual(
+            [titre for titre, _ in self.alertes],
+            ["Sauvegarde terminee"],
+            self.alertes,
+        )
+        self.assertFalse((scripts / "suite_backup.py").exists())
+        self.assertTrue((self.install / "suite_backup.py").is_file())
+        snapshots = list(self.backups.glob("suite-*"))
+        self.assertEqual(len(snapshots), 1, self.journaux)
+        self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
 
     def test_backup_verify_restore_traversent_le_vrai_helper(self):
         # 1. Sauvegarde par le bouton du GUI : vrai helper, vrai snapshot.
