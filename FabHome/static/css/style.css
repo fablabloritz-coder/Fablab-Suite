@@ -554,13 +554,6 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
     margin-top: 2px;
 }
 
-.loading-text {
-    text-align: center;
-    color: var(--fh-text-muted);
-    font-size: 13px;
-    padding: 20px;
-}
-
 .calendar-empty {
     text-align: center;
     color: var(--fh-text-muted);
@@ -571,72 +564,6 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 /* ══════════════════════════════════════════
    WIDGET CAMÉRA
    ══════════════════════════════════════════ */
-.widget-camera {
-    background: var(--fh-card-bg);
-    border: 1px solid var(--fh-card-border);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-    max-width: 800px;
-    width: 100%;
-}
-
-.widget-cam-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
-    margin-bottom: 12px;
-    color: var(--fh-text);
-}
-
-.widget-cam-header i {
-    font-size: 18px;
-    color: var(--fh-accent);
-}
-
-.camera-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 12px;
-}
-
-.camera-stream {
-    position: relative;
-    aspect-ratio: 16/9;
-    background: #000;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-}
-
-.camera-title {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    background: rgba(0,0,0,0.7);
-    color: white;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
-    z-index: 1;
-}
-
-.camera-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.camera-empty {
-    text-align: center;
-    color: var(--fh-text-muted);
-    padding: 40px 20px;
-    font-size: 14px;
-}
-
 .homepage {
     /* Les cartes Bento prennent la hauteur de leur contenu : la page défile
        au lieu de comprimer les cartes dans la fenêtre. */
@@ -660,34 +587,9 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 /* ══════════════════════════════════════════
    WIDGET SANTÉ SERVEUR
    ══════════════════════════════════════════ */
-.widget-health {
-    display: flex; align-items: center; gap: 1rem;
-    background: var(--fh-card-bg); padding: 0.5rem 1rem;
-    border-radius: 20px; border: 1px solid var(--fh-card-border);
-}
-.health-item {
-    display: flex; align-items: center; gap: 0.4rem;
-    font-size: 0.85rem; color: var(--fh-text-muted);
-}
-.health-item i { font-size: 1rem; }
-.health-bar {
-    width: 60px; height: 6px;
-    background: rgba(255,255,255,0.1);
-    border-radius: 3px; overflow: hidden;
-}
-[data-bs-theme="light"] .health-bar { background: rgba(0,0,0,0.08); }
-.health-fill {
-    height: 100%; border-radius: 3px;
-    background: #06d6a0; transition: width 0.5s;
-    width: 0;
-}
-.health-fill.warning { background: #ffc107; }
-.health-fill.critical { background: #ef476f; }
-
 /* ══════════════════════════════════════════
    BARRE DE RECHERCHE
    ══════════════════════════════════════════ */
-.search-bar { width: 100%; max-width: 600px; margin-bottom: 2rem; }
 .search-form .input-group {
     border-radius: 16px; overflow: hidden;
     box-shadow: 0 4px 20px rgba(0,0,0,0.15);
@@ -1061,19 +963,6 @@ body.edit-mode .grid-board::before {
     text-transform: uppercase; letter-spacing: 0.8px;
     color: var(--fh-text-muted);
     margin-bottom: 0.4rem;
-}
-
-.grid-size-ctrl {
-    display: flex; align-items: center; gap: 0.5rem;
-    margin-bottom: 0.3rem;
-}
-.grid-size-ctrl label {
-    font-size: 0.8rem; color: var(--fh-text-muted);
-    width: 28px; flex-shrink: 0;
-}
-.grid-size-ctrl .form-control {
-    background: var(--fh-card-bg); border-color: var(--fh-card-border);
-    color: var(--fh-text); text-align: center;
 }
 
 .btn-palette {
@@ -1613,15 +1502,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 }
 
 /* Suite admin (settings tab) */
-.suite-app-icon-sm {
-    width: 1.8rem; height: 1.8rem; border-radius: 0.4rem;
-    display: inline-flex; align-items: center; justify-content: center;
-    color: #fff; font-size: 0.8rem;
-}
-.suite-admin-row .suite-app-status {
-    width: 8px; height: 8px; border-radius: 50%;
-}
-
 /* ══════════════════════════════════════════
    LAUNCHPAD FABSUITE (P0.4)
    ══════════════════════════════════════════ */
@@ -2350,94 +2230,6 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 .launchpad-app:hover .bi-arrow-right {
     transform: translateX(2px);
-}
-
-/* Le visuel est un média en haut de carte : l'image entière reste visible et
-   le texte vit sur le fond uni, sous l'image. */
-
-.launchpad-bg-list {
-    display: grid;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.launchpad-bg-row {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 0.75rem;
-    align-items: start;
-    padding: 0.65rem 0.75rem;
-    border: 1px solid var(--fh-card-border);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--fh-card-bg) 70%, transparent);
-}
-
-.launchpad-bg-thumb {
-    width: 72px;
-    height: 48px;
-    border: 1px solid var(--fh-card-border);
-    border-radius: 8px;
-    background-color: var(--fh-card-bg);
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: contain;
-}
-
-.launchpad-bg-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 0;
-}
-
-.launchpad-bg-name {
-    font-size: 0.85rem;
-    font-weight: 600;
-}
-
-.launchpad-bg-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.launchpad-bg-controls .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.launchpad-bg-opacity {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.launchpad-bg-opacity .form-range {
-    flex: 1 1 120px;
-    min-width: 100px;
-}
-
-.launchpad-bg-opacity output {
-    min-width: 3rem;
-    color: var(--fh-text-muted);
-    font-size: 0.72rem;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.launchpad-bg-status {
-    min-height: 1em;
-    margin: 0.1rem 0 0;
-    color: var(--fh-text-muted);
-    font-size: 0.7rem;
-}
-
-.launchpad-bg-status.is-error {
-    color: #FB7185;
 }
 
 .launchpad-empty {

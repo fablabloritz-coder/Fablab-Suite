@@ -94,6 +94,25 @@ Les cinq applications partagent le même contrat d'administration :
 
 FabHome, Fabtrack, PretGo et FabBoard utilisent la copie commune `fabsuite_core/auth.py`. FabInventory garde ses comptes en base (admin et techniciens) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration.
 
+### Règle de synchronisation de `fabsuite_core`
+
+`fabsuite_core` est **vendored** : ce n'est pas un paquet pip, chaque application en embarque une copie. Les quatre copies doivent rester **identiques octet pour octet**.
+
+- Copies concernées : `FabHome/fabsuite_core/`, `Fabtrack/fabsuite_core/`, `PretGo/fabsuite_core/` et `FabBoard/fabsuite_core/`. FabInventory est exclu : il expose ses propres endpoints `/api/fabsuite/*` sans dossier `fabsuite_core`.
+- Une modification se fait dans une copie, puis est répercutée sur les trois autres **dans le même commit**. On ne modifie jamais une seule copie en croyant toucher le noyau global.
+- Aucune divergence volontaire n'est admise : si une application a besoin d'un comportement différent, il passe par un paramètre d'appel ou du code local à l'application, jamais par une retouche de la copie.
+- `fabsuite_core/VERSION` est la version du noyau, commune aux quatre copies. Elle ne suit pas `APP_VERSION` de l'application hôte et ne se confond pas avec elle.
+- Contrôle avant commit :
+
+```bash
+for app in Fabtrack PretGo FabBoard; do
+  diff -rq --exclude=__pycache__ FabHome/fabsuite_core "$app/fabsuite_core" || echo "DIVERGENCE: $app"
+done
+python3 -m unittest discover -s tests -p 'contract_*.py' -v
+```
+
+Au dernier contrôle (2026-12-07), les quatre copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.0.0` partout.
+
 Récupération : supprimer `data/admin_auth.json` dans l'application concernée (FabInventory : commande de réinitialisation de son README).
 
 ## Communication inter-apps

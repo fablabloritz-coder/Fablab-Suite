@@ -34,7 +34,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="small text-muted mb-3">
-                        Historique des evolutions (de la plus recente a la plus ancienne).
+                        Historique des évolutions (de la plus récente à la plus ancienne).
                     </div>
                     <div id="updatesTimeline"></div>
                 </div>
@@ -85,19 +85,19 @@
 
             const entries = releaseEntries(info);
             if (!entries.length) {
-                timeline.innerHTML = '<div class="alert alert-light mb-0">Aucune note de mise a jour disponible.</div>';
+                timeline.innerHTML = '<div class="alert alert-light mb-0">Aucune note de mise à jour disponible.</div>';
                 return true;
             }
 
             timeline.innerHTML = entries.map((entry) => {
-                const datePart = entry.date || 'Date non renseignee';
-                const versionPart = entry.version ? `Version ${entry.version}` : 'Mise a jour';
+                const datePart = entry.date || 'Date non renseignée';
+                const versionPart = entry.version ? `Version ${entry.version}` : 'Mise à jour';
                 // `url` n'est présent dans le JSON que pour les versions publiées.
                 const releaseUrl = entry.url || '';
                 const notes = Array.isArray(entry.notes) ? entry.notes : [];
                 const notesHtml = notes.length
                     ? notes.map(n => `<li class="mb-2">${n}</li>`).join('')
-                    : '<li class="text-muted">Aucun detail fourni.</li>';
+                    : '<li class="text-muted">Aucun détail fourni.</li>';
 
                 return `
                     <section class="border-start border-4 border-primary-subtle bg-light-subtle rounded-3 p-3 mb-3">
