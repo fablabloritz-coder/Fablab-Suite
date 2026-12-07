@@ -59,6 +59,31 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("suite-2026-11-19-120000", restauration)
         self.assertIn("--dest /home/fablab/staging", restauration)
 
+    def test_logs_app_timer_renvoie_vers_l_onglet_timers_sans_lancer_le_helper(self):
+        """« Timer » n'est pas un depot : message utile, aucun appel helper."""
+        self.backend.state["logs_app"] = "Timer"
+        appels = []
+        self.backend._run_async = lambda action, cible: appels.append(action)
+
+        self.backend.action_logs_app()
+
+        self.assertEqual(appels, [])
+        titre, message = self.alertes[-1]
+        self.assertIn("n'est pas une application", titre)
+        self.assertIn("FabHome, Fabtrack, PretGo, FabBoard, FabInventory", message)
+        self.assertIn("Journaux recents", message)
+        self.assertIn("onglet « Timers »", message)
+
+    def test_logs_app_valide_reste_insensible_a_la_casse(self):
+        self.backend.state["logs_app"] = "fabtrack"
+        self.backend._is_local_mode = lambda: True
+        appels = []
+        self.backend._run_async = lambda action, cible: appels.append(action)
+
+        self.backend.action_logs_app()
+
+        self.assertEqual(appels, ["Logs Fabtrack (local)"])
+
     def test_cleanup_safe_worker_transmet_la_confirmation_et_alerte(self):
         appels = []
 
@@ -279,6 +304,26 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertEqual(titre, "Sauvegarde invalide")
         self.assertIn("[backup] ECHEC: espace disque insuffisant", message)
         self.assertNotIn("Le snapshot n'a pas ete valide", message)
+
+    def test_backup_worker_sqlite_conteneur_propose_status_et_redemarrage(self):
+        self.backend._run_helper_action_capture = lambda action, **kwargs: (
+            2,
+            "[backup] ERREUR: Fabtrack data: base SQLite "
+            "/home/steven/fablab-suite/Fabtrack/docker-data/data/fabtrack.db "
+            "illisible sur l'hote et snapshot dans le conteneur fabtrack "
+            "impossible; aucune copie brute n'a ete produite.\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._backup_worker_run()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Sauvegarde invalide")
+        self.assertIn("fabtrack.db", message)
+        self.assertIn("conteneur fabtrack", message)
+        self.assertIn("« Status »", message)
+        self.assertIn("« Redémarrer »", message)
+        self.assertNotIn("Verifie la connexion SSH", message)
 
     def test_backup_worker_signale_une_erreur_ssh(self):
         def echouer(action, **kwargs):

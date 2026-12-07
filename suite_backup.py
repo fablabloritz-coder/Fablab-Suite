@@ -41,6 +41,12 @@ contenu de chaque archive (chemins, lisibilite, integrite SQLite). `--all`
 controle tous les snapshots dates du dossier `--dest` et sort en 2 si l'un
 d'entre eux est invalide, pour detecter une degradation avant un restore.
 
+Pour une base SQLite dont le WAL est ecrit par un conteneur, la lecture hote
+peut etre refusee (le `-shm` appartient a l'utilisateur de l'application). Le
+module tente alors un snapshot SQLite dans le conteneur, sur un fichier
+temporaire du volume, puis le recupere cote hote. Une copie brute sans WAL ne
+peut jamais rendre un snapshot valide.
+
 `copy` recopie le dernier snapshot valide (ou `--snapshot`) vers un dossier
 cible hors-site (disque externe, NAS monte). La source est verifiee avant la
 copie, chaque fichier est recopie puis revalide (sha256, marqueur, archives)
@@ -134,17 +140,17 @@ import tempfile
 from pathlib import Path
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
-EXTENSIONS = {".sqlite", ".sqlite3", ".fabtrack"}
+EXTENSIONS = {".db", ".sqlite", ".sqlite3", ".fabtrack"}
 
 
 def est_sqlite(path):
-    if path.suffix.lower() in EXTENSIONS:
-        return True
     try:
         with path.open("rb") as flux:
             return flux.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
     except OSError:
-        return False
+        # Si l'application ne peut pas lire l'en-tete, le suffixe reste le
+        # seul indice : il faut tenter le snapshot SQLite, pas copier brut.
+        return path.suffix.lower() in EXTENSIONS
 
 
 def copier_sqlite(source, destination):
@@ -153,6 +159,9 @@ def copier_sqlite(source, destination):
     dst = sqlite3.connect(str(destination))
     try:
         src.backup(dst)
+        mode = dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if mode and str(mode[0]).lower() != "delete":
+            raise RuntimeError(f"copie SQLite non autonome (journal {mode[0]!r})")
         integrite = dst.execute("PRAGMA integrity_check").fetchone()
         if not integrite or integrite[0] != "ok":
             raise RuntimeError(f"copie SQLite invalide: {integrite!r}")
@@ -163,13 +172,9 @@ def copier_sqlite(source, destination):
 
 def copier_fichier(source, destination):
     if est_sqlite(source):
-        try:
-            copier_sqlite(source, destination)
-            return
-        except sqlite3.OperationalError:
-            raise
-        except (sqlite3.DatabaseError, RuntimeError):
-            pass
+        # Pas de copie brute : sans le WAL, le snapshot serait incoherent.
+        copier_sqlite(source, destination)
+        return
     shutil.copy2(source, destination)
 
 
@@ -206,6 +211,54 @@ with tempfile.TemporaryDirectory(prefix="fabsuite-lecture-") as tmp:
     copier_source(source, volume)
     with tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz") as tar:
         tar.add(volume, arcname=f"{app}/{role}")
+'''
+
+# Script execute dans le conteneur pour une seule base SQLite. Le fichier
+# temporaire est cree dans le dossier de la base (volume inscriptible par
+# `app`) : SQLite peut y creer le `-shm` du WAL, contrairement a une lecture
+# hote par l'operateur. Le snapshot est ensuite envoye sur stdout, sans
+# jamais copier la base brute ni ses fichiers -wal/-shm.
+_SCRIPT_SNAPSHOT_SQLITE = r'''
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+source = Path(sys.argv[1])
+dossier = source.parent
+if not source.is_file():
+    raise SystemExit(f"base SQLite introuvable: {source}")
+descripteur, temporaire = tempfile.mkstemp(
+    prefix=".fabsuite-snapshot-", suffix=".sqlite", dir=dossier
+)
+os.close(descripteur)
+try:
+    uri = source.resolve().as_uri() + "?mode=ro"
+    src = sqlite3.connect(uri, uri=True, timeout=30)
+    dst = sqlite3.connect(temporaire)
+    try:
+        src.backup(dst)
+        # La copie doit etre autonome : on checkpoint le WAL eventuel dans le
+        # fichier principal avant de le streamer, sans ses compagnons.
+        mode = dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if mode and str(mode[0]).lower() != "delete":
+            raise RuntimeError(f"copie SQLite non autonome (journal {mode[0]!r})")
+        integrite = dst.execute("PRAGMA integrity_check").fetchone()
+        if not integrite or integrite[0] != "ok":
+            raise RuntimeError(f"copie SQLite invalide: {integrite!r}")
+    finally:
+        dst.close()
+        src.close()
+    with open(temporaire, "rb") as flux:
+        shutil.copyfileobj(flux, sys.stdout.buffer)
+finally:
+    for chemin in (temporaire, temporaire + "-wal", temporaire + "-shm"):
+        try:
+            os.unlink(chemin)
+        except OSError:
+            pass
 '''
 
 
@@ -444,25 +497,71 @@ def verifier_espace_disque(destination: Path | str, besoin: int) -> None:
         )
 
 
-def _docker_exec(source: Source, *arguments: str):
+def _docker_exec(source: Source, *arguments: str, entree=None, timeout=None):
     """Execute une commande dans le conteneur de la source, en tant qu'app."""
     if not source.container:
         raise OSError("aucun conteneur configure pour cette source")
-    commande = ["docker", "exec", "--user", "app", source.container, *arguments]
+    if timeout is None:
+        timeout = DELAI_DOCKER_COURT
+    commande = ["docker", "exec", "--user", "app"]
+    if entree is not None:
+        commande.append("-i")
+    commande.extend([source.container, *arguments])
     try:
         return subprocess.run(
             commande,
+            input=entree,
             capture_output=True,
             check=False,
-            timeout=DELAI_DOCKER_COURT,
+            timeout=timeout,
         )
     except FileNotFoundError as exc:
         raise OSError(f"docker introuvable ({exc})") from None
     except subprocess.TimeoutExpired:
         raise OSError(
-            f"commande docker expiree apres {DELAI_DOCKER_COURT}s "
+            f"commande docker expiree apres {timeout}s "
             f"(conteneur {source.container})"
         ) from None
+
+
+def _docker_exec_vers_fichier(
+    source: Source,
+    arguments: list[str],
+    entree: bytes,
+    destination: Path,
+    *,
+    timeout: int | None = None,
+) -> tuple[int, bytes]:
+    """Execute `docker exec` en streamant stdout vers un fichier.
+
+    Le snapshot d'une base ne passe jamais entier en memoire : un volume de
+    plusieurs centaines de Mo ne doit pas faire echouer le timer par OOM.
+    """
+    if not source.container:
+        raise OSError("aucun conteneur configure pour cette source")
+    if timeout is None:
+        timeout = DELAI_DOCKER_COURT
+    commande = ["docker", "exec", "--user", "app", "-i", source.container, *arguments]
+    try:
+        with destination.open("wb") as sortie:
+            processus = subprocess.Popen(
+                commande,
+                stdin=subprocess.PIPE,
+                stdout=sortie,
+                stderr=subprocess.PIPE,
+            )
+            try:
+                _, erreurs = processus.communicate(input=entree, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                processus.kill()
+                _, erreurs = processus.communicate()
+                raise OSError(
+                    f"commande docker expiree apres {timeout}s "
+                    f"(conteneur {source.container})"
+                ) from None
+    except FileNotFoundError as exc:
+        raise OSError(f"docker introuvable ({exc})") from None
+    return processus.returncode, erreurs or b""
 
 
 def _taille_conteneur(source: Source) -> int | None:
@@ -661,14 +760,35 @@ def _verifier_archive(
 
 
 def _est_sqlite(path: Path) -> bool:
-    """Detecte une base SQLite par son extension ou son en-tete."""
-    if path.suffix.lower() in {".sqlite", ".sqlite3", ".fabtrack"}:
-        return True
+    """Detecte une base SQLite par son en-tete, ou son suffixe si illisible."""
     try:
         with path.open("rb") as flux:
             return flux.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
     except OSError:
-        return False
+        # Un fichier app:app 0600 n'est pas lisible par l'operateur : le
+        # suffixe doit suffire pour declencher le snapshot conteneur.
+        return path.suffix.lower() in {
+            ".db",
+            ".sqlite",
+            ".sqlite3",
+            ".fabtrack",
+        }
+
+
+def _supprimer_compagnons_sqlite(destination: Path) -> None:
+    """Supprime les -wal/-shm crees par une ouverture de controle.
+
+    Une copie `backup` contient deja les pages du WAL. Les compagnons crees
+    autour de la destination ne doivent jamais entrer dans l'archive : ils
+    seraient incoherents sur une autre machine.
+    """
+    for suffixe in ("-wal", "-shm"):
+        try:
+            destination.with_name(destination.name + suffixe).unlink(
+                missing_ok=True
+            )
+        except OSError:
+            pass
 
 
 def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
@@ -678,6 +798,11 @@ def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
     dst = sqlite3.connect(str(destination))
     try:
         src.backup(dst)
+        # Rendre la copie autonome : le WAL eventuel est checkpointed dans le
+        # fichier principal, puis les compagnons sont retires.
+        mode = dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if mode and str(mode[0]).lower() != "delete":
+            raise RuntimeError(f"copie SQLite non autonome (journal {mode[0]!r})")
         integrite = dst.execute("PRAGMA integrity_check").fetchone()
         if not integrite or integrite[0] != "ok":
             raise RuntimeError(
@@ -686,6 +811,134 @@ def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
     finally:
         dst.close()
         src.close()
+        _supprimer_compagnons_sqlite(destination)
+
+
+def _chemin_sqlite_conteneur(source: Source, relative: Path | None = None) -> str | None:
+    """Chemin de la base dans le conteneur, pour le meme fichier que l'hote."""
+    if not source.container_path:
+        return None
+    base = Path(source.container_path)
+    if relative is None:
+        return source.container_path
+    return str(base / relative.as_posix())
+
+
+def _copier_sqlite_conteneur(
+    source: Source, chemin_conteneur: str, destination: Path
+) -> None:
+    """Snapshot SQLite execute dans le conteneur, puis recupere cote hote.
+
+    Le fichier temporaire vit dans le dossier de la base, donc dans le volume
+    ou l'utilisateur `app` a le droit d'ecrire : SQLite peut y creer le `-shm`
+    exige par le WAL. Le resultat est valide par `integrity_check` dans le
+    conteneur, puis de nouveau sur la copie hôte.
+    """
+    if not source.container:
+        raise RuntimeError("aucun conteneur configure pour cette base SQLite")
+    dossier = Path(chemin_conteneur).parent
+    try:
+        code, erreurs = _docker_exec_vers_fichier(
+            source,
+            ["python3", "-", chemin_conteneur],
+            _SCRIPT_SNAPSHOT_SQLITE.encode("utf-8"),
+            destination,
+            timeout=DELAI_DOCKER_ARCHIVE,
+        )
+    except OSError as exc:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"snapshot SQLite de {chemin_conteneur} impossible dans le conteneur "
+            f"{source.container} ({exc}); verifie que le conteneur tourne et que "
+            f"le dossier {dossier} est inscriptible par l'utilisateur app"
+        ) from exc
+    if code != 0:
+        destination.unlink(missing_ok=True)
+        detail = erreurs.decode("utf-8", "replace").strip()
+        detail = " ; ".join(detail.splitlines()[-3:])[:500]
+        raise RuntimeError(
+            f"snapshot SQLite de {chemin_conteneur} impossible dans le conteneur "
+            f"{source.container} ({detail or 'code ' + str(code)}); verifie que "
+            f"le conteneur tourne et que le dossier {dossier} est inscriptible "
+            "par l'utilisateur app"
+        )
+    if destination.stat().st_size == 0:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"snapshot SQLite de {chemin_conteneur} vide dans le conteneur "
+            f"{source.container}"
+        )
+    destination.chmod(0o600)
+    _supprimer_compagnons_sqlite(destination)
+    integrite = _integrite_sqlite(destination)
+    _supprimer_compagnons_sqlite(destination)
+    if integrite != "ok":
+        destination.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"copie SQLite du conteneur {source.container} invalide pour "
+            f"{chemin_conteneur}: {integrite}"
+        )
+
+
+def _copier_sqlite_avec_secours(
+    source: Source,
+    chemin: Path,
+    destination: Path,
+    relative: Path | None = None,
+    *,
+    diagnostics: list[str] | None = None,
+) -> str:
+    """Copie une base par l'hote, sinon par le conteneur ; jamais brute en WAL.
+
+    Une erreur `OperationalError` (WAL/-shm non inscriptible, base verrouillee)
+    ne retombe jamais sur `shutil.copy2` : cette copie perdrait le WAL. Si le
+    conteneur ne peut pas produire le snapshot, l'erreur remonte et invalide
+    tout le snapshot avec un message actionnable.
+    """
+    try:
+        _copie_sqlite_coherente(chemin, destination)
+        return "hote"
+    except (PermissionError, sqlite3.OperationalError) as exc:
+        chemin_conteneur = _chemin_sqlite_conteneur(source, relative)
+        if not (source.container and chemin_conteneur):
+            raise RuntimeError(
+                f"base SQLite {chemin} illisible sur l'hote "
+                f"({type(exc).__name__}: {exc}) et aucun conteneur configure; "
+                "aucune copie brute n'a ete produite. Verifie que le conteneur "
+                "de l'application tourne, puis relance la sauvegarde."
+            ) from exc
+        try:
+            _copier_sqlite_conteneur(source, chemin_conteneur, destination)
+            return "conteneur"
+        except RuntimeError as exc_conteneur:
+            raise RuntimeError(
+                f"base SQLite {chemin} illisible sur l'hote "
+                f"({type(exc).__name__}: {exc}) et snapshot dans le conteneur "
+                f"{source.container} impossible ({exc_conteneur}); aucune copie "
+                "brute n'a ete produite. Verifie que le conteneur tourne et que "
+                f"le dossier {Path(chemin_conteneur).parent} est inscriptible par "
+                "l'utilisateur app, puis relance la sauvegarde."
+            ) from exc_conteneur
+    except (sqlite3.DatabaseError, RuntimeError) as exc:
+        # Base corrompue : tenter le conteneur avant une copie brute. Une
+        # copie brute est conservee pour que `verify` expose la corruption,
+        # mais elle ne pourra jamais rendre le snapshot valide (voir
+        # `_ecrire_snapshot`) et sa cause doit rester lisible.
+        chemin_conteneur = _chemin_sqlite_conteneur(source, relative)
+        raison_conteneur = ""
+        if source.container and chemin_conteneur:
+            try:
+                _copier_sqlite_conteneur(source, chemin_conteneur, destination)
+                return "conteneur"
+            except RuntimeError as exc_conteneur:
+                raison_conteneur = str(exc_conteneur)
+        shutil.copy2(chemin, destination)
+        if diagnostics is not None and raison_conteneur:
+            diagnostics.append(
+                f"copie brute de {chemin} conservee pour analyse ; snapshot "
+                f"conteneur impossible : {raison_conteneur}"
+            )
+        return "brute"
 
 
 def _copier_fichier(source: Path, destination: Path) -> None:
@@ -703,20 +956,33 @@ def _copier_fichier(source: Path, destination: Path) -> None:
     shutil.copy2(source, destination)
 
 
-def _copier_source(source: Path, staging: Path) -> None:
+def _copier_source(source: Source, staging: Path, details: dict) -> None:
     """Copie un fichier ou une arborescence sans suivre les liens."""
-    if source.is_file():
-        _copier_fichier(source, staging / source.name)
+    if source.path.is_file():
+        if _est_sqlite(source.path):
+            lecteur = _copier_sqlite_avec_secours(
+                source,
+                source.path,
+                staging,
+                diagnostics=details["sqlite_errors"],
+            )
+            membre = f"{source.app}/{source.role}"
+            details["sqlite_readers"].append({"member": membre, "reader": lecteur})
+            if lecteur == "brute":
+                details["raw_sqlite"].append(membre)
+        else:
+            _copier_fichier(source.path, staging)
         return
 
     def lever_erreur(exc):
         raise exc
 
     for root, dirs, files in os.walk(
-        source, followlinks=False, onerror=lever_erreur
+        source.path, followlinks=False, onerror=lever_erreur
     ):
         racine = Path(root)
-        cible = staging / racine.relative_to(source)
+        relative = racine.relative_to(source.path)
+        cible = staging / relative
         cible.mkdir(parents=True, exist_ok=True)
         dirs[:] = [nom for nom in dirs if not (racine / nom).is_symlink()]
         for nom in files:
@@ -726,25 +992,58 @@ def _copier_source(source: Path, staging: Path) -> None:
             chemin = racine / nom
             if chemin.is_symlink():
                 continue
-            _copier_fichier(chemin, cible / nom)
+            if _est_sqlite(chemin):
+                lecteur = _copier_sqlite_avec_secours(
+                    source,
+                    chemin,
+                    cible / nom,
+                    relative / nom,
+                    diagnostics=details["sqlite_errors"],
+                )
+                membre = (
+                    f"{source.app}/{source.role}/{(relative / nom).as_posix()}"
+                )
+                details["sqlite_readers"].append(
+                    {"member": membre, "reader": lecteur}
+                )
+                if lecteur == "brute":
+                    details["raw_sqlite"].append(membre)
+            else:
+                _copier_fichier(chemin, cible / nom)
 
 
-def _archiver_local(source: Source, archive: Path) -> None:
+def _archiver_local(source: Source, archive: Path) -> dict:
     """Archive une copie coherente des donnees, sans -wal/-shm."""
+    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
     with tempfile.TemporaryDirectory(prefix="fabsuite-archive-") as tmp:
         racine = Path(tmp)
         if source.path.is_file():
             # Une source fichier est un volume : l'archive garde le membre
             # `App/role`, pas `App/role/nom-du-fichier`.
             volume = racine / "volume"
-            _copier_fichier(source.path, volume)
+            if _est_sqlite(source.path):
+                lecteur = _copier_sqlite_avec_secours(
+                    source,
+                    source.path,
+                    volume,
+                    diagnostics=details["sqlite_errors"],
+                )
+                membre = f"{source.app}/{source.role}"
+                details["sqlite_readers"].append(
+                    {"member": membre, "reader": lecteur}
+                )
+                if lecteur == "brute":
+                    details["raw_sqlite"].append(membre)
+            else:
+                _copier_fichier(source.path, volume)
             cible = volume
         else:
             cible = racine / "volume"
             cible.mkdir()
-            _copier_source(source.path, cible)
+            _copier_source(source, cible, details)
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(cible, arcname=f"{source.app}/{source.role}")
+    return details
 
 
 def _archiver_conteneur(source: Source, archive: Path) -> None:
@@ -793,27 +1092,38 @@ def _archiver_conteneur(source: Source, archive: Path) -> None:
         )
 
 
-def _archiver(source: Source, archive: Path) -> str:
+def _archiver(source: Source, archive: Path) -> tuple[str, dict]:
     """Archive la source et indique le lecteur utilise (`hote`/`conteneur`).
 
     La lecture hote reste la voie normale. Sur le serveur, les fichiers crees
-    par l'application appartiennent a `app` et sont en 0600 : une lecture
-    refusee bascule alors sur le conteneur, sans changer leurs permissions.
-    Si le chemin hote n'existe pas mais que le conteneur le voit, la source
-    est lue directement dans le conteneur.
+    par l'application appartiennent a `app` et sont en 0600 : un fichier non
+    SQLite refuse bascule sur le conteneur, sans changer les permissions. Une
+    base SQLite utilise son propre snapshot conteneur, qui inclut le WAL.
     """
+    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
     if source.container and source.container_path and not source.path.exists():
         _archiver_conteneur(source, archive)
-        return "conteneur"
+        return "conteneur", details
     try:
-        _archiver_local(source, archive)
-        return "hote"
+        details = _archiver_local(source, archive)
+        lecteur = (
+            "conteneur"
+            if any(
+                entree.get("reader") == "conteneur"
+                for entree in details.get("sqlite_readers", [])
+            )
+            else "hote"
+        )
+        return lecteur, details
     except (PermissionError, sqlite3.OperationalError):
         if not (source.container and source.container_path):
             raise
     archive.unlink(missing_ok=True)
+    # L'archive locale abandonnee ne doit pas laisser ses diagnostics ni ses
+    # lecteurs dans le manifeste : l'archive conteneur est la seule livree.
+    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
     _archiver_conteneur(source, archive)
-    return "conteneur"
+    return "conteneur", details
 
 
 def creer_snapshot(
@@ -894,8 +1204,17 @@ def _ecrire_snapshot(
         archive = dossier / f"{source.app}-{source.role}.tgz"
         entree["archive"] = archive.name
         try:
-            entree["reader"] = _archiver(source, archive)
+            entree["reader"], details = _archiver(source, archive)
+            entree["sqlite_readers"] = details.get("sqlite_readers", [])
             entree.update(_verifier_archive(archive, source.app, source.role, erreurs))
+            for membre in details.get("raw_sqlite", []):
+                erreurs.append(
+                    f"{source.app} {source.role}: copie brute de {membre} "
+                    "refusee; une base SQLite sans son WAL ne peut pas "
+                    "produire un snapshot valide"
+                )
+            for diagnostic in details.get("sqlite_errors", []):
+                erreurs.append(f"{source.app} {source.role}: {diagnostic}")
             if entree["files"] == 0:
                 if source.app == "FabHome" and source.role == "icons":
                     entree["empty"] = True
@@ -930,6 +1249,10 @@ def _ecrire_snapshot(
                 "fichiers de l'application illisibles par l'operateur "
                 "(app:app 0600), et lecture par conteneur indisponible"
             )
+        except RuntimeError as exc:
+            # Erreur SQLite deja expliquee (base, conteneur, dossier) : la
+            # remonter telle quelle, sans traceback ni sortie 1 brute.
+            erreurs.append(f"{source.app} {source.role}: {exc}")
         except (OSError, tarfile.TarError) as exc:
             erreurs.append(f"{source.app} {source.role}: archivage impossible ({exc})")
         entrees.append(entree)

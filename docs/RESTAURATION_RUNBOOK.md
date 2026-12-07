@@ -60,7 +60,27 @@ Si l'application ne demarre pas ou si les donnees sont incoherentes :
 - Mettre a jour le journal d'incident avec le snapshot utilise, la duree et
   les ecarts constates.
 
-## 7. Cleanup Docker prudent
+## 7. Base SQLite WAL refusee par l'hote
+
+Le service de sauvegarde tourne sous l'utilisateur operateur (`steven`), alors
+que les bases et leurs fichiers `-wal`/`-shm` appartiennent a l'utilisateur
+`app` du conteneur. Une lecture hote peut donc echouer avec
+`attempt to write a readonly database`.
+
+- Le module tente d'abord `PRAGMA integrity_check` sur une copie hote.
+- Si l'ouverture WAL est refusee, il execute le snapshot SQLite dans le
+  conteneur (`docker exec --user app`) sur un temporaire du volume, puis
+  recupere le fichier verifie cote hote. Le WAL est inclus ; aucune copie brute
+  n'est validee.
+- Si le conteneur est arrete ou si `app` ne peut pas ecrire dans le dossier de
+  la base, le snapshot est refuse avec le nom de la base, du conteneur et du
+  dossier. Dans le GUI : **Status** pour verifier le conteneur, **Redemarrer**
+  s'il est arrete, puis **Sauvegarder**.
+
+Un snapshot produit avant ce correctif peut etre valide mais ne pas contenir
+les dernieres transactions WAL : creer un snapshot frais apres la mise a jour.
+
+## 8. Cleanup Docker prudent
 
 `cleanup-safe` sert uniquement a retirer les conteneurs FabSuite nommes avant
 une remise a zero. Il ne remplace pas une sauvegarde manuelle et ne nettoie ni

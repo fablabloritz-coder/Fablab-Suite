@@ -87,6 +87,8 @@ MAINTENANCE_APPS = {
     "FabBoard": "fabboard",
     "FabInventory": "fabinventory",
 }
+# « Timers » est un onglet de « Journaux recents », pas un depot d'application.
+MAINTENANCE_TIMER_ALIASES = {"timer", "timers", "timer(s)"}
 MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
 PRETGO_APP_NAME = "PretGo"
@@ -2382,15 +2384,55 @@ exit 0
             return
         self._run_async("Logs all", lambda: self._run_helper_action("logs"))
 
+    @staticmethod
+    def _logs_app_canonique(app):
+        """Nom d'application exact, tolerant a la casse ; None si inconnu."""
+        for nom in MAINTENANCE_APPS:
+            if app.casefold() == nom.casefold():
+                return nom
+        return None
+
+    @staticmethod
+    def _logs_apps_valides():
+        return ", ".join(MAINTENANCE_APPS)
+
     def action_logs_app(self):
         app = self.state.get("logs_app", "").strip()
         if not app:
-            self._show_alert("Erreur", "Renseigne un nom d'app (ex: Fabtrack)")
+            self._show_alert(
+                "Logs : application manquante",
+                "Renseigne un nom d'application.\n\n"
+                f"Applications valides : {self._logs_apps_valides()}.",
+            )
+            return
+        canonique = self._logs_app_canonique(app)
+        if canonique is None:
+            if app.casefold() in MAINTENANCE_TIMER_ALIASES:
+                self._show_alert(
+                    "Logs : Timer n'est pas une application",
+                    f"« {app} » n'est pas une application FabSuite.\n\n"
+                    f"Applications valides : {self._logs_apps_valides()}.\n\n"
+                    "Pour le journal des unites fabsuite-backup.service et "
+                    "fabsuite-verify.service, ouvre « Journaux recents » puis "
+                    "l'onglet « Timers » (journalctl).",
+                )
+                return
+            self._show_alert(
+                "Logs : application inconnue",
+                f"« {app} » n'est pas une application FabSuite.\n\n"
+                f"Applications valides : {self._logs_apps_valides()}.",
+            )
             return
         if self._is_local_mode():
-            self._run_async(f"Logs {app} (local)", lambda a=app: self._run_operation_local_compose_logs_app(a))
+            self._run_async(
+                f"Logs {canonique} (local)",
+                lambda a=canonique: self._run_operation_local_compose_logs_app(a),
+            )
             return
-        self._run_async(f"Logs {app}", lambda: self._run_helper_action("logs", app_name=app))
+        self._run_async(
+            f"Logs {canonique}",
+            lambda: self._run_helper_action("logs", app_name=canonique),
+        )
 
 
     # ─── Sauvegarde / restauration (via le helper) ───
@@ -2531,6 +2573,19 @@ exit 0
         detail = self._helper_error_detail(
             sortie, "[backup] ERREUR:"
         ) or self._helper_error_detail(sortie, "[backup] ECHEC:")
+        conseil = (
+            "ACTION : corrige la cause ci-dessus (base illisible, espace disque, "
+            "permission), puis clique de nouveau sur « Sauvegarder ». Le journal "
+            "[backup] donne la source ou la base en cause ; la carte Sante propose "
+            "aussi « Relancer la sauvegarde »."
+        )
+        if detail and "SQLite" in detail and "conteneur" in detail:
+            conseil = (
+                "ACTION : clique sur « Status » pour vérifier que le conteneur "
+                "indiqué tourne. S'il est arrêté, clique sur « Redémarrer », puis "
+                "de nouveau sur « Sauvegarder ». Le journal [backup] donne la "
+                "base et le conteneur en cause."
+            )
         self._show_alert(
             "Sauvegarde invalide",
             (
@@ -2538,10 +2593,7 @@ exit 0
                 if detail
                 else f"CAUSE : le snapshot n'a pas ete valide (code {code}).\n\n"
             )
-            + "ACTION : corrige la cause ci-dessus (base illisible, espace disque, "
-            "permission), puis clique de nouveau sur « Sauvegarder ». Le journal "
-            "[backup] donne la source ou la base en cause ; la carte Sante propose "
-            "aussi « Relancer la sauvegarde ».",
+            + conseil,
         )
         raise RuntimeError(f"snapshot invalide (code {code})")
 
