@@ -27,7 +27,8 @@
       "notes": [
         "Les images de matériel sont vérifiées par leur contenu réel (PNG, JPEG, GIF, WebP).",
         "Les erreurs SMTP et d'imprimante ne renvoient plus le détail technique ; il reste dans les journaux."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.1"
     },
     {
       "version": "1.26.0",
