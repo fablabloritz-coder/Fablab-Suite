@@ -170,86 +170,20 @@ Server maintenance:
 - `./fabsuite-ubuntu.sh logs`
 - `./fabsuite-ubuntu.sh logs Fabtrack`
 
-## 15) Current baseline snapshot
-App versions:
-- Fabtrack 2.17.0 | FabBoard 3.11.1 | PretGo 1.13.3 | FabHome 1.18.0 | FabInventory 2.11.0
+## 15) Current baseline snapshot (2026-12-07)
 
-Recent commits (latest first):
-- `ac46da0` Docs : lier les notes de version aux releases publiées (#138)
-- `ed454bc` FabInventory 2.11.0 : historique filtrable et checklists groupées (#137)
-- `018b3cb` FabInventory 2.10.0 : checklists enrichies et historique (#134)
-- `4b7dcfb` FabInventory 2.9.0 : checklists filtrables et icônes agrandies (#132)
-- `b6af32f` FabInventory 2.8.0 : absences groupées et checklists par usage (#130)
-- `751db5e` Docs : baseline FabHome 1.18.0 dans MEMORY (#129)
-- `5de3216` FabHome 1.18.0 : illustrations du launchpad plus contrastées (#128)
-- `dcbf279` Docs : lier les notes de version aux releases publiées (#125)
-- `12238d1` FabHome 1.16.1 : corriger le launchpad mobile (#124)
-- `374c203` Docs : lier les notes de version aux releases publiées (#123)
-  redondantes d'un meme episode au demarrage (une seule conservee)
-- PretGo 1.11.1 : historique des rappels lisible (rangs X/limite, lignes
-  bloquees « — », dates et en-tetes sur une ligne)
-- PretGo 1.11.0 : compteur de rappels hors lignes bloquees, affichage et
-  mail « tentative / limite », un seul log blocked par episode
-- Fabtrack 2.13.1 : lisibilite des depassements (infobulle de periode en
-  clair, legende a la couleur de la categorie, dates francaises, pluriels)
-- Fabtrack 2.13.0 : semaines ISO, depassements encadres sur la timeline,
-  liste + export CSV des depassements, message de periode vide, test DOM
-- Fabtrack 2.12.0 : le pas de la timeline (jour/semaine/mois) s'adapte a
-  la duree de la periode de seuil appliquee
-- Fabtrack 2.11.1 : le selecteur d'annee scolaire passe sur « Periode
-  personnalisee » quand on applique les dates d'une periode de seuil
-- Fabtrack 2.11.0 : periodes de l'historique des seuils cliquables, qui
-  appliquent leurs dates aux statistiques et au tableau des saisies
-- Fabtrack 2.10.0 : carte « Historique des seuils » dans Statistiques
-  (periodes, valeurs, desactivations) et `historique` dans l'API des seuils
-- Fabtrack 2.9.4 : desactivation datee (entree a 0), reactivation datee ;
-  une categorie desactivee n'est plus signalee sur la periode concernee
-- Fabtrack 2.9.3 : un seuil 2.9.0 (une entree datee) modifie est normalise
-  en premier seuil et conserve la couverture de l'historique
-- Fabtrack 2.9.2 : un historique de seuil reduit a une seule entree datee
-  (seuils 2.9.0) s'applique a tout l'historique
-- Fabtrack 2.9.1 : un premier seuil par categorie s'applique a tout
-  l'historique (`depuis: ''`) ; les changements suivants restent dates
-- Fabtrack 2.9.0 + FabBoard 3.6.0 : garde-fou a la saisie (409 `alertes`),
-  correction de surface (`PUT /api/consommations/<id>/surface`), audit CLI
-  `--corriger --appliquer` avec sauvegarde, seuils dates (`seuil_a_la_date`),
-  notification `seuil-depasse-*` et widget FabBoard `fabtrack_depassements`
-- Fabtrack 2.8.0 : seuils d'alerte par categorie (stockes dans `parametres`),
-  tableau des plus grosses saisies filtre par categorie et badge « > seuil »
-- Fabtrack 2.7.5 : tableau « Plus grosses saisies » dans Statistiques
-  (`/api/stats/surfaces`), diagnostic partage avec `audit_surface.py`
-- Fabtrack 2.7.4 : audit des surfaces de decoupe (`audit_surface.py`), surface
-  recalculee a l'edition d'une saisie, tests annee scolaire / occurrences
-- Check-up production : statuts Raise3D paralleles et memorises (Fabtrack 2.7.3),
-  manifeste FabInventory conforme au contrat (2.1.4), campagne de tests reparee
-  et etendue aux cinq applications
-- `fbd1d02` PretGo: borner le badge d'alertes et indexer les chevauchements (1.10.10)
-- `1a3d15b` PretGo: un seul contexte de controle par formulaire de reservation (1.10.9)
-- `5785b51` Etendre le garde-fou de budget SQL aux quatre autres applications
-- `fd9f193` PretGo: alleger les controles de creation de pret et de reservation (1.10.8)
-- `8fb0ca3` PretGo: supprimer les requetes en boucle du calcul des alertes (1.10.7)
-- `99b2345` PretGo: lire les reglages de retard une seule fois par page (1.10.6)
-- `0943706` CI: lancer les controles apres la creation des tags, plus en parallele
-- `f80f094` Docs: lier les notes de version aux releases publiees
+App versions (`APP_VERSION` dans le code, tags et releases sur GitHub) :
+- FabHome 1.33.3 | Fabtrack 2.20.2 | PretGo 1.26.3 | FabBoard 3.16.2 | FabInventory 2.12.2
+- `fabsuite_core` : VERSION 1.0.0, identique dans FabHome, Fabtrack, PretGo et FabBoard (FabInventory n'en a pas). Source de vérité : `FabHome/fabsuite_core/` ; regle et commande de recopie dans `docs/APPLICATIONS.md`.
 
-Workflow guardrails now in place:
-- SQL budget tests in all five apps (`tests/test_sql_budget.py` per app)
-- Version gates: `release_notes_gen.py --check` + `changelog_gen.py` in CI
-- Chained CI after tag creation (`Version consistency on: workflow_run`)
+Ou lire l'historique :
+- `docs/SESSION_LOG.md` : une entree par chantier livre, la plus recente en premier.
+- `git log --oneline -n 20` et les releases GitHub (`<app>-vX.Y.Z`).
 
-Recent privacy/workflow updates (2026-11-29):
-- FabInventory A+B (`01db2f0`) : `masters.notes` masquée aux anonymes ;
-  `url_download` et `commentaires` retirés du JSON du portail professeur.
-  `tests/test_read_privacy.py` : 10 tests ; suite complète 34 modules / 223
-  tests, exit 0.
-- `AGENTS.md` (`c2c20dc`) : section « Skills FabLab Suite » et routage
-  `fabsuite-context`, `fabsuite-tests`, `fabsuite-release`,
-  `fabinventory-access-review`, `fabsuite-backup-ops`.
-- `/sante` (`7080f23`) : `@staff_required` sur `fleet_health` ; `/sante`
-  ajouté à `_protected_paths()`. Anonyme redirigé, admin/technicien 200 ;
-  suite complète 34 modules / 223 tests, exit 0.
-
-Session log: `docs/SESSION_LOG.md` (newest entry first).
+Garde-fous en place :
+- budgets SQL par application (`tests/test_sql_budget.py`) ;
+- coherence versions / notes / changelogs (`release_publish.py --check`, `release_notes_gen.py --check`, `changelog_gen.py --check`) ;
+- contrat FabSuite racine (`tests/contract_*.py`) et CI enchantee apres la creation des tags.
 
 ## 16) If you are a new AI entering this repo
 Start here:
