@@ -7,6 +7,9 @@
         <i class="bi bi-people-fill text-primary"></i> Personnes enregistrées
     </h1>
     <div class="d-flex gap-2">
+        <a href="{{ url_for('annuaire.synchronisation') }}" class="btn btn-outline-primary">
+            <i class="bi bi-arrow-repeat"></i> Synchro Pronote
+        </a>
         <a href="{{ url_for('export.export_page') }}" class="btn btn-outline-info">
             <i class="bi bi-download"></i> Exporter
         </a>

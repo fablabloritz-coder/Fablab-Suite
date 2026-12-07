@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120601
+PRETGO_SCHEMA_VERSION = 2026120701
 
 
 def get_db():
@@ -417,6 +417,61 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
+    # ── Rapprochement annuaire Pronote (migration additive, idempotente) ──
+    # `pronote_id` sert de clé stable quand elle existe ; les formes
+    # normalisées servent au rapprochement nom + prénom, jamais la classe.
+    for col, default in [
+        ('pronote_id', "TEXT DEFAULT ''"),
+        ('nom_normalise', "TEXT DEFAULT ''"),
+        ('prenom_normalise', "TEXT DEFAULT ''"),
+        ('date_naissance', "TEXT DEFAULT ''"),
+    ]:
+        try:
+            cursor.execute(f'ALTER TABLE personnes ADD COLUMN {col} {default}')
+        except sqlite3.OperationalError:
+            pass
+
+    # Un identifiant Pronote n'est porté que par une seule personne.
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_personnes_pronote_id "
+        "ON personnes(pronote_id) WHERE pronote_id IS NOT NULL AND pronote_id != ''"
+    )
+
+    # Journal lisible dans l'interface : une ligne par synchro appliquée.
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS annuaire_sync_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            source TEXT NOT NULL DEFAULT 'pronote',
+            ajouts INTEGER DEFAULT 0,
+            classes INTEGER DEFAULT 0,
+            liens INTEGER DEFAULT 0,
+            reactivations INTEGER DEFAULT 0,
+            desactivations INTEGER DEFAULT 0,
+            bloques INTEGER DEFAULT 0,
+            detail_json TEXT DEFAULT '[]'
+        )
+    ''')
+
+    # Remplissage des formes normalisées pour les bases existantes. Le
+    # rapprochement les recalcule de toute façon ; ces colonnes gardent une
+    # trace lisible et servent aux exports futurs.
+    from annuaire_sync import normalize_identity
+
+    a_normaliser = cursor.execute(
+        "SELECT id, nom, prenom FROM personnes "
+        "WHERE COALESCE(nom_normalise, '') = '' OR COALESCE(prenom_normalise, '') = ''"
+    ).fetchall()
+    for personne in a_normaliser:
+        cursor.execute(
+            "UPDATE personnes SET nom_normalise = ?, prenom_normalise = ? WHERE id = ?",
+            (
+                normalize_identity(personne[1]),
+                normalize_identity(personne[2]),
+                personne[0],
+            ),
+        )
+
     # ── Migration colonne reminder_kind pour historique rappels ──
     try:
         cursor.execute("ALTER TABLE rappels_email_log ADD COLUMN reminder_kind TEXT DEFAULT 'overdue'")
@@ -470,6 +525,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_prets_lieu_id ON prets(lieu_id);
         CREATE INDEX IF NOT EXISTS idx_prets_retour_confirme ON prets(retour_confirme);
         CREATE INDEX IF NOT EXISTS idx_liste_rouge_personne ON liste_rouge(personne_id);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_sync_log_date ON annuaire_sync_log(applied_at DESC);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_pret_id ON pret_materiels(pret_id);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_materiel_id ON pret_materiels(materiel_id);
         CREATE INDEX IF NOT EXISTS idx_reservations_materiel_date ON reservations(materiel_id, date_reservation);

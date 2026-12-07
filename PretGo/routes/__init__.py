@@ -7,7 +7,7 @@ from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.26.4"
+APP_VERSION = "1.26.5"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -163,6 +163,7 @@ def register_blueprints(app):
     from routes.prets import bp as prets_bp
     from routes.reservations import bp as reservations_bp
     from routes.personnes import bp as personnes_bp
+    from routes.annuaire import bp as annuaire_bp
     from routes.inventaire import bp as inventaire_bp
     from routes.admin import bp as admin_bp
     from routes.liste_rouge import bp as liste_rouge_bp
@@ -177,6 +178,7 @@ def register_blueprints(app):
     app.register_blueprint(prets_bp)
     app.register_blueprint(reservations_bp)
     app.register_blueprint(personnes_bp)
+    app.register_blueprint(annuaire_bp)
     app.register_blueprint(inventaire_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(liste_rouge_bp)

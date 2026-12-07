@@ -340,18 +340,28 @@ def importer_personnes():
                 absentes = conn.execute(f'''
                     SELECT p.id, p.nom, p.prenom,
                            (SELECT COUNT(*) FROM prets
-                            WHERE personne_id = p.id AND retour_confirme = 0) as prets_actifs
+                            WHERE personne_id = p.id AND retour_confirme = 0) as prets_actifs,
+                           (SELECT COUNT(*) FROM reservations r
+                            WHERE r.personne_id = p.id
+                              AND r.statut IN ('demande', 'confirmee')
+                              AND datetime(REPLACE(COALESCE(NULLIF(r.date_fin_reservation, ''),
+                                                           r.date_reservation), 'T', ' ')) >= datetime('now', 'localtime')) as reservations_actives
                     FROM personnes p
                     WHERE p.actif = 1 AND p.id NOT IN ({placeholders})
                 ''', list(ids_importes)).fetchall()
 
                 noms_proteges = []
                 for absente in absentes:
+                    motifs = []
                     if absente['prets_actifs'] > 0:
+                        motifs.append(f"{absente['prets_actifs']} prêt(s) en cours")
+                    if absente['reservations_actives'] > 0:
+                        motifs.append(f"{absente['reservations_actives']} réservation(s) à venir")
+                    if motifs:
                         proteges += 1
                         noms_proteges.append(
                             f"{absente['prenom']} {absente['nom']} "
-                            f"({absente['prets_actifs']} prêt(s))"
+                            f"({', '.join(motifs)})"
                         )
                     else:
                         conn.execute(
@@ -363,7 +373,8 @@ def importer_personnes():
                 if noms_proteges:
                     flash(
                         f'⚠️ Personne(s) absente(s) du fichier mais conservée(s) '
-                        f'car elles ont des prêts en cours : {", ".join(noms_proteges)}',
+                        f'car elles ont des prêts en cours ou des réservations à venir : '
+                        f'{", ".join(noms_proteges)}',
                         'warning'
                     )
 

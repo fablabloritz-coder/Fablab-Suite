@@ -7794,3 +7794,29 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Lisibilité à 3 mètres et police emoji sur la TV réelle.
 - À l'échelle 2×, une semaine très fournie dépasse la hauteur de colonne et
   défile : non atteignable sans pointeur sur une TV.
+
+## Passe « Synchro annuaire Pronote » (P21)
+
+**Construit**
+- Migration additive `personnes` : `pronote_id`, nom/prénom normalisés,
+  `date_naissance`, index unique partiel ; `annuaire_sync_log`.
+- `annuaire_sync.py` : diff proposé (ajout, classe, rattachement,
+  réactivation, désactivation, blocage, conflit), rapprochement par id puis
+  nom normalisé + date, homonymes jamais fusionnés, garde-fou de volume.
+- `pronote_annuaire.py` : lecture des classes/élèves via pronotepy, messages
+  actionnables pour configuration invalide, refus de droit ou liste vide.
+- Écran `/annuaire/synchronisation` : compteurs, sélection ligne à ligne,
+  bouton désactivé sans sélection, confirmation de volume, journal lisible.
+- Import CSV : aperçu local des 8 premières lignes ; le mode synchroniser
+  protège aussi les réservations à venir.
+- `docs/ANNUAIRE_SYNC_PRETGO.md` : droits, autre source, tutoriel, limites.
+
+**Vérifié**
+- PretGo : 284 tests OK (dont 28 sur la synchro), racine 443 OK, ruff OK.
+- Captures relues : 1440 aperçu/sélection/journal, 1024, erreur de droit.
+- Migration rejouée deux fois, données existantes conservées.
+
+**Non vérifié**
+- Compte Pronote réel avec droits élèves : aucun identifiant ici.
+- Les libellés exacts des droits varient selon la version Pronote.
+- Le CSV affiche le fichier, pas un diff nominatif.
