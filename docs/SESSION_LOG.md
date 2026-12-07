@@ -25,7 +25,7 @@ action imperative.
 - Aucune autre application ne change de version.
 
 **Vérifié**
-- PretGo : 345 tests OK ; ciblé Tournée/API : 107 tests OK. Racine : 551 tests OK (5 skips). `ruff check` et `git diff --check` OK.
+- PretGo : 346 tests OK ; ciblé Tournée/API : 108 tests OK. Racine : 551 tests OK (5 skips). `ruff check` et `git diff --check` OK.
 - Tests ajoutés : migration v1→v2, ordre manuel ignoré en simple puis restauré, sauvegarde des zones/modes/ordres, zone disparue, suppression d’une zone avec réaffectation, salle manuelle retirée de l’ordre et du catalogue, bouton de retrait absent pour une salle vue dans Pronote.
 - Chromium sur serveur de démonstration : capture pleine page de l’écran, ajout d’une zone immédiatement proposée dans les choix de salles, affectation d’une salle, aperçu, passage manuel→simple avec valeurs conservées, glisser-déposer d’une zone, salle ancienne marquée dans l’aperçu. Un enregistrement réel avait été validé plus tôt avec 3 zones, 13 salles et l’ordre manuel G2/G10/G1.
 

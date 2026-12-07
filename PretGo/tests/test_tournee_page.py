@@ -1187,6 +1187,20 @@ class TourneePageTests(unittest.TestCase):
         self.assertIn("n&#39;est plus dans l&#39;ordre", body)
         self.assertIn("Rechargez la page", body)
 
+    def test_room_prefix_is_read_without_a_complex_regular_expression(self):
+        import tournee_lib
+
+        self.assertEqual(tournee_lib.room_prefix("L115"), "L")
+        self.assertEqual(tournee_lib.room_prefix(" L 115 "), "L")
+        self.assertEqual(tournee_lib.room_prefix("G-10"), "G")
+        self.assertEqual(tournee_lib.room_prefix("V_302"), "V")
+        self.assertEqual(tournee_lib.room_prefix("Forum"), "")
+        self.assertEqual(tournee_lib.room_prefix("L"), "")
+        self.assertEqual(tournee_lib.room_prefix("   "), "")
+        self.assertEqual(tournee_lib.room_prefix("ABCD115"), "")
+        self.assertEqual(tournee_lib.proposed_zone_mode("L115"), "etage")
+        self.assertEqual(tournee_lib.proposed_zone_mode("G1"), "simple")
+
     def test_version_one_layout_is_migrated_and_room_modes_are_ordered(self):
         import tournee_lib
 

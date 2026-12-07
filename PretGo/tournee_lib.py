@@ -2818,9 +2818,29 @@ def catalog_rows(
     return rows
 
 
-_ROOM_PREFIX_RE = re.compile(
-    r"^\s*([A-Za-z]{1,3})\s*[-_ ]?\s*(\d.*)$"
-)
+def _room_prefix_parts(room: str) -> tuple[str, str]:
+    """Sépare le préfixe alphabétique (1 à 3 lettres) du numéro de salle.
+
+    Lecture linéaire, sans expression régulière sur la saisie : un nom très
+    long ou rempli d'espaces ne peut pas ralentir la page.
+    """
+    text = str(room or "").strip()
+    count = 0
+    while (
+        count < len(text)
+        and count < 3
+        and text[count].isascii()
+        and text[count].isalpha()
+    ):
+        count += 1
+    if count == 0:
+        return "", ""
+    if count < len(text) and text[count].isascii() and text[count].isalpha():
+        return "", ""
+    rest = text[count:].lstrip(" -_")
+    if not rest or not rest[0].isdigit():
+        return "", ""
+    return text[:count].upper(), rest
 
 
 def room_prefix(room: str) -> str:
@@ -2829,16 +2849,16 @@ def room_prefix(room: str) -> str:
     ``Forum``, ``Multimédia`` ou ``PSDS`` ne sont pas des préfixes : ils vont
     dans les cas particuliers, jamais dans une zone inventée.
     """
-    match = _ROOM_PREFIX_RE.match(str(room or ""))
-    return match.group(1).upper() if match else ""
+    prefix, _rest = _room_prefix_parts(room)
+    return prefix
 
 
 def proposed_zone_mode(room: str) -> str:
     """Proposition visible, jamais appliquée sans confirmation."""
-    match = _ROOM_PREFIX_RE.match(str(room or ""))
-    if not match:
+    _prefix, rest = _room_prefix_parts(room)
+    if not rest:
         return ZONE_MODE_MANUEL
-    digits = re.sub(r"\D", "", match.group(2))
+    digits = "".join(char for char in rest if char.isdigit())
     return ZONE_MODE_ETAGE if len(digits) >= 3 else ZONE_MODE_SIMPLE
 
 
