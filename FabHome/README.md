@@ -169,7 +169,7 @@ renvoie d'abord vers FabDesk pour fermer sa session.
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
 
-Exemple pour le Keycloak FabDesk :
+Exemple pour un lancement direct (sans Docker) :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
@@ -192,7 +192,10 @@ dans l'ID token. Le groupe admin doit figurer dans cette revendication.
 
 Le secret OIDC se place uniquement dans l'environnement de l'application (variables
 exportées, `.env` exporté ou `environment:` Docker), jamais dans le dépôt ni dans la base.
-Le `.env` racine n'est pas transmis automatiquement aux conteneurs.
+En Docker, le compose FabHome attend `FABHOME_OIDC_CLIENT_ID` et
+`FABHOME_OIDC_REDIRECT_URL` pour ces deux valeurs, les quatre autres restant communes ; il
+transmet les six variables au service depuis le `.env` fourni au compose. Ne jamais committer
+ce fichier.
 
 ## Icônes
 

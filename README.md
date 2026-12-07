@@ -636,7 +636,7 @@ locale et déconnexion inchangées.
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvre la session d'administration | Non, mais sans lui aucun compte SSO n'administre | Vide | Le compte est authentifié puis refusé avec un message ; la connexion locale reste disponible |
 
-Exemple anonymisé, avec un client par application :
+Exemple pour un lancement direct (sans Docker), avec un client par application :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
@@ -647,13 +647,30 @@ FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
 FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
 ```
 
-Ces variables sont lues dans l'environnement du processus, au démarrage. Un fichier `.env`
-n'est pas chargé automatiquement par les applications : exportez les variables dans le shell
-qui les lance (`set -a; . ./.env; set +a`), ou déclarez-les dans `environment:` du service
-Docker. Le `.env` racine sert à `docker compose` pour les ports, mais le compose actuel ne
-transmet pas `FABSUITE_OIDC_*` aux conteneurs : il faut les ajouter service par service.
-Chaque application a son propre `client_id` et sa propre URL de retour, déclarée à l'identique
-chez le fournisseur. Le secret reste dans l'environnement, jamais dans le dépôt ni dans la base.
+Ces variables sont lues dans l'environnement du processus, au démarrage. Sans Docker, un
+fichier `.env` n'est pas chargé automatiquement : exportez les variables dans le shell qui
+lance l'application (`set -a; . ./.env; set +a`).
+
+En Docker, les quatre valeurs communes se règlent une fois dans le `.env` :
+`FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` et
+`FABSUITE_OIDC_ADMIN_GROUP`. L'identifiant et l'URL de retour se règlent **par application** :
+`FABHOME_OIDC_CLIENT_ID` / `FABHOME_OIDC_REDIRECT_URL`, puis de même pour `FABTRACK_*`,
+`PRETGO_*` et `FABBOARD_*`. Le compose racine et les composes par application transmettent ces
+paires au conteneur sous les noms `FABSUITE_OIDC_CLIENT_ID` et
+`FABSUITE_OIDC_REDIRECT_URL` lus par le code. Le fichier doit être fourni au compose :
+
+```bash
+cp .env.example .env
+# renseigner les valeurs communes et la paire de chaque application
+docker compose --env-file .env up -d --build
+```
+
+Le modèle complet des noms Docker est dans `.env.example`. Pour une application seule, utiliser son compose et son `.env` :
+`cd FabHome && cp .env.example .env && docker compose --env-file .env up -d --build`.
+Laisser `FABSUITE_OIDC_ENABLED` vide ou à `0` conserve la connexion locale, et chaque
+application peut rester sans identifiant tant que le SSO n'est pas activé. Chaque `client_id`
+et chaque URL de retour doivent être déclarés à l'identique chez le fournisseur. Le secret
+reste dans l'environnement, jamais dans le dépôt ni dans la base.
 
 ### Symptômes courants
 

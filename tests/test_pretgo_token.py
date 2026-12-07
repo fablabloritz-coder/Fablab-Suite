@@ -1,7 +1,8 @@
 """Tests du jeton partagé PretGo/FabBoard géré automatiquement.
 
 Couvre l'initialiseur local, la règle « ne jamais régénérer », la propagation
-Compose, l'étape non bloquante du GUI local et le helper serveur.
+Compose du jeton et des variables OIDC, l'étape non bloquante du GUI local et le
+helper serveur.
 """
 
 from __future__ import annotations
@@ -99,6 +100,41 @@ class EnsurePretgoTokenTests(unittest.TestCase):
 
 
 class ComposeAndWorkflowTests(unittest.TestCase):
+    OIDC_SERVICES = {
+        "fabhome": "FABHOME",
+        "fabtrack": "FABTRACK",
+        "pretgo": "PRETGO",
+        "fabboard": "FABBOARD",
+    }
+
+    @staticmethod
+    def _environnement_du_service(compose_path, service):
+        """Lit les clés `environment:` d'un service sans dépendre de PyYAML."""
+        texte = Path(compose_path).read_text(encoding="utf-8")
+        bloc = re.search(
+            rf"^  {re.escape(service)}:\s*$(.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)",
+            texte,
+            re.MULTILINE | re.DOTALL,
+        )
+        if bloc is None:
+            raise AssertionError(f"service {service} absent de {compose_path}")
+        environnement = {}
+        for ligne in bloc.group(1).splitlines():
+            declaration = re.match(r"^      ([A-Z0-9_]+):\s*(.*?)\s*$", ligne)
+            if declaration:
+                environnement[declaration.group(1)] = declaration.group(2)
+        return environnement
+
+    def _attendu_oidc(self, prefixe):
+        return {
+            "FABSUITE_OIDC_ENABLED": "${FABSUITE_OIDC_ENABLED:-}",
+            "FABSUITE_OIDC_ISSUER": "${FABSUITE_OIDC_ISSUER:-}",
+            "FABSUITE_OIDC_CLIENT_ID": f"${{{prefixe}_OIDC_CLIENT_ID:-}}",
+            "FABSUITE_OIDC_CLIENT_SECRET": "${FABSUITE_OIDC_CLIENT_SECRET:-}",
+            "FABSUITE_OIDC_REDIRECT_URL": f"${{{prefixe}_OIDC_REDIRECT_URL:-}}",
+            "FABSUITE_OIDC_ADMIN_GROUP": "${FABSUITE_OIDC_ADMIN_GROUP:-}",
+        }
+
     def test_le_compose_racine_transmet_le_meme_jeton_aux_deux_services(self):
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         occurrences = re.findall(
@@ -112,6 +148,77 @@ class ComposeAndWorkflowTests(unittest.TestCase):
                 encoding="utf-8"
             )
             self.assertIn("PRETGO_API_TOKEN", app_compose)
+
+    def test_les_composes_transmettent_oidc_par_service_avec_defauts_vides(self):
+        for service, prefixe in self.OIDC_SERVICES.items():
+            environnement = self._environnement_du_service(
+                ROOT / "docker-compose.yml", service
+            )
+            for cle, valeur in self._attendu_oidc(prefixe).items():
+                self.assertEqual(environnement.get(cle), valeur, f"{service}: {cle}")
+
+        applications = {
+            "FabHome": ("fabhome", "FABHOME"),
+            "Fabtrack": ("fabtrack", "FABTRACK"),
+            "PretGo": ("pretgo", "PRETGO"),
+            "FabBoard": ("fabboard", "FABBOARD"),
+        }
+        for application, (service, prefixe) in applications.items():
+            environnement = self._environnement_du_service(
+                ROOT / application / "docker-compose.yml", service
+            )
+            for cle, valeur in self._attendu_oidc(prefixe).items():
+                self.assertEqual(
+                    environnement.get(cle), valeur, f"{application}: {cle}"
+                )
+
+        fabinventory = self._environnement_du_service(
+            ROOT / "docker-compose.yml", "fabinventory"
+        )
+        self.assertFalse(
+            any(cle.startswith("FABSUITE_OIDC_") for cle in fabinventory),
+            "FabInventory ne partage pas fabsuite_core : aucune variable OIDC attendue",
+        )
+
+    def test_les_exemples_env_documentent_oidc_par_application(self):
+        communes = {
+            "FABSUITE_OIDC_ENABLED": "1",
+            "FABSUITE_OIDC_ISSUER": "https://auth.example.org/realms/fablab",
+            "FABSUITE_OIDC_CLIENT_SECRET": "change-me",
+            "FABSUITE_OIDC_ADMIN_GROUP": "fablab-admins",
+        }
+        paires = {
+            "FABHOME": ("fabhome", "https://fabhome.example.org/oidc/callback"),
+            "FABTRACK": ("fabtrack", "https://fabtrack.example.org/oidc/callback"),
+            "PRETGO": ("pretgo", "https://pretgo.example.org/oidc/callback"),
+            "FABBOARD": ("fabboard", "https://fabboard.example.org/oidc/callback"),
+        }
+        applications = {
+            "FabHome": "FABHOME",
+            "Fabtrack": "FABTRACK",
+            "PretGo": "PRETGO",
+            "FabBoard": "FABBOARD",
+        }
+
+        exemples = [(ROOT / ".env.example", set(paires))]
+        exemples += [
+            (ROOT / application / ".env.example", {prefixe})
+            for application, prefixe in applications.items()
+        ]
+        exemples.append((ROOT / "fabsuite-ubuntu.env.example", set(paires)))
+
+        for chemin, prefixes in exemples:
+            contenu = chemin.read_text(encoding="utf-8")
+            for cle, valeur in communes.items():
+                self.assertIn(f"# {cle}={valeur}", contenu, f"{chemin}: {cle}")
+            for prefixe in prefixes:
+                client, url = paires[prefixe]
+                self.assertIn(
+                    f"# {prefixe}_OIDC_CLIENT_ID={client}", contenu, f"{chemin}: {prefixe}"
+                )
+                self.assertIn(
+                    f"# {prefixe}_OIDC_REDIRECT_URL={url}", contenu, f"{chemin}: {prefixe}"
+                )
 
     def test_le_gui_local_initialise_le_jeton_avant_compose(self):
         from deploy_core import DeploymentMode, Operation, WorkflowContext, build_workflow
