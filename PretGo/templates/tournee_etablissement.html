@@ -1,0 +1,803 @@
+{% extends "base.html" %}
+{% block title %}Ordre de passage — PretGo{% endblock %}
+
+{% block content %}
+<nav aria-label="Fil d'Ariane" class="mb-3">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('tournee.index', date=day.isoformat(), time=at.strftime('%H:%M')) }}">Tournée</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Ordre de passage</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h4 mb-1"><i class="bi bi-signpost-split text-primary me-2"></i>Ordre de passage</h1>
+        <p class="text-muted mb-0">
+            Classez les salles par zone, puis choisissez comment les ordonner.
+            L’ordre des zones départage les salles d’un même créneau.
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('tournee.index', date=day.isoformat(), time=at.strftime('%H:%M'), tri='etablissement') }}">
+        <i class="bi bi-arrow-left"></i> Revenir à la tournée
+    </a>
+</div>
+
+{% if error %}
+<div class="alert alert-warning" role="alert">
+    <div class="fw-semibold"><i class="bi bi-cloud-slash me-2"></i>Les salles du jour n’ont pas pu être lues.</div>
+    <div class="small mt-1">{{ error }}</div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <a class="btn btn-sm btn-outline-dark" href="{{ url_for('tournee.etablissement_page', date=day.isoformat(), time=at.strftime('%H:%M')) }}">
+            <i class="bi bi-arrow-clockwise"></i> Réessayer
+        </a>
+        <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.admin_reglages') }}#section-pronote">
+            <i class="bi bi-sliders"></i> Vérifier la connexion Pronote
+        </a>
+    </div>
+    <div class="small mt-2">Les salles déjà enregistrées restent modifiables ci-dessous.</div>
+</div>
+{% endif %}
+
+{% if layout_warning %}
+<div class="alert alert-warning" role="alert">
+    <div class="fw-semibold"><i class="bi bi-exclamation-triangle me-2"></i>La configuration enregistrée n’a pas pu être relue.</div>
+    <div class="small mt-1">{{ layout_warning }}</div>
+    <div class="small mt-1">Vous pouvez la remplacer en classant les salles ci-dessous puis en enregistrant.</div>
+</div>
+{% endif %}
+
+{% if show_proposal %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="fw-semibold"><i class="bi bi-magic text-primary me-2"></i>Zones reconnues dans les salles lues</div>
+            <div class="small text-muted mt-1">
+                {% for zone in proposed.zones.values() %}
+                <span class="badge text-bg-light border me-1">{{ zone.nom }}</span>
+                {% endfor %}
+                <span class="badge text-bg-light border">{{ proposed.default_name }}</span>
+            </div>
+            <div class="small text-muted mt-1">Rien n’est enregistré tant que vous n’avez pas cliqué.</div>
+        </div>
+        <form method="post" action="{{ url_for('tournee.etablissement') }}">
+            <input type="hidden" name="date" value="{{ day.isoformat() }}">
+            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+            <input type="hidden" name="action" value="auto_zones">
+            <input type="hidden" name="salles_disponibles" value="{{ rooms_active_json }}">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check2-circle"></i> Créer ces zones
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div id="config-local-message" class="alert d-none" role="status" aria-live="polite"></div>
+
+<form method="post" action="{{ url_for('tournee.etablissement') }}" id="config-form">
+    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+    <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+    <input type="hidden" name="action" value="save_config">
+    <input type="hidden" name="salles_vues" value="{{ rooms_seen_json }}">
+
+    <div class="row g-3">
+        <div class="col-12 col-xl-7">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <i class="bi bi-buildings text-primary me-2"></i>
+                        <strong>1. Zones de l’établissement</strong>
+                    </div>
+                    <span class="badge text-bg-light border">{{ zones|length }} zone{% if zones|length != 1 %}s{% endif %}</span>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted">
+                        Faites glisser une zone par sa poignée, ou utilisez les flèches.
+                        Son nom se modifie directement dans le champ.
+                    </p>
+
+                    <div id="zone-list" class="d-flex flex-column gap-2">
+                        {% for zone in zones %}
+                        <div class="card border zone-card" draggable="false" data-zone-id="{{ zone.id }}" data-mode="{{ zone.mode }}">
+                            <div class="card-body py-2 px-3">
+                                <div class="d-flex align-items-start gap-2">
+                                    <button type="button" class="btn btn-sm btn-light border zone-handle" draggable="true"
+                                            title="Déplacer la zone {{ zone.nom }}" aria-label="Déplacer la zone {{ zone.nom }}">
+                                        <i class="bi bi-grip-vertical"></i>
+                                    </button>
+                                    <div class="flex-grow-1">
+                                        <input type="hidden" name="zone_id" value="{{ zone.id }}">
+                                        <label class="visually-hidden" for="zone-nom-{{ loop.index }}">Nom de la zone</label>
+                                        <input type="text" class="form-control form-control-sm zone-nom"
+                                               id="zone-nom-{{ loop.index }}" name="zone_nom"
+                                               value="{{ zone.nom }}" maxlength="120" required>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                                            <label class="small text-muted mb-0" for="zone-mode-{{ loop.index }}">Ordre des salles</label>
+                                            <select class="form-select form-select-sm w-auto zone-mode"
+                                                    id="zone-mode-{{ loop.index }}" name="zone_mode">
+                                                {% for mode in zone_modes %}
+                                                <option value="{{ mode }}" {% if zone.mode == mode %}selected{% endif %}>{{ mode_labels[mode] }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <span class="badge text-bg-light border room-count">0 salle</span>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary zone-up" title="Monter la zone" aria-label="Monter la zone {{ zone.nom }}">
+                                            <i class="bi bi-arrow-up"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary zone-down" title="Descendre la zone" aria-label="Descendre la zone {{ zone.nom }}">
+                                            <i class="bi bi-arrow-down"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger zone-delete" title="Retirer la zone" aria-label="Retirer la zone {{ zone.nom }}">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="add-zone">
+                            <i class="bi bi-plus-lg"></i> Ajouter une zone
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="restore-proposal"
+                                {% if not proposed.rules %}disabled{% endif %}>
+                            <i class="bi bi-magic"></i> Refaire les propositions
+                        </button>
+                    </div>
+
+                    <hr class="my-3">
+
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-7">
+                            <label for="etablissement" class="form-label small mb-1">Nom de l’établissement (facultatif)</label>
+                            <input type="text" class="form-control form-control-sm" id="etablissement"
+                                   name="etablissement" maxlength="120"
+                                   value="{{ layout_form.etablissement }}"
+                                   placeholder="Lycée Henri Loritz">
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label for="defaut-nom" class="form-label small mb-1">Cas particuliers et administration</label>
+                            <input type="text" class="form-control form-control-sm" id="defaut-nom"
+                                   name="defaut_nom" maxlength="120"
+                                   value="{{ default_name }}">
+                        </div>
+                    </div>
+                    <div class="form-text">
+                        Ces salles passent après les zones. Forum, Multimédia, PSDS et les salles sans préfixe y restent visibles.
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <i class="bi bi-door-open text-primary me-2"></i>
+                        <strong>2. Salles</strong>
+                    </div>
+                    <span class="badge text-bg-light border">{{ rooms|length }} salle{% if rooms|length != 1 %}s{% endif %}</span>
+                </div>
+                <div class="card-body">
+                    {% if rooms_active %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Salle</th>
+                                    <th scope="col">Zone</th>
+                                    <th scope="col" class="manual-order-col">Ordre manuel</th>
+                                    <th scope="col" class="text-end">Retirer</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for room in rooms_active %}
+                                <tr class="room-row" data-room="{{ room.nom }}" data-zone="{{ room.zone_id }}" data-ancienne="0">
+                                    <td>
+                                        <input type="hidden" name="salle_nom" value="{{ room.nom }}">
+                                        <span class="fw-semibold">{{ room.nom }}</span>
+                                        {% if room.derniere_vue == day.isoformat() %}
+                                        <span class="badge text-bg-success ms-1">vue aujourd’hui</span>
+                                        {% elif room.derniere_vue %}
+                                        <span class="badge text-bg-light border ms-1">vue le {{ room.derniere_vue[8:10] }}/{{ room.derniere_vue[5:7] }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <label class="visually-hidden" for="salle-zone-{{ loop.index }}">Zone de la salle {{ room.nom }}</label>
+                                        <select class="form-select form-select-sm salle-zone" id="salle-zone-{{ loop.index }}" name="salle_zone">
+                                            {% for zone in zones %}
+                                            <option value="{{ zone.id }}" {% if room.zone_id == zone.id %}selected{% endif %}>{{ zone.nom }}</option>
+                                            {% endfor %}
+                                            <option value="{{ default_zone_id }}" {% if room.zone_id == default_zone_id %}selected{% endif %}>{{ default_name }}</option>
+                                        </select>
+                                    </td>
+                                    <td class="manual-order-col">
+                                        <label class="visually-hidden" for="salle-ordre-{{ loop.index }}">Ordre manuel de la salle {{ room.nom }}</label>
+                                        <input type="number" min="0" step="1" class="form-control form-control-sm salle-ordre"
+                                               id="salle-ordre-{{ loop.index }}" name="salle_ordre"
+                                               value="{{ room.ordre if room.ordre is not none else '' }}"
+                                               placeholder="1, 2, 3…">
+                                    </td>
+                                    <td class="text-end">
+                                        {% if not room.vu_pronote %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                name="retirer_salle" value="{{ room.nom }}" formnovalidate
+                                                title="Retirer la salle {{ room.nom }} de l’ordre"
+                                                aria-label="Retirer la salle {{ room.nom }} de l’ordre"
+                                                onclick="return confirm('Retirer cette salle de l’ordre ? Elle réapparaîtra si Pronote la mentionne à nouveau.');">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% elif rooms_old %}
+                    <div class="alert alert-info py-2 small mb-2" role="alert">
+                        Aucune salle vue récemment. Les anciennes salles sont disponibles dans la liste ci-dessous.
+                    </div>
+                    {% else %}
+                    <div class="alert alert-info py-2 small mb-2" role="alert">
+                        Aucune salle n’est encore connue. Vérifiez la connexion Pronote puis cliquez sur Réessayer,
+                        ou ajoutez une salle à la main plus bas.
+                    </div>
+                    {% endif %}
+
+                    {% if rooms_old %}
+                    <details class="mt-2">
+                        <summary class="small text-muted">Afficher les {{ rooms_old|length }} salle{% if rooms_old|length != 1 %}s{% endif %} non vues depuis plus de 30 jours</summary>
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm align-middle">
+                                <thead>
+                                    <tr><th scope="col">Salle</th><th scope="col">Zone</th><th scope="col" class="manual-order-col">Ordre manuel</th><th scope="col" class="text-end">Retirer</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for room in rooms_old %}
+                                    <tr class="room-row" data-room="{{ room.nom }}" data-zone="{{ room.zone_id }}" data-ancienne="1">
+                                        <td>
+                                            <input type="hidden" name="salle_nom" value="{{ room.nom }}">
+                                            <span class="fw-semibold">{{ room.nom }}</span>
+                                            <span class="badge text-bg-light border ms-1">vue le {{ room.derniere_vue[8:10] }}/{{ room.derniere_vue[5:7] if room.derniere_vue else '—' }}</span>
+                                        </td>
+                                        <td>
+                                            <label class="visually-hidden" for="salle-zone-old-{{ loop.index }}">Zone de la salle {{ room.nom }}</label>
+                                            <select class="form-select form-select-sm salle-zone" id="salle-zone-old-{{ loop.index }}" name="salle_zone">
+                                                {% for zone in zones %}
+                                                <option value="{{ zone.id }}" {% if room.zone_id == zone.id %}selected{% endif %}>{{ zone.nom }}</option>
+                                                {% endfor %}
+                                                <option value="{{ default_zone_id }}" {% if room.zone_id == default_zone_id %}selected{% endif %}>{{ default_name }}</option>
+                                            </select>
+                                        </td>
+                                        <td class="manual-order-col">
+                                            <label class="visually-hidden" for="salle-ordre-old-{{ loop.index }}">Ordre manuel de la salle {{ room.nom }}</label>
+                                            <input type="number" min="0" step="1" class="form-control form-control-sm salle-ordre"
+                                                   id="salle-ordre-old-{{ loop.index }}" name="salle_ordre"
+                                                   value="{{ room.ordre if room.ordre is not none else '' }}"
+                                                   placeholder="1, 2, 3…">
+                                        </td>
+                                        <td class="text-end">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                    name="retirer_salle" value="{{ room.nom }}" formnovalidate
+                                                    title="Retirer la salle {{ room.nom }} de l’ordre"
+                                                    aria-label="Retirer la salle {{ room.nom }} de l’ordre"
+                                                    onclick="return confirm('Retirer cette salle de l’ordre ? Elle réapparaîtra si Pronote la mentionne à nouveau.');">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-5">
+            <div class="card border-0 shadow-sm mb-3 position-sticky" style="top:1rem;">
+                <div class="card-header bg-white py-3">
+                    <i class="bi bi-list-ol text-primary me-2"></i>
+                    <strong>3. Aperçu de l’ordre</strong>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted">
+                        Les zones passent dans l’ordre affiché. Dans chaque zone, les salles suivent le mode choisi.
+                    </p>
+                    <ol id="order-preview" class="small mb-0"></ol>
+                    <div id="preview-empty" class="small text-muted">Ajoutez une salle à une zone pour voir l’ordre.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small {% if layout_warning %}text-warning-emphasis{% else %}text-muted{% endif %}">
+                {% if layout_warning %}
+                <i class="bi bi-exclamation-triangle me-1"></i>Enregistrer remplacera la configuration illisible.
+                {% else %}
+                L’aperçu est calculé avant enregistrement. Rien n’est modifié tant que vous n’avez pas cliqué.
+                {% endif %}
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check2-circle"></i> Enregistrer l’ordre de passage
+            </button>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <i class="bi bi-plus-circle text-primary me-2"></i><strong>Ajouter une salle à la main</strong>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">Utile si une salle existe mais n’a pas encore été vue dans Pronote. Utilisez son nom exact.</p>
+                <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+                    <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                    <input type="hidden" name="action" value="add_room">
+                    <div class="col-12 col-md-5">
+                        <label for="nouvelle-salle" class="form-label small mb-1">Nom de la salle</label>
+                        <input type="text" class="form-control form-control-sm" id="nouvelle-salle"
+                               name="motif" maxlength="60" placeholder="L115" required>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label for="nouvelle-salle-zone" class="form-label small mb-1">Zone</label>
+                        <select class="form-select form-select-sm" id="nouvelle-salle-zone" name="zone" required>
+                            {% for zone in zones %}
+                            <option value="{{ zone.id }}">{{ zone.nom }}</option>
+                            {% endfor %}
+                            <option value="{{ default_zone_id }}">{{ default_name }}</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100">Ajouter</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <i class="bi bi-geo-alt text-primary me-2"></i><strong>Lieu de repli du personnel</strong>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">Direction et agents sans salle : indiquez ici où les chercher. Laissé vide, la fiche affiche « {{ no_fallback_label }} ».</p>
+                <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+                    <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                    <input type="hidden" name="action" value="fallback">
+                    <div class="col-12 col-md-8">
+                        <label for="lieu-repli" class="form-label small mb-1">Lieu de repli (facultatif)</label>
+                        <input type="text" class="form-control form-control-sm" id="lieu-repli"
+                               name="lieu_repli" maxlength="80" value="{{ fallback_place }}"
+                               placeholder="Cantine, vie scolaire, secrétariat…">
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100">Enregistrer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-arrow-left-right text-primary me-2"></i><strong>Garder une copie de la configuration</strong>
+    </div>
+    <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+        <a class="btn btn-outline-primary" href="{{ url_for('tournee.etablissement_export') }}">
+            <i class="bi bi-download"></i> Télécharger la configuration
+        </a>
+        <form method="post" action="{{ url_for('tournee.etablissement') }}"
+              enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="hidden" name="date" value="{{ day.isoformat() }}">
+            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+            <input type="hidden" name="action" value="import">
+            <label class="visually-hidden" for="fichier-configuration">Fichier de configuration à importer</label>
+            <input type="file" name="fichier" id="fichier-configuration"
+                   class="form-control form-control-sm w-auto"
+                   accept=".json,application/json" required>
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="bi bi-upload"></i> Importer un fichier
+            </button>
+        </form>
+        <span class="small text-muted">L’import remplace les zones et les salles, jamais la tournée ni Pronote.</span>
+    </div>
+</div>
+
+<template id="zone-template">
+    <div class="card border zone-card" draggable="false" data-zone-id="" data-mode="simple">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex align-items-start gap-2">
+                <button type="button" class="btn btn-sm btn-light border zone-handle" draggable="true"
+                        title="Déplacer la zone" aria-label="Déplacer la zone">
+                    <i class="bi bi-grip-vertical"></i>
+                </button>
+                <div class="flex-grow-1">
+                    <input type="hidden" name="zone_id" value="">
+                    <label class="visually-hidden">Nom de la zone</label>
+                    <input type="text" class="form-control form-control-sm zone-nom" name="zone_nom"
+                           value="" maxlength="120" placeholder="Nom de la zone (ex. LOBEAU)" required>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                        <label class="small text-muted mb-0">Ordre des salles</label>
+                        <select class="form-select form-select-sm w-auto zone-mode" name="zone_mode">
+                            {% for mode in zone_modes %}
+                            <option value="{{ mode }}">{{ mode_labels[mode] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-secondary zone-up" title="Monter la zone" aria-label="Monter la zone"><i class="bi bi-arrow-up"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary zone-down" title="Descendre la zone" aria-label="Descendre la zone"><i class="bi bi-arrow-down"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger zone-delete" title="Retirer la zone" aria-label="Retirer la zone"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const form = document.getElementById('config-form');
+    if (!form) return;
+    const list = document.getElementById('zone-list');
+    const preview = document.getElementById('order-preview');
+    const empty = document.getElementById('preview-empty');
+    const localMessage = document.getElementById('config-local-message');
+    const defaultZoneId = {{ default_zone_id|tojson }};
+    const emptyDefaultName = 'Cas particuliers / ADMIN';
+
+    function defaultZoneName() {
+        const input = document.getElementById('defaut-nom');
+        return (input && input.value.trim()) || emptyDefaultName;
+    }
+
+    function showLocal(message, tone) {
+        localMessage.className = 'alert alert-' + (tone || 'info');
+        localMessage.textContent = message;
+    }
+
+    function zoneCards() {
+        return Array.from(list.querySelectorAll('.zone-card'));
+    }
+
+    function zoneMode(card) {
+        const select = card.querySelector('.zone-mode');
+        return select ? select.value : 'simple';
+    }
+
+    function zoneName(card) {
+        const input = card.querySelector('.zone-nom');
+        return (input && input.value.trim()) || 'Zone sans nom';
+    }
+
+    function refreshZoneOptions() {
+        const choices = zoneCards()
+            .map(function (card) {
+                return {id: card.dataset.zoneId, nom: zoneName(card)};
+            })
+            .filter(function (choice) { return choice.id; });
+        function fill(select) {
+            if (!select) return;
+            const previous = select.value;
+            select.innerHTML = '';
+            choices.forEach(function (choice) {
+                const option = document.createElement('option');
+                option.value = choice.id;
+                option.textContent = choice.nom;
+                select.appendChild(option);
+            });
+            const fallback = document.createElement('option');
+            fallback.value = defaultZoneId;
+            fallback.textContent = defaultZoneName();
+            select.appendChild(fallback);
+            const exists = choices.some(function (choice) {
+                return choice.id === previous;
+            });
+            select.value = exists || previous === defaultZoneId ? previous : defaultZoneId;
+        }
+        form.querySelectorAll('.salle-zone').forEach(fill);
+        fill(document.getElementById('nouvelle-salle-zone'));
+    }
+
+    function refreshManualFields() {
+        const modes = {};
+        modes[defaultZoneId] = 'manuel';
+        zoneCards().forEach(function (card) {
+            modes[card.dataset.zoneId] = zoneMode(card);
+        });
+        form.querySelectorAll('.room-row').forEach(function (row) {
+            const select = row.querySelector('.salle-zone');
+            const order = row.querySelector('.salle-ordre');
+            if (!select || !order) return;
+            const manual = modes[select.value] === 'manuel';
+            order.classList.toggle('d-none', !manual);
+            order.closest('td').classList.toggle('d-none', !manual);
+        });
+        form.querySelectorAll('th.manual-order-col').forEach(function (cell) {
+            cell.classList.toggle('d-none', !Array.from(form.querySelectorAll('.salle-ordre')).some(function (input) {
+                return input.closest('td') && !input.closest('td').classList.contains('d-none');
+            }));
+        });
+    }
+
+    function numericPart(name) {
+        const match = name.match(/\d+/);
+        return match ? parseInt(match[0], 10) : null;
+    }
+
+    function simpleKey(name) {
+        const number = numericPart(name);
+        return number === null ? [1, 0, name.toLowerCase()] : [0, number, name.toLowerCase()];
+    }
+
+    function floorKey(name) {
+        const match = name.match(/\d+/);
+        if (!match) return [1, 0, 0, name.toLowerCase()];
+        const digits = match[0];
+        const floor = parseInt(digits.charAt(0), 10);
+        const rest = digits.length > 1 ? parseInt(digits.slice(1), 10) : 0;
+        return [0, floor, rest, name.toLowerCase()];
+    }
+
+    function compareKeys(left, right) {
+        for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+            const a = left[index] === undefined ? 0 : left[index];
+            const b = right[index] === undefined ? 0 : right[index];
+            if (a < b) return -1;
+            if (a > b) return 1;
+        }
+        return 0;
+    }
+
+    function syncPreview() {
+        const zones = {};
+        zoneCards().forEach(function (card, index) {
+            zones[card.dataset.zoneId] = {
+                nom: zoneName(card),
+                mode: zoneMode(card),
+                ordre: index
+            };
+            const count = Array.from(form.querySelectorAll('.salle-zone')).filter(function (select) {
+                return select.value === card.dataset.zoneId;
+            }).length;
+            const badge = card.querySelector('.room-count');
+            if (badge) badge.textContent = count + ' salle' + (count === 1 ? '' : 's');
+        });
+        const items = [];
+        form.querySelectorAll('.room-row').forEach(function (row) {
+            const name = row.dataset.room;
+            const select = row.querySelector('.salle-zone');
+            if (!select) return;
+            const zoneId = select.value;
+            const zone = zones[zoneId] || {
+                nom: defaultZoneName(),
+                mode: 'manuel',
+                ordre: Object.keys(zones).length + 1
+            };
+            const orderInput = row.querySelector('.salle-ordre');
+            const manualValue = orderInput && orderInput.value.trim() !== ''
+                ? parseInt(orderInput.value, 10) : null;
+            const manual = zone.mode === 'manuel'
+                && manualValue !== null && !Number.isNaN(manualValue);
+            let key;
+            if (manual) {
+                key = [0, manualValue, name.toLowerCase()];
+            } else if (zone.mode === 'etage') {
+                key = floorKey(name);
+            } else if (zone.mode === 'manuel') {
+                key = [2, 0, name.toLowerCase()];
+            } else {
+                key = simpleKey(name);
+            }
+            items.push({
+                nom: name,
+                zone: zone.nom,
+                zoneOrdre: zone.ordre,
+                key: key,
+                ancienne: row.dataset.ancienne === '1'
+            });
+        });
+        items.sort(function (left, right) {
+            if (left.zoneOrdre !== right.zoneOrdre) return left.zoneOrdre - right.zoneOrdre;
+            return compareKeys(left.key, right.key);
+        });
+        preview.innerHTML = '';
+        items.forEach(function (item) {
+            const li = document.createElement('li');
+            li.className = 'mb-1';
+            const badge = document.createElement('span');
+            badge.className = 'badge text-bg-light border me-1';
+            badge.textContent = item.zone;
+            li.appendChild(badge);
+            li.appendChild(document.createTextNode(item.nom));
+            if (item.ancienne) {
+                const note = document.createElement('span');
+                note.className = 'text-muted ms-1';
+                note.textContent = '· non vue depuis 30 jours';
+                li.appendChild(note);
+            }
+            preview.appendChild(li);
+        });
+        empty.classList.toggle('d-none', items.length > 0);
+    }
+
+    function moveCard(card, direction) {
+        if (direction < 0 && card.previousElementSibling) {
+            list.insertBefore(card, card.previousElementSibling);
+        } else if (direction > 0 && card.nextElementSibling) {
+            list.insertBefore(card.nextElementSibling, card);
+        }
+        syncPreview();
+    }
+
+    function removeCard(card) {
+        const zoneId = card.dataset.zoneId;
+        const name = zoneName(card);
+        if (!window.confirm('Retirer la zone « ' + name + ' » ? Ses salles passeront dans « ' + defaultZoneName() + ' ».')) {
+            return;
+        }
+        form.querySelectorAll('.salle-zone').forEach(function (select) {
+            if (select.value === zoneId) select.value = defaultZoneId;
+        });
+        card.remove();
+        showLocal('Zone retirée. Ses salles passent dans « ' + defaultZoneName() + ' ». Enregistrez pour confirmer.', 'warning');
+        refreshZoneOptions();
+        refreshManualFields();
+        syncPreview();
+    }
+
+    list.addEventListener('click', function (event) {
+        const card = event.target.closest('.zone-card');
+        if (!card) return;
+        if (event.target.closest('.zone-up')) {
+            moveCard(card, -1);
+            refreshZoneOptions();
+        }
+        if (event.target.closest('.zone-down')) {
+            moveCard(card, 1);
+            refreshZoneOptions();
+        }
+        if (event.target.closest('.zone-delete')) removeCard(card);
+    });
+
+    list.addEventListener('change', function (event) {
+        if (event.target.classList.contains('zone-mode')) {
+            const card = event.target.closest('.zone-card');
+            card.dataset.mode = event.target.value;
+            refreshManualFields();
+            syncPreview();
+        }
+    });
+    list.addEventListener('input', function (event) {
+        if (event.target.classList.contains('zone-nom')) {
+            refreshZoneOptions();
+            syncPreview();
+        }
+    });
+    form.addEventListener('change', function (event) {
+        if (event.target.classList.contains('salle-zone')) {
+            refreshManualFields();
+            syncPreview();
+        }
+    });
+    form.addEventListener('input', function (event) {
+        if (event.target.classList.contains('salle-ordre')) syncPreview();
+    });
+
+    document.getElementById('add-zone').addEventListener('click', function () {
+        const template = document.getElementById('zone-template');
+        const card = template.content.firstElementChild.cloneNode(true);
+        const id = 'Z' + Date.now().toString(36).toUpperCase();
+        card.dataset.zoneId = id;
+        card.querySelector('input[name="zone_id"]').value = id;
+        list.appendChild(card);
+        refreshZoneOptions();
+        card.querySelector('.zone-nom').focus();
+        refreshManualFields();
+        syncPreview();
+    });
+
+    const restore = document.getElementById('restore-proposal');
+    if (restore) {
+        restore.addEventListener('click', function () {
+            const proposed = {{ proposed_json|tojson }};
+            if (!proposed || !proposed.rules || !proposed.rules.length) {
+                showLocal('Aucune salle récente à proposer. Ajoutez une salle à la main plus bas.', 'warning');
+                return;
+            }
+            if (!window.confirm('Remplacer les zones affichées par les propositions ? Rien n’est enregistré avant le bouton Enregistrer.')) {
+                return;
+            }
+            list.innerHTML = '';
+            const zones = proposed.zones || {};
+            Object.keys(zones).forEach(function (key) {
+                const data = zones[key];
+                const card = document.getElementById('zone-template').content.firstElementChild.cloneNode(true);
+                card.dataset.zoneId = data.id;
+                card.dataset.mode = data.mode;
+                card.querySelector('input[name="zone_id"]').value = data.id;
+                card.querySelector('.zone-nom').value = data.nom;
+                card.querySelector('.zone-mode').value = data.mode;
+                list.appendChild(card);
+            });
+            // Les nouveaux choix doivent exister avant de sélectionner une salle.
+            refreshZoneOptions();
+            const assignments = {};
+            (proposed.rules || []).forEach(function (rule) {
+                assignments[rule.motif] = rule.zone;
+            });
+            form.querySelectorAll('.room-row').forEach(function (row) {
+                const select = row.querySelector('.salle-zone');
+                if (select && assignments[row.dataset.room]) {
+                    select.value = assignments[row.dataset.room];
+                }
+            });
+            refreshManualFields();
+            syncPreview();
+            showLocal('Propositions appliquées à l’écran. Vérifiez puis enregistrez.', 'info');
+        });
+    }
+
+    let dragged = null;
+    list.addEventListener('dragstart', function (event) {
+        if (!event.target.closest('.zone-handle')) {
+            event.preventDefault();
+            return;
+        }
+        dragged = event.target.closest('.zone-card');
+        dragged.classList.add('opacity-50');
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', dragged.dataset.zoneId);
+        }
+    });
+    list.addEventListener('dragend', function () {
+        if (dragged) dragged.classList.remove('opacity-50');
+        dragged = null;
+        syncPreview();
+    });
+    list.addEventListener('dragover', function (event) {
+        if (!dragged) return;
+        event.preventDefault();
+        const cards = zoneCards().filter(function (card) { return card !== dragged; });
+        const after = cards.find(function (card) {
+            const box = card.getBoundingClientRect();
+            return event.clientY < box.top + box.height / 2;
+        });
+        if (after) {
+            list.insertBefore(dragged, after);
+        } else {
+            list.appendChild(dragged);
+        }
+    });
+
+    const defaultInput = document.getElementById('defaut-nom');
+    if (defaultInput) {
+        defaultInput.addEventListener('input', function () {
+            refreshZoneOptions();
+            syncPreview();
+        });
+    }
+
+    refreshZoneOptions();
+    refreshManualFields();
+    syncPreview();
+})();
+</script>
+{% endblock %}

@@ -1,6 +1,21 @@
 {
   "history": [
     {
+      "version": "1.28.0",
+      "date": "2026-12-07",
+      "title": "Tournée : ordre de passage par zones",
+      "notes": [
+        "Page « Ordre de passage » (/tournee/etablissement, administrateurs) : les salles lues dans Pronote sont classées par zone, avec renommage, glisser-déposer, flèches et suppression d’une zone avec réaffectation de ses salles.",
+        "Chaque zone choisit son ordre des salles : numéro simple, étage puis numéro, ou ordre manuel. Un ordre manuel n’est pris en compte que dans une zone réglée en manuel ; repasser en numéro simple ou en étage ignore ces valeurs sans les effacer.",
+        "Catalogue des salles séparé de la configuration et conservé 30 jours : les salles non vues depuis 30 jours sont repliées, restent visibles dans l’aperçu et restent enregistrées si elles étaient déjà classées.",
+        "Détection initiale des zones LOBEAU, VALLIN, GÉOMÈTRES et « Cas particuliers / ADMIN », ajout manuel d’une salle avec retrait possible, lieu de repli du personnel, import et export de la configuration.",
+        "Une configuration v1 reste lisible et est migrée en v2 à l’enregistrement ; les règles larges L1* sont conservées.",
+        "Chaque refus indique la cause et l’action possible depuis la page : zone disparue, salle en double, ordre invalide ou Pronote indisponible. Aucune écriture Pronote.",
+        "Tests ajoutés pour la migration, les modes d’ordre, la sauvegarde, la suppression d’une zone avec réaffectation et les messages de refus."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.28.0"
+    },
+    {
       "version": "1.27.1",
       "date": "2026-12-07",
       "title": "Annuaire : une classe illisible ne bloque plus le diff",

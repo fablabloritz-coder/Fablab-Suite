@@ -145,17 +145,24 @@ salle puis créneau, retard le plus long d'abord, ou **disposition de mon
 `tournee_etablissement_json`, table `parametres`), puis, si la clé est absente,
 le fichier de repli `PretGo/data/etablissement.json` (surchargeable par
 `PRETGO_ETABLISSEMENT_CONFIG`), puis le tri par défaut. Un JSON commun à tous
-les lycées : des zones avec un `ordre`, des motifs de salle (`L1*`, `B2`) et
-une zone par défaut. Dans un même créneau, les zones passent par ordre
-croissant, puis les salles ; les salles non reconnues passent en dernier. Un
-fichier invalide n'empêche jamais l'affichage : message clair et repli, sans
-plantage. La configuration étant dans la base déjà persistée, **aucun montage
-de volume n'est nécessaire** pour la conserver au rebuild.
+les lycées : des zones ordonnées, un mode d'ordre par zone (`simple`, `etage`
+ou `manuel`), des noms de salle exacts et des règles larges conservées (`L1*`),
+plus une zone par défaut. Dans un même créneau, les zones passent par ordre
+croissant, puis les salles selon le mode de leur zone ; les salles non
+reconnues passent en dernier. Un fichier invalide n'empêche jamais l'affichage :
+message clair et repli, sans plantage. La configuration étant dans la base déjà
+persistée, **aucun montage de volume n'est nécessaire** pour la conserver au
+rebuild.
 
-Le panneau « Adapter l'ordre à mon établissement » permet d'ajouter ou de
-supprimer zones et motifs, avec validation avant écriture, ainsi que
-**d'exporter** le JSON standard ou d'**en importer** un autre (validé puis
-enregistré en une seule ligne, sans aucune écriture Pronote). Le fichier de
+La page **Ordre de passage** (`/tournee/etablissement`, réservée aux
+administrateurs) est accessible depuis le résumé de `/tournee`. Elle lit les
+salles déjà vues dans les emplois du temps Pronote, les garde dans un
+catalogue séparé (30 jours), puis permet de les classer par zone, de renommer
+et déplacer les zones, de choisir leur mode d'ordre et de régler un ordre
+manuel par salle. Les salles absentes depuis plus de 30 jours sont masquées.
+La page propose aussi la détection initiale des zones, l'ajout manuel d'une
+salle, le lieu de repli du personnel, et **l'export ou l'import** du JSON
+standard (validé puis enregistré, sans aucune écriture Pronote). Le fichier de
 repli reste modifiable à la main pour un dépôt/versionnement.
 
 Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
@@ -943,6 +950,20 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.28.0 — 2026-12-07
+
+#### Tournée : ordre de passage par zones
+
+- Page « Ordre de passage » (/tournee/etablissement, administrateurs) : les salles lues dans Pronote sont classées par zone, avec renommage, glisser-déposer, flèches et suppression d’une zone avec réaffectation de ses salles.
+- Chaque zone choisit son ordre des salles : numéro simple, étage puis numéro, ou ordre manuel. Un ordre manuel n’est pris en compte que dans une zone réglée en manuel ; repasser en numéro simple ou en étage ignore ces valeurs sans les effacer.
+- Catalogue des salles séparé de la configuration et conservé 30 jours : les salles non vues depuis 30 jours sont repliées, restent visibles dans l’aperçu et restent enregistrées si elles étaient déjà classées.
+- Détection initiale des zones LOBEAU, VALLIN, GÉOMÈTRES et « Cas particuliers / ADMIN », ajout manuel d’une salle avec retrait possible, lieu de repli du personnel, import et export de la configuration.
+- Une configuration v1 reste lisible et est migrée en v2 à l’enregistrement ; les règles larges L1* sont conservées.
+- Chaque refus indique la cause et l’action possible depuis la page : zone disparue, salle en double, ordre invalide ou Pronote indisponible. Aucune écriture Pronote.
+- Tests ajoutés pour la migration, les modes d’ordre, la sauvegarde, la suppression d’une zone avec réaffectation, le retrait d’une salle et les messages de refus.
+
+---
 
 ### v1.27.1 — 2026-12-07
 

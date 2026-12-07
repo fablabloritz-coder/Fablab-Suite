@@ -18,6 +18,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -58,15 +59,37 @@ SORT_LABELS = {
 }
 
 # Fichier de disposition commun a tous les etablissements : meme schema JSON.
-LAYOUT_VERSION = 1
+LAYOUT_VERSION = 2
+SUPPORTED_LAYOUT_VERSIONS = (1, 2)
 LAYOUT_FILENAME = "etablissement.json"
 LAYOUT_ENV_VAR = "PRETGO_ETABLISSEMENT_CONFIG"
 # Cle unique dans la table ``parametres`` : la base PretGo est deja persistee,
 # la disposition survit donc aux rebuilds Docker sans montage supplementaire.
 LAYOUT_DB_KEY = "tournee_etablissement_json"
+# Catalogue des salles deja lues dans Pronote. Il est distinct de la
+# configuration : importer un JSON ne remplace jamais l'historique des salles.
+ROOM_CATALOG_DB_KEY = "tournee_salles_connues_json"
+ROOM_HISTORY_DAYS = 30
 DEFAULT_ZONE_ID = "ZZ"
-DEFAULT_ZONE_NAME = "Salles non déclarées"
+DEFAULT_ZONE_NAME = "Cas particuliers / ADMIN"
 UNKNOWN_ROOM = "inconnue"
+
+# Mode d'ordre a l'interieur d'une zone. Aucune regle n'est devinee : le mode
+# est enregistre par zone et peut toujours etre change depuis la page.
+ZONE_MODE_SIMPLE = "simple"
+ZONE_MODE_ETAGE = "etage"
+ZONE_MODE_MANUEL = "manuel"
+ZONE_MODES = (ZONE_MODE_SIMPLE, ZONE_MODE_ETAGE, ZONE_MODE_MANUEL)
+ZONE_MODE_LABELS = {
+    ZONE_MODE_SIMPLE: "Numéro simple",
+    ZONE_MODE_ETAGE: "Étage puis numéro",
+    ZONE_MODE_MANUEL: "Ordre manuel",
+}
+PREFIX_ZONE_NAMES = {
+    "L": "LOBEAU",
+    "V": "VALLIN",
+    "G": "GÉOMÈTRES",
+}
 
 DEFAULT_HEURE_FIN_JOURNEE = "17:45"
 DEFAULT_DUREE_ALERTE = "7"
@@ -258,15 +281,24 @@ class Report:
     mode: str = MODE_INSTANT
     tournee_minutes: int = DEFAULT_TOURNEE_MINUTES
     pause_notice: dict[str, Any] = field(default_factory=dict)
+    # Toutes les salles lues dans les emplois du temps de la tournee, pas
+    # seulement celles des eleves retenus. Sert a proposer les zones.
+    rooms_seen: list[str] = field(default_factory=list)
 
 
 @dataclass
 class Zone:
-    """Zone de l'etablissement, identifiee par un code et triee par ``ordre``."""
+    """Zone de l'etablissement, identifiee par un code et triee par ``ordre``.
+
+    ``mode`` decide seulement de l'ordre des salles dans la zone : numero
+    simple, etage puis numero, ou ordre manuel. Le tri par creneau reste
+    prioritaire, car on ne peut pas passer apres la fin d'un cours.
+    """
 
     id: str
     nom: str = ""
     ordre: int = 0
+    mode: str = ZONE_MODE_SIMPLE
 
 
 @dataclass
@@ -275,6 +307,7 @@ class RoomRule:
 
     motif: str
     zone: str
+    ordre: Optional[int] = None
 
 
 @dataclass
@@ -1845,6 +1878,7 @@ def build_report(
     entries: list[RouteEntry] = []
     requests = 0
     personnel_people: Optional[list[Person]] = None
+    rooms_seen: set[str] = set()
 
     for student in students:
         state = _class_state(student, ctx, class_states)
@@ -1958,6 +1992,10 @@ def build_report(
                 )
             )
             continue
+        for lesson in getattr(result, "lessons", None) or []:
+            room = " ".join(str(getattr(lesson, "room", "") or "").split())
+            if room and room != UNKNOWN_ROOM:
+                rooms_seen.add(room)
         if window is not None:
             entries.extend(
                 _window_entries(
@@ -2071,6 +2109,7 @@ def build_report(
                 "resume_at": "",
             }
         ),
+        rooms_seen=sorted(rooms_seen, key=lambda value: (_normalize(value), value)),
     )
 
 
@@ -2179,6 +2218,7 @@ def report_to_dict(report: Report) -> dict[str, Any]:
         "pronote_requests": report.pronote_requests,
         "mode": report.mode,
         "pause_notice": dict(report.pause_notice),
+        "rooms_seen": list(report.rooms_seen),
     }
     if report.mode == MODE_INSTANT:
         payload["tournee_minutes"] = report.tournee_minutes
@@ -2306,10 +2346,10 @@ def _layout_int(value: Any, label: str) -> int:
 
 
 def _validate_motif(motif: Any, label: str) -> str:
-    """Motif simple : salle exacte ou prefixe termine par ``*``, rien d'autre."""
+    """Nom de salle exact ou prefixe termine par ``*``, rien d'autre."""
     text = " ".join(str(motif or "").split())
     if not text:
-        raise LayoutError(f"{label} : le motif est obligatoire.")
+        raise LayoutError(f"{label} : le nom de la salle est obligatoire.")
     if any(char in text for char in "?[]{}"):
         raise LayoutError(
             f"{label} : seuls les caractères simples et un « * » final "
@@ -2318,11 +2358,11 @@ def _validate_motif(motif: Any, label: str) -> str:
     if "*" in text:
         if text.count("*") > 1 or not text.endswith("*"):
             raise LayoutError(
-                f"{label} : le « * » n'est accepté qu'une fois, en fin de motif."
+                f"{label} : le « * » n'est accepté qu'une fois, en fin de nom."
             )
         if not text[:-1].strip():
             raise LayoutError(
-                f"{label} : le motif ne peut pas être seulement « * »."
+                f"{label} : le nom ne peut pas être seulement « * »."
             )
     return text
 
@@ -2338,19 +2378,39 @@ def _room_matches(motif: str, room: str) -> bool:
 
 
 def _default_zone(layout: Layout) -> Zone:
-    return Zone(id=layout.default_zone, nom=layout.default_name, ordre=0)
+    return Zone(
+        id=layout.default_zone,
+        nom=layout.default_name,
+        ordre=0,
+        mode=ZONE_MODE_MANUEL,
+    )
+
+
+def matching_rule(room: str, layout: Optional[Layout]) -> Optional[RoomRule]:
+    """Premiere regle qui correspond a la salle, sans supposer sa zone."""
+    if layout is None:
+        return None
+    for rule in layout.rules:
+        if _room_matches(rule.motif, room):
+            return rule
+    return None
 
 
 def zone_for_room(room: str, layout: Optional[Layout]) -> Optional[Zone]:
     """Zone d'une salle : premiere regle qui correspond, sinon zone par defaut."""
     if layout is None:
         return None
-    for rule in layout.rules:
-        if not _room_matches(rule.motif, room):
-            continue
-        zone = layout.zones.get(_normalize(rule.zone))
-        return zone if zone is not None else _default_zone(layout)
-    return _default_zone(layout)
+    rule = matching_rule(room, layout)
+    if rule is None:
+        return _default_zone(layout)
+    zone = layout.zones.get(_normalize(rule.zone))
+    return zone if zone is not None else _default_zone(layout)
+
+
+def normalize_zone_mode(value: Any) -> str:
+    """Mode inconnu ramene a « numero simple », jamais une erreur muette."""
+    text = str(value or "").strip().lower()
+    return text if text in ZONE_MODES else ZONE_MODE_SIMPLE
 
 
 def parse_layout(
@@ -2362,43 +2422,57 @@ def parse_layout(
 ) -> Layout:
     """Valide le schema JSON commun et renvoie une ``Layout``."""
     if not isinstance(data, dict):
-        raise LayoutError("la racine doit être un objet JSON.")
-    version = data.get("version")
-    if version != LAYOUT_VERSION:
         raise LayoutError(
-            f"version {version!r} inconnue (attendu : {LAYOUT_VERSION})."
+            "Le fichier de configuration doit contenir des zones et des salles."
+        )
+    version = data.get("version")
+    if version not in SUPPORTED_LAYOUT_VERSIONS:
+        raise LayoutError(
+            "Ce fichier de configuration n'est pas pris en charge "
+            f"(version {version!r})."
         )
 
     zones_raw = data.get("zones") or []
     if not isinstance(zones_raw, list):
-        raise LayoutError("« zones » doit être une liste.")
+        raise LayoutError("La liste des zones est illisible.")
     zones: dict[str, Zone] = {}
     for index, item in enumerate(zones_raw, start=1):
         if not isinstance(item, dict):
-            raise LayoutError(f"zones[{index}] doit être un objet.")
+            raise LayoutError(f"La zone n° {index} est illisible.")
         zone_id = str(item.get("id") or "").strip()
         if not zone_id:
-            raise LayoutError(f"zones[{index}] : identifiant manquant.")
+            raise LayoutError(f"La zone n° {index} n'a pas de nom.")
         key = _normalize(zone_id)
         if key in zones:
             raise LayoutError(
-                f"zones[{index}] : identifiant « {zone_id} » en double."
+                f"La zone « {zone_id} » apparaît deux fois."
             )
         nom = str(item.get("nom") or zone_id).strip() or zone_id
+        if len(nom) > 120:
+            raise LayoutError(
+                f"Le nom de la zone n° {index} est limité à 120 caractères."
+            )
         ordre = _layout_int(item.get("ordre", 0), f"zones[{index}].ordre")
-        zones[key] = Zone(id=zone_id, nom=nom, ordre=ordre)
+        mode = str(item.get("mode") or ZONE_MODE_SIMPLE).strip().lower()
+        if mode not in ZONE_MODES:
+            raise LayoutError(
+                f"Le mode d'ordre « {mode} » de la zone « {nom} » "
+                "n'est pas reconnu. Choisissez Numéro simple, "
+                "Étage puis numéro ou Ordre manuel."
+            )
+        zones[key] = Zone(id=zone_id, nom=nom, ordre=ordre, mode=mode)
 
     defaut_raw = data.get("defaut") or {}
     if not isinstance(defaut_raw, dict):
-        raise LayoutError("« defaut » doit être un objet.")
+        raise LayoutError("Les cas particuliers sont illisibles.")
     default_zone = (
         str(defaut_raw.get("zone") or DEFAULT_ZONE_ID).strip()
         or DEFAULT_ZONE_ID
     )
     if _normalize(default_zone) in zones:
         raise LayoutError(
-            "« defaut.zone » ne doit pas réutiliser une zone déclarée "
-            f"(« {default_zone} »)."
+            "Les cas particuliers ne doivent pas réutiliser une zone "
+            f"déjà déclarée (« {default_zone} »)."
         )
     default_name = (
         str(defaut_raw.get("nom") or DEFAULT_ZONE_NAME).strip()
@@ -2407,23 +2481,37 @@ def parse_layout(
 
     salles_raw = data.get("salles") or []
     if not isinstance(salles_raw, list):
-        raise LayoutError("« salles » doit être une liste.")
+        raise LayoutError("La liste des salles est illisible.")
     rules: list[RoomRule] = []
     for index, item in enumerate(salles_raw, start=1):
         if not isinstance(item, dict):
-            raise LayoutError(f"salles[{index}] doit être un objet.")
-        motif = _validate_motif(item.get("motif"), f"salles[{index}].motif")
+            raise LayoutError(f"La salle n° {index} est illisible.")
+        motif = _validate_motif(
+            item.get("motif"), f"La salle n° {index}"
+        )
         zone = str(item.get("zone") or "").strip()
         if not zone:
-            raise LayoutError(f"salles[{index}] : zone manquante.")
+            raise LayoutError(f"La salle « {motif} » n'a pas de zone.")
         if (
             _normalize(zone) not in zones
             and _normalize(zone) != _normalize(default_zone)
         ):
             raise LayoutError(
-                f"salles[{index}] : zone « {zone} » non déclarée dans zones."
+                f"La salle « {motif} » est rattachée à une zone qui n'existe "
+                f"pas (« {zone} »). Choisissez une zone de la liste."
             )
-        rules.append(RoomRule(motif=motif, zone=zone))
+        ordre_salle: Optional[int] = None
+        if item.get("ordre") is not None:
+            ordre_salle = _layout_int(
+                item.get("ordre"), f"salles[{index}].ordre"
+            )
+            if ordre_salle < 0:
+                raise LayoutError(
+                    f"L'ordre manuel de la salle « {motif} » doit être positif."
+                )
+        rules.append(
+            RoomRule(motif=motif, zone=zone, ordre=ordre_salle)
+        )
 
     return Layout(
         etablissement=str(data.get("etablissement") or "").strip(),
@@ -2458,8 +2546,9 @@ def _read_layout_file(
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         return None, (
-            f"Fichier de repli invalide ({target}) : JSON invalide "
-            f"(ligne {exc.lineno}). Tri par défaut utilisé."
+            f"Fichier de repli invalide ({target}) : fichier de "
+            f"configuration illisible (ligne {exc.lineno}). "
+            "Tri par défaut utilisé."
         )
     signature = f"{target.resolve()}:{stat.st_mtime_ns}:{stat.st_size}"
     try:
@@ -2507,12 +2596,13 @@ def _layout_setting(
 
 
 def parse_layout_text(text: str, *, origin: str = "import") -> Layout:
-    """Valide un JSON texte (import ou base) sans toucher au disque."""
+    """Valide un fichier de configuration sans toucher au disque."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise LayoutError(
-            f"JSON invalide (ligne {exc.lineno}, colonne {exc.colno})."
+            "Fichier de configuration illisible "
+            f"(ligne {exc.lineno}, colonne {exc.colno})."
         ) from exc
     return parse_layout(data, origin=origin)
 
@@ -2550,6 +2640,252 @@ def read_layout(
     return None, file_problem
 
 
+def _read_setting_value(
+    db_path: Optional[Path | str], key: str
+) -> Optional[str]:
+    """Lit une valeur de ``parametres`` sans jamais ecrire dans la base."""
+    if not db_path:
+        return None
+    path = Path(str(db_path)).expanduser()
+    if not path.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(_db_uri(path), uri=True)
+    except sqlite3.Error:
+        return None
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        row = conn.execute(
+            "SELECT valeur FROM parametres WHERE cle = ?", (key,)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    if row is None or row[0] is None:
+        return None
+    value = str(row[0]).strip()
+    return value or None
+
+
+def read_room_catalog(
+    db_path: Optional[Path | str], *, today: Optional[dt.date] = None
+) -> dict[str, dict[str, Any]]:
+    """Catalogue des salles deja vues : ``{nom normalise: infos}``.
+
+    Une valeur invalide est ignoree : la page doit rester utilisable et
+    proposer de recreer le catalogue, jamais afficher une erreur muette.
+    """
+    raw = _read_setting_value(db_path, ROOM_CATALOG_DB_KEY)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    salles = data.get("salles") if isinstance(data, dict) else None
+    if not isinstance(salles, list):
+        return {}
+    current = today or dt.date.today()
+    catalog: dict[str, dict[str, Any]] = {}
+    for item in salles:
+        if not isinstance(item, dict):
+            continue
+        name = " ".join(str(item.get("nom") or "").split())
+        if not name or len(name) > 60:
+            continue
+        seen = str(item.get("derniere_vue") or "").strip()
+        try:
+            seen_day = dt.date.fromisoformat(seen)
+        except ValueError:
+            seen_day = current
+        first = str(item.get("premiere_vue") or "").strip()
+        try:
+            first_day = dt.date.fromisoformat(first)
+        except ValueError:
+            first_day = seen_day
+        key = _normalize(name)
+        if key in catalog:
+            continue
+        catalog[key] = {
+            "nom": name,
+            "premiere_vue": first_day.isoformat(),
+            "derniere_vue": seen_day.isoformat(),
+        }
+    return catalog
+
+
+def merge_room_catalog(
+    catalog: dict[str, dict[str, Any]],
+    rooms: Any,
+    *,
+    today: Optional[dt.date] = None,
+) -> dict[str, dict[str, Any]]:
+    """Ajoute les salles lues du jour, sans effacer les anciennes."""
+    current = (today or dt.date.today()).isoformat()
+    merged = {key: dict(value) for key, value in catalog.items()}
+    for raw in rooms or []:
+        name = " ".join(str(raw or "").split())
+        if not name or len(name) > 60 or name == UNKNOWN_ROOM:
+            continue
+        key = _normalize(name)
+        if not key:
+            continue
+        existing = merged.get(key)
+        if existing is None:
+            merged[key] = {
+                "nom": name,
+                "premiere_vue": current,
+                "derniere_vue": current,
+            }
+        else:
+            existing["nom"] = name
+            existing["derniere_vue"] = current
+    return merged
+
+
+def save_room_catalog(
+    catalog: dict[str, dict[str, Any]], db_path: Path | str
+) -> None:
+    """Ecrit le catalogue en une transaction, uniquement sur action explicite."""
+    target = Path(db_path).expanduser()
+    if not target.is_file():
+        raise LayoutError(
+            "Base PretGo introuvable pour enregistrer les salles vues."
+        )
+    salles = sorted(
+        catalog.values(), key=lambda item: _normalize(item.get("nom", ""))
+    )
+    text = json.dumps(
+        {"version": 1, "salles": salles},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    try:
+        conn = sqlite3.connect(str(target))
+    except sqlite3.Error as exc:
+        raise LayoutError(
+            "Base PretGo illisible pour enregistrer les salles "
+            f"({type(exc).__name__})."
+        ) from exc
+    try:
+        with conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO parametres (cle, valeur) "
+                "VALUES (?, ?)",
+                (ROOM_CATALOG_DB_KEY, text),
+            )
+    except sqlite3.Error as exc:
+        raise LayoutError(
+            "Enregistrement des salles vues impossible "
+            f"({type(exc).__name__})."
+        ) from exc
+    finally:
+        conn.close()
+
+
+def catalog_rows(
+    catalog: dict[str, dict[str, Any]], *, today: Optional[dt.date] = None
+) -> list[dict[str, Any]]:
+    """Liste triee, avec le drapeau « ancienne » calcule sur 30 jours."""
+    current = today or dt.date.today()
+    rows: list[dict[str, Any]] = []
+    for item in catalog.values():
+        raw_seen = str(item.get("derniere_vue") or "").strip()
+        if raw_seen:
+            try:
+                seen = dt.date.fromisoformat(raw_seen)
+            except ValueError:
+                seen = current
+        else:
+            # Salle ajoutée à la main : aucune date de passage dans Pronote.
+            seen = None
+        age = (current - seen).days if seen is not None else 0
+        rows.append(
+            {
+                "nom": item.get("nom", ""),
+                "derniere_vue": seen.isoformat() if seen is not None else "",
+                "ancienne": age > ROOM_HISTORY_DAYS,
+            }
+        )
+    rows.sort(
+        key=lambda row: (
+            row["ancienne"],
+            _room_sequence_key(row["nom"]),
+            _normalize(row["nom"]),
+        )
+    )
+    return rows
+
+
+_ROOM_PREFIX_RE = re.compile(
+    r"^\s*([A-Za-z]{1,3})\s*[-_ ]?\s*(\d.*)$"
+)
+
+
+def room_prefix(room: str) -> str:
+    """Prefixe alphabétique d'une vraie salle numérotée, sinon vide.
+
+    ``Forum``, ``Multimédia`` ou ``PSDS`` ne sont pas des préfixes : ils vont
+    dans les cas particuliers, jamais dans une zone inventée.
+    """
+    match = _ROOM_PREFIX_RE.match(str(room or ""))
+    return match.group(1).upper() if match else ""
+
+
+def proposed_zone_mode(room: str) -> str:
+    """Proposition visible, jamais appliquée sans confirmation."""
+    match = _ROOM_PREFIX_RE.match(str(room or ""))
+    if not match:
+        return ZONE_MODE_MANUEL
+    digits = re.sub(r"\D", "", match.group(2))
+    return ZONE_MODE_ETAGE if len(digits) >= 3 else ZONE_MODE_SIMPLE
+
+
+def propose_layout_from_rooms(
+    rooms: Any, *, etablissement: str = ""
+) -> Layout:
+    """Construit une proposition a partir des seules salles deja lues."""
+    grouped: dict[str, list[str]] = {}
+    special: list[str] = []
+    seen: set[str] = set()
+    for raw in rooms or []:
+        name = " ".join(str(raw or "").split())
+        key = _normalize(name)
+        if not name or not key or key in seen:
+            continue
+        seen.add(key)
+        prefix = room_prefix(name)
+        if prefix:
+            grouped.setdefault(prefix, []).append(name)
+        else:
+            special.append(name)
+
+    layout = Layout(
+        etablissement=" ".join(str(etablissement or "").split())[:120],
+        default_name=DEFAULT_ZONE_NAME,
+    )
+    for position, prefix in enumerate(sorted(grouped), start=1):
+        names = grouped[prefix]
+        modes = {proposed_zone_mode(name) for name in names}
+        mode = (
+            ZONE_MODE_ETAGE
+            if modes == {ZONE_MODE_ETAGE}
+            else ZONE_MODE_SIMPLE
+        )
+        layout.zones[_normalize(prefix)] = Zone(
+            id=prefix,
+            nom=PREFIX_ZONE_NAMES.get(prefix, f"Bâtiment {prefix}"),
+            ordre=position * 10,
+            mode=mode,
+        )
+        for name in names:
+            layout.rules.append(RoomRule(motif=name, zone=prefix))
+    for name in special:
+        layout.rules.append(RoomRule(motif=name, zone=layout.default_zone))
+    return layout
+
+
 def layout_to_dict(layout: Layout) -> dict[str, Any]:
     """Schema JSON stable, relisible et modifiable a la main."""
     zones = sorted(
@@ -2560,11 +2896,21 @@ def layout_to_dict(layout: Layout) -> dict[str, Any]:
         "version": LAYOUT_VERSION,
         "etablissement": layout.etablissement,
         "zones": [
-            {"id": zone.id, "nom": zone.nom, "ordre": zone.ordre}
+            {
+                "id": zone.id,
+                "nom": zone.nom,
+                "ordre": zone.ordre,
+                "mode": zone.mode,
+            }
             for zone in zones
         ],
         "salles": [
-            {"motif": rule.motif, "zone": rule.zone} for rule in layout.rules
+            {
+                "motif": rule.motif,
+                "zone": rule.zone,
+                **({"ordre": rule.ordre} if rule.ordre is not None else {}),
+            }
+            for rule in layout.rules
         ],
         "defaut": {"zone": layout.default_zone, "nom": layout.default_name},
     }
@@ -2641,7 +2987,11 @@ def write_layout(layout: Layout, path: Optional[Path | str] = None) -> Path:
 
 
 def add_zone(
-    layout: Layout, zone_id: Any, nom: Any = "", ordre: Any = 0
+    layout: Layout,
+    zone_id: Any,
+    nom: Any = "",
+    ordre: Any = 0,
+    mode: Any = ZONE_MODE_SIMPLE,
 ) -> Layout:
     value = " ".join(str(zone_id or "").split())
     if not value:
@@ -2654,25 +3004,40 @@ def add_zone(
         raise LayoutError(f"La zone « {value} » existe déjà.")
     order = _layout_int(ordre, "L'ordre de la zone")
     label = " ".join(str(nom or "").split()) or value
-    layout.zones[_normalize(value)] = Zone(id=value, nom=label, ordre=order)
+    if len(label) > 120:
+        raise LayoutError("Le nom de la zone est limité à 120 caractères.")
+    chosen_mode = normalize_zone_mode(mode)
+    layout.zones[_normalize(value)] = Zone(
+        id=value, nom=label, ordre=order, mode=chosen_mode
+    )
     return layout
 
 
-def add_room(layout: Layout, motif: Any, zone_id: Any) -> Layout:
-    text = _validate_motif(motif, "Le motif de salle")
+def add_room(
+    layout: Layout, motif: Any, zone_id: Any, ordre: Any = None
+) -> Layout:
+    text = _validate_motif(motif, "La salle")
     key = _normalize(text)
     for existing in layout.rules:
         if _normalize(existing.motif) == key:
-            raise LayoutError(f"Le motif « {text} » existe déjà.")
+            raise LayoutError(f"La salle « {text} » est déjà classée.")
     zone = str(zone_id or "").strip()
     if not zone:
-        raise LayoutError("Choisissez la zone du motif.")
+        raise LayoutError("Choisissez la zone de la salle.")
     if (
         _normalize(zone) not in layout.zones
         and _normalize(zone) != _normalize(layout.default_zone)
     ):
-        raise LayoutError(f"La zone « {zone} » n'existe pas.")
-    layout.rules.append(RoomRule(motif=text, zone=zone))
+        raise LayoutError(
+            f"La zone « {zone} » n'existe pas. Choisissez une zone de la "
+            "liste, puis réessayez."
+        )
+    order: Optional[int] = None
+    if ordre not in (None, ""):
+        order = _layout_int(ordre, "L'ordre de la salle")
+        if order < 0:
+            raise LayoutError("L'ordre de la salle doit être positif ou nul.")
+    layout.rules.append(RoomRule(motif=text, zone=zone, ordre=order))
     return layout
 
 
@@ -2683,18 +3048,19 @@ def remove_zone(layout: Layout, zone_id: Any) -> Layout:
     used = [rule.motif for rule in layout.rules if _normalize(rule.zone) == key]
     if used:
         raise LayoutError(
-            "Impossible de supprimer la zone : "
+            "Impossible de retirer la zone : "
             + ", ".join(used)
-            + " y font référence. Supprimez d'abord ces motifs."
+            + " y sont encore classées. Classez d'abord ces salles "
+            "dans une autre zone."
         )
     del layout.zones[key]
     return layout
 
 
 def remove_room(layout: Layout, index: Any) -> Layout:
-    position = _layout_int(index, "Le motif à supprimer")
+    position = _layout_int(index, "La salle à retirer")
     if not 0 <= position < len(layout.rules):
-        raise LayoutError("Ce motif n'existe pas.")
+        raise LayoutError("Cette salle n'existe pas dans l'ordre.")
     del layout.rules[position]
     return layout
 
@@ -2718,11 +3084,60 @@ def set_layout_meta(
     return layout
 
 
-def _room_rank(room: str, layout: Optional[Layout]) -> tuple[Any, ...]:
+def _room_sequence_key(room: str) -> tuple[Any, ...]:
+    """Clé lisible pour une salle sans configuration : numéro puis nom."""
+    text = _normalize(room)
+    match = re.search(r"\d+", text)
+    if match:
+        return (0, int(match.group(0)), text)
+    return (1, 0, text)
+
+
+def _room_floor_key(room: str) -> tuple[Any, ...]:
+    """Étage puis numéro : L115 -> étage 1, salle 15 ; V302 -> 3, 2."""
+    text = _normalize(room)
+    match = re.search(r"\d+", text)
+    if not match:
+        return (1, 0, 0, text)
+    digits = match.group(0)
+    floor = int(digits[0])
+    rest = int(digits[1:]) if len(digits) > 1 else 0
+    return (0, floor, rest, text)
+
+
+def _room_order_key(
+    room: str, layout: Optional[Layout]
+) -> tuple[Any, ...]:
+    """Ordre complet : zone, ordre manuel éventuel, puis mode de la zone."""
+    if layout is None:
+        return (0, 0, "", 1, _room_sequence_key(room))
     zone = zone_for_room(room, layout)
     if zone is None or _normalize(zone.id) == _normalize(layout.default_zone):
-        return (1, 0, "")
-    return (0, zone.ordre, _normalize(zone.id))
+        base: tuple[Any, ...] = (1, 0, "")
+    else:
+        base = (0, zone.ordre, _normalize(zone.id))
+    rule = matching_rule(room, layout)
+    # Un ordre manuel n'est prioritaire que dans une zone réglée en manuel :
+    # repasser la zone en numéro simple ou en étage ignore ces valeurs sans
+    # les effacer, pour pouvoir revenir au manuel sans tout ressaisir.
+    if (
+        rule is not None
+        and rule.ordre is not None
+        and zone is not None
+        and zone.mode == ZONE_MODE_MANUEL
+    ):
+        return base + (0, rule.ordre, _normalize(room))
+    if zone is None:
+        return base + (1, _room_sequence_key(room))
+    if zone.mode == ZONE_MODE_MANUEL:
+        return base + (2, 0, _normalize(room))
+    if zone.mode == ZONE_MODE_ETAGE:
+        return base + (1, _room_floor_key(room))
+    return base + (1, _room_sequence_key(room))
+
+
+def _room_rank(room: str, layout: Optional[Layout]) -> tuple[Any, ...]:
+    return _room_order_key(room, layout)
 
 
 def _default_room_key(room: str) -> tuple[Any, ...]:
