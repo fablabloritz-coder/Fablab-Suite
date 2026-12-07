@@ -738,7 +738,13 @@ données annule le snapshot.
 vérifications, et `manifest.json` détaille sources, tailles, empreintes SHA-256
 et résultat d'intégrité.
 - Un volume absent est un simple avertissement (application non installée) ; un
-snapshot sans aucune donnée est refusé.
+snapshot sans aucune donnée est refusé. Un dossier d'icônes FabHome vide est
+signalé comme normal (`INFO: aucune icone personnalisee`), pas comme une panne.
+- Sur le serveur, les fichiers créés par les conteneurs appartiennent à `app` et
+sont souvent en `0600` : si l'opérateur ne peut pas les lire, la sauvegarde
+relit la source via `docker exec --user app`, sans élargir les permissions de
+l'hôte. Si le conteneur est arrêté ou la lecture échoue, le snapshot échoue avec
+un message explicite au lieu de produire une archive vide.
 
 Avant d'écrire la moindre archive, un préflight vérifie que la destination est
 inscriptible (fichier sonde créé puis supprimé) et que le disque a assez de
@@ -828,8 +834,14 @@ restent réellement restaurables.
 ```
 
 `report` résume la racine sans rien modifier : nombre de snapshots valides et
-invalides, dernier snapshot valide et son âge, volume total, état de la copie
-hors-site (`a jour`, `absente`, `different de la source`).
+invalides, dernier snapshot valide et son âge, date depuis laquelle les
+sauvegardes sont cassées (`sauvegardes cassees depuis: aucune` si tout est
+sain, `aucun snapshot valide` si la racine est vide), volume total et état de
+la copie hors-site (`a jour`, `absente`, `different de la source`). Un
+marqueur `backup-failed` plus récent que le dernier snapshot valide force la
+date et le statut `ATTENTION`, même si un snapshot valide plus ancien existe.
+Tout échec de `./fabsuite-ubuntu.sh backup` (y compris un précheck ou un
+snapshot invalide sans manifeste) pose ce marqueur ; un succès le retire.
 
 `stale` pose le marqueur `~/backup-fabsuite/backup-stale` quand le dernier
 snapshot valide dépasse `FABSUITE_BACKUP_MAX_AGE_DAYS` jours (défaut 7, même
@@ -1044,14 +1056,26 @@ recopier vers les chemins de données avant de redémarrer. Aucune donnée en
 place n'est écrasée par cette commande.
 
 `./fabsuite-ubuntu.sh update` prend automatiquement ce snapshot vérifié avant
-tout `git fetch/reset` et tout rebuild. Si le snapshot est invalide :
+tout `git fetch/reset` et tout rebuild. **Si le snapshot est invalide, l'update
+s'arrête (code 2)**, y compris en mode non interactif :
 
-- en terminal interactif, l'opérateur doit confirmer la poursuite (`y`) ;
-- en mode non interactif (GUI/automatisation), l'update continue avec un
-avertissement explicite — comportement voulu pour ne pas bloquer une mise à
-jour urgente ;
-- `FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1` annule l'update dans ce cas ;
-- `FABSUITE_UPDATE_SKIP_BACKUP=1` désactive le snapshot automatique.
+- en terminal interactif, l'opérateur peut confirmer explicitement la poursuite
+  (`y`) ;
+- `FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1` autorise explicitement la
+  poursuite sans snapshot valide (dérogation nommée, jamais implicite) ;
+- `FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1` force le refus, même si une
+  dérogation interactive est possible ;
+- `FABSUITE_UPDATE_SKIP_BACKUP=1` désactive volontairement le snapshot
+  automatique.
+
+Pour installer un correctif de sauvegarde alors que le snapshot est déjà cassé,
+l'update doit être autorisé une fois explicitement :
+`FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1 ./fabsuite-ubuntu.sh update`.
+
+Le rapport `./fabsuite-ubuntu.sh report` indique `sauvegardes cassees depuis:`
+la date du premier snapshot invalide postérieur au dernier snapshot valide, ou
+celle du marqueur `backup-failed` s'il est plus récent, ou `aucune` si la
+sauvegarde est saine, ou `aucun snapshot valide` si aucun snapshot n'existe.
 
 ## Confidentialité et publication
 

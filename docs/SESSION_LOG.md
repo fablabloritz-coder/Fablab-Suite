@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Sauvegarde : relire les fichiers app:app 0600 via le conteneur
+
+**Cause**
+- La régression vient de `b5cdf4d` (« unifier l'authentification », 29 nov.) : `fabsuite_core/auth.py` écrit `admin_auth.json` en `0600`. Le durcissement `d1023c8` n'est pas la cause ; il a seulement changé le propriétaire des fichiers de `root` à `app`, sans les rendre lisibles par l'opérateur.
+- `suite_backup.py`, lancé par `administrateur`, ne pouvait donc plus archiver `admin_auth.json` et les fichiers créés par les conteneurs ; les quatre erreurs rendaient le snapshot invalide.
+
+**Fonctionnel**
+- Les sources du snapshot portent maintenant leur conteneur et le chemin monté (`fabhome:/app/data`, etc.). Si la lecture hôte est refusée (`PermissionError`), `suite_backup.py` relit la source via `docker exec --user app`, avec l'API SQLite backup pour le WAL, sans élargir les permissions de l'hôte.
+- Le helper `fabsuite-ubuntu.sh` transmet cette information pour les neuf volumes ; `HELPER_VERSION` passe à `2026-12-07-backup-lecture-conteneur-v24`.
+- Une mise à jour sans snapshot valide s'arrête désormais (code 2), même en non interactif. Dérogations explicites : confirmation interactive, `FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1` ou `FABSUITE_UPDATE_SKIP_BACKUP=1`.
+- `report` affiche `sauvegardes cassees depuis: <date>` ou `aucune`. La date vient du premier snapshot invalide postérieur au dernier valide, ou d'un marqueur `backup-failed` plus récent que ce dernier valide ; dans ce cas le statut passe à `ATTENTION`. Un dossier d'icônes FabHome vide est annoncé en `INFO` comme normal, plus comme un avertissement ambigu.
+- Les commandes Docker de contrôle et d'archive ont une limite de temps (60 s / 1 h) : un démon bloqué produit un snapshot invalide, pas un timer bloqué. Une base SQLite illisible déclenche aussi le secours ou une erreur claire, sans exception non rattrapée. Un conteneur arrêté est une panne, jamais une source absente.
+- Tout échec de `run_suite_backup` (précheck, module absent, snapshot invalide) pose ou met à jour `backup-failed`; un succès le retire. `report` ne peut donc plus afficher `ok` après un échec sans manifeste.
+
+**Vérifié**
+- `tests/test_suite_backup.py` : 140 OK, dont 12 tests de permissions (fichiers 0000, base SQLite 0000 avec et sans conteneur, source fichier unique 0000, sous-dossier 0000, chemin hôte absent mais visible dans le conteneur, conteneur arrêté, secours conteneur simulé et ses arguments exacts `--user app -i`, échec explicite du secours, icônes vides ou chemin faux, délai Docker dépassé) et les cas d'update/report, dont un échec récent après un snapshot valide et un dossier sans snapshot.
+- `tests/test_ssh_gui_backup.py` : 150 OK. `ruff` et `git diff --check` OK.
+- `shellcheck` n'est pas installé dans cet environnement ; `bash -n fabsuite-ubuntu.sh` passe.
+
+**Non vérifié**
+- Pas de moteur Docker ici : le vrai `docker exec` vers les conteneurs, la lecture d'un `admin_auth.json` app:app sur le serveur et le snapshot complet des cinq applications n'ont pas été exécutés. Le test simule le conteneur et le cas 0000 côté hôte.
+
+**Prochaine action** : sur le serveur, lancer `./fabsuite-ubuntu.sh backup`, puis `verify --snapshot` et `report` pour confirmer un `snapshot.ok` réel.
+
+---
+
 ## 2026-12-07 — Docker : SSO FabDesk transmis par application
 
 **Fonctionnel**
