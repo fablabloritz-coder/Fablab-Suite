@@ -40,23 +40,12 @@ def api_favicon():
         return jsonify(icon=declared[0])
 
     # Les fallbacks standards sont testés avant le service Google.
-    base = f'{parsed.scheme}://{parsed.netloc}'
+    # La lecture passe par favicon.fetch_image : la validation d'URL et
+    # l'ouverture contrôlée restent centralisées dans routes/favicon.py.
     for path in favicon.STANDARD_PATHS:
-        candidate = base + path
+        candidate = f'{parsed.scheme}://{parsed.netloc}{path}'
         try:
-            req = Request(candidate, headers={'User-Agent': favicon.USER_AGENT})
-            with outbound.open_checked(
-                    req, timeout=3, allow_private=True,
-                    allow_loopback=False) as response:
-                if response.getcode() != 200 or not favicon.is_http_url(response.geturl()):
-                    continue
-                content_type = response.headers.get('Content-Type', '').lower()
-                if path == '/favicon.ico' and not (
-                    'image' in content_type
-                    or 'octet' in content_type
-                    or not content_type
-                ):
-                    continue
+            if favicon.fetch_image(candidate, timeout=3):
                 return jsonify(icon=candidate)
         except Exception:
             continue
