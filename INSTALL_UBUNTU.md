@@ -74,7 +74,10 @@ Sans jeton (par exemple sur une ancienne instance avant son premier `update`), l
 
 ```bash
 # Mettre à jour le code puis rebuild/redémarrer toutes les apps
-# (prend d'abord un snapshot vérifié dans ~/backup-fabsuite)
+# (prend d'abord un snapshot vérifié dans ~/backup-fabsuite ; s'arrête si le
+# snapshot est invalide, sauf FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1)
+# Pour installer un correctif de sauvegarde sur un serveur déjà cassé :
+# FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1 ./fabsuite-ubuntu.sh update
 # Génère aussi PRETGO_API_TOKEN s'il manque, sans écraser une valeur existante.
 ./fabsuite-ubuntu.sh update
 
@@ -138,6 +141,8 @@ Sans jeton (par exemple sur une ancienne instance avant son premier `update`), l
 ./fabsuite-ubuntu.sh audit
 
 # Snapshot horodate et verifie des bases SQLite, uploads et configuration
+# Les fichiers app:app 0600 sont relus via le conteneur si l'opérateur ne peut
+# pas les lire ; un dossier d'icônes FabHome vide est normal.
 ./fabsuite-ubuntu.sh backup
 
 # Logs

@@ -23,7 +23,7 @@ NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-06-reset-password-v23"
+HELPER_VERSION="2026-12-07-backup-lecture-conteneur-v24"
 
 usage() {
   cat <<'EOF'
@@ -1322,15 +1322,34 @@ resolve_suite_backup_module() {
   fi
 }
 
+backup_marker_failed() {
+  local root="$1"
+  local code="$2"
+  local detail="${3:-snapshot}"
+  local marker="${root}/backup-failed"
+  if mkdir -p "$root" 2>/dev/null &&
+     printf 'ECHEC %s code %s - %s\n' "$(date -Is)" "$code" "$detail" >"$marker" 2>/dev/null; then
+    echo "[backup] echec marque: $marker"
+  else
+    echo "[backup] ATTENTION: impossible d'ecrire le marqueur d'echec ${marker}."
+  fi
+}
+
+backup_marker_clear() {
+  rm -f "${1}/backup-failed" 2>/dev/null || true
+}
+
 run_suite_backup() {
   require_cmd python3
 
   echo "===== Suite backup snapshot ====="
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
 
   # Meme garde-fou que install/update : on ne fige pas des chemins qui vont
   # changer au prochain deploiement.
   if ! run_check_data_safety; then
     echo "[backup] ERROR: precheck data safety a detecte un risque; snapshot annule."
+    backup_marker_failed "$backup_root" 2 "precheck data safety"
     return 2
   fi
 
@@ -1339,37 +1358,41 @@ run_suite_backup() {
   if [[ -z "$backup_module" ]]; then
     echo "[backup] ERROR: suite_backup.py introuvable (${INSTALL_DIR} ou ${SCRIPT_DIR})."
     echo "[backup] Lance './fabsuite-ubuntu.sh update' pour recuperer le monorepo courant."
+    backup_marker_failed "$backup_root" 2 "suite_backup.py introuvable"
     return 2
   fi
-
-  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  # Chaque source porte aussi son conteneur et le chemin monte dans ce
+  # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
+  # suite_backup.py les relit via `docker exec --user app`, sans elargir les
+  # permissions sur l'hote.
   local -a specs
   specs=(
-    "FabHome|data|${FABHOME_DATA_PATH:-./data}"
-    "FabHome|icons|${FABHOME_ICONS_PATH:-./icons}"
-    "Fabtrack|data|${FABTRACK_DATA_PATH:-./docker-data/data}"
-    "Fabtrack|uploads|${FABTRACK_UPLOADS_PATH:-./docker-data/uploads}"
-    "PretGo|data|${PRETGO_DATA_PATH:-./docker-data/data}"
-    "PretGo|uploads|${PRETGO_UPLOADS_PATH:-./docker-data/uploads/materiel}"
-    "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}"
-    "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}"
-    "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}"
+    "FabHome|data|${FABHOME_DATA_PATH:-./data}|fabhome|/app/data"
+    "FabHome|icons|${FABHOME_ICONS_PATH:-./icons}|fabhome|/app/static/icons"
+    "Fabtrack|data|${FABTRACK_DATA_PATH:-./docker-data/data}|fabtrack|/app/data"
+    "Fabtrack|uploads|${FABTRACK_UPLOADS_PATH:-./docker-data/uploads}|fabtrack|/app/static/uploads"
+    "PretGo|data|${PRETGO_DATA_PATH:-./docker-data/data}|pretgo|/app/data"
+    "PretGo|uploads|${PRETGO_UPLOADS_PATH:-./docker-data/uploads/materiel}|pretgo|/app/static/uploads/materiel"
+    "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}|fabboard|/app/data"
+    "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}|fabboard|/app/static/uploads"
+    "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}|fabinventory|/data"
   )
 
   # Meme resolution que check-data-safety : un chemin relatif part de
   # INSTALL_DIR/<App>, un chemin absolu est conserve.
   local -a args=()
-  local spec app role raw path
+  local spec app role raw container container_path path
   for spec in "${specs[@]}"; do
-    IFS='|' read -r app role raw <<< "$spec"
+    IFS='|' read -r app role raw container container_path <<< "$spec"
     path="$(resolve_bind_source_path "$app" "$raw")"
-    args+=(--source "${app}|${role}|${path}")
+    args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
 
   echo "[backup] destination: ${backup_root}"
   local code=0
   python3 "$backup_module" snapshot --dest "$backup_root" "${args[@]}" || code=$?
   if [[ "$code" -ne 0 ]]; then
+    backup_marker_failed "$backup_root" "$code" "snapshot invalide"
     return "$code"
   fi
 
@@ -1381,6 +1404,7 @@ run_suite_backup() {
       echo "[copy] ATTENTION: snapshot local valide, copie hors-site en echec."
     fi
   fi
+  backup_marker_clear "$backup_root"
   return 0
 }
 
@@ -2710,30 +2734,39 @@ run_update_prebackup() {
   fi
 
   echo ""
-  echo "[update] ATTENTION: aucun snapshot valide n'a pu etre produit (voir les erreurs [backup] ci-dessus)."
+  echo "[update] ERREUR BLOQUANTE: aucun snapshot valide n'a pu etre produit."
   echo "[update] Les donnees ne sont PAS sauvegardees par cette mise a jour."
+  echo "[update] Voir les erreurs [backup] ci-dessus et le rapport: ./fabsuite-ubuntu.sh report"
 
   if [[ "${FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP:-0}" == "1" ]]; then
     echo "[update] Mise a jour annulee (FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1)."
     return 1
   fi
 
-  # Terminal interactif: l'operateur decide. GUI/automatisation
-  # (NON_INTERACTIVE=1): poursuite automatique avec avertissement explicite.
+  if [[ "${FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP:-0}" == "1" ]]; then
+    echo "[update] DEROGATION EXPLICITE: FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
+    echo "[update] Poursuite SANS snapshot valide, sous la responsabilite de l'operateur."
+    return 0
+  fi
+
+  # Terminal interactif: l'operateur peut assumer explicitement le risque.
+  # GUI/automatisation (NON_INTERACTIVE=1): arret par defaut. Une derogation
+  # doit etre nommee explicitement, jamais deduite du mode non interactif.
   if [[ "${NON_INTERACTIVE:-0}" != "1" && -t 0 ]]; then
     local reponse=""
-    read -r -p "[update] Continuer la mise a jour sans snapshot valide ? [y/N] " reponse || true
+    read -r -p "[update] Continuer SANS snapshot valide ? [y/N] " reponse || true
     if [[ ! "$reponse" =~ ^[yY]$ ]]; then
       echo "[update] Mise a jour annulee."
       return 1
     fi
-    echo "[update] Poursuite confirmee par l'operateur (sans snapshot valide)."
+    echo "[update] DEROGATION EXPLICITE de l'operateur: poursuite sans snapshot valide."
     return 0
   fi
 
-  echo "[update] Mode non interactif: poursuite automatique, sans snapshot valide."
-  echo "[update] Pour bloquer ce cas: FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1."
-  return 0
+  echo "[update] Mise a jour annulee: aucun snapshot valide."
+  echo "[update] Corrige la sauvegarde (./fabsuite-ubuntu.sh backup), ou assume"
+  echo "[update] explicitement le risque avec FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
+  return 1
 }
 
 run_update() {
