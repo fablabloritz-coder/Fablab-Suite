@@ -634,6 +634,16 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v2.20.1 — 2026-12-07
+
+#### Sécurité : uploads vérifiés
+
+- Les images envoyées (icônes, bibliothèque) sont vérifiées par leur signature réelle, pas seulement par leur extension.
+- Un fichier texte renommé en image est refusé et rien n'est écrit sur le disque.
+- Les erreurs d'enregistrement ne renvoient plus le message SQLite au navigateur.
+
+---
+
 ### v2.20.0 — 2026-12-06
 
 #### Connexion FabDesk (OIDC) optionnelle

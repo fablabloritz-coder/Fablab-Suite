@@ -268,6 +268,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.33.2 — 2026-12-07
+
+#### Sécurité : erreurs neutres
+
+- Les erreurs internes des API ne renvoient plus le détail technique au navigateur ; il reste dans le journal du serveur.
+- Les erreurs CalDAV et de services externes sont neutralisées de la même façon.
+
+---
+
 ### v1.33.1 — 2026-12-07
 
 #### Nettoyage du lanceur et des styles morts

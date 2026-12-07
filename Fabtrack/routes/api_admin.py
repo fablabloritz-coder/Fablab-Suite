@@ -28,6 +28,37 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+# Signature réelle des formats acceptés : l'extension seule ne prouve rien.
+_UPLOAD_SIGNATURES = {
+    'png': b'\x89PNG\r\n\x1a\n',
+    'jpg': b'\xff\xd8\xff',
+    'jpeg': b'\xff\xd8\xff',
+    'webm': b'\x1aE\xdf\xa3',
+}
+
+
+def _upload_head(file_obj, size=16):
+    """Lit l'en-tête du flux sans le consommer, ou b'' si non seekable."""
+    try:
+        position = file_obj.stream.tell()
+        file_obj.stream.seek(0)
+        head = file_obj.stream.read(size)
+        file_obj.stream.seek(position)
+        return head or b''
+    except Exception:
+        return b''
+
+
+def allowed_upload_content(file_obj):
+    """Vérifie la signature réelle du fichier, pas seulement son extension."""
+    ext = os.path.splitext(file_obj.filename or '')[1].lower().lstrip('.')
+    signature = _UPLOAD_SIGNATURES.get(ext)
+    if not signature:
+        return False
+    head = _upload_head(file_obj)
+    return bool(head) and head.startswith(signature)
+
+
 def _load_backup_config():
     """Charge la configuration de sauvegarde depuis le fichier JSON."""
     defaults = {'frequency': 'off', 'last_backup': '', 'max_backups': 30, 'backup_path': ''}
@@ -132,6 +163,8 @@ def api_upload_image():
     f = request.files['file']
     if f.filename == '' or not allowed_file(f.filename):
         return jsonify({'success': False, 'error': 'Fichier non autorisé (png, jpg, webm)'}), 400
+    if not allowed_upload_content(f):
+        return jsonify({'success': False, 'error': 'Fichier invalide (contenu non reconnu)'}), 400
     entity = request.form.get('entity', 'general')
     entity_id = request.form.get('entity_id', '0')
     rel_path = _save_uploaded_image(f, entity, entity_id)
@@ -178,6 +211,8 @@ def api_image_library_upload():
     f = request.files['file']
     if f.filename == '' or not allowed_file(f.filename):
         return jsonify({'success': False, 'error': 'Fichier non autorisé (png, jpg, webm)'}), 400
+    if not allowed_upload_content(f):
+        return jsonify({'success': False, 'error': 'Fichier invalide (contenu non reconnu)'}), 400
 
     entity = request.form.get('entity', 'library')
     entity_id = request.form.get('entity_id', '0')

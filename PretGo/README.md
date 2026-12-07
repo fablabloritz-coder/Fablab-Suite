@@ -881,6 +881,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v1.26.1 — 2026-12-07
+
+#### Sécurité : images et messages
+
+- Les images de matériel sont vérifiées par leur contenu réel (PNG, JPEG, GIF, WebP).
+- Les erreurs SMTP et d'imprimante ne renvoient plus le détail technique ; il reste dans les journaux.
+
+---
+
 ### v1.26.0 — 2026-12-06
 
 #### Connexion FabDesk (OIDC) optionnelle

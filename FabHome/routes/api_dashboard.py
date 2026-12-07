@@ -345,7 +345,7 @@ def api_create_grid_widget():
         return jsonify(error=str(e)), 400
     except Exception as e:
         logger.error(f"Erreur création widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>', methods=['PUT'])
@@ -400,7 +400,7 @@ def api_update_grid_widget(wid):
         return jsonify(error=str(e)), 400
     except Exception as e:
         logger.error(f"Erreur mise à jour widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>/move', methods=['POST'])
@@ -429,7 +429,7 @@ def api_move_grid_widget(wid):
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur déplacement widget: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>', methods=['DELETE'])
@@ -440,7 +440,7 @@ def api_delete_grid_widget(wid):
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur suppression widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 # ── API : Widgets ─────────────────────────────────────────

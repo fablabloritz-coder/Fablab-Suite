@@ -137,7 +137,7 @@ def api_calendar_events():
 
     except Exception as e:
         logging.error(f"Erreur CalDAV: {e}")
-        return jsonify(error=str(e)), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 # Proxy favicon

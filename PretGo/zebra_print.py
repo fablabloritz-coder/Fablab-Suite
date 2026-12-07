@@ -9,7 +9,10 @@ imprimante Zebra via port série (COM/ttyS).
 Installation :  pip install pyserial
 """
 
+import logging
 import time
+
+_log = logging.getLogger(__name__)
 
 
 def envoyer_zpl(port, baud, zpl_commands, timeout=5):
@@ -59,16 +62,18 @@ def envoyer_zpl(port, baud, zpl_commands, timeout=5):
         ser.close()
         return {'success': True, 'printed': printed}
 
-    except serial.SerialException as e:
+    except serial.SerialException:
+        _log.warning('Erreur port série (%s)', port, exc_info=True)
         return {
             'success': False,
-            'error': f'Erreur port série ({port}) : {str(e)}',
+            'error': f'Erreur port série ({port}) — consultez les journaux du serveur.',
             'printed': 0
         }
-    except Exception as e:
+    except Exception:
+        _log.warning('Erreur inattendue à l\'impression', exc_info=True)
         return {
             'success': False,
-            'error': f'Erreur inattendue : {str(e)}',
+            'error': 'Erreur inattendue — consultez les journaux du serveur.',
             'printed': 0
         }
 
@@ -105,13 +110,15 @@ def tester_connexion(port, baud, timeout=3):
             'success': True,
             'response': response.decode('utf-8', errors='replace')
         }
-    except serial.SerialException as e:
+    except serial.SerialException:
+        _log.warning('Connexion impossible au port %s', port, exc_info=True)
         return {
             'success': False,
-            'error': f'Impossible de se connecter au port {port} : {str(e)}'
+            'error': f'Impossible de se connecter au port {port} — consultez les journaux du serveur.'
         }
-    except Exception as e:
+    except Exception:
+        _log.warning('Test d\'imprimante impossible', exc_info=True)
         return {
             'success': False,
-            'error': str(e)
+            'error': 'Test d\'imprimante impossible — consultez les journaux du serveur.'
         }

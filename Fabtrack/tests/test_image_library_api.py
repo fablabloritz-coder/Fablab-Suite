@@ -40,7 +40,7 @@ class ImageLibraryApiTests(unittest.TestCase):
 
     def test_upload_and_list_image_library(self):
         payload = {
-            'file': (io.BytesIO(b'fake-png-data'), 'test.png'),
+            'file': (io.BytesIO(b'\x89PNG\r\n\x1a\nfake-png-data'), 'test.png'),
             'entity': 'library',
             'entity_id': '0',
             'entity_hint': 'materiaux',
@@ -62,7 +62,7 @@ class ImageLibraryApiTests(unittest.TestCase):
 
     def test_delete_refuses_when_image_is_in_use(self):
         payload = {
-            'file': (io.BytesIO(b'fake-png-data'), 'in_use.png'),
+            'file': (io.BytesIO(b'\x89PNG\r\n\x1a\nfake-png-data'), 'in_use.png'),
             'entity': 'library',
             'entity_id': '0',
             'entity_hint': 'machines',

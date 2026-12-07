@@ -35,7 +35,7 @@ def api_create_profile():
         return jsonify(id=profile_id), 201
     except Exception as e:
         logger.error(f"Erreur création profil: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/profiles/<int:profile_id>', methods=['PUT'])
@@ -112,4 +112,4 @@ def api_update_settings():
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur mise à jour réglages: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500

@@ -38,7 +38,7 @@ def api_create_service():
         return jsonify(id=sid), 201
     except Exception as e:
         logger.error(f"Erreur création service: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/services/<int:sid>', methods=['PUT'])
@@ -333,7 +333,7 @@ def api_service_proxy(sid):
         data = _fetch_json(target)
         return jsonify(data)
     except Exception as e:
-        return jsonify(error=str(e)), 502
+        return jsonify(error='Service injoignable'), 502
 
 
 @bp.route('/api/services/<int:sid>/test')
