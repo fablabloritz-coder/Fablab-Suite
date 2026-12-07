@@ -173,10 +173,10 @@ Exemple pour le Keycloak FabDesk :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
-FABSUITE_OIDC_ISSUER=https://authdesk.multiycat.fr/realms/fabdesk
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
 FABSUITE_OIDC_CLIENT_ID=fabhome
-FABSUITE_OIDC_CLIENT_SECRET=le-secret-du-client
-FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.fr/oidc/callback
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
 FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
 ```
 
@@ -190,8 +190,9 @@ redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
 utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
 dans l'ID token. Le groupe admin doit figurer dans cette revendication.
 
-Le secret OIDC se place uniquement dans `.env` (ignoré par git), jamais dans le
-dépôt ni dans la base.
+Le secret OIDC se place uniquement dans l'environnement de l'application (variables
+exportées, `.env` exporté ou `environment:` Docker), jamais dans le dépôt ni dans la base.
+Le `.env` racine n'est pas transmis automatiquement aux conteneurs.
 
 ## Icônes
 

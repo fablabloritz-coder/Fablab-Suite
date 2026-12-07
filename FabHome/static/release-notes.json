@@ -436,6 +436,87 @@
         "Réglages : l'onglet FabBoard disparaît ; son URL vient désormais du registre des applications FabSuite, et le launchpad fournit l'accès direct comme le lien vers les paramètres FabBoard."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.2"
+    },
+    {
+      "version": "1.9.1",
+      "date": "2026-12-01",
+      "title": "Modifier le widget : largeurs Bento et réglages allégés",
+      "notes": [
+        "Modifier le widget : la largeur s'exprime en fractions Bento (3/12 à 12/12), comme pour les groupes, et la hauteur ainsi que les tailles d'icône et de texte héritées de l'ancienne grille disparaissent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.1"
+    },
+    {
+      "version": "1.9.0",
+      "date": "2026-12-01",
+      "title": "Launchpad et menus d'édition allégés",
+      "notes": [
+        "Launchpad : la commande de mise à jour s'affiche en texte sélectionnable, sans copie automatique, pour ne plus déclencher les alertes ClickFix.",
+        "Modifier le groupe : la largeur s'exprime en fractions Bento (3/12 à 12/12), et la hauteur ainsi que les tailles de texte héritées de l'ancienne grille disparaissent.",
+        "Réglages : l'onglet FabLab Suite et les modales d'ajout manuel sont retirés, les applications étant enregistrées nativement par l'installation et la mise à jour."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.0"
+    },
+    {
+      "version": "1.8.1",
+      "date": "2026-11-30",
+      "title": "Launchpad et vérification des mises à jour fiabilisés",
+      "notes": [
+        "Launchpad : le bloc « Applications FabSuite » affiche à nouveau ses titres et ses mises à jour ; une erreur de portée JavaScript laissait les panneaux vides.",
+        "Vérification des mises à jour : repli borné à 6 s, watchdog de 15 s et libération garantie du bouton, sans relire les manifestes au chargement."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.8.1"
+    },
+    {
+      "version": "1.8.0",
+      "date": "2026-11-30",
+      "title": "Accueil Bento et launchpad fiabilisés",
+      "notes": [
+        "Accueil : la disposition Bento est persistée (6/3/3 + 6/6), les badges de largeur sont visibles en édition et le rendu se rapproche de la maquette.",
+        "Launchpad : l'ancien widget FabSuite masqué ne bloque plus les cases de la grille ; sa place se libère quand une autre carte la réclame, sans jamais superposer deux cartes.",
+        "Bouton Vérifier : la vérification automatique au chargement ne désactive plus le bouton et ne relit plus les manifestes ; un clic l'occupe le temps du contrôle puis le libère, même si l'affichage échoue."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.8.0"
+    },
+    {
+      "version": "1.7.4",
+      "date": "2026-11-15",
+      "title": "Cache et compression HTTP",
+      "notes": [
+        "Le navigateur garde desormais les fichiers CSS, JavaScript et images une heure (Cache-Control public, max-age=3600), ce qui supprime une revalidation a chaque page ; les pages HTML et les reponses JSON sont compressees en gzip quand le navigateur l'accepte (Vary: Accept-Encoding)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.4"
+    },
+    {
+      "version": "1.7.3",
+      "date": "2026-11-15",
+      "title": "Attente de verrou SQLite",
+      "notes": [
+        "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.3"
+    },
+    {
+      "version": "1.7.2",
+      "date": "2026-11-15",
+      "title": "Tests automatises dans la CI",
+      "notes": [
+        "Nouvelle suite de tests FabHome : accueil, API des profils (creation, renommage, suppression, refus du profil par defaut), sante et manifeste FabSuite.",
+        "Les tests FabHome et FabInventory tournent desormais a chaque push dans le job matriciel de la CI."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.2"
+    },
+    {
+      "version": "1.7.1",
+      "date": "2026-05-14",
+      "title": "Lisibilité des cellules et des widgets",
+      "notes": [
+        "Cellules carrées restaurées : la mesure se fait sur la hauteur réelle de la cellule, sans débordement de la grille.",
+        "Libellés des raccourcis toujours visibles, y compris dans les petites cellules.",
+        "Dimensionnement de la grille et des widgets entièrement en CSS pour un rendu stable à toutes les résolutions.",
+        "Correction de l'affichage des informations tronquées dans les widgets de liste."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.7.1"
     }
   ],
   "_source": "manuel"

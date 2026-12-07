@@ -883,10 +883,10 @@ Exemple pour le Keycloak FabDesk :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
-FABSUITE_OIDC_ISSUER=https://authdesk.multiycat.fr/realms/fabdesk
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
 FABSUITE_OIDC_CLIENT_ID=pretgo
-FABSUITE_OIDC_CLIENT_SECRET=le-secret-du-client
-FABSUITE_OIDC_REDIRECT_URL=https://pretgo.example.fr/oidc/callback
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://pretgo.example.org/oidc/callback
 FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
 ```
 
