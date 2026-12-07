@@ -169,12 +169,20 @@
     /* Vérification manuelle : relit d'abord les manifestes des apps — sinon
        la version installée reste celle de la dernière annonce — puis force
        la comparaison GitHub (?refresh=1), sans attendre le cache de 300 s. */
+    function csrfToken() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
     function checkNow(fetchImpl) {
         var doFetch = fetchImpl || fetch;
+        var headers = { 'Accept': 'application/json' };
+        var token = csrfToken();
+        if (token) headers['X-CSRF-Token'] = token;
         return Promise.resolve().then(function () {
             return doFetch('/api/suite/apps/refresh', {
                 method: 'POST',
-                headers: { 'Accept': 'application/json' },
+                headers: headers,
                 credentials: 'same-origin'
             });
         }).catch(function () {
@@ -259,6 +267,10 @@
     var notificationsAt = 0;
 
     function setBellCount(items) {
+        if (bell) {
+            bell.setAttribute('aria-label', items.length
+                ? 'Notifications (' + items.length + ')' : 'Notifications');
+        }
         if (!bellCount) return;
         if (!items.length) {
             bellCount.hidden = true;
@@ -363,6 +375,11 @@
         bellPanel.hidden = !open;
         bell.setAttribute('aria-expanded', open ? 'true' : 'false');
         bell.classList.toggle('is-open', open);
+        if (open) {
+            bellPanel.focus();
+        } else if (bellPanel.contains(document.activeElement)) {
+            bell.focus();
+        }
     }
 
     if (bell && bellPanel) {

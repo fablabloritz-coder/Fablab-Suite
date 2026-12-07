@@ -59,6 +59,7 @@ function element(tagName) {
   };
 }
 
+const bell = element("button");
 const bellCount = element("span");
 const bellList = element("ul");
 const bellEmpty = element("p");
@@ -67,6 +68,7 @@ const bellError = element("p");
 
 const context = {
   document: { createElement: element },
+  bell,
   bellCount,
   bellList,
   bellEmpty,
@@ -102,6 +104,7 @@ payload.empty = {
   loadingHidden: bellLoading.hidden,
   errorHidden: bellError.hidden,
   itemCount: bellList.children.length,
+  bellLabel: bell.attributes["aria-label"],
 };
 
 bellLoading.hidden = true;

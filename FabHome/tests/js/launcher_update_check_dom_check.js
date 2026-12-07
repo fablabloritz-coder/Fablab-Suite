@@ -35,9 +35,19 @@ function extractFunction(code, name) {
   throw new Error(`fonction non terminée : ${name}`);
 }
 
+const sandbox = {
+  // Le POST de vérification doit être accepté par la protection CSRF du
+  // serveur : on fournit le jeton que la page rend dans son <meta>.
+  document: {
+    querySelector() {
+      return { getAttribute() { return "jeton-test"; } };
+    },
+  },
+};
 const checkNow = vm.runInNewContext(
-  `(function () { ${extractFunction(source, "checkNow")} return checkNow; })()`,
-  {},
+  `(function () { ${extractFunction(source, "csrfToken")} `
+  + `${extractFunction(source, "checkNow")} return checkNow; })()`,
+  sandbox,
 );
 
 async function run(refreshFails) {

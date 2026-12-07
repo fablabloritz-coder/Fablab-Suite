@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{ csrf_script }}
     <title>FabHome · Loritz'Labs</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -40,7 +42,7 @@
                               aria-live="polite" hidden></span>
                     </button>
                     <div class="lz-bell-panel" id="lz-bell-panel"
-                         data-lz-bell-panel role="dialog"
+                         data-lz-bell-panel role="dialog" tabindex="-1"
                          aria-label="Notifications FabSuite" hidden>
                         <p class="lz-bell-title">Notifications</p>
                         <p class="lz-bell-loading" data-lz-bell-loading>
@@ -178,7 +180,7 @@
                 <span data-lz-check-when>Vérification des mises à jour…</span>
                 <span class="lz-check-time" data-lz-check-time></span>
                 <span data-lz-check-suffix></span>
-                <button type="button" class="btn btn-sm btn-outline-secondary lz-check"
+                <button type="button" class="btn btn-sm btn-outline-secondary lz-check-now"
                         data-lz-check-updates
                         aria-label="Vérifier les mises à jour maintenant"
                         title="Relire les versions installées et comparer à GitHub, sans attendre le cache">

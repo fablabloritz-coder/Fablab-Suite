@@ -1117,7 +1117,7 @@ body.lz-theme-dark .lz-flash--error {
     white-space: nowrap;
 }
 
-.lz-check {
+.lz-check-now {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1126,7 +1126,7 @@ body.lz-theme-dark .lz-flash--error {
     font-size: 11px;
 }
 
-.lz-check.is-busy .bi {
+.lz-check-now.is-busy .bi {
     animation: lz-check-spin 0.9s linear infinite;
 }
 
@@ -1193,7 +1193,7 @@ body.lz-theme-dark .lz-flash--error {
         max-height: 70vh;
     }
 
-    .lz-check {
+    .lz-check-now {
         margin-left: 2px;
         padding: 1px 6px;
     }
@@ -2111,7 +2111,7 @@ body.lz-theme-light .launchpad-app {
         animation: none;
     }
 
-    .lz-check.is-busy .bi {
+    .lz-check-now.is-busy .bi {
         animation: none;
     }
 }

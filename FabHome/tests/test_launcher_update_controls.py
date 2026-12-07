@@ -217,6 +217,29 @@ class LauncherMarkupTest(unittest.TestCase):
         self.assertIn("Vérifier", body)
         self.assertIn("data-lz-check-label", body)
 
+    def test_le_poste_de_verification_porte_le_jeton_csrf(self):
+        body = self._home()
+        token = re.search(
+            r'<meta name="csrf-token" content="([^"]+)"', body)
+        self.assertIsNotNone(token, "jeton CSRF absent du lanceur")
+        script = (APP_DIR / "static" / "js" / "launcher.js").read_text(
+            encoding="utf-8")
+        self.assertIn("X-CSRF-Token", script)
+
+        # En production, TESTING est faux : un POST sans jeton doit être
+        # refusé, sinon le bouton « Vérifier » ne relit jamais les manifestes.
+        previous = self.app.config.get("TESTING")
+        self.app.config["TESTING"] = False
+        try:
+            refused = self.client.post("/api/suite/apps/refresh")
+            self.assertEqual(refused.status_code, 403)
+            accepted = self.client.post(
+                "/api/suite/apps/refresh",
+                headers={"X-CSRF-Token": token.group(1)})
+            self.assertEqual(accepted.status_code, 200)
+        finally:
+            self.app.config["TESTING"] = previous
+
     def test_launcher_js_ne_melange_plus_tag_et_version(self):
         script = (APP_DIR / "static" / "js" / "launcher.js").read_text(
             encoding="utf-8")
