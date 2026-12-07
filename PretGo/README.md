@@ -212,7 +212,9 @@ mise à jour, reconstruire l'image (`docker compose up -d --build pretgo`).
 (HTTP 200) avec le message « Pronote injoignable, tournée indisponible. » ;
 le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
 SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
-la base. `routes/tournee.py` ne fait que lire ; aucun schéma n'est modifié.
+la base. Le calcul de la tournée ne fait que lire ; seuls les réglages
+explicitement enregistrés depuis la page (disposition, lieu de repli) écrivent
+dans `parametres`, sans modifier le schéma.
 
 ### Annuaire et synchro Pronote
 
