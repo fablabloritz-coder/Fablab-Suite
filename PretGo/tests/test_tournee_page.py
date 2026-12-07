@@ -159,7 +159,7 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Tournée du jour", response.get_data(as_text=True))
 
-    def test_page_defaults_to_the_full_school_day(self):
+    def test_page_defaults_to_the_tour_departure_time(self):
         from routes import tournee as tournee_route
 
         with mock.patch.object(
@@ -169,13 +169,15 @@ class TourneePageTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         _args, kwargs = get.call_args
-        self.assertEqual(kwargs["day_start"], dt.time(8, 0))
-        self.assertEqual(kwargs["day_end"], dt.time(18, 0))
+        self.assertIsNone(kwargs["day_start"])
+        self.assertIsNone(kwargs["day_end"])
+        self.assertEqual(kwargs["tournee_minutes"], 45)
         body = response.get_data(as_text=True)
-        self.assertIn("Journée complète", body)
-        self.assertIn("08:00–18:00", body)
+        self.assertIn("Tournée de 45 min", body)
+        self.assertIn("Heure de départ", body)
+        self.assertNotIn("Journée complète", body)
 
-    def test_page_accepts_a_custom_range_as_an_advanced_option(self):
+    def test_page_accepts_an_explicit_range_for_existing_callers(self):
         from routes import tournee as tournee_route
 
         with mock.patch.object(
@@ -191,8 +193,8 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(kwargs["day_end"], dt.time(12, 0))
         body = response.get_data(as_text=True)
         self.assertIn("09:00–12:00", body)
+        self.assertIn("Plage horaire", body)
         self.assertNotIn("Journée complète", body)
-        self.assertIn("Option avancée", body)
 
     def test_fallback_place_is_saved_in_the_database(self):
         response = self.admin.post(
@@ -238,6 +240,31 @@ class TourneePageTests(unittest.TestCase):
         ):
             self.assertIn(expected, body)
         self.assertIn("no-store", response.headers["Cache-Control"])
+
+    def test_page_shows_the_pause_banner_with_a_resume_button(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["pause_notice"] = {
+            "active": True,
+            "count": 4,
+            "total": 4,
+            "resume_at": "13:00",
+            "message": (
+                "La tournée de 12:30 tombe pendant la pause méridienne "
+                "(4 élèves sur 4). Reprendre à 13:00."
+            ),
+        }
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._url("12:30"))
+
+        body = response.get_data(as_text=True)
+        self.assertIn("tombe pendant la pause méridienne", body)
+        self.assertIn("Reprendre à 13:00", body)
+        self.assertIn("time=13:00", body)
+        self.assertIn("duree=45", body)
 
     def test_page_makes_a_partial_selection_visible(self):
         from routes import tournee as tournee_route
@@ -306,7 +333,7 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(run.call_count, 2)
 
-    def test_service_defaults_to_the_full_school_day(self):
+    def test_service_defaults_to_the_instant(self):
         import tournee_service
 
         with mock.patch.object(
@@ -320,8 +347,9 @@ class TourneePageTests(unittest.TestCase):
             )
 
         _args, kwargs = run.call_args
-        self.assertEqual(kwargs["day_start"], dt.time(8, 0))
-        self.assertEqual(kwargs["day_end"], dt.time(18, 0))
+        self.assertIsNone(kwargs["day_start"])
+        self.assertIsNone(kwargs["day_end"])
+        self.assertEqual(kwargs["tournee_minutes"], 45)
 
     def _print_url(self):
         return self._url().replace("/tournee?", "/tournee/imprimer?")
@@ -336,7 +364,8 @@ class TourneePageTests(unittest.TestCase):
 
         body = response.get_data(as_text=True)
         self.assertIn("/tournee/imprimer", body)
-        self.assertIn("Imprimer la tournée", body)
+        self.assertIn("time=10:30", body)
+        self.assertIn("Planning du jour (imprimable)", body)
 
     def test_print_page_requires_login(self):
         response = self.client.get(self._print_url())
@@ -358,7 +387,12 @@ class TourneePageTests(unittest.TestCase):
         first_args, first_kwargs = get.call_args_list[0]
         second_args, second_kwargs = get.call_args_list[1]
         self.assertEqual(first_args, second_args)
-        self.assertEqual(first_kwargs, second_kwargs)
+        # La page est un parcours a un instant ; la feuille reste le planning
+        # de la journee complete, comme avant P30.
+        self.assertIsNone(first_kwargs["day_start"])
+        self.assertEqual(first_kwargs["tournee_minutes"], 45)
+        self.assertEqual(second_kwargs["day_start"], dt.time(8, 0))
+        self.assertEqual(second_kwargs["day_end"], dt.time(18, 0))
 
         page_body = page.get_data(as_text=True)
         print_body = printable.get_data(as_text=True)
@@ -372,7 +406,7 @@ class TourneePageTests(unittest.TestCase):
             self.assertIn(expected, page_body)
             self.assertIn(expected, print_body)
         self.assertEqual(print_body.count('class="checkbox"'), 1)
-        self.assertIn("Feuille de saisie — à reporter dans PretGo au retour.", print_body)
+        self.assertIn("Planning de la journée", print_body)
         self.assertIn("Heure de génération", print_body)
         self.assertIn("Ordre de visite", print_body)
         self.assertIn("Créneau, puis salle", print_body)
@@ -441,7 +475,7 @@ class TourneePageTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            "Aucun élève à retrouver en cours sur cette plage horaire.", body
+            "Aucun élève à retrouver en cours sur cette journée.", body
         )
         self.assertNotIn('class="checkbox"', body)
 

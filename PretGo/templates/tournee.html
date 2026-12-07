@@ -42,6 +42,18 @@
         {{ entry.recommendation }}
     </div>
     {% endif %}
+    {% if entry.room_change %}
+    <div class="small mt-1">
+        <span class="badge text-bg-light border">Change de salle</span>
+        à {{ entry.room_change.at }} → {{ entry.room_change.room }}
+    </div>
+    {% endif %}
+    {% if entry.ends_before_tour %}
+    <div class="small mt-1 text-muted">
+        <i class="bi bi-hourglass-split me-1"></i>Cours terminé à {{ entry.ends_before_tour }},
+        avant la fin de la tournée.
+    </div>
+    {% endif %}
 {%- endmacro %}
 
 {% block content %}
@@ -52,17 +64,22 @@
         </h1>
         <div class="text-muted small">
             {{ day.strftime('%d/%m/%Y') }}
+            {% if window_mode %}
             · {{ day_start.strftime('%H:%M') }}–{{ day_end.strftime('%H:%M') }}
-            {% if full_day %}<span class="badge text-bg-light border ms-1">Journée complète</span>{% endif %}
-            · maintenant {{ at.strftime('%H:%M') }}
+            <span class="badge text-bg-light border ms-1">Plage horaire</span>
+            {% else %}
+            · départ {{ at.strftime('%H:%M') }}
+            <span class="badge text-bg-light border ms-1">Tournée de {{ tournee_minutes }} min</span>
+            {% endif %}
             · ordre : {{ tri_labels[tri_effectif] }}
         </div>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
         <a class="btn btn-outline-dark"
-           href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), debut=day_start.strftime('%H:%M'), fin=day_end.strftime('%H:%M'), tri=tri) }}"
-           target="_blank" rel="noopener">
-            <i class="bi bi-printer-fill"></i> Imprimer la tournée
+           href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), tri=tri) }}"
+           target="_blank" rel="noopener"
+           title="Toute la journée 08:00–18:00, sous forme de planning">
+            <i class="bi bi-printer-fill"></i> Planning du jour (imprimable)
         </a>
         {% if data %}
         <div class="text-muted small text-end">
@@ -82,7 +99,20 @@
                 <input type="date" class="form-control" id="tournee-date" name="date"
                        value="{{ day.isoformat() }}" required>
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-md-2">
+                <label for="tournee-heure" class="form-label small mb-1">Heure de départ</label>
+                <input type="time" class="form-control" id="tournee-heure" name="time"
+                       value="{{ at.strftime('%H:%M') }}" required>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="tournee-duree" class="form-label small mb-1">Durée</label>
+                <select class="form-select" id="tournee-duree" name="duree">
+                    {% for minutes in [30, 45, 60] %}
+                    <option value="{{ minutes }}" {% if tournee_minutes == minutes %}selected{% endif %}>{{ minutes }} min</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
                 <label for="tournee-tri" class="form-label small mb-1">Ordre de visite</label>
                 <select class="form-select" id="tournee-tri" name="tri">
                     <optgroup label="Par défaut">
@@ -106,31 +136,27 @@
                 </a>
             </div>
         </form>
-        <details class="mt-2">
-            <summary class="small text-muted">Option avancée — plage horaire personnalisée</summary>
-            <div class="row g-2 align-items-end mt-1">
-                <div class="col-6 col-md-3">
-                    <label for="tournee-debut" class="form-label small mb-1">Début</label>
-                    <input type="time" class="form-control form-control-sm" id="tournee-debut"
-                           name="debut" value="{{ day_start.strftime('%H:%M') }}">
-                </div>
-                <div class="col-6 col-md-3">
-                    <label for="tournee-fin" class="form-label small mb-1">Fin</label>
-                    <input type="time" class="form-control form-control-sm" id="tournee-fin"
-                           name="fin" value="{{ day_end.strftime('%H:%M') }}">
-                </div>
-                <div class="col-12 col-md-6 small text-muted">
-                    Par défaut : journée complète 08:00–18:00. Une plage plus courte
-                    reste possible, elle est alors indiquée en haut de page.
-                </div>
-            </div>
-        </details>
         <div class="small text-muted mt-2">
-            <i class="bi bi-clock-history"></i>
-            Résultat conservé {{ cache_minutes }} minutes pour cette date et cette plage.
+            <i class="bi bi-signpost-split"></i>
+            Une seule salle par personne à cet instant : le parcours se fait à pied,
+            sans doublon. La durée signale les changements de salle et les cours qui
+            se terminent pendant la tournée. Résultat conservé {{ cache_minutes }} minutes.
         </div>
     </div>
 </div>
+
+{% if data and data.pause_notice and data.pause_notice.active %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+    <i class="bi bi-cup-hot-fill"></i>
+    <span class="flex-grow-1">{{ data.pause_notice.message }}</span>
+    {% if data.pause_notice.resume_at %}
+    <a class="btn btn-sm btn-dark"
+       href="{{ url_for('tournee.index', date=day.isoformat(), time=data.pause_notice.resume_at, duree=tournee_minutes, tri=tri) }}">
+        <i class="bi bi-arrow-clockwise"></i> Reprendre à {{ data.pause_notice.resume_at }}
+    </a>
+    {% endif %}
+</div>
+{% endif %}
 
 {% if error %}
 <div class="alert alert-warning" role="alert">
@@ -174,6 +200,7 @@
                   class="d-flex flex-wrap gap-2 align-items-center">
                 <input type="hidden" name="date" value="{{ day.isoformat() }}">
                 <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                <input type="hidden" name="duree" value="{{ tournee_minutes }}">
                 <input type="hidden" name="action" value="import">
                 <input type="file" name="fichier"
                        class="form-control form-control-sm w-auto"
@@ -219,6 +246,7 @@
                                     <form method="post" action="{{ url_for('tournee.etablissement') }}">
                                         <input type="hidden" name="date" value="{{ day.isoformat() }}">
                                         <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                                        <input type="hidden" name="duree" value="{{ tournee_minutes }}">
                                         <input type="hidden" name="action" value="remove_zone">
                                         <input type="hidden" name="zone_id" value="{{ zone.id }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1"
@@ -238,6 +266,7 @@
                 <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-1">
                     <input type="hidden" name="date" value="{{ day.isoformat() }}">
                     <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                    <input type="hidden" name="duree" value="{{ tournee_minutes }}">
                     <input type="hidden" name="action" value="add_zone">
                     <div class="col-4">
                         <input type="text" name="zone_id" class="form-control form-control-sm"
@@ -276,6 +305,7 @@
                                     <form method="post" action="{{ url_for('tournee.etablissement') }}">
                                         <input type="hidden" name="date" value="{{ day.isoformat() }}">
                                         <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                                        <input type="hidden" name="duree" value="{{ tournee_minutes }}">
                                         <input type="hidden" name="action" value="remove_room">
                                         <input type="hidden" name="index" value="{{ loop.index0 }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1"
@@ -295,6 +325,7 @@
                 <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-1">
                     <input type="hidden" name="date" value="{{ day.isoformat() }}">
                     <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                    <input type="hidden" name="duree" value="{{ tournee_minutes }}">
                     <input type="hidden" name="action" value="add_room">
                     <div class="col-5">
                         <input type="text" name="motif" class="form-control form-control-sm"
@@ -324,6 +355,7 @@
         <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
             <input type="hidden" name="date" value="{{ day.isoformat() }}">
             <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+            <input type="hidden" name="duree" value="{{ tournee_minutes }}">
             <input type="hidden" name="action" value="meta">
             <div class="col-12 col-md-5">
                 <label for="tournee-etablissement" class="form-label small mb-1">
@@ -358,8 +390,7 @@
         <form method="post" action="{{ url_for('tournee.etablissement') }}" class="row g-2 align-items-end">
             <input type="hidden" name="date" value="{{ day.isoformat() }}">
             <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
-            <input type="hidden" name="debut" value="{{ day_start.strftime('%H:%M') }}">
-            <input type="hidden" name="fin" value="{{ day_end.strftime('%H:%M') }}">
+            <input type="hidden" name="duree" value="{{ tournee_minutes }}">
             <input type="hidden" name="action" value="fallback">
             <div class="col-12 col-md-8">
                 <label for="tournee-lieu-repli" class="form-label small mb-1">
@@ -445,7 +476,13 @@
 </div>
 {% else %}
 <div class="alert alert-success" role="alert">
-    <i class="bi bi-check-circle me-2"></i>Aucun élève à retrouver en cours sur cette plage horaire.
+    <i class="bi bi-check-circle me-2"></i>Aucun élève à retrouver en cours à cet instant.
+    {% if data.pause_notice and data.pause_notice.active %}
+    <div class="small mt-1">
+        La tournée est vide parce qu'elle tombe pendant la pause :
+        utilisez le bouton de reprise ci-dessus.
+    </div>
+    {% endif %}
 </div>
 {% endif %}
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+from typing import Optional
+
 from flask import (
     Blueprint,
     current_app,
@@ -21,6 +23,7 @@ from tournee_lib import (
     DEFAULT_DAY_END,
     DEFAULT_DAY_START,
     DEFAULT_SORT_MODE,
+    DEFAULT_TOURNEE_MINUTES,
     FALLBACK_SETTING_KEY,
     NO_FALLBACK_LABEL,
     SORT_ETABLISSEMENT,
@@ -36,6 +39,7 @@ from tournee_lib import (
     layout_to_json,
     new_layout,
     normalize_sort_mode,
+    normalize_tournee_minutes,
     parse_layout_text,
     read_layout,
     remove_room,
@@ -96,10 +100,13 @@ def _back_to_tournee() -> dict[str, str]:
     raw_time = (request.form.get("time") or "").strip()
     raw_start = (request.form.get("debut") or "").strip()
     raw_end = (request.form.get("fin") or "").strip()
+    raw_duree = (request.form.get("duree") or "").strip()
     if raw_date:
         target["date"] = raw_date
     if raw_time:
         target["time"] = raw_time
+    if raw_duree:
+        target["duree"] = str(normalize_tournee_minutes(raw_duree))
     if raw_start:
         target["debut"] = raw_start
     if raw_end:
@@ -107,12 +114,16 @@ def _back_to_tournee() -> dict[str, str]:
     return target
 
 
-def _day_window(raw_start: str, raw_end: str) -> tuple[dt.time, dt.time]:
-    """Journée complète par défaut ; une plage personnalisée reste possible."""
+def _day_window(
+    raw_start: str, raw_end: str
+) -> Optional[tuple[dt.time, dt.time]]:
+    """Plage explicite (planning imprime), ou ``None`` pour l'heure de depart."""
+    if not raw_start and not raw_end:
+        return None
     start = _parse_time(raw_start, DEFAULT_DAY_START)
     end = _parse_time(raw_end, DEFAULT_DAY_END)
     if start >= end:
-        return DEFAULT_DAY_START, DEFAULT_DAY_END
+        return None
     return start, end
 
 
@@ -120,8 +131,9 @@ def _load_tournee(
     day: dt.date,
     at: dt.time,
     requested: str,
-    day_start: dt.time,
-    day_end: dt.time,
+    day_start: Optional[dt.time],
+    day_end: Optional[dt.time],
+    tournee_minutes: int,
 ):
     """Charge la tournee et applique le tri, sans ecrire en base.
 
@@ -148,6 +160,7 @@ def _load_tournee(
             at,
             day_start=day_start,
             day_end=day_end,
+            tournee_minutes=tournee_minutes,
         )
     except TourneeUnavailable as exc:
         error = str(exc) or DEFAULT_ERROR
@@ -170,29 +183,32 @@ def index():
     raw_time = request.args.get("time", "").strip()
     raw_start = request.args.get("debut", "").strip()
     raw_end = request.args.get("fin", "").strip()
-    day_start, day_end = _day_window(raw_start, raw_end)
+    window = _day_window(raw_start, raw_end)
+    tournee_minutes = normalize_tournee_minutes(request.args.get("duree"))
 
-    # Une URL canonique fixe la date et la plage : un rafraichissement du
+    # Une URL canonique fixe la date et l'instant : un rafraichissement du
     # navigateur retombe ainsi sur le meme cache de 5 minutes.
     if not raw_date:
-        return redirect(
-            url_for(
-                "tournee.index",
-                date=now.date().isoformat(),
-                debut=day_start.strftime("%H:%M"),
-                fin=day_end.strftime("%H:%M"),
-                tri=normalize_sort_mode(request.args.get("tri")),
-            )
-        )
+        target = {
+            "date": now.date().isoformat(),
+            "time": now.time().replace(second=0, microsecond=0).strftime("%H:%M"),
+            "duree": tournee_minutes,
+            "tri": normalize_sort_mode(request.args.get("tri")),
+        }
+        if window is not None:
+            target["debut"] = window[0].strftime("%H:%M")
+            target["fin"] = window[1].strftime("%H:%M")
+        return redirect(url_for("tournee.index", **target))
 
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
+    day_start, day_end = window if window is not None else (None, None)
 
     # Le tri est applique apres le cache : changer de mode ou de disposition
     # ne relance aucune requete Pronote.
     requested = normalize_sort_mode(request.args.get("tri"))
     data, error, layout, layout_warning, effective = _load_tournee(
-        day, at, requested, day_start, day_end
+        day, at, requested, day_start, day_end, tournee_minutes
     )
     fallback_place = database.get_setting(FALLBACK_SETTING_KEY, "") or ""
 
@@ -216,10 +232,8 @@ def index():
             at=at,
             day_start=day_start,
             day_end=day_end,
-            full_day=(
-                day_start == DEFAULT_DAY_START
-                and day_end == DEFAULT_DAY_END
-            ),
+            window_mode=window is not None,
+            tournee_minutes=tournee_minutes,
             fallback_place=fallback_place,
             no_fallback_label=NO_FALLBACK_LABEL,
             cache_minutes=CACHE_TTL_SECONDS // 60,
@@ -248,15 +262,18 @@ def imprimer():
     now = dt.datetime.now()
     raw_date = request.args.get("date", "").strip()
     raw_time = request.args.get("time", "").strip()
-    day_start, day_end = _day_window(
+    # La feuille imprimee est un planning du jour : la journee complete est
+    # son defaut. Une plage explicite reste possible pour les appelants.
+    window = _day_window(
         request.args.get("debut", "").strip(),
         request.args.get("fin", "").strip(),
-    )
+    ) or (DEFAULT_DAY_START, DEFAULT_DAY_END)
+    day_start, day_end = window
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
     requested = normalize_sort_mode(request.args.get("tri"))
     data, error, _layout, _layout_warning, effective = _load_tournee(
-        day, at, requested, day_start, day_end
+        day, at, requested, day_start, day_end, DEFAULT_TOURNEE_MINUTES
     )
 
     response = make_response(
@@ -268,6 +285,7 @@ def imprimer():
             at=at,
             day_start=day_start,
             day_end=day_end,
+            full_day=(day_start, day_end) == (DEFAULT_DAY_START, DEFAULT_DAY_END),
             tri=requested,
             tri_effectif=effective,
             tri_labels=SORT_LABELS,

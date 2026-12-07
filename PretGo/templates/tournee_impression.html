@@ -3,20 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tournée imprimable — {{ day.strftime('%d/%m/%Y') }}</title>
+    <title>Planning du jour (imprimable) — {{ day.strftime('%d/%m/%Y') }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tournee-impression.css') }}">
 </head>
 <body>
 <main class="sheet" aria-label="Feuille de tournée imprimable">
     <header class="sheet-header">
-        <p class="sheet-kicker">PretGo · Feuille de tournée</p>
+        <p class="sheet-kicker">PretGo · Planning du jour (imprimable)</p>
         <h1 class="sheet-title">
-            Tournée du {{ day.strftime('%d/%m/%Y') }}
+            Planning du {{ day.strftime('%d/%m/%Y') }}
             de {{ day_start.strftime('%H:%M') }} à {{ day_end.strftime('%H:%M') }}
         </h1>
         <p class="sheet-reminder">
-            Feuille de saisie — à reporter dans PretGo au retour.
-            Aucune donnée n'est enregistrée depuis cette feuille.
+            Planning de la journée : un élève peut apparaître dans plusieurs cours.
+            Ce n'est pas un parcours de tournée. Aucune donnée n'est enregistrée
+            depuis cette feuille.
         </p>
         <dl class="sheet-meta">
             <div>
@@ -24,7 +25,7 @@
                 <dd>{{ day.strftime('%d/%m/%Y') }}</dd>
             </div>
             <div>
-                <dt>Plage horaire</dt>
+                <dt>{{ 'Journée complète' if full_day else 'Plage horaire' }}</dt>
                 <dd>{{ day_start.strftime('%H:%M') }}–{{ day_end.strftime('%H:%M') }}</dd>
             </div>
             <div>
@@ -109,8 +110,8 @@
     </table>
     {% else %}
     <section class="empty-state" role="status">
-        <strong>Aucun élève à retrouver en cours sur cette plage horaire.</strong>
-        <p>La feuille est vide pour cette date et cette plage.</p>
+        <strong>Aucun élève à retrouver en cours sur cette journée.</strong>
+        <p>La feuille est vide pour cette date.</p>
     </section>
     {% endif %}
 </main>

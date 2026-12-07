@@ -8099,3 +8099,58 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   confirmer sur le poste de Steven.
 - Le couple Windows `py -3` / `python` (resolveur du lanceur) n'a pas ete
   exerce sur Windows : un stub a servi a la place.
+
+## Passe « Tournée PretGo : retour à l'heure de départ » (P30)
+
+**Construit**
+- La tournée se prépare à une **heure de départ** : défaut à l'heure courante
+  (minute près, fuseau de l'établissement), modifiable pour préparer 10h à 9h.
+  En mode instantané, une seule salle par personne : `_schedule_entry` ne garde
+  que le cours en cours et `_teacher_entries` fait de même, y compris en
+  co-enseignement. Le tri par salle redevient un parcours à pied.
+- **Durée indicative** 30/45/60 min (45 par défaut) : `normalize_tournee_minutes`
+  borne la valeur, la durée ne crée aucun arrêt. Elle alimente deux
+  signalements par entrée : `room_change` (« change de salle à HH:MM → salle »)
+  et `ends_before_tour` (« cours terminé à HH:MM »). Gymnase et salles
+  extérieures ne sont jamais proposés, aucune salle n'est inventée.
+- **Bandeau pause** : actif si l'heure tombe pendant la pause ou si la majorité
+  des élèves est en « Déduction ». Le dénominateur ne compte que les élèves
+  (un personnel sans cours ne masque plus la pause), le bandeau affiche le
+  nombre et propose « Reprendre à HH:MM ». Plus de tournée vide sans explication.
+- **Journée complète** réservée à `tournee_impression.html`, libellé écran
+  « Planning du jour (imprimable) » ; `day_start`/`day_end` restent acceptés
+  pour l'impression et les appelants. L'impression force 8h–18h et reprend
+  l'heure de départ de la page pour ne pas filtrer les cours avec l'heure
+  courante. Le libellé de la feuille distingue « Journée complète » d'une
+  plage explicite.
+- **Contrat** : les quatre copies de `fabsuite_core/pretgo_client.py` valident
+  `mode`, `tournee_minutes` et un `pause_notice` toujours présent (mêmes clés
+  `active/count/total/at/resume_at`) ; `get_tournee` transmet `duree`,
+  `debut` et `fin`. API et service en instantané par défaut, CLI (`--duree`,
+  `--debut/--fin`) gardant la plage explicite.
+- Acquis P28 conservés : salle des professeurs prioritaire (G=3), lieu de repli,
+  distinction prof/personnel, pause/EPS, cours terminés masqués, lecture seule
+  Pronote. Boutons et charte inchangés.
+
+**Vérifié**
+- PretGo : 325 tests OK (dont `test_tournee_instant.py` : unicité par élève,
+  changement de salle, fin de cours, bandeau actif/inactif, personnel exclu du
+  dénominateur, co-enseignement, plage, sérialisation).
+- Racine : 508 tests OK. Contrat FabSuite : 20 tests OK. FabBoard (client,
+  widgets, JS) et CLI `tools/pronote/test_tournee.py` (63 tests) OK.
+- Revue indépendante : trois défauts corrigés — dénominateur du bandeau pause,
+  professeur dupliqué en co-enseignement, lien d'impression perdant l'heure ;
+  plus la restauration des 13 notes de version tronquées par le générateur
+  (44 entrées au lieu de 30).
+- Captures Playwright 1280 et 390 avant/après (`artifacts/tournee-2026-12-07-p30/`) :
+  avant, la page 8h–18h montre DUPONT deux fois ; après, 4 arrêts, une seule
+  salle par personne, badges « Change de salle » et « Cours terminé », salle des
+  professeurs déduite et lieu de repli « Vie scolaire ». Bandeau pause à 12h30 :
+  « 2 élèves sur 4 — Reprendre à 13:00 » avec bouton.
+
+**Non vérifié**
+- Le Pronote réel de Steven (salles, pause, emploi du temps adulte G=3) : les
+  captures et tests utilisent des payloads représentatifs.
+- Le déplacement réel dans l'établissement et la pertinence des signalements de
+  durée sur un vrai emploi du temps.
+- La fenêtre Windows : rien de spécifique à P30 n'y a été exercé.

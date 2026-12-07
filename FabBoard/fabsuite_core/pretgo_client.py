@@ -154,12 +154,28 @@ def _error_message(code: str, payload: Any, error: str) -> str:
 
 
 def _valid_tournee(payload: Any) -> bool:
-    return (
+    if not (
         isinstance(payload, dict)
         and isinstance(payload.get("stops"), list)
         and "count" in payload
         and "total" in payload
-    )
+    ):
+        return False
+    mode = payload.get("mode")
+    if mode is not None and mode not in ("instant", "window"):
+        return False
+    minutes = payload.get("tournee_minutes")
+    if minutes is not None:
+        try:
+            minutes = int(minutes)
+        except (TypeError, ValueError):
+            return False
+        if not 1 <= minutes <= 600:
+            return False
+    notice = payload.get("pause_notice")
+    if notice is not None and not isinstance(notice, dict):
+        return False
+    return True
 
 
 def _valid_menus(payload: Any) -> bool:
@@ -235,11 +251,23 @@ class PretGoClient:
         date: Optional[str] = None,
         time: Optional[str] = None,
         tri: Optional[str] = None,
+        duration: Optional[int] = None,
+        day_start: Optional[str] = None,
+        day_end: Optional[str] = None,
     ) -> PretGoResult:
+        """Tournee a un instant (defaut), ou planning avec day_start/day_end.
+
+        ``duration`` (30, 45 ou 60 minutes) ne cree aucun arret : PretGo s'en
+        sert pour signaler un changement de salle pendant le parcours. Sans
+        ``day_start``/``day_end``, l'API repond en mode instantane.
+        """
         query = {
             "date": str(date).strip() if date else "",
             "time": str(time).strip() if time else "",
             "tri": str(tri).strip() if tri else "",
+            "duree": str(duration).strip() if duration is not None else "",
+            "debut": str(day_start).strip() if day_start else "",
+            "fin": str(day_end).strip() if day_end else "",
         }
         query = {key: value for key, value in query.items() if value}
         return self._get("/api/fabsuite/tournee", query, _valid_tournee)

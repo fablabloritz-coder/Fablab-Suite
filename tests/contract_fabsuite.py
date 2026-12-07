@@ -107,6 +107,9 @@ class PretGoClientContractTests(unittest.TestCase):
         "total": 4,
         "truncated": True,
         "stops": [],
+        "mode": "instant",
+        "tournee_minutes": 45,
+        "pause_notice": {"active": False, "count": 0, "total": 4},
     }
     MENUS = {
         "week_start": "2026-12-07",
@@ -146,6 +149,31 @@ class PretGoClientContractTests(unittest.TestCase):
         )
         self.assertEqual(headers["Authorization"], "Bearer jeton-secret")
         self.assertEqual(timeout, 2)
+
+    def test_tournee_instantane_par_defaut_et_duree_optionnelle(self):
+        result = self.client.get_tournee(
+            date="2026-12-07",
+            duration=60,
+            day_start="09:00",
+            day_end="12:00",
+        )
+
+        self.assertTrue(result.ok)
+        url = self.calls[0][0]
+        self.assertIn("date=2026-12-07", url)
+        self.assertIn("duree=60", url)
+        self.assertIn("debut=09%3A00", url)
+        self.assertIn("fin=12%3A00", url)
+        # Aucun parametre de mode : c'est l'API qui decide du defaut instantane.
+        self.assertNotIn("mode=", url)
+
+    def test_tournee_avec_mode_inconnu_est_invalide(self):
+        self.response = (200, {**self.TOURNEE, "mode": "planning"}, "")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "invalid_response")
 
     def test_cache_frais_evite_un_second_appel(self):
         first = self.client.get_tournee(date="2026-12-07")

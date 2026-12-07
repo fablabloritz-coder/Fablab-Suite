@@ -934,6 +934,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.26.7 — 2026-12-07
+
+#### Tournée : l'heure de départ redevient le mode principal
+
+- La tournée se prépare à une heure de départ (défaut : maintenant, modifiable) : une seule salle par personne, aucun doublon, et le tri par salle redevient un parcours à pied.
+- Durée indicative 30/45/60 min (45 par défaut) : elle signale « change de salle à HH:MM → salle » et les cours qui se terminent avant l'arrivée, sans ajouter d'arrêt ni inventer de salle.
+- Bandeau pause méridienne : si l'heure tombe pendant la pause, ou si la majorité des élèves est en « Déduction », la page l'explique et propose « Reprendre à HH:MM » au lieu d'une tournée vide.
+- « Journée complète » reste uniquement dans la feuille « Planning du jour (imprimable) » : c'est un planning, pas un parcours ; /tournee ne l'utilise plus par défaut et debut/fin restent acceptés pour les appelants.
+- Contrat multi-app, widget FabBoard et CLI à jour ; acquis P28 conservés (salle des professeurs G=3, lieu de repli, distinction prof/personnel, pause/EPS, cours terminés masqués, lecture seule Pronote).
+
+---
+
 ### v1.26.6 — 2026-12-07
 
 #### Tournée : journée 8h-18h, alternatives et adultes
