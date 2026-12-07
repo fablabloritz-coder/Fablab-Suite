@@ -268,6 +268,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.35.1 — 2026-12-07
+
+#### Entretien : pied de page mobile et erreurs d'API
+
+- Pied de page du lanceur : la ligne d'état des mises à jour se replie au lieu d'élargir la page au-delà de l'écran (téléphone en paysage, tablette) ; 390, 360, 320 et 1440 restent inchangés
+- Le rafraîchissement, l'enregistrement et le test d'URL des apps n'exposent plus le détail d'une exception : message français constant, trace complète dans le journal serveur ; les erreurs 400/405 des API restent en JSON
+- La palette des raccourcis est définie une seule fois côté Python et reprise pour les libellés et les teintes ; un test échoue si le CSS ou le JS en diverge
+
+---
+
 ### v1.35.0 — 2026-12-07
 
 #### Lanceur : choisir son thème clair ou sombre

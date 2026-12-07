@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.35.1",
+      "date": "2026-12-07",
+      "title": "Entretien : pied de page mobile et erreurs d'API",
+      "notes": [
+        "Pied de page du lanceur : la ligne d'état des mises à jour se replie au lieu d'élargir la page au-delà de l'écran (téléphone en paysage, tablette) ; 390, 360, 320 et 1440 restent inchangés",
+        "Le rafraîchissement, l'enregistrement et le test d'URL des apps n'exposent plus le détail d'une exception : message français constant, trace complète dans le journal serveur ; les erreurs 400/405 des API restent en JSON",
+        "La palette des raccourcis est définie une seule fois côté Python et reprise pour les libellés et les teintes ; un test échoue si le CSS ou le JS en diverge"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.35.1"
+    },
+    {
       "version": "1.35.0",
       "date": "2026-12-07",
       "title": "Lanceur : choisir son thème clair ou sombre",

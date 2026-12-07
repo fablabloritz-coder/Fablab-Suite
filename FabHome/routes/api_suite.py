@@ -28,6 +28,11 @@ GITHUB_GUI_URL = ('https://raw.githubusercontent.com/'
 GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
 UPDATES_CACHE_SECONDS = 300
 
+# Message rendu au navigateur quand un manifeste ne peut pas être relu. Le détail
+# technique (exception, adresse, pile d'appels) reste dans le journal serveur.
+SUITE_APP_UNREACHABLE_MESSAGE = (
+    "Application injoignable : son manifeste n'a pas pu être relu.")
+
 # Illustrations de launchpad : stockage local, formats sûrs, 2 Mo maximum.
 SUITE_BG_MAX_BYTES = 2 * 1024 * 1024
 
@@ -588,8 +593,9 @@ def api_suite_register():
         return jsonify(error=error), 400
     try:
         manifest = _fetch_manifest(url)
-    except Exception as e:
-        return jsonify(error=f'Impossible de contacter {url} : {e}'), 400
+    except Exception:
+        logger.warning('Manifeste de %s illisible', url, exc_info=True)
+        return jsonify(error=SUITE_APP_UNREACHABLE_MESSAGE), 400
     if not manifest.get('app'):
         return jsonify(error='Manifest invalide (champ "app" manquant)'), 400
     aid = models.create_suite_app(url, manifest)
@@ -619,8 +625,12 @@ def api_suite_refresh_all():
     def refresh(app):
         try:
             return app, _fetch_manifest(app['url']), None
-        except Exception as exc:
-            return app, None, str(exc)
+        except Exception:
+            logger.warning(
+                'Manifeste de %s (%s) illisible',
+                app.get('name') or app.get('app_id'), app.get('url'),
+                exc_info=True)
+            return app, None, SUITE_APP_UNREACHABLE_MESSAGE
 
     results = []
     if apps:
@@ -772,13 +782,16 @@ def api_suite_test_url():
                     'payload': payload,
                 })
             last_error = f'Statut non OK via {endpoint}'
-        except Exception as exc:
-            last_error = str(exc)
+        except Exception:
+            logger.warning(
+                'Test URL %s via %s impossible', url, endpoint,
+                exc_info=True)
+            last_error = SUITE_APP_UNREACHABLE_MESSAGE
 
     return jsonify({
         'ok': False,
         'status': 'error',
         'url': url,
         'browser_url': _browser_safe_url(url),
-        'error': last_error or 'FabBoard non accessible',
+        'error': last_error or 'Application injoignable',
     }), 502

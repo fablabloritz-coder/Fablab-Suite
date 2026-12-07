@@ -634,6 +634,14 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v3.16.3 — 2026-12-07
+
+#### Entretien : résolveur de GIF protégé contre le DNS rebinding
+
+- Le résolveur de GIF épingle l'adresse DNS validée pour la connexion réelle et refuse aussi le CGNAT, le site-local IPv6 et les métadonnées cloud (Alibaba, Oracle) : un domaine public qui résout vers le loopback, le LAN ou ces adresses ne peut plus les joindre (DNS rebinding)
+
+---
+
 ### v3.16.2 — 2026-12-07
 
 #### Nettoyage : styles morts
@@ -674,7 +682,7 @@ ni dans la base.
 
 #### Jeton PretGo automatique et widgets indisponibles sans jeton
 
-- Le jeton partagé PRETGO_API_TOKEN est généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
 - Sans jeton, FabBoard démarre quand même : les widgets Tournée du jour et Menu de la semaine restent en état indisponible, les autres widgets continuent de fonctionner et un avertissement explicite est écrit dans le journal.
 - Documentation du jeton dans README.md, INSTALL_UBUNTU.md et FabBoard/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
 

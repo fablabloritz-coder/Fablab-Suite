@@ -21,7 +21,16 @@ FABHOME_SCHEMA_VERSION = 2026120603
 # supprime depuis /raccourcis.
 SHORTCUT_ICON_DEFAULT = 'bi-link-45deg'
 SHORTCUT_GROUP_DEFAULT_NAME = 'Mes raccourcis'
-SHORTCUT_COLORS = ('bleu', 'vert', 'violet', 'orange', 'cyan')
+# Palette unique des raccourcis : clé stockée en base, libellé affiché et
+# couleur. Le CSS et les routes en dérivent ; ne pas dupliquer ces hex ailleurs.
+SHORTCUT_PALETTE = (
+    ('bleu', 'Bleu', '#2f5fe0'),
+    ('vert', 'Vert', '#1f9d55'),
+    ('violet', 'Violet', '#7c5cd6'),
+    ('orange', 'Orange', '#e07a1f'),
+    ('cyan', 'Cyan', '#0e9aa7'),
+)
+SHORTCUT_COLORS = tuple(key for key, _label, _hex in SHORTCUT_PALETTE)
 DEFAULT_SHORTCUTS = (
     ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
     ('Mon Bureau Numérique', 'https://www.monbureaunumerique.fr', 'bi-globe'),

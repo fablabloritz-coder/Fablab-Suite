@@ -1102,19 +1102,27 @@ body.lz-theme-dark .lz-flash--error {
 .lz-foot-copy,
 .lz-foot-state {
     margin: 0;
+    /* Sans min-width: 0, un élément flex refuse de descendre sous la largeur
+       de son contenu et pousse la fin de la ligne hors de l'écran. */
+    min-width: 0;
 }
 
 /* La ligne des versions reste en flux inline : les séparateurs « · » gardent
-   leurs espaces (un conteneur flex les rognerait). */
+   leurs espaces (un conteneur flex les rognerait). Un numéro de version
+   insécable se replie au lieu de déborder à droite. */
 .lz-foot-copy {
     display: block;
+    overflow-wrap: anywhere;
 }
 
 .lz-foot-state {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
-    white-space: nowrap;
+    /* La ligne d'état contient le message de mise à jour : sans repli, elle
+       élargit la page au-delà de la fenêtre entre 700 et ~1000 px. */
+    white-space: normal;
 }
 
 .lz-check-now {
@@ -1300,6 +1308,7 @@ body.lz-theme-dark .lz-flash--error {
         flex-wrap: wrap;
         justify-content: center;
         gap: 4px;
+        white-space: normal;
     }
 
     .lz-ver-long,

@@ -230,6 +230,9 @@ class LauncherMarkupTest(unittest.TestCase):
         try:
             refused = self.client.post("/api/suite/apps/refresh")
             self.assertEqual(refused.status_code, 403)
+            self.assertEqual(
+                refused.get_json(),
+                {"error": "Jeton CSRF manquant ou invalide"})
             accepted = self.client.post(
                 "/api/suite/apps/refresh",
                 headers={"X-CSRF-Token": token.group(1)})

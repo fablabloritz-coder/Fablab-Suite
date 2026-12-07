@@ -7722,3 +7722,36 @@ Contexte utile au premier message suivant : la serie de performance PretGo
 (1.10.5 -> 1.10.10) est terminee et livree ; les garde-fous SQL et version sont
 en place dans les cinq applications ; la prochaine piste de gain est FabHome et
 Fabtrack, jamais passes au crible de la campagne de charge.
+
+## Passe d'entretien — pied de page, erreurs d'API, DNS rebinding
+
+**Ce qui a change**
+- FabHome : le pied de page ne force plus sa ligne d'etat sur une seule ligne ;
+  avec un message de mise a jour, la page depassait la fenetre entre 701 et
+  ~1000 px (mesure : 901 px de large a 844, 947 a 932). 390/360/320 restent
+  identiques, 1440 aussi.
+- FabHome : `/api/suite/apps/refresh`, l'enregistrement d'app et le test d'URL
+  renvoient un message francais constant ; la trace technique reste dans le
+  journal. Les erreurs 400/405 des API sont en JSON.
+- FabHome : palette des raccourcis dans `models.SHORTCUT_PALETTE` uniquement ;
+  `routes/launcher.py` en derive libelles et hex, un test garde le miroir CSS
+  et interdit les hex dans `launcher.js`.
+- FabBoard : le resolveur de GIF epingle l'adresse DNS validee pour la
+  connexion (Host/SNI/certificat d'origine). CGNAT, site-local IPv6 et
+  metadonnees Alibaba/Oracle sont refuses.
+- README racine : plafond reel du generateur de notes (30 par defaut,
+  `--max-entries 0` pour l'historique complet).
+
+**Tests**
+- FabHome 266 OK, FabBoard 212 OK, ruff OK.
+- Racine 448 tests, seuls les 4 controles de tag de version echouent avant le
+  tag (comportement attendu).
+
+**Versions**
+- FabHome 1.35.1, FabBoard 3.16.3 ; notes et changelogs regeneres en
+  `--max-entries 0` (40 et 36 entrees, aucun historique perdu).
+
+**Reste ouvert**
+- La troncature signalee a 390/360/320 n'a pas ete reproduite : a ces largeurs
+  le pied de page tient deja. Le defaut reproduit est celui du telephone en
+  paysage / tablette (701–1000 px), corrige et capture a 844, 861 et 932.
