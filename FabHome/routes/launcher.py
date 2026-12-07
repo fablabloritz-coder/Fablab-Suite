@@ -41,20 +41,11 @@ SHORTCUT_ICON_DEFAULT = models.SHORTCUT_ICON_DEFAULT
 SHORTCUT_NAME_MAX = 80
 SHORTCUT_URL_MAX = 500
 SHORTCUT_GROUP_NAME_MAX = 80
-SHORTCUT_COLOR_LABELS = (
-    ('bleu', 'Bleu'),
-    ('vert', 'Vert'),
-    ('violet', 'Violet'),
-    ('orange', 'Orange'),
-    ('cyan', 'Cyan'),
-)
+# Dérivés de la palette unique de ``models`` : aucune couleur en double ici.
+SHORTCUT_COLOR_LABELS = tuple(
+    (key, label) for key, label, _hex in models.SHORTCUT_PALETTE)
 SHORTCUT_COLOR_HEX = {
-    'bleu': '#2f5fe0',
-    'vert': '#1f9d55',
-    'violet': '#7c5cd6',
-    'orange': '#e07a1f',
-    'cyan': '#0e9aa7',
-}
+    key: hex_value for key, _label, hex_value in models.SHORTCUT_PALETTE}
 
 
 def _shortcut_rgba(hex_color, alpha):

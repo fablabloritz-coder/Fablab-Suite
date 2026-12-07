@@ -680,6 +680,75 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertRegex(
             body, r'id="sc-color-none"[^>]*checked')
 
+    def test_palette_une_seule_source_python_css(self):
+        """Les hex ne vivent que dans models.SHORTCUT_PALETTE."""
+        from models import SHORTCUT_PALETTE
+        from routes.launcher import SHORTCUT_COLOR_HEX, SHORTCUT_COLOR_LABELS
+
+        expected = [(key, hex_value)
+                    for key, _label, hex_value in SHORTCUT_PALETTE]
+        self.assertEqual(
+            list(SHORTCUT_COLOR_HEX.items()), expected)
+        self.assertEqual(
+            list(SHORTCUT_COLOR_LABELS),
+            [(key, label) for key, label, _hex in SHORTCUT_PALETTE])
+
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        self.assertEqual(
+            re.findall(
+                r'\.lz-sc-([a-z]+)\s*\{\s*--sc-color:\s*(#[0-9a-f]{6});\s*\}',
+                css),
+            expected,
+            'la palette CSS a divergé de models.SHORTCUT_PALETTE')
+
+        with open(os.path.join(_APP_DIR, 'static', 'js', 'launcher.js'),
+                  encoding='utf-8') as stream:
+            script = stream.read().lower()
+        for _key, hex_value in expected:
+            self.assertNotIn(
+                hex_value, script,
+                'couleur dupliquée dans launcher.js')
+
+    def test_pied_de_page_ne_force_plus_une_ligne_trop_large(self):
+        """La ligne d'état et les versions peuvent se replier en mobile."""
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+
+        def rule(selector, source, marker=None):
+            bodies = re.findall(
+                rf'{re.escape(selector)}\s*\{{([^}}]*)\}}', source)
+            self.assertTrue(bodies, f'règle absente : {selector}')
+            if marker:
+                bodies = [body for body in bodies if marker in body]
+                self.assertTrue(bodies, f'règle {selector} sans {marker}')
+            return bodies[0]
+
+        # La ligne d'état peut se replier à toutes les largeurs : c'est le
+        # message de mise à jour qui élargissait la page (700 à ~1000 px).
+        base_state = rule('.lz-foot-state', css, 'display: flex')
+        self.assertIn('white-space: normal', base_state)
+        self.assertNotIn('white-space: nowrap', base_state)
+        self.assertIn('flex-wrap: wrap', base_state)
+        shared = re.search(
+            r'\.lz-foot-copy,\s*\.lz-foot-state\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(shared)
+        self.assertIn('min-width: 0', shared.group(1))
+        self.assertIn('overflow-wrap: anywhere', rule('.lz-foot-copy', css))
+
+        mobile = css[css.index('@media (max-width: 700px)'):]
+        mobile_state = rule('.lz-foot-state', mobile)
+        self.assertIn('flex-wrap: wrap', mobile_state)
+        self.assertIn('white-space: normal', mobile_state)
+
+        # Une entrée par app, séparateurs autonomes : le retour à la ligne se
+        # fait proprement entre deux versions, jamais au milieu d'un numéro.
+        body = self.client.get('/').get_data(as_text=True)
+        self.assertEqual(body.count('class="lz-ver"'), 5)
+        self.assertIn('class="lz-sep"', body)
+
     def test_couleur_preselectionnee_a_la_modification(self):
         raccourci = self.models.create_shortcut(
             'Couleur édition', 'https://edition.test', 'bi-globe', 'violet')

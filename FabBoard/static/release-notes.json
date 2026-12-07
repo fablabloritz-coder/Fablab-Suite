@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.16.3",
+      "date": "2026-12-07",
+      "title": "Entretien : résolveur de GIF protégé contre le DNS rebinding",
+      "notes": [
+        "Le résolveur de GIF épingle l'adresse DNS validée pour la connexion réelle et refuse aussi le CGNAT, le site-local IPv6 et les métadonnées cloud (Alibaba, Oracle) : un domaine public qui résout vers le loopback, le LAN ou ces adresses ne peut plus les joindre (DNS rebinding)"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.3"
+    },
+    {
       "version": "3.16.2",
       "date": "2026-12-07",
       "title": "Nettoyage : styles morts",

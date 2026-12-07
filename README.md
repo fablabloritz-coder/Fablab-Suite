@@ -294,8 +294,10 @@ Une entrée peut porter une clé `url` vers sa release GitHub (`releases/tag/<ap
 n'affiche « Voir la release » que si ce champ existe. Le générateur le renseigne pour la version
 publiée et pour celles qui ont un tag local, et `--sync-release-links` resynchronise un historique
 existant, de sorte qu'aucune version sans tag ne produise de lien mort.
-Les notes sont injectées en HTML : le gras `<strong>` est utilisé dans PretGo. L'historique est plafonné
-à 30 entrées par le générateur.
+Les notes sont injectées en HTML : le gras `<strong>` est utilisé dans PretGo. Le générateur conserve
+30 entrées par défaut (`--max-entries 30`). Pour garder tout l'historique, passer `--max-entries 0`
+(c'est ce que fait la synchronisation des liens dans `auto-release.yml`) : sans cette option, une
+régénération après la 30e version efface les notes les plus anciennes.
 
 ### Convention de tags
 

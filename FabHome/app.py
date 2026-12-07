@@ -154,6 +154,20 @@ def err_404(e):
     return redirect(url_for('launcher.home'))
 
 
+@app.errorhandler(400)
+def err_400(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error='Requête invalide'), 400
+    return e
+
+
+@app.errorhandler(405)
+def err_405(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error='Méthode non autorisée'), 405
+    return e
+
+
 @app.errorhandler(500)
 def err_500(e):
     logger.exception("Erreur interne")
