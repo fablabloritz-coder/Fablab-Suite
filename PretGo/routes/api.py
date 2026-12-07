@@ -3,10 +3,14 @@ from flask import Blueprint, jsonify, request, url_for
 from werkzeug.utils import secure_filename
 from database import get_setting, DATA_DIR
 from utils import (get_app_db, admin_required, allowed_file, get_categories_personnes,
-                   UPLOAD_FOLDER, ETATS_MATERIEL_INDISPONIBLES)
+                   UPLOAD_FOLDER, ETATS_MATERIEL_INDISPONIBLES,
+                   image_signature_matches, read_upload_head)
+import logging
 import os
 import string
 import uuid
+
+_log = logging.getLogger(__name__)
 
 bp = Blueprint('api', __name__)
 MAX_UPLOAD_SIZE_BYTES = 12 * 1024 * 1024
@@ -117,6 +121,10 @@ def api_upload_image():
         # Certains flux ne sont pas seekable, on laisse alors le serveur gérer.
         pass
 
+    extension = os.path.splitext(fichier.filename)[1].lower()
+    if not image_signature_matches(read_upload_head(fichier), extension):
+        return jsonify({'error': 'Fichier image invalide (contenu non reconnu)'}), 400
+
     # Garder le nom original nettoyé, ajouter un suffixe unique si doublon
     nom_original = secure_filename(fichier.filename)
     if not nom_original:
@@ -131,8 +139,9 @@ def api_upload_image():
 
     try:
         fichier.save(chemin)
-    except Exception as e:
-        return jsonify({'error': f'Impossible de sauvegarder l\'image: {str(e)}'}), 500
+    except Exception:
+        _log.warning('Enregistrement d\'image impossible', exc_info=True)
+        return jsonify({'error': 'Impossible de sauvegarder l\'image'}), 500
     return jsonify({'filename': nom_final})
 
 

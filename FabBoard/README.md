@@ -634,6 +634,15 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v3.16.1 — 2026-12-07
+
+#### Sécurité : résolution de GIF bornée
+
+- Le résolveur de GIF refuse les adresses internes (loopback, réseau local, métadonnées cloud) et les redirections vers celles-ci.
+- Chaque saut de redirection est validé et la réponse distante est bornée en taille.
+
+---
+
 ### v3.16.0 — 2026-12-06
 
 #### Connexion FabDesk (OIDC) optionnelle

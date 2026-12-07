@@ -52,6 +52,41 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+# Signature réelle des formats acceptés : l'extension seule ne prouve rien.
+_IMAGE_SIGNATURES = {
+    '.png': (b'\x89PNG\r\n\x1a\n',),
+    '.jpg': (b'\xff\xd8\xff',),
+    '.jpeg': (b'\xff\xd8\xff',),
+    '.gif': (b'GIF87a', b'GIF89a'),
+    '.webp': (b'RIFF',),
+}
+
+
+def image_signature_matches(head, ext):
+    """Vérifie la signature réelle du fichier, pas seulement son extension."""
+    ext = (ext or '').lower()
+    signatures = _IMAGE_SIGNATURES.get(ext)
+    if not signatures or not head:
+        return False
+    if not any(head.startswith(signature) for signature in signatures):
+        return False
+    if ext == '.webp':
+        return len(head) >= 12 and head[8:12] == b'WEBP'
+    return True
+
+
+def read_upload_head(fichier, size=16):
+    """Lit l'en-tête du flux sans le consommer, ou b'' si non seekable."""
+    try:
+        position = fichier.stream.tell()
+        fichier.stream.seek(0)
+        head = fichier.stream.read(size)
+        fichier.stream.seek(position)
+        return head or b''
+    except Exception:
+        return b''
+
+
 def calculer_annee_scolaire(d=None):
     """Calcule l'année scolaire pour une date donnée.
     Septembre–Août = même année scolaire.
@@ -728,8 +763,9 @@ def envoyer_email_reference_manuel(conn, smtp_factory=None, now=None, mode=None)
 
         server.send_message(msg)
         return {'success': True, 'message': f"Email de référence envoyé à {reference_email}."}
-    except Exception as e:
-        return {'success': False, 'message': f"Échec envoi email de référence: {str(e)[:200]}"}
+    except Exception:
+        _log.warning('Échec envoi email de référence', exc_info=True)
+        return {'success': False, 'message': "Échec de l'envoi de l'email de référence — consultez les journaux du serveur."}
     finally:
         if server is not None:
             try:
@@ -846,10 +882,12 @@ def tester_connexion_smtp(conn):
         return {'success': True, 'message': 'Connexion SMTP réussie ✓'}
     except smtplib.SMTPAuthenticationError:
         return {'success': False, 'message': 'Erreur d\'authentification SMTP (utilisateur/mot de passe)'}
-    except smtplib.SMTPException as e:
-        return {'success': False, 'message': f'Erreur SMTP : {str(e)[:100]}'}
-    except Exception as e:
-        return {'success': False, 'message': f'Erreur de connexion : {str(e)[:100]}'}
+    except smtplib.SMTPException:
+        _log.warning('Test SMTP : échec du dialogue avec le serveur', exc_info=True)
+        return {'success': False, 'message': 'Erreur SMTP — consultez les journaux du serveur.'}
+    except Exception:
+        _log.warning('Test SMTP : connexion impossible', exc_info=True)
+        return {'success': False, 'message': 'Connexion SMTP impossible — consultez les journaux du serveur.'}
 
 
 def _calculer_retour_theorique_datetime(date_emprunt_str, duree_heures, duree_jours,

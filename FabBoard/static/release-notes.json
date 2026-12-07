@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.16.1",
+      "date": "2026-12-07",
+      "title": "Sécurité : résolution de GIF bornée",
+      "notes": [
+        "Le résolveur de GIF refuse les adresses internes (loopback, réseau local, métadonnées cloud) et les redirections vers celles-ci.",
+        "Chaque saut de redirection est validé et la réponse distante est bornée en taille."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.1"
+    },
+    {
       "version": "3.16.0",
       "date": "2026-12-06",
       "title": "Connexion FabDesk (OIDC) optionnelle",

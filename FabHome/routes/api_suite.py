@@ -647,8 +647,11 @@ def api_suite_widget_data(app_id, widget_id):
     try:
         data = _fetch_widget_data(a['url'], endpoint)
         return jsonify(data)
-    except Exception as e:
-        return jsonify(error=str(e)), 502
+    except Exception:
+        logger.warning(
+            'Widget %s de l\'app %s indisponible', widget_id, app_id,
+            exc_info=True)
+        return jsonify(error='Données indisponibles'), 502
 
 
 @bp.route('/api/suite/notifications')

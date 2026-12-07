@@ -8,6 +8,7 @@ from models import (get_db, get_historique_seuils_affiche, get_seuils_alerte,
 from routes.api_reference import rows_to_list, _resolve_nom
 from datetime import datetime, timedelta
 import csv, io
+import logging
 
 bp = Blueprint('api_consommations', __name__)
 
@@ -802,9 +803,10 @@ def api_create_consommation():
 
         db.commit()
         return jsonify({'success':True,'id':cur.lastrowid}), 201
-    except Exception as e:
+    except Exception:
         db.rollback()
-        return jsonify({'success':False,'error':str(e)}), 400
+        logging.exception('Enregistrement de consommation impossible')
+        return jsonify({'success':False,'error':'Enregistrement impossible (données invalides)'}), 400
     finally:
         db.close()
 
@@ -1913,9 +1915,10 @@ def api_import_csv(entity):
 
         db.commit()
         return jsonify({'success':True,'imported':imported,'errors':errors})
-    except Exception as e:
+    except Exception:
         db.rollback()
-        return jsonify({'success':False,'error':str(e)}), 400
+        logging.exception('Enregistrement de consommation impossible')
+        return jsonify({'success':False,'error':'Enregistrement impossible (données invalides)'}), 400
     finally:
         db.close()
 

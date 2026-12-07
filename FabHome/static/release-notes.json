@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.33.2",
+      "date": "2026-12-07",
+      "title": "Sécurité : erreurs neutres",
+      "notes": [
+        "Les erreurs internes des API ne renvoient plus le détail technique au navigateur ; il reste dans le journal du serveur.",
+        "Les erreurs CalDAV et de services externes sont neutralisées de la même façon."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.2"
+    },
+    {
       "version": "1.33.1",
       "date": "2026-12-07",
       "title": "Nettoyage du lanceur et des styles morts",
@@ -9,8 +19,7 @@
         "La table des statuts d'outil n'est plus recopiée dans les routes : le lanceur lit celle de models, une seule source pour « En ligne », « Attention », « Maintenance » et « Hors ligne ».",
         "Fenêtre « Nouveautés » : accents rétablis dans les textes d'historique (évolutions, récente, mise à jour, renseignée, détail).",
         "Documentation : la règle de synchronisation des quatre copies de fabsuite_core est explicitée dans docs/APPLICATIONS.md."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.33.1"
+      ]
     },
     {
       "version": "1.33.0",
