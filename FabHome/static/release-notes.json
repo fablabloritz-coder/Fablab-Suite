@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.35.0",
+      "date": "2026-12-07",
+      "title": "Lanceur : choisir son thème clair ou sombre",
+      "notes": [
+        "Le lanceur suit le thème du système (clair ou sombre) tant qu'aucun choix n'a été fait. Une installation encore en sombre repasse une seule fois en Auto, car l'ancien sombre était le défaut ; ensuite tout choix explicite est conservé.",
+        "Nouveau bouton soleil/lune dans la barre haute du lanceur : bascule immédiate clair ↔ sombre, avec libellé accessible et aria-pressed. Accessible à l'admin comme à un utilisateur connecté, sans page de réglages.",
+        "Le choix est enregistré par utilisateur et prend le pas sur le système ; il est conservé au rechargement. Le tableau de bord et les pages outils/raccourcis lisent la même clé.",
+        "Le thème s'applique au lanceur, au bandeau de mise à jour, au panneau de notifications et aux cartes, en 1440 comme en 390."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.35.0"
+    },
+    {
       "version": "1.34.0",
       "date": "2026-12-07",
       "title": "Lanceur : des mises à jour fiables et une cloche utile",
@@ -9,8 +21,7 @@
         "Clochette : un panneau s'ouvre et dit clairement quand il n'y a aucune notification. Le compteur n'apparaît que s'il y a réellement des notifications ; la source reste l'agrégat FabSuite existant.",
         "Nouveau bouton « Vérifier » dans le pied de page : il relit les versions installées puis force la comparaison GitHub sans attendre le cache de cinq minutes, et affiche le résultat (vérification en cours, à jour ou mise à jour disponible).",
         "Faux positif après mise à jour corrigé : le lanceur comparait les releases GitHub aux versions de la dernière annonce des apps, jamais relues depuis le lanceur. La vérification manuelle relit les manifestes avant de comparer."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.34.0"
+      ]
     },
     {
       "version": "1.33.3",

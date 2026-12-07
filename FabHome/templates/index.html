@@ -739,10 +739,11 @@
                             <div class="mb-3">
                                 <label class="form-label" for="settingsTheme">Thème</label>
                                 <select class="form-select" name="theme" id="settingsTheme">
-                                    {% if settings.get('theme', 'dark') not in ('dark', 'light') %}
+                                    {% if settings.get('theme', 'auto') not in ('auto', 'dark', 'light') %}
                                     <option value="{{ settings.get('theme') }}" selected disabled>{{ theme_labels.get(settings.get('theme'), 'Ancien thème') }}</option>
                                     {% endif %}
-                                    <option value="dark" {% if settings.get('theme', 'dark') == 'dark' %}selected{% endif %}>Sombre</option>
+                                    <option value="auto" {% if settings.get('theme', 'auto') == 'auto' %}selected{% endif %}>Auto (système)</option>
+                                    <option value="dark" {% if settings.get('theme') == 'dark' %}selected{% endif %}>Sombre</option>
                                     <option value="light" {% if settings.get('theme') == 'light' %}selected{% endif %}>Clair</option>
                                 </select>
                             </div>

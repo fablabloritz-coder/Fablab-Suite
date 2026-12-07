@@ -74,6 +74,21 @@ def api_switch_profile():
 
 # ── API : Réglages ────────────────────────────────────────
 
+@bp.route('/api/theme', methods=['PUT'])
+def api_update_theme():
+    """Préférence d'affichage personnelle, ouverte à tout visiteur.
+
+    Même clé ``theme`` que le tableau de bord : une seule source de vérité.
+    Le reste des réglages demeure réservé à l'administrateur via /api/settings.
+    """
+    data = request.get_json(silent=True) or {}
+    theme = str(data.get('theme') or '').strip().lower()
+    if theme not in ('auto', 'light', 'dark'):
+        return jsonify(error='Thème invalide'), 400
+    models.update_setting('theme', theme, get_current_profile_id())
+    return jsonify(ok=True, theme=theme)
+
+
 @bp.route('/api/settings', methods=['PUT'])
 def api_update_settings():
     try:

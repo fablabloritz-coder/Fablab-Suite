@@ -409,8 +409,16 @@ def _tools(settings, apps):
 
 # ── Accueil ───────────────────────────────────────────────
 
+def _theme_preference(settings):
+    """'auto' tant qu'aucun choix clair/sombre n'a été enregistré."""
+    value = (settings.get('theme') or '').strip().lower()
+    return value if value in ('light', 'dark') else 'auto'
+
+
 def _theme(settings):
-    return 'light' if settings.get('theme') == 'light' else 'dark'
+    # Rendu serveur : 'auto' part du sombre puis un script très court applique
+    # prefers-color-scheme avant l'affichage du contenu.
+    return 'light' if _theme_preference(settings) == 'light' else 'dark'
 
 
 def _auth_links():
@@ -435,6 +443,7 @@ def home():
     return render_template(
         'launcher.html',
         theme=_theme(settings),
+        theme_preference=_theme_preference(settings),
         is_admin=is_admin,
         edit_mode=edit_mode,
         **_auth_links(),
@@ -516,6 +525,7 @@ def tools_page():
     return render_template(
         'launcher_tools.html',
         theme=_theme(settings),
+        theme_preference=_theme_preference(settings),
         tools=rows,
         library=_image_library(),
         message=(request.args.get('ok') or '').strip(),
@@ -681,9 +691,11 @@ def shortcuts_page():
         requested_group = default_group['id'] if default_group else None
     selected_group_id = (editing['group_id'] if editing
                          else requested_group)
+    settings = models.get_settings(get_current_profile_id())
     return render_template(
         'launcher_shortcuts.html',
-        theme=_theme(models.get_settings(get_current_profile_id())),
+        theme=_theme(settings),
+        theme_preference=_theme_preference(settings),
         shortcut_groups=groups,
         editing=editing,
         message=(request.args.get('ok') or '').strip(),

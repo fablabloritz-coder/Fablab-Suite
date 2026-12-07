@@ -390,7 +390,7 @@ def init_db():
     # ── Réglages par défaut ───────────────────────────────
     for k, v in {
         'title': "Ma Page d'Accueil",
-        'theme': 'dark',
+        'theme': 'auto',
         'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',
@@ -407,6 +407,18 @@ def init_db():
         'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
+
+    # Une seule fois : 'dark' était le défaut historique et rien ne permet de
+    # le distinguer d'un ancien choix explicite. On repasse donc les bases
+    # encore sombres en Auto ; ensuite tout choix (bascule ou tableau de bord)
+    # est conservé et n'est plus jamais écrasé.
+    if not conn.execute(
+            "SELECT 1 FROM settings WHERE key='theme_auto_migrated' LIMIT 1").fetchone():
+        conn.execute(
+            "UPDATE settings SET value='auto' WHERE key='theme' AND value='dark'")
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (profile_id, key, value) "
+            "VALUES (1, 'theme_auto_migrated', '1')")
 
     for wtype, cfg, en, order in [
         ('search',   '{"provider":"google"}', 1, 0),
@@ -475,7 +487,7 @@ def create_profile(name, icon='👤', color='#6c757d'):
     # Créer les réglages par défaut pour le nouveau profil
     for k, v in {
         'title': "Ma Page d'Accueil",
-        'theme': 'dark',
+        'theme': 'auto',
         'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',

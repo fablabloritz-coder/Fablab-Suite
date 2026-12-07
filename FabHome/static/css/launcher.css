@@ -1209,7 +1209,8 @@ body.lz-theme-dark .lz-flash--error {
     }
 
     .lz-auth-name,
-    .lz-auth-sep {
+    .lz-auth-sep,
+    .lz-auth-label {
         display: none;
     }
 
