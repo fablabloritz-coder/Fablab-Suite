@@ -10,7 +10,8 @@
         "Les droits élèves de Pronote sont vérifiés : un refus ou une configuration invalide affiche un message actionnable vers les réglages, sans trace brute ; le droit « consulter le menu » ne suffit pas",
         "Chaque synchro appliquée est journalisée dans l'interface (compteurs et noms) ; aucune synchro ne tourne en tâche de fond",
         "L'import CSV affiche les premières lignes avant envoi et protège aussi les personnes ayant une réservation à venir"
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.5"
     },
     {
       "version": "1.26.4",
