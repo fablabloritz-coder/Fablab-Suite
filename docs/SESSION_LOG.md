@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-07 — Sauvegarde GUI : réparer le helper sans commande manuelle (GUI 2.2)
+
+**Cause**
+- `_installer_local_files` n'envoyait pas `suite_backup.py` ; le bouton « ↑ Upload fichiers » ne pouvait donc pas réparer le module absent. Le lanceur PowerShell ne le téléchargeait pas non plus dans son cache.
+- `_require_helper_files` exigeait le module uniquement dans `SCRIPT_DIR`, alors que le helper le résout d'abord dans `INSTALL_DIR` : le GUI refusait une sauvegarde que le timer savait déjà faire.
+- Le diagnostic ne distinguait ni helper absent, ni helper non exécutable, ni module absent/illisible, ni dossier non inscriptible.
+
+**Corrigé**
+- Le paquet installateur contient `suite_backup.py` ; `run_fabsuite_ssh.ps1` le déclare dans `$requiredFiles` et passe le schéma de cache 3 → 4 pour forcer le téléchargement chez Steven.
+- Chaque synchronisation du helper applique `chmod +x` puis vérifie le droit `x` ; `suite_backup.py` est envoyé s'il manque, ou réécrit s'il existe mais n'est pas lisible.
+- `_ensure_remote_helper_ready` contrôle le helper exécutable et le module aux deux emplacements (`INSTALL_DIR`, puis `SCRIPT_DIR`), répare, puis refuse seulement si l'état reste bloqué.
+- Le message nomme le fichier, le dossier et le droit manquant (`x`, `r` ou `w`), et propose une action réelle : « ↑ Upload fichiers », « Permissions » dans Dossiers pour un droit manquant, ou « Mettre à jour » pour réinstaller le monorepo.
+- Un échec d'écriture SFTP (droit, disque plein) n'est plus présenté comme une coupure SSH.
+
+**Versions**
+- GUI FabSuite 2.1 → 2.2 ; cache du lanceur schéma 3 → 4. Aucune des cinq applications ne change de comportement : pas de nouvelle version d'application ni de release.
+
+**Vérifié**
+- 539 tests racine OK (5 skips), dont 13 nouveaux tests de réparation : module absent renvoyé, helper non exécutable corrigé, module dans `INSTALL_DIR` seul accepté, helper sain non réécrit, upload qui refuse de dire « prêt » si le module reste absent, refus d'écriture SFTP non confondu avec une coupure, messages avec chemins et droits `x`/`r`/`w`.
+- `test_ssh_gui_backup` : 163 OK, dont une sauvegarde réelle par le vrai helper avec le module uniquement dans `INSTALL_DIR`.
+- Lanceur : 9 tests OK (1 skip `pwsh` absent), dont `suite_backup.py` obligatoire et schéma 4.
+- Apps : FabHome 276, PretGo 327, Fabtrack 143, FabBoard 241, FabInventory 46 modules. `ruff`, `bash -n` et `git diff --check` OK.
+
+**Non vérifié**
+- Aucun serveur Ubuntu ni poste Windows réels : le `chmod`, le SFTP et les droits sont testés sur un système de fichiers local, pas via Paramiko contre la machine de Steven.
+- Le prochain `[backup] ECHEC:` du job reste une cause séparée (snapshots invalides depuis le 29/11) ; il n'a pas été deviné ni corrigé ici.
+
+**Prochaine action** : Steven ouvre le GUI, clique sur « ↑ Upload fichiers », relance la sauvegarde, puis transmet la ligne `[backup] ECHEC:` affichée pour traiter la cause du job.
+
+---
+
 ## 2026-12-07 — Flou par défaut du lanceur FabHome à 3 px (FabHome 1.37.0)
 
 **Livré**

@@ -112,7 +112,12 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 3)
+        self.assertEqual(int(schema.group(1)), 4)
+
+    def test_suite_backup_est_un_fichier_obligatoire(self):
+        # Le GUI l'envoie au serveur avec le helper : il doit etre dans le cache.
+        self.assertIn("suite_backup.py", self.obligatoires)
+        self.assertNotIn("suite_backup.py", self.optionnels)
 
     def test_ancien_manifeste_force_le_rafraichissement(self):
         attendu = len(self.obligatoires) + len(self.optionnels)
@@ -124,32 +129,32 @@ class CacheModulesTest(unittest.TestCase):
             "file_count = ($requiredFiles.Count + $optionalFiles.Count)", self.script
         )
         base = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main"
-        # Cache installe en schema 2 : il ne contient pas fabsuite_health.py,
+        # Cache installe en schema 3 : il ne contient pas suite_backup.py,
         # donc son compte de fichiers est inferieur d'au moins un.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 2, "raw_base": base, "file_count": attendu - 1},
-                base,
-                attendu,
-                3,
-            )
-        )
-        # Meme au bon schema, l'ancien compte de fichiers suffit a forcer la
-        # mise a jour : c'est la deuxieme ceinture du cache v2 incomplet.
         self.assertTrue(
             besoin_de_rafraichir(
                 {"schema_version": 3, "raw_base": base, "file_count": attendu - 1},
                 base,
                 attendu,
-                3,
+                4,
+            )
+        )
+        # Meme au bon schema, l'ancien compte de fichiers suffit a forcer la
+        # mise a jour : c'est la deuxieme ceinture du cache v3 incomplet.
+        self.assertTrue(
+            besoin_de_rafraichir(
+                {"schema_version": 4, "raw_base": base, "file_count": attendu - 1},
+                base,
+                attendu,
+                4,
             )
         )
         self.assertFalse(
             besoin_de_rafraichir(
-                {"schema_version": 3, "raw_base": base, "file_count": attendu},
+                {"schema_version": 4, "raw_base": base, "file_count": attendu},
                 base,
                 attendu,
-                3,
+                4,
             )
         )
 

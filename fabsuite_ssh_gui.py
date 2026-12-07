@@ -1427,25 +1427,81 @@ class FabSuiteBackend:
     def _installer_local_files(self):
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
+            self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
+
+    def _local_file_manquant_message(self, fichier):
+        return (
+            f"Fichier local manquant: {fichier}. "
+            "Le paquet du GUI est incomplet : relance run_fabsuite_ssh.ps1 -Update "
+            "pour recharger les fichiers installateur, puis réessaie depuis le GUI."
+        )
+
+    @staticmethod
+    def _est_erreur_ecriture_sftp(exc):
+        """Distingue un refus d'ecriture SFTP d'une coupure de transport."""
+        if not isinstance(exc, OSError):
+            return False
+        if getattr(exc, "errno", None) in (2, 13, 28, 30):
+            return True
+        texte = str(exc).lower()
+        return any(
+            marque in texte
+            for marque in (
+                "permission denied",
+                "read-only",
+                "no space",
+                "disk full",
+            )
+        )
+
+    @staticmethod
+    def _conseil_ecriture_sftp():
+        return (
+            "Dans le GUI : « Dossiers » → sélectionne le dossier affiché → "
+            "« Permissions », ou choisis un « Dossier distant » sous ton HOME."
+        )
+
+    def _chmod_helper_executable(self, remote_dir):
+        """Rend le helper exécutable et vérifie le droit effectivement posé."""
+        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        commande = (
+            f"chmod +x {shlex.quote(helper)} && "
+            f"test -x {shlex.quote(helper)}"
+        )
+        try:
+            self._exec_remote_simple(commande)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            raise RuntimeError(
+                f"Impossible de rendre {helper} exécutable (chmod +x / droit x) : "
+                f"{exc}. {self._conseil_ecriture_sftp()}"
+            ) from exc
 
     def _upload_installer_files(self, remote_dir):
         files = self._installer_local_files()
         for f in files:
             if not f.exists():
-                raise RuntimeError(f"Missing local file: {f}")
+                raise RuntimeError(self._local_file_manquant_message(f))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
 
         sftp = self._open_sftp()
+        remote_path = remote_dir
         try:
             for f in files:
                 remote_path = f"{remote_dir}/{f.name}"
                 self._log(f"Upload {f.name} -> {remote_path}")
                 sftp.put(str(f), remote_path)
         except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
             raise self._connexion_perdue(exc) from exc
         finally:
             self._close_sftp(sftp)
@@ -1454,12 +1510,48 @@ class FabSuiteBackend:
             shlex.quote(f"{remote_dir}/{f.name}") for f in files
         )
         self._exec_remote_simple(normalize_cmd)
-        self._exec_remote_simple(f"chmod +x {shlex.quote(remote_dir + '/fabsuite-ubuntu.sh')}")
+        self._chmod_helper_executable(remote_dir)
+        module_path = f"{remote_dir}/suite_backup.py"
+        self._exec_remote_simple(
+            f"chmod 0644 {shlex.quote(module_path)} && "
+            f"test -r {shlex.quote(module_path)}"
+        )
+
+    def _upload_backup_module(self, remote_dir, remote_path=None):
+        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
+        module = self._resolve_local_installer_file("suite_backup.py")
+        if not module.exists():
+            raise RuntimeError(self._local_file_manquant_message(module))
+
+        remote_path = remote_path or f"{remote_dir}/suite_backup.py"
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        sftp = self._open_sftp()
+        try:
+            self._log(f"Sync module de sauvegarde -> {remote_path}")
+            sftp.put(str(module), remote_path)
+        except _erreurs_transport() as exc:
+            # Une erreur d'ecriture SFTP (droit, disque plein) n'est pas une
+            # coupure SSH : garder la session ouverte et nommer le chemin.
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'envoyer suite_backup.py vers {remote_path}: "
+                    f"{exc}. {self._conseil_ecriture_sftp()}"
+                ) from exc
+            raise self._connexion_perdue(exc) from exc
+        finally:
+            self._close_sftp(sftp)
+
+        self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
+        self._exec_remote_simple(
+            f"chmod 0644 {shlex.quote(remote_path)} && "
+            f"test -r {shlex.quote(remote_path)}"
+        )
+        self._log(f"Module de sauvegarde source local: {module}")
 
     def _upload_helper_script_only(self, remote_dir):
         helper = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
         if not helper.exists():
-            raise RuntimeError(f"Missing local file: {helper}")
+            raise RuntimeError(self._local_file_manquant_message(helper))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
         remote_path = remote_dir + "/fabsuite-ubuntu.sh"
@@ -1468,12 +1560,18 @@ class FabSuiteBackend:
             self._log(f"Sync helper -> {remote_path}")
             sftp.put(str(helper), remote_path)
         except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
             raise self._connexion_perdue(exc) from exc
         finally:
             self._close_sftp(sftp)
 
         self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
-        self._exec_remote_simple(f"chmod +x {shlex.quote(remote_path)}")
+        self._chmod_helper_executable(remote_dir)
+        self._ensure_remote_backup_module(remote_dir)
         self._log(f"Helper source local: {helper}")
 
     def _enforce_remote_apps_list(self, remote_dir):
@@ -1504,43 +1602,113 @@ fi
         elif "__APPS_ENV_MISSING__" in out:
             self._log("Compat: env distant absent (normal avant première install)")
 
-    def _remote_file_exists(self, path):
-        out = self._exec_remote_simple(
-            f"if [ -f {shlex.quote(path)} ]; then echo 1; else echo 0; fi"
-        )
-        return out.strip() == "1"
+    @staticmethod
+    def _parse_remote_helper_state(sortie):
+        """Lit l'etat structure renvoye par le diagnostic distant."""
+        debut = "__FABSUITE_HELPER_STATE_BEGIN__"
+        fin = "__FABSUITE_HELPER_STATE_END__"
+        champs = {}
+        dans_etat = False
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if texte == debut:
+                dans_etat = True
+                continue
+            if texte == fin:
+                break
+            if dans_etat and "=" in texte:
+                cle, _, valeur = texte.partition("=")
+                champs[cle.strip()] = valeur
 
-    def _ensure_remote_helper_ready(self):
-        remote_dir = self._resolve_remote_dir()
-        helper_path = remote_dir + "/fabsuite-ubuntu.sh"
+        for cle in (
+            "helper_exists",
+            "helper_exec",
+            "module_install_exists",
+            "module_install_readable",
+            "module_script_exists",
+            "module_script_readable",
+            "module_readable",
+            "remote_writable",
+        ):
+            if cle in champs:
+                champs[cle] = champs[cle] == "1"
+        return champs
 
-        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+    def _remote_helper_state(self, remote_dir):
+        """Etat reel du helper : existence, droit x, module et dossier.
 
-        if not self._remote_file_exists(helper_path):
-            self._log("Helper absent sur le serveur: upload automatique en cours...")
-            self._upload_installer_files(remote_dir)
-            self._log("Upload automatique termine")
-        else:
-            self._upload_helper_script_only(remote_dir)
-
-        # Guard rail: keep remote env APPS list aligned even if remote helper is older.
-        self._enforce_remote_apps_list(remote_dir)
-
-        return remote_dir
-
-    def _require_helper_files(self, remote_dir):
-        """Verifie que le helper et le module de sauvegarde sont utilisables.
-
-        `_ensure_remote_helper_ready` uploade les fichiers manquants ; ce
-        controle attrape le cas ou l'upload a echoue partiellement ou si le
-        script n'est pas executable, avant de lancer un backup/restore.
+        Le helper accepte `suite_backup.py` dans `INSTALL_DIR` (lu depuis
+        `fabsuite-ubuntu.env`) ou dans `SCRIPT_DIR`. Le diagnostic applique
+        exactement la meme regle que `resolve_suite_backup_module`, sinon le
+        GUI refuse un backup que le timer sait deja faire.
         """
         helper = f"{remote_dir}/fabsuite-ubuntu.sh"
-        module = f"{remote_dir}/suite_backup.py"
-        commande = (
-            f"if [ -x {shlex.quote(helper)} ] && [ -f {shlex.quote(module)} ]; "
-            "then echo ok; else echo missing; fi"
-        )
+        module_script = f"{remote_dir}/suite_backup.py"
+        env_file = f"{remote_dir}/fabsuite-ubuntu.env"
+        commande = f"""set +e
+HELPER={shlex.quote(helper)}
+SCRIPTS_DIR={shlex.quote(remote_dir)}
+MODULE_SCRIPT={shlex.quote(module_script)}
+ENV_FILE={shlex.quote(env_file)}
+INSTALL_DIR="$HOME/fablab-suite"
+if [ -f "$ENV_FILE" ]; then
+  . <(sed 's/\\r$//' "$ENV_FILE") >/dev/null 2>&1 || true
+fi
+INSTALL_DIR="${{INSTALL_DIR:-$HOME/fablab-suite}}"
+MODULE_INSTALL="$INSTALL_DIR/suite_backup.py"
+
+helper_exists=0
+helper_exec=0
+if [ -f "$HELPER" ]; then helper_exists=1; fi
+if [ -x "$HELPER" ]; then helper_exec=1; fi
+
+module_install_exists=0
+module_install_readable=0
+if [ -f "$MODULE_INSTALL" ]; then module_install_exists=1; fi
+if [ -r "$MODULE_INSTALL" ]; then module_install_readable=1; fi
+
+module_script_exists=0
+module_script_readable=0
+if [ -f "$MODULE_SCRIPT" ]; then module_script_exists=1; fi
+if [ -r "$MODULE_SCRIPT" ]; then module_script_readable=1; fi
+
+module_path=""
+if [ "$module_install_exists" = "1" ]; then
+  module_path="$MODULE_INSTALL"
+elif [ "$module_script_exists" = "1" ]; then
+  module_path="$MODULE_SCRIPT"
+fi
+module_readable=0
+if [ -n "$module_path" ] && [ -r "$module_path" ]; then module_readable=1; fi
+
+remote_writable=0
+if [ -w "$SCRIPTS_DIR" ]; then remote_writable=1; fi
+
+helper_mode=$(stat -c '%a' "$HELPER" 2>/dev/null || true)
+module_mode="?"
+if [ -n "$module_path" ]; then
+  module_mode=$(stat -c '%a' "$module_path" 2>/dev/null || true)
+fi
+
+printf '%s\n' '__FABSUITE_HELPER_STATE_BEGIN__'
+printf 'helper_path=%s\n' "$HELPER"
+printf 'helper_exists=%s\n' "$helper_exists"
+printf 'helper_exec=%s\n' "$helper_exec"
+printf 'helper_mode=%s\n' "${{helper_mode:-?}}"
+printf 'install_dir=%s\n' "$INSTALL_DIR"
+printf 'module_install=%s\n' "$MODULE_INSTALL"
+printf 'module_install_exists=%s\n' "$module_install_exists"
+printf 'module_install_readable=%s\n' "$module_install_readable"
+printf 'module_script=%s\n' "$MODULE_SCRIPT"
+printf 'module_script_exists=%s\n' "$module_script_exists"
+printf 'module_script_readable=%s\n' "$module_script_readable"
+printf 'module_path=%s\n' "$module_path"
+printf 'module_readable=%s\n' "$module_readable"
+printf 'module_mode=%s\n' "${{module_mode:-?}}"
+printf 'remote_dir=%s\n' "$SCRIPTS_DIR"
+printf 'remote_writable=%s\n' "$remote_writable"
+printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
+"""
         try:
             sortie = self._exec_remote_simple(commande)
         except (ConnexionSSHPerdue, NonConnecte):
@@ -1550,14 +1718,164 @@ fi
             raise
         except Exception as exc:
             raise RuntimeError(
-                f"Helper indisponible: impossible de le verifier ({exc})"
+                f"Helper indisponible: impossible de vérifier {helper} et "
+                f"suite_backup.py ({exc}). Vérifie la connexion SSH, puis "
+                "réessaie depuis le GUI."
             ) from exc
-        if sortie.strip() != "ok":
+
+        etat = self._parse_remote_helper_state(sortie)
+        if "helper_exists" not in etat:
             raise RuntimeError(
-                "Helper indisponible sur le serveur: "
-                f"{helper} (executable) ou {module} manquant. "
-                "Clique sur 'Envoyer les fichiers installateur' puis relance."
+                "Helper indisponible: le serveur n'a pas renvoyé un état "
+                f"lisible pour {helper} et suite_backup.py. Réessaie ; si le "
+                "message persiste, clique sur « ↑ Upload fichiers »."
             )
+        return etat
+
+    @staticmethod
+    def _helper_state_ready(etat):
+        return bool(
+            etat.get("helper_exists")
+            and etat.get("helper_exec")
+            and etat.get("module_path")
+            and etat.get("module_readable")
+        )
+
+    def _helper_unavailable_message(self, etat, remote_dir):
+        """Cause exacte (fichier, dossier, droit) et action faisable au GUI."""
+        helper = etat.get("helper_path") or f"{remote_dir}/fabsuite-ubuntu.sh"
+        install_dir = etat.get("install_dir") or "$HOME/fablab-suite"
+        module_install = (
+            etat.get("module_install") or f"{install_dir}/suite_backup.py"
+        )
+        module_script = etat.get("module_script") or f"{remote_dir}/suite_backup.py"
+        module_path = etat.get("module_path") or ""
+        problemes = []
+
+        if not etat.get("helper_exists"):
+            problemes.append(f"- {helper} : absent.")
+        elif not etat.get("helper_exec"):
+            problemes.append(
+                f"- {helper} : présent mais non exécutable "
+                f"(droit x manquant, mode {etat.get('helper_mode') or '?'})."
+            )
+
+        if not module_path:
+            problemes.append(
+                f"- suite_backup.py : absent de {module_install} et de "
+                f"{module_script}."
+            )
+        elif not etat.get("module_readable"):
+            problemes.append(
+                f"- {module_path} : présent mais illisible "
+                f"(droit r manquant, mode {etat.get('module_mode') or '?'})."
+            )
+
+        if not etat.get("remote_writable"):
+            problemes.append(
+                f"- {remote_dir} : dossier non inscriptible "
+                "(droit w manquant pour ton compte SSH)."
+            )
+
+        actions = [
+            "Action depuis le GUI : clique sur « ↑ Upload fichiers » ; le GUI "
+            "renvoie fabsuite-ubuntu.sh et suite_backup.py, applique chmod +x, "
+            "puis refait le contrôle avant de dire que c'est prêt."
+        ]
+        if not etat.get("remote_writable"):
+            actions.append(
+                "Le dossier affiché n'est pas inscriptible : dans « Dossiers », "
+                "sélectionne-le puis clique sur « Permissions » (mot de passe "
+                "sudo si demandé). Pour le dossier des scripts, tu peux aussi "
+                "choisir un « Dossier distant » sous ton HOME."
+            )
+        if module_path and not etat.get("module_readable"):
+            actions.append(
+                "Le module existe mais n'est pas lisible : le GUI tente de le "
+                "réécrire à son emplacement. Si le message revient, dans "
+                "« Dossiers », sélectionne le dossier du module puis clique sur "
+                "« Permissions » ; ensuite « Mettre à jour » peut réinstaller "
+                "le monorepo."
+            )
+
+        return (
+            "Helper indisponible sur le serveur — cause exacte :\n"
+            + "\n".join(problemes)
+            + "\n\n"
+            + "\n".join(actions)
+        )
+
+    def _ensure_remote_backup_module(self, remote_dir):
+        """Envoie suite_backup.py s'il manque, ou repare une copie illisible."""
+        etat = self._remote_helper_state(remote_dir)
+        module_path = etat.get("module_path") or ""
+        if module_path and etat.get("module_readable"):
+            return module_path
+        if module_path:
+            # Le helper prefere INSTALL_DIR : reecrire cette copie est le seul
+            # moyen de debloquer le backup sans demander une commande shell.
+            self._upload_backup_module(remote_dir, module_path)
+            return module_path
+        self._upload_backup_module(remote_dir)
+        return f"{remote_dir}/suite_backup.py"
+
+    def _ensure_remote_helper_ready(self):
+        remote_dir = self._resolve_remote_dir()
+
+        etat = self._remote_helper_state(remote_dir)
+        if self._helper_state_ready(etat):
+            # Ne pas reecrire un helper sain : un dossier distant en lecture
+            # seule ne doit pas bloquer une sauvegarde qui n'a rien a reparer.
+            pass
+        elif not etat.get("helper_exists"):
+            self._log("Helper absent sur le serveur: upload automatique en cours...")
+            self._upload_installer_files(remote_dir)
+            self._log("Upload automatique termine")
+        elif not etat.get("helper_exec"):
+            self._log("Helper présent mais non exécutable: chmod +x...")
+            try:
+                self._chmod_helper_executable(remote_dir)
+            except RuntimeError as exc:
+                if not etat.get("remote_writable"):
+                    raise RuntimeError(
+                        self._helper_unavailable_message(etat, remote_dir)
+                    ) from exc
+                # chmod a echoue mais le dossier est inscriptible : remplacer
+                # le fichier reste une reparation possible depuis le GUI.
+                self._upload_helper_script_only(remote_dir)
+            else:
+                if not (
+                    etat.get("module_path") and etat.get("module_readable")
+                ):
+                    self._ensure_remote_backup_module(remote_dir)
+        else:
+            self._ensure_remote_backup_module(remote_dir)
+
+        # Guard rail: keep remote env APPS list aligned even if remote helper is older.
+        # Un env en lecture seule ne doit pas bloquer une sauvegarde deja
+        # reparée : l'absence d'APPS est une compatibilite, pas un preflight.
+        try:
+            self._enforce_remote_apps_list(remote_dir)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            self._log(f"Compat APPS ignoree (env non modifiable): {exc}")
+
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
+        return remote_dir
+
+    def _require_helper_files(self, remote_dir):
+        """Verifie le helper executable et le module, aux emplacements reels.
+
+        `_ensure_remote_helper_ready` repare avant d'arriver ici. Ce controle
+        reste un garde-fou : il refuse avec le chemin et le droit exacts, jamais
+        un message qui renvoie vers un bouton deja sans effet.
+        """
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
 
     def _run_helper_action_capture(
         self, action, app_name=None, extra_args=None, timeout_sec=None
@@ -1623,7 +1941,7 @@ fi
 
     def action_upload_files(self):
         if self._is_local_mode():
-            self._show_ssh_only_info("Envoyer les fichiers installateur")
+            self._show_ssh_only_info("↑ Upload fichiers")
             return
         self._run_async("Upload installer files", self._action_upload_files_worker)
 
@@ -1631,6 +1949,9 @@ fi
         self._require_connection()
         remote_dir = self._resolve_remote_dir()
         self._upload_installer_files(remote_dir)
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
         self._log("Upload complete")
 
     def action_scan_dirs(self):
@@ -2184,10 +2505,16 @@ exit 0
                 raise RuntimeError(f"sauvegarde annulee: {exc}") from exc
             # Session perdue, timeout ou helper absent : sans alerte, l'action
             # se terminerait uniquement par une trace dans le terminal.
+            conseil = (
+                "Corrige la cause indiquée ci-dessus, puis relance la sauvegarde."
+                if "Helper indisponible" in str(exc)
+                or "Impossible d'écrire" in str(exc)
+                or "Impossible d'envoyer" in str(exc)
+                else "Verifie la connexion SSH puis relance la sauvegarde."
+            )
             self._show_alert(
                 "Sauvegarde impossible",
-                f"Impossible de lancer la sauvegarde: {exc}\n\n"
-                "Verifie la connexion SSH puis relance la sauvegarde.",
+                f"Impossible de lancer la sauvegarde: {exc}\n\n{conseil}",
             )
             raise RuntimeError(f"sauvegarde impossible: {exc}") from exc
         if code == 0:
