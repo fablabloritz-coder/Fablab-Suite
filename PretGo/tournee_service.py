@@ -16,7 +16,15 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from pronote_tournee import UNAVAILABLE_MESSAGE, PronoteUnavailable, build_gateway
-from tournee_lib import DEFAULT_LIMIT, DataError, PronoteGateway, run_tournee
+from tournee_lib import (
+    DEFAULT_DAY_END,
+    DEFAULT_DAY_START,
+    DEFAULT_LIMIT,
+    DataError,
+    PronoteGateway,
+    read_fallback_place,
+    run_tournee,
+)
 
 CACHE_TTL_SECONDS = 5 * 60
 CACHE_ERROR_TTL_SECONDS = 30
@@ -25,7 +33,7 @@ DB_UNAVAILABLE_MESSAGE = "Base PretGo illisible, tournée indisponible."
 
 GatewayFactory = Callable[[dt.date], PronoteGateway]
 
-_CACHE: dict[tuple[str, str, str], tuple[float, Optional[dict], Optional[str]]] = {}
+_CACHE: dict[tuple[Any, ...], tuple[float, Optional[dict], Optional[str]]] = {}
 _CACHE_LOCK = threading.Lock()
 # Pronote est lent : un seul calcul a la fois, les autres attendent le cache.
 _COMPUTE_LOCK = threading.Lock()
@@ -41,12 +49,26 @@ def clear_cache() -> None:
         _CACHE.clear()
 
 
-def _cache_key(db_path: Path | str, day: dt.date, at: dt.time) -> tuple[str, str, str]:
-    return (str(Path(db_path).resolve()), day.isoformat(), at.strftime("%H:%M"))
+def _cache_key(
+    db_path: Path | str,
+    day: dt.date,
+    at: dt.time,
+    day_start: Optional[dt.time],
+    day_end: Optional[dt.time],
+    fallback_place: str,
+) -> tuple[Any, ...]:
+    return (
+        str(Path(db_path).resolve()),
+        day.isoformat(),
+        at.strftime("%H:%M"),
+        day_start.strftime("%H:%M") if day_start else "",
+        day_end.strftime("%H:%M") if day_end else "",
+        (fallback_place or "").strip(),
+    )
 
 
 def _read_cache(
-    key: tuple[str, str, str], now: float
+    key: tuple[Any, ...], now: float
 ) -> tuple[bool, Optional[dict], Optional[str]]:
     with _CACHE_LOCK:
         entry = _CACHE.get(key)
@@ -60,7 +82,7 @@ def _read_cache(
 
 
 def _write_cache(
-    key: tuple[str, str, str],
+    key: tuple[Any, ...],
     *,
     data: Optional[dict],
     error: Optional[str],
@@ -74,6 +96,9 @@ def _compute(
     day: dt.date,
     at: dt.time,
     gateway_factory: GatewayFactory,
+    day_start: Optional[dt.time],
+    day_end: Optional[dt.time],
+    fallback_place: str,
 ) -> dict[str, Any]:
     gateway = gateway_factory(day)
     # Plafond de securite par defaut : 150 eleves (voir tournee_lib.SAFETY_LIMIT).
@@ -84,6 +109,9 @@ def _compute(
         limit=DEFAULT_LIMIT,
         pronote=gateway,
         source_kind="db",
+        day_start=day_start,
+        day_end=day_end,
+        fallback_place=fallback_place,
     )
 
 
@@ -92,9 +120,21 @@ def _compute_with_timeout(
     day: dt.date,
     at: dt.time,
     gateway_factory: GatewayFactory,
+    day_start: Optional[dt.time],
+    day_end: Optional[dt.time],
+    fallback_place: str,
 ) -> dict[str, Any]:
     executor = ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(_compute, db_path, day, at, gateway_factory)
+    future = executor.submit(
+        _compute,
+        db_path,
+        day,
+        at,
+        gateway_factory,
+        day_start,
+        day_end,
+        fallback_place,
+    )
     try:
         return future.result(timeout=PRONOTE_TIMEOUT_SECONDS)
     except FutureTimeoutError as exc:
@@ -111,9 +151,17 @@ def get_tournee(
     at: dt.time,
     *,
     gateway_factory: Optional[GatewayFactory] = None,
+    day_start: Optional[dt.time] = DEFAULT_DAY_START,
+    day_end: Optional[dt.time] = DEFAULT_DAY_END,
 ) -> dict[str, Any]:
-    """Retourne la tournee, depuis le cache ou en interrogeant Pronote."""
-    key = _cache_key(db_path, day, at)
+    """Retourne la tournee, depuis le cache ou en interrogeant Pronote.
+
+    La journee complete 08:00-18:00 est le defaut, y compris pour les autres
+    applications. Passer ``day_start=None, day_end=None`` demande explicitement
+    le mode instantane historique (la CLI garde ce mode).
+    """
+    fallback_place = read_fallback_place(db_path)
+    key = _cache_key(db_path, day, at, day_start, day_end, fallback_place)
     found, data, error = _read_cache(key, time.monotonic())
     if found:
         if error:
@@ -131,7 +179,13 @@ def get_tournee(
             return data
         try:
             data = _compute_with_timeout(
-                db_path, day, at, gateway_factory or build_gateway
+                db_path,
+                day,
+                at,
+                gateway_factory or build_gateway,
+                day_start,
+                day_end,
+                fallback_place,
             )
         except TourneeUnavailable as exc:
             message = str(exc) or UNAVAILABLE_MESSAGE

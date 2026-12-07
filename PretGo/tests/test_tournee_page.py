@@ -69,7 +69,8 @@ class TourneePageTests(unittest.TestCase):
         conn = database.get_db()
         try:
             conn.execute(
-                "DELETE FROM parametres WHERE cle = ?", (LAYOUT_DB_KEY,)
+                "DELETE FROM parametres WHERE cle IN (?, ?)",
+                (LAYOUT_DB_KEY, "tournee_lieu_repli"),
             )
             conn.commit()
         finally:
@@ -157,6 +158,58 @@ class TourneePageTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Tournée du jour", response.get_data(as_text=True))
+
+    def test_page_defaults_to_the_full_school_day(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ) as get:
+            response = self.admin.get("/tournee?date=2026-12-07")
+
+        self.assertEqual(response.status_code, 200)
+        _args, kwargs = get.call_args
+        self.assertEqual(kwargs["day_start"], dt.time(8, 0))
+        self.assertEqual(kwargs["day_end"], dt.time(18, 0))
+        body = response.get_data(as_text=True)
+        self.assertIn("Journée complète", body)
+        self.assertIn("08:00–18:00", body)
+
+    def test_page_accepts_a_custom_range_as_an_advanced_option(self):
+        from routes import tournee as tournee_route
+
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=self._fixture()
+        ) as get:
+            response = self.admin.get(
+                "/tournee?date=2026-12-07&debut=09:00&fin=12:00"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        _args, kwargs = get.call_args
+        self.assertEqual(kwargs["day_start"], dt.time(9, 0))
+        self.assertEqual(kwargs["day_end"], dt.time(12, 0))
+        body = response.get_data(as_text=True)
+        self.assertIn("09:00–12:00", body)
+        self.assertNotIn("Journée complète", body)
+        self.assertIn("Option avancée", body)
+
+    def test_fallback_place_is_saved_in_the_database(self):
+        response = self.admin.post(
+            "/tournee/etablissement",
+            data={
+                "date": "2026-12-07",
+                "debut": "08:00",
+                "fin": "18:00",
+                "action": "fallback",
+                "lieu_repli": "  Vie   scolaire  ",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            database.get_setting("tournee_lieu_repli", ""), "Vie scolaire"
+        )
 
     def test_page_renders_the_four_sections_from_injected_data(self):
         from routes import tournee as tournee_route
@@ -253,6 +306,23 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(run.call_count, 2)
 
+    def test_service_defaults_to_the_full_school_day(self):
+        import tournee_service
+
+        with mock.patch.object(
+            tournee_service, "run_tournee", return_value=self._fixture()
+        ) as run:
+            tournee_service.get_tournee(
+                Path(self._tmpdir) / "service-default.db",
+                dt.date(2026, 12, 7),
+                dt.time(10, 30),
+                gateway_factory=lambda day: object(),
+            )
+
+        _args, kwargs = run.call_args
+        self.assertEqual(kwargs["day_start"], dt.time(8, 0))
+        self.assertEqual(kwargs["day_end"], dt.time(18, 0))
+
     def _print_url(self):
         return self._url().replace("/tournee?", "/tournee/imprimer?")
 
@@ -307,6 +377,28 @@ class TourneePageTests(unittest.TestCase):
         self.assertIn("Ordre de visite", print_body)
         self.assertIn("Créneau, puis salle", print_body)
 
+    def test_print_page_labels_a_teacher_instead_of_classe_inconnue(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["stops"][0]["students"] = [
+            {
+                "name": "LEROY Eric",
+                "class": "",
+                "personnel_label": "Professeur",
+                "materiel": ["Badge"],
+                "status": "en_cours",
+            }
+        ]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._print_url())
+
+        body = response.get_data(as_text=True)
+        self.assertIn("Professeur", body)
+        self.assertNotIn("Classe inconnue", body)
+
     def test_print_page_shows_partial_selection(self):
         from routes import tournee as tournee_route
 
@@ -348,7 +440,9 @@ class TourneePageTests(unittest.TestCase):
 
         body = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Aucun élève à retrouver en cours à cet instant.", body)
+        self.assertIn(
+            "Aucun élève à retrouver en cours sur cette plage horaire.", body
+        )
         self.assertNotIn('class="checkbox"', body)
 
     def test_print_page_degrades_cleanly_when_pronote_is_unavailable(self):

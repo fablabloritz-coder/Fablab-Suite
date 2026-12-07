@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.26.6",
+      "date": "2026-12-07",
+      "title": "Tournée : journée 8h-18h, alternatives et adultes",
+      "notes": [
+        "La tournée couvre par défaut 08:00–18:00 et garde l'heure courante comme repère « maintenant » ; une plage personnalisée reste dans une option avancée, et les cours déjà terminés ne sont plus affichés.",
+        "Pause méridienne et EPS : un lieu est proposé comme déduction (salle de pause indiquée, sinon prochain cours en salle) ; le gymnase n'est jamais proposé par déduction, et sans information la fiche écrit « Pas de lieu connu pour ce créneau ».",
+        "Salle des professeurs : quand l'emploi du temps d'un professeur la mentionne, elle est proposée en priorité, y compris pendant une heure libre ; la direction et les agents ne sont jamais traités comme des professeurs.",
+        "Personnel sans salle : lieu de repli configurable dans la page, sinon « Sans salle » ; aucune salle inventée, aucune écriture Pronote.",
+        "Tests dédiés : plage par défaut, pause avec et sans alternative, EPS, salle des professeurs prioritaire, lieu de repli configuré ou non, distinction professeur/personnel."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.6"
+    },
+    {
       "version": "1.26.5",
       "date": "2026-12-07",
       "title": "Annuaire : synchro Pronote proposée, validée et journalisée",

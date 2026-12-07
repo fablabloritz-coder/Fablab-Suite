@@ -11,7 +11,8 @@
     <header class="sheet-header">
         <p class="sheet-kicker">PretGo · Feuille de tournée</p>
         <h1 class="sheet-title">
-            Tournée du {{ day.strftime('%d/%m/%Y') }} à {{ at.strftime('%H:%M') }}
+            Tournée du {{ day.strftime('%d/%m/%Y') }}
+            de {{ day_start.strftime('%H:%M') }} à {{ day_end.strftime('%H:%M') }}
         </h1>
         <p class="sheet-reminder">
             Feuille de saisie — à reporter dans PretGo au retour.
@@ -21,6 +22,10 @@
             <div>
                 <dt>Date de la tournée</dt>
                 <dd>{{ day.strftime('%d/%m/%Y') }}</dd>
+            </div>
+            <div>
+                <dt>Plage horaire</dt>
+                <dd>{{ day_start.strftime('%H:%M') }}–{{ day_end.strftime('%H:%M') }}</dd>
             </div>
             <div>
                 <dt>Heure de génération</dt>
@@ -36,7 +41,7 @@
             </div>
             <div>
                 <dt>Élèves</dt>
-                <dd>{{ data.tournee_count if data else 0 }}</dd>
+                <dd>{{ data.count if data else 0 }}</dd>
             </div>
         </dl>
         {% if data and data.truncated %}
@@ -90,7 +95,7 @@
                 <td class="name-column">
                     <span class="student-name">{{ entry.name }}</span>
                 </td>
-                <td class="class-column">{{ entry.class or 'Classe inconnue' }}</td>
+                <td class="class-column">{{ entry.class or entry.personnel_label or 'Classe inconnue' }}</td>
                 <td class="material-column material">{{ materiel(entry) }}</td>
             </tr>
             {% endfor %}
@@ -104,8 +109,8 @@
     </table>
     {% else %}
     <section class="empty-state" role="status">
-        <strong>Aucun élève à retrouver en cours à cet instant.</strong>
-        <p>La feuille est vide pour cette date et cette heure.</p>
+        <strong>Aucun élève à retrouver en cours sur cette plage horaire.</strong>
+        <p>La feuille est vide pour cette date et cette plage.</p>
     </section>
     {% endif %}
 </main>

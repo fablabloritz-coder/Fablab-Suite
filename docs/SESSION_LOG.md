@@ -8006,3 +8006,49 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Données Pronote réelles : captures sur payloads représentatifs.
 - Petite cellule + échelle 2× : le texte atteint son plancher de lisibilité
   et la colonne défile ; non mesuré sur la TV réelle.
+
+## Passe « Tournée PretGo : journée, alternatives et adultes » (P28)
+
+**Construit**
+- La tournée couvre par défaut **08:00–18:00** ; `debut`/`fin` restent une
+  option avancée de la page, et le service/API partagent le même défaut. Les
+  cours déjà terminés ne sont plus affichés : la page montre ce qui reste à
+  faire, pas l'historique du matin.
+- **Pause méridienne** : salle indiquée par l'emploi du temps si elle est dans
+  le lycée, sinon prochain cours en salle. **EPS** : uniquement le prochain
+  cours en salle, jamais le gymnase. Chaque alternative est une **déduction**
+  affichée comme telle ; sans lieu raisonnable, « Pas de lieu connu pour ce
+  créneau ».
+- **Salle des professeurs** : l'emploi du temps adulte (ressource Pronote
+  `G=3`) est lu pour un professeur ; la salle des professeurs est proposée en
+  priorité, y compris pendant une heure libre, avec un badge explicite. Un
+  professeur sans identifiant ou sans emploi du temps n'est **jamais** envoyé
+  au lieu de repli du personnel.
+- **Personnel sans salle** : lieu de repli configurable dans la page
+  (`tournee_lieu_repli`), sinon « Sans salle — aucun lieu de repli
+  configuré ». La direction, la vie scolaire et les agents ne sont pas
+  traités comme des professeurs.
+
+**Vérifié**
+- PretGo : 308 tests OK, dont 18 tests dédiés (plage 8h–18h, cours terminé
+  masqué, pause avec/sans alternative, gymnase refusé, EPS, salle des
+  professeurs, professeur sans identifiant, ordre chronologique, personnel
+  avec/sans repli, distinction professeur/personnel, impression).
+- Racine : 500 tests OK (hors tags de version avant tag), ruff OK,
+  `changelog_gen --check` et `release_notes_gen --check` OK.
+- Revue indépendante : trois défauts corrigés (pause en gymnase, professeur
+  sans identifiant envoyé au repli, déduction triée avant un cours en cours).
+- Captures 1280 et 390 avant/après sur un cas représentatif à 12h30
+  (`artifacts/tournee-2026-12-07/`) : avant, 1 arrêt et des cartes pause/EPS/
+  personnel sans lieu ; après, 09 arrêts sur la plage 08:00–18:00, pause/EPS
+  avec « prochain lieu connu — B2 à 13:30 », salle des professeurs déduite à
+  12:30 et lieu de repli « Vie scolaire ».
+
+**Non vérifié**
+- L'emploi du temps adulte `G=3` n'a pas été exercé contre le Pronote réel de
+  Steven : si le compte vie scolaire le refuse, la fiche professeur affichera
+  honnêtement « Sans salle — emploi du temps du professeur indisponible ».
+- Les libellés réels de salles (gymnase, salle des professeurs, cantine) et
+  les données Pronote réelles : captures sur payloads représentatifs.
+- Le déplacement réel dans l'établissement et la pertinence du lieu de repli
+  choisi par Steven.

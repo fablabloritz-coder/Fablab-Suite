@@ -103,11 +103,33 @@ navigation (« Tournée »). Elle demande la connexion administrateur de PretGo 
 contrairement aux pages de prêt publiques, elle affiche des noms d'élèves et
 n'est donc pas exposée sans session.
 
+Elle couvre par défaut la **journée complète 08:00–18:00** et garde l'heure
+courante comme point de repère (« maintenant »). Une **plage personnalisée**
+reste possible dans l'option avancée du formulaire, jamais dans le chemin
+normal. Les cours déjà terminés ne sont plus affichés : à 12h30 la tournée
+liste ce qui reste à faire, pas l'historique du matin.
+
 Elle affiche les quatre rubriques utiles sur téléphone : **Tournée** (groupée
 par créneau puis par salle), **Hors tournée — pause**, **Hors tournée — EPS**
 et **Personnel**. Le compteur de requêtes Pronote reste discret en haut de
-page. Le bouton **Rafraîchir** recharge la même date et la même heure ;
+page. Le bouton **Rafraîchir** recharge la même date et la même plage ;
 « Revenir à maintenant » reprend l'heure courante.
+
+**Pause méridienne et EPS** ne rendent plus une case vide : la fiche propose
+un lieu **déduit**, jamais une certitude. Une pause avec une salle indiquée
+(cantine, self…) utilise cette salle ; sinon, et pour l'EPS, elle propose le
+**prochain cours avec une salle**, donc un lieu dans l'enceinte. Le gymnase
+n'est jamais proposé par déduction, car il peut être hors du lycée. Sans
+information raisonnable, la fiche écrit « Pas de lieu connu pour ce
+créneau ».
+
+**Salle des professeurs** : quand l'emploi du temps d'un professeur la
+mentionne, elle est proposée en priorité (badge « Salle des professeurs »),
+y compris pendant une heure libre, explicitement comme déduction. La
+direction, la vie scolaire et les agents ne sont pas des professeurs : leur
+fiche n'interroge pas d'emploi du temps. Sans salle, elle affiche le **lieu de
+repli** configuré dans la page (cantine, vie scolaire, secrétariat…) ou
+« Sans salle » si aucun lieu n'est configuré. Aucune salle n'est inventée.
 
 La sélection prend **tous les retards** par défaut, avec un plafond de sécurité
 de **150 élèves** (`SAFETY_LIMIT` dans `tournee_lib.py`) : le coût Pronote est
@@ -294,7 +316,8 @@ Paramètres de `GET /api/fabsuite/tournee` (tous optionnels) :
 | Paramètre | Défaut | Rôle |
 |---|---|---|
 | `date` | aujourd'hui | date ISO `AAAA-MM-JJ` |
-| `time` | maintenant | heure `HH:MM` |
+| `time` | maintenant | heure `HH:MM` (point de repère « maintenant ») |
+| `debut`, `fin` | `08:00`, `18:00` | plage `HH:MM` de la journée complète ; l'heure `time` reste seulement le repère « maintenant » |
 | `tri` | `heure_salle` | `heure_salle`, `salle`, `urgence` ou `etablissement` |
 
 `GET /api/fabsuite/menus` n'accepte **aucun paramètre de semaine** : il lit
@@ -908,6 +931,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.26.6 — 2026-12-07
+
+#### Tournée : journée 8h-18h, alternatives et adultes
+
+- La tournée couvre par défaut 08:00–18:00 et garde l'heure courante comme repère « maintenant » ; une plage personnalisée reste dans une option avancée, et les cours déjà terminés ne sont plus affichés.
+- Pause méridienne et EPS : un lieu est proposé comme déduction (salle de pause indiquée, sinon prochain cours en salle) ; le gymnase n'est jamais proposé par déduction, et sans information la fiche écrit « Pas de lieu connu pour ce créneau ».
+- Salle des professeurs : quand l'emploi du temps d'un professeur la mentionne, elle est proposée en priorité, y compris pendant une heure libre ; la direction et les agents ne sont jamais traités comme des professeurs.
+- Personnel sans salle : lieu de repli configurable dans la page, sinon « Sans salle » ; aucune salle inventée, aucune écriture Pronote.
+- Tests dédiés : plage par défaut, pause avec et sans alternative, EPS, salle des professeurs prioritaire, lieu de repli configuré ou non, distinction professeur/personnel.
+
+---
 
 ### v1.26.5 — 2026-12-07
 

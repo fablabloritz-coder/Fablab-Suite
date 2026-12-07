@@ -590,9 +590,14 @@ def summarize_lessons(
 
 
 def _fetch_timetable(
-    client: Any, student: StudentRef, day: dt.date
+    client: Any, student: StudentRef, day: dt.date, *, resource_kind: int = 4
 ) -> TimetableResult:
-    resource = {"N": str(student.student_id), "G": 4}
+    """Emploi du temps d'un eleve (G=4) ou d'un professeur (G=3).
+
+    Le compte vie scolaire peut refuser l'emploi du temps d'un adulte ; la
+    passerelle le signale alors par un statut, jamais par une salle inventee.
+    """
+    resource = {"N": str(student.student_id), "G": resource_kind}
     seats = _seats_per_hour(client)
     try:
         general = client.func_options["dataSec"]["data"]["General"]
@@ -828,4 +833,14 @@ def build_gateway(day: dt.date) -> PronoteGateway:
         ),
         summarize=summarize_lessons,
         personnel=lambda: load_personnel(client),
+        person_timetable=lambda person, target_day: _fetch_timetable(
+            client,
+            StudentRef(
+                name=person.name,
+                student_id=person.identifier,
+                source="personnel",
+            ),
+            target_day,
+            resource_kind=3,
+        ),
     )
