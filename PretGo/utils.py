@@ -3,7 +3,8 @@ PretGo — Fonctions utilitaires partagées entre les blueprints.
 """
 
 from flask import current_app, g, redirect, url_for, flash, session, request, Response
-from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR
+from database import (get_db, get_setting, get_settings_map, set_setting, DATABASE_PATH,
+                     BACKUP_DIR, DOCUMENTS_DIR)
 from fabsuite_core.auth import admin_required
 from fabsuite_core.sqlite_backup import copie_coherente
 from reservations_logic import get_reservation_risks
@@ -2075,15 +2076,25 @@ def register_context_processors(app):
             cats_personnes = {}
         g._cats_personnes_cache = cats_personnes
 
-        # Charger le thème personnalisé (toutes les requêtes via la même connexion)
+        # Charger le thème personnalisé : une seule lecture de `parametres`
+        # pour le thème, le mode scanner et l'alerte de sauvegarde.
         if conn is None:
             conn = get_app_db()
+        try:
+            parametres = get_settings_map(conn)
+        except Exception:
+            parametres = {}
+
+        def _parametre(cle, defaut):
+            valeur = parametres.get(cle)
+            return defaut if valeur is None else valeur
+
         theme = {
-            'couleur_primaire': get_setting('theme_couleur_primaire', '#1a73e8', conn=conn),
-            'couleur_navbar': get_setting('theme_couleur_navbar', '#1a56db', conn=conn),
-            'logo': get_setting('theme_logo', '', conn=conn),
-            'nom_application': get_setting('theme_nom_application', 'PretGo', conn=conn),
-            'mode_sombre': get_setting('theme_mode_sombre', '0', conn=conn) == '1',
+            'couleur_primaire': _parametre('theme_couleur_primaire', '#1a73e8'),
+            'couleur_navbar': _parametre('theme_couleur_navbar', '#1a56db'),
+            'logo': _parametre('theme_logo', ''),
+            'nom_application': _parametre('theme_nom_application', 'PretGo'),
+            'mode_sombre': _parametre('theme_mode_sombre', '0') == '1',
         }
 
         return {
@@ -2092,7 +2103,7 @@ def register_context_processors(app):
             'nb_alertes_plafonne': nb_alertes_plafonne,
             'is_admin': is_admin,
             'cats_personnes': cats_personnes,
-            'mode_scanner': get_setting('mode_scanner', 'les_deux', conn=conn),
+            'mode_scanner': _parametre('mode_scanner', 'les_deux'),
             'calcul_depassement_heures': calcul_depassement_heures,
             'theme': theme,
             'backup_alerte': _check_backup_alerte(conn),

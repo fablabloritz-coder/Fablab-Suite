@@ -240,8 +240,8 @@ def _registered_link(app):
     return _browser_url((app.get('browser_url') or '').strip())
 
 
-def _pretgo_browser_url():
-    for app in models.get_suite_apps():
+def _pretgo_browser_url(apps):
+    for app in apps:
         if (app.get('app_id') or '').strip() == 'pretgo':
             url = _registered_link(app)
             if url:
@@ -249,7 +249,7 @@ def _pretgo_browser_url():
     return _browser_url(_setting('PRETGO_URL') or _default_pretgo_url())
 
 
-def _late_loans_banner():
+def _late_loans_banner(apps):
     """Une seule ligne utile, ou ``None`` : jamais d'erreur visible."""
     try:
         result = get_pretgo_client().get_tournee()
@@ -268,7 +268,7 @@ def _late_loans_banner():
         text = "1 prêt en retard à relancer aujourd'hui"
     else:
         text = f"{total} prêts en retard à relancer aujourd'hui"
-    return {'count': total, 'text': text, 'url': _pretgo_browser_url()}
+    return {'count': total, 'text': text, 'url': _pretgo_browser_url(apps)}
 
 
 def _date_label(day=None):
@@ -277,16 +277,16 @@ def _date_label(day=None):
     return f"{_JOURS[day.weekday()]} {number} {_MOIS[day.month - 1]}"
 
 
-def _versions():
-    """Version de chaque app, sans appel réseau.
+def _versions(apps):
+    """Version de chaque app, sans appel réseau ni requête supplémentaire.
 
     FabHome vient de ``APP_VERSION`` ; les autres de leur dernière annonce
-    dans ``suite_apps`` (manifeste). Une app jamais annoncée reste en « — »
-    plutôt que d'inventer une version.
+    dans ``suite_apps`` (manifeste), lue une seule fois par page. Une app
+    jamais annoncée reste en « — » plutôt que d'inventer une version.
     """
     installed = {
         (app.get('app_id') or '').strip(): (app.get('version') or '').strip()
-        for app in models.get_suite_apps()
+        for app in apps
     }
     rows = []
     for app_id, name, short in VERSION_APPS:
@@ -370,10 +370,10 @@ def _tool_status(app):
         status, models.LAUNCHPAD_UNKNOWN_STATUS)
 
 
-def _tools(settings):
+def _tools(settings, apps):
     registered = {
         (app.get('app_id') or '').strip(): app
-        for app in models.get_suite_apps()
+        for app in apps
     }
     tiles = []
     for tool in TOOLS:
@@ -429,6 +429,9 @@ def home():
     settings = models.get_settings(get_current_profile_id())
     is_admin = bool(session.get('admin_logged_in'))
     edit_mode = is_admin and request.args.get('edition') == '1'
+    # Une seule lecture des apps annoncées : elle alimente les tuiles, le
+    # bandeau et le pied de page.
+    suite_apps = models.get_suite_apps()
     return render_template(
         'launcher.html',
         theme=_theme(settings),
@@ -437,11 +440,11 @@ def home():
         **_auth_links(),
         date_label=_date_label(),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
-        banner=_late_loans_banner(),
-        tools=_tools(settings),
+        banner=_late_loans_banner(suite_apps),
+        tools=_tools(settings, suite_apps),
         shortcut_groups=_shortcut_group_tree(
             visible_only=True, include_empty=False),
-        versions=_versions(),
+        versions=_versions(suite_apps),
     )
 
 

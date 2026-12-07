@@ -301,6 +301,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.12.2 — 2026-12-07
+
+#### Performance : catalogue et demandes
+
+- Les pages Catalogue logiciels et Professeurs comptent les demandes en une requête groupée au lieu d'une requête par ligne.
+- Index sur les colonnes filtrées de la table demandes (logiciel, professeur, statut) : migration 16, appliquée automatiquement au démarrage.
+- Tests ajoutés : exactitude des compteurs affichés et coût SQL constant des deux pages.
+
+---
+
 ### v2.12.1 — 2026-12-07
 
 #### Nettoyage : utilitaire et style morts

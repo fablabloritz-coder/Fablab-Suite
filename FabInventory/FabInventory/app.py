@@ -37,7 +37,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.12.1"
+APP_VERSION = "2.12.2"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -432,7 +432,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 
 def _migrate_1_core_schema(db):
@@ -1094,6 +1094,22 @@ def _migrate_15_checklist_user_preferences(db):
     )
 
 
+def _migrate_16_demande_indexes(db):
+    """Index des colonnes filtrees de `demandes` (portail et pages admin).
+
+    Les cles etrangeres ne sont pas indexees par SQLite : sans ces index, une
+    recherche par professeur ou par logiciel, et le comptage par statut du
+    tableau de bord, balaient toute la table `demandes`.
+    """
+    db.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_demandes_logiciel ON demandes(logiciel_id);
+        CREATE INDEX IF NOT EXISTS idx_demandes_prof ON demandes(prof_token_id);
+        CREATE INDEX IF NOT EXISTS idx_demandes_statut ON demandes(statut);
+        """
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1163,6 +1179,7 @@ _SCHEMA_MIGRATIONS = [
     (13, "catalogue des logiciels decouverts", _migrate_13_software_catalog),
     (14, "preferences et historique de checklist", _migrate_14_checklist_state),
     (15, "preferences de checklist par compte", _migrate_15_checklist_user_preferences),
+    (16, "index des demandes", _migrate_16_demande_indexes),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -2277,18 +2294,31 @@ def admin_logiciels():
     ).fetchall():
         aliases_by_logiciel[row["logiciel_id"]].append(dict(row))
 
+    # Versions, plugins et demandes lus en trois requêtes groupées : le coût
+    # ne dépend plus du nombre de logiciels du catalogue.
+    versions_by_logiciel = defaultdict(list)
+    for row in db.execute(
+        "SELECT * FROM logiciel_versions ORDER BY logiciel_id, id DESC"
+    ).fetchall():
+        versions_by_logiciel[row["logiciel_id"]].append(dict(row))
+    plugins_by_logiciel = defaultdict(list)
+    for row in db.execute(
+        "SELECT * FROM logiciel_plugins ORDER BY logiciel_id, nom"
+    ).fetchall():
+        plugins_by_logiciel[row["logiciel_id"]].append(dict(row))
+    demandes_by_logiciel = {
+        row["logiciel_id"]: row["c"]
+        for row in db.execute(
+            "SELECT logiciel_id, COUNT(*) AS c FROM demandes GROUP BY logiciel_id"
+        ).fetchall()
+    }
+
     result = []
     for log in logiciels:
         l = dict(log)
-        l['versions'] = [dict(v) for v in db.execute(
-            "SELECT * FROM logiciel_versions WHERE logiciel_id = ? ORDER BY id DESC", (l['id'],)
-        ).fetchall()]
-        l['plugins'] = [dict(p) for p in db.execute(
-            "SELECT * FROM logiciel_plugins WHERE logiciel_id = ? ORDER BY nom", (l['id'],)
-        ).fetchall()]
-        l['nb_demandes'] = db.execute(
-            "SELECT COUNT(*) AS c FROM demandes WHERE logiciel_id = ?", (l['id'],)
-        ).fetchone()['c']
+        l['versions'] = versions_by_logiciel.get(l['id'], [])
+        l['plugins'] = plugins_by_logiciel.get(l['id'], [])
+        l['nb_demandes'] = demandes_by_logiciel.get(l['id'], 0)
         l['nb_masters_total'] = nb_masters_total
         l['aliases'] = aliases_by_logiciel.get(l['id'], [])
         result.append(l)
@@ -2485,12 +2515,17 @@ def admin_logiciels_alias_delete(logiciel_id, alias_id):
 def admin_profs():
     db = get_db()
     profs = db.execute("SELECT * FROM prof_tokens ORDER BY nom").fetchall()
+    # Un seul comptage groupé plutôt qu'une requête par professeur.
+    demandes_par_prof = {
+        row["prof_token_id"]: row["c"]
+        for row in db.execute(
+            "SELECT prof_token_id, COUNT(*) AS c FROM demandes GROUP BY prof_token_id"
+        ).fetchall()
+    }
     result = []
     for p in profs:
         prof = dict(p)
-        prof['nb_demandes'] = db.execute(
-            "SELECT COUNT(*) AS c FROM demandes WHERE prof_token_id=?", (p['id'],)
-        ).fetchone()['c']
+        prof['nb_demandes'] = demandes_par_prof.get(p['id'], 0)
         result.append(prof)
     return render_template("admin/profs.html",
         profs=result,

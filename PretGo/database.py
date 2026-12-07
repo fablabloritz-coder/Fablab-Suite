@@ -694,6 +694,21 @@ def get_setting(cle, default=None, conn=None):
     return row['valeur'] if row else default
 
 
+def get_settings_map(conn=None):
+    """Tous les parametres en une requete (lecture seule, valeurs fraiches).
+
+    Les templates ont besoin d'une dizaine de parametres par page : une seule
+    lecture de la table evite autant de requetes unitaires.
+    """
+    own_conn = conn is None
+    if own_conn:
+        conn = get_db()
+    rows = conn.execute('SELECT cle, valeur FROM parametres').fetchall()
+    if own_conn:
+        conn.close()
+    return {row['cle']: row['valeur'] for row in rows}
+
+
 def set_setting(cle, valeur, conn=None):
     """Modifier ou créer un paramètre.
     Si une connexion est passée, elle est réutilisée (pas de commit/close)."""

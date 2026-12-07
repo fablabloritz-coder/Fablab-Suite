@@ -881,6 +881,16 @@ ni dans la base.
 
 <!-- changelog:start -->
 
+### v1.26.3 — 2026-12-07
+
+#### Performance : page Personnes et réglages
+
+- La page Personnes calcule les compteurs par catégorie en une seule requête groupée, quel que soit le nombre de catégories configurées.
+- Les réglages du thème, du mode scanner et de l'alerte de sauvegarde sont lus en une seule requête par page, sans cache : un réglage modifié est visible dès le chargement suivant.
+- Tests ajoutés : exactitude des compteurs par catégorie et budget SQL de la page Personnes.
+
+---
+
 ### v1.26.2 — 2026-12-07
 
 #### Nettoyage : scripts et styles morts
