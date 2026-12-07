@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.17.1",
+      "date": "2026-12-07",
+      "title": "Menu de la semaine lisible à 3 m",
+      "notes": [
+        "Le widget Menu de la semaine affiche par défaut le midi seul ; le réglage du widget permet soir seul ou midi et soir, sans modifier les données PretGo.",
+        "Mode compact actif par défaut : une ligne n'est masquée que si son texte (plat, allergènes, labels) est identique pour chacun des jours affichés. Un seul jour différent — menu de Noël — la garde visible partout ; si toutes les lignes seraient masquées, le menu reste affiché.",
+        "Emojis de plats par mots-clés français, insensibles à la casse, aux accents et au pluriel : une trentaine d'entrées, et aucune icône quand aucun mot ne correspond.",
+        "Texte des plats porté à environ 32 px plein écran 1920 (15 px auparavant) et ajustement automatique de la hauteur, rejoué quand la place change (bandeau d'état, rotation, redimensionnement) : à l'échelle 2× en plein écran, aucune colonne ne déborde ; dans une cellule plus petite que le menu, la colonne défile au lieu d'être rognée."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.1"
+    },
+    {
       "version": "3.17.0",
       "date": "2026-12-07",
       "title": "Retrait définitif de CalDAV",

@@ -125,6 +125,133 @@ class PretGoWidgetsJsTests(unittest.TestCase):
         self.assertIn("Jeton PretGo absent ou refusé", scenario["html"])
         self.assertIn("Indisponible", scenario["state"])
 
+    # ── Menus : service affiché ──────────────────────────
+    def test_menus_montre_le_midi_par_defaut(self):
+        html = self._html("menus_defaut")
+        self.assertIn("Salade composée", html)
+        self.assertNotIn("Gratin", html)
+        self.assertNotIn("pm-service-title", html)
+
+    def test_menus_service_soir_seul(self):
+        scenario = self.scenarios["menus_soir"]
+        html = scenario["html"]
+        self.assertIn("Soupe du soir", html)
+        self.assertNotIn("Plat du midi", html)
+        self.assertNotIn("Midi", html)
+        self.assertIn('class="pm-service soir"', html)
+        # Un seul service : pas de titre redondant, on gagne la place.
+        self.assertNotIn("pm-service-title", html)
+
+    # ── Menus : mode compact ─────────────────────────────
+    def test_compact_masque_une_ligne_identique_tous_les_jours(self):
+        scenario = self.scenarios["menus_compact"]
+        html = scenario["html"]
+        self.assertEqual(html.count('class="pm-row"'), 5)
+        self.assertNotIn("Salade verte", html)
+        self.assertNotIn("Yaourt nature", html)
+        self.assertIn("Filet de poulet rôti aux herbes", html)
+        self.assertIn("Hachis parmentier", html)
+        self.assertFalse(scenario["compactHidden"])
+        self.assertIn("2 lignes identiques masquées", scenario["compact"])
+
+    def test_compact_garde_une_ligne_qui_differe_un_seul_jour(self):
+        """Menu de Noël : l'entrée du jeudi diffère, elle reste visible partout."""
+        scenario = self.scenarios["menus_noel"]
+        html = scenario["html"]
+        self.assertIn("Foie gras et pain brioché", html)
+        self.assertEqual(html.count("Salade verte"), 4)
+        self.assertEqual(html.count('class="pm-category">Entrée'), 5)
+        # Le dessert, identique tous les jours, reste masqué.
+        self.assertNotIn("Yaourt nature", html)
+        self.assertIn("1 ligne identique masquée", scenario["compact"])
+
+    def test_compact_semaine_entierement_speciale_garde_tout(self):
+        scenario = self.scenarios["menus_special"]
+        html = scenario["html"]
+        self.assertEqual(html.count('class="pm-row"'), 15)
+        self.assertIn("Velouté de potiron", html)
+        self.assertIn("Foie gras et pain brioché", html)
+        self.assertIn("Bûche de Noël", html)
+        self.assertIn("Tarte aux pommes", html)
+        self.assertNotIn("Menu identique chaque jour", html)
+        self.assertTrue(scenario["compactHidden"])
+
+    def test_compact_ne_vide_jamais_une_semaine_entierement_identique(self):
+        scenario = self.scenarios["menus_identique"]
+        html = scenario["html"]
+        self.assertEqual(html.count('class="pm-row"'), 15)
+        self.assertIn("Salade verte", html)
+        self.assertIn("Poulet rôti", html)
+        self.assertTrue(scenario["compactHidden"])
+
+    def test_compact_garde_une_categorie_absente_un_jour(self):
+        scenario = self.scenarios["menus_categorie_absente"]
+        html = scenario["html"]
+        self.assertEqual(html.count("Yaourt nature"), 4)
+        self.assertNotIn("Salade verte", html)
+        self.assertEqual(html.count('class="pm-category">Dessert'), 4)
+
+    def test_compact_garde_un_allergene_qui_change_un_jour(self):
+        scenario = self.scenarios["menus_allergene_modifie"]
+        html = scenario["html"]
+        self.assertEqual(html.count("Yaourt nature"), 5)
+        self.assertNotIn("Salade verte", html)
+
+    def test_compact_avec_les_deux_services_compte_par_service(self):
+        scenario = self.scenarios["menus_deux_services"]
+        html = scenario["html"]
+        self.assertIn("pm-service-title midi", html)
+        self.assertIn("pm-service-title soir", html)
+        self.assertEqual(html.count("Soupe maison"), 5)
+        # Cinq plats du midi (tous différents) + cinq « Soupe maison » le soir.
+        self.assertEqual(html.count('class="pm-category">Plat'), 10)
+        self.assertIn("2 lignes identiques masquées", scenario["compact"])
+
+    def test_service_inconnu_revient_au_midi(self):
+        html = self._html("menus_service_invalide")
+        self.assertIn("Salade composée", html)
+        self.assertNotIn("Gratin", html)
+
+    def test_compact_desactive_garde_toutes_les_lignes(self):
+        scenario = self.scenarios["menus_semaine_longue"]
+        self.assertEqual(scenario["html"].count('class="pm-row"'), 40)
+        self.assertTrue(scenario["compactHidden"])
+
+    # ── Menus : états dégradés ───────────────────────────
+    def test_jour_sans_menu_reste_lisible(self):
+        html = self._html("menus_sans_menu")
+        self.assertEqual(html.count("Pas de menu publié"), 1)
+        self.assertEqual(html.count('class="pm-day '), 5)
+        # Un jour sans menu rend la ligne « non identique » : rien n'est masqué.
+        self.assertEqual(html.count("Salade verte"), 4)
+
+    # ── Menus : emojis par mots-clés ─────────────────────
+    def test_emojis_insensibles_casse_accents_et_pluriel(self):
+        html = self._html("menus_emojis")
+        self.assertEqual(html.count("🍟"), 1)  # FRITES
+        self.assertEqual(html.count("🥚"), 1)  # Œufs
+        self.assertEqual(html.count("🍝"), 1)  # Pâtes
+        self.assertEqual(html.count("🥧"), 1)  # Tarte aux pommes
+        self.assertEqual(html.count('class="pm-item"'), 8)
+        self.assertEqual(html.count("pm-emoji"), 7)
+        self.assertEqual(html.count("🥔"), 1)  # Pommes vapeur
+
+    def test_emoji_du_plat_principal_gagne_sur_l_accompagnement(self):
+        html = self._html("menus_emojis")
+        # « poulet … purée de pommes de terre » : le poulet, pas la patate.
+        self.assertEqual(html.count("🍗"), 1)
+        self.assertNotIn("🍎", html)
+        # « cabillaud … frites » : le poisson, pas les frites ; les frites
+        # ne reçoivent leur emoji que dans l'article « FRITES maison ».
+        self.assertEqual(html.count("🐟"), 1)
+        self.assertEqual(html.count("🍟"), 1)
+
+    def test_aucun_emoji_quand_aucun_mot_ne_correspond(self):
+        html = self._html("menus_sans_emoji")
+        self.assertIn("Hachis parmentier", html)
+        self.assertIn("Blanquette de veau", html)
+        self.assertNotIn("pm-emoji", html)
+
 
 if __name__ == "__main__":
     unittest.main()
