@@ -21,14 +21,42 @@
             </div>
             <div class="lz-topright">
                 <span class="lz-date">{{ date_label }}</span>
-                <a class="lz-update" data-lz-update href="#" hidden>
+                <a class="lz-update" data-lz-update
+                   data-lz-releases-url="{{ releases_url }}"
+                   href="{{ releases_url }}" target="_blank"
+                   rel="noopener noreferrer"
+                   title="Voir les releases FabSuite sur GitHub" hidden>
                     <i class="bi bi-download" aria-hidden="true"></i>
                     <span class="lz-update-long">Mise à jour dispo · </span>
+                    <span class="lz-update-short">MAJ · </span>
                     <span data-lz-update-label></span>
                 </a>
-                <span class="lz-bell" role="img" aria-label="Notifications" title="Notifications">
-                    <i class="bi bi-bell" aria-hidden="true"></i>
-                </span>
+                <div class="lz-bell-wrap">
+                    <button type="button" class="lz-bell" data-lz-bell
+                            aria-expanded="false" aria-controls="lz-bell-panel"
+                            aria-label="Notifications" title="Notifications">
+                        <i class="bi bi-bell" aria-hidden="true"></i>
+                        <span class="lz-bell-count" data-lz-bell-count
+                              aria-live="polite" hidden></span>
+                    </button>
+                    <div class="lz-bell-panel" id="lz-bell-panel"
+                         data-lz-bell-panel role="dialog"
+                         aria-label="Notifications FabSuite" hidden>
+                        <p class="lz-bell-title">Notifications</p>
+                        <p class="lz-bell-loading" data-lz-bell-loading>
+                            Chargement des notifications…
+                        </p>
+                        <ul class="lz-bell-list" data-lz-bell-list hidden></ul>
+                        <p class="lz-bell-empty" data-lz-bell-empty hidden>
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                            <strong>Aucune notification</strong>
+                            <span>C'est normal : aucune app n'a rien à signaler.</span>
+                        </p>
+                        <p class="lz-bell-error" data-lz-bell-error hidden>
+                            Notifications indisponibles pour le moment.
+                        </p>
+                    </div>
+                </div>
                 {% if is_admin %}
                 <form class="lz-edit-form" method="get" action="{{ url_for('launcher.home') }}">
                     {% if not edit_mode %}<input type="hidden" name="edition" value="1">{% endif %}
@@ -144,12 +172,19 @@
             <p class="lz-foot-copy">
                 {% for app in versions %}<span class="lz-ver"><span class="lz-ver-long">{{ app.name }}</span><span class="lz-ver-short">{{ app.short }}</span> {{ app.version }}</span>{% if not loop.last %}<span class="lz-sep"> · </span>{% endif %}{% endfor %}
             </p>
-            <p class="lz-foot-state">
+            <p class="lz-foot-state" aria-live="polite">
                 <i class="bi bi-check2" aria-hidden="true"></i>
                 <span class="lz-state-long" data-lz-state-prefix hidden>Mises à jour vérifiées </span>
                 <span data-lz-check-when>Vérification des mises à jour…</span>
                 <span class="lz-check-time" data-lz-check-time></span>
                 <span data-lz-check-suffix></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary lz-check"
+                        data-lz-check-updates
+                        aria-label="Vérifier les mises à jour maintenant"
+                        title="Relire les versions installées et comparer à GitHub, sans attendre le cache">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                    <span class="lz-check-label" data-lz-check-label>Vérifier</span>
+                </button>
             </p>
         </footer>
     </div>

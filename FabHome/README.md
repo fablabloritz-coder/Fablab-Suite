@@ -268,6 +268,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.34.0 — 2026-12-07
+
+#### Lanceur : des mises à jour fiables et une cloche utile
+
+- Le bandeau de mise à jour résume désormais la suite : il indique le nombre d'applications concernées et renvoie vers la page des releases, au lieu d'afficher la version d'une app avec le lien d'une autre.
+- Clochette : un panneau s'ouvre et dit clairement quand il n'y a aucune notification. Le compteur n'apparaît que s'il y a réellement des notifications ; la source reste l'agrégat FabSuite existant.
+- Nouveau bouton « Vérifier » dans le pied de page : il relit les versions installées puis force la comparaison GitHub sans attendre le cache de cinq minutes, et affiche le résultat (vérification en cours, à jour ou mise à jour disponible).
+- Faux positif après mise à jour corrigé : le lanceur comparait les releases GitHub aux versions de la dernière annonce des apps, jamais relues depuis le lanceur. La vérification manuelle relit les manifestes avant de comparer.
+
+---
+
 ### v1.33.3 — 2026-12-07
 
 #### Performance : lanceur et tableau de bord

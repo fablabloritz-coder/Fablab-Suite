@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.34.0",
+      "date": "2026-12-07",
+      "title": "Lanceur : des mises à jour fiables et une cloche utile",
+      "notes": [
+        "Le bandeau de mise à jour résume désormais la suite : il indique le nombre d'applications concernées et renvoie vers la page des releases, au lieu d'afficher la version d'une app avec le lien d'une autre.",
+        "Clochette : un panneau s'ouvre et dit clairement quand il n'y a aucune notification. Le compteur n'apparaît que s'il y a réellement des notifications ; la source reste l'agrégat FabSuite existant.",
+        "Nouveau bouton « Vérifier » dans le pied de page : il relit les versions installées puis force la comparaison GitHub sans attendre le cache de cinq minutes, et affiche le résultat (vérification en cours, à jour ou mise à jour disponible).",
+        "Faux positif après mise à jour corrigé : le lanceur comparait les releases GitHub aux versions de la dernière annonce des apps, jamais relues depuis le lanceur. La vérification manuelle relit les manifestes avant de comparer."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.34.0"
+    },
+    {
       "version": "1.33.3",
       "date": "2026-12-07",
       "title": "Performance : lanceur et tableau de bord",
@@ -317,90 +329,6 @@
         "Affichage : la release FabHome est présentée comme celle des autres applications (nom, version, extrait, lien) et compte dans le libellé « n mises à jour disponibles »."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.15.0"
-    },
-    {
-      "version": "1.14.0",
-      "date": "2026-12-04",
-      "title": "Launchpad en média object",
-      "notes": [
-        "Les cartes du launchpad reprennent la maquette Media Object : l'illustration entière (ratio 1200×561) occupe le haut de la carte, le texte reposant sur un fond uni en dessous.",
-        "L'icône de l'application et les badges En ligne / À jour restent en surimpression sur l'image, avec un fond translucide pour rester lisibles.",
-        "Les réglages d'opacité et de vignette continuent de s'appliquer au média, et les illustrations personnalisées restent prises en charge.",
-        "Le texte utilise toute la largeur de la carte et la description reste limitée à deux lignes."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.14.0"
-    },
-    {
-      "version": "1.13.0",
-      "date": "2026-12-04",
-      "title": "Illustrations définitives du launchpad",
-      "notes": [
-        "Les cartes du launchpad affichent les illustrations définitives livrées avec FabHome : Fabtrack (suivi des consommations), PretGo (prêt de matériel), FabBoard (écran d'atelier) et FabInventory (parc logiciel).",
-        "Les images sont incluses dans l'installation et servent de visuel par défaut ; un upload personnalisé continue de les remplacer, et « Retirer » rétablit le nouveau visuel.",
-        "Fichiers WebP 1200×561 px, moins de 100 Ko chacun : le launchpad reste net sans alourdir le chargement."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.13.0"
-    },
-    {
-      "version": "1.12.0",
-      "date": "2026-12-04",
-      "title": "Illustrations du launchpad plein cadre et vignettage",
-      "notes": [
-        "L'illustration de fond couvre desormais toute la carte du launchpad (cadrage centre, cover), au lieu d'un bandeau colle a droite.",
-        "La description des applications est limitee a deux lignes pour laisser plus de place au visuel.",
-        "Un vignettage reglable assombrit les bords de l'image : 45 % par defaut, de 0 a 80 % dans Reglages > Apparence.",
-        "Pour un rendu net, prevoir une image d'environ 1200x560 px (ratio 2:1), WebP ou JPEG, moins de 2 Mo."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.12.0"
-    },
-    {
-      "version": "1.11.1",
-      "date": "2026-12-03",
-      "title": "Launchpad lisible dans les deux thèmes",
-      "notes": [
-        "L'opacité par défaut des illustrations passe à 20 % : les visuels restent discrets en thème sombre et deviennent lisibles en thème clair. Les applications encore réglées à 15 % par la version 1.11.0 sont alignées une seule fois ; les autres valeurs choisies sont conservées.",
-        "Les illustrations sont plus compactes et décalées à droite, avec un voile renforcé : le nom et la description ne croisent plus les traits.",
-        "Le compteur du launchpad ne compte plus que les cartes affichées (FabHome exclu), et les vignettes des réglages montrent l'illustration entière."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.11.1"
-    },
-    {
-      "version": "1.11.0",
-      "date": "2026-12-03",
-      "title": "Illustrations du launchpad",
-      "notes": [
-        "Chaque carte du launchpad affiche une illustration de fond propre à l'application (Fabtrack, PretGo, FabBoard, FabInventory) : le rôle de l'app se lit d'un coup d'œil, sans ouvrir sa description.",
-        "L'opacité de chaque illustration se règle de 0 à 50 % dans Réglages → Apparence ; le volet dégradé de la carte garde le nom et la description lisibles dans tous les thèmes.",
-        "Un administrateur peut remplacer l'illustration par sa propre capture (PNG, JPEG ou WebP, 2 Mo max). L'image est stockée dans le volume de données, validée par sa signature réelle, et « Retirer » rétablit le visuel par défaut."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.11.0"
-    },
-    {
-      "version": "1.10.0",
-      "date": "2026-12-01",
-      "title": "Poignée de redimensionnement Bento",
-      "notes": [
-        "En mode édition, une poignée sur le bord droit de chaque carte permet de la faire glisser entre les quatre largeurs Bento (3, 6, 9 et 12 sur 12). La largeur est enregistrée au relâchement ; si elle chevauche une autre carte, la carte revient à sa taille d'origine avec un message."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.10.0"
-    },
-    {
-      "version": "1.9.3",
-      "date": "2026-12-01",
-      "title": "Réglages et modales : onglets compacts et focus propre",
-      "notes": [
-        "Réglages : les cinq onglets tiennent sur une ligne même sur écran étroit ; la fermeture des modales ne laisse plus le focus dans un contenu masqué, ce qui supprime l'avertissement d'accessibilité de Bootstrap."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.3"
-    },
-    {
-      "version": "1.9.2",
-      "date": "2026-12-01",
-      "title": "Réglages : retrait de l'onglet FabBoard",
-      "notes": [
-        "Réglages : l'onglet FabBoard disparaît ; son URL vient désormais du registre des applications FabSuite, et le launchpad fournit l'accès direct comme le lien vers les paramètres FabBoard."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.9.2"
     }
   ],
   "_source": "manuel"
