@@ -117,14 +117,19 @@
         });
     }
 
+    /** État d'erreur, partagé par la réponse ``error`` et le ``catch`` réseau. */
+    function renderUnavailable() {
+        prefix.hidden = true;
+        prefix.classList.add('d-none');
+        whenEl.textContent = 'Vérification des mises à jour indisponible';
+        timeEl.textContent = 'indisponible';
+        suffixEl.textContent = '';
+    }
+
     function renderState(data, updates) {
         var when = momentLabel(data && data.checked_at);
         if (data && data.error) {
-            prefix.hidden = true;
-            prefix.classList.add('d-none');
-            whenEl.textContent = 'Vérification des mises à jour indisponible';
-            timeEl.textContent = 'indisponible';
-            suffixEl.textContent = '';
+            renderUnavailable();
             return;
         }
         prefix.hidden = false;
@@ -154,11 +159,7 @@
             showBadge(updates);
             renderToolBadges(data.apps);
         }).catch(function () {
-            prefix.hidden = true;
-            prefix.classList.add('d-none');
-            whenEl.textContent = 'Vérification des mises à jour indisponible';
-            timeEl.textContent = 'indisponible';
-            suffixEl.textContent = '';
+            renderUnavailable();
         });
     }
 

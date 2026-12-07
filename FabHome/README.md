@@ -268,6 +268,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.33.1 — 2026-12-07
+
+#### Nettoyage du lanceur et des styles morts
+
+- Nettoyage du code du lanceur : les règles CSS héritées des anciennes cartes d'outils et des écrans retirés sont supprimées (environ 560 lignes au total dans launcher.css et style.css). Le rendu est inchangé : positions et styles calculés identiques sur 3 060 valeurs mesurées en clair et en sombre, 1440 et 390, et page tableau de bord pixel pour pixel identique.
+- La table des statuts d'outil n'est plus recopiée dans les routes : le lanceur lit celle de models, une seule source pour « En ligne », « Attention », « Maintenance » et « Hors ligne ».
+- Fenêtre « Nouveautés » : accents rétablis dans les textes d'historique (évolutions, récente, mise à jour, renseignée, détail).
+- Documentation : la règle de synchronisation des quatre copies de fabsuite_core est explicitée dans docs/APPLICATIONS.md.
+
+---
+
 ### v1.33.0 — 2026-12-06
 
 #### Un signal de mise à jour qui se voit

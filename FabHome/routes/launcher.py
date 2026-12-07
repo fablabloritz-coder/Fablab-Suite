@@ -364,16 +364,10 @@ def _tool_background(settings, app_id, app):
 
 
 def _tool_status(app):
+    """Libellé et tonalité, depuis la table partagée de ``models``."""
     status = ((app or {}).get('status') or '').strip().lower()
-    if status == 'running':
-        return 'En ligne', 'success'
-    if status == 'degraded':
-        return 'Attention', 'warning'
-    if status == 'maintenance':
-        return 'Maintenance', 'info'
-    if status == 'unreachable':
-        return 'Hors ligne', 'offline'
-    return 'Inconnu', 'neutral'
+    return models.LAUNCHPAD_STATUS_META.get(
+        status, models.LAUNCHPAD_UNKNOWN_STATUS)
 
 
 def _tools(settings):
