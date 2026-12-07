@@ -7,7 +7,7 @@
      data-suite-app-custom="{{ '1' if tool.background_custom else '0' }}"
      style="--launchpad-app-color: {{ tool.accent }}; --launchpad-app-veil: {{ tool.veil_color }}; --launchpad-app-bg: {% if tool.background %}url('{{ tool.background }}'){% else %}none{% endif %}; --launchpad-app-bg-opacity: {{ tool.opacity / 100 }}; --launchpad-app-blur: {{ tool.blur }}px; --launchpad-app-vignette: {{ tool.vignette / 100 }}; --launchpad-app-tint: {{ tool.tint }};">
     {% if not preview %}
-    <a class="launchpad-app-link" href="{{ tool.url }}" target="_blank" rel="noopener noreferrer"
+    <a class="launchpad-app-link" href="{{ tool.url }}" target="fabsuite-{{ tool.app_id }}"
        aria-label="Ouvrir {{ tool.name }}"></a>
     {% endif %}
     <div class="launchpad-app-media" aria-hidden="true">

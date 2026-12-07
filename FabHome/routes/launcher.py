@@ -190,6 +190,27 @@ def _browser_url(url):
     return url
 
 
+def _url_origin(url):
+    """Origine HTTP(S) normalisée, ou None si l'URL n'est pas ouvrable."""
+    try:
+        parts = urlsplit((url or '').strip())
+    except (TypeError, ValueError):
+        return None
+    if parts.scheme not in ('http', 'https') or not parts.hostname:
+        return None
+    return (parts.scheme, parts.hostname.lower(), parts.port)
+
+
+def _window_targets(tools):
+    """Nom de fenêtre stable de chaque app, indexé par son origine."""
+    targets = {}
+    for tool in tools:
+        origin = _url_origin(tool.get('url'))
+        if origin:
+            targets[origin] = f"fabsuite-{tool['app_id']}"
+    return targets
+
+
 def _default_pretgo_url():
     if _is_running_in_docker():
         return 'http://host.docker.internal:5000'
@@ -431,6 +452,7 @@ def home():
     # Une seule lecture des apps annoncées : elle alimente les tuiles, le
     # bandeau et le pied de page.
     suite_apps = models.get_suite_apps()
+    tools = _tools(settings, suite_apps)
     return render_template(
         'launcher.html',
         theme=_theme(settings),
@@ -442,10 +464,38 @@ def home():
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(suite_apps),
         releases_url=f'https://github.com/{GITHUB_REPOSITORY}/releases',
-        tools=_tools(settings, suite_apps),
+        tools=tools,
         shortcut_groups=_shortcut_group_tree(
-            visible_only=True, include_empty=False),
+            visible_only=True, include_empty=False,
+            window_targets=_window_targets(tools)),
         versions=_versions(suite_apps),
+    )
+
+
+@bp.route('/installer')
+def install_page():
+    """Mode application : installation directe ou raccourci en fenêtre.
+
+    Le bouton d'installation directe n'apparaît que si le navigateur émet
+    ``beforeinstallprompt`` (contexte sécurisé). Sur une adresse http du
+    réseau, la page affiche les instructions de repli et les commandes
+    ``--app`` pour Edge et Chrome.
+    """
+    settings = models.get_settings(get_current_profile_id())
+    tools = _tools(settings, models.get_suite_apps())
+    install_apps = [{
+        'name': 'FabHome',
+        'url': url_for('launcher.home', _external=True),
+    }]
+    install_apps.extend(
+        {'name': tool['name'], 'url': tool['url']}
+        for tool in tools)
+    return render_template(
+        'installer.html',
+        theme=_theme(settings),
+        theme_preference=_theme_preference(settings),
+        settings=settings,
+        install_apps=install_apps,
     )
 
 
@@ -604,7 +654,8 @@ def _shortcut_views(shortcuts=None):
     return shortcuts
 
 
-def _shortcut_group_tree(visible_only=False, include_empty=True):
+def _shortcut_group_tree(visible_only=False, include_empty=True,
+                         window_targets=None):
     shortcuts_by_group = {}
     for shortcut in models.get_shortcuts():
         shortcuts_by_group.setdefault(shortcut['group_id'], []).append(shortcut)
@@ -612,6 +663,10 @@ def _shortcut_group_tree(visible_only=False, include_empty=True):
     for group in models.get_shortcut_groups(visible_only=visible_only):
         shortcuts = _shortcut_views(
             shortcuts_by_group.get(group['id'], []))
+        for shortcut in shortcuts:
+            shortcut['window_target'] = (
+                window_targets.get(_url_origin(shortcut.get('url')), '_blank')
+                if window_targets else '_blank')
         if not include_empty and not shortcuts:
             continue
         group['shortcuts'] = shortcuts

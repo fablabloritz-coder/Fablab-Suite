@@ -12,9 +12,11 @@ from routes import APP_VERSION, register_blueprints
 from routes.oidc import init_oidc_sso
 from routes.api_admin import check_auto_backup
 import os, gzip, logging
+import mimetypes
 
 # ── App Flask ──
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600

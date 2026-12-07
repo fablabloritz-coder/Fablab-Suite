@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "1.38.0",
+      "date": "2026-12-07",
+      "title": "Mode application : fenêtres nommées et installation",
+      "notes": [
+        "Mode application : les cartes d'outils ouvrent PretGo, Fabtrack, FabBoard et FabInventory dans une fenêtre nommée (fabsuite-pretgo, etc.) ; un second clic réutilise l'onglet au lieu d'en créer un autre.",
+        "Manifeste PWA manifest.webmanifest avec affichage standalone, icônes 192 et 512 dérivées du logo existant et theme-color cohérent.",
+        "Bouton « Installer l'application » quand le navigateur le propose, et page /installer avec les instructions Edge/Chrome et les commandes --app pour le repli en http://.",
+        "Les liens vers des sites externes gardent noopener ; seules les apps de la suite utilisent la fenêtre nommée."
+      ]
+    },
+    {
       "version": "1.37.1",
       "date": "2026-12-07",
       "title": "Client PretGo : tournée à l'heure de départ",
       "notes": [
         "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.37.1"
+      ]
     },
     {
       "version": "1.37.0",

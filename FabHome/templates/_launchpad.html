@@ -82,7 +82,7 @@
                  data-suite-app-custom="{{ '1' if app.background_custom else '0' }}"
                  style="--launchpad-app-color: {{ app.color }}; --launchpad-app-bg: url('{{ app.background_url }}'); --launchpad-app-bg-opacity: {{ app.background_opacity / 100 }};">
                 <a class="launchpad-app-link" href="{{ app.browser_url }}"
-                   target="_blank" rel="noopener noreferrer"
+                   target="fabsuite-{{ app.app_id }}"
                    aria-label="Ouvrir {{ app.name }}"></a>
                 <div class="launchpad-app-media" aria-hidden="true">
                     <span class="launchpad-app-media-image"></span>

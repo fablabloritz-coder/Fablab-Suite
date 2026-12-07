@@ -1,22 +1,25 @@
 {
+  "id": "/",
   "name": "FabBoard",
   "short_name": "FabBoard",
   "description": "Tableau de bord TV pour Fablab — Activités, météo, imprimantes 3D",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#1a1a2e",
   "theme_color": "#ff6b35",
-  "orientation": "any",
+  "background_color": "#1a1a2e",
   "icons": [
     {
       "src": "/static/img/icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
       "src": "/static/img/icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any"
     }
   ]
 }

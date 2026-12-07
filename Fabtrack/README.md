@@ -633,6 +633,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.22.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Aucun changement de routes, de données ni de comportement métier.
+
+---
+
 ### v2.21.1 — 2026-12-07
 
 #### Client PretGo : tournée à l'heure de départ

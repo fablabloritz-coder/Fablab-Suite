@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.27.0",
+      "date": "2026-12-07",
+      "title": "Mode application : manifeste PWA",
+      "notes": [
+        "Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.",
+        "Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.",
+        "Aucun changement de routes, de données ni de comportement métier."
+      ]
+    },
+    {
       "version": "1.26.7",
       "date": "2026-12-07",
       "title": "Tournée : l'heure de départ redevient le mode principal",
@@ -10,8 +20,7 @@
         "Bandeau pause méridienne : si l'heure tombe pendant la pause, ou si la majorité des élèves est en « Déduction », la page l'explique et propose « Reprendre à HH:MM » au lieu d'une tournée vide.",
         "« Journée complète » reste uniquement dans la feuille « Planning du jour (imprimable) » : c'est un planning, pas un parcours ; /tournee ne l'utilise plus par défaut et debut/fin restent acceptés pour les appelants.",
         "Contrat multi-app, widget FabBoard et CLI à jour ; acquis P28 conservés (salle des professeurs G=3, lieu de repli, distinction prof/personnel, pause/EPS, cours terminés masqués, lecture seule Pronote)."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.26.7"
+      ]
     },
     {
       "version": "1.26.6",

@@ -23,12 +23,14 @@ from scheduler import email_scheduler
 from password_reset import smtp_configured
 import os
 import gzip
+import mimetypes
 
 # ============================================================
 #  CRÉATION DE L'APPLICATION
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
