@@ -527,6 +527,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             "[verify-timer] result_at=Thu 2026-11-19 04:30:02 CET\n"
             "[verify-timer] marker=/home/fablab/backup-fabsuite/verify-degrade\n"
             "[verify-timer] marker_at=2026-11-19 04:30:02.123\n"
+            "[verify-timer] manual_at=2026-11-19T05:10:00+01:00\n"
+            "[verify-timer] manual_result=ok\n"
+            "[verify-timer] manual_code=0\n"
+            "[verify-timer] manual_bilan=2 ok, 0 invalide(s)\n"
         )
         commandes = []
         self.backend._require_connection = lambda: None
@@ -552,6 +556,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             etat["marker"], "/home/fablab/backup-fabsuite/verify-degrade"
         )
         self.assertIn("2026-11-19", etat["marker_at"])
+        self.assertEqual(etat["manual_result"], "ok")
+        self.assertEqual(etat["manual_code"], "0")
+        self.assertEqual(etat["manual_bilan"], "2 ok, 0 invalide(s)")
+        self.assertIn("2026-11-19", etat["manual_at"])
 
     def test_verify_timer_status_sans_timer_installe(self):
         sortie = (
@@ -648,9 +656,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             self.backend._clear_markers_worker()
 
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Acquittement refuse")
+        self.assertEqual(titre, "Acquittement partiel")
         self.assertIn("verify-degrade", message)
-        self.assertIn("Refuses (securite)", message)
+        self.assertIn("Details :", message)
+        self.assertIn("Aucun marqueur n'a ete supprime", message)
 
     def test_clear_markers_refuse_sans_verify_sain_ni_backup_recent(self):
         sortie = (
@@ -668,11 +677,12 @@ class GuiBackupRestoreTest(unittest.TestCase):
             self.backend._clear_markers_worker()
 
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Acquittement refuse")
-        self.assertIn("Conserves (condition non remplie)", message)
-        self.assertIn("verify --all non sain", message)
-        self.assertIn("aucun backup reussi", message)
-        self.assertIn("verify --all", message)
+        self.assertEqual(titre, "Acquittement partiel")
+        self.assertIn("Le marqueur verify-degrade reste", message)
+        self.assertIn("verification complete n'est pas saine", message)
+        self.assertIn("Mettre de cote les snapshots invalides", message)
+        self.assertIn("Le marqueur backup-failed reste", message)
+        self.assertIn("Sauvegarder", message)
 
     def test_clear_markers_signale_l_erreur_ssh(self):
         self.backend._require_connection = lambda: None
@@ -974,6 +984,69 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("suite-2026-11-19-120000", message)
         self.assertIn("archive alteree", message)
         self.assertIn("1 ok, 1 invalide", message)
+
+    def test_apercu_mise_de_cote_lit_l_inventaire_json(self):
+        sortie = (
+            "[quarantine] racine: /home/fablab/backup-fabsuite\n"
+            "[quarantine] invalides=1\n"
+            "[quarantine] snapshot: "
+            '{"name": "suite-2026-12-07-211238", "created_at": '
+            '"2026-12-07T21:12:38+01:00", "bytes": 2048, '
+            '"taille": "2.0 Ko", "raison": "marqueur snapshot.ok absent"}\n'
+        )
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        commandes = []
+
+        def capturer(commande, timeout_sec=900):
+            commandes.append(commande)
+            return 0, sortie
+
+        self.backend._exec_remote_capture = capturer
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        self.assertNotIn("error", resultat)
+        self.assertIn("quarantine --inventory", commandes[0])
+        self.assertEqual(resultat["root"], "/home/fablab/backup-fabsuite")
+        self.assertEqual(resultat["snapshots"][0]["name"], "suite-2026-12-07-211238")
+        self.assertIn("snapshot.ok", resultat["snapshots"][0]["raison"])
+
+    def test_mise_de_cote_deplace_et_rafraichit_les_etats(self):
+        sortie = (
+            "[quarantine] deplace=/home/fablab/backup-fabsuite/invalides/suite-2026-12-07-211238\n"
+            "[quarantine] bilan=1 deplace(s), 0 refuse(s)\n"
+        )
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        commandes = []
+
+        def capturer(commande, timeout_sec=900):
+            commandes.append(commande)
+            return 0, sortie
+
+        self.backend._exec_remote_capture = capturer
+        rafraichissements = []
+        self.backend._request_verify_state_refresh = (
+            lambda: rafraichissements.append("verify")
+        )
+        self.backend._request_backup_state_refresh = (
+            lambda: rafraichissements.append("backup")
+        )
+        self.backend._request_notify_state_refresh = (
+            lambda: rafraichissements.append("notify")
+        )
+
+        self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        self.assertIn("quarantine --confirm", commandes[0])
+        self.assertIn("--name=suite-2026-12-07-211238", commandes[0])
+        self.assertEqual(rafraichissements, ["verify", "backup", "notify"])
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Snapshots mis de cote")
+        self.assertIn("invalides/suite-2026-12-07-211238", message)
+        self.assertIn("aucune suppression", message)
+        self.assertIn("Verifier les snapshots", message)
 
     def test_verify_worker_affiche_un_bilan_valide(self):
         sortie = (
@@ -2292,6 +2365,34 @@ class NonConnecteTest(unittest.TestCase):
             self.backend._run_async(label, cible)
         finally:
             fabsuite_ssh_gui.threading.Thread = ancien
+
+    def test_run_async_ne_met_pas_de_traceback_pour_une_erreur_metier(self):
+        logs = []
+        self.backend._log = logs.append
+
+        class _FauxThread:
+            def __init__(self, **kwargs):
+                self.cible = kwargs["target"]
+
+            def start(self):
+                self.cible()
+
+        ancien = fabsuite_ssh_gui.threading.Thread
+        fabsuite_ssh_gui.threading.Thread = _FauxThread
+        try:
+            self.backend._run_async(
+                "Verification snapshots",
+                lambda: (_ for _ in ()).throw(
+                    RuntimeError("snapshots degrades (2 ok, 5 invalide(s))")
+                ),
+            )
+        finally:
+            fabsuite_ssh_gui.threading.Thread = ancien
+
+        sortie = "\n".join(logs)
+        self.assertIn("snapshots degrades", sortie)
+        self.assertNotIn("Traceback", sortie)
+        self.assertNotIn("RuntimeError", sortie)
 
     def test_action_sans_session_affiche_une_alerte_non_connecte(self):
         self._lancer("Logs all", lambda: self.backend._require_connection())

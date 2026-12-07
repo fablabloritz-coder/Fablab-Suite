@@ -112,7 +112,7 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 5)
+        self.assertEqual(int(schema.group(1)), 6)
 
     def test_suite_backup_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avec le helper : il doit etre dans le cache.
@@ -136,34 +136,34 @@ class CacheModulesTest(unittest.TestCase):
                 {"schema_version": 3, "raw_base": base, "file_count": attendu - 1},
                 base,
                 attendu,
-                5,
+                6,
             )
         )
-        # Un cache 4 complet doit aussi etre rafraichi : le GUI 2.3 et le
+        # Un cache 5 complet doit aussi etre rafraichi : le GUI 2.4 et le
         # correctif WAL ne sont pas dans l'ancien cache.
         self.assertTrue(
             besoin_de_rafraichir(
                 {"schema_version": 4, "raw_base": base, "file_count": attendu},
                 base,
                 attendu,
-                5,
+                6,
             )
         )
         # Meme au bon schema, un compte de fichiers incomplet force encore.
         self.assertTrue(
             besoin_de_rafraichir(
-                {"schema_version": 5, "raw_base": base, "file_count": attendu - 1},
+                {"schema_version": 6, "raw_base": base, "file_count": attendu - 1},
                 base,
                 attendu,
-                5,
+                6,
             )
         )
         self.assertFalse(
             besoin_de_rafraichir(
-                {"schema_version": 5, "raw_base": base, "file_count": attendu},
+                {"schema_version": 6, "raw_base": base, "file_count": attendu},
                 base,
                 attendu,
-                5,
+                6,
             )
         )
 

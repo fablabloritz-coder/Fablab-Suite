@@ -157,6 +157,13 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   manifeste modifié), avec le détail des erreurs dans le journal `[verify]`.
   Sans aucun snapshot, il affiche « Aucun snapshot » et invite à lancer
   d'abord une sauvegarde (code 2, sans marqueur de dégradation).
+- **Mettre de côté les snapshots invalides** : affiche d'abord l'inventaire
+  (nom, date, raison courte, taille), puis déplace les snapshots invalides
+  dans `<racine>/invalides/<nom>` après confirmation. Aucun fichier n'est
+  supprimé et un snapshot valide est toujours refusé. `verify --all` et
+  `report` ignorent ce sous-dossier : si les seuls invalides sont mis de côté,
+  la vérification redevient saine et le marqueur `verify-degrade` tombe au
+  prochain `verify --all` réussi (y compris « Vérifier maintenant »).
 - **Timers vérification / sauvegarde** : **État vérification** / **État
   sauvegarde** relisent la prochaine exécution, le dernier résultat et le
   marqueur. **Installer timer vérification** / **Installer timer sauvegarde**
@@ -181,7 +188,11 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   le helper, mais seulement si les conditions sont réunies : `verify-degrade`
   exige un `verify --all` sain, `backup-failed` exige un snapshot valide plus
   récent que l'échec. Fichiers ordinaires uniquement (liens symboliques
-  refusés), puis rafraîchissement des deux lignes d'état.
+  refusés), puis rafraîchissement des deux lignes d'état. Si un marqueur
+  reste, le message principal nomme la cause (vérification non saine et
+  nombre d'invalides, ou aucun backup depuis l'échec) et le bouton qui la
+  résout (`Mettre de côté les snapshots invalides` + `Vérifier les snapshots`,
+  ou `Sauvegarder`).
 - **Restaurer un snapshot** : liste les snapshots valides du serveur, puis lance
   `restore` sur celui choisi. Le modal liste aussi les volumes du snapshot
   (`Fabtrack/data`, `FabHome/icons`…) : sans sélection, tout est restauré ;
@@ -786,9 +797,14 @@ de rotation, pour qu'une série d'échecs n'efface pas l'historique sain.
 ```bash
 # relire un snapshot (manifeste, marqueur, sha256, archives, intégrité SQLite)
 ./fabsuite-ubuntu.sh verify --snapshot ~/backup-fabsuite/suite-2026-11-19-120000
-# contrôler tous les snapshots du dossier (exit 2 si l'un est invalide)
+# contrôler tous les snapshots du dossier (exit 3 si l'un est invalide)
 ./fabsuite-ubuntu.sh verify --all
 ./fabsuite-ubuntu.sh verify --all --dest /srv/sauvegardes
+# vérification lancée à la main : date aussi verify-manual.state pour le GUI
+./fabsuite-ubuntu.sh verify --all --manual
+# inventaire lecture seule, puis déplacement des invalides (jamais de rm)
+./fabsuite-ubuntu.sh quarantine --inventory
+./fabsuite-ubuntu.sh quarantine --confirm
 ```
 
 `verify` ne modifie rien : il recalcule les empreintes, relit chaque archive et
@@ -800,6 +816,14 @@ Codes de sortie : `0` snapshots sains, `3` au moins un snapshot dégradé,
 `2` vérification impossible (arguments, dossier sans snapshot, module ancien).
 Cette distinction permet aux automatisations de ne signaler que les vraies
 dégradations.
+
+Les débris historiques se mettent de côté sans suppression :
+`quarantine --inventory` liste les invalides revalidés (nom, date, raison,
+taille) et `quarantine --confirm` les déplace dans `<racine>/invalides/`.
+`verify --all`, `report` et la rotation ne regardent que les dossiers directs
+de la racine ; les snapshots déplacés ne dégradent donc plus le statut. Un
+snapshot valide, le dernier valide, un lien symbolique ou une destination
+déjà présente sont refusés.
 
 ### Copier les sauvegardes hors-site
 

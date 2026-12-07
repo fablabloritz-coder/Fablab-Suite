@@ -322,6 +322,14 @@ class FabSuiteBackend:
             self.action_verify_snapshots()
 
         @eel.expose
+        def quarantine_invalid_snapshots_preview():
+            return self.quarantine_invalid_snapshots_preview()
+
+        @eel.expose
+        def action_quarantine_invalid_snapshots(names=None):
+            self.action_quarantine_invalid_snapshots(names)
+
+        @eel.expose
         def action_restore(snapshot, destination="", sources=None):
             self.action_restore(snapshot, destination, sources)
 
@@ -696,9 +704,24 @@ class FabSuiteBackend:
                     f"« {label} »", "du terminal", helper=False
                 )
                 self._log(f"Connexion perdue ({label}): {exc.detail}")
-            except Exception as exc:
+            except RuntimeError as exc:
+                # Erreur metier deja expliquee par l'alerte : une traceback
+                # Python dans la console du GUI n'aide pas l'operateur.
                 self._log(f"ERROR: {exc}")
-                self._log(traceback.format_exc())
+            except Exception as exc:
+                self._log(f"ERROR inattendue: {exc}")
+                # La trace reste disponible pour le diagnostic, mais jamais
+                # dans la console de l'interface.
+                try:
+                    with (Path.home() / ".fabsuite_ssh_gui_traceback.log").open(
+                        "a", encoding="utf-8"
+                    ) as journal:
+                        journal.write(
+                            f"\n--- {datetime.now().astimezone().isoformat()} "
+                            f"{label} ---\n{traceback.format_exc()}"
+                        )
+                except OSError:
+                    pass
             finally:
                 self._log(f"--- end: {label} ---")
                 self._actions_locked = False
@@ -2821,7 +2844,7 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("verify", extra_args=["--all"]),
+                self._helper_command("verify", extra_args=["--all", "--manual"]),
                 timeout_sec=900,
             )
         except NonConnecte:
@@ -2900,8 +2923,11 @@ exit 0
             "Snapshots degrades",
             f"Verification terminee : {bilan or f'code {code}'}.\n\n"
             f"{detail_txt}\n\n"
-            "Verifie le snapshot signale avant de t'en servir "
-            "(./fabsuite-ubuntu.sh verify --snapshot <dossier>).",
+            "Ces snapshots ne seront jamais supprimes. Clique sur « Mettre de "
+            "cote les snapshots invalides » pour les deplacer dans "
+            "<racine>/invalides (confirmation et inventaire avant), puis "
+            "relance « Verifier les snapshots » : le marqueur jaune disparaitra "
+            "si la verification complete est saine.",
         )
         raise RuntimeError(f"snapshots degrades ({bilan or code})")
 
@@ -2910,6 +2936,152 @@ exit 0
             self._show_ssh_only_info("Verification des snapshots")
             return
         self._run_async("Verification snapshots", self._verify_worker)
+
+    @staticmethod
+    def _parse_quarantine_inventory(sortie):
+        """Lit l'inventaire JSON emis par `suite_backup.py quarantine`."""
+        snapshots = []
+        racine = ""
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("[quarantine] racine:"):
+                racine = ligne.split(":", 1)[1].strip()
+                continue
+            if not ligne.startswith("[quarantine] snapshot:"):
+                continue
+            try:
+                entree = json.loads(ligne.split(":", 1)[1].strip())
+            except (TypeError, ValueError):
+                continue
+            if isinstance(entree, dict):
+                snapshots.append(entree)
+        return racine, snapshots
+
+    def quarantine_invalid_snapshots_preview(self):
+        """Inventaire lecture seule affiche avant toute mise de cote."""
+        if self._is_local_mode():
+            return {
+                "error": "La mise de cote est disponible uniquement en mode "
+                "Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("quarantine", extra_args=["--inventory"]),
+                timeout_sec=900,
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de lire les snapshots invalides : {exc}"}
+
+        if "MISE A JOUR REQUISE" in sortie:
+            return {
+                "error": "Le serveur utilise un ancien suite_backup.py sans la "
+                "mise de cote : lance './fabsuite-ubuntu.sh update' (ou le "
+                "bouton Mettre a jour), puis relance l'action."
+            }
+        racine, snapshots = self._parse_quarantine_inventory(sortie)
+        if code != 0 and not snapshots:
+            return {
+                "error": "Inventaire impossible : "
+                + (sortie.strip() or f"code {code}")
+            }
+        return {"root": racine, "snapshots": snapshots}
+
+    def action_quarantine_invalid_snapshots(self, names=None):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Mise de cote des snapshots invalides")
+            return
+        # La confirmation porte sur l'inventaire affiche : seuls ces noms
+        # seront transmis. Une liste vide (appel direct) laisse le helper
+        # recalculer l'inventaire, comme en ligne de commande.
+        noms = [str(nom) for nom in (names or []) if str(nom).strip()]
+        self._run_async(
+            "Mise de cote des snapshots invalides",
+            lambda: self._quarantine_worker(noms),
+        )
+
+    def _quarantine_worker(self, names=None):
+        self._log(
+            "Mise de cote des snapshots invalides (deplacement, aucune suppression)..."
+        )
+        extra = ["--confirm"] + [
+            f"--name={nom}" for nom in (names or []) if str(nom).strip()
+        ]
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("quarantine", extra_args=extra),
+                timeout_sec=900,
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la mise de cote", "[quarantine]")
+            raise RuntimeError(f"mise de cote interrompue: {exc}") from exc
+        except Exception as exc:
+            self._show_alert(
+                "Mise de cote impossible",
+                f"Impossible de deplacer les snapshots invalides : {exc}",
+            )
+            raise RuntimeError("mise de cote impossible") from exc
+
+        deplaces = []
+        refuses = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("[quarantine] deplace="):
+                deplaces.append(ligne.split("=", 1)[1])
+            elif ligne.startswith("[quarantine] refuse="):
+                refuses.append(ligne.split("=", 1)[1])
+
+        self._request_verify_state_refresh()
+        self._request_backup_state_refresh()
+        self._request_notify_state_refresh()
+
+        if code != 0:
+            details = []
+            if deplaces:
+                details.append(
+                    "Deplaces :\n" + "\n".join(f"- {item}" for item in deplaces)
+                )
+            if refuses:
+                details.append(
+                    "Refuses :\n" + "\n".join(f"- {item}" for item in refuses)
+                )
+            self._show_alert(
+                "Mise de cote incomplete",
+                "Certains snapshots n'ont pas pu etre deplaces.\n\n"
+                + ("\n\n".join(details) or "Consulte le journal [quarantine].")
+                + "\n\nAucun fichier n'a ete supprime. Corrige la cause "
+                "indiquee (destination deja presente, droits) puis relance.",
+            )
+            raise RuntimeError(f"mise de cote incomplete (code {code})")
+
+        if not deplaces:
+            self._show_alert(
+                "Aucun snapshot invalide",
+                "Aucun snapshot invalide n'est reste a mettre de cote.\n\n"
+                "Relance « Verifier les snapshots » pour confirmer que la "
+                "verification complete est saine.",
+            )
+            return
+
+        self._show_alert(
+            "Snapshots mis de cote",
+            "Deplaces dans <racine>/invalides (aucune suppression) :\n"
+            + "\n".join(f"- {item}" for item in deplaces)
+            +             "\n\nACTION : clique maintenant sur « Verifier les snapshots ». "
+            "Si le bilan est sain, le marqueur degrade disparait ; le voyant "
+            "passe au vert quand le timer de verification est actif, et le "
+            "bilan manuel reste date sinon. « Acquitter les alertes » n'est "
+            "plus necessaire.",
+        )
 
     def _clear_markers_worker(self):
         self._log("Acquittement des marqueurs backup-failed / verify-degrade...")
@@ -2965,11 +3137,54 @@ exit 0
                 )
             if not details:
                 details.append("Consulte le journal [markers].")
+            verify_conserve = any("verify-degrade" in item for item in conserves)
+            backup_conserve = any("backup-failed" in item for item in conserves)
+            verify_impossible = any(
+                "verification impossible" in item or "code 2" in item
+                for item in conserves
+            )
+            explication = []
+            if verify_conserve:
+                explication.append(
+                    "Le marqueur verify-degrade reste car la verification "
+                    "complete n'est pas saine : "
+                    + (
+                        "verification impossible (aucun snapshot valide ou "
+                        "erreur serveur), aucun snapshot invalide a mettre de "
+                        "cote."
+                        if verify_impossible
+                        else "des snapshots invalides sont encore actifs."
+                    )
+                )
+            if backup_conserve:
+                explication.append(
+                    "Le marqueur backup-failed reste car aucun snapshot valide "
+                    "n'a ete cree depuis l'echec."
+                )
             self._show_alert(
-                "Acquittement refuse",
-                "Tous les marqueurs ne peuvent pas etre acquittes :\n\n"
-                + "\n\n".join(details)
-                + "\n\nLance un 'verify --all' sain et/ou un backup, puis reessaie.",
+                "Acquittement partiel",
+                ("\n".join(explication) + "\n\n" if explication else "")
+                + "Details :\n"
+                + "\n".join(f"- {item}" for item in conserves + refuses)
+                + "\n\nACTION :"
+                + (
+                    (
+                        " corrige la cause de la verification impossible "
+                        "(cree un snapshot avec « Sauvegarder »), puis relance "
+                        "« Verifier les snapshots »."
+                        if verify_impossible
+                        else " clique sur « Mettre de cote les snapshots "
+                        "invalides », puis sur « Verifier les snapshots »."
+                    )
+                    if verify_conserve
+                    else ""
+                )
+                + (
+                    " clique sur « Sauvegarder » pour creer un snapshot valide."
+                    if backup_conserve
+                    else ""
+                )
+                + " Aucun marqueur n'a ete supprime par cette tentative.",
             )
             raise RuntimeError(f"acquittement refuse (code {code})")
 
@@ -3033,6 +3248,10 @@ exit 0
             "last_run": valeurs.get("result_at", ""),
             "marker": valeurs.get("marker", ""),
             "marker_at": valeurs.get("marker_at", ""),
+            "manual_at": valeurs.get("manual_at", ""),
+            "manual_result": valeurs.get("manual_result", ""),
+            "manual_code": valeurs.get("manual_code", ""),
+            "manual_bilan": valeurs.get("manual_bilan", ""),
             "backup_dir": valeurs.get("backup_dir", ""),
             "hint": valeurs.get("hint", ""),
         }
@@ -3747,6 +3966,7 @@ exit 0
             "snapshots": 0,
             "valid": 0,
             "invalid": 0,
+            "quarantined": 0,
             "last": "",
             "last_name": "",
             "last_size": "",
@@ -3774,6 +3994,10 @@ exit 0
                     etat["snapshots"] = int(correspondance.group(1))
                     etat["valid"] = int(correspondance.group(2))
                     etat["invalid"] = int(correspondance.group(3))
+            elif cle == "mis de cote":
+                correspondance = re.search(r"(\d+)", valeur)
+                if correspondance:
+                    etat["quarantined"] = int(correspondance.group(1))
             elif cle == "dernier valide":
                 if valeur and valeur.lower() != "aucun":
                     etat["last"] = valeur

@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-07 — GUI : sortir du cul-de-sac des snapshots invalides anciens (GUI 2.4)
+
+**Cause**
+- `report` et `verify --all` comptaient cinq debris historiques (`status=failed`, `snapshot.ok` absent, archives FabHome/Fabtrack/PretGo/FabBoard alterees) dans la sante actuelle. `verify-degrade` ne pouvait donc jamais etre retire par `clear-markers` (code 3 permanent), le voyant « Verification planifiee » restait jaune, et `report` affichait `ATTENTION` indefiniment.
+- Apres son alerte, `_verify_worker_run` levait `RuntimeError` et `_run_async` imprimait `traceback.format_exc()` : Steven voyait une traceback Python brute au lieu d'une issue. Le bilan d'acquittement ne nommait pas la cause de la conservation.
+- Le dernier bilan manuel n'etait pas distingue de celui du minuteur.
+
+**Corrigé**
+- `suite_backup.py quarantine --inventory|--confirm` : inventaire revalide (nom, date, raison courte, taille), puis `Path.rename` vers `<racine>/invalides/<nom>`. Aucun `rm`, aucun contenu supprime. Un snapshot valide, le dernier valide, un lien symbolique ou une destination existante sont refuses. La commande helper `quarantine` et l'action GUI « Mettre de cote les snapshots invalides » (confirmation + inventaire) passent par ce chemin.
+- `report` ajoute `mis de cote: N`, `ecarte: <nom>` et une `cause:` explicite quand des invalides restent actifs ; `verify --all` ignore `invalides/` et redevient sain apres deplacement. Un invalide actif conserve toujours `ATTENTION` et propose l'action.
+- `verify --all` retire `verify-degrade` sur code 0, le pose sur code 3 ; `--manual` ecrit `verify-manual.state` (`date`, `result`, `code`, `bilan`). `verify-timer-status` expose separement `manual_at/result/code/bilan`.
+- `_run_async` n'affiche plus de traceback : `RuntimeError` donne seulement `ERROR: <message>` ; les exceptions inattendues vont dans `~/.fabsuite_ssh_gui_traceback.log`. L'alerte de verification degradee liste les snapshots et renvoie au bouton de mise de cote puis a « Verifier les snapshots ».
+- L'acquittement partiel explique en tete pourquoi `verify-degrade` ou `backup-failed` reste, combien d'invalides sont actifs et quel bouton resout.
+- Sante : bouton `quarantine`, detail des snapshots mis de cote sans effet sur la sante actuelle, memes boutons sur le timer de verification degrade.
+
+**Versions**
+- GUI FabSuite 2.3 -> 2.4 ; cache du lanceur 5 -> 6 ; `HELPER_VERSION` -> `2026-12-08-snapshots-invalides-v26`. Aucune des cinq applications ne change de version. Release GUI 2.4 : a completer apres publication.
+
+**Vérifié**
+- Tests ajoutes : invalides tous mis de cote -> `verify --all` code 0 et `report` `statut: ok` ; refus d'un snapshot valide ; inventaire JSON et commande `--confirm` ; report listant les mis de cote ; aucun traceback pour un bilan non vert ; message d'acquittement nommant la cause et le bouton ; `verify --manual` retire le marqueur et date `verify-manual.state` ; parseur du voyant manuel et du compteur `mis de cote`.
+- `ruff`, `bash -n fabsuite-ubuntu.sh`, `node --check web/js/app.js`, tests cibles GUI/backup/sante/panneau maintenance/lanceur, puis suite racine complete.
+
+**Non vérifié**
+- Aucun serveur Ubuntu reel : deplacement physique des cinq dossiers, verdict reel de `verify --all`, disparition reelle du marqueur et rendu du voyant ne sont pas constates ici.
+
+**Prochaine action** : Steven relance le lanceur (cache 6), clique sur « Verifier les snapshots », puis sur « Mettre de cote les snapshots invalides » et confirme l'inventaire. Il relance ensuite « Verifier les snapshots » ; le marqueur doit disparaitre si le bilan est sain, sans acquittement manuel.
+
+---
+
 ## 2026-12-07 — Annuaire PretGo : une classe Pronote illisible ne bloque plus le diff (PretGo 1.27.1)
 
 **Cause**

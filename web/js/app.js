@@ -466,7 +466,7 @@ function renderMaintenance(data) {
         `<div class="maintenance-snapshot-meta">${esc(age)}${backup.last_size ? " · " + esc(backup.last_size) : ""}</div>` +
         `<div class="maintenance-path">${esc(backup.last)}</div>` +
         `<div class="maintenance-snapshot-meta">Copie hors-site : ${esc(backup.offsite || "non configurée")}</div>` +
-        `<div class="maintenance-snapshot-meta">${esc(backup.valid || 0)} valide(s) · ${esc(backup.invalid || 0)} invalide(s)${backup.stale ? " · " + esc(backup.stale) + " périmé(s)" : ""}</div>`;
+        `<div class="maintenance-snapshot-meta">${esc(backup.valid || 0)} valide(s) · ${esc(backup.invalid || 0)} invalide(s)${backup.quarantined ? " · " + esc(backup.quarantined) + " mis de côté" : ""}${backup.stale ? " · " + esc(backup.stale) + " périmé(s)" : ""}</div>`;
     }
   }
 
@@ -993,6 +993,9 @@ async function runHealthAction(bouton) {
     case "verify":
       eel.action_verify_snapshots();
       break;
+    case "quarantine":
+      await openQuarantineDialog();
+      break;
     case "refresh":
       refreshHealthPanel();
       break;
@@ -1084,9 +1087,17 @@ function setTimerInstallLabel(id, desactiveAuDemarrage) {
     : TIMER_INSTALL_LABELS[id];
 }
 
-function timerStateClass(etat) {
+function timerStateClass(etat, greenWhenHealthy = false) {
   if (etat.marker) return "text-danger";
-  return timerDesactiveAuDemarrage(etat) ? "text-warning" : "text-muted";
+  if (timerDesactiveAuDemarrage(etat)) return "text-warning";
+  if (
+    greenWhenHealthy &&
+    (etat.manual_result === "ok" || etat.last_code === "0")
+  ) {
+    return "text-success";
+  }
+  if (greenWhenHealthy && etat.last_code) return "text-warning";
+  return "text-muted";
 }
 
 eel.expose(refreshVerifyTimerState);
@@ -1134,11 +1145,19 @@ async function refreshVerifyTimerState() {
   if (!desactiveAuDemarrage || timerActif(etat)) {
     parties.push(`prochaine exécution : ${etat.next || "inconnue"}`);
   }
-  parties.push(`dernière vérification : ${dernier}`);
+  parties.push(`dernière vérification planifiée : ${dernier}`);
+  const manuel = etat.manual_at
+    ? `${etat.manual_result || "bilan inconnu"}${
+        etat.manual_code ? ` (code ${etat.manual_code})` : ""
+      } le ${etat.manual_at}${etat.manual_bilan ? ` — ${etat.manual_bilan}` : ""}`
+    : "aucune vérification manuelle enregistrée";
+  parties.push(`dernière vérification manuelle : ${manuel}`);
   parties.push(
-    etat.marker ? `MARQUEUR DÉGRADÉ : ${etat.marker}` : "marqueur dégradé : absent",
+    etat.marker
+      ? `MARQUEUR DÉGRADÉ : ${etat.marker} (clique sur « Mettre de côté les snapshots invalides », puis « Vérifier les snapshots »)`
+      : "marqueur dégradé : absent",
   );
-  el.className = timerStateClass(etat);
+  el.className = timerStateClass(etat, true);
   el.textContent = "Vérification planifiée — " + parties.join(" — ");
 }
 
@@ -1451,10 +1470,50 @@ async function openRestoreDialogRun() {
   getModal("restoreModal").show();
 }
 
+async function openQuarantineDialog() {
+  let resultat;
+  try {
+    resultat = await eel.quarantine_invalid_snapshots_preview()();
+  } catch (e) {
+    show_alert("Mise de côté impossible", "Erreur : " + e);
+    return;
+  }
+  if (resultat && resultat.error) {
+    show_alert("Mise de côté impossible", resultat.error);
+    return;
+  }
+  const snapshots = (resultat && resultat.snapshots) || [];
+  if (!snapshots.length) {
+    show_alert(
+      "Aucun snapshot invalide",
+      "Aucun snapshot invalide n'est actif : il n'y a rien à mettre de côté.\n\n" +
+        "Relance « Vérifier les snapshots » pour confirmer l'état actuel."
+    );
+    return;
+  }
+  const lignes = snapshots.map(s =>
+    `- ${s.name} — ${s.created_at || "date inconnue"} — ${s.taille || "taille inconnue"} — ${s.raison || "invalide"}`
+  );
+  const racine = (resultat && resultat.root) || "<racine des sauvegardes>";
+  const message =
+    `${snapshots.length} snapshot(s) invalide(s) vont être déplacés dans\n` +
+    `${racine}/invalides/<nom> (dossier dédié).\n\n` +
+    lignes.join("\n") +
+    "\n\nAucun fichier n'est supprimé. Un snapshot valide est toujours refusé.\n\n" +
+    "Continuer ?";
+  const ok = await confirmDialog("Mettre de côté les snapshots invalides", message);
+  if (ok) eel.action_quarantine_invalid_snapshots(snapshots.map(s => s.name));
+}
+
 async function dispatchAction(action, btn) {
   // Restauration: choisir un snapshot valide avant l'appel au helper.
   if (action === "action_restore") {
     await openRestoreDialog();
+    return;
+  }
+
+  if (action === "action_quarantine_invalid_snapshots") {
+    await openQuarantineDialog();
     return;
   }
 

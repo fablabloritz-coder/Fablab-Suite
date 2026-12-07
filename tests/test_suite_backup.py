@@ -1643,6 +1643,112 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("INVALIDE", sortie)
         self.assertIn("bilan: 1 ok, 1 invalide", sortie)
 
+    def test_mise_de_cote_rend_la_verification_saine_et_le_report_ok(self):
+        valide = self._creer_snapshot(horodatage="2026-01-01-000000")
+        invalide = self._creer_snapshot(horodatage="2026-01-02-000000")
+        with (invalide.directory / "Fabtrack-uploads.tgz").open("ab") as archive:
+            archive.write(b"corruption")
+
+        inventaire = suite_backup.inventaire_snapshots_invalides(self.dest)
+        self.assertEqual([entree["name"] for entree in inventaire], [invalide.directory.name])
+        self.assertIn("archive alteree", inventaire[0]["raison"])
+
+        resultat = suite_backup.deplacer_snapshots_invalides(self.dest)
+
+        self.assertEqual(len(resultat["deplaces"]), 1)
+        self.assertFalse(invalide.directory.exists())
+        self.assertTrue(valide.directory.is_dir())
+        deplace = self.dest / "invalides" / invalide.directory.name
+        self.assertTrue(deplace.is_dir())
+        self.assertTrue((deplace / "manifest.json").is_file())
+
+        verification = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "verify",
+                "--dest",
+                str(self.dest),
+                "--all",
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = verification.stdout + verification.stderr
+        self.assertEqual(verification.returncode, 0, sortie)
+        self.assertIn("bilan: 1 ok, 0 invalide", sortie)
+
+        rapport = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "report",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = rapport.stdout + rapport.stderr
+        self.assertEqual(rapport.returncode, 0, sortie)
+        self.assertIn("mis de cote: 1 snapshot(s)", sortie)
+        self.assertIn(f"ecarte: {invalide.directory.name}", sortie)
+        self.assertIn("[report] statut: ok", sortie)
+        self.assertNotIn("ATTENTION", sortie)
+
+    def test_mise_de_cote_refuse_un_snapshot_valide(self):
+        valide = self._creer_snapshot()
+
+        resultat = suite_backup.deplacer_snapshots_invalides(
+            self.dest, [valide.directory.name]
+        )
+
+        self.assertEqual(resultat["deplaces"], [])
+        self.assertTrue(resultat["refuses"])
+        self.assertIn("snapshot valide", resultat["refuses"][0])
+        self.assertTrue(valide.directory.is_dir())
+        self.assertFalse((self.dest / "invalides" / valide.directory.name).exists())
+
+    def test_cli_quarantine_exige_confirm_et_n_efface_rien(self):
+        invalide = self._creer_snapshot(horodatage="2026-01-01-000000")
+        with (invalide.directory / "Fabtrack-uploads.tgz").open("ab") as archive:
+            archive.write(b"corruption")
+
+        sans_confirm = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "quarantine",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        self.assertEqual(sans_confirm.returncode, 2)
+        self.assertTrue(invalide.directory.is_dir())
+
+        avec_confirm = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "quarantine",
+                "--dest",
+                str(self.dest),
+                "--confirm",
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = avec_confirm.stdout + avec_confirm.stderr
+        self.assertEqual(avec_confirm.returncode, 0, sortie)
+        self.assertIn(f"deplace={self.dest / 'invalides' / invalide.directory.name}", sortie)
+        self.assertFalse(invalide.directory.exists())
+
     def test_cli_verify_all_sans_snapshot_n_est_pas_une_degradation(self):
         self.dest.mkdir(parents=True)
 
@@ -2727,9 +2833,66 @@ class HelperClearMarkersTest(unittest.TestCase):
 
             self.assertEqual(processus.returncode, 2, sortie)
             self.assertIn("aucun backup reussi depuis l'echec", sortie)
+            self.assertIn("Sauvegarder", sortie)
             self.assertIn("verify --all non sain", sortie)
+            self.assertIn("Sauvegarder", sortie)
             self.assertTrue((backups / "backup-failed").is_file())
             self.assertTrue((backups / "verify-degrade").is_file())
+
+    def test_verify_manuel_sain_retire_le_marqueur_et_date_le_bilan(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install, backups, installer, env_file, env = self._preparer(racine)
+            source = racine / "source/data"
+            source.mkdir(parents=True)
+            (source / "notes.txt").write_text("ok\n", encoding="utf-8")
+            snapshot = subprocess.run(
+                [
+                    sys.executable,
+                    str(install / "suite_backup.py"),
+                    "snapshot",
+                    "--dest",
+                    str(backups),
+                    "--source",
+                    f"FabHome|data|{source}",
+                ],
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+            self.assertEqual(
+                snapshot.returncode, 0, snapshot.stdout + snapshot.stderr
+            )
+            (backups / "verify-degrade").write_text("DEGRADE\n", encoding="utf-8")
+
+            verification = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "verify",
+                    "--all",
+                    "--manual",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+            sortie = verification.stdout + verification.stderr
+
+            self.assertEqual(verification.returncode, 0, sortie)
+            self.assertIn("bilan: 1 ok, 0 invalide", sortie)
+            self.assertFalse((backups / "verify-degrade").exists())
+            etat = (backups / "verify-manual.state").read_text(encoding="utf-8")
+            self.assertIn("result=ok", etat)
+            self.assertIn("code=0", etat)
+            self.assertIn("bilan=1 ok, 0 invalide", etat)
 
     def test_refuse_les_liens_symboliques(self):
         if not shutil.which("bash"):
@@ -4973,7 +5136,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-07-backup-wal-conteneur-v25", script)
+        self.assertIn("2026-12-08-snapshots-invalides-v26", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

@@ -18,12 +18,15 @@ RESTORE_SOURCES=()
 COPY_TARGET=""
 MAX_AGE_DAYS=""
 VERIFY_ALL=""
+VERIFY_MANUAL=""
+QUARANTINE_INVENTORY=""
+QUARANTINE_NAMES=()
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-07-backup-wal-conteneur-v25"
+HELPER_VERSION="2026-12-08-snapshots-invalides-v26"
 
 usage() {
   cat <<'EOF'
@@ -44,6 +47,7 @@ Usage:
   ./fabsuite-ubuntu.sh copy-offsite [--snapshot /path/to/suite-AAAA-MM-JJ-HHMMSS] [--dest /media/sauvegardes]
   ./fabsuite-ubuntu.sh drill [--snapshot /path/to/suite-AAAA-MM-JJ-HHMMSS] [--dest /chemin/temporaire]
   ./fabsuite-ubuntu.sh report [--dest /path/to/backups] [--target /media/sauvegardes]
+  ./fabsuite-ubuntu.sh quarantine [--inventory|--confirm] [--dest /path/to/backups]
   ./fabsuite-ubuntu.sh stale [--dest /path/to/backups] [--max-age-days N]
   ./fabsuite-ubuntu.sh install-verify-timer [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh verify-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
@@ -88,7 +92,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -139,6 +143,22 @@ while [[ $# -gt 0 ]]; do
     --all)
       VERIFY_ALL="1"
       shift
+      ;;
+    --manual)
+      VERIFY_MANUAL="1"
+      shift
+      ;;
+    --inventory)
+      QUARANTINE_INVENTORY="1"
+      shift
+      ;;
+    --name)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --name requires a value"
+        exit 1
+      fi
+      QUARANTINE_NAMES+=("$2")
+      shift 2
       ;;
     --target)
       if [[ $# -lt 2 ]]; then
@@ -1517,11 +1537,12 @@ run_suite_verify() {
   fi
 
   local -a args=()
+  local racine=""
   if [[ -n "$RESTORE_SNAPSHOT" ]]; then
     args+=(--snapshot "$RESTORE_SNAPSHOT")
   fi
   if [[ "$VERIFY_ALL" == "1" ]]; then
-    local racine="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
+    racine="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
     args+=(--dest "$racine" --all)
   fi
   if [[ ${#args[@]} -eq 0 ]]; then
@@ -1530,7 +1551,75 @@ run_suite_verify() {
     return 2
   fi
 
-  python3 "$backup_module" verify "${args[@]}"
+  local code=0 resultat=""
+  resultat="$(python3 "$backup_module" verify "${args[@]}" 2>&1)" || code=$?
+  printf '%s\n' "$resultat"
+
+  if [[ "$VERIFY_ALL" == "1" ]]; then
+    local marker="${racine}/verify-degrade"
+    local bilan
+    bilan="$(printf '%s\n' "$resultat" | sed -n 's/^\[verify\] bilan: //p' | tail -n 1)"
+    if [[ "$code" -eq 0 ]]; then
+      # Preuve de sante complete : le marqueur ne doit plus rester jaune.
+      if [[ ! -L "$marker" ]]; then
+        rm -f -- "$marker"
+      fi
+    elif [[ "$code" -eq 3 && ! -L "$marker" ]]; then
+      mkdir -p "$(dirname "$marker")" 2>/dev/null || true
+      printf 'DEGRADE %s - %s\n' "$(date -Is)" "${bilan:-snapshots degrades}" >"$marker" 2>/dev/null || true
+    fi
+
+    # Le bilan manuel est date separement du dernier passage du minuteur.
+    if [[ "$VERIFY_MANUAL" == "1" ]]; then
+      local etat="impossible"
+      [[ "$code" -eq 0 ]] && etat="ok"
+      [[ "$code" -eq 3 ]] && etat="degrade"
+      local state="${racine}/verify-manual.state"
+      if [[ ! -L "$state" ]]; then
+        mkdir -p "$racine" 2>/dev/null || true
+        {
+          printf 'date=%s\n' "$(date -Is)"
+          printf 'result=%s\n' "$etat"
+          printf 'code=%s\n' "$code"
+          printf 'bilan=%s\n' "${bilan:-code $code}"
+        } >"${state}.tmp" 2>/dev/null && mv -f -- "${state}.tmp" "$state" 2>/dev/null || true
+      fi
+    fi
+  fi
+
+  return "$code"
+}
+
+run_suite_quarantine() {
+  require_cmd python3
+
+  local backup_module
+  backup_module="$(resolve_suite_backup_module)"
+  if [[ -z "$backup_module" ]]; then
+    echo "[quarantine] ERROR: suite_backup.py introuvable (${INSTALL_DIR} ou ${SCRIPT_DIR})." >&2
+    return 2
+  fi
+  if ! grep -q '^def deplacer_snapshots_invalides' "$backup_module"; then
+    echo "[quarantine] MISE A JOUR REQUISE: ${backup_module} ne connait pas la commande quarantine (version ancienne)." >&2
+    echo "[quarantine] Lance './fabsuite-ubuntu.sh update' puis relance l'action." >&2
+    return 2
+  fi
+
+  local backup_root="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
+  local -a args=(--dest "$backup_root")
+  if [[ "$QUARANTINE_INVENTORY" == "1" ]]; then
+    args+=(--inventory)
+  elif [[ "$CLEANUP_CONFIRM" == "1" ]]; then
+    args+=(--confirm)
+    local nom
+    for nom in "${QUARANTINE_NAMES[@]}"; do
+      [[ -n "$nom" ]] && args+=(--name "$nom")
+    done
+  else
+    echo "[quarantine] ERROR: --inventory ou --confirm requis." >&2
+    return 2
+  fi
+  python3 "$backup_module" quarantine "${args[@]}"
 }
 
 run_suite_copy_offsite() {
@@ -1799,6 +1888,24 @@ run_verify_timer_status() {
   else
     echo "[verify-timer] marker="
   fi
+
+  # Dernier bilan lance a la main, distinct du dernier passage du minuteur.
+  local manual="${backup_root}/verify-manual.state"
+  local manual_date="" manual_result="" manual_code="" manual_bilan=""
+  if [[ -f "$manual" && ! -L "$manual" ]]; then
+    while IFS='=' read -r cle valeur; do
+      case "$cle" in
+        date) manual_date="$valeur" ;;
+        result) manual_result="$valeur" ;;
+        code) manual_code="$valeur" ;;
+        bilan) manual_bilan="$valeur" ;;
+      esac
+    done < "$manual"
+  fi
+  echo "[verify-timer] manual_at=${manual_date}"
+  echo "[verify-timer] manual_result=${manual_result}"
+  echo "[verify-timer] manual_code=${manual_code}"
+  echo "[verify-timer] manual_bilan=${manual_bilan}"
 }
 
 run_install_backup_timer() {
@@ -2148,13 +2255,18 @@ run_clear_markers() {
     fi
   fi
 
-  local verify_ok=0 verify_state="inconnu"
+  local verify_ok=0 verify_state="inconnu" verify_bilan=""
   if [[ -f "${backup_root}/verify-degrade" && ! -L "${backup_root}/verify-degrade" ]]; then
     if [[ -n "$backup_module" ]] && grep -q '^def verifier_snapshot' "$backup_module"; then
-      if python3 "$backup_module" verify --dest "$backup_root" --all; then
+      local verify_code=0 verify_sortie=""
+      verify_sortie="$(python3 "$backup_module" verify --dest "$backup_root" --all 2>&1)" || verify_code=$?
+      verify_bilan="$(printf '%s\n' "$verify_sortie" | sed -n 's/^\[verify\] bilan: //p' | tail -n 1)"
+      if [[ "$verify_code" -eq 0 ]]; then
         verify_ok=1
+      elif [[ "$verify_code" -eq 3 ]]; then
+        verify_state="code 3, ${verify_bilan:-snapshots invalides}; utilise « Mettre de cote les snapshots invalides » dans le GUI"
       else
-        verify_state="code $?"
+        verify_state="code ${verify_code}, verification impossible; corrige la cause puis relance la verification"
       fi
     else
       verify_state="module sans verify"
@@ -2178,7 +2290,7 @@ run_clear_markers() {
       continue
     fi
     if [[ "$nom" == "backup-failed" && -z "$recent_snapshot" ]]; then
-      echo "[markers] conserve=${marker} (aucun backup reussi depuis l'echec)"
+      echo "[markers] conserve=${marker} (aucun backup reussi depuis l'echec; clique sur « Sauvegarder »)"
       conserves=$((conserves + 1))
       continue
     fi
@@ -2910,6 +3022,9 @@ case "$ACTION" in
     ;;
   report)
     run_suite_report
+    ;;
+  quarantine)
+    run_suite_quarantine
     ;;
   stale)
     run_suite_stale
