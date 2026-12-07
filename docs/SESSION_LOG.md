@@ -21,7 +21,7 @@ action imperative.
 - « Logs » avec « Timer » : le GUI refuse le nom avant d'appeler le helper, liste les applications valides et renvoie vers « Journaux récents » → onglet « Timers ». Le helper sort en code 2 avec le même message, plus de traceback pour un nom inconnu.
 
 **Versions**
-- GUI FabSuite 2.2 → 2.3 ; cache du lanceur 4 → 5 ; `HELPER_VERSION` → `2026-12-07-backup-wal-conteneur-v25`. Aucune des cinq applications ne change de version.
+- GUI FabSuite 2.2 → 2.3 ; cache du lanceur 4 → 5 ; `HELPER_VERSION` → `2026-12-07-backup-wal-conteneur-v25`. Aucune des cinq applications ne change de version. Release GUI 2.3 : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabsuite-gui-v2.3
 
 **Vérifié**
 - `test_suite_backup` : 145 OK ; `test_ssh_gui_backup` : 166 OK ; `test_launcher_cache_modules` : 9 OK (1 skip `pwsh`) ; racine : 547 OK (5 skips).
