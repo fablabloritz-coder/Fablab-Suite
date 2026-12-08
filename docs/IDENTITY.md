@@ -84,13 +84,15 @@ Sans image, la pastille affiche les initiales dans une couleur stable dérivée 
 l'identifiant — même personne, même couleur dans toutes les applications.
 L'envoi d'image depuis l'interface viendra plus tard.
 
-Le sélecteur est branché **dans Fabtrack uniquement** pour l'instant. Dans les
-autres applications, le module est présent mais inutilisé : rien ne change.
+Le sélecteur est branché dans **FabHome, Fabtrack, FabBoard et PretGo**. Sur
+l'affichage public de FabBoard (la TV du couloir), il n'apparaît pas tant que
+personne n'est connecté : une plaque « Se connecter » n'y a rien à faire. Dans
+FabInventory, le module est présent mais inutilisé : rien ne change.
 
 ## 6. Ce qui reste ouvert
 
-- Brancher le sélecteur dans FabHome, PretGo et FabBoard (même gabarit, à
-  inclure dans leur en-tête).
+- Brancher le sélecteur dans FabInventory (même gabarit, à inclure dans son
+  en-tête), puis relier les écritures de chaque application au compte.
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
 

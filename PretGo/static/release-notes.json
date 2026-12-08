@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.31.0",
+      "date": "2026-12-08",
+      "title": "Le sélecteur de profil dans PretGo",
+      "notes": [
+        "En haut à gauche de chaque page, une pastille indique qui est connecté : silhouette discrète sans session, initiales avec un compte local.",
+        "Le menu propose « Se connecter », puis le nom, « Changer de profil » et « Se déconnecter » une fois connecté.",
+        "L'avatar se dépose à la main dans static/avatars/ ; sinon les initiales prennent le relais, dans une couleur stable par personne.",
+        "Prêts, réservations et fiches restent consultables sans compte ; la barre de navigation et ses boutons ne changent pas."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.31.0"
+    },
+    {
       "version": "1.30.1",
       "date": "2026-12-08",
       "title": "Les personnes sans salle restent visibles dans la tournée",
@@ -9,8 +21,7 @@
         "Aucune salle n'est inventée et personne n'est supprimé : la personne garde son nom, sa classe ou fonction et son matériel. Une leçon dont la salle manque dans Pronote est libellée « Salle inconnue » au lieu d'un code interne.",
         "Un même professeur saisi sous deux identifiants (par exemple DORN Daniel et #DORN) est fusionné en une seule ligne : matériels repris et mention « Doublon d'identifiant … fusionné ». Un nom seul n'est rapproché que s'il ne correspond qu'à une personne de la tournée, jamais au hasard.",
         "La feuille imprimable garde ses compteurs d'arrêts et d'élèves : la section Sans salle est comptée à part et n'ajoute aucune heure ni aucun arrêt fictif."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.30.1"
+      ]
     },
     {
       "version": "1.30.0",

@@ -932,8 +932,17 @@ class FabHomeLauncherTests(unittest.TestCase):
         with patch('routes.launcher.oidc.configuration_depuis_env',
                    return_value=object()):
             body = self._home()
-        self.assertIn('/oidc/login', body)
-        self.assertNotIn('/admin/login', body)
+        # Le bouton « Connexion » de l'en-tête mène au SSO…
+        ancre = re.search(
+            r'<a class="lz-auth" href="([^"]+)" aria-label="Connexion"',
+            body)
+        self.assertIsNotNone(ancre)
+        self.assertIn('/oidc/login', ancre.group(1))
+        # …et le sélecteur de profil partagé garde la porte de secours locale
+        # (arbitrage : le formulaire local reste toujours accessible).
+        self.assertIn('/admin/login', body)
+        self.assertIn('/fabsuite/profil', body)
+
 
     def test_feuille_de_controles_partagee(self):
         self.assertIn('suite-controls.css', self._home())

@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.39.0",
+      "date": "2026-12-08",
+      "title": "Le sélecteur de profil sur le lanceur",
+      "notes": [
+        "La pastille de profil apparaît en haut à gauche du lanceur, des réglages d'outils, des raccourcis et du tableau de bord.",
+        "Sans session, elle propose « Se connecter » ; avec un compte local, elle montre les initiales, le nom, « Changer de profil » et « Se déconnecter ».",
+        "Un avatar déposé à la main dans static/avatars/ remplace les initiales ; sans fichier, les initiales reviennent, dans une couleur stable par personne.",
+        "Les boutons du lanceur et son en-tête ne changent pas : le sélecteur se pose à côté. Toutes les pages restent en lecture libre ; seule l'écriture demande un compte."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.39.0"
+    },
+    {
       "version": "1.38.3",
       "date": "2026-12-08",
       "title": "Un clic ramène l'onglet déjà ouvert",
@@ -8,8 +20,7 @@
         "Un clic sur une application de la suite ramène l'onglet déjà ouvert au lieu d'en créer un autre, y compris sous Chrome quand FabHome est ouvert dans un second onglet, un favori ou une fenêtre en mode application.",
         "FabHome garde la référence de l'onglet qu'il a ouvert : le clic le remet au premier plan sans recharger l'application, la page en cours et la recherche restent donc intactes. Si l'onglet a été fermé, un clic le rouvre.",
         "Ctrl, Cmd, Maj, Alt et le clic milieu gardent leur comportement (nouvel onglet volontaire), et les raccourcis web ne changent pas. Aucune tuile ne change d'apparence."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.38.3"
+      ]
     },
     {
       "version": "1.38.2",

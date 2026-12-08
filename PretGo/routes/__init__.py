@@ -7,7 +7,7 @@ from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.30.1"
+APP_VERSION = "1.31.0"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -170,6 +170,7 @@ def register_blueprints(app):
     from routes.api import bp as api_bp
     from routes.export import bp as export_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
+    from fabsuite_core.profile import create_profile_blueprint
 
     app.register_blueprint(core_bp)
     app.register_blueprint(password_reset_bp)
@@ -213,6 +214,10 @@ def register_blueprints(app):
         health_fn=_check_health,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
 
     # Démarrage sans jeton autorisé : l'API inter-apps sera en 503, mais PretGo
     # continue de servir et le journal explique comment le jeton est géré.

@@ -288,6 +288,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.39.0 — 2026-12-08
+
+#### Le sélecteur de profil sur le lanceur
+
+- La pastille de profil apparaît en haut à gauche du lanceur, des réglages d'outils, des raccourcis et du tableau de bord.
+- Sans session, elle propose « Se connecter » ; avec un compte local, elle montre les initiales, le nom, « Changer de profil » et « Se déconnecter ».
+- Un avatar déposé à la main dans static/avatars/ remplace les initiales ; sans fichier, les initiales reviennent, dans une couleur stable par personne.
+- Les boutons du lanceur et son en-tête ne changent pas : le sélecteur se pose à côté. Toutes les pages restent en lecture libre ; seule l'écriture demande un compte.
+
+---
+
 ### v1.38.3 — 2026-12-08
 
 #### Un clic ramène l'onglet déjà ouvert

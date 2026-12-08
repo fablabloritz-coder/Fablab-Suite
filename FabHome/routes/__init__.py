@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.38.3"
+APP_VERSION = "1.39.0"
 
 
 def get_current_profile_id():
@@ -34,6 +34,7 @@ def register_blueprints(app):
     from routes.api_utils import bp as api_utils_bp
     from routes.api_suite import bp as api_suite_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
+    from fabsuite_core.profile import create_profile_blueprint
 
     # Le lanceur occupe l'accueil ; le tableau de bord configurable vit sur
     # /tableau-de-bord et garde ses pages, groupes et widgets.
@@ -59,6 +60,10 @@ def register_blueprints(app):
         health_fn=_check_health,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION

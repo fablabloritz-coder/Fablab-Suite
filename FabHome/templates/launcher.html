@@ -17,6 +17,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
 </head>
 <body class="lz-page lz-theme-{{ theme }}">
     {% include '_theme_body.html' %}
@@ -127,6 +129,11 @@
         {% endif %}
 
         <main class="lz-main">
+            {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, hors
+               de l'en-tête dont les boutons ne changent pas. #}
+            <div class="fs-profil-barre">
+                {% include "fabsuite_profil/selecteur.html" %}
+            </div>
             <section class="lz-head" aria-labelledby="lz-greet">
                 <h1 class="lz-greet" id="lz-greet">Bonjour {{ welcome_name }}</h1>
                 <p class="lz-lede">Tes outils, tes raccourcis et ce qui presse aujourd'hui — tout part d'ici.</p>

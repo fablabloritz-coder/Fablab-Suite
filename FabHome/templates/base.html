@@ -27,6 +27,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/style.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
