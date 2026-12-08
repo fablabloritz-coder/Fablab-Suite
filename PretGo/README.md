@@ -966,6 +966,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.0 — 2026-12-08
+
+#### P59 — l'auteur du signalement liste rouge
+
+- Liste rouge : le signalement enregistre l'identifiant stable de la session (`sub` en SSO, `admin` en local) dans `ajoute_par_identifiant` ; `ajoute_par` garde le nom affiché au moment de l'action.
+- Les signalements antérieurs restent lisibles tels quels, avec un identifiant vide.
+- Aucune règle d'accès modifiée : les mêmes personnes ajoutent et retirent les signalements qu'avant.
+
+---
+
 ### v1.32.0 — 2026-12-08
 
 #### P57 — mode SSO, mode local et mode secours

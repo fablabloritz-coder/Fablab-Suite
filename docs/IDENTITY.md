@@ -66,10 +66,22 @@ nom, et une personne peut en changer. Le nom affiché reste figé dans
 l'enregistrement : si la personne est renommée plus tard, l'historique garde ce
 qu'elle s'appelait au moment de l'action — c'est voulu.
 
-Les historiques existants qui ne stockent qu'un nom libre — les prêts de
-Fabtrack notamment — restent lisibles tels quels. Rien n'est supprimé ni
-renommé : ils seront rattachés à un identifiant au fur et à mesure des pièces
-suivantes.
+Depuis P59, deux traces suivent ce contrat :
+
+- **FabInventory** — le journal d'audit (`audit_log.identifiant`, à côté de
+  `username`) et l'historique des checklists
+  (`checklist_runs.created_by_identifiant`, à côté de `created_by`) ;
+- **PretGo** — le signalement de la liste rouge
+  (`liste_rouge.ajoute_par_identifiant`, à côté de `ajoute_par`).
+
+Les enregistrements antérieurs gardent leur nom et un identifiant vide : ils
+restent lisibles tels quels et ne sont jamais réécrits.
+
+Les traces de Fabtrack (consommation, étape de mission, mouvement de stock)
+désignent un préparateur choisi dans le référentiel, pas la session : elles
+n'ont pas d'identifiant stable de `current_identity()` et restent en l'état.
+Les rattacher demande de trancher entre « la session remplace le sélecteur » et
+« le préparateur reçoit une identité stable » (P60).
 
 Conséquence pour Fabtrack : quand le SSO est configuré, le choix manuel du
 préparateur devient inutile — c'est la session qui dit qui agit — et le
@@ -130,6 +142,8 @@ Il expose :
   stable et la source ;
 - `is_authenticated()` — vrai ou faux ;
 - `require_authenticated` — la garde des écritures ;
+- `auteur_courant()` — le couple `(identifiant, nom affiché)` à figer dans une
+  trace d'écriture ;
 - `initiales(nom)` — le calcul des initiales, réutilisable par l'interface.
 
 Le **sélecteur de profil** (pièce 3) vit à côté, dans `fabsuite_core/profile.py`
@@ -160,8 +174,9 @@ dupliquer le traitement de déconnexion.
 
 ## 6. Ce qui reste ouvert
 
-- Relier les écritures de chaque application au compte (identifiant stable +
-  nom affiché, voir « Qui a fait quoi »).
+- Relier au compte les écritures qui ne portent encore aucun auteur
+  (notamment FabHome et FabBoard), et trancher le cas des traces de Fabtrack
+  qui désignent un préparateur du référentiel (voir « Qui a fait quoi »).
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
 

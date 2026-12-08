@@ -301,6 +301,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.17.0 — 2026-12-08
+
+#### P59 — chaque trace d'auteur porte son identifiant
+
+- Journal d'audit : chaque entrée enregistre l'identifiant stable de la session (`sub` en SSO, `admin` pour le compte local) à côté du nom affiché conservé en instantané. Les entrées antérieures gardent leur nom et un identifiant vide : rien n'est réécrit.
+- Historique des checklists : même contrat pour l'auteur d'un passage coché (nom affiché + identifiant stable).
+- Migration 17 non destructive : deux colonnes ajoutées si absentes ; aucune règle d'accès ni rôle modifié.
+
+---
+
 ### v2.16.0 — 2026-12-08
 
 #### P58 — le parcours SSO de FabInventory

@@ -148,6 +148,18 @@ def current_identity() -> Identity:
     return identity_from_session(donnees)
 
 
+def auteur_courant() -> tuple[str, str]:
+    """Identifiant stable et nom affiché à figer dans une trace d'écriture.
+
+    Contrat de ``docs/IDENTITY.md`` §3 : l'identifiant (le ``sub`` SSO, sinon
+    ``admin``) est la clé de rapprochement, le nom affiché reste un instantané.
+    Hors session, les deux chaînes sont vides : aucune écriture ne doit
+    inventer un auteur.
+    """
+    identite = current_identity()
+    return identite.identifiant, identite.nom
+
+
 def is_authenticated() -> bool:
     """Vrai si la requête vient d'un compte local ou d'une session SSO."""
     return current_identity().est_authentifie

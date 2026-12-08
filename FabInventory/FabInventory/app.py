@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.16.0"
+APP_VERSION = "2.17.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -434,7 +434,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 
 def _migrate_1_core_schema(db):
@@ -1112,6 +1112,35 @@ def _migrate_16_demande_indexes(db):
     )
 
 
+def _migrate_17_traces_auteur(db):
+    """Trace d'auteur : identifiant stable a cote du nom affiche.
+
+    L'identifiant est celui de ``current_identity()`` (``sub`` en SSO, ``admin``
+    pour le compte local) ; le nom reste un instantane. Les entrees anterieures
+    gardent ``identifiant = ''`` : rien n'est reecrit ni supprime.
+    """
+    colonnes = [
+        row[1] for row in db.execute("PRAGMA table_info(audit_log)").fetchall()
+    ]
+    if "identifiant" not in colonnes:
+        db.execute(
+            "ALTER TABLE audit_log ADD COLUMN identifiant TEXT NOT NULL DEFAULT ''"
+        )
+    colonnes = [
+        row[1]
+        for row in db.execute("PRAGMA table_info(checklist_runs)").fetchall()
+    ]
+    if "created_by_identifiant" not in colonnes:
+        db.execute(
+            "ALTER TABLE checklist_runs ADD COLUMN created_by_identifiant "
+            "TEXT NOT NULL DEFAULT ''"
+        )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_audit_log_identifiant "
+        "ON audit_log(identifiant, created_at DESC)"
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1182,6 +1211,7 @@ _SCHEMA_MIGRATIONS = [
     (14, "preferences et historique de checklist", _migrate_14_checklist_state),
     (15, "preferences de checklist par compte", _migrate_15_checklist_user_preferences),
     (16, "index des demandes", _migrate_16_demande_indexes),
+    (17, "traces d'auteur", _migrate_17_traces_auteur),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1550,17 +1580,31 @@ def _purge_audit_log(db):
     return cur.rowcount or 0
 
 
+def _auteur_trace():
+    """(identifiant stable, nom affiche) d'une trace d'ecriture.
+
+    Contrat de docs/IDENTITY.md §3 : l'identifiant de ``current_identity()``
+    est la cle, le nom affiche un instantane. Sans session, l'identifiant est
+    vide : on n'invente jamais d'auteur.
+    """
+    identifiant, nom = auteur_courant()
+    return identifiant, nom or session.get("admin_username") or ""
+
+
 def _audit(db, action, target_type="", target_id=None, target_label="", summary=""):
     """Ajoute une entree au journal ; l'appelant valide avec son commit."""
     _purge_audit_log(db)
+    identifiant, username = _auteur_trace()
     db.execute(
         """
         INSERT INTO audit_log
-        (username, user_id, action, target_type, target_id, target_label, summary, ip)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (username, identifiant, user_id, action, target_type, target_id,
+         target_label, summary, ip)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            session.get("admin_username") or "",
+            username,
+            identifiant,
             session.get("admin_user_id"),
             action,
             target_type or "",
@@ -7151,12 +7195,13 @@ def master_export_importants_checklist_save(master_id):
             seen.add(key)
 
     usage_label = CHECKLIST_USAGE_LABELS[usage]
+    identifiant_auteur, nom_auteur = _auteur_trace()
     db.execute(
         """
         INSERT INTO checklist_runs
         (master_id, usage, filters_summary, item_count, checked_count,
-         checked_json, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+         checked_json, created_by, created_by_identifiant)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             master_id,
@@ -7165,7 +7210,8 @@ def master_export_importants_checklist_save(master_id):
             len(software_rows),
             len(checked_names),
             json.dumps(checked_names, ensure_ascii=False),
-            session.get("admin_username") or "",
+            nom_auteur,
+            identifiant_auteur,
         ),
     )
     summary = f"{len(checked_names)}/{len(software_rows)} coche(s)"
@@ -9000,6 +9046,7 @@ app.register_blueprint(fabsuite_admin_alias)
 # (`/oidc/login`, `/oidc/callback`). Le module partagé peut donc masquer aussi sa
 # page de connexion locale en mode `sso`, comme ailleurs, et son bandeau de
 # secours s'affiche sur les pages autonomes.
+from fabsuite_core.identity import auteur_courant  # noqa: E402
 from fabsuite_core import sso_mode  # noqa: E402
 from fabsuite_core.sso_mode import init_sso_mode  # noqa: E402
 from oidc_routes import init_oidc_sso  # noqa: E402
