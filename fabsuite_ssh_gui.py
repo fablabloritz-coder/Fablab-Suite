@@ -1934,6 +1934,7 @@ remote_writable=0
 if [ -w "$SCRIPTS_DIR" ]; then remote_writable=1; fi
 
 helper_mode=$(stat -c '%a' "$HELPER" 2>/dev/null || true)
+helper_version=$(grep -m1 '^HELPER_VERSION=' "$HELPER" 2>/dev/null | cut -d'"' -f2)
 module_mode="?"
 if [ -n "$module_path" ]; then
   module_mode=$(stat -c '%a' "$module_path" 2>/dev/null || true)
@@ -1944,6 +1945,7 @@ printf 'helper_path=%s\n' "$HELPER"
 printf 'helper_exists=%s\n' "$helper_exists"
 printf 'helper_exec=%s\n' "$helper_exec"
 printf 'helper_mode=%s\n' "${{helper_mode:-?}}"
+printf 'helper_version=%s\n' "${{helper_version:-}}"
 printf 'install_dir=%s\n' "$INSTALL_DIR"
 printf 'module_install=%s\n' "$MODULE_INSTALL"
 printf 'module_install_exists=%s\n' "$module_install_exists"
@@ -2068,6 +2070,44 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         self._upload_backup_module(remote_dir)
         return f"{remote_dir}/suite_backup.py"
 
+    def _local_helper_version(self):
+        """Version du helper livre avec cette version du GUI."""
+        try:
+            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        except Exception:
+            return ""
+        if not chemin:
+            return ""
+        try:
+            texte = Path(chemin).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
+        return trouve.group(1) if trouve else ""
+
+    @staticmethod
+    def _helper_version_obsolete(distante, locale):
+        """Le helper du serveur est-il plus ancien que celui livre ?
+
+        Les versions sont datees (`AAAA-MM-JJ-...-vNN`) : on compare d'abord la
+        date, puis le suffixe `vNN`. Une version plus recente n'est jamais
+        remplacee, pour ne pas retrograder un serveur deja a jour.
+        """
+        distante = str(distante or "").strip()
+        locale = str(locale or "").strip()
+        if not distante:
+            return bool(locale)
+        if not locale or distante == locale:
+            return False
+        if distante[:10] != locale[:10]:
+            return distante[:10] < locale[:10]
+        suffixe = re.compile(r"-v(\d+)$")
+        numero_distant = suffixe.search(distante)
+        numero_local = suffixe.search(locale)
+        if numero_distant and numero_local:
+            return int(numero_distant.group(1)) < int(numero_local.group(1))
+        return True
+
     def _ensure_remote_helper_ready(self):
         remote_dir = self._resolve_remote_dir()
 
@@ -2075,7 +2115,28 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         if self._helper_state_ready(etat):
             # Ne pas reecrire un helper sain : un dossier distant en lecture
             # seule ne doit pas bloquer une sauvegarde qui n'a rien a reparer.
-            pass
+            # Exception : un helper plus ancien que celui du GUI doit etre
+            # remplace, sinon un correctif comme la copie hors-site non
+            # bloquante n'arriverait jamais sur le serveur.
+            version_locale = self._local_helper_version()
+            version_distante = etat.get("helper_version", "")
+            if self._helper_version_obsolete(version_distante, version_locale):
+                if etat.get("remote_writable"):
+                    self._log(
+                        "Helper serveur plus ancien "
+                        f"({version_distante or 'version inconnue'} < "
+                        f"{version_locale}) : mise a jour automatique..."
+                    )
+                    self._upload_helper_script_only(remote_dir)
+                    self._ensure_remote_backup_module(remote_dir)
+                    self._log("Helper serveur mis a jour.")
+                else:
+                    self._log(
+                        "ATTENTION: helper serveur plus ancien "
+                        f"({version_distante or 'version inconnue'} < "
+                        f"{version_locale}) et dossier non inscriptible : "
+                        "utilise « ↑ Upload fichiers »."
+                    )
         elif not etat.get("helper_exists"):
             self._log("Helper absent sur le serveur: upload automatique en cours...")
             self._upload_installer_files(remote_dir)

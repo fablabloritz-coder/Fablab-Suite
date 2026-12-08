@@ -16,11 +16,13 @@ action imperative.
 - `run_update_prebackup` exporte `FABSUITE_BACKUP_SKIP_COPY=1` le temps du snapshot prealable : `update` ne copie plus jamais hors-site. Message explicite `[update] ATTENTION: copie hors-site non incluse dans la mise a jour (avertissement seulement, aucun blocage)`. Le snapshot local reste verifie et bloquant s'il est invalide ; `check-data-safety` reste bloquant.
 - `run_suite_backup` respecte `FABSUITE_BACKUP_SKIP_COPY=1` (`[copy] Copie hors-site ignoree pour cette operation`) ; le timer et le bouton du GUI continuent de copier normalement.
 - Carte Sante « Copie hors-site » : plus jamais `blocked`, au pire `attention` (orange). La cause et l'action disent explicitement que cet avertissement n'empeche ni la mise a jour ni l'installation, et seule la securite des donnees bloque. Trois boutons : « Récupérer la dernière sauvegarde », « Choisir un dossier… », « Désactiver la copie automatique » ; le resume global reste « aucun blocage ».
+- GUI : avant chaque action, `_ensure_remote_helper_ready` compare la version du helper du serveur (`HELPER_VERSION` lu a distance) a celle livree. Un helper plus ancien est remplace automatiquement (helper + `suite_backup.py`) pour que ce correctif atteigne vraiment le serveur, sans clic « ↑ Upload fichiers » ; une version plus recente n'est jamais retrogradee, et un dossier distant en lecture seule produit un avertissement, pas un blocage.
 - `HELPER_VERSION` → `2026-12-08-copie-hors-site-avertissement-v30` ; GUI 2.9 → 2.10 ; cache du lanceur 11 → 12. Aucune des cinq applications ne change de version. Aucune dependance ajoutee.
 
 **Verifie**
 - `tests/test_suite_backup.py` : update avec cible hors-site en echec → snapshot local valide, copie non tentee, `[update] ATTENTION`, update poursuit jusqu'au preflight (code 1, pas 2) ; `backup` avec copie en echec → code 0, snapshot `ok`, aucun marqueur `backup-failed`.
 - `tests/test_health_center.py` : absence de copie et copie de 45 jours → `attention` (jamais `blocked`), resume « aucun blocage », trois boutons, phrase « n'empeche ni la mise a jour ni l'installation ».
+- `tests/test_ssh_gui_backup.py` : helper distant ancien remplace automatiquement, helper a jour ou plus recent non reecrit, dossier en lecture seule non bloquant, comparaison date puis `vNN`, lecture de `helper_version` dans l'etat distant.
 - Suite racine complete, `ruff check`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`.
 - Capture Chromium reelle : `artifacts/p48/p48-carte-hors-site-orange.png`.
 
