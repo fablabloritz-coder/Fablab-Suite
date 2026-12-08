@@ -489,7 +489,10 @@ _LOGIN_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Administration — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <div class="brand"><div class="logo">FL</div>
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
@@ -516,7 +519,10 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mot de passe — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <div class="brand"><div class="logo">FL</div>
     <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
@@ -544,7 +550,10 @@ _CSRF_ERROR_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Formulaire expiré — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <h1>Formulaire expiré</h1>
   <p class="sub">La page a été ouverte trop longtemps ou le jeton de sécurité manque.</p>
   <p class="sub">Rechargez la page puis réessayez.</p>

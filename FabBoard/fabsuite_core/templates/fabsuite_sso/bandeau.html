@@ -1,0 +1,24 @@
+{# Bandeau « mode secours » FabLab Suite — affiché uniquement quand le
+   fournisseur d'identité est configuré mais injoignable. Le composant fournit
+   `fs_sso` ; aucune logique ici, et rien à recopier dans les applications. #}
+{% set sso = fs_sso %}
+{% if sso and sso.secours %}
+<div class="fs-sso-secours" role="status" data-fs-sso-secours="1">
+  <i class="fa fa-triangle-exclamation" aria-hidden="true"></i>
+  <span>
+    <strong>Mode secours</strong> — le fournisseur d'identité FabDesk ne répond
+    pas. La connexion locale est utilisée ; le mode normal revient
+    automatiquement dès qu'il répond de nouveau.
+  </span>
+</div>
+<style>
+.fs-sso-secours{display:flex;gap:10px;align-items:flex-start;margin:0;padding:8px 16px;
+  background:#fef3c7;color:#78350f;border-bottom:1px solid #fcd34d;
+  font:500 13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif}
+.fs-sso-secours strong{font-weight:700}
+.fs-sso-secours::before{content:"⚠";flex:none;font-size:14px;line-height:1.35}
+/* Pages de connexion autonomes : le bandeau vit dans la carte, collé en haut. */
+.card > .fs-sso-secours{margin:0;border-radius:8px 8px 0 0}
+main.card > .fs-sso-secours{margin:-32px -28px 22px;border-radius:18px 18px 0 0}
+</style>
+{% endif %}

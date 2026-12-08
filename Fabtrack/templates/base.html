@@ -51,6 +51,8 @@
     {% block head %}{% endblock %}
 </head>
 <body>
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
 
 <!-- ===== NAVBAR ===== -->
 <nav class="navbar navbar-expand-lg navbar-dark navbar-fabtrack sticky-top">

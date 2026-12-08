@@ -301,6 +301,19 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.15.0 — 2026-12-08
+
+#### P57 — mode SSO, mode local et mode secours
+
+- Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.
+- FabInventory n'a pas encore de route `/oidc/login` : le mode `sso` y laisse la connexion locale ouverte plutôt que de renvoyer vers un 404 qui fermerait l'administration (limite connue, documentée). Les autres pages ne changent pas.
+- Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.
+- Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/status`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.
+- Page `/sante` : état de connexion lisible (`local`/`sso`/`secours`) et avertissement de mot de passe d'usine en clair.
+- Tests : trois états, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC).
+
+---
+
 ### v2.14.0 — 2026-12-08
 
 #### Le sélecteur de profil arrive dans FabInventory

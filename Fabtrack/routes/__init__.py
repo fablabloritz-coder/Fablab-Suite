@@ -4,13 +4,14 @@ from datetime import datetime, timedelta
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.profile import create_profile_blueprint
+from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core import widgets
 import logging
 
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.23.0"
+APP_VERSION = "2.24.0"
 
 
 def register_blueprints(app):
@@ -115,6 +116,11 @@ def register_blueprints(app):
     # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
     # changement de profil. Inerte tant que le gabarit n'est pas inclus.
     app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
 
     # Version exposée aux templates (pied de page).
     app.jinja_env.globals['app_version'] = APP_VERSION

@@ -60,6 +60,8 @@
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
     <!-- Barre de navigation principale -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary" aria-label="Navigation principale">
         <div class="container-fluid">

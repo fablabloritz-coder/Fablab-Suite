@@ -76,13 +76,46 @@ préparateur devient inutile — c'est la session qui dit qui agit — et le
 sélecteur disparaît. Sans SSO, il reste visible et fonctionne exactement comme
 aujourd'hui.
 
-## 4. La passerelle de secours, permanente
+## 4. Trois états : local, SSO, secours
 
-Le formulaire de connexion local reste **toujours** disponible, même si le
-fournisseur SSO est injoignable, mal configuré ou simplement absent. Le SSO est
-désactivé par défaut : sans configuration, rien ne change et **aucun démarrage
-d'application ne peut échouer faute de Keycloak**. La connexion locale est la
-voie de secours officielle, pas un pis-aller temporaire.
+Le mode de connexion n'est pas un réglage à choisir : il découle de la
+configuration OIDC et de la réponse du fournisseur. `fabsuite_core/sso_mode.py`
+expose l'état courant, identique dans les cinq applications.
+
+| État | Quand | Connexion locale (`/admin/login`) | Bandeau |
+|---|---|---|---|
+| **local** | Aucune configuration OIDC | Comme aujourd'hui : formulaire local | Aucun |
+| **sso** | Configuration complète et fournisseur qui répond | Masquée : toute visite (GET ou POST) redirige vers `/oidc/login` | Aucun |
+| **secours** | Configuration présente, fournisseur injoignable | De nouveau ouverte : formulaire local | « Mode secours » en haut du gabarit commun |
+
+Ce que ces états ne changent pas : le reste des pages d'administration, les
+routes publiques, les droits, les rôles, le mot de passe local et les données.
+Seule la page de connexion locale disparaît en mode SSO — les pages de gestion
+restent identiques.
+
+- La vérification est automatique, sans bouton à cliquer : découverte
+  `/.well-known/openid-configuration` avec un délai de 2 s, résultat gardé
+  30 s, exécutée en arrière-plan. Une page ne bloque jamais sur le fournisseur
+  et un échec réseau ne produit jamais d'erreur 500 : au pire, mode secours.
+- Le bandeau disparaît de lui-même au contrôle suivant, quand le fournisseur
+  répond de nouveau.
+- Si le mode est `sso` et que le mot de passe du compte local est encore celui
+  d'usine, le journal et `/api/fabsuite/health` (et la page `/sante` de
+  FabInventory) le disent en clair. Rien n'est bloqué ni forcé : la porte de
+  secours doit rester utilisable le jour où le fournisseur tombe.
+- FabInventory n'a pas encore de route `/oidc/login` : le mode SSO y laisse la
+  connexion locale ouverte, plutôt que de renvoyer vers un 404 qui fermerait
+  l'administration. Le mode secours et l'état de santé y fonctionnent.
+
+### Revenir au mode local
+
+Retirer la configuration OIDC suffit : `FABSUITE_OIDC_ENABLED` à `0` (ou
+supprimée), ou l'un des trois champs obligatoires absent. Au démarrage suivant
+l'état est `local` et tout fonctionne comme avant, sans autre changement. Les
+variables sont celles documentées dans `fabsuite_core/oidc.py` —
+`FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_ID`, `FABSUITE_OIDC_REDIRECT_URL`,
+et facultativement `..._CLIENT_SECRET` et `..._ADMIN_GROUP` — donc la même
+logique d'environnement que le reste de la suite.
 
 ## 5. Où cela vit dans le code
 
@@ -110,6 +143,12 @@ Sans image, la pastille affiche les initiales dans une couleur stable dérivée 
 l'identifiant — même personne, même couleur dans toutes les applications.
 L'envoi d'image depuis l'interface viendra plus tard.
 
+Le **mode de connexion** (pièce P57) vit à côté, dans
+`fabsuite_core/sso_mode.py`, avec son bandeau `templates/fabsuite_sso/bandeau.html`,
+les deux copiés à l'identique. Il enregistre un blueprint qui masque la page de
+connexion locale en mode SSO et fournit `fs_sso` aux gabarits ; les applications
+l'installent avant leur garde d'authentification (voir §4).
+
 Le sélecteur est branché dans **les cinq applications** : FabHome, Fabtrack,
 FabBoard, PretGo et FabInventory. Sur l'affichage public de FabBoard (la TV du
 couloir), il n'apparaît pas tant que personne n'est connecté : une plaque
@@ -125,5 +164,6 @@ dupliquer le traitement de déconnexion.
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
 
-Ne sont pas au programme : les rôles, les groupes, les droits fins, ou le
-remplacement du formulaire de connexion actuel.
+Ne sont pas au programme : les rôles, les groupes et les droits fins. Le
+formulaire de connexion local, lui, n'est pas supprimé : il est masqué en mode
+SSO et redevient la porte d'entrée en mode secours (§4).

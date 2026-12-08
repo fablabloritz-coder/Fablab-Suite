@@ -76,7 +76,10 @@ CATEGORIES_FALLBACK = ("main", "main", "main", "update", "composant")
 # echouer le test.
 PAGES = {
     "/": 7,
-    "/sante": 5,
+    # 5 avant P57 ; +1 lecture constante de `app_meta` pour l'état de connexion
+    # (`admin_password_is_default`) affiché en haut de la page. Toujours
+    # indépendant du nombre de masters.
+    "/sante": 6,
     "/search?q=microsoft": 8,
     "/api/software?limit=100": 6,
     "/admin/masters": 9,
