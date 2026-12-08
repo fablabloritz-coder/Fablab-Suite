@@ -178,23 +178,85 @@
                         <i class="bi bi-door-open text-primary me-2"></i>
                         <strong>2. Salles</strong>
                     </div>
-                    <span class="badge text-bg-light border">{{ rooms|length }} salle{% if rooms|length != 1 %}s{% endif %}</span>
+                    <span class="badge text-bg-light border">{{ rooms_total }} salle{% if rooms_total != 1 %}s{% endif %}{% if pronote_rooms_count %} · {{ pronote_rooms_count }} lues dans Pronote{% endif %}</span>
                 </div>
                 <div class="card-body">
-                    {% if rooms_active %}
+                    {% if pronote_rooms_status != "ok" %}
+                    <div class="alert alert-warning py-2 small mb-2" role="status">
+                        <i class="bi bi-info-circle me-1"></i>{{ pronote_rooms_message }}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-2 align-items-end mb-2" id="room-filters">
+                        <div class="col-6 col-md-3">
+                            <label for="room-filter-batiment" class="form-label small mb-1">Bâtiment</label>
+                            <select class="form-select form-select-sm" id="room-filter-batiment">
+                                <option value="">Tous</option>
+                                {% for building in buildings %}<option value="{{ building }}">{{ building }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="room-filter-etage" class="form-label small mb-1">Étage</label>
+                            <select class="form-select form-select-sm" id="room-filter-etage">
+                                <option value="">Tous</option>
+                                {% for floor in floors %}<option value="{{ floor }}">{{ floor }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="room-filter-name" class="form-label small mb-1">Début du nom</label>
+                            <input type="search" class="form-control form-control-sm" id="room-filter-name" placeholder="L1, Forum…">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="form-check mt-3">
+                                <input class="form-check-input" type="checkbox" id="room-filter-old">
+                                <label class="form-check-label small" for="room-filter-old">Salles non vues depuis 30 jours</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="small text-muted" id="room-filter-count"></span>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="room-select-visible">
+                            <i class="bi bi-check2-square"></i> Tout sélectionner ce qui est filtré
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="room-select-none">Tout désélectionner</button>
+                        <span class="badge text-bg-primary" id="room-selected-count">0 sélectionnée</span>
+                    </div>
+                    {% if show_migration %}
+                    <p class="small text-muted mb-2">
+                        Les valeurs grisées dans la colonne Bâtiment sont des propositions de migration :
+                        elles ne sont pas encore enregistrées.
+                    </p>
+                    {% endif %}
+
                     <div class="table-responsive">
                         <table class="table table-sm align-middle">
                             <thead>
                                 <tr>
+                                    <th scope="col" class="text-center">
+                                        <span class="visually-hidden">Sélection</span>
+                                    </th>
                                     <th scope="col">Salle</th>
+                                    <th scope="col">Bâtiment</th>
+                                    <th scope="col">Étage</th>
+                                    <th scope="col">Numéro</th>
                                     <th scope="col">Zone</th>
                                     <th scope="col" class="manual-order-col">Ordre manuel</th>
                                     <th scope="col" class="text-end">Retirer</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for room in rooms_active %}
-                                <tr class="room-row" data-room="{{ room.nom }}" data-zone="{{ room.zone_id }}" data-ancienne="0">
+                                {% for room in rooms %}
+                                <tr class="room-row room-filterable{% if room.ancienne %} room-old d-none{% endif %}"
+                                    data-room="{{ room.nom }}" data-zone="{{ room.zone_id }}"
+                                    data-ancienne="{{ '1' if room.ancienne else '0' }}"
+                                    data-batiment="{{ room.batiment or room.propose_batiment }}"
+                                    data-etage="{{ room.etage }}" data-prefixe="{{ room.prefixe }}"
+                                    data-vu="{{ '1' if room.vu_pronote else '0' }}"
+                                    data-pronote="{{ '1' if room.connue_pronote else '0' }}">
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input room-select"
+                                               value="{{ room.nom }}" aria-label="Sélectionner la salle {{ room.nom }}">
+                                    </td>
                                     <td>
                                         <input type="hidden" name="salle_nom" value="{{ room.nom }}">
                                         <span class="fw-semibold">{{ room.nom }}</span>
@@ -203,10 +265,39 @@
                                         {% elif room.derniere_vue %}
                                         <span class="badge text-bg-light border ms-1">vue le {{ room.derniere_vue[8:10] }}/{{ room.derniere_vue[5:7] }}</span>
                                         {% endif %}
+                                        {% if room.connue_pronote and not room.vu_pronote %}
+                                        <span class="badge text-bg-light border text-muted ms-1">dans Pronote</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <label class="visually-hidden" for="salle-batiment-{{ loop.index }}">Bâtiment de la salle {{ room.nom }}</label>
+                                        <input type="text" class="form-control form-control-sm salle-batiment"
+                                               id="salle-batiment-{{ loop.index }}" name="salle_batiment"
+                                               list="building-options" maxlength="{{ room_field_max }}"
+                                               style="min-width:7rem;"
+                                               value="{{ room.batiment }}"
+                                               title="{% if room.propose_batiment %}Proposition non enregistrée : {{ room.propose_batiment }}{% else %}Bâtiment déclaré pour cette salle{% endif %}"
+                                               placeholder="{{ room.propose_batiment or 'Bâtiment' }}">
+                                    </td>
+                                    <td>
+                                        <label class="visually-hidden" for="salle-etage-{{ loop.index }}">Étage de la salle {{ room.nom }}</label>
+                                        <input type="text" class="form-control form-control-sm salle-etage"
+                                               id="salle-etage-{{ loop.index }}" name="salle_etage"
+                                               maxlength="{{ room_field_max }}" value="{{ room.etage }}"
+                                               style="min-width:5.5rem;"
+                                               placeholder="Étage">
+                                    </td>
+                                    <td>
+                                        <label class="visually-hidden" for="salle-numero-{{ loop.index }}">Numéro de la salle {{ room.nom }}</label>
+                                        <input type="text" class="form-control form-control-sm salle-numero"
+                                               id="salle-numero-{{ loop.index }}" name="salle_numero"
+                                               inputmode="numeric" maxlength="{{ room_field_max }}"
+                                               style="min-width:5.5rem;"
+                                               value="{{ room.numero }}" placeholder="Numéro">
                                     </td>
                                     <td>
                                         <label class="visually-hidden" for="salle-zone-{{ loop.index }}">Zone de la salle {{ room.nom }}</label>
-                                        <select class="form-select form-select-sm salle-zone" id="salle-zone-{{ loop.index }}" name="salle_zone">
+                                        <select class="form-select form-select-sm salle-zone" id="salle-zone-{{ loop.index }}" name="salle_zone" style="min-width:7.5rem;">
                                             {% for zone in zones %}
                                             <option value="{{ zone.id }}" {% if room.zone_id == zone.id %}selected{% endif %}>{{ zone.nom }}</option>
                                             {% endfor %}
@@ -221,7 +312,7 @@
                                                placeholder="1, 2, 3…">
                                     </td>
                                     <td class="text-end">
-                                        {% if not room.vu_pronote %}
+                                        {% if not room.vu_pronote and not room.connue_pronote %}
                                         <button type="submit" class="btn btn-sm btn-outline-danger"
                                                 name="retirer_salle" value="{{ room.nom }}" formnovalidate
                                                 title="Retirer la salle {{ room.nom }} de l’ordre"
@@ -235,66 +326,16 @@
                                 {% endfor %}
                             </tbody>
                         </table>
-                    </div>
-                    {% elif rooms_old %}
-                    <div class="alert alert-info py-2 small mb-2" role="alert">
-                        Aucune salle vue récemment. Les anciennes salles sont disponibles dans la liste ci-dessous.
-                    </div>
-                    {% else %}
-                    <div class="alert alert-info py-2 small mb-2" role="alert">
-                        Aucune salle n’est encore connue. Vérifiez la connexion Pronote puis cliquez sur Réessayer,
-                        ou ajoutez une salle à la main plus bas.
-                    </div>
-                    {% endif %}
-
-                    {% if rooms_old %}
-                    <details class="mt-2">
-                        <summary class="small text-muted">Afficher les {{ rooms_old|length }} salle{% if rooms_old|length != 1 %}s{% endif %} non vues depuis plus de 30 jours</summary>
-                        <div class="table-responsive mt-2">
-                            <table class="table table-sm align-middle">
-                                <thead>
-                                    <tr><th scope="col">Salle</th><th scope="col">Zone</th><th scope="col" class="manual-order-col">Ordre manuel</th><th scope="col" class="text-end">Retirer</th></tr>
-                                </thead>
-                                <tbody>
-                                    {% for room in rooms_old %}
-                                    <tr class="room-row" data-room="{{ room.nom }}" data-zone="{{ room.zone_id }}" data-ancienne="1">
-                                        <td>
-                                            <input type="hidden" name="salle_nom" value="{{ room.nom }}">
-                                            <span class="fw-semibold">{{ room.nom }}</span>
-                                            <span class="badge text-bg-light border ms-1">vue le {{ room.derniere_vue[8:10] }}/{{ room.derniere_vue[5:7] if room.derniere_vue else '—' }}</span>
-                                        </td>
-                                        <td>
-                                            <label class="visually-hidden" for="salle-zone-old-{{ loop.index }}">Zone de la salle {{ room.nom }}</label>
-                                            <select class="form-select form-select-sm salle-zone" id="salle-zone-old-{{ loop.index }}" name="salle_zone">
-                                                {% for zone in zones %}
-                                                <option value="{{ zone.id }}" {% if room.zone_id == zone.id %}selected{% endif %}>{{ zone.nom }}</option>
-                                                {% endfor %}
-                                                <option value="{{ default_zone_id }}" {% if room.zone_id == default_zone_id %}selected{% endif %}>{{ default_name }}</option>
-                                            </select>
-                                        </td>
-                                        <td class="manual-order-col">
-                                            <label class="visually-hidden" for="salle-ordre-old-{{ loop.index }}">Ordre manuel de la salle {{ room.nom }}</label>
-                                            <input type="number" min="0" step="1" class="form-control form-control-sm salle-ordre"
-                                                   id="salle-ordre-old-{{ loop.index }}" name="salle_ordre"
-                                                   value="{{ room.ordre if room.ordre is not none else '' }}"
-                                                   placeholder="1, 2, 3…">
-                                        </td>
-                                        <td class="text-end">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger"
-                                                    name="retirer_salle" value="{{ room.nom }}" formnovalidate
-                                                    title="Retirer la salle {{ room.nom }} de l’ordre"
-                                                    aria-label="Retirer la salle {{ room.nom }} de l’ordre"
-                                                    onclick="return confirm('Retirer cette salle de l’ordre ? Elle réapparaîtra si Pronote la mentionne à nouveau.');">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                        {% if not rooms %}
+                        <div class="alert alert-info py-2 small mb-2" role="alert">
+                            Aucune salle n’est encore connue. Vérifiez la connexion Pronote puis cliquez sur Réessayer,
+                            ou ajoutez une salle à la main plus bas.
                         </div>
-                    </details>
-                    {% endif %}
+                        {% endif %}
+                    </div>
+                    <datalist id="building-options">
+                        {% for building in buildings %}<option value="{{ building }}"></option>{% endfor %}
+                    </datalist>
                 </div>
             </div>
         </div>
@@ -331,6 +372,91 @@
         </div>
     </div>
 </form>
+
+{% if show_migration %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-stars text-primary me-2"></i><strong>Bâtiments proposés pour vos salles existantes</strong>
+    </div>
+    <div class="card-body">
+        <p class="small mb-2">
+            Votre configuration ne déclare pas encore de bâtiment. D’après les préfixes connus,
+            voici une <strong>proposition</strong> pour {{ migration_proposals|length }} salle{% if migration_proposals|length != 1 %}s{% endif %}.
+            Rien n’est appliqué tant que vous ne cliquez pas : vous pouvez aussi tout saisir à la main.
+        </p>
+        <ul class="small mb-3">
+            {% for item in migration_counts %}
+            <li><strong>{{ item.batiment }}</strong> : {{ item.nombre }} salle{% if item.nombre != 1 %}s{% endif %} <span class="text-muted">({{ item.exemples }}{% if item.nombre > 4 %}…{% endif %})</span></li>
+            {% endfor %}
+        </ul>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="{{ url_for('tournee.etablissement') }}" data-discard-guard>
+                <input type="hidden" name="date" value="{{ day.isoformat() }}">
+                <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                <input type="hidden" name="action" value="apply_migration">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="bi bi-check2"></i> Appliquer ces propositions
+                </button>
+            </form>
+            <form method="post" action="{{ url_for('tournee.etablissement') }}" data-discard-guard>
+                <input type="hidden" name="date" value="{{ day.isoformat() }}">
+                <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+                <input type="hidden" name="action" value="ignore_migration">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Ignorer la proposition</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if rooms %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-check2-square text-primary me-2"></i><strong>Classer plusieurs salles d’un coup</strong>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            Cochez des salles dans la liste, filtrez par bâtiment, étage ou début de nom,
+            puis appliquez une zone et/ou un bâtiment et un étage. Les champs laissés vides ne changent rien.
+            Le numéro se renseigne salle par salle.
+        </p>
+        <form method="post" action="{{ url_for('tournee.etablissement') }}" id="bulk-form" class="row g-2 align-items-end" data-discard-guard>
+            <input type="hidden" name="date" value="{{ day.isoformat() }}">
+            <input type="hidden" name="time" value="{{ at.strftime('%H:%M') }}">
+            <input type="hidden" name="action" value="bulk_apply">
+            <input type="hidden" name="salles" id="bulk-rooms" value="[]">
+            <div class="col-12 col-md-3">
+                <label for="bulk-zone" class="form-label small mb-1">Zone</label>
+                <select class="form-select form-select-sm" id="bulk-zone" name="bulk_zone">
+                    <option value="">Ne pas changer</option>
+                    {% for zone in zones %}<option value="{{ zone.id }}">{{ zone.nom }}</option>{% endfor %}
+                    <option value="{{ default_zone_id }}">{{ default_name }}</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="bulk-batiment" class="form-label small mb-1">Bâtiment</label>
+                <input type="text" class="form-control form-control-sm" id="bulk-batiment"
+                       name="bulk_batiment" maxlength="{{ room_field_max }}" list="building-options" placeholder="LOBEAU">
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="bulk-etage" class="form-label small mb-1">Étage</label>
+                <input type="text" class="form-control form-control-sm" id="bulk-etage"
+                       name="bulk_etage" maxlength="{{ room_field_max }}" placeholder="1">
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="bulk-confirm" name="confirmer" value="1">
+                    <label class="form-check-label small" for="bulk-confirm">Réaffecter les salles déjà classées</label>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary w-100">
+                    <i class="bi bi-check2-square"></i> Appliquer à la sélection
+                </button>
+            </div>
+        </form>
+        <div class="alert alert-warning py-2 small mt-2 d-none" id="bulk-local-message" role="alert"></div>
+    </div>
+</div>
+{% endif %}
 
 <div class="row g-3">
     <div class="col-12 col-lg-6">
@@ -541,18 +667,69 @@
         return match ? parseInt(match[0], 10) : null;
     }
 
-    function simpleKey(name) {
-        const number = numericPart(name);
-        return number === null ? [1, 0, name.toLowerCase()] : [0, number, name.toLowerCase()];
+    function roomFields(row) {
+        function value(selector) {
+            const input = row.querySelector(selector);
+            return input ? input.value.trim() : '';
+        }
+        return {
+            batiment: value('.salle-batiment'),
+            etage: value('.salle-etage'),
+            numero: value('.salle-numero')
+        };
     }
 
-    function floorKey(name) {
+    function declaredNumberKey(value) {
+        const text = (value || '').trim();
+        if (!text) return [2, 0, ''];
+        if (/^\d+$/.test(text)) return [0, parseInt(text, 10), ''];
+        return [1, 0, text.toLowerCase()];
+    }
+
+    function declaredFloorKey(value) {
+        const text = (value || '').trim();
+        if (!text) return [2, 0, ''];
+        if (/^-?\d+$/.test(text)) return [0, parseInt(text, 10), ''];
+        return [1, 0, text.toLowerCase()];
+    }
+
+    function nameDigits(name) {
         const match = name.match(/\d+/);
-        if (!match) return [1, 0, 0, name.toLowerCase()];
+        if (!match) return null;
         const digits = match[0];
-        const floor = parseInt(digits.charAt(0), 10);
-        const rest = digits.length > 1 ? parseInt(digits.slice(1), 10) : 0;
-        return [0, floor, rest, name.toLowerCase()];
+        return {
+            full: parseInt(digits, 10),
+            floor: parseInt(digits.charAt(0), 10),
+            rest: digits.length > 1 ? parseInt(digits.slice(1), 10) : 0
+        };
+    }
+
+    function simpleKey(row) {
+        const name = row.dataset.room;
+        const fields = roomFields(row);
+        if (fields.batiment && fields.numero) {
+            return declaredNumberKey(fields.numero).concat([name.toLowerCase()]);
+        }
+        const digits = nameDigits(name);
+        return digits === null
+            ? [1, 0, '', name.toLowerCase()]
+            : [0, digits.full, '', name.toLowerCase()];
+    }
+
+    function floorKey(row) {
+        const name = row.dataset.room;
+        const fields = roomFields(row);
+        const digits = nameDigits(name);
+        const nameFloor = digits ? [0, digits.floor, ''] : [2, 0, ''];
+        const nameRest = digits ? [0, digits.rest, ''] : [2, 0, ''];
+        if (!fields.batiment) {
+            return [0].concat(nameFloor, nameRest, [name.toLowerCase()]);
+        }
+        const floor = fields.etage ? declaredFloorKey(fields.etage) : nameFloor;
+        const number = fields.numero
+            ? declaredNumberKey(fields.numero)
+            : (digits ? [0, digits.full, ''] : [2, 0, '']);
+        return [0].concat(floor, number, [name.toLowerCase()]);
     }
 
     function compareKeys(left, right) {
@@ -599,11 +776,11 @@
             if (manual) {
                 key = [0, manualValue, name.toLowerCase()];
             } else if (zone.mode === 'etage') {
-                key = floorKey(name);
+                key = floorKey(row);
             } else if (zone.mode === 'manuel') {
                 key = [2, 0, name.toLowerCase()];
             } else {
-                key = simpleKey(name);
+                key = simpleKey(row);
             }
             items.push({
                 nom: name,
@@ -698,6 +875,11 @@
     });
     form.addEventListener('input', function (event) {
         if (event.target.classList.contains('salle-ordre')) syncPreview();
+        if (event.target.classList.contains('salle-batiment')
+            || event.target.classList.contains('salle-etage')
+            || event.target.classList.contains('salle-numero')) {
+            syncPreview();
+        }
     });
 
     document.getElementById('add-zone').addEventListener('click', function () {
@@ -794,6 +976,170 @@
             syncPreview();
         });
     }
+
+    // --- Filtres, sélection par paquet et application groupée ---------------
+    const roomRows = Array.from(document.querySelectorAll('.room-row'));
+    const filterBuilding = document.getElementById('room-filter-batiment');
+    const filterFloor = document.getElementById('room-filter-etage');
+    const filterName = document.getElementById('room-filter-name');
+    const filterOld = document.getElementById('room-filter-old');
+    const filterCount = document.getElementById('room-filter-count');
+    const selectedCount = document.getElementById('room-selected-count');
+    const selectVisible = document.getElementById('room-select-visible');
+    const selectNone = document.getElementById('room-select-none');
+    const bulkForm = document.getElementById('bulk-form');
+    const bulkMessage = document.getElementById('bulk-local-message');
+
+    function fold(value) {
+        return String(value || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+    }
+
+    function visibleRows() {
+        return roomRows.filter(function (row) {
+            return !row.classList.contains('d-none');
+        });
+    }
+
+    function updateSelectedCount() {
+        const total = document.querySelectorAll('.room-select:checked').length;
+        if (selectedCount) {
+            selectedCount.textContent = total + ' sélectionnée' + (total === 1 ? '' : 's');
+        }
+    }
+
+    function filterRooms() {
+        const building = filterBuilding ? filterBuilding.value : '';
+        const floor = filterFloor ? filterFloor.value : '';
+        const prefix = fold(filterName ? filterName.value : '');
+        const showOld = filterOld ? filterOld.checked : false;
+        let shown = 0;
+        roomRows.forEach(function (row) {
+            let visible = row.dataset.ancienne !== '1' || showOld;
+            if (visible && building && fold(row.dataset.batiment) !== fold(building)) {
+                visible = false;
+            }
+            if (visible && floor && fold(row.dataset.etage) !== fold(floor)) {
+                visible = false;
+            }
+            if (visible && prefix && !fold(row.dataset.room).startsWith(prefix)) {
+                visible = false;
+            }
+            row.classList.toggle('d-none', !visible);
+            if (visible) shown += 1;
+        });
+        if (filterCount) {
+            filterCount.textContent = shown + ' salle' + (shown === 1 ? '' : 's')
+                + ' affichée' + (shown === 1 ? '' : 's') + ' sur ' + roomRows.length;
+        }
+    }
+
+    [filterBuilding, filterFloor, filterOld].forEach(function (control) {
+        if (control) control.addEventListener('change', filterRooms);
+    });
+    if (filterName) filterName.addEventListener('input', filterRooms);
+
+    if (selectVisible) {
+        selectVisible.addEventListener('click', function () {
+            visibleRows().forEach(function (row) {
+                const box = row.querySelector('.room-select');
+                if (box) box.checked = true;
+            });
+            updateSelectedCount();
+        });
+    }
+    if (selectNone) {
+        selectNone.addEventListener('click', function () {
+            document.querySelectorAll('.room-select').forEach(function (box) {
+                box.checked = false;
+            });
+            updateSelectedCount();
+        });
+    }
+    document.querySelectorAll('.room-select').forEach(function (box) {
+        box.addEventListener('change', updateSelectedCount);
+    });
+
+    function showBulkMessage(message) {
+        if (!bulkMessage) return;
+        bulkMessage.textContent = message;
+        bulkMessage.classList.remove('d-none');
+    }
+
+    // Les panneaux paquet et migration sont hors du formulaire principal :
+    // prévenir avant de perdre une saisie non enregistrée du tableau.
+    let configDirty = false;
+    function markConfigDirty(event) {
+        // Les filtres et les cases de sélection ne sont pas enregistrés :
+        // ils ne doivent pas déclencher l’avertissement de perte de saisie.
+        if (event.target.closest('#room-filters')) return;
+        if (event.target.classList.contains('room-select')) return;
+        configDirty = true;
+    }
+    form.addEventListener('input', markConfigDirty);
+    form.addEventListener('change', markConfigDirty);
+    form.addEventListener('submit', function () { configDirty = false; });
+    document.querySelectorAll('form[data-discard-guard]').forEach(function (guarded) {
+        guarded.addEventListener('submit', function (event) {
+            if (configDirty && !window.confirm(
+                'Des modifications du tableau ne sont pas enregistrées. Continuer sans les enregistrer ?'
+            )) {
+                event.preventDefault();
+            }
+        });
+    });
+
+    if (bulkForm) {
+        bulkForm.addEventListener('submit', function (event) {
+            const selected = Array.from(document.querySelectorAll('.room-select:checked'))
+                .map(function (box) { return box.value; });
+            if (!selected.length) {
+                event.preventDefault();
+                showBulkMessage('Cochez au moins une salle dans la liste avant d’appliquer.');
+                return;
+            }
+            const zone = document.getElementById('bulk-zone').value;
+            const building = document.getElementById('bulk-batiment').value.trim();
+            const floor = document.getElementById('bulk-etage').value.trim();
+            if (!zone && !building && !floor) {
+                event.preventDefault();
+                showBulkMessage('Choisissez une zone, un bâtiment ou un étage à appliquer.');
+                return;
+            }
+            document.getElementById('bulk-rooms').value = JSON.stringify(selected);
+            if (zone) {
+                const conflicts = [];
+                selected.forEach(function (name) {
+                    const row = roomRows.find(function (item) {
+                        return item.dataset.room === name;
+                    });
+                    if (!row) return;
+                    const select = row.querySelector('.salle-zone');
+                    const current = select ? select.value : '';
+                    if (current && current !== zone && current !== defaultZoneId) {
+                        conflicts.push(name);
+                    }
+                });
+                const confirmed = document.getElementById('bulk-confirm').checked;
+                if (conflicts.length && !confirmed) {
+                    event.preventDefault();
+                    showBulkMessage(
+                        conflicts.length + ' salle(s) sont déjà dans une autre zone ('
+                        + conflicts.slice(0, 5).join(', ')
+                        + (conflicts.length > 5 ? '…' : '')
+                        + '). Cochez « Réaffecter les salles déjà classées », puis validez à nouveau.'
+                    );
+                    return;
+                }
+            }
+        });
+    }
+
+    filterRooms();
+    updateSelectedCount();
 
     refreshZoneOptions();
     refreshManualFields();

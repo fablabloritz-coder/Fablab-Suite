@@ -982,3 +982,133 @@ def build_gateway(day: dt.date) -> PronoteGateway:
             resource_kind=3,
         ),
     )
+
+
+# --- Salles de l'etablissement (lecture seule) -----------------------------
+# Pronote expose la liste des salles configurees dans les ressources de
+# l'etablissement. Aucun endpoint n'est garanti selon les versions : on lit
+# d'abord les parametres deja charges, puis, si besoin, une page de ressources.
+# Aucune ecriture, aucune salle inventee : en cas d'echec on rend une liste
+# vide avec un message francais, et l'ecran garde le catalogue deja vu.
+
+ROOM_LIST_HINT = "salle"
+ROOM_PAGE_FUNCTIONS = ("PageSalles", "PageRessources", "ListeRessources")
+ROOM_EMPTY_MESSAGE = (
+    "La liste complète des salles n'a pas pu être lue depuis Pronote. "
+    "Les salles déjà vues dans les emplois du temps restent disponibles."
+)
+
+
+@dataclass
+class RoomListResult:
+    rooms: list[str] = field(default_factory=list)
+    status: str = "unavailable"
+    message: str = ROOM_EMPTY_MESSAGE
+
+
+def _fold_label(value: Any) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    return "".join(char for char in text if not unicodedata.combining(char)).lower()
+
+
+def _room_entry_name(entry: Any) -> str:
+    if isinstance(entry, str):
+        return " ".join(entry.split())
+    if not isinstance(entry, dict):
+        return ""
+    for key in ("L", "nom", "libelle", "name"):
+        value = entry.get(key)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.split())
+    nested = entry.get("V")
+    if isinstance(nested, dict):
+        return _room_entry_name(nested)
+    identifier = entry.get("N")
+    if isinstance(identifier, str) and identifier.strip():
+        return " ".join(identifier.split())
+    return ""
+
+
+def _collect_room_names(container: Any, out: set[str], depth: int = 0) -> None:
+    if depth > 6:
+        return
+    for entry in _elements(container):
+        name = _room_entry_name(entry)
+        if name:
+            out.add(name)
+            continue
+        if isinstance(entry, dict):
+            for value in entry.values():
+                if isinstance(value, (list, dict)):
+                    _collect_room_names(value, out, depth + 1)
+
+
+def _walk_room_lists(
+    node: Any, out: set[str], hinted: bool = False, depth: int = 0
+) -> None:
+    if depth > 7:
+        return
+    if isinstance(node, list):
+        if hinted:
+            _collect_room_names(node, out)
+        return
+    if not isinstance(node, dict):
+        return
+    for key, value in node.items():
+        is_room_key = ROOM_LIST_HINT in _fold_label(key)
+        if (hinted or is_room_key) and isinstance(value, (list, dict)):
+            _collect_room_names(value, out)
+        if is_room_key and isinstance(value, dict):
+            _walk_room_lists(value, out, True, depth + 2)
+        elif isinstance(value, (list, dict)):
+            _walk_room_lists(value, out, hinted, depth + 1)
+
+
+def read_pronote_rooms(client: Any) -> RoomListResult:
+    """Liste des salles configurees dans Pronote, en lecture stricte."""
+    names: set[str] = set()
+    params: Any = None
+    try:
+        params = getattr(client, "parametres_utilisateur", None)
+    except Exception:  # noqa: BLE001
+        params = None
+    if params is not None:
+        _walk_room_lists(params, names)
+    if names:
+        return RoomListResult(rooms=sorted(names), status="ok", message="")
+
+    onglets = []
+    if isinstance(params, dict):
+        onglets = _elements(params.get("listeOnglets"))
+    for onglet in onglets:
+        if not isinstance(onglet, dict):
+            continue
+        if ROOM_LIST_HINT not in _fold_label(onglet.get("L")):
+            continue
+        number = onglet.get("N") if onglet.get("N") is not None else onglet.get("G")
+        for function in ROOM_PAGE_FUNCTIONS:
+            for payload in ({}, {"genreRessource": {"G": 17}}):
+                try:
+                    response = client.post(function, number, payload)
+                except Exception:  # noqa: BLE001
+                    continue
+                data = _response_data(response)
+                _walk_room_lists(data, names, True)
+                if names:
+                    return RoomListResult(rooms=sorted(names), status="ok", message="")
+
+    return RoomListResult(status="empty", message=ROOM_EMPTY_MESSAGE)
+
+
+def get_pronote_rooms() -> RoomListResult:
+    """Ouvre une session en lecture seule et rend la liste des salles."""
+    try:
+        client = build_client()
+    except PronoteUnavailable as exc:
+        return RoomListResult(status="unavailable", message=str(exc))
+    except Exception:  # noqa: BLE001
+        return RoomListResult(status="unavailable", message=ROOM_EMPTY_MESSAGE)
+    try:
+        return read_pronote_rooms(client)
+    except Exception:  # noqa: BLE001
+        return RoomListResult(status="unavailable", message=ROOM_EMPTY_MESSAGE)
