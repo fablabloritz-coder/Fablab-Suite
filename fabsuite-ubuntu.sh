@@ -26,7 +26,7 @@ NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-alertes-verifiables-v28"
+HELPER_VERSION="2026-12-08-copie-hors-site-avertissement-v30"
 
 usage() {
   cat <<'EOF'
@@ -1434,7 +1434,13 @@ run_suite_backup() {
 
   # Copie hors-site facultative : le snapshot local est deja valide, un echec
   # de la copie (disque absent, plein) est signale sans invalider le backup.
-  if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+  # FABSUITE_BACKUP_SKIP_COPY=1 la retire du chemin : update s'en sert pour que
+  # la mise a jour ne depende jamais d'un disque hors-site.
+  if [[ "${FABSUITE_BACKUP_SKIP_COPY:-0}" == "1" ]]; then
+    if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+      echo "[copy] Copie hors-site ignoree pour cette operation (snapshot local valide)."
+    fi
+  elif [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
     echo "[copy] copie hors-site vers ${FABSUITE_BACKUP_COPY_DIR}"
     if ! run_suite_copy_offsite; then
       echo "[copy] ATTENTION: snapshot local valide, copie hors-site en echec."
@@ -3069,8 +3075,31 @@ run_update_prebackup() {
   fi
 
   echo "[update] Snapshot de sauvegarde verifie avant mise a jour..."
+  # La copie hors-site ne fait jamais partie de la mise a jour : elle peut
+  # echouer ou durer longtemps sans retarder ni arreter update. Elle reste
+  # assuree par la sauvegarde planifiee et par le bouton du GUI.
+  local copie_skip_avant="${FABSUITE_BACKUP_SKIP_COPY:-}"
+  export FABSUITE_BACKUP_SKIP_COPY=1
+  local prebackup_code=0
+  # `if` desactive `set -e` : un snapshot invalide doit etre traite plus bas
+  # par le message bloquant, pas faire sortir le script sans explication.
   if run_suite_backup; then
+    prebackup_code=0
+  else
+    prebackup_code=$?
+  fi
+  if [[ -n "$copie_skip_avant" ]]; then
+    export FABSUITE_BACKUP_SKIP_COPY="$copie_skip_avant"
+  else
+    unset FABSUITE_BACKUP_SKIP_COPY
+  fi
+  if [[ "$prebackup_code" -eq 0 ]]; then
     echo "[update] Snapshot valide: la mise a jour peut continuer."
+    if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+      echo "[update] ATTENTION: copie hors-site non incluse dans la mise a jour"
+      echo "[update]         (avertissement seulement, aucun blocage). Elle reste"
+      echo "[update]         faite par la sauvegarde planifiee ou le bouton du GUI."
+    fi
     return 0
   fi
 

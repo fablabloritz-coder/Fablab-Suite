@@ -153,7 +153,8 @@ le serveur.
 4. La ligne « Dernière copie hors-site » et le controle « Copie hors-site » de
    la carte Sante distinguent explicitement deux choses : le serveur
    sauvegarde (snapshot local) et une copie existe hors du serveur. Vert
-   < 7 jours, jaune < 30 jours, rouge au-dela ou sans aucune copie.
+   < 7 jours, orange au-dela ou sans aucune copie. Cet avertissement ne bloque
+   ni la mise a jour ni l'installation : seule la securite des donnees bloque.
 5. Conservation : seules les copies du sous-dossier `FabSuite-copies` sont
    concernees, 7 au maximum, et jamais la plus recente. Aucun fichier du
    serveur n'est supprime ni deplace.
