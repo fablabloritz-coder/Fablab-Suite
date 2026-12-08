@@ -14,7 +14,7 @@
     <span class="header-icon me-2">&#x2692;</span>
     <span class="header-title">FabSuite</span>
     <span class="header-subtitle ms-1">Installer</span>
-    <span class="badge bg-accent ms-3">v2.8</span>
+    <span class="badge bg-accent ms-3">v2.9</span>
     <div class="ms-auto d-flex align-items-center gap-2">
       <span id="actionState" class="small text-warning me-2"></span>
       <button type="button" id="cancelActionBtn" class="btn btn-outline-danger btn-sm d-none me-2" onclick="cancelCurrentAction()" title="Ferme le canal de capture ; le helper peut continuer sur le serveur.">Annuler</button>
@@ -281,6 +281,10 @@
               <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" style="width:210px" data-action="action_install_backup_timer" data-help="Installe ou reactive le timer systemd de snapshots quotidiens. Sudo requis ; l'action met l'unite a jour.">&#x23F0; <span id="backupTimerInstallLabel">Installer timer sauvegarde</span></button></div>
               <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" style="width:210px" data-action="action_disable_backup_timer" data-confirm="Desactiver le timer de sauvegarde ? Les snapshots planifies ne seront plus lances. Les unites restent installees et le bouton Réactiver les remet en service." data-help="Desactive le timer systemd de snapshots : arret et desactivation au demarrage. Sudo requis.">&#x23F0; Désactiver timer sauvegarde</button></div>
               <div class="col"><small class="text-muted" id="backupTimerState">Sauvegarde planifiée : état inconnu (clique sur État sauvegarde).</small></div>
+            </div>
+            <div class="row g-2 align-items-center mt-1">
+              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="timerScheduleOpen" data-help="Règle l'heure quotidienne de la sauvegarde et de la vérification, puis réinstalle les deux timers systemd. La prochaine exécution réelle est relue depuis systemd après l'installation.">&#x1F551; Régler les heures</button></div>
+              <div class="col"><small class="text-muted">Heure du serveur (Europe/Paris par défaut) : la sauvegarde part dans les 30 minutes qui suivent l'heure réglée.</small></div>
             </div>
             <div class="row g-2 align-items-center mt-1">
               <div class="col"><small class="text-muted" id="backupFreshness">Dernier snapshot valide : état inconnu (connecte-toi en SSH).</small></div>
@@ -556,6 +560,32 @@
         <pre class="maintenance-log d-none mt-2 mb-0" id="pretgoResetResultDetail"></pre>
       </div>
       <div class="modal-footer py-1"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fermer</button></div>
+    </div></div>
+  </div>
+
+  <!-- Réglage des heures de sauvegarde et de vérification (P46) -->
+  <div class="modal fade" id="timerScheduleModal" tabindex="-1" aria-labelledby="timerScheduleTitle">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="timerScheduleTitle">Heures des sauvegardes</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted">Heure du serveur (fuseau Europe/Paris par défaut). Chaque timer ajoute un délai aléatoire de 0 à 30 minutes : la sauvegarde de 03:30 peut partir jusqu'à 04:00.</p>
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <label class="form-label small mb-1" for="timerBackupTime">Sauvegarde (tous les jours)</label>
+            <input type="time" class="form-control form-control-sm" id="timerBackupTime" value="03:30" step="60">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-1" for="timerVerifyTime">Vérification (tous les jours)</label>
+            <input type="time" class="form-control form-control-sm" id="timerVerifyTime" value="04:30" step="60">
+          </div>
+        </div>
+        <p class="small text-muted mt-2 mb-0">Les deux timers sont réinstallés à l'enregistrement. Les timers déjà installés ne sont ni supprimés ni remplacés par un autre calendrier : seule l'heure change. La confirmation affiche la prochaine exécution relue depuis systemd.</p>
+        <div class="small mt-1 d-none" id="timerScheduleResult" role="status" style="white-space: pre-line;"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fermer</button>
+        <button type="button" class="btn btn-sm btn-primary" id="timerScheduleSave">Enregistrer et réinstaller les timers</button>
+      </div>
     </div></div>
   </div>
 

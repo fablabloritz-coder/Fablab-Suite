@@ -13,6 +13,7 @@ ligne de commande : les boutons du GUI executent l'action cote serveur.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 import unicodedata
 from datetime import datetime
 from typing import Any, Iterable
@@ -42,11 +43,32 @@ OIDC_REQUIRED = (
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")
+NOTIFY_EXTRA_KEYS = (
+    "FABSUITE_NOTIFY_FORMAT",
+    "FABSUITE_NOTIFY_PREFIX",
+    "FABSUITE_NOTIFY_SUFFIX",
+    "FABSUITE_NOTIFY_MENTION",
+)
+TIMER_KEYS = ("FABSUITE_BACKUP_ON_CALENDAR", "FABSUITE_VERIFY_ON_CALENDAR")
+NOTIFY_FORMATS = ("generic", "discord", "slack")
+NOTIFY_MENTIONS = ("none", "everyone", "here")
+NOTIFY_FORMAT_LABELS = {
+    "generic": "JSON générique",
+    "discord": "Discord",
+    "slack": "Slack",
+}
+NOTIFY_LIMIT = 200
 
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
 # d'environnement libre.
-EDITABLE_ENV_KEYS = OIDC_REQUIRED + ("FABSUITE_OIDC_ENABLED",) + NOTIFY_KEYS
+EDITABLE_ENV_KEYS = (
+    OIDC_REQUIRED
+    + ("FABSUITE_OIDC_ENABLED",)
+    + NOTIFY_KEYS
+    + NOTIFY_EXTRA_KEYS
+    + TIMER_KEYS
+)
 
 BACKUP_STALE_DAYS = 7
 
@@ -505,16 +527,16 @@ def _check_timer(
         )
 
     prochain = str(timer.get("next") or "").strip()
-    return _check(
-        ident,
-        label,
-        "ok",
-        detail=(
-            f"Timer actif"
-            + (f", prochaine exécution : {prochain}" if prochain else "")
-            + "."
-        ),
-    )
+    calendrier = describe_calendar(str(timer.get("calendar") or ""))
+    delai = str(timer.get("randomized") or "").strip()
+    detail = "Timer actif"
+    if calendrier:
+        detail += f", {calendrier}"
+        if delai:
+            detail += f" (délai aléatoire jusqu'à {delai})"
+    if prochain:
+        detail += f", prochaine exécution : {describe_next_run(prochain)}"
+    return _check(ident, label, "ok", detail=detail + ".")
 
 
 def _check_notify(notify: dict[str, Any] | None, env_file: str) -> dict[str, Any]:
@@ -555,11 +577,81 @@ def _check_notify(notify: dict[str, Any] | None, env_file: str) -> dict[str, Any
         canaux.append("webhook")
     if email:
         canaux.append("e-mail")
+    format_value = normalize_notify_format(notify.get("format", ""))
+    mention = normalize_notify_mention(notify.get("mention", ""))
+    detail = (
+        "Canal(aux) configuré(s) : "
+        + " et ".join(canaux)
+        + f". Format du webhook : {notify_format_label(format_value)}."
+    )
+    if webhook:
+        detail += (
+            " Mention à l'heure de la panne : "
+            + ("aucune." if mention == "none" else f"@{mention}.")
+        )
+    test_at = str(notify.get("test_at") or "").strip()
+    test_ok = bool(notify.get("test_ok"))
+    test_detail = str(notify.get("test_detail") or "").strip()
+    test_code = str(notify.get("test_code") or "").strip()
+    if test_at:
+        if test_ok:
+            detail += f" Dernier test réussi ({test_at}"
+            detail += f", HTTP {test_code})." if test_code else ")."
+        else:
+            detail += f" Dernier test en échec ({test_at}"
+            detail += f", HTTP {test_code})." if test_code else ")."
+
+    boutons = [
+        _button("notify-test", "Envoyer une alerte de test"),
+        _button("configure-notify", "Configurer les notifications"),
+    ]
+
+    # Discord refuse le JSON générique (« Cannot send an empty message ») :
+    # le dire avant que Steven ne croie ses alertes opérationnelles.
+    if webhook and notify.get("webhook_kind") == "discord" and format_value == "generic":
+        return _check(
+            "notify",
+            "Canaux d'alerte",
+            "attention",
+            cause=(
+                "L'URL est un webhook Discord mais le format est « JSON "
+                "générique » : Discord refuse ce corps (400 « Cannot send an "
+                "empty message »), donc aucune alerte ne partirait."
+            ),
+            action=(
+                "Clique sur « Configurer les notifications », choisis le "
+                "format Discord, puis « Envoyer une alerte de test » pour "
+                "vérifier le canal avant de te fier aux alertes."
+            ),
+            detail=detail,
+            buttons=boutons,
+        )
+
+    if webhook and test_at and not test_ok:
+        return _check(
+            "notify",
+            "Canaux d'alerte",
+            "attention",
+            cause=(
+                "Le dernier test du canal a échoué"
+                + (f" (HTTP {test_code})" if test_code else "")
+                + (f" : {test_detail}" if test_detail else "")
+                + ". Le canal est configuré mais il ne prévient personne."
+            ),
+            action=(
+                "Clique sur « Configurer les notifications », vérifie l'URL et "
+                "le format, puis relance « Envoyer une alerte de test »."
+            ),
+            detail=detail,
+            buttons=boutons,
+        )
+
     return _check(
         "notify",
         "Canaux d'alerte",
         "ok",
-        detail="Canal(aux) configuré(s) : " + " et ".join(canaux) + ".",
+        detail=detail,
+        buttons=boutons,
     )
 
 
@@ -799,6 +891,102 @@ def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[s
         "ok",
         detail=f"{len(apps)} source(s) enregistrée(s), toutes déclarées.",
     )
+
+
+def normalize_notify_format(valeur: str) -> str:
+    """Format de webhook retenu. Toute valeur inconnue retombe sur générique."""
+    texte = (valeur or "").strip().lower()
+    return texte if texte in NOTIFY_FORMATS else "generic"
+
+
+def notify_format_label(valeur: str) -> str:
+    return NOTIFY_FORMAT_LABELS[normalize_notify_format(valeur)]
+
+
+def suggest_notify_format(url: str) -> str:
+    """Format conseillé d'après l'hôte exact de l'URL (jamais une sous-chaîne)."""
+    try:
+        adresse = urlsplit((url or "").strip())
+    except ValueError:
+        return "generic"
+    hote = (adresse.hostname or "").lower()
+    chemin = adresse.path or ""
+    if hote in ("discord.com", "discordapp.com") and chemin.startswith("/api/webhooks"):
+        return "discord"
+    if hote == "hooks.slack.com":
+        return "slack"
+    return "generic"
+
+
+def normalize_notify_mention(valeur: str) -> str:
+    texte = (valeur or "").strip().lower().lstrip("@")
+    return texte if texte in NOTIFY_MENTIONS else "none"
+
+
+def notify_text_error(prefix: str, suffix: str) -> str:
+    """Valide le préfixe et le suffixe libres (une ligne, 200 caractères)."""
+    for nom, valeur in (("préfixe", prefix), ("suffixe", suffix)):
+        texte = valeur or ""
+        if len(texte) > NOTIFY_LIMIT:
+            return f"Le {nom} dépasse {NOTIFY_LIMIT} caractères."
+        if "\n" in texte or "\r" in texte:
+            return f"Le {nom} doit tenir sur une seule ligne."
+        if any(ord(caractere) < 32 for caractere in texte):
+            return f"Le {nom} contient un caractère interdit."
+    return ""
+
+
+def calendar_for_time(heure: str) -> tuple[str, str]:
+    """Convertit « HH:MM » en calendrier systemd quotidien, ou explique le refus."""
+    texte = (heure or "").strip()
+    trouve = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", texte)
+    if not trouve:
+        return "", (
+            "Heure invalide : utilise le format 24 h HH:MM (par exemple 03:30). "
+            "Les heures vont de 00:00 à 23:59."
+        )
+    calendrier = f"*-*-* {int(trouve.group(1)):02d}:{int(trouve.group(2)):02d}:00"
+    return calendrier, ""
+
+
+def time_from_calendar(calendrier: str) -> str:
+    """Extrait « HH:MM » d'un calendrier systemd quotidien, sinon chaîne vide."""
+    trouve = re.search(r"\b([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b", calendrier or "")
+    if not trouve:
+        return ""
+    return f"{trouve.group(1)}:{trouve.group(2)}"
+
+
+def describe_next_run(valeur: str) -> str:
+    """Rend lisible l'heure brute de systemd (« Wed 2026-12-09 08:50:54 CET »)."""
+    texte = (valeur or "").strip()
+    if not texte:
+        return ""
+    trouve = re.search(
+        r"(?:[A-Za-z]{3,9}\s+)?(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})"
+        r"(?::\d{2})?(?:\s+([A-Za-z]{2,5}|[+-]\d{2}:?\d{2}))?",
+        texte,
+    )
+    if not trouve:
+        return texte
+    annee, mois, jour, heure, minute, fuseau = trouve.groups()
+    rendu = f"{jour}/{mois}/{annee} à {heure}:{minute}"
+    if fuseau:
+        rendu += f" ({fuseau})"
+    return rendu
+
+
+def describe_calendar(calendrier: str) -> str:
+    """Rend un calendrier systemd lisible : « tous les jours à 03:30 »."""
+    texte = (calendrier or "").strip()
+    if not texte:
+        return ""
+    if texte in ("daily", "*-*-*"):
+        return "tous les jours"
+    heure = time_from_calendar(texte)
+    if heure:
+        return f"tous les jours à {heure}"
+    return texte
 
 
 def _sans_accents(texte: str) -> str:

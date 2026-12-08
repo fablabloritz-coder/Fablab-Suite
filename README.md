@@ -925,6 +925,23 @@ FABSUITE_BACKUP_ON_CALENDAR="*-*-* 03:30:00"   # syntaxe systemd OnCalendar
 FABSUITE_VERIFY_ON_CALENDAR="*-*-* 04:30:00"
 ```
 
+**Réglage depuis le GUI** : la carte « Sauvegarde & restauration » et le centre
+de contrôle ouvrent **Régler les heures**. On y choisit l'heure (HH:MM, heure du
+serveur) de la sauvegarde et de la vérification ; le GUI écrit
+`FABSUITE_BACKUP_ON_CALENDAR="*-*-* HH:MM:00"` (ou
+`FABSUITE_VERIFY_ON_CALENDAR`) puis réinstalle et réactive le timer
+correspondant. La confirmation affiche la prochaine exécution **relue depuis
+systemd**, et une heure invalide est refusée avant toute écriture.
+
+Les unités ajoutent `RandomizedDelaySec=30min` : l'exécution réelle tombe entre
+l'heure réglée et 30 minutes plus tard (03:30 → entre 03:30 et 04:00). C'est
+normal et affiché dans le centre de contrôle (`calendar=` et `randomized=` sont
+lus dans l'unité installée). Une « prochaine exécution » très différente de
+l'heure réglée (par exemple 08:50 pour un calendrier à 03:30) signifie qu'une
+**autre valeur est réellement installée** : `calendar=` montre le calendrier de
+l'unité, et le GUI l'affiche en clair (« tous les jours à HH:MM ») au lieu de
+laisser croire à un décalage.
+
 Le dossier des unités est `/etc/systemd/system` par défaut.
 `FABSUITE_SYSTEMD_UNIT_DIR` le remplace pour l'installation, la lecture d'état
 et la désactivation ; la valeur doit être un **chemin absolu** (un chemin
@@ -999,8 +1016,12 @@ En plus des marqueurs, chaque exécution planifiée en échec (code non nul) peu
 envoyer une notification externe. Configurer dans `fabsuite-ubuntu.env` :
 
 ```bash
-# Webhook : POST JSON, curl requis (timeout 10 s)
-FABSUITE_NOTIFY_WEBHOOK_URL=https://hooks.exemple.invalid/fabsuite
+# Webhook (curl requis, timeout 10 s). Format du corps :
+FABSUITE_NOTIFY_WEBHOOK_URL=https://discord.com/api/webhooks/...
+FABSUITE_NOTIFY_FORMAT=discord     # discord | slack | generic
+FABSUITE_NOTIFY_PREFIX="[Atelier]" # facultatif, une ligne, 200 caracteres
+FABSUITE_NOTIFY_SUFFIX="Appeler Steven."
+FABSUITE_NOTIFY_MENTION=none       # none (defaut) | everyone | here
 # Email : necessite la commande mail ou sendmail sur l'hote
 FABSUITE_NOTIFY_EMAIL=admin@exemple.invalid
 ```
@@ -1008,8 +1029,19 @@ FABSUITE_NOTIFY_EMAIL=admin@exemple.invalid
 Les deux cibles sont indépendantes et facultatives ; sans configuration,
 aucune tentative n'est faite (simple ligne `[notify]` dans le journal).
 
-- Webhook : `Content-Type: application/json`, corps
+- `FABSUITE_NOTIFY_FORMAT=discord` : `{"content":"..."}` — Discord refuse le
+  JSON générique avec une erreur 400 « Cannot send an empty message », le GUI
+  propose donc Discord dès qu'il reconnaît une URL `discord.com/api/webhooks`
+  et signale le cas « URL Discord + format générique » dans la carte
+  **Canaux d'alerte**.
+- `FABSUITE_NOTIFY_FORMAT=slack` : `{"text":"..."}`.
+- `FABSUITE_NOTIFY_FORMAT=generic` (défaut, rétrocompatible) :
   `{"service":"backup|verify","status":"failed","code":N,"host":"...","message":"..."}`.
+- Préfixe et suffixe libres entourent le message automatique (service, code,
+  hôte et renvoi `journalctl` restent lisibles).
+- `FABSUITE_NOTIFY_MENTION=everyone|here` ajoute `@everyone`/`@here` au message
+  de panne (Discord/Slack, et champ `message` en générique). Jamais actif par
+  défaut : une mention notifie tout le monde à l'heure de la panne.
 - Email : sujet `[FabLab Suite] <service> en echec (code N) - <hote>`, corps
   avec le renvoi vers `journalctl -u fabsuite-<service>.service`.
 - `verify` notifie aussi le code 2 (vérification impossible), pas seulement le
@@ -1030,10 +1062,28 @@ exécutions suivantes en échec ne renvoient rien et journalisent seulement
   sain réinitialise l'anti-rebond du service correspondant via `notify-reset` ;
 - un envoi totalement échoué (webhook injoignable, `mail` absent) n'arme pas
   l'anti-rebond : la tentative est refaite à l'exécution suivante ;
-- `notify-status` donne les destinations configurées et l'état détaillé des
-  deux services (présence du fichier, horodatage de la dernière alerte, lien
-  symbolique), tel quel consommé par le bouton **État notifications** du GUI
-  SSH.
+- `notify-status` donne les destinations configurées, le format, la mention,
+  le préfixe/suffixe, le dernier test et l'état détaillé des deux services
+  (présence du fichier, horodatage de la dernière alerte, lien symbolique),
+  tel quel consommé par le bouton **État notifications** du GUI SSH.
+
+**Tester et voir le message avant de s'y fier** (GUI : boutons **Voir
+l'aperçu** et **Envoyer une alerte de test** dans la configuration des
+notifications) :
+
+```bash
+./fabsuite-ubuntu.sh notify-preview   # texte exact, @everyone affiché en clair
+./fabsuite-ubuntu.sh notify-test      # vrai envoi par webhook et/ou e-mail
+```
+
+- le test affiche `ok=1`, le code HTTP et un message lisible ; sans cible il
+  répond `Aucune cible configuree` au lieu d'échouer silencieusement ;
+- il écrit `~/backup-fabsuite/notify-test.state` (jamais
+  `notify-<service>.state`) : il **n'arme pas l'anti-rebond** des vraies alertes ;
+- il n'envoie **jamais** de mention réelle, même si `FABSUITE_NOTIFY_MENTION`
+  est réglé (le texte affiche `＠everyone` et le précise) ;
+- un test en échec laisse le canal en **orange/rouge** dans la carte
+  **Canaux d'alerte** (dernier test : HTTP/erreur), il n'est jamais vert.
 
 ```bash
 ./fabsuite-ubuntu.sh notify-reset --notify-service backup   # reautoriser une alerte

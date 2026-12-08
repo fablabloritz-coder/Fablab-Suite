@@ -26,7 +26,7 @@ NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-snapshots-invalides-v27"
+HELPER_VERSION="2026-12-08-alertes-verifiables-v28"
 
 usage() {
   cat <<'EOF'
@@ -59,6 +59,8 @@ Usage:
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-status [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-test [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-preview [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh reset-password --confirm [--generate|--password-stdin] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh install [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh bootstrap [--env-file /path/to/fabsuite-ubuntu.env]
@@ -105,7 +107,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -1792,6 +1794,11 @@ print_systemd_timer_status() {
     return 1
   fi
   echo "${prefix} installed=1"
+  # Le calendrier reellement installe et le delai aleatoire expliquent une
+  # heure differente de celle du fichier d'environnement : le GUI les affiche
+  # au lieu de laisser croire que 03:30 n'est pas respecte.
+  echo "${prefix} calendar=$(sed -n 's/^OnCalendar=//p' "$timer_unit" 2>/dev/null | tail -n 1)"
+  echo "${prefix} randomized=$(sed -n 's/^RandomizedDelaySec=//p' "$timer_unit" 2>/dev/null | tail -n 1)"
 
   if command -v systemctl >/dev/null 2>&1; then
     echo "${prefix} active=$(systemctl is-active "${nom}.timer" 2>/dev/null || true)"
@@ -2115,9 +2122,41 @@ run_notify_status() {
     email="configured"
   fi
 
+  local webhook_kind="generic" notify_hote notify_chemin
+  notify_hote="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://([^/]+).*#\1#' | tr '[:upper:]' '[:lower:]')"
+  notify_chemin="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://[^/]+##')"
+  case "$notify_hote" in
+    discord.com|discordapp.com)
+      [[ "$notify_chemin" == /api/webhooks* ]] && webhook_kind="discord"
+      ;;
+    hooks.slack.com) webhook_kind="slack" ;;
+  esac
+
   echo "[notify-status] backup_dir=${backup_root}"
   echo "[notify-status] webhook=${webhook}"
   echo "[notify-status] email=${email}"
+  echo "[notify-status] format=$(notify_format)"
+  echo "[notify-status] webhook_kind=${webhook_kind}"
+  echo "[notify-status] mention=$(notify_mention)"
+  echo "[notify-status] prefix=${FABSUITE_NOTIFY_PREFIX:-}"
+  echo "[notify-status] suffix=${FABSUITE_NOTIFY_SUFFIX:-}"
+
+  local test_state test_at="" test_ok=0 test_code="" test_detail=""
+  test_state="$(notify_test_state_file)"
+  if [[ -L "$test_state" ]]; then
+    test_detail="lien symbolique refuse"
+  elif [[ -f "$test_state" ]]; then
+    test_at="$(sed -n 's/^at=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_ok="$(sed -n 's/^ok=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_code="$(sed -n 's/^http=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_detail="$(sed -n 's/^detail=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    [[ "$test_ok" == "1" ]] || test_ok=0
+  fi
+  echo "[notify-status] test_state=${test_state}"
+  echo "[notify-status] test_at=${test_at}"
+  echo "[notify-status] test_ok=${test_ok}"
+  echo "[notify-status] test_code=${test_code}"
+  echo "[notify-status] test_detail=${test_detail}"
 
   local service state present at
   for service in backup verify; do
@@ -2162,6 +2201,172 @@ run_notify_reset() {
   return 0
 }
 
+notify_format() {
+  case "${FABSUITE_NOTIFY_FORMAT:-generic}" in
+    discord|slack) printf '%s' "${FABSUITE_NOTIFY_FORMAT}" ;;
+    *) printf 'generic' ;;
+  esac
+}
+
+notify_mention() {
+  case "$(printf '%s' "${FABSUITE_NOTIFY_MENTION:-none}" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')" in
+    everyone) printf 'everyone' ;;
+    here) printf 'here' ;;
+    *) printf 'none' ;;
+  esac
+}
+
+notify_escape_json() {
+  # Une chaine JSON sur une seule ligne : backslash, guillemet, tabulation,
+  # retours chariot et sauts de ligne sont neutralises. Aucune dependance.
+  printf '%s' "$1" \
+    | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+    | tr -d '\r' | tr '\n\t' '  '
+}
+
+notify_compose_message() {
+  # Prefixe et suffixe libres autour du message automatique, sans template.
+  local corps="$1" prefixe="${FABSUITE_NOTIFY_PREFIX:-}" suffixe="${FABSUITE_NOTIFY_SUFFIX:-}"
+  printf '%s' "${prefixe:+${prefixe} }${corps}${suffixe:+ ${suffixe}}"
+}
+
+notify_build_payload() {
+  # $1 service, $2 statut, $3 code, $4 hote, $5 message, $6 mention (none|everyone|here)
+  local service="$1" statut="$2" code="$3" host="$4" message="$5" mention="$6"
+  local contenu
+  case "$mention" in
+    everyone)
+      if [[ "$(notify_format)" == "slack" ]]; then contenu="<!channel> ${message}"; else contenu="@everyone ${message}"; fi
+      ;;
+    here)
+      if [[ "$(notify_format)" == "slack" ]]; then contenu="<!here> ${message}"; else contenu="@here ${message}"; fi
+      ;;
+    *) contenu="$message" ;;
+  esac
+  case "$(notify_format)" in
+    discord)
+      printf '{"content":"%s"}' "$(notify_escape_json "$contenu")"
+      ;;
+    slack)
+      printf '{"text":"%s"}' "$(notify_escape_json "$contenu")"
+      ;;
+    *)
+      # Corps historique conserve pour ceux qui consomment deja ce JSON.
+      printf '{"service":"%s","status":"%s","code":%s,"host":"%s","message":"%s"}' \
+        "$(notify_escape_json "$service")" "$(notify_escape_json "$statut")" \
+        "$code" "$(notify_escape_json "$host")" "$(notify_escape_json "$contenu")"
+      ;;
+  esac
+}
+
+notify_test_state_file() {
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  printf '%s\n' "${backup_root}/notify-test.state"
+}
+
+run_notify_preview() {
+  echo "===== Suite notify preview ====="
+  local host format mention message
+  host="$(hostname 2>/dev/null || echo serveur)"
+  format="$(notify_format)"
+  mention="$(notify_mention)"
+  message="$(notify_compose_message "FabLab Suite : la sauvegarde planifiee a echoue (code 1) sur ${host}. Consulte le journal : journalctl -u fabsuite-backup.service")"
+
+  echo "[notify-preview] format=${format}"
+  echo "[notify-preview] mention=${mention}"
+  echo "[notify-preview] begin"
+  # Apercu : jamais envoye. La mention y figure en clair pour que l'operateur
+  # voie exactement ce qui partirait un jour de panne.
+  case "$mention" in
+    everyone) printf '@everyone %s\n' "$message" ;;
+    here) printf '@here %s\n' "$message" ;;
+    *) printf '%s\n' "$message" ;;
+  esac
+  echo "[notify-preview] end"
+  return 0
+}
+
+run_notify_test() {
+  local webhook="${FABSUITE_NOTIFY_WEBHOOK_URL:-}"
+  local email="${FABSUITE_NOTIFY_EMAIL:-}"
+  local host format mention message payload http="" rc=0 envoye=0 detail=""
+
+  echo "===== Suite notify test ====="
+
+  if [[ -z "$webhook" && -z "$email" ]]; then
+    echo "[notify-test] ok=0"
+    echo "[notify-test] http_code="
+    echo "[notify-test] detail=Aucune cible configuree : renseigne un webhook ou un e-mail dans la configuration des notifications."
+    return 0
+  fi
+
+  host="$(hostname 2>/dev/null || echo serveur)"
+  format="$(notify_format)"
+  mention="$(notify_mention)"
+  message="Test d'alerte FabLab Suite depuis ${host}. Ceci est un message de test : aucune panne n'est signalee."
+  if [[ "$mention" != "none" ]]; then
+    # Pas de jeton pingable dans un test, meme configure : la mention est
+    # affichee avec un arobase pleine chasse, illisible par Discord/Slack.
+    message="${message} (mention ＠${mention} volontairement non envoyee pour ce test)"
+  fi
+  message="$(notify_compose_message "$message")"
+
+  if [[ -n "$webhook" ]]; then
+    if command -v curl >/dev/null 2>&1; then
+      # Le test ne touche jamais notify-<service>.state : l'anti-rebond des
+      # vraies alertes reste intact.
+      http="$(curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
+        --data "$(notify_build_payload test test 0 "$host" "$message" none)" \
+        -o /dev/null -w '%{http_code}' "$webhook" 2>/dev/null)" || rc=$?
+      if [[ "$rc" -eq 0 && "$http" =~ ^2[0-9][0-9]$ ]]; then
+        envoye=1
+        detail="Le webhook ${format} a accepte le message de test (HTTP ${http})."
+      elif [[ "$rc" -ne 0 ]]; then
+        detail="Impossible de joindre le webhook (curl code ${rc}). Verifie l'URL, le format et l'acces reseau du serveur."
+      else
+        detail="Le webhook a repondu HTTP ${http} : verifie l'URL et le format du webhook."
+        if [[ "$format" == "generic" && "$http" == "400" ]]; then
+          detail="${detail} Un webhook Discord refuse le JSON generique (« Cannot send an empty message ») : choisis le format Discord."
+        fi
+      fi
+    else
+      detail="curl absent sur le serveur : impossible d'envoyer le test webhook."
+    fi
+  fi
+
+  if [[ -n "$email" ]]; then
+    if notify_send_email "[FabLab Suite] test d'alerte - ${host}" "$message" "$email"; then
+      envoye=1
+      detail="${detail:+${detail} }E-mail de test accepte par le serveur mail."
+    else
+      detail="${detail:+${detail} }E-mail de test non envoye : ni mail ni sendmail utilisable sur le serveur."
+    fi
+  fi
+
+  if [[ "$envoye" -eq 1 ]]; then
+    echo "[notify-test] ok=1"
+  else
+    echo "[notify-test] ok=0"
+  fi
+  echo "[notify-test] http_code=${http}"
+  echo "[notify-test] detail=$(notify_escape_json "$detail")"
+
+  # Trace du dernier test, lue par notify-status : un canal en echec ne doit
+  # jamais etre affiche en vert dans le centre de controle.
+  local state
+  state="$(notify_test_state_file)"
+  if { mkdir -p "$(dirname "$state")" \
+      && printf 'TEST\nat=%s\nok=%s\nhttp=%s\ndetail=%s\n' \
+        "$(date -Is)" "$([[ "$envoye" -eq 1 ]] && echo 1 || echo 0)" "$http" "$detail" >"${state}.tmp" \
+      && mv -f -- "${state}.tmp" "$state"; } 2>/dev/null; then
+    echo "[notify-test] state=${state}"
+  else
+    echo "[notify-test] state_error=impossible d'enregistrer le resultat du test (${state})"
+  fi
+  return 0
+}
+
+
 run_notify_failure() {
   local service="${NOTIFY_SERVICE:-}"
   local code="${NOTIFY_CODE:-}"
@@ -2203,14 +2408,15 @@ run_notify_failure() {
     return 0
   fi
 
-  local message="FabLab Suite: ${service} planifie en echec (code ${code}) sur ${host}. Voir journalctl -u fabsuite-${service}.service"
+  local message
+  message="$(notify_compose_message "FabLab Suite: ${service} planifie en echec (code ${code}) sur ${host}. Voir journalctl -u fabsuite-${service}.service")"
   local envoye=0
 
   # Une notification qui echoue ne doit jamais changer le resultat de l'unite.
   if [[ -n "$webhook" ]]; then
     if command -v curl >/dev/null 2>&1; then
       local payload
-      payload="{\"service\":\"${service}\",\"status\":\"failed\",\"code\":${code},\"host\":\"${host}\",\"message\":\"${message}\"}"
+      payload="$(notify_build_payload "$service" failed "$code" "$host" "$message" "$(notify_mention)")"
       if curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' --data "$payload" "$webhook" >/dev/null 2>&1; then
         echo "[notify] webhook envoye"
         envoye=1
@@ -3071,6 +3277,12 @@ case "$ACTION" in
     ;;
   notify-status)
     run_notify_status
+    ;;
+  notify-test)
+    run_notify_test
+    ;;
+  notify-preview)
+    run_notify_preview
     ;;
   reset-password)
     run_reset_password

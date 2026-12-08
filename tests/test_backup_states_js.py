@@ -429,7 +429,8 @@ class EtatsReelsRendTest(unittest.TestCase):
         date_lue = etat["backup"]["alert_at"][:19]
         self.assertEqual(
             texte,
-            "Notifications d'échec — webhook configuré, mail absent — "
+            "Notifications d'échec — webhook configuré, mail absent, "
+            "format JSON générique — aucun test d'alerte envoyé — "
             f"backup : alerte déjà envoyée ({date_lue}), "
             "pas de rappel avant un succès — "
             "verify : aucune alerte envoyée en cours",
@@ -606,7 +607,7 @@ class TimersDesactivesRendTest(unittest.TestCase):
                 "verify_reel",
                 self.etat_verify_relance,
                 "Vérification planifiée — timer actif (désactivé au démarrage) — "
-                "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
+                "prochaine exécution : 21/11/2026 à 04:30 (CET) — "
                 "dernière vérification planifiée : exit-code (code 3) "
                 "le Thu 2026-11-20 04:30:00 CET — "
                 "dernière vérification manuelle : aucune vérification manuelle "
@@ -618,7 +619,9 @@ class TimersDesactivesRendTest(unittest.TestCase):
                 "backup_reel",
                 self.etat_backup_relance,
                 "Sauvegarde planifiée — timer actif (désactivé au démarrage) — "
-                "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
+                "calendrier installé : tous les jours à 03:30 "
+                "(délai aléatoire jusqu'à 30min) — "
+                "prochaine exécution : 21/11/2026 à 04:30 (CET) — "
                 "dernière : exit-code (code 3) "
                 "le Thu 2026-11-20 04:30:00 CET — marqueur échec : absent",
             ),
@@ -711,7 +714,7 @@ class TimersInstallesRendTest(unittest.TestCase):
         self.assertEqual(
             mesure["texts"]["verifyTimerState"],
             "Vérification planifiée — timer active — "
-            "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
+            "prochaine exécution : 21/11/2026 à 04:30 (CET) — "
             "dernière vérification planifiée : exit-code (code 3) "
             "le Thu 2026-11-20 04:30:00 CET — "
             "dernière vérification manuelle : aucune vérification manuelle "
@@ -742,7 +745,9 @@ class TimersInstallesRendTest(unittest.TestCase):
         self.assertEqual(
             mesure["texts"]["backupTimerState"],
             "Sauvegarde planifiée — timer active — "
-            "prochaine exécution : Fri 2026-11-21 04:30:00 CET — "
+            "calendrier installé : tous les jours à 03:30 "
+            "(délai aléatoire jusqu'à 30min) — "
+            "prochaine exécution : 21/11/2026 à 04:30 (CET) — "
             "dernière : exit-code (code 3) le Thu 2026-11-20 04:30:00 CET — "
             f"MARQUEUR ÉCHEC : {marqueur} ({date_marqueur[:19]})",
         )
