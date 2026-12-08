@@ -1083,8 +1083,25 @@ notifications) :
 ```bash
 ./fabsuite-ubuntu.sh notify-preview   # texte exact, @everyone affiché en clair
 ./fabsuite-ubuntu.sh notify-test      # vrai envoi par webhook et/ou e-mail
+
+# Mêmes options sur les deux commandes : la sélection affichée prime sur le
+# fichier, sans l'écrire. Sans option, le fichier est relu.
+./fabsuite-ubuntu.sh notify-preview --format discord --mention none \
+    --prefix "[Atelier]" --suffix "Appeler Steven."
+./fabsuite-ubuntu.sh notify-test --format discord
 ```
 
+- l'aperçu et le test partent des **valeurs affichées** dans la fenêtre
+  (format, mention, préfixe, suffixe, URL), même avant enregistrement ;
+  l'aperçu écrit « Aperçu de la sélection en cours — pas encore enregistrée »
+  uniquement quand elles diffèrent du fichier, et nomme le corps envoyé
+  (« Discord (champ content) », « Slack (champ text) », JSON générique) ;
+- l'URL du webhook n'est jamais passée en argument : `notify-test` la lit sur
+  l'entrée standard (`--webhook-stdin`), donc elle n'apparaît pas dans `ps` ;
+- après enregistrement, le GUI relit le fichier et affiche la valeur qui a
+  réellement pris (« Format enregistré : Discord ») ; si elle n'a pas pris, il
+  nomme la clé, le contenu réel et les droits à vérifier au lieu d'annoncer un
+  succès ;
 - le test affiche `ok=1`, le code HTTP et un message lisible ; sans cible il
   répond `Aucune cible configuree` au lieu d'échouer silencieusement ;
 - il écrit `~/backup-fabsuite/notify-test.state` (jamais
