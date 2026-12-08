@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P44 : copie hors-site tirée par le poste de Steven (GUI 2.8)
+
+**Contexte**
+- Le serveur du lycée n'a aucune cible externe joignable en permanence. Le modèle validé est inverse : le poste Windows de Steven TIRE les sauvegardes par SFTP, le serveur ne pousse rien et n'est jamais modifié.
+
+**Construit**
+- `fabsuite_offsite.py` (nouveau, pur et testable hors ligne) : choix du dernier snapshot valide (manifeste `status=ok`, empreinte du manifeste dans `snapshot.ok`, archive et SHA-256 présents), contrôle de la copie (taille + SHA-256 du manifeste, du marqueur et de chaque archive), conservation locale à 7 copies, calcul du voyant 7/30 jours, fichiers d'état atomiques. Aucun nom de dossier de `invalides/` n'est un nom de snapshot : il n'est jamais choisi ni supprimé.
+- GUI, carte « Copie hors-site (ce poste) » : dossier mémorisé entre deux lancements (sélecteur Windows, champ saisissable en repli), bouton « Récupérer la dernière sauvegarde », heure modifiable, « Activer la copie automatique », « Désactiver », état de la tâche. Les copies vont dans `<dossier choisi>/FabSuite-copies/<snapshot>` ; le transfert passe par un dossier `.partiel-<pid>` retiré en cas d'échec, puis renommage.
+- Tâche planifiée Windows créée par `schtasks /Create /XML` (quotidienne, `StartWhenAvailable` pour rattraper l'heure manquée, `IgnoreNew`, limite 1 h, `pythonw.exe --pull-backup`). Le mot de passe SSH n'est jamais écrit en clair : il est chiffré par DPAPI, lié au compte Windows, et effacé à la désactivation. La connexion échouée (serveur éteint ou hors réseau) écrit un état lisible et sort en code 3, sans fenêtre ni traceback.
+- Voyant local lu sans SSH : vert < 7 jours, jaune < 30 jours, rouge au-delà ou sans aucune copie. Il alimente aussi un contrôle distinct « Copie hors-site » dans la carte Santé, séparé de « Sauvegarde vérifiée » : le serveur peut sauvegarder sans qu'aucune copie n'existe hors de lui.
+- Aucun marqueur serveur, aucun `rm` serveur, aucun déplacement : la seule suppression est celle des copies les plus anciennes dans `FabSuite-copies`, jamais la plus récente.
+
+**Versions**
+- GUI FabSuite 2.7 → 2.8 ; cache du lanceur 9 → 10 (nouveau module `fabsuite_offsite.py`). Aucune des cinq applications ne change de version. `HELPER_VERSION` inchangé : le helper n'est pas modifié.
+
+**Vérifié**
+- `tests/test_offsite_pull.py` : bornes 7 et 30 jours, choix du dernier valide (marqueur altéré ignoré, `invalides/` jamais choisi), copie SHA-256 refusée après altération, dossier absent / fichier / non inscriptible / disque plein, conservation à 7 avec copie protégée et fichiers tiers intacts, téléchargement complet avec faux SFTP (l'arborescence source du faux serveur reste identique, seconde passe sans re-téléchargement), noms d'archive `../evade.tgz` / `sous/` / lecteur Windows refusés, racine distante lue en texte POSIX (pas de conversion en antislash), échec SSH en code 3 sans traceback, état lu sans connexion (y compris un échec récent qui passe le voyant en jaune), arguments `schtasks` et XML (quotidien, rattrapage, `--pull-backup`).
+- `tests/test_health_center.py` : contrôle « Copie hors-site » vert / jaune / rouge, bouton « Récupérer la dernière sauvegarde », et absence de contrôle quand l'état local n'est pas fourni.
+- Racine : 632 tests OK (5 skips), `ruff check`, `node --check web/js/app.js` OK.
+
+**Non vérifié**
+- Aucun poste Windows ni serveur accessible ici : le vrai SFTP depuis Windows, la création réelle de la tâche planifiée, un disque USB ou un dossier OneDrive, et un serveur éteint au moment de l'exécution restent à confirmer chez Steven.
+
+**Prochaine action** : Steven ouvre l'onglet Serveur SSH, clique sur « Connecter », choisit le dossier de copie, clique sur « Récupérer la dernière sauvegarde » (contrôle du nom, de la taille et de l'empreinte), puis règle l'heure et clique sur « Activer la copie automatique ».
+
+---
+
 ## 2026-12-08 — P43 : mise de côté, arguments du helper dans les deux formes (GUI 2.7)
 
 **Cause**

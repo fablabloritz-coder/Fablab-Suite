@@ -334,6 +334,85 @@ def _check_backup(backup: dict[str, Any] | None) -> dict[str, Any]:
     )
 
 
+def _check_offsite(offsite: dict[str, Any] | None) -> dict[str, Any]:
+    """Copie hors-site : distincte de « le serveur sauvegarde ».
+
+    Le serveur peut produire des snapshots valides sans qu'aucune copie
+    n'existe hors de lui. Ce controle le dit explicitement : vert moins de
+    7 jours, jaune entre 7 et 30 jours, rouge au-dela ou sans aucune copie.
+    """
+    etat = offsite if isinstance(offsite, dict) else {}
+    fraicheur = etat.get("freshness") or {}
+    state = str(fraicheur.get("state") or "blocked")
+    jours = fraicheur.get("jours")
+    snapshot = str(fraicheur.get("snapshot") or etat.get("snapshot") or "")
+    destination = str(etat.get("dest") or "")
+    age = (
+        f"il y a {jours} jour(s)"
+        if isinstance(jours, int)
+        else "date inconnue"
+    )
+    detail_copie = (
+        f"Dernière copie hors-site : {snapshot} ({age})"
+        if snapshot
+        else "Dernière copie hors-site : aucune"
+    )
+    if destination:
+        detail_copie += f", dans {destination}."
+    bouton = _button("pull-offsite", "Récupérer la dernière sauvegarde")
+
+    if state == "ok":
+        return _check(
+            "offsite",
+            "Copie hors-site",
+            "ok",
+            detail=detail_copie,
+        )
+
+    if state == "attention":
+        return _check(
+            "offsite",
+            "Copie hors-site",
+            "attention",
+            cause=(
+                "Le serveur sauvegarde, mais la dernière copie hors du "
+                f"serveur date de {jours} jours ({snapshot or 'snapshot inconnu'})"
+                "."
+            ),
+            action=(
+                "Clique sur « Récupérer la dernière sauvegarde » pour "
+                "recopier le dernier snapshot valide sur ce poste. Vérifie "
+                "aussi que la copie automatique est active."
+            ),
+            detail=detail_copie,
+            buttons=[bouton],
+        )
+
+    if not fraicheur.get("at"):
+        cause = (
+            "Aucune copie hors-site n'est enregistrée : le serveur "
+            "sauvegarde peut-être, mais rien n'a encore quitté le serveur."
+        )
+    else:
+        cause = (
+            "La dernière copie hors-site est trop ancienne "
+            f"({age}) : une panne du serveur ferait perdre ces donnees."
+        )
+    return _check(
+        "offsite",
+        "Copie hors-site",
+        "blocked",
+        cause=cause,
+        action=(
+            "Choisis un dossier (disque USB ou dossier synchronise) dans la "
+            "carte « Copie hors-site », clique sur « Récupérer la dernière "
+            "sauvegarde », puis sur « Activer la copie automatique »."
+        ),
+        detail=detail_copie,
+        buttons=[bouton],
+    )
+
+
 def _check_timer(
     ident: str,
     label: str,
@@ -821,6 +900,7 @@ def build_health_report(
     containers: list[dict[str, Any]] | None = None,
     containers_error: str = "",
     backup: dict[str, Any] | None = None,
+    offsite: dict[str, Any] | None = None,
     backup_timer: dict[str, Any] | None = None,
     verify_timer: dict[str, Any] | None = None,
     notify: dict[str, Any] | None = None,
@@ -840,6 +920,10 @@ def build_health_report(
     containers = containers or []
 
     checks: list[dict[str, Any]] = [_check_backup(backup)]
+    # `offsite=None` : appelant ancien (tests, usages sans poste Windows). Le
+    # controle n'est ajoute que lorsque l'etat local est effectivement lu.
+    if offsite is not None:
+        checks.append(_check_offsite(offsite))
     checks.append(
         _check_timer(
             "timer-backup",
