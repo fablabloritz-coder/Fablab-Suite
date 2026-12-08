@@ -536,7 +536,8 @@ class HealthBackendTest(unittest.TestCase):
             "AUTRE_VALEUR=gardee\n"
         )
         ecrit = {}
-        self.backend._read_remote_text = lambda path: contenu
+        # La relecture de controle doit voir ce qui vient d'etre ecrit.
+        self.backend._read_remote_text = lambda path: ecrit.get("texte", contenu)
         self.backend._write_remote_env = lambda path, texte: ecrit.update(
             {"path": path, "texte": texte}
         )
@@ -558,6 +559,26 @@ class HealthBackendTest(unittest.TestCase):
             sorted(resultat["changed"]),
             ["FABSUITE_NOTIFY_EMAIL", "FABSUITE_NOTIFY_WEBHOOK_URL"],
         )
+        # La valeur relue est renvoyee au GUI : il affiche ce qui a pris.
+        self.assertEqual(
+            resultat["saved"]["FABSUITE_NOTIFY_WEBHOOK_URL"],
+            "https://hooks.exemple.org/x",
+        )
+
+    def test_save_env_signale_une_valeur_qui_n_a_pas_pris(self):
+        """Une ecriture acceptee mais sans effet ne doit jamais dire « enregistre »."""
+        contenu = "FABSUITE_NOTIFY_FORMAT=generic\n"
+        self.backend._read_remote_text = lambda path: contenu
+        self.backend._write_remote_env = lambda path, texte: None
+
+        resultat = self.backend.health_save_env(
+            {"FABSUITE_NOTIFY_FORMAT": "discord"}
+        )
+
+        self.assertIn("error", resultat, resultat)
+        self.assertIn("FABSUITE_NOTIFY_FORMAT", resultat["error"])
+        self.assertIn("n'a pas ete enregistre", resultat["error"])
+        self.assertNotIn("ok", resultat)
 
     def test_health_apps_utilise_le_port_configure(self):
         self.backend._health_apps("FABHOME_PORT=3999\n")

@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P49 : l'apercu et le test partent du format choisi (GUI 2.11)
+
+**Cause reproduite**
+- La modale enregistrait bien le format, mais **l'apercu ne lisait jamais la liste deroulante** : `showNotifyPreview` appelait `eel.notify_preview()` sans argument, et le helper `notify-preview` relisait `FABSUITE_NOTIFY_FORMAT` dans `fabsuite-ubuntu.env`. Un format Discord choisi mais pas encore enregistre (ou un enregistrement qui n'avait pas pris) affichait donc « Format : JSON générique » alors que la modale montrait Discord.
+- Le test suivait le meme chemin : `notify-test` lisait le fichier, pas la selection. Avec un webhook Discord et un format generic, Discord repondait 400 « Cannot send an empty message » : aucune alerte ne partait.
+- La phrase « L'apercu et le test utilisent la configuration enregistree » etait fausse et poussait a enregistrer avant de pouvoir verifier.
+
+**Construit**
+- Helper : `notify-preview` et `notify-test` acceptent `--format`, `--mention`, `--prefix`, `--suffix` (formes `--x=valeur` incluses), valides cote serveur avec les memes regles que `health_save_env` (format, mention, 200 caracteres, caracteres de controle refuses). Sans argument, le fichier est relu : comportement inchange pour la ligne de commande et les taches planifiees.
+- Helper : `notify-test --webhook-stdin` lit l'URL sur l'entree standard, jamais en argument (elle resterait visible dans `ps`), et refuse une URL qui ne commence pas par `http(s)://`.
+- L'apercu publie `source=selection|saved`, les valeurs affichees et les valeurs enregistrees (`saved_format`, ...). Le GUI compare et n'affiche « Apercu de la selection en cours — pas encore enregistree » que si elles different vraiment.
+- L'apercu nomme le corps envoye : « Discord (champ « content ») », « Slack (champ « text ») », « JSON generique (service, statut, code, hote, message) ».
+- `health_save_env` relit le fichier apres ecriture et renvoie les valeurs reellement presentes : le message de succes affiche « Format enregistre : Discord ». Une valeur qui n'a pas pris produit une erreur nommant la cle, le contenu reel et les droits a verifier.
+- `HELPER_VERSION` → `2026-12-08-alerte-format-selectionne-v31` ; GUI 2.10 → 2.11 ; cache du lanceur 12 → 13. Aucune des cinq applications ne change de version. Aucune dependance ajoutee.
+
+**Verifie**
+- `tests/test_notify_alerts.py` : apercu avec `--format discord` alors que le fichier dit `generic` → en-tetes Discord/`source=selection` ; test reel → corps `{"content":...}` (pas le JSON generique) ; mention et prefixe selectionnes qui remplacent le fichier ; format invalide → code 2, aucun envoi ; URL par stdin ; URL invalide refusee ; selection identique au fichier non marquee « pas encore enregistree » ; backend : arguments envoyes, URL absente de la commande, refus avant tout appel SSH.
+- `tests/test_health_center.py` : `saved` renvoye apres enregistrement, ecriture sans effet → erreur explicite au lieu d'un faux succes.
+- `tests/test_helper_arguments.py` : le parseur reel accepte les deux formes des nouveaux arguments; `tests/test_suite_backup.py` : version v31.
+- Suite racine complete, `ruff check .`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`.
+- Capture Chromium reelle (Eel simule) : `artifacts/p49/p49-apercu-discord.png`.
+
+**Non verifie**
+- Aucun serveur SSH ni webhook Discord reel ici : l'envoi HTTP reel, la lecture du vrai `fabsuite-ubuntu.env` du lycee et le remplacement automatique du helper v30 par v31 restent a confirmer chez Steven.
+
+**Prochaine action** : Steven relance le lanceur (cache 13), selectionne Discord, clique « Voir l'apercu » avant d'enregistrer, puis « Envoyer une alerte de test ».
+
 ## 2026-12-08 — P48 : la copie hors-site avertit, elle ne bloque plus (GUI 2.10)
 
 **Cause reproduite**

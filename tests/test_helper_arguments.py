@@ -151,7 +151,33 @@ class GuiHelperArgumentsTest(unittest.TestCase):
         ("notify-reset", None, ["--notify-service", "backup"]),
         ("notify-status", None, []),
         ("notify-test", None, []),
+        (
+            # Selection affichee dans la modale, URL par stdin (secret).
+            "notify-test",
+            None,
+            [
+                "--format",
+                "discord",
+                "--mention",
+                "none",
+                "--prefix",
+                "",
+                "--suffix",
+                "",
+                "--webhook-stdin",
+            ],
+        ),
         ("notify-preview", None, []),
+        (
+            "notify-preview",
+            None,
+            [
+                "--format=discord",
+                "--mention=none",
+                "--prefix=",
+                "--suffix=",
+            ],
+        ),
         ("reset-password", None, ["--confirm", "--generate"]),
         ("reset-password", None, ["--confirm", "--password-stdin"]),
         ("install", None, []),

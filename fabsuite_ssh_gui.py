@@ -29,6 +29,8 @@ from fabsuite_health import (
     time_from_calendar,
     APP_CONTAINERS,
     EDITABLE_ENV_KEYS,
+    NOTIFY_FORMATS,
+    NOTIFY_MENTIONS,
     build_health_report,
     container_pattern,
     parse_env,
@@ -46,6 +48,46 @@ def env_literal(value):
     neutralisent toute interpretation ; l'apostrophe est echappee.
     """
     return "'" + str(value).replace("'", "'\\''") + "'"
+
+
+def validate_notify_setting(cle, texte):
+    """Regles d'une valeur d'alerte, partagees par l'ecriture et l'apercu.
+
+    L'apercu et le test utilisent la selection affichee avant enregistrement :
+    ils doivent refuser exactement ce que `health_save_env` refuserait, sinon
+    l'operateur verrait un message qui ne partira jamais.
+    """
+    if cle == "FABSUITE_NOTIFY_FORMAT" and texte not in NOTIFY_FORMATS:
+        return "Format de webhook invalide : choisis Discord, Slack ou JSON générique."
+    if cle == "FABSUITE_NOTIFY_MENTION" and texte.lstrip("@") not in NOTIFY_MENTIONS:
+        return "Mention invalide : choisis aucune, @everyone ou @here."
+    if cle in ("FABSUITE_NOTIFY_PREFIX", "FABSUITE_NOTIFY_SUFFIX") and len(texte) > 200:
+        return (
+            f"{cle.replace('FABSUITE_NOTIFY_', '').capitalize()} "
+            "limite a 200 caracteres."
+        )
+    return ""
+
+
+def validate_webhook_url(texte):
+    """Une URL de webhook doit etre http(s), avec un hote, sans espace."""
+    valeur = str(texte or "").strip()
+    if not valeur:
+        return ""
+    if any(ord(caractere) <= 32 for caractere in valeur):
+        return (
+            "URL de webhook invalide : elle contient un espace ou un caractere "
+            "de controle."
+        )
+    for schema in ("https://", "http://"):
+        if valeur.startswith(schema):
+            if len(valeur) == len(schema):
+                return "URL de webhook invalide : il manque l'adresse du serveur."
+            return ""
+    return (
+        "URL de webhook invalide : elle doit commencer par https:// "
+        "(ou http:// sur un reseau local)."
+    )
 
 
 def _ensure_package(name):
@@ -576,12 +618,12 @@ class FabSuiteBackend:
             return self.notify_status()
 
         @eel.expose
-        def notify_preview():
-            return self.notify_preview()
+        def notify_preview(selection=None):
+            return self.notify_preview(selection)
 
         @eel.expose
-        def notify_test():
-            return self.notify_test()
+        def notify_test(selection=None):
+            return self.notify_test(selection)
 
         @eel.expose
         def health_set_timer(service, heure):
@@ -3799,32 +3841,94 @@ exit 0
 
     @staticmethod
     def _parse_notify_preview(sortie):
-        """Texte exact entre les marqueurs `[notify-preview] begin/end`."""
-        format_value = "generic"
-        mention = "none"
+        """Texte exact entre les marqueurs `[notify-preview] begin/end`.
+
+        Les en-tetes portent le format effectif (selection ou fichier), les
+        valeurs enregistrees et l'origine (`source`) : le GUI peut dire
+        honnetement si l'apercu montre une selection pas encore enregistree.
+        """
+        valeurs = {}
         lignes = []
         dedans = False
+        prefixe = "[notify-preview] "
         for ligne in sortie.splitlines():
             depouillee = ligne.strip()
             if depouillee == "[notify-preview] end":
                 dedans = False
                 continue
-            if depouillee.startswith("[notify-preview] format=") and not dedans and not lignes:
-                format_value = depouillee.split("=", 1)[1].strip() or "generic"
-            elif depouillee.startswith("[notify-preview] mention=") and not dedans and not lignes:
-                mention = depouillee.split("=", 1)[1].strip() or "none"
-            elif depouillee == "[notify-preview] begin":
-                dedans = True
-            elif dedans:
+            if dedans:
                 lignes.append(ligne)
-        return {
+                continue
+            if depouillee == "[notify-preview] begin":
+                dedans = True
+                continue
+            if depouillee.startswith(prefixe) and not lignes and "=" in depouillee:
+                cle, _, valeur = depouillee[len(prefixe):].partition("=")
+                if cle:
+                    valeurs[cle.strip()] = valeur
+        format_value = valeurs.get("format", "generic") or "generic"
+        mention = valeurs.get("mention", "none") or "none"
+        apercu = {
             "format": format_value,
             "mention": mention,
+            "prefix": valeurs.get("prefix", ""),
+            "suffix": valeurs.get("suffix", ""),
+            "source": valeurs.get("source", "saved") or "saved",
+            "saved_format": valeurs.get("saved_format", format_value) or format_value,
+            "saved_mention": valeurs.get("saved_mention", mention) or mention,
+            "saved_prefix": valeurs.get("saved_prefix", valeurs.get("prefix", "")),
+            "saved_suffix": valeurs.get("saved_suffix", valeurs.get("suffix", "")),
             "text": "\n".join(lignes).strip(),
         }
+        # « Pas encore enregistree » seulement si la selection differe du
+        # fichier : sinon la phrase serait fausse.
+        apercu["unsaved"] = apercu["source"] == "selection" and any(
+            apercu[cle] != apercu[f"saved_{cle}"]
+            for cle in ("format", "mention", "prefix", "suffix")
+        )
+        return apercu
 
-    def notify_preview(self):
-        """Apercu du message exact, construit par le helper (source unique)."""
+    @staticmethod
+    def _notify_selection_arguments(selection):
+        """Arguments du helper pour la selection affichee dans la modale.
+
+        Sans selection, aucun argument n'est envoye : le helper relit le
+        fichier, comportement inchange. Les valeurs sont validees ici avec les
+        regles de `health_save_env`, avant tout appel SSH.
+        """
+        if not isinstance(selection, dict):
+            return [], None
+        propres = {}
+        for cle, valeur in selection.items():
+            texte = "" if valeur is None else str(valeur).strip()
+            if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
+                return [], {"error": f"Valeur invalide pour {cle}."}
+            propres[str(cle)] = texte
+        args = []
+        for cle, option in (
+            ("FABSUITE_NOTIFY_FORMAT", "--format"),
+            ("FABSUITE_NOTIFY_MENTION", "--mention"),
+            ("FABSUITE_NOTIFY_PREFIX", "--prefix"),
+            ("FABSUITE_NOTIFY_SUFFIX", "--suffix"),
+        ):
+            if cle not in propres:
+                continue
+            erreur = validate_notify_setting(cle, propres[cle])
+            if erreur:
+                return [], {"error": erreur}
+            args.extend([option, propres[cle]])
+        return args, None
+
+    def notify_preview(self, selection=None):
+        """Apercu du message exact, construit par le helper (source unique).
+
+        `selection` porte le format, la mention, le prefixe et le suffixe
+        actuellement affiches : l'apercu montre ce que le test enverrait, meme
+        avant l'enregistrement.
+        """
+        args, erreur = self._notify_selection_arguments(selection)
+        if erreur:
+            return erreur
         if self._is_local_mode():
             return {
                 "error": "L'apercu des alertes est disponible uniquement en "
@@ -3834,7 +3938,7 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("notify-preview"), timeout_sec=60
+                self._helper_command("notify-preview", extra_args=args), timeout_sec=60
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
@@ -3856,8 +3960,25 @@ exit 0
             }
         return apercu
 
-    def notify_test(self):
-        """Envoie un vrai message de test, sans jamais armer l'anti-rebond."""
+    def notify_test(self, selection=None):
+        """Envoie un vrai message de test, sans jamais armer l'anti-rebond.
+
+        `selection` (format, mention, prefixe, suffixe, URL) vient de la modale :
+        le test part avec les valeurs affichees. L'URL est transmise par stdin,
+        jamais en argument (elle resterait visible dans `ps`).
+        """
+        args, erreur = self._notify_selection_arguments(selection)
+        if erreur:
+            return erreur
+        stdin_data = None
+        if isinstance(selection, dict):
+            url = str(selection.get("FABSUITE_NOTIFY_WEBHOOK_URL") or "").strip()
+            if url:
+                invalide = validate_webhook_url(url)
+                if invalide:
+                    return {"error": invalide}
+                args.append("--webhook-stdin")
+                stdin_data = url + "\n"
         if self._is_local_mode():
             return {
                 "error": "Le test des alertes est disponible uniquement en "
@@ -3867,7 +3988,9 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("notify-test"), timeout_sec=120
+                self._helper_command("notify-test", extra_args=args),
+                timeout_sec=120,
+                stdin_data=stdin_data,
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
@@ -3888,6 +4011,8 @@ exit 0
             "detail": valeurs.get("detail", ""),
             "state": valeurs.get("state", ""),
             "error": valeurs.get("state_error", ""),
+            "format": valeurs.get("format", ""),
+            "source": valeurs.get("source", "saved"),
         }
 
     # ─── Heure des timers planifies ───
@@ -6453,27 +6578,9 @@ exit 0
             # Aucun caractere de controle : le helper `source` ce fichier.
             if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
                 return {"error": f"Valeur invalide pour {cle}."}
-            if cle == "FABSUITE_NOTIFY_FORMAT" and texte not in ("generic", "discord", "slack"):
-                return {
-                    "error": "Format de webhook invalide : choisis Discord, "
-                    "Slack ou JSON générique."
-                }
-            if cle == "FABSUITE_NOTIFY_MENTION" and texte.lstrip("@") not in (
-                "none",
-                "everyone",
-                "here",
-            ):
-                return {
-                    "error": "Mention invalide : choisis aucune, @everyone ou @here."
-                }
-            if (
-                cle in ("FABSUITE_NOTIFY_PREFIX", "FABSUITE_NOTIFY_SUFFIX")
-                and len(texte) > 200
-            ):
-                return {
-                    "error": f"{cle.replace('FABSUITE_NOTIFY_', '').capitalize()} "
-                    "limite a 200 caracteres."
-                }
+            erreur = validate_notify_setting(cle, texte)
+            if erreur:
+                return {"error": erreur}
             propres[cle] = texte
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
@@ -6527,11 +6634,47 @@ exit 0
         except Exception as exc:
             return {"error": f"Ecriture impossible : {exc}"}
 
+        # Relire le fichier : une ecriture acceptee ne prouve pas que la valeur
+        # a pris. Un faux « enregistre » ferait croire que les alertes sont
+        # pretes alors que le format n'a pas change.
+        try:
+            relu = parse_env(self._read_remote_text(chemin))
+        except ConnexionSSHPerdue as exc:
+            return {
+                "error": f"Connexion perdue pendant la relecture : {exc.detail}. "
+                "Rouvre cette fenetre pour verifier la configuration."
+            }
+        except Exception as exc:
+            return {
+                "error": "Configuration ecrite mais relecture impossible : "
+                f"{exc}. Rouvre cette fenetre pour verifier la configuration."
+            }
+        for cle, valeur in propres.items():
+            # Une valeur avec apostrophe est stockee echappee : elle n'est pas
+            # comparable telle quelle, et l'ecriture est deja verifiee par mise
+            # a jour en place des lignes existantes.
+            if any(caractere in valeur for caractere in ("'", "\\")):
+                continue
+            if relu.get(cle, "") != valeur:
+                return {
+                    "error": (
+                        f"{cle} n'a pas ete enregistre : {chemin} contient "
+                        f"« {relu.get(cle, '') or 'rien'} » au lieu de « {valeur} ». "
+                        "La configuration n'est pas appliquee : verifie les droits "
+                        "du fichier, puis relance l'enregistrement."
+                    )
+                }
+
         # Les valeurs ne sont jamais journalisees : seules les cles le sont.
         self._log(
             "[health] configuration enregistree : " + ", ".join(sorted(propres))
         )
-        return {"ok": True, "file": chemin, "changed": sorted(propres)}
+        return {
+            "ok": True,
+            "file": chemin,
+            "changed": sorted(propres),
+            "saved": {cle: relu.get(cle, "") for cle in propres},
+        }
 
     def health_open_url(self, target):
         """Ouvre la page utile dans le navigateur, sans action serveur."""

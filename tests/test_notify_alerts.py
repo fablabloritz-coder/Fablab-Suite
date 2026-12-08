@@ -86,7 +86,7 @@ class HelperAlertesTest(unittest.TestCase):
         env["FAKE_HTTP_CODE"] = http_code
         return installer, env_file, env, payload_log
 
-    def _lancer(self, installer, env_file, env, action, *args):
+    def _lancer(self, installer, env_file, env, action, *args, entree=None):
         return subprocess.run(
             [
                 BASH,
@@ -98,6 +98,7 @@ class HelperAlertesTest(unittest.TestCase):
             ],
             cwd=installer,
             env=env,
+            input=entree,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -332,6 +333,171 @@ class HelperAlertesTest(unittest.TestCase):
             self.assertIn("@everyone [Atelier] FabLab Suite", sortie)
             self.assertIn("[notify-preview] end", sortie)
 
+    def test_apercu_utilise_la_selection_avant_enregistrement(self):
+        """Discord choisi dans la modale mais fichier en generic : l'apercu
+        doit montrer Discord, comme la modale, et le dire."""
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, _journal = self._preparer(
+                racine,
+                lignes_env=(
+                    "FABSUITE_NOTIFY_WEBHOOK_URL=https://discord.com/api/webhooks/1/x",
+                    "FABSUITE_NOTIFY_FORMAT=generic",
+                ),
+            )
+
+            processus = self._lancer(
+                installer,
+                env_file,
+                env,
+                "notify-preview",
+                "--format",
+                "discord",
+                "--mention",
+                "none",
+                "--prefix",
+                "[Atelier]",
+                "--suffix",
+                "",
+            )
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn("[notify-preview] source=selection", sortie)
+            self.assertIn("[notify-preview] format=discord", sortie)
+            self.assertIn("[notify-preview] saved_format=generic", sortie)
+            self.assertIn("[notify-preview] begin", sortie)
+            self.assertIn("[Atelier] FabLab Suite", sortie)
+
+    def test_apercu_sans_selection_relit_le_fichier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, _journal = self._preparer(
+                racine,
+                lignes_env=(
+                    "FABSUITE_NOTIFY_WEBHOOK_URL=https://hooks.slack.com/services/x",
+                    "FABSUITE_NOTIFY_FORMAT=slack",
+                ),
+            )
+            processus = self._lancer(installer, env_file, env, "notify-preview")
+            self.assertIn("[notify-preview] source=saved", processus.stdout)
+            self.assertIn("[notify-preview] format=slack", processus.stdout)
+
+    def test_test_envoie_le_format_selectionne_meme_si_le_fichier_dit_generique(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, journal = self._preparer(
+                racine,
+                lignes_env=(
+                    "FABSUITE_NOTIFY_WEBHOOK_URL=https://discord.com/api/webhooks/1/x",
+                    "FABSUITE_NOTIFY_FORMAT=generic",
+                ),
+            )
+
+            processus = self._lancer(
+                installer,
+                env_file,
+                env,
+                "notify-test",
+                "--format",
+                "discord",
+                "--mention",
+                "none",
+                "--prefix",
+                "",
+                "--suffix",
+                "",
+            )
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn("[notify-test] ok=1", sortie)
+            self.assertIn("[notify-test] format=discord", sortie)
+            corps = json.loads(journal.read_text(encoding="utf-8"))
+            # Le corps envoye est bien celui de Discord, pas le JSON generique.
+            self.assertEqual(list(corps), ["content"])
+            self.assertIn("message de test", corps["content"])
+
+    def test_mention_selectionnee_remplace_celle_du_fichier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, _journal = self._preparer(
+                racine,
+                lignes_env=(
+                    "FABSUITE_NOTIFY_WEBHOOK_URL=https://hooks.invalid/x",
+                    "FABSUITE_NOTIFY_MENTION=everyone",
+                ),
+            )
+            processus = self._lancer(
+                installer,
+                env_file,
+                env,
+                "notify-preview",
+                "--mention",
+                "none",
+            )
+            self.assertEqual(processus.returncode, 0, processus.stderr)
+            self.assertIn("[notify-preview] mention=none", processus.stdout)
+            self.assertIn("[notify-preview] saved_mention=everyone", processus.stdout)
+            self.assertNotIn("@everyone", processus.stdout.split("begin", 1)[1])
+
+    def test_format_invalide_refuse_sans_envoyer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, journal = self._preparer(
+                racine,
+                lignes_env=("FABSUITE_NOTIFY_WEBHOOK_URL=https://hooks.invalid/x",),
+            )
+            processus = self._lancer(
+                installer, env_file, env, "notify-test", "--format", "xml"
+            )
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("format invalide", sortie)
+            self.assertFalse(journal.exists(), "aucun envoi ne doit partir")
+
+    def test_webhook_transmis_par_stdin(self):
+        """L'URL non enregistree part par stdin, jamais en argument."""
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, journal = self._preparer(racine)
+            url = "https://discord.com/api/webhooks/42/secret"
+
+            processus = self._lancer(
+                installer,
+                env_file,
+                env,
+                "notify-test",
+                "--format",
+                "discord",
+                "--webhook-stdin",
+                entree=url + "\n",
+            )
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn("[notify-test] ok=1", sortie)
+            self.assertIn("[notify-test] format=discord", sortie)
+            corps = json.loads(journal.read_text(encoding="utf-8"))
+            self.assertEqual(list(corps), ["content"])
+
+    def test_webhook_stdin_invalide_refuse_sans_envoyer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, env, journal = self._preparer(racine)
+            processus = self._lancer(
+                installer,
+                env_file,
+                env,
+                "notify-test",
+                "--format",
+                "discord",
+                "--webhook-stdin",
+                entree="pas-une-url\n",
+            )
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn("[notify-test] ok=0", sortie)
+            self.assertIn("URL de webhook invalide", sortie)
+            self.assertFalse(journal.exists())
+
     def test_mention_jamais_activee_par_defaut(self):
         self.assertEqual(health.normalize_notify_mention(""), "none")
         self.assertEqual(health.normalize_notify_mention("inconnue"), "none")
@@ -422,6 +588,23 @@ class CarteAlertesTest(unittest.TestCase):
         self.assertTrue(
             any(b.get("id") == "configure-notify" for b in controle["buttons"])
         )
+
+    def test_discord_enregistre_sans_test_n_est_pas_bloquant(self):
+        """Une fois Discord enregistre, la carte n'a plus rien de bloquant :
+        elle reste verte tant que le dernier test n'a pas echoue."""
+        controle = health._check_notify(
+            {
+                "webhook": True,
+                "email": False,
+                "format": "discord",
+                "webhook_kind": "discord",
+                "mention": "none",
+            },
+            "/srv/fabsuite-ubuntu.env",
+        )
+        self.assertEqual(controle["state"], "ok")
+        self.assertIn("Discord", controle["detail"])
+        self.assertNotIn("générique", controle["cause"])
 
     def test_dernier_test_en_echec_passe_en_attention(self):
         controle = health._check_notify(
@@ -548,6 +731,161 @@ class ParseursGuiTest(unittest.TestCase):
         self.assertEqual(
             apercu["text"], "FabLab Suite : la sauvegarde planifiee a echoue"
         )
+        # Helper ancien (sans en-tete `source`) : comportement inchange.
+        self.assertEqual(apercu["source"], "saved")
+        self.assertFalse(apercu["unsaved"])
+
+    def test_apercu_parse_la_selection_et_les_valeurs_enregistrees(self):
+        backend = _gui_backend()
+        sortie = "\n".join(
+            [
+                "[notify-preview] source=selection",
+                "[notify-preview] format=discord",
+                "[notify-preview] mention=none",
+                "[notify-preview] prefix=",
+                "[notify-preview] suffix=",
+                "[notify-preview] saved_format=generic",
+                "[notify-preview] saved_mention=none",
+                "[notify-preview] saved_prefix=",
+                "[notify-preview] saved_suffix=",
+                "[notify-preview] begin",
+                "FabLab Suite : la sauvegarde planifiee a echoue",
+                "[notify-preview] end",
+            ]
+        )
+        apercu = backend._parse_notify_preview(sortie)
+        self.assertEqual(apercu["format"], "discord")
+        self.assertEqual(apercu["saved_format"], "generic")
+        self.assertEqual(apercu["source"], "selection")
+        self.assertTrue(apercu["unsaved"])
+
+    def test_apercu_selection_identique_au_fichier_n_est_pas_marquee(self):
+        backend = _gui_backend()
+        sortie = "\n".join(
+            [
+                "[notify-preview] source=selection",
+                "[notify-preview] format=discord",
+                "[notify-preview] mention=none",
+                "[notify-preview] prefix=",
+                "[notify-preview] suffix=",
+                "[notify-preview] saved_format=discord",
+                "[notify-preview] saved_mention=none",
+                "[notify-preview] saved_prefix=",
+                "[notify-preview] saved_suffix=",
+                "[notify-preview] begin",
+                "FabLab Suite : la sauvegarde planifiee a echoue",
+                "[notify-preview] end",
+            ]
+        )
+        self.assertFalse(backend._parse_notify_preview(sortie)["unsaved"])
+
+
+class SelectionAlerteGuiTest(unittest.TestCase):
+    """Le GUI transmet la selection affichee sans jamais ecrire le fichier."""
+
+    SORTIE_APERCU = "\n".join(
+        [
+            "[notify-preview] source=selection",
+            "[notify-preview] format=discord",
+            "[notify-preview] mention=none",
+            "[notify-preview] prefix=",
+            "[notify-preview] suffix=",
+            "[notify-preview] saved_format=generic",
+            "[notify-preview] saved_mention=none",
+            "[notify-preview] saved_prefix=",
+            "[notify-preview] saved_suffix=",
+            "[notify-preview] begin",
+            "FabLab Suite : la sauvegarde planifiee a echoue",
+            "[notify-preview] end",
+        ]
+    )
+
+    def setUp(self):
+        self.backend = _gui_backend()()
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.backend.state["repo_url"] = (
+            "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+        )
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.commandes = []
+        self.entrees = []
+        self.sortie = (0, self.SORTIE_APERCU)
+        self.backend._exec_remote_capture = self._exec
+
+    def _exec(self, command, timeout_sec=180, stdin_data=None, log_output=True):
+        self.commandes.append(command)
+        self.entrees.append(stdin_data)
+        return self.sortie
+
+    SELECTION = {
+        "FABSUITE_NOTIFY_FORMAT": "discord",
+        "FABSUITE_NOTIFY_MENTION": "none",
+        "FABSUITE_NOTIFY_PREFIX": "",
+        "FABSUITE_NOTIFY_SUFFIX": "",
+        "FABSUITE_NOTIFY_WEBHOOK_URL": "https://discord.com/api/webhooks/1/x",
+    }
+
+    def test_apercu_envoie_le_format_affiche(self):
+        reponse = self.backend.notify_preview(dict(self.SELECTION))
+
+        self.assertNotIn("error", reponse, reponse)
+        commande = self.commandes[0]
+        self.assertIn("notify-preview", commande)
+        self.assertIn("--format discord", commande)
+        self.assertIn("--mention none", commande)
+        self.assertIn("--prefix", commande)
+        self.assertIn("--suffix", commande)
+        self.assertEqual(reponse["format"], "discord")
+        self.assertTrue(reponse["unsaved"])
+
+    def test_test_transmet_l_url_par_stdin_jamais_en_argument(self):
+        url = self.SELECTION["FABSUITE_NOTIFY_WEBHOOK_URL"]
+        self.sortie = (
+            0,
+            "[notify-test] ok=1\n[notify-test] http_code=204\n"
+            "[notify-test] format=discord\n[notify-test] source=selection\n"
+            "[notify-test] detail=ok\n",
+        )
+
+        reponse = self.backend.notify_test(dict(self.SELECTION))
+
+        self.assertTrue(reponse["ok"], reponse)
+        self.assertEqual(reponse["format"], "discord")
+        commande = self.commandes[0]
+        self.assertIn("--webhook-stdin", commande)
+        self.assertNotIn(url, commande, "l'URL ne doit pas figurer dans la commande")
+        self.assertEqual(self.entrees[0], url + "\n")
+
+    def test_sans_selection_aucun_argument_n_est_ajoute(self):
+        self.backend.notify_preview(None)
+
+        commande = self.commandes[0]
+        self.assertIn("notify-preview", commande)
+        self.assertNotIn("--format", commande)
+        self.assertNotIn("--prefix", commande)
+        self.assertIsNone(self.entrees[0])
+
+    def test_format_invalide_refuse_avant_tout_appel(self):
+        reponse = self.backend.notify_preview(
+            {"FABSUITE_NOTIFY_FORMAT": "xml", "FABSUITE_NOTIFY_MENTION": "none"}
+        )
+
+        self.assertIn("error", reponse)
+        self.assertIn("Format de webhook invalide", reponse["error"])
+        self.assertEqual(self.commandes, [])
+
+    def test_url_invalide_refusee_avant_tout_appel(self):
+        reponse = self.backend.notify_test(
+            {
+                "FABSUITE_NOTIFY_FORMAT": "discord",
+                "FABSUITE_NOTIFY_WEBHOOK_URL": "pas-une-url",
+            }
+        )
+
+        self.assertIn("error", reponse)
+        self.assertIn("URL de webhook invalide", reponse["error"])
+        self.assertEqual(self.commandes, [])
 
 
 if __name__ == "__main__":

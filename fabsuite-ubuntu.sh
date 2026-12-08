@@ -23,10 +23,20 @@ QUARANTINE_INVENTORY=""
 QUARANTINE_NAMES=()
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
+NOTIFY_FORMAT_ARG=""
+NOTIFY_MENTION_ARG=""
+NOTIFY_PREFIX_ARG=""
+NOTIFY_SUFFIX_ARG=""
+NOTIFY_FORMAT_SET=0
+NOTIFY_MENTION_SET=0
+NOTIFY_PREFIX_SET=0
+NOTIFY_SUFFIX_SET=0
+NOTIFY_SELECTION_SET=0
+NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-copie-hors-site-avertissement-v30"
+HELPER_VERSION="2026-12-08-alerte-format-selectionne-v31"
 
 usage() {
   cat <<'EOF'
@@ -59,8 +69,12 @@ Usage:
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-status [--env-file /path/to/fabsuite-ubuntu.env]
-  ./fabsuite-ubuntu.sh notify-test [--env-file /path/to/fabsuite-ubuntu.env]
-  ./fabsuite-ubuntu.sh notify-preview [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-test [--format discord|slack|generic] [--mention none|everyone|here]
+                                   [--prefix "texte"] [--suffix "texte"] [--webhook-stdin]
+                                   [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-preview [--format discord|slack|generic] [--mention none|everyone|here]
+                                      [--prefix "texte"] [--suffix "texte"]
+                                      [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh reset-password --confirm [--generate|--password-stdin] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh install [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh bootstrap [--env-file /path/to/fabsuite-ubuntu.env]
@@ -100,7 +114,7 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == --*=* ]]; then
     option_inline="${1%%=*}"
     case "$option_inline" in
-      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code)
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix)
         value_inline="${1#*=}"
         set -- "$option_inline" "$value_inline" "${@:2}"
         ;;
@@ -206,6 +220,56 @@ while [[ $# -gt 0 ]]; do
       fi
       NOTIFY_CODE="$2"
       shift 2
+      ;;
+    --format)
+      # Selection affichee dans le GUI : elle prime sur le fichier pour
+      # l'apercu et le test, sans jamais l'ecrire.
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --format requires a value"
+        exit 1
+      fi
+      NOTIFY_FORMAT_ARG="$2"
+      NOTIFY_FORMAT_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --mention)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --mention requires a value"
+        exit 1
+      fi
+      NOTIFY_MENTION_ARG="$2"
+      NOTIFY_MENTION_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --prefix)
+      # Une valeur vide est valide : c'est ainsi qu'on retire un prefixe.
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --prefix requires a value"
+        exit 1
+      fi
+      NOTIFY_PREFIX_ARG="$2"
+      NOTIFY_PREFIX_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --suffix)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --suffix requires a value"
+        exit 1
+      fi
+      NOTIFY_SUFFIX_ARG="$2"
+      NOTIFY_SUFFIX_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --webhook-stdin)
+      # L'URL est un secret : elle arrive par stdin, jamais par la ligne de
+      # commande (visible dans `ps` sur les deux machines).
+      NOTIFY_WEBHOOK_STDIN=1
+      NOTIFY_SELECTION_SET=1
+      shift
       ;;
     -h|--help)
       ACTION="help"
@@ -2208,18 +2272,93 @@ run_notify_reset() {
 }
 
 notify_format() {
-  case "${FABSUITE_NOTIFY_FORMAT:-generic}" in
-    discord|slack) printf '%s' "${FABSUITE_NOTIFY_FORMAT}" ;;
+  # $1 facultatif : la selection en cours prime sur le fichier.
+  local valeur="${1-${FABSUITE_NOTIFY_FORMAT:-generic}}"
+  case "$valeur" in
+    discord|slack) printf '%s' "$valeur" ;;
     *) printf 'generic' ;;
   esac
 }
 
 notify_mention() {
-  case "$(printf '%s' "${FABSUITE_NOTIFY_MENTION:-none}" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')" in
+  local valeur="${1-${FABSUITE_NOTIFY_MENTION:-none}}"
+  case "$(printf '%s' "$valeur" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')" in
     everyone) printf 'everyone' ;;
     here) printf 'here' ;;
     *) printf 'none' ;;
   esac
+}
+
+notify_validate_selection() {
+  # Memes regles que l'ecriture du fichier cote GUI : un apercu ne doit jamais
+  # accepter une valeur que l'enregistrement refuserait.
+  local texte
+  if [[ "$NOTIFY_FORMAT_SET" -eq 1 ]]; then
+    case "$NOTIFY_FORMAT_ARG" in
+      generic|discord|slack) ;;
+      *)
+        echo "[notify] ERROR: format invalide: ${NOTIFY_FORMAT_ARG:-vide} (choisis generic, discord ou slack)" >&2
+        return 2
+        ;;
+    esac
+  fi
+  if [[ "$NOTIFY_MENTION_SET" -eq 1 ]]; then
+    texte="$(printf '%s' "$NOTIFY_MENTION_ARG" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')"
+    case "$texte" in
+      none|everyone|here) NOTIFY_MENTION_ARG="$texte" ;;
+      *)
+        echo "[notify] ERROR: mention invalide: ${NOTIFY_MENTION_ARG:-vide} (choisis none, everyone ou here)" >&2
+        return 2
+        ;;
+    esac
+  fi
+  if [[ "$NOTIFY_PREFIX_SET" -eq 1 && "${#NOTIFY_PREFIX_ARG}" -gt 200 ]]; then
+    echo "[notify] ERROR: prefixe limite a 200 caracteres" >&2
+    return 2
+  fi
+  if [[ "$NOTIFY_SUFFIX_SET" -eq 1 && "${#NOTIFY_SUFFIX_ARG}" -gt 200 ]]; then
+    echo "[notify] ERROR: suffixe limite a 200 caracteres" >&2
+    return 2
+  fi
+  for texte in "$NOTIFY_PREFIX_ARG" "$NOTIFY_SUFFIX_ARG"; do
+    if [[ "$texte" == *[[:cntrl:]]* ]]; then
+      echo "[notify] ERROR: prefixe ou suffixe contient un caractere de controle" >&2
+      return 2
+    fi
+  done
+  return 0
+}
+
+notify_selection_format() {
+  if [[ "$NOTIFY_FORMAT_SET" -eq 1 ]]; then
+    notify_format "$NOTIFY_FORMAT_ARG"
+  else
+    notify_format
+  fi
+}
+
+notify_selection_mention() {
+  if [[ "$NOTIFY_MENTION_SET" -eq 1 ]]; then
+    notify_mention "$NOTIFY_MENTION_ARG"
+  else
+    notify_mention
+  fi
+}
+
+notify_selection_prefix() {
+  if [[ "$NOTIFY_PREFIX_SET" -eq 1 ]]; then
+    printf '%s' "$NOTIFY_PREFIX_ARG"
+  else
+    printf '%s' "${FABSUITE_NOTIFY_PREFIX:-}"
+  fi
+}
+
+notify_selection_suffix() {
+  if [[ "$NOTIFY_SUFFIX_SET" -eq 1 ]]; then
+    printf '%s' "$NOTIFY_SUFFIX_ARG"
+  else
+    printf '%s' "${FABSUITE_NOTIFY_SUFFIX:-}"
+  fi
 }
 
 notify_escape_json() {
@@ -2272,14 +2411,45 @@ notify_test_state_file() {
 
 run_notify_preview() {
   echo "===== Suite notify preview ====="
-  local host format mention message
+  notify_validate_selection || return 2
+
+  local saved_format saved_mention saved_prefix saved_suffix source="saved"
+  saved_format="$(notify_format)"
+  saved_mention="$(notify_mention)"
+  saved_prefix="${FABSUITE_NOTIFY_PREFIX:-}"
+  saved_suffix="${FABSUITE_NOTIFY_SUFFIX:-}"
+  if [[ "$NOTIFY_SELECTION_SET" -eq 1 ]]; then
+    source="selection"
+  fi
+
+  # La selection affichee dans la modale prime : l'apercu et le test doivent
+  # montrer exactement ce que l'operateur a sous les yeux, enregistre ou non.
+  # Les valeurs sont resolues AVANT de masquer celles du fichier, sinon la
+  # resolution lirait la locale vide (les fonctions bash sont portee dynamique).
+  local format mention prefixe suffixe
+  format="$(notify_selection_format)"
+  mention="$(notify_selection_mention)"
+  prefixe="$(notify_selection_prefix)"
+  suffixe="$(notify_selection_suffix)"
+  # Les variables locales masquent celles du fichier pour compose/payload.
+  local FABSUITE_NOTIFY_FORMAT="$format" FABSUITE_NOTIFY_MENTION="$mention"
+  local FABSUITE_NOTIFY_PREFIX="$prefixe" FABSUITE_NOTIFY_SUFFIX="$suffixe"
+
+  local host message
   host="$(hostname 2>/dev/null || echo serveur)"
-  format="$(notify_format)"
-  mention="$(notify_mention)"
+  format="$FABSUITE_NOTIFY_FORMAT"
+  mention="$FABSUITE_NOTIFY_MENTION"
   message="$(notify_compose_message "FabLab Suite : la sauvegarde planifiee a echoue (code 1) sur ${host}. Consulte le journal : journalctl -u fabsuite-backup.service")"
 
+  echo "[notify-preview] source=${source}"
   echo "[notify-preview] format=${format}"
   echo "[notify-preview] mention=${mention}"
+  echo "[notify-preview] prefix=${FABSUITE_NOTIFY_PREFIX}"
+  echo "[notify-preview] suffix=${FABSUITE_NOTIFY_SUFFIX}"
+  echo "[notify-preview] saved_format=${saved_format}"
+  echo "[notify-preview] saved_mention=${saved_mention}"
+  echo "[notify-preview] saved_prefix=${saved_prefix}"
+  echo "[notify-preview] saved_suffix=${saved_suffix}"
   echo "[notify-preview] begin"
   # Apercu : jamais envoye. La mention y figure en clair pour que l'operateur
   # voie exactement ce qui partirait un jour de panne.
@@ -2296,8 +2466,49 @@ run_notify_test() {
   local webhook="${FABSUITE_NOTIFY_WEBHOOK_URL:-}"
   local email="${FABSUITE_NOTIFY_EMAIL:-}"
   local host format mention message payload http="" rc=0 envoye=0 detail=""
+  local source="saved" saved_format
 
   echo "===== Suite notify test ====="
+  notify_validate_selection || return 2
+
+  saved_format="$(notify_format)"
+  if [[ "$NOTIFY_SELECTION_SET" -eq 1 ]]; then
+    source="selection"
+  fi
+
+  # La selection de la modale prime sur le fichier, sans l'ecrire. Resolution
+  # avant le masquage des variables du fichier (portee dynamique bash).
+  local sel_format sel_mention sel_prefixe sel_suffixe
+  sel_format="$(notify_selection_format)"
+  sel_mention="$(notify_selection_mention)"
+  sel_prefixe="$(notify_selection_prefix)"
+  sel_suffixe="$(notify_selection_suffix)"
+  local FABSUITE_NOTIFY_FORMAT="$sel_format" FABSUITE_NOTIFY_MENTION="$sel_mention"
+  local FABSUITE_NOTIFY_PREFIX="$sel_prefixe" FABSUITE_NOTIFY_SUFFIX="$sel_suffixe"
+
+  if [[ "$NOTIFY_WEBHOOK_STDIN" -eq 1 ]]; then
+    # URL hors ligne de commande : jamais visible dans `ps`.
+    IFS= read -r webhook || true
+    case "$webhook" in
+      http://?*|https://?*) ;;
+      *)
+        echo "[notify-test] ok=0"
+        echo "[notify-test] http_code="
+        echo "[notify-test] format=${FABSUITE_NOTIFY_FORMAT}"
+        echo "[notify-test] source=${source}"
+        echo "[notify-test] detail=URL de webhook invalide : elle doit commencer par https:// (ou http:// sur un reseau local)."
+        return 0
+        ;;
+    esac
+    if [[ "$webhook" == *[[:space:][:cntrl:]]* ]]; then
+      echo "[notify-test] ok=0"
+      echo "[notify-test] http_code="
+      echo "[notify-test] format=${FABSUITE_NOTIFY_FORMAT}"
+      echo "[notify-test] source=${source}"
+      echo "[notify-test] detail=URL de webhook invalide : elle contient un espace ou un caractere de controle."
+      return 0
+    fi
+  fi
 
   if [[ -z "$webhook" && -z "$email" ]]; then
     echo "[notify-test] ok=0"
@@ -2307,8 +2518,8 @@ run_notify_test() {
   fi
 
   host="$(hostname 2>/dev/null || echo serveur)"
-  format="$(notify_format)"
-  mention="$(notify_mention)"
+  format="$FABSUITE_NOTIFY_FORMAT"
+  mention="$FABSUITE_NOTIFY_MENTION"
   message="Test d'alerte FabLab Suite depuis ${host}. Ceci est un message de test : aucune panne n'est signalee."
   if [[ "$mention" != "none" ]]; then
     # Pas de jeton pingable dans un test, meme configure : la mention est
@@ -2355,6 +2566,9 @@ run_notify_test() {
     echo "[notify-test] ok=0"
   fi
   echo "[notify-test] http_code=${http}"
+  echo "[notify-test] format=${format}"
+  echo "[notify-test] source=${source}"
+  echo "[notify-test] saved_format=${saved_format}"
   echo "[notify-test] detail=$(notify_escape_json "$detail")"
 
   # Trace du dernier test, lue par notify-status : un canal en echec ne doit
