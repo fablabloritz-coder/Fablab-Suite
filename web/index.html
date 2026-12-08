@@ -14,7 +14,7 @@
     <span class="header-icon me-2">&#x2692;</span>
     <span class="header-title">FabSuite</span>
     <span class="header-subtitle ms-1">Installer</span>
-    <span class="badge bg-accent ms-3">v2.7</span>
+    <span class="badge bg-accent ms-3">v2.8</span>
     <div class="ms-auto d-flex align-items-center gap-2">
       <span id="actionState" class="small text-warning me-2"></span>
       <button type="button" id="cancelActionBtn" class="btn btn-outline-danger btn-sm d-none me-2" onclick="cancelCurrentAction()" title="Ferme le canal de capture ; le helper peut continuer sur le serveur.">Annuler</button>
@@ -289,6 +289,32 @@
               <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_notify_status" data-help="Affiche les destinations de notification configurées (webhook/mail), la présence des fichiers notify-backup.state et notify-verify.state et la date de la dernière alerte envoyée, lus par le helper.">&#x1F4E3; État notifications</button></div>
               <div class="col"><small class="text-muted" id="notifyState">Notifications d'échec : état inconnu (clique sur État notifications).</small></div>
             </div>
+          </div>
+        </div>
+
+        <!-- Copie hors-site : tiree par ce poste, jamais poussee par le serveur -->
+        <div class="card card-dark mb-2" id="offsiteCard">
+          <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+            <small>&#x1F4E4; Copie hors-site (ce poste)</small>
+            <span class="badge maintenance-badge">PC</span>
+          </div>
+          <div class="card-body py-2 px-2">
+            <div class="row g-2 align-items-center">
+              <div class="col"><small class="text-muted" id="offsiteFreshness">Dernière copie hors-site : non lue.</small></div>
+            </div>
+            <div class="row g-2 align-items-center mt-1">
+              <div class="col"><input type="text" class="form-control form-control-sm" id="offsiteDir" placeholder="Aucun dossier choisi (disque USB, dossier OneDrive/Nextcloud, NAS mont&eacute;)" autocomplete="off" spellcheck="false"></div>
+              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn" type="button" data-action="action_choose_offsite_dir" data-help="Ouvre le selecteur de dossier Windows. Le dossier choisi est memorise entre deux lancements.">&#x1F4C1; Choisir un dossier&hellip;</button></div>
+              <div class="col-auto"><button class="btn btn-outline-success btn-sm action-btn ssh-btn" type="button" data-action="action_pull_backup" data-help="Telecharge le dernier snapshot VALIDE du serveur vers le dossier choisi, verifie les empreintes SHA-256, puis ne garde que les 7 copies les plus recentes. Le serveur est lu, jamais modifie.">&#x2B07; R&eacute;cup&eacute;rer la derni&egrave;re sauvegarde</button></div>
+            </div>
+            <div class="row g-2 align-items-center mt-1">
+              <div class="col-auto"><label class="col-form-label col-form-label-sm" for="offsiteHour">Heure :</label></div>
+              <div class="col-auto"><input type="time" class="form-control form-control-sm" id="offsiteHour" value="12:30" style="width:110px" aria-label="Heure de la copie automatique"></div>
+              <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn" type="button" data-action="action_enable_offsite_task" data-help="Cree une tache planifiee Windows quotidienne, rattrapee au demarrage si l'heure a ete manquee. La tache lance la copie sans fenetre.">&#x23F0; Activer la copie automatique</button></div>
+              <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn" type="button" data-action="action_disable_offsite_task" data-help="Supprime la tache planifiee Windows et efface la connexion enregistree pour la copie automatique. Les copies deja faites sont conservees.">&#x23F0; D&eacute;sactiver</button></div>
+              <div class="col"><small class="text-muted" id="offsiteTaskState">Copie automatique : &eacute;tat inconnu.</small></div>
+            </div>
+            <div class="maintenance-note mt-2">Les copies sont rang&eacute;es dans le sous-dossier <span class="maintenance-mono">FabSuite-copies</span> du dossier choisi : seules ces copies peuvent &ecirc;tre supprim&eacute;es, jamais la plus r&eacute;cente ni un fichier du serveur. Le serveur peut sauvegarder sans qu'aucune copie n'existe hors de lui : ce voyant compte s&eacute;par&eacute;ment.</div>
           </div>
         </div>
 

@@ -867,6 +867,89 @@ async function refreshBackupFreshness() {
       : "");
 }
 
+/* ─── Copie hors-site (tiree par ce poste) ─── */
+
+// L'etat est lu localement : aucun appel SSH, la ligne reste juste meme
+// serveur eteint. `fraicheur.state` vient du backend deja borne (7 / 30 j).
+
+eel.expose(refreshOffsiteState);
+async function refreshOffsiteState() {
+  const ligne = document.getElementById("offsiteFreshness");
+  if (!ligne) return;
+  let etat;
+  try {
+    etat = await eel.offsite_status()();
+  } catch (e) {
+    ligne.className = "text-muted";
+    ligne.textContent = "Dernière copie hors-site : état inconnu (lecture locale impossible).";
+    return;
+  }
+  if (!etat || etat.error) {
+    ligne.className = "text-muted";
+    ligne.textContent = "Dernière copie hors-site : " + ((etat && etat.error) || "état inconnu") + ".";
+    return;
+  }
+
+  const champ = document.getElementById("offsiteDir");
+  if (champ && (document.activeElement === undefined || document.activeElement !== champ)) {
+    champ.value = etat.dest || "";
+  }
+  const heure = document.getElementById("offsiteHour");
+  if (heure && !heure.value) heure.value = etat.hour || "12:30";
+
+  const fraicheur = etat.freshness || {};
+  const snapshot = fraicheur.snapshot ? ` (${fraicheur.snapshot})` : "";
+  if (fraicheur.state === "ok") {
+    ligne.className = "text-success";
+    ligne.textContent = `Dernière copie hors-site : ${formatAge(fraicheur.age_seconds)}${snapshot}.`;
+  } else if (fraicheur.state === "attention") {
+    ligne.className = "text-warning";
+    ligne.textContent =
+      `Dernière copie hors-site : ${formatAge(fraicheur.age_seconds)}${snapshot} — ` +
+      "plus de 7 jours : relance la copie automatique ou « Récupérer la dernière sauvegarde ».";
+  } else if (fraicheur.at) {
+    ligne.className = "text-danger";
+    ligne.textContent =
+      `Dernière copie hors-site : ${formatAge(fraicheur.age_seconds)}${snapshot} — ` +
+      "trop ancienne : le serveur seul ne protège pas les données.";
+  } else {
+    ligne.className = "text-danger";
+    ligne.textContent =
+      "Aucune copie hors-site : le serveur sauvegarde, mais rien n'a encore " +
+      "quitté le serveur. Choisis un dossier, puis clique sur « Récupérer la dernière sauvegarde ».";
+  }
+  if (etat.last_error) {
+    ligne.textContent += " Dernier essai en échec : " + String(etat.last_error).split("\n")[0];
+  }
+
+  const tache = document.getElementById("offsiteTaskState");
+  if (!tache) return;
+  let t = null;
+  try {
+    t = await eel.offsite_task_status()();
+  } catch (e) {
+    t = null;
+  }
+  t = t || {};
+  if (!t.available) {
+    tache.className = "text-muted";
+    tache.textContent =
+      "Copie automatique : " + (t.detail || "état indisponible (Windows n'a pas répondu)") + ".";
+  } else if (!t.installed) {
+    tache.className = "text-warning";
+    tache.textContent = "Copie automatique : inactive (aucune tâche planifiée Windows).";
+  } else {
+    const echec = t.result !== null && t.result !== undefined &&
+      ![0, 267009, 267011].includes(Number(t.result));
+    tache.className = echec ? "text-danger" : "text-muted";
+    tache.textContent =
+      `Copie automatique : tâche ${t.state || "inconnue"} — ` +
+      `dernière exécution ${t.last || "inconnue"}, ` +
+      `prochaine ${t.next || "inconnue"}, résultat ${t.result}.` +
+      (echec ? " Ouvre le journal de la tâche dans Windows pour la cause." : "");
+  }
+}
+
 /* ─── Sante de la suite (centre de controle) ─── */
 
 const HEALTH_STATE_LABELS = {
@@ -1207,6 +1290,9 @@ async function runHealthAction(bouton) {
       break;
     case "quarantine":
       await openQuarantineDialog();
+      break;
+    case "pull-offsite":
+      eel.action_pull_backup();
       break;
     case "refresh":
       refreshHealthPanel();
@@ -1732,6 +1818,69 @@ async function openQuarantineDialog() {
 }
 
 async function dispatchAction(action, btn) {
+  // Copie hors-site : dossier local, puis confirmation avant le transfert.
+  if (action === "action_choose_offsite_dir") {
+    await eel.action_choose_offsite_dir()();
+    await refreshOffsiteState();
+    return;
+  }
+  if (action === "action_pull_backup") {
+    let etat = null;
+    try {
+      etat = await eel.offsite_status()();
+    } catch (e) {
+      etat = null;
+    }
+    const dest = (etat && etat.dest) || "";
+    if (!dest) {
+      show_alert(
+        "Dossier de destination manquant",
+        "Choisis d'abord le dossier qui doit recevoir la copie (disque USB, " +
+          "dossier OneDrive/Nextcloud ou NAS monté), avec « Choisir un dossier… »."
+      );
+      return;
+    }
+    const ok = await confirmDialog(
+      "Copie hors-site",
+      `Télécharger le dernier snapshot VALIDE du serveur vers :\n\n${dest}\n\n` +
+        "Le serveur est lu seulement (aucun déplacement, aucune suppression). " +
+        "Continuer ?"
+    );
+    if (!ok) return;
+    eel.action_pull_backup();
+    return;
+  }
+  if (action === "action_enable_offsite_task") {
+    const champ = document.getElementById("offsiteHour");
+    const heure = (champ && champ.value) || "12:30";
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(heure)) {
+      show_alert("Heure invalide", "Choisis une heure au format HH:MM (par exemple 12:30).");
+      return;
+    }
+    const ok = await confirmDialog(
+      "Copie automatique",
+      `Créer une tâche planifiée Windows qui copie chaque jour à ${heure} ` +
+        "le dernier snapshot valide sur ce poste ?\n\n" +
+        "Elle rattrape l'heure manquée au prochain démarrage. Le nom du serveur " +
+        "et l'utilisateur seront enregistrés sur ce poste, et le mot de passe SSH " +
+        "chiffré pour ton compte Windows."
+    );
+    if (!ok) return;
+    eel.action_enable_offsite_task(heure);
+    return;
+  }
+  if (action === "action_disable_offsite_task") {
+    const ok = await confirmDialog(
+      "Désactiver la copie automatique",
+      "Supprimer la tâche planifiée Windows et effacer la connexion " +
+        "enregistrée pour la copie automatique ?\n\n" +
+        "Les copies déjà présentes sur le disque sont conservées."
+    );
+    if (!ok) return;
+    eel.action_disable_offsite_task();
+    return;
+  }
+
   // Restauration: choisir un snapshot valide avant l'appel au helper.
   if (action === "action_restore") {
     await openRestoreDialog();
@@ -1976,6 +2125,27 @@ document.addEventListener("DOMContentLoaded", () => {
   eel.get_state()()
     .then(applyBackendState)
     .catch((e) => console.error("Failed to load state:", e));
+
+  // Voyant de copie hors-site : lecture locale, sans SSH.
+  refreshOffsiteState();
+
+  // Le chemin peut aussi etre saisi : le selecteur natif n'est qu'une aide.
+  const offsiteDirInput = document.getElementById("offsiteDir");
+  if (offsiteDirInput) {
+    const enregistrerDossier = async () => {
+      const valeur = offsiteDirInput.value.trim();
+      if (!valeur) return;
+      const resultat = await eel.set_offsite_dir(valeur)();
+      if (resultat && resultat.error) {
+        show_alert("Dossier non enregistré", resultat.error);
+      } else if (resultat && resultat.warning) {
+        show_alert("Dossier enregistré", resultat.warning);
+      }
+      refreshOffsiteState();
+    };
+    offsiteDirInput.addEventListener("change", enregistrerDossier);
+    offsiteDirInput.addEventListener("blur", enregistrerDossier);
+  }
 
   // Sync form fields to Python
   syncField("target", "target");

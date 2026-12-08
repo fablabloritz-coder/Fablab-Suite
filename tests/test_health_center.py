@@ -117,6 +117,60 @@ def _controle(rapport, ident):
     return next(c for c in rapport["checks"] if c["id"] == ident)
 
 
+class OffsiteHealthTest(unittest.TestCase):
+    """« le serveur sauvegarde » et « une copie existe hors du serveur » sont
+    deux controles distincts : la carte Sante doit le montrer."""
+
+    def _offsite(self, state, jours=None, at="2026-12-05T10:00:00+01:00"):
+        return {
+            "dest": "E:\\\\copies",
+            "snapshot": "suite-2026-12-05-100000",
+            "freshness": {
+                "state": state,
+                "jours": jours,
+                "at": at,
+                "snapshot": "suite-2026-12-05-100000" if at else "",
+            },
+            "task": {"available": True, "installed": True},
+        }
+
+    def test_copie_recente_verte_et_controle_distinct(self):
+        rapport = _rapport(offsite=self._offsite("ok", jours=3))
+        controle = _controle(rapport, "offsite")
+        self.assertEqual(controle["state"], "ok")
+        self.assertEqual(controle["label"], "Copie hors-site")
+        self.assertIn("suite-2026-12-05-100000", controle["detail"])
+        # La sauvegarde du serveur reste un controle a part, toujours vert ici.
+        self.assertEqual(_controle(rapport, "backup")["state"], "ok")
+
+    def test_copie_ancienne_jaune_avec_bouton(self):
+        rapport = _rapport(offsite=self._offsite("attention", jours=12))
+        controle = _controle(rapport, "offsite")
+        self.assertEqual(controle["state"], "attention")
+        self.assertIn("le serveur sauvegarde", controle["cause"].lower())
+        boutons = [bouton["id"] for bouton in controle["buttons"]]
+        self.assertIn("pull-offsite", boutons)
+
+    def test_absence_de_copie_rouge(self):
+        rapport = _rapport(
+            offsite={"dest": "", "freshness": {"state": "blocked", "at": ""}}
+        )
+        controle = _controle(rapport, "offsite")
+        self.assertEqual(controle["state"], "blocked")
+        self.assertIn("rien n'a encore quitte le serveur", _normalise(controle["cause"]))
+        self.assertIn("Copie hors-site", controle["action"])
+
+    def test_trop_ancienne_rouge(self):
+        rapport = _rapport(offsite=self._offsite("blocked", jours=45))
+        controle = _controle(rapport, "offsite")
+        self.assertEqual(controle["state"], "blocked")
+        self.assertIn("45", controle["cause"])
+
+    def test_sans_lecture_locale_pas_de_controle_ajoute(self):
+        rapport = _rapport()
+        self.assertNotIn("offsite", [c["id"] for c in rapport["checks"]])
+
+
 class HealthReportCasesTest(unittest.TestCase):
     def assert_blocage(self, controle, cause, action, bouton):
         self.assertEqual(controle["state"], "blocked", controle)

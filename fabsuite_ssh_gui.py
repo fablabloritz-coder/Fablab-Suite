@@ -1,13 +1,17 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
+import base64
 import json
 import importlib
 import os
 import re
+import shutil
 import socket
 import shlex
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -15,6 +19,8 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import fabsuite_offsite
+from fabsuite_offsite import OffsiteError
 import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
 from fabsuite_health import (
@@ -113,10 +119,66 @@ MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
 PRETGO_APP_NAME = "PretGo"
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+
+# Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
+# schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
+# moment ou le poste de l'AED est generalement allume.
+OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
+OFFSITE_HEURE_DEFAUT = "12:30"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
 # Privacy by default: do not persist SSH target identity in local config.
 PERSIST_SSH_IDENTITY = False
+
+
+def _dossier_parent_distant(chemin):
+    """Dossier parent d'un chemin POSIX **distant**, sans `pathlib`.
+
+    `pathlib.Path` suit le systeme local : sous Windows, il transformerait
+    `/home/steven/backup-fabsuite/suite-...` en `\\home\\steven\\...`, chemin
+    que le serveur Linux ne connait pas. Le chemin distant reste du texte.
+    """
+    texte = str(chemin or "").rstrip("/")
+    if "/" not in texte:
+        return ""
+    parent = texte.rsplit("/", 1)[0]
+    return parent or "/"
+
+
+def _offsite_xml_tache(executable, script, heure, date):
+    """Definition XML de la tache : quotidienne, rattrapage si l'heure manque."""
+    from xml.sax.saxutils import escape
+
+    quotes = {'"': "&quot;"}
+    parent = str(Path(script).parent)
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\n'
+        '<Task version="1.2" '
+        'xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
+        "  <RegistrationInfo><Description>FabLab Suite - copie "
+        "hors-site tiree par ce poste (lecture seule du serveur)"
+        "</Description></RegistrationInfo>\n"
+        "  <Triggers><CalendarTrigger>"
+        f"<StartBoundary>{date}T{heure}:00</StartBoundary>"
+        "<Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval>"
+        "</ScheduleByDay></CalendarTrigger></Triggers>\n"
+        '  <Principals><Principal id="Author">'
+        "<LogonType>InteractiveToken</LogonType>"
+        "<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\n"
+        "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"
+        "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
+        "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"
+        "<StartWhenAvailable>true</StartWhenAvailable>"
+        "<RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>"
+        "<ExecutionTimeLimit>PT1H</ExecutionTimeLimit>"
+        "<Enabled>true</Enabled></Settings>\n"
+        '  <Actions Context="Author"><Exec>'
+        f"<Command>{escape(executable, quotes)}</Command>"
+        f"<Arguments>&quot;{escape(script, quotes)}&quot; --pull-backup</Arguments>"
+        f"<WorkingDirectory>{escape(parent, quotes)}</WorkingDirectory>"
+        "</Exec></Actions>\n"
+        "</Task>\n"
+    )
 
 
 def helper_arguments(action, app_name=None, extra_args=None):
@@ -441,6 +503,34 @@ class FabSuiteBackend:
         @eel.expose
         def backup_freshness():
             return self.backup_freshness()
+
+        @eel.expose
+        def offsite_status():
+            return self.offsite_status()
+
+        @eel.expose
+        def offsite_task_status():
+            return self.offsite_task_status()
+
+        @eel.expose
+        def action_choose_offsite_dir():
+            return self.action_choose_offsite_dir()
+
+        @eel.expose
+        def set_offsite_dir(path):
+            return self.set_offsite_dir(path)
+
+        @eel.expose
+        def action_pull_backup():
+            self.action_pull_backup()
+
+        @eel.expose
+        def action_enable_offsite_task(hour=""):
+            self.action_enable_offsite_task(hour)
+
+        @eel.expose
+        def action_disable_offsite_task():
+            self.action_disable_offsite_task()
 
         @eel.expose
         def cancel_current_action():
@@ -4223,6 +4313,7 @@ exit 0
             "valid": 0,
             "invalid": 0,
             "quarantined": 0,
+            "root": "",
             "last": "",
             "last_name": "",
             "last_size": "",
@@ -4254,6 +4345,8 @@ exit 0
                 correspondance = re.search(r"(\d+)", valeur)
                 if correspondance:
                     etat["quarantined"] = int(correspondance.group(1))
+            elif cle == "racine":
+                etat["root"] = valeur
             elif cle == "dernier valide":
                 if valeur and valeur.lower() != "aucun":
                     etat["last"] = valeur
@@ -4700,6 +4793,1010 @@ exit 0
         suite_cleanup.append_cleanup_log(journal, "supprime", element["id"], "conteneur, volumes conserves")
         return f"{element['label']} : conteneur supprimé, volumes conservés."
 
+    # ─── Copie hors-site tiree par le poste Windows ───
+    #
+    # Le serveur ne pousse rien : ce poste lit en SFTP le dernier snapshot
+    # VALIDE et le recopie chez lui. Aucune ecriture distante, aucun marqueur
+    # serveur : l'etat du voyant vit dans le dossier personnel du poste.
+
+    @staticmethod
+    def _offsite_config_path():
+        return Path.home() / fabsuite_offsite.CONFIG_FILENAME
+
+    @staticmethod
+    def _offsite_state_path():
+        return Path.home() / fabsuite_offsite.ETAT_FILENAME
+
+    def _offsite_config(self):
+        return fabsuite_offsite.lire_json(self._offsite_config_path())
+
+    def _offsite_enregistrer_config(self, donnees):
+        return fabsuite_offsite.ecrire_json(self._offsite_config_path(), donnees)
+
+    def offsite_status(self):
+        """Etat local du voyant : lisible sans aucune connexion SSH."""
+        config = self._offsite_config()
+        etat = fabsuite_offsite.lire_etat(self._offsite_state_path())
+        destination = str(config.get("dest_dir") or "").strip()
+        snapshot = str(etat.get("snapshot") or "") if etat.get("ok") else ""
+        voyant = fabsuite_offsite.fraicheur(
+            etat.get("at") if etat.get("ok") else "", snapshot=snapshot
+        )
+        # Une tentative recente en echec doit se voir tout de suite : sinon le
+        # voyant resterait vert pendant une semaine alors que plus rien ne part.
+        if etat.get("last_error") and voyant["state"] == "ok":
+            voyant["state"] = "attention"
+            voyant["echec"] = True
+        copies = []
+        if destination:
+            try:
+                copies = fabsuite_offsite.lister_copies(
+                    fabsuite_offsite.dossier_copies(destination), avec_taille=False
+                )
+            except Exception as exc:
+                # Disque retire entre deux lectures : le voyant reste lisible.
+                self._log(f"Copie hors-site: lecture du dossier impossible ({exc}).")
+        return {
+            "dest": destination,
+            "hour": str(config.get("hour") or OFFSITE_HEURE_DEFAUT),
+            "freshness": voyant,
+            "last_ok": bool(etat.get("ok")),
+            "last_at": str(etat.get("at") or ""),
+            "snapshot": snapshot,
+            "last_attempt": str(etat.get("last_attempt") or ""),
+            "last_error": str(etat.get("last_error") or ""),
+            "copies": [copie["name"] for copie in copies],
+        }
+
+    def set_offsite_dir(self, chemin):
+        """Memorise le dossier de destination choisi (ou saisi) par l'operateur."""
+        texte = str(chemin or "").strip()
+        if not texte:
+            return {"error": "Indique un dossier de destination."}
+        dossier = Path(texte).expanduser()
+        config = self._offsite_config()
+        config["dest_dir"] = str(dossier)
+        if not self._offsite_enregistrer_config(config):
+            return {
+                "error": "Le dossier n'a pas pu etre enregistre dans ta "
+                "configuration. Verifie les droits de ton dossier personnel."
+            }
+        if not dossier.exists():
+            return {
+                "dir": str(dossier),
+                "warning": f"Le dossier « {dossier} » n'existe pas encore. "
+                "Branche le disque USB ; la copie le signalera clairement.",
+            }
+        if not dossier.is_dir():
+            return {
+                "dir": str(dossier),
+                "warning": f"« {dossier} » n'est pas un dossier.",
+            }
+        return {"dir": str(dossier)}
+
+    def action_choose_offsite_dir(self):
+        """Ouvre le selecteur de dossier du poste (aucune connexion requise)."""
+        choix = self._choisir_dossier_natif()
+        if choix.get("error"):
+            self._show_alert("Dossier non choisi", choix["error"])
+            return choix
+        if choix.get("cancelled"):
+            self._log("Choix du dossier de copie hors-site annule.")
+            return choix
+        resultat = self.set_offsite_dir(choix["dir"])
+        if resultat.get("error"):
+            self._show_alert("Dossier non enregistre", resultat["error"])
+        elif resultat.get("warning"):
+            self._show_alert("Dossier enregistre", resultat["warning"])
+        else:
+            self._log(f"Dossier de copie hors-site: {resultat['dir']}")
+        self._request_front_refresh("refreshOffsiteState")
+        return resultat
+
+    def _choisir_dossier_natif(self):
+        """Selecteur de dossier : tkinter si present, sinon Windows Forms."""
+        try:
+            import tkinter
+            from tkinter import filedialog
+
+            fenetre = tkinter.Tk()
+            fenetre.withdraw()
+            try:
+                fenetre.attributes("-topmost", True)
+            except Exception:
+                pass
+            chemin = filedialog.askdirectory(
+                parent=fenetre,
+                title="Dossier de la copie hors-site",
+                mustexist=True,
+            )
+            fenetre.destroy()
+            return {"dir": chemin} if chemin else {"cancelled": True}
+        except Exception as exc:
+            self._log(f"Selecteur tkinter indisponible ({exc}); essai Windows Forms.")
+        if os.name != "nt":
+            return {
+                "error": "Aucun selecteur de dossier n'est disponible ici. "
+                "Saisis le chemin dans le champ, puis appuie sur Entree."
+            }
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$d.Description = 'Dossier de la copie hors-site'; "
+            "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) "
+            "{ $d.SelectedPath }"
+        )
+        try:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-STA", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {
+                "error": "Le selecteur de dossier n'a pas pu s'ouvrir "
+                f"({exc}). Saisis le chemin dans le champ, puis appuie sur Entree."
+            }
+        chemin = (proc.stdout or "").strip()
+        if chemin:
+            return {"dir": chemin}
+        return {"cancelled": True}
+
+    def action_pull_backup(self):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Copie hors-site")
+            return
+        config = self._offsite_config()
+        if not str(config.get("dest_dir") or "").strip():
+            self._show_alert(
+                "Dossier de destination manquant",
+                "Choisis d'abord le dossier qui doit recevoir la copie "
+                "(disque USB, dossier OneDrive/Nextcloud ou NAS monte), "
+                "avec le bouton « Choisir un dossier… ».",
+            )
+            return
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            self._show_alert("Non connecte", f"{exc}. Clique sur Connecter, puis relance la copie.")
+            return
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la copie hors-site", "[offsite]")
+            self._log(f"Copie hors-site refusee: {exc.detail}")
+            return
+        self._run_async("Copie hors-site", self._pull_backup_worker)
+
+    def _pull_backup_worker(self):
+        config = self._offsite_config()
+        destination = str(config.get("dest_dir") or "")
+        self._log(
+            "Copie hors-site: lecture seule du serveur, "
+            f"destination {destination or '(aucun dossier)'}..."
+        )
+        try:
+            resultat = self._pull_backup_run(destination)
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la copie hors-site", "[offsite]")
+            raise RuntimeError(f"copie hors-site interrompue: {exc}") from exc
+        except OffsiteError as exc:
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), str(exc))
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert("Copie hors-site impossible", str(exc))
+            raise RuntimeError("copie hors-site impossible") from exc
+        except Exception as exc:
+            self._log(f"Copie hors-site: echec technique ({exc})")
+            message = (
+                "La copie hors-site n'a pas pu aboutir.\n\n"
+                "Verifie la connexion SSH puis relance. Aucun fichier du "
+                "serveur n'a ete modifie."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert("Copie hors-site impossible", message)
+            raise RuntimeError("copie hors-site impossible") from exc
+
+        self._request_front_refresh("refreshOffsiteState")
+        self._show_alert(
+            "Copie hors-site terminee",
+            self._message_copie_reussie(resultat),
+        )
+
+    @staticmethod
+    def _message_copie_reussie(resultat):
+        taille = fabsuite_offsite.taille_lisible(resultat.get("bytes", 0))
+        lignes = [
+            f"Snapshot : {resultat.get('snapshot', 'inconnu')}",
+            f"Date du snapshot : {resultat.get('created_at') or 'inconnue'}",
+            f"Taille : {taille} ({resultat.get('files', 0)} fichier(s))",
+            f"Destination : {resultat.get('dest', '')}",
+            f"Temps pris : {resultat.get('duration_s', 0)} s",
+            "Integrite : empreinte SHA-256 identique au manifeste du serveur.",
+        ]
+        if resultat.get("reused"):
+            lignes.append(
+                "Cette copie etait deja presente et intacte : rien n'a ete "
+                "retelecharge."
+            )
+        supprimees = resultat.get("deleted") or []
+        if supprimees:
+            lignes.append(
+                "Anciennes copies locales supprimees (conservation "
+                f"{fabsuite_offsite.CONSERVATION_DEFAUT}) : "
+                + ", ".join(supprimees)
+            )
+        lignes.append("")
+        lignes.append(
+            "Le serveur n'a pas ete modifie (lecture seule, aucun deplacement, "
+            "aucun marqueur)."
+        )
+        return "\n".join(lignes)
+
+    def _pull_backup_run(self, destination):
+        """Copie le dernier snapshot valide ; retourne le bilan affiche."""
+        self._require_connection()
+        depart = time.time()
+        config = self._offsite_config()
+        dossier = fabsuite_offsite.verifier_destination(
+            destination or config.get("dest_dir")
+        )
+        racine = self._remote_backup_root()
+        try:
+            sftp = self.client.open_sftp()
+        except Exception as exc:
+            raise OffsiteError(
+                "La connexion SFTP au serveur a echoue.\n\n"
+                "Verifie la connexion SSH puis relance la copie."
+            ) from exc
+        # Un transfert ne doit pas attendre indefiniment un serveur muet : le
+        # canal SFTP rend la main apres 120 s sans octet.
+        try:
+            sftp.get_channel().settimeout(120)
+        except Exception:
+            pass
+        try:
+            snapshot = self._choisir_snapshot_distant(sftp, racine)
+            dossier = fabsuite_offsite.verifier_destination(
+                dossier, snapshot["bytes"]
+            )
+            copies = fabsuite_offsite.dossier_copies(dossier)
+            try:
+                copies.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                raise OffsiteError(
+                    f"Le dossier de copies « {copies} » n'a pas pu etre cree.\n\n"
+                    "Choisis un autre dossier de destination."
+                ) from exc
+
+            finale = copies / snapshot["name"]
+            verifie = None
+            reprise = False
+            if finale.is_dir() and not finale.is_symlink():
+                try:
+                    verifie = fabsuite_offsite.verifier_copie(snapshot, finale)
+                    reprise = True
+                except OffsiteError:
+                    # Copie locale abimee : elle porte notre nom, dans notre
+                    # dossier de copies. La refaire est sans risque.
+                    fabsuite_offsite.supprimer_copie(copies, snapshot["name"])
+
+            if verifie is None:
+                # Restes d'un arret brutal (limite d'une heure, fermeture du
+                # poste) : ils portent le nom du snapshot et notre prefixe.
+                for reste in copies.glob(f".{snapshot['name']}.partiel-*"):
+                    shutil.rmtree(reste, ignore_errors=True)
+                temporaire = copies / f".{snapshot['name']}.partiel-{os.getpid()}"
+                shutil.rmtree(temporaire, ignore_errors=True)
+                try:
+                    verifie = self._telecharger_snapshot(
+                        sftp, snapshot, racine, temporaire
+                    )
+                except BaseException:
+                    # Seul le dossier partiel cree par cette copie est efface :
+                    # aucun fichier du serveur, aucune autre copie locale.
+                    shutil.rmtree(temporaire, ignore_errors=True)
+                    raise
+                fabsuite_offsite.supprimer_copie(copies, snapshot["name"])
+                try:
+                    os.replace(temporaire, finale)
+                except OSError as exc:
+                    shutil.rmtree(temporaire, ignore_errors=True)
+                    raise OffsiteError(
+                        "La copie a ete telechargee mais n'a pas pu etre "
+                        "installee dans le dossier de destination (fichier "
+                        "verrouille ou disque retire).\n\n"
+                        "Rebranche le disque puis relance la copie."
+                    ) from exc
+
+            supprimees = fabsuite_offsite.appliquer_retention(
+                copies,
+                fabsuite_offsite.CONSERVATION_DEFAUT,
+                proteger=snapshot["name"],
+            )
+            duree = max(0, int(time.time() - depart))
+            maintenant = datetime.now().astimezone().isoformat(timespec="seconds")
+            etat = {
+                "ok": True,
+                "at": maintenant,
+                "snapshot": snapshot["name"],
+                "created_at": snapshot["created_at"],
+                "bytes": verifie["bytes"],
+                "files": verifie["files"],
+                "dest": str(finale),
+                "verified": "sha256",
+                "duration_s": duree,
+                "last_attempt": maintenant,
+                "last_error": "",
+            }
+            fabsuite_offsite.ecrire_etat(self._offsite_state_path(), etat)
+            self._log(
+                "Copie hors-site terminee: "
+                f"{snapshot['name']} -> {finale} "
+                f"({fabsuite_offsite.taille_lisible(verifie['bytes'])})"
+            )
+            return {
+                "snapshot": snapshot["name"],
+                "created_at": snapshot["created_at"],
+                "dest": str(finale),
+                "bytes": verifie["bytes"],
+                "files": verifie["files"],
+                "duration_s": duree,
+                "deleted": supprimees,
+                "reused": reprise,
+            }
+        finally:
+            try:
+                sftp.close()
+            except Exception:
+                pass
+
+    def _remote_backup_root(self):
+        """Dossier des snapshots, lu sans rien modifier sur le serveur."""
+        remote_dir = self._resolve_remote_dir()
+        commande = (
+            f"cd {shlex.quote(remote_dir)} && "
+            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+        )
+        try:
+            code, sortie = self._exec_remote_capture(commande, timeout_sec=60)
+            etat = self._parse_backup_report(sortie)
+            if etat and etat.get("root"):
+                return str(etat["root"])
+            if etat and etat.get("last"):
+                return _dossier_parent_distant(etat["last"])
+        except Exception as exc:
+            self._log(
+                "Copie hors-site: rapport serveur illisible "
+                f"({exc}); dossier de sauvegarde par defaut utilise."
+            )
+        home = self.remote_home or ""
+        if not home:
+            try:
+                home = self._exec_remote_simple("echo $HOME").strip()
+            except Exception:
+                home = ""
+        if home:
+            return f"{home}/backup-fabsuite"
+        raise OffsiteError(
+            "Le dossier des sauvegardes du serveur n'a pas pu etre trouve.\n\n"
+            "Verifie que la suite est installee, puis relance la copie."
+        )
+
+    @staticmethod
+    def _sftp_lire(sftp, chemin, limite):
+        """Petit fichier distant en memoire (manifeste, marqueur)."""
+        try:
+            with sftp.open(chemin, "rb") as flux:
+                donnees = flux.read(limite + 1)
+        except Exception:
+            return None
+        if not donnees or len(donnees) > limite:
+            return None
+        return donnees
+
+    def _choisir_snapshot_distant(self, sftp, racine):
+        try:
+            attributs = sftp.listdir_attr(racine)
+        except Exception as exc:
+            raise OffsiteError(
+                f"Impossible de lire le dossier des sauvegardes du serveur "
+                f"({racine}).\n\n"
+                "Verifie que la suite est installee et que la session SSH est "
+                "active, puis relance."
+            ) from exc
+        noms = [
+            attribut.filename
+            for attribut in attributs
+            if stat.S_ISDIR(attribut.st_mode)
+            and fabsuite_offsite.est_nom_snapshot(attribut.filename)
+        ]
+        snapshot = fabsuite_offsite.choisir_snapshot(
+            noms,
+            lambda nom: self._sftp_lire(
+                sftp, f"{racine}/{nom}/manifest.json", 4 * 1024 * 1024
+            ),
+            lambda nom: self._sftp_lire(sftp, f"{racine}/{nom}/snapshot.ok", 8192),
+        )
+        if snapshot is None:
+            if noms:
+                self._log(
+                    "Copie hors-site: aucun candidat valide parmi "
+                    + ", ".join(sorted(noms)[-5:])
+                )
+            raise OffsiteError(
+                "Aucun snapshot valide n'est disponible sur le serveur.\n\n"
+                "Lance d'abord « Sauvegarder » (ou « Verifier les snapshots » "
+                "puis « Mettre de cote les invalides »), puis relance la copie. "
+                "Les dossiers invalides ne sont jamais copies."
+            )
+        self._log(
+            f"Copie hors-site: snapshot choisi {snapshot['name']} "
+            f"({fabsuite_offsite.taille_lisible(snapshot['bytes'])})."
+        )
+        return snapshot
+
+    def _telecharger_snapshot(self, sftp, snapshot, racine, destination):
+        destination = Path(destination)
+        try:
+            destination.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise OffsiteError(
+                f"Le dossier temporaire « {destination} » n'a pas pu etre cree.\n\n"
+                "Verifie l'espace libre et les droits du dossier de destination."
+            ) from exc
+        for nom in fabsuite_offsite.fichiers_snapshot(snapshot):
+            if not fabsuite_offsite.nom_fichier_sur(nom):
+                raise OffsiteError(
+                    "Le manifeste du serveur contient un nom de fichier "
+                    "invalide : aucun fichier n'a ete copie."
+                )
+            if self._cancel_requested.is_set():
+                raise RuntimeError("action annulee par l'operateur")
+            distant = f"{racine}/{snapshot['name']}/{nom}"
+            local = destination / nom
+            self._log(f"Copie hors-site: {nom}...")
+            try:
+                sftp.get(distant, str(local))
+            except Exception as exc:
+                raise OffsiteError(
+                    f"Le telechargement de « {nom} » a echoue.\n\n"
+                    "Verifie la connexion et l'espace libre du disque, puis "
+                    "relance la copie. Aucun fichier du serveur n'a ete "
+                    "modifie."
+                ) from exc
+        return fabsuite_offsite.verifier_copie(snapshot, destination)
+
+    # ── Connexion silencieuse pour la tache planifiee ──
+
+    def pull_backup_cli(self):
+        """Entree `--pull-backup` : copie silencieuse, sans interface."""
+        config = self._offsite_config()
+        destination = str(config.get("dest_dir") or "").strip()
+        serveur = config.get("server") or {}
+        if not destination or not serveur.get("host"):
+            message = (
+                "La copie automatique n'est pas configuree. Ouvre le GUI, "
+                "connecte-toi au serveur, choisis un dossier puis clique sur "
+                "« Activer la copie automatique »."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            print(f"[offsite] ECHEC: {message}", flush=True)
+            return 2
+        try:
+            self._offsite_connecter(serveur)
+            resultat = self._pull_backup_run(destination)
+        except OffsiteError as exc:
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), str(exc))
+            print(f"[offsite] ECHEC: {exc}", flush=True)
+            return 3
+        except Exception as exc:
+            self._journaliser_traceback("copie automatique hors-site")
+            message = (
+                "La copie automatique a echoue (detail technique dans "
+                ".fabsuite_ssh_gui_traceback.log). Verifie la connexion au "
+                "serveur puis relance depuis le GUI."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            print(f"[offsite] ECHEC: {message}", flush=True)
+            self._log(f"Copie automatique: {exc}")
+            return 3
+        finally:
+            client = self.client
+            self.client = None
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+        print(
+            "[offsite] ok: "
+            f"{resultat['snapshot']} -> {resultat['dest']} "
+            f"({fabsuite_offsite.taille_lisible(resultat['bytes'])})",
+            flush=True,
+        )
+        return 0
+
+    def _journaliser_traceback(self, label):
+        try:
+            with (Path.home() / ".fabsuite_ssh_gui_traceback.log").open(
+                "a", encoding="utf-8"
+            ) as journal:
+                journal.write(
+                    f"\n--- {datetime.now().astimezone().isoformat()} "
+                    f"{label} ---\n{traceback.format_exc()}"
+                )
+        except OSError:
+            pass
+
+    def _offsite_connecter(self, serveur):
+        if paramiko is None:
+            raise OffsiteError(
+                "Le module SSH (paramiko) n'est pas disponible sur ce poste : "
+                "lance de nouveau le lanceur FabSuite."
+            )
+        host = str(serveur.get("host") or "").strip()
+        user = str(serveur.get("user") or "").strip()
+        if not host or not user:
+            raise OffsiteError(
+                "La connexion enregistree pour la copie automatique est "
+                "incomplete.\n\nOuvre le GUI, connecte-toi au serveur, puis "
+                "clique de nouveau sur « Activer la copie automatique »."
+            )
+        try:
+            port = int(serveur.get("port") or 22)
+        except (TypeError, ValueError):
+            port = 22
+        auth = str(serveur.get("auth") or "password").strip()
+        secret = ""
+        chiffre = str(serveur.get("secret") or "")
+        if chiffre:
+            secret = self._offsite_dechiffrer(chiffre)
+        kwargs = {
+            "hostname": host,
+            "port": port,
+            "username": user,
+            "timeout": 15,
+            "banner_timeout": 15,
+            "auth_timeout": 15,
+            "allow_agent": False,
+            "look_for_keys": False,
+        }
+        if auth == "key":
+            chemin = str(serveur.get("key_path") or "").strip()
+            if not chemin:
+                raise OffsiteError(
+                    "La cle SSH enregistree pour la copie automatique est "
+                    "absente. Reactive la copie automatique depuis le GUI."
+                )
+            kwargs["key_filename"] = chemin
+            if secret:
+                kwargs["passphrase"] = secret
+        else:
+            if not secret:
+                raise OffsiteError(
+                    "Le mot de passe enregistre pour la copie automatique est "
+                    "absent.\n\nOuvre le GUI, connecte-toi, puis clique de "
+                    "nouveau sur « Activer la copie automatique »."
+                )
+            kwargs["password"] = secret
+
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        try:
+            client.connect(**kwargs)
+        except Exception as exc:
+            try:
+                client.close()
+            except Exception:
+                pass
+            self._log(f"Copie automatique: connexion SSH impossible ({exc})")
+            if isinstance(exc, (socket.timeout, TimeoutError)):
+                cause = "le serveur ne repond pas (eteint ou hors du reseau du lycee)"
+            elif isinstance(exc, socket.gaierror):
+                cause = "le nom du serveur est introuvable"
+            elif isinstance(exc, getattr(paramiko, "AuthenticationException", ())):
+                cause = "le mot de passe ou la cle a ete refuse"
+            else:
+                cause = "la session n'a pas pu s'ouvrir"
+            raise OffsiteError(
+                f"Connexion au serveur impossible ({user}@{host}:{port}) : "
+                f"{cause}.\n\nLa copie reprendra a la prochaine occasion ; "
+                "aucune donnee n'est perdue sur le serveur."
+            ) from exc
+        self.client = client
+        try:
+            self.remote_home = self._exec_remote_simple("echo $HOME").strip()
+        except Exception:
+            self.remote_home = None
+        return client
+
+    # ── Protection du secret local (DPAPI Windows) ──
+
+    @staticmethod
+    def _dpapi(donnees, proteger):
+        """CryptProtectData / CryptUnprotectData, lies au compte Windows."""
+        if os.name != "nt":
+            return None
+        try:
+            import ctypes
+            from ctypes import wintypes
+        except Exception:
+            return None
+
+        class DonneesBlob(ctypes.Structure):
+            _fields_ = [
+                ("cbData", wintypes.DWORD),
+                ("pbData", ctypes.POINTER(ctypes.c_char)),
+            ]
+
+        tampon = ctypes.create_string_buffer(donnees, len(donnees))
+        entree = DonneesBlob(
+            len(donnees),
+            ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char)),
+        )
+        sortie = DonneesBlob()
+        try:
+            crypt32 = ctypes.windll.crypt32
+            kernel32 = ctypes.windll.kernel32
+        except Exception:
+            return None
+        fonction = (
+            crypt32.CryptProtectData if proteger else crypt32.CryptUnprotectData
+        )
+        ok = fonction(
+            ctypes.byref(entree),
+            None,
+            None,
+            None,
+            None,
+            0,
+            ctypes.byref(sortie),
+        )
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(sortie.pbData, sortie.cbData)
+        finally:
+            try:
+                kernel32.LocalFree(ctypes.cast(sortie.pbData, ctypes.c_void_p))
+            except Exception:
+                pass
+
+    def _offsite_proteger(self, secret):
+        chiffre = self._dpapi(str(secret or "").encode("utf-8"), True)
+        if chiffre is None:
+            raise OffsiteError(
+                "Windows n'a pas pu proteger le mot de passe pour la copie "
+                "automatique.\n\nLa copie manuelle reste disponible ; pour "
+                "l'automatiser, relance ce GUI depuis le poste Windows."
+            )
+        return base64.b64encode(chiffre).decode("ascii")
+
+    def _offsite_dechiffrer(self, chiffre):
+        try:
+            brut = base64.b64decode(chiffre.encode("ascii"), validate=True)
+        except Exception:
+            brut = b""
+        clair = self._dpapi(brut, False) if brut else None
+        if clair is None:
+            raise OffsiteError(
+                "Le mot de passe enregistre pour la copie automatique ne peut "
+                "plus etre lu (compte Windows different ou fichier modifie).\n\n"
+                "Ouvre le GUI, connecte-toi, puis reactive la copie automatique."
+            )
+        return clair.decode("utf-8", errors="replace")
+
+    # ── Tache planifiee Windows ──
+
+    @staticmethod
+    def _offsite_windows():
+        return os.name == "nt"
+
+    def _offsite_commande(self, args, timeout=60):
+        """Commande locale Windows, sans jamais laisser passer une trace brute."""
+        try:
+            proc = subprocess.run(
+                args, capture_output=True, text=True, timeout=timeout
+            )
+        except FileNotFoundError as exc:
+            raise OffsiteError(
+                "La commande Windows necessaire (schtasks ou PowerShell) est "
+                "introuvable sur ce poste.\n\nLa copie automatique se configure "
+                "depuis un poste Windows standard."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise OffsiteError(
+                "Windows n'a pas repondu dans le delai prevu.\n\n"
+                "Ferme la fenetre des taches planifiees si elle est ouverte, "
+                "puis reessaie."
+            ) from exc
+        return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+    def offsite_task_status(self):
+        """Etat de la tache planifiee, interroge separement du voyant."""
+        return self._offsite_task_state()
+
+    def _offsite_task_state(self):
+        """Etat de la tache planifiee, lu sans connexion SSH."""
+        if not self._offsite_windows():
+            return {
+                "available": False,
+                "installed": False,
+                "detail": "disponible seulement sur le poste Windows",
+            }
+        nom = OFFSITE_TACHE_NOM.replace("'", "''")
+        script = (
+            f"$n='{nom}'; try {{ "
+            "$t=Get-ScheduledTask -TaskName $n -ErrorAction Stop; "
+            "$i=Get-ScheduledTaskInfo -TaskName $n; "
+            "[pscustomobject]@{installed=$true; state=[string]$t.State; "
+            "last=[string]$i.LastRunTime; next=[string]$i.NextRunTime; "
+            "result=[int]$i.LastTaskResult} | ConvertTo-Json -Compress "
+            "} catch { '{\"installed\":false}' }"
+        )
+        try:
+            code, sortie = self._offsite_commande(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    script,
+                ],
+                timeout=30,
+            )
+        except OffsiteError as exc:
+            return {"available": False, "installed": False, "detail": str(exc)}
+        except Exception as exc:
+            return {
+                "available": False,
+                "installed": False,
+                "detail": f"lecture de la tache impossible ({exc})",
+            }
+        for ligne in reversed((sortie or "").strip().splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except ValueError:
+                continue
+            if not isinstance(donnees, dict):
+                continue
+            if not donnees.get("installed"):
+                return {"available": True, "installed": False}
+            return {
+                "available": True,
+                "installed": True,
+                "state": str(donnees.get("state") or ""),
+                "last": str(donnees.get("last") or ""),
+                "next": str(donnees.get("next") or ""),
+                "result": donnees.get("result"),
+            }
+        return {
+            "available": False,
+            "installed": False,
+            "detail": "etat de la tache illisible (PowerShell muet)",
+        }
+
+    def _offsite_creer_tache(self, heure):
+        if not self._offsite_windows():
+            raise OffsiteError(
+                "La copie automatique se cree depuis le poste Windows uniquement."
+            )
+        executable = Path(sys.executable)
+        pythonw = executable.with_name("pythonw.exe")
+        if pythonw.is_file():
+            executable = pythonw
+        script = Path(__file__).resolve()
+        xml = _offsite_xml_tache(
+            str(executable), str(script), heure, datetime.now().strftime("%Y-%m-%d")
+        )
+        chemin = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", suffix=".xml", delete=False, encoding="utf-16"
+            ) as fichier:
+                fichier.write(xml)
+                chemin = fichier.name
+            code, sortie = self._offsite_commande(
+                [
+                    "schtasks",
+                    "/Create",
+                    "/TN",
+                    OFFSITE_TACHE_NOM,
+                    "/XML",
+                    chemin,
+                    "/F",
+                ],
+                timeout=60,
+            )
+        except OSError as exc:
+            raise OffsiteError(
+                "Windows n'a pas pu preparer la tache planifiee.\n\n"
+                "Verifie que le dossier temporaire est accessible, puis reessaie."
+            ) from exc
+        finally:
+            if chemin:
+                try:
+                    os.unlink(chemin)
+                except OSError:
+                    pass
+        if code != 0:
+            self._log(f"Copie automatique: schtasks a echoue ({code}): {sortie.strip()[:400]}")
+            raise OffsiteError(
+                "La tache planifiee Windows n'a pas pu etre creee "
+                f"(code {code}).\n\n"
+                "Une strategie du lycee peut interdire les taches planifiees. "
+                "Dans ce cas, la copie manuelle « Récupérer la dernière "
+                "sauvegarde » reste disponible."
+            )
+        return True
+
+    def _offsite_serveur_actuel(self):
+        """Serveur et secret protege, prets pour la tache planifiee."""
+        if not self._offsite_windows():
+            raise OffsiteError(
+                "La copie automatique se configure depuis le poste Windows."
+            )
+        config = self._offsite_config()
+        if not str(config.get("dest_dir") or "").strip():
+            raise OffsiteError(
+                "Choisis d'abord le dossier de destination de la copie "
+                "(bouton « Choisir un dossier… »)."
+            )
+        host = str(self.state.get("host") or "").strip()
+        user = str(self.state.get("user") or "").strip()
+        if not host or not user:
+            raise OffsiteError(
+                "Connecte-toi d'abord au serveur : la copie automatique "
+                "enregistre cette connexion pour se lancer sans toi."
+            )
+        auth = str(self.state.get("auth") or "password").strip()
+        secret = ""
+        cle = ""
+        if auth == "key":
+            cle = str(self.state.get("key_path") or "").strip()
+            if not cle:
+                raise OffsiteError(
+                    "La cle SSH n'est pas renseignee dans les options de "
+                    "connexion : la tache ne pourrait pas se connecter."
+                )
+            pwd = str(self.state.get("password") or "")
+            if pwd:
+                secret = self._offsite_proteger(pwd)
+        else:
+            pwd = str(self.state.get("password") or "")
+            if not pwd:
+                raise OffsiteError(
+                    "Le mot de passe SSH n'est pas disponible : reconnecte-toi "
+                    "au serveur, puis reactive la copie automatique."
+                )
+            secret = self._offsite_proteger(pwd)
+        try:
+            port = int(str(self.state.get("port") or "22"))
+        except ValueError:
+            port = 22
+        return {
+            "host": host,
+            "port": port,
+            "user": user,
+            "auth": auth,
+            "key_path": cle,
+            "secret": secret,
+        }
+
+    def action_enable_offsite_task(self, hour=""):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Copie automatique hors-site")
+            return
+        heure = str(hour or OFFSITE_HEURE_DEFAUT).strip()
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", heure):
+            self._show_alert(
+                "Heure invalide",
+                "Choisis une heure au format HH:MM (par exemple 12:30).",
+            )
+            return
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            self._show_alert(
+                "Non connecte", f"{exc}. Clique sur Connecter, puis reactive la copie automatique."
+            )
+            return
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("l'activation de la copie", "[offsite]")
+            self._log(f"Copie automatique refusee: {exc.detail}")
+            return
+        try:
+            serveur = self._offsite_serveur_actuel()
+        except OffsiteError as exc:
+            self._show_alert("Copie automatique impossible", str(exc))
+            return
+        self._run_async(
+            "Activation de la copie automatique",
+            lambda: self._enable_offsite_worker(heure, serveur),
+        )
+
+    def _enable_offsite_worker(self, heure, serveur):
+        config = self._offsite_config()
+        config["hour"] = heure
+        config["server"] = serveur
+        try:
+            if not self._offsite_enregistrer_config(config):
+                raise OffsiteError(
+                    "La configuration de la copie automatique n'a pas pu etre "
+                    "enregistree. Verifie les droits de ton dossier personnel."
+                )
+            self._offsite_creer_tache(heure)
+        except OffsiteError as exc:
+            self._show_alert("Copie automatique impossible", str(exc))
+            raise
+        etat = self._offsite_task_state()
+        self._request_front_refresh("refreshOffsiteState")
+        if not etat.get("installed"):
+            self._show_alert(
+                "Tache creee mais introuvable",
+                "Windows a accepte la creation, mais la tache « "
+                f"{OFFSITE_TACHE_NOM} » reste illisible.\n\n"
+                "Ouvre le Planificateur de taches Windows pour verifier son "
+                "etat, puis rafraichis cette carte.",
+            )
+            return
+        prochaine = etat.get("next") or "prochaine execution inconnue"
+        self._show_alert(
+            "Copie automatique activee",
+            f"Windows copiera le dernier snapshot valide chaque jour a "
+            f"{heure}, et rattrapera l'heure manquee au prochain demarrage.\n\n"
+            f"Prochaine execution : {prochaine}\n\n"
+            "Si le serveur est eteint ou hors du reseau, la tache se termine "
+            "proprement et reessaiera le lendemain. Le serveur n'est jamais "
+            "modifie.",
+        )
+
+    def action_disable_offsite_task(self):
+        if not self._offsite_windows():
+            self._show_alert(
+                "Copie automatique",
+                "La tache planifiee se pilote depuis le poste Windows.",
+            )
+            return
+        self._run_async("Desactivation de la copie automatique", self._disable_offsite_worker)
+
+    def _disable_offsite_worker(self):
+        try:
+            code, sortie = self._offsite_commande(
+                ["schtasks", "/Delete", "/TN", OFFSITE_TACHE_NOM, "/F"],
+                timeout=60,
+            )
+        except OffsiteError as exc:
+            self._show_alert("Desactivation impossible", str(exc))
+            raise
+        etat = self._offsite_task_state()
+        if etat.get("installed"):
+            self._log(f"Copie automatique: suppression impossible ({sortie.strip()[:300]})")
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert(
+                "Desactivation impossible",
+                "La tache planifiee est encore active.\n\n"
+                "Ouvre le Planificateur de taches Windows, supprime « "
+                f"{OFFSITE_TACHE_NOM} », puis rafraichis cette carte.",
+            )
+            return
+        config = self._offsite_config()
+        config.pop("server", None)
+        self._offsite_enregistrer_config(config)
+        self._request_front_refresh("refreshOffsiteState")
+        self._show_alert(
+            "Copie automatique desactivee",
+            "La tache planifiee est supprimee et la connexion enregistree "
+            "pour la copie automatique est effacee.\n\n"
+            "Les copies deja presentes dans le dossier de destination sont "
+            "conservees ; la copie manuelle reste disponible.",
+        )
+
     # ─── Centre de controle : journal de sante et actions ───
 
     # Ports et pages des applications ouvertes depuis un bouton du journal.
@@ -4892,6 +5989,7 @@ exit 0
             pretgo_logs=pretgo_logs,
             icons_count=icons,
             icon_error=icon_error,
+            offsite=self.offsite_status(),
         )
         rapport["remote_dir"] = remote_dir
         rapport["env_file"] = env_path
@@ -5191,6 +6289,12 @@ def main():
     if eel is None:
         print("ERROR: Eel is required. Run: pip install eel")
         sys.exit(1)
+
+    if "--pull-backup" in sys.argv:
+        # Entree silencieuse de la tache planifiee Windows : aucune fenetre,
+        # aucune traceback a l'ecran, un code de sortie exploitable.
+        backend = FabSuiteBackend()
+        sys.exit(backend.pull_backup_cli())
 
     web_dir = str(Path(__file__).resolve().parent / "web")
     eel.init(web_dir)

@@ -129,3 +129,37 @@ le serveur ne connait pas encore.
    fait un snapshot verifie avant de reprendre le depot et de reconstruire.
 4. La ligne technique du serveur est dans le journal du GUI, jamais dans la
    boite de dialogue.
+
+## 10. Copie hors-site tiree par le poste Windows
+
+Le serveur du lycee n'a pas de cible externe : c'est le poste de l'operateur
+qui se connecte et recopie, en lecture seule. Rien n'est pousse ni modifie sur
+le serveur.
+
+1. Onglet « Serveur SSH » : se connecter, puis dans la carte « Copie hors-site
+   (ce poste) », cliquer sur « Choisir un dossier… » (disque USB, dossier
+   OneDrive/Nextcloud synchronise ou NAS monte). Le dossier est memorise.
+2. Cliquer sur « Récupérer la dernière sauvegarde » : le GUI choisit le
+   dernier snapshot **valide**, le copie dans
+   `<dossier>/FabSuite-copies/<snapshot>`, verifie les tailles et les
+   empreintes SHA-256 du manifeste, du marqueur et des archives, puis
+   affiche nom, date, taille, destination, duree et resultat du controle.
+3. Regler l'heure proposee, puis cliquer sur « Activer la copie automatique ».
+   Windows cree une tache quotidienne qui rattrape l'heure manquee au
+   redemarrage et lance `pythonw.exe fabsuite_ssh_gui.py --pull-backup` sans
+   fenetre. Le nom du serveur et l'utilisateur sont enregistres sur le poste
+   (necessaires a la tache), et le mot de passe SSH est chiffre par DPAPI, lie
+   au compte Windows. « Désactiver » efface cette connexion.
+4. La ligne « Dernière copie hors-site » et le controle « Copie hors-site » de
+   la carte Sante distinguent explicitement deux choses : le serveur
+   sauvegarde (snapshot local) et une copie existe hors du serveur. Vert
+   < 7 jours, jaune < 30 jours, rouge au-dela ou sans aucune copie.
+5. Conservation : seules les copies du sous-dossier `FabSuite-copies` sont
+   concernees, 7 au maximum, et jamais la plus recente. Aucun fichier du
+   serveur n'est supprime ni deplace.
+6. « Désactiver » supprime la tache Windows et efface la connexion
+   enregistree ; les copies deja faites restent sur le disque. La copie
+   manuelle reste disponible et n'a besoin d'aucun secret enregistre.
+7. Serveur eteint ou hors du reseau du lycee : la tache se termine proprement,
+   ecrit un etat lisible (visible dans la ligne du voyant) et reessaie le
+   lendemain. Aucune fenetre d'erreur ne bloque le poste.
