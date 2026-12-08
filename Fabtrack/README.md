@@ -633,6 +633,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.22.2 — 2026-12-08
+
+#### Retrait de l'icône maison de la navigation
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+
+---
+
 ### v2.22.1 — 2026-12-08
 
 #### Retour discret au lanceur FabHome

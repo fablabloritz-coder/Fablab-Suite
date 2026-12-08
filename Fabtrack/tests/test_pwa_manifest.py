@@ -60,14 +60,6 @@ class FabtrackPwaTests(unittest.TestCase):
             {icon['sizes'] for icon in data['icons']},
             {'192x192', '512x512'})
 
-    def test_retour_fabhome_present_sur_accueil(self):
-        response = self.client.get('/')
-        self.assertEqual(response.status_code, 200)
-        page = response.get_data(as_text=True)
-        self.assertIn('id="fabsuiteHomeLink"', page)
-        self.assertIn('target="fabsuite-fabhome"', page)
-        self.assertIn('js/fabsuite-home-link.js', page)
-
     def test_icones_existent_aux_bonnes_dimensions(self):
         for size in (192, 512):
             path = os.path.join(

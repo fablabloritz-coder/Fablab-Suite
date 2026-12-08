@@ -36,6 +36,8 @@
         </header>
 
         <main class="lz-main">
+            <a class="lz-back lz-return" id="shortcutReturn"
+               href="{{ url_for('launcher.home') }}" data-shortcut-return>&larr; Retour</a>
             <section class="lz-head">
                 <h1 class="lz-greet">Raccourcis et groupes</h1>
                 <p class="lz-lede">Les groupes et leurs tuiles apparaissent sur le lanceur dans cet ordre. Chaque groupe peut être affiché ou masqué ; un groupe vide reste invisible sur l'accueil.</p>
@@ -268,5 +270,49 @@
         </main>
     </div>
     <script src="{{ static_asset('js/launcher.js') }}"></script>
+    <script>
+    /* Le lien fonctionne sans ce script ; il previent seulement quand un
+       formulaire de la page contient des changements non enregistres. */
+    (function () {
+        'use strict';
+        var retour = document.getElementById('shortcutReturn');
+        if (!retour) return;
+
+        function empreinte(formulaire) {
+            try {
+                var morceaux = [];
+                new FormData(formulaire).forEach(function (valeur, nom) {
+                    if (typeof valeur === 'string') morceaux.push(nom + '=' + valeur);
+                });
+                return morceaux.sort().join('\u0000');
+            } catch (erreur) {
+                return '';
+            }
+        }
+
+        var etats = [];
+        Array.prototype.forEach.call(
+            document.querySelectorAll('.lz-main form'),
+            function (formulaire) {
+                etats.push({ element: formulaire, empreinte: empreinte(formulaire) });
+            }
+        );
+
+        function modifie() {
+            return etats.some(function (etat) {
+                return empreinte(etat.element) !== etat.empreinte;
+            });
+        }
+
+        retour.addEventListener('click', function (evenement) {
+            if (!modifie()) return;
+            var quitter = window.confirm(
+                'Des modifications ne sont pas enregistrées sur cette page.\n\n' +
+                'Quitter sans les enregistrer ?'
+            );
+            if (!quitter) evenement.preventDefault();
+        });
+    })();
+    </script>
 </body>
 </html>

@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.18.2",
+      "date": "2026-12-08",
+      "title": "Retrait de l'icône maison et du bouton flottant",
+      "notes": [
+        "L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.",
+        "Le bouton flottant du tableau de bord TV est retiré : l'écran garde ses widgets et ses couleurs."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.2"
+    },
+    {
       "version": "3.18.1",
       "date": "2026-12-08",
       "title": "Retour discret au lanceur FabHome",

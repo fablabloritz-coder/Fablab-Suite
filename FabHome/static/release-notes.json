@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.38.2",
+      "date": "2026-12-08",
+      "title": "Retour vers l'accueil depuis les raccourcis",
+      "notes": [
+        "La page « Raccourcis et groupes » a un lien « ← Retour » discret, toujours visible en haut pendant le défilement, qui ramène à l'accueil.",
+        "Le lien marche sans JavaScript, à la souris comme au clavier. Si un formulaire contient des changements non enregistrés, une confirmation propose de rester sur la page.",
+        "Le nom de fenêtre publié par FabHome est retiré : les applications ne s'en servent plus."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.38.2"
+    },
+    {
       "version": "1.38.1",
       "date": "2026-12-08",
       "title": "Retour des applications vers le lanceur",

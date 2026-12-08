@@ -951,6 +951,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.28.3 — 2026-12-08
+
+#### Retrait de l'icône maison de la navigation
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+- La barre de navigation retrouve exactement ses boutons, ses fonds et ses couleurs d'avant.
+
+---
+
 ### v1.28.2 — 2026-12-08
 
 #### Salles lues datées du jour de la tournée

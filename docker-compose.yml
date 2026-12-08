@@ -101,8 +101,6 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       TZ: ${TZ:-Europe/Paris}
-      # Port public de FabHome : point de retour depuis la navigation.
-      FABHOME_PORT: ${FABHOME_PORT:-3001}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
@@ -148,8 +146,6 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       TZ: ${TZ:-Europe/Paris}
-      # Port public de FabHome : point de retour depuis la navigation.
-      FABHOME_PORT: ${FABHOME_PORT:-3001}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
       PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}
@@ -203,8 +199,6 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       TZ: ${TZ:-Europe/Paris}
-      # Port public de FabHome : point de retour depuis la navigation.
-      FABHOME_PORT: ${FABHOME_PORT:-3001}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
       # l'URL de l'API et le jeton partagé, jamais un identifiant Pronote.
@@ -267,8 +261,6 @@ services:
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
-      # Port public de FabHome : point de retour depuis la navigation.
-      FABHOME_PORT: ${FABHOME_PORT:-3001}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
     healthcheck:
