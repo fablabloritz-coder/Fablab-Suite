@@ -2,10 +2,15 @@ name: GitHub release
 
 # Un tag <app>-vX.Y.Z poussé publie la release correspondante avec les notes
 # déjà présentes dans static/release-notes.json (aucune note n'est inventée ici).
+#
+# Les tags `fabsuite-gui-vX.Y` sont exclus : le GUI SSH n'a pas de
+# static/release-notes.json et sa release est rédigée manuellement. Sans cette
+# exclusion, chaque release du GUI laissait un job « Release du tag » en échec.
 on:
   push:
     tags:
       - "*-v*"
+      - "!fabsuite-gui-*"
 
 permissions:
   contents: write
