@@ -18,8 +18,6 @@ import mimetypes
 app = Flask(__name__)
 mimetypes.add_type('application/manifest+json', '.webmanifest')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
-# Port public de FabHome, pour le retour au lanceur depuis la barre de navigation.
-app.config['FABHOME_PORT'] = (os.environ.get('FABHOME_PORT') or '3000').strip()
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
 

@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.22.2",
+      "date": "2026-12-08",
+      "title": "Retrait de l'icône maison de la navigation",
+      "notes": [
+        "L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.22.2"
+    },
+    {
       "version": "2.22.1",
       "date": "2026-12-08",
       "title": "Retour discret au lanceur FabHome",

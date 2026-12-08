@@ -16,8 +16,6 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       TZ: ${TZ:-Europe/Paris}
-      # Port public de FabHome, pour le retour au lanceur.
-      FABHOME_PORT: ${FABHOME_PORT:-3001}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
       PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}

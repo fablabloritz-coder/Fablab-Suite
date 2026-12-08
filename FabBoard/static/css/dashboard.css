@@ -993,28 +993,6 @@ html {
     background-repeat: no-repeat;
 }
 
-/* ========== RETOUR AU LANCEUR ========== */
-.dashboard-home-link {
-    position: fixed;
-    left: 1rem;
-    bottom: 1rem;
-    z-index: 900;
-    opacity: 0.35;
-    color: #f8f9fa !important;
-    border-color: rgba(248, 249, 250, 0.75) !important;
-    background: rgba(15, 23, 42, 0.35) !important;
-}
-.dashboard-home-link:hover,
-.dashboard-home-link:focus-visible {
-    opacity: 1;
-    color: #fff !important;
-    background: rgba(15, 23, 42, 0.6) !important;
-}
-.dashboard-home-link:focus-visible {
-    outline: 2px solid #f8f9fa;
-    outline-offset: 2px;
-}
-
 /* ========== RESPONSIVE ========== */
 @media (max-width: 768px) {
     .slide-indicator {

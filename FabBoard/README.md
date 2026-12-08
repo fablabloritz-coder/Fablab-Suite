@@ -628,6 +628,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.18.2 — 2026-12-08
+
+#### Retrait de l'icône maison et du bouton flottant
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+- Le bouton flottant du tableau de bord TV est retiré : l'écran garde ses widgets et ses couleurs.
+
+---
+
 ### v3.18.1 — 2026-12-08
 
 #### Retour discret au lanceur FabHome

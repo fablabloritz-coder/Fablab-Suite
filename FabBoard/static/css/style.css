@@ -192,35 +192,3 @@ body.light-mode .table {
 #source-type-help {
     min-height: 1.25rem;
 }
-
-/* Retour FabHome : icône compacte, sans élargir la barre existante. */
-.navbar .fabsuite-home-link {
-    width: 16px;
-    height: 40px;
-    padding: 0 !important;
-    margin-right: -16px !important;
-    flex: 0 0 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    left: -16px;
-    color: rgba(255, 255, 255, 0.85) !important;
-}
-.navbar .fabsuite-home-link:hover,
-.navbar .fabsuite-home-link:focus-visible {
-    color: #fff !important;
-}
-.navbar .fabsuite-home-link:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 0;
-}
-.navbar .fabsuite-home-link i { font-size: 14px; }
-
-body.light-mode .navbar .fabsuite-home-link {
-    color: #212529 !important;
-}
-body.light-mode .navbar .fabsuite-home-link:hover,
-body.light-mode .navbar .fabsuite-home-link:focus-visible {
-    color: var(--primary-color) !important;
-}

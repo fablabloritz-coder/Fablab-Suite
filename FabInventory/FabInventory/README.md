@@ -301,6 +301,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.13.2 — 2026-12-08
+
+#### Retrait de l'icône maison de la navigation
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+
+---
+
 ### v2.13.1 — 2026-12-08
 
 #### Retour discret au lanceur FabHome

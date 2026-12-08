@@ -121,10 +121,6 @@ class FabHomeLauncherTests(unittest.TestCase):
             self.assertIn(description, body)
         self.assertIn("MES RACCOURCIS", body)
 
-    def test_accueil_se_nomme_pour_le_retour_des_applications(self):
-        body = self._home()
-        self.assertIn("window.name = 'fabsuite-fabhome'", body)
-
     def test_accueil_affiche_la_date_du_jour(self):
         body = self._home()
         self.assertRegex(body, r'<(?:span|p)[^>]*class="lz-date"[^>]*>[^<]+</')
@@ -349,6 +345,34 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('data-shortcut-library', body)
         self.assertIn('data-shortcut-favicon', body)
         self.assertIn('data-shortcut-icon', body)
+
+    def test_ecran_d_edition_a_un_retour_vers_l_accueil(self):
+        for url in ('/raccourcis', '/raccourcis?edit=1'):
+            with self.subTest(url=url):
+                body = self.admin.get(url).get_data(as_text=True)
+                self.assertIn('id="shortcutReturn"', body)
+                self.assertIn('class="lz-back lz-return"', body)
+                self.assertIn('href="/"', body)
+                self.assertIn('&larr; Retour', body)
+
+    def test_le_retour_protege_les_modifications_non_enregistrees(self):
+        body = self.admin.get('/raccourcis').get_data(as_text=True)
+        self.assertIn("#shortcutReturn, [data-return-home]", body)
+        self.assertIn('data-return-home', body)
+        self.assertIn('new FormData(', body)
+        self.assertIn('window.confirm(', body)
+        self.assertIn('evenement.preventDefault()', body)
+        self.assertIn('Des modifications ne sont pas enregistrées', body)
+
+    def test_style_du_retour_reste_visible_et_discret(self):
+        chemin = os.path.join(
+            os.path.dirname(__file__), '..', 'static', 'css', 'launcher.css')
+        with open(chemin, encoding='utf-8') as fichier:
+            css = fichier.read()
+        bloc = css.split('.lz-return {', 1)[1].split('}', 1)[0]
+        self.assertIn('position: sticky', bloc)
+        self.assertIn('top: 0', bloc)
+        self.assertIn('border-radius: 999px', bloc)
 
     # ── Groupes de raccourcis ────────────────────────────
 

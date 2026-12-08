@@ -272,6 +272,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.38.2 — 2026-12-08
+
+#### Retour vers l'accueil depuis les raccourcis
+
+- La page « Raccourcis et groupes » a un lien « ← Retour » discret, toujours visible en haut pendant le défilement, qui ramène à l'accueil.
+- Le lien marche sans JavaScript, à la souris comme au clavier. Si un formulaire contient des changements non enregistrés, une confirmation propose de rester sur la page.
+- Le nom de fenêtre publié par FabHome est retiré : les applications ne s'en servent plus.
+
+---
+
 ### v1.38.1 — 2026-12-08
 
 #### Retour des applications vers le lanceur

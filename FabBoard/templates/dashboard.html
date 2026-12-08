@@ -33,16 +33,6 @@
     </div>
 </div>
 
-<!-- Retour discret au lanceur : le dashboard TV n'a pas de barre de navigation. -->
-<a class="btn btn-sm btn-outline-light dashboard-home-link" id="fabsuiteHomeLink"
-   href="{{ request.scheme }}://{{ request.hostname }}:{{ config.get('FABHOME_PORT', '3000') }}/"
-   target="fabsuite-fabhome"
-   data-fabsuite-home-port="{{ config.get('FABHOME_PORT', '3000') }}"
-   title="Retour au lanceur FabHome"
-   aria-label="Retour au lanceur FabHome">
-    <i class="bi bi-house-door-fill" aria-hidden="true"></i>
-</a>
-
 <!-- Overlay override persistant — fixed au-dessus de tout, jamais détruit -->
 <div id="override-overlay" class="override-overlay" role="alert" aria-live="assertive" aria-atomic="true">
     <!-- Média : vidéo et image partagent le même espace, seul l'un est visible -->
