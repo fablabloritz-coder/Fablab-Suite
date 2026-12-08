@@ -131,6 +131,18 @@ fiche n'interroge pas d'emploi du temps. Sans salle, elle affiche le **lieu de
 repli** configuré dans la page (cantine, vie scolaire, secrétariat…) ou
 « Sans salle » si aucun lieu n'est configuré. Aucune salle n'est inventée.
 
+**Personnes sans salle** : un professeur libre sans salle des professeurs, un
+adulte sans lieu de repli ou un enseignant sans emploi du temps n'est ni muet
+ni placé dans une salle au hasard. Il apparaît dans la carte **« Sans salle —
+à localiser »** de `/tournee` et dans une section dédiée de la feuille
+imprimable, avec le badge « Salle inconnue », la raison sur sa ligne (pas
+d'emploi du temps, salle absente de l'EDT, aucun cours ni salle des
+professeurs connu) et son matériel. Deux fiches PretGo du même professeur
+(`DORN Daniel` et `#DORN`) sont fusionnées en une seule ligne : matériels
+repris, mention « Doublon d'identifiant … fusionné », jamais deux arrêts ni
+deux salles contradictoires. Le rapprochement d'un nom seul n'a lieu que
+s'il ne correspond qu'à une personne de la tournée.
+
 La sélection prend **tous les retards** par défaut, avec un plafond de sécurité
 de **150 élèves** (`SAFETY_LIMIT` dans `tournee_lib.py`) : le coût Pronote est
 d'une liste et d'un emploi du temps par **classe**, pas par élève. Quand la
@@ -278,7 +290,10 @@ une ligne par élève : case à cocher dessinée en CSS, nom, classe et matérie
 L'en-tête papier indique la date, l'heure de génération, l'ordre de visite, le
 nombre d'arrêts et d'élèves, la sélection partielle éventuelle et le rappel
 « feuille de saisie — à reporter dans PretGo au retour ». Les en-têtes de
-colonnes sont répétés si le tableau dépasse une page.
+colonnes sont répétés si le tableau dépasse une page. Une section finale
+**« Sans salle — à localiser »** liste les personnes sans salle connue
+(personne, classe ou fonction, matériel, motif) pour qu'elles ne disparaissent
+jamais du papier ; elle ne compte ni comme arrêt ni comme élève.
 
 Pour obtenir un PDF, ouvrir la page puis utiliser **Imprimer → Enregistrer au
 format PDF** du navigateur (Ctrl+P ou Cmd+P). Aucune dépendance n'est ajoutée et

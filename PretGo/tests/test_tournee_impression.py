@@ -222,6 +222,48 @@ class ModeleTest(unittest.TestCase):
         self.assertEqual(row["professeur"], impression.EMPTY_TEACHER)
         self.assertEqual(row["classe"], "506")
 
+    def test_personnes_sans_salle_restent_sur_le_papier_avec_la_raison(self):
+        data = {
+            "stops": [arret("10:10", "11:05", "L101", [eleve("DUPONT Marie")])],
+            "sans_salle": [
+                {
+                    "name": "DORN Daniel",
+                    "class": "",
+                    "personnel_label": "Professeur",
+                    "materiel": ["Calculatrice"],
+                    "status": "personnel",
+                    "sans_salle": True,
+                    "sans_salle_raison": "aucun cours ni salle des professeurs connu",
+                    "duplicate_note": "Doublon d'identifiant : #DORN fusionné.",
+                }
+            ],
+        }
+        modele = self.modele(data)
+        sections = [
+            section
+            for section in modele["sections"]
+            if section.get("type") == impression.SANS_SALLE_TYPE
+        ]
+        self.assertEqual(len(sections), 1)
+        self.assertEqual(sections[0]["zone"], impression.SECTION_SANS_SALLE)
+        row = sections[0]["rows"][0]
+        self.assertEqual(row["personne"], "DORN Daniel")
+        self.assertEqual(row["salle"], impression.EMPTY_ROOM)
+        self.assertEqual(row["heure"], impression.EMPTY_TIME)
+        self.assertIn("aucun cours ni salle des professeurs connu", row["motif"])
+        self.assertIn(impression.EMPTY_ROOM, row["motif"])
+        self.assertIn("#DORN", row["motif"])
+        self.assertEqual(modele["nb_sans_salle"], 1)
+        # Les compteurs d'arrets et d'eleves ne melangent jamais les adultes.
+        self.assertEqual(modele["nb_eleves"], 1)
+        personnes = [
+            row.get("personne")
+            for page in modele["pages"]
+            for section in page["sections"]
+            for row in section["rows"]
+        ]
+        self.assertIn("DORN Daniel", personnes)
+
     def test_etablissement_et_compteurs(self):
         modele = self.modele(jeu_realiste())
         self.assertEqual(modele["etablissement"], "Lycee Henri Loritz")
@@ -290,6 +332,48 @@ class GabaritTest(unittest.TestCase):
             tri_label="Disposition de mon etablissement",
         )
         return modele, self.template.render(modele=modele, error=None)
+
+    def test_une_personne_sans_salle_seule_imprime_sa_section(self):
+        data = {
+            "stops": [],
+            "sans_salle": [
+                {
+                    "name": "DORN Daniel",
+                    "class": "",
+                    "personnel_label": "Professeur",
+                    "materiel": ["Badge"],
+                    "status": "personnel",
+                    "sans_salle": True,
+                    "sans_salle_raison": "aucun emploi du temps de professeur",
+                }
+            ],
+        }
+        modele, html = self.rendre(data)
+        self.assertTrue(modele["pages"])
+        self.assertIn("Sans salle — à localiser", html)
+        self.assertIn("DORN Daniel", html)
+        self.assertIn("aucun emploi du temps de professeur", html)
+        self.assertIn("Salle non précisée", html)
+
+    def test_nom_sans_salle_est_echappe(self):
+        data = {
+            "stops": [],
+            "sans_salle": [
+                {
+                    "name": "<script>alert('x')</script>",
+                    "class": "",
+                    "materiel": [],
+                    "status": "personnel",
+                    "sans_salle": True,
+                    "sans_salle_raison": "<b>aucune salle</b>",
+                }
+            ],
+        }
+        _modele, html = self.rendre(data)
+        self.assertNotIn("<script>alert", html)
+        self.assertIn("&lt;script&gt;alert", html)
+        self.assertNotIn("<b>aucune salle</b>", html)
+        self.assertIn("&lt;b&gt;aucune salle", html)
 
     def test_entete_de_suite_et_pieds_de_page(self):
         modele, html = self.rendre(jeu_realiste())

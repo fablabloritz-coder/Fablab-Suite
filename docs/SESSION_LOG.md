@@ -8691,3 +8691,40 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Une vraie imprimante et un vrai papier ; la tournée réelle du jour.
 - Le comportement des césures et des polices propres au pilote d'impression
   de Steven (Arial disponible, marges non rognées).
+
+## 2026-12-08 — P47 : les professeurs sans salle restent dans la tournée
+
+**Objectif** : deux professeurs sans salle, dont `DORN Daniel` en doublon avec
+`#DORN` sans EDT, n'apparaissaient pas sur la feuille et pouvaient produire
+deux lignes contradictoires. Ils doivent rester visibles avec la raison, sans
+inventer de salle.
+
+- `tournee_lib` : `Report.sans_salle` et clé `sans_salle` sérialisée ; chaque
+  fiche sans salle porte `sans_salle`, `sans_salle_raison` (pas d'emploi du
+  temps, EDT indisponible, aucun cours ni salle des professeurs connu) et
+  éventuellement `duplicate_note`.
+- Fusion des doublons d'identifiant avant la création des arrêts : même
+  personnel Pronote (`matched_name`) ou même nom ; matériels repris, fiche la
+  plus lisible gardée, mention « Doublon d'identifiant … fusionné ». Un nom
+  seul (`#DORN`) n'est rapproché que s'il ne correspond qu'à une personne.
+  Deux cours réellement différents d'un même professeur restent deux arrêts.
+- Une leçon dont la salle manque dans Pronote est libellée « Salle inconnue »
+  avec la raison, au lieu du code interne `inconnue`.
+- `/tournee` : carte « Sans salle — à localiser » avec badge « Salle inconnue »,
+  raison, doublon et matériel ; la carte Personnel ne garde que les personnes
+  avec un lieu connu.
+- Feuille imprimable : section finale « Sans salle — à localiser » (Personne,
+  Classe / fonction, Matériel, Motif), comptée à part des arrêts et des élèves ;
+  pagination et échappement HTML conservés.
+- Tests : 10 ajoutés (professeur sans salle, sans EDT, doublon `#DORN`, même
+  cours en double, salle absente, section papier et échappement). PretGo 402
+  tests OK, racine 663 OK (5 ignorés), `ruff` propre.
+- PretGo 1.30.1 et notes de version.
+
+**Vérifié**
+- Captures Chromium réelles de `/tournee` et `/tournee/imprimer` avec deux
+  personnes sans salle : `artifacts/p47/p47-tournee-sans-salle.png` et
+  `p47-feuille-sans-salle.png` (section papier complète, motif lisible).
+
+**Non vérifié**
+- Une vraie imprimante et un vrai papier ; la tournée réelle de l'après-midi.

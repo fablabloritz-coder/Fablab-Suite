@@ -20,11 +20,13 @@ from tournee_lib import (  # noqa: E402
     DEFAULT_DAY_END,
     DEFAULT_DAY_START,
     NO_KNOWN_PLACE,
+    NO_ROOM_LABEL,
     Person,
     PronoteGateway,
     Student,
     build_report,
     normalize_day_range,
+    report_to_dict,
 )
 
 DAY = dt.date(2026, 12, 7)
@@ -476,6 +478,96 @@ class AdultTests(unittest.TestCase):
         self.assertFalse(entry.fallback)
         self.assertIn("emploi du temps du professeur indisponible", entry.recommendation)
         self.assertNotIn("Vie scolaire", entry.recommendation)
+
+    def test_teacher_without_a_known_room_stays_visible_with_its_reason(self):
+        teacher = self._teacher()
+        report = report_for(
+            gateway([], personnel=[teacher], person_lessons=[]),
+            at=dt.time(10, 0),
+            people=[student("MARTIN", "Eric", "", "prof")],
+            start=DEFAULT_DAY_START,
+            end=DEFAULT_DAY_END,
+        )
+
+        self.assertEqual(report.stops, [])
+        self.assertEqual(len(report.personnel), 1)
+        self.assertEqual(len(report.sans_salle), 1)
+        entry = report.sans_salle[0]
+        self.assertEqual(entry.student.name, "MARTIN Eric")
+        self.assertEqual(entry.recommended_room, "")
+        line = report_to_dict(report)["sans_salle"][0]
+        self.assertTrue(line["sans_salle"])
+        self.assertIn(
+            "aucun cours ni salle des professeurs", line["sans_salle_raison"]
+        )
+
+    def test_teacher_without_a_timetable_says_the_reason(self):
+        teacher = self._teacher(identifier="")
+        report = report_for(
+            gateway([], personnel=[teacher]),
+            at=dt.time(10, 0),
+            people=[student("MARTIN", "Eric", "", "prof")],
+            start=DEFAULT_DAY_START,
+            end=DEFAULT_DAY_END,
+        )
+
+        line = report_to_dict(report)["sans_salle"][0]
+        self.assertIn("aucun emploi du temps de professeur", line["sans_salle_raison"])
+
+    def test_duplicate_identifier_of_a_teacher_gives_one_visible_line(self):
+        teacher = Person(
+            name="M. DORN Daniel",
+            kind="professeur",
+            category="professeur",
+            label="Professeur",
+            identifier="7",
+        )
+        doublon = student("#DORN", "", "#DORN", "b")
+        doublon.materiel = ["Badge"]
+        complet = student("DORN", "Daniel", "", "a")
+        complet.materiel = ["Calculatrice"]
+        report = report_for(
+            gateway([], personnel=[teacher], person_lessons=[]),
+            at=dt.time(10, 0),
+            people=[doublon, complet],
+            start=DEFAULT_DAY_START,
+            end=DEFAULT_DAY_END,
+        )
+
+        self.assertEqual(len(report.personnel), 1)
+        self.assertEqual(len(report.sans_salle), 1)
+        entry = report.sans_salle[0]
+        self.assertEqual(entry.student.name, "DORN Daniel")
+        self.assertEqual(sorted(entry.student.materiel), ["Badge", "Calculatrice"])
+        self.assertIn("#DORN", entry.duplicate_note)
+        line = report_to_dict(report)["sans_salle"][0]
+        self.assertIn("#DORN", line["duplicate_note"])
+
+    def test_duplicate_records_of_the_same_lesson_do_not_duplicate_a_stop(self):
+        teacher = self._teacher()
+        lessons = [lesson(10, 0, 11, 0, room="L120", teacher="M. MARTIN Eric")]
+        report = report_for(
+            gateway([], personnel=[teacher], person_lessons=lessons),
+            at=dt.time(10, 30),
+            people=[
+                student("MARTIN", "Eric", "", "a"),
+                student("#MARTIN", "", "#MARTIN", "b"),
+            ],
+        )
+
+        self.assertEqual(len(report.stops), 1)
+        self.assertEqual(len(report.stops[0].entries), 1)
+        self.assertIn("#MARTIN", report.stops[0].entries[0].duplicate_note)
+
+    def test_lesson_without_a_room_is_labelled_salle_inconnue(self):
+        report = report_for(
+            gateway([lesson(10, 0, 11, 0, room="")]), at=dt.time(10, 30)
+        )
+
+        self.assertEqual(report.stops[0].room, NO_ROOM_LABEL)
+        self.assertIn(
+            "salle non précisée", report.stops[0].entries[0].recommendation
+        )
 
 
 if __name__ == "__main__":

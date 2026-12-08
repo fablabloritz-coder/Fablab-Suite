@@ -411,6 +411,64 @@ class TourneePageTests(unittest.TestCase):
         self.assertIn("Ordre de visite", print_body)
         self.assertIn("Créneau, puis salle", print_body)
 
+    def test_page_shows_people_without_a_room_and_their_reason(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["personnel"] = []
+        payload["sans_salle"] = [
+            {
+                "name": "DORN <script>alert(1)</script>",
+                "class": "",
+                "personnel_label": "Professeur",
+                "materiel": ["Calculatrice"],
+                "status": "personnel",
+                "sans_salle": True,
+                "sans_salle_raison": "aucun cours ni salle des professeurs connu",
+                "duplicate_note": "Doublon d'identifiant : #DORN fusionné.",
+            }
+        ]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._url())
+
+        body = response.get_data(as_text=True)
+        self.assertIn("Sans salle — à localiser", body)
+        self.assertIn("Salle inconnue", body)
+        self.assertIn("aucun cours ni salle des professeurs connu", body)
+        self.assertIn("Doublon d", body)
+        self.assertIn("&lt;script&gt;alert", body)
+        self.assertNotIn("<script>alert", body)
+
+    def test_print_sheet_keeps_people_without_a_room(self):
+        from routes import tournee as tournee_route
+
+        payload = self._fixture()
+        payload["sans_salle"] = [
+            {
+                "name": "DORN Daniel",
+                "class": "",
+                "personnel_label": "Professeur",
+                "materiel": ["Calculatrice"],
+                "status": "personnel",
+                "sans_salle": True,
+                "sans_salle_raison": "aucun cours ni salle des professeurs connu",
+                "duplicate_note": "Doublon d'identifiant : #DORN fusionné.",
+            }
+        ]
+        with mock.patch.object(
+            tournee_route, "get_tournee", return_value=payload
+        ):
+            response = self.admin.get(self._print_url())
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Sans salle — à localiser", body)
+        self.assertIn("DORN Daniel", body)
+        self.assertIn("aucun cours ni salle des professeurs connu", body)
+        self.assertIn("Salle non précisée", body)
+
     def test_print_page_labels_a_teacher_instead_of_classe_inconnue(self):
         from routes import tournee as tournee_route
 

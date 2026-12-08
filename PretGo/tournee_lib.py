@@ -25,7 +25,7 @@ import tempfile
 import unicodedata
 import zipfile
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterator, Optional
@@ -153,6 +153,7 @@ MODE_WINDOW = "window"
 FALLBACK_SETTING_KEY = "tournee_lieu_repli"
 FALLBACK_LABEL = "Lieu de repli"
 NO_FALLBACK_LABEL = "Sans salle"
+NO_ROOM_LABEL = "Salle inconnue"
 NO_KNOWN_PLACE = "Pas de lieu connu pour ce créneau"
 
 # Libelles de salle des professeurs rencontres dans les emplois du temps.
@@ -267,6 +268,9 @@ class RouteEntry:
     room_change: Optional[dict[str, str]] = None
     ends_before_tour: str = ""
     fallback: bool = False
+    # Professeur ou personnel verse sous deux identifiants : la ligne garde
+    # une trace de la fusion au lieu d'afficher deux arrets contradictoires.
+    duplicate_note: str = ""
 
 
 @dataclass
@@ -287,6 +291,9 @@ class Report:
     no_course: list[RouteEntry]
     unresolved: list[RouteEntry]
     pronote_requests: int
+    # Personnes a retrouver sans aucune salle connue : elles ne disparaissent
+    # ni de l'ecran ni de la feuille, aucune salle n'est inventee.
+    sans_salle: list[RouteEntry] = field(default_factory=list)
     personnel: list[RouteEntry] = field(default_factory=list)
     off_pause: list[RouteEntry] = field(default_factory=list)
     off_eps: list[RouteEntry] = field(default_factory=list)
@@ -635,6 +642,159 @@ def _match_personnel(student: Student, people: list[Person]) -> list[Person]:
             continue
         matches.append(person)
     return matches
+
+
+def _person_key_text(value: str) -> str:
+    """Nom compact pour comparer deux fiches de la meme personne."""
+    return "".join(_person_tokens(value))
+
+
+def _entry_person_key(entry: RouteEntry) -> Optional[tuple[str, str]]:
+    """Identite d'une personne pour fusionner ses doublons d'identifiant.
+
+    Deux fiches PretGo (``DORN Daniel`` et ``#DORN``) qui pointent vers le
+    meme personnel Pronote partagent la meme cle. Les eleves d'une vraie
+    classe ne sont jamais fusionnes entre eux.
+    """
+    if entry.matched_name:
+        return ("personnel", _person_key_text(entry.matched_name))
+    if entry.status in (
+        "personnel",
+        "personnel_ambigue",
+        "classe_inconnue",
+        "classe_introuvable",
+    ):
+        name = _person_key_text(entry.student.name)
+        return ("nom", name) if name else None
+    return None
+
+
+def _display_score(entry: RouteEntry) -> tuple[int, int, int, int]:
+    """Garde de preference la fiche qui a un cours et un nom complet lisible."""
+    name = entry.student.name
+    return (
+        1 if entry.lesson is not None else 0,
+        0 if "#" in name else 1,
+        len(_person_tokens(name)),
+        len(name),
+    )
+
+
+def _merge_duplicate_entry(first: RouteEntry, second: RouteEntry) -> RouteEntry:
+    """Une seule ligne par personne : materiels repris, doublon signale."""
+    preferred, other = first, second
+    if _display_score(second) > _display_score(first):
+        preferred, other = second, first
+    # La fiche gardee donne le nom lisible ; l'autre apporte son materiel.
+    student = preferred.student
+    for item in other.student.materiel:
+        if item and item not in student.materiel:
+            student.materiel.append(item)
+    for date in other.student.dates_pret:
+        if date and date not in student.dates_pret:
+            student.dates_pret.append(date)
+    overdue = [
+        value
+        for value in (student.overdue_hours, other.student.overdue_hours)
+        if value is not None
+    ]
+    if overdue:
+        student.overdue_hours = max(overdue)
+    merged = replace(preferred, student=student)
+
+    labels: list[str] = []
+    for candidate in (first, second):
+        name = " ".join(candidate.student.name.split())
+        if name and name != " ".join(merged.student.name.split()) and name not in labels:
+            labels.append(name)
+    if labels:
+        merged.duplicate_note = (
+            "Doublon d'identifiant : " + ", ".join(labels) + " fusionné."
+        )
+    return merged
+
+
+def _family_name(name: str) -> str:
+    tokens = _person_tokens(name)
+    return tokens[0] if tokens else ""
+
+
+def _single_token_name(entry: RouteEntry) -> str:
+    """``#DORN`` : un seul mot, souvent un identifiant saisi sans prenom."""
+    tokens = _person_tokens(entry.student.name)
+    return tokens[0] if len(tokens) == 1 else ""
+
+
+def _same_place(first: RouteEntry, second: RouteEntry) -> bool:
+    """Deux lignes ne sont un doublon que si elles decrivent le meme lieu.
+
+    Un professeur peut legitimement avoir deux cours a deux endroits dans la
+    journee : ces deux arrets restent, seul le meme cours saisi deux fois est
+    fusionne.
+    """
+    if first.lesson is None or second.lesson is None:
+        return True
+    return (
+        first.lesson.start == second.lesson.start
+        and first.lesson.end == second.lesson.end
+        and _normalize(first.lesson.room or "")
+        == _normalize(second.lesson.room or "")
+    )
+
+
+def _dedupe_person_entries(entries: list[RouteEntry]) -> list[RouteEntry]:
+    """Fusionne les doublons d'identifiant avant de creer les arrets.
+
+    Meme professeur sous deux formes : une seule ligne, jamais deux arrets
+    distincts ni deux salles contradictoires. Un nom seul (``#DORN``) n'est
+    rapproche que s'il ne correspond qu'a une seule personne de la tournee.
+    """
+    kept: list[RouteEntry] = []
+    by_key: dict[tuple[str, str], int] = {}
+    for entry in entries:
+        key = _entry_person_key(entry)
+        if key is not None and key in by_key:
+            existing = kept[by_key[key]]
+            if _same_place(existing, entry):
+                kept[by_key[key]] = _merge_duplicate_entry(existing, entry)
+                continue
+        if key is not None:
+            by_key[key] = len(kept)
+        kept.append(entry)
+
+    merged_indexes: set[int] = set()
+    for index, entry in enumerate(kept):
+        if index in merged_indexes or entry.matched_name or entry.lesson is not None:
+            continue
+        # Un eleve sans cours n'est jamais rapproche d'un adulte du meme nom :
+        # seules les fiches sans classe exploitable peuvent etre un identifiant.
+        if entry.status not in (
+            "personnel",
+            "personnel_ambigue",
+            "classe_inconnue",
+            "classe_introuvable",
+        ):
+            continue
+        surname = _single_token_name(entry)
+        if not surname:
+            continue
+        candidates = [
+            other_index
+            for other_index, other in enumerate(kept)
+            if other_index != index
+            and other_index not in merged_indexes
+            and _family_name(other.student.name) == surname
+            and len(_person_tokens(other.student.name)) > 1
+        ]
+        # Plusieurs personnes portent ce nom : aucun rapprochement au hasard.
+        if len(candidates) != 1:
+            continue
+        target = candidates[0]
+        kept[target] = _merge_duplicate_entry(kept[target], entry)
+        merged_indexes.add(index)
+    return [
+        entry for index, entry in enumerate(kept) if index not in merged_indexes
+    ]
 
 
 def load_personnel(client: Any) -> tuple[list[Person], int]:
@@ -2039,6 +2199,10 @@ def build_report(
             )
         entries.append(entry)
 
+    # Un meme professeur saisi sous deux identifiants ne doit produire ni
+    # deux arrets ni deux lignes contradictoires.
+    entries = _dedupe_person_entries(entries)
+
     stops_by_key: dict[tuple[Any, ...], Stop] = {}
     no_course: list[RouteEntry] = []
     unresolved: list[RouteEntry] = []
@@ -2062,7 +2226,16 @@ def build_report(
                 unresolved.append(entry)
             continue
         lesson = entry.lesson
-        room = (lesson.room or "inconnue").strip()
+        room = " ".join(str(lesson.room or "").split())
+        if not room or _normalize(room) == UNKNOWN_ROOM:
+            # Salle absente de l'emploi du temps : on ne l'invente pas, on le
+            # dit sur la ligne elle-meme.
+            room = NO_ROOM_LABEL
+            if not entry.recommendation:
+                entry.recommendation = (
+                    f"{NO_ROOM_LABEL} — salle non précisée dans "
+                    "l'emploi du temps."
+                )
         key = (lesson.start, lesson.end, _normalize(room))
         stop = stops_by_key.get(key)
         if stop is None:
@@ -2105,6 +2278,8 @@ def build_report(
     off_pause.sort(key=off_sort_key)
     off_eps.sort(key=off_sort_key)
 
+    sans_salle = [entry for entry in personnel if not entry.recommended_room]
+
     return Report(
         day=day,
         at=at,
@@ -2113,6 +2288,7 @@ def build_report(
         stops=stops,
         no_course=no_course,
         unresolved=unresolved,
+        sans_salle=sans_salle,
         pronote_requests=requests,
         personnel=personnel,
         off_pause=off_pause,
@@ -2152,6 +2328,15 @@ def _dedupe_labels(values: Any) -> list[str]:
             result.append(text)
             seen.add(key)
     return result
+
+
+def _sans_salle_reason(entry: RouteEntry) -> str:
+    """Raison courte affichee a cote de « Salle inconnue », sans prefixe."""
+    text = " ".join((entry.recommendation or "").split())
+    for prefix in (f"{NO_FALLBACK_LABEL} — ", f"{NO_ROOM_LABEL} — "):
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+    return text.rstrip(".")
 
 
 def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
@@ -2204,6 +2389,14 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
             item["room_change"] = dict(entry.room_change)
         if entry.ends_before_tour:
             item["ends_before_tour"] = entry.ends_before_tour
+        if entry.lesson is None and not entry.recommended_room:
+            # La personne reste visible avec sa raison, jamais une salle inventee.
+            item["sans_salle"] = True
+            reason = _sans_salle_reason(entry)
+            if reason:
+                item["sans_salle_raison"] = reason
+        if entry.duplicate_note:
+            item["duplicate_note"] = entry.duplicate_note
         if entry.message:
             item["message"] = entry.message
         if entry.suggestions:
@@ -2239,6 +2432,7 @@ def report_to_dict(report: Report) -> dict[str, Any]:
         "personnel": entries_to_dict(report.personnel),
         "no_course": entries_to_dict(report.no_course),
         "unresolved": entries_to_dict(report.unresolved),
+        "sans_salle": entries_to_dict(report.sans_salle),
         "pronote_requests": report.pronote_requests,
         "mode": report.mode,
         "pause_notice": dict(report.pause_notice),
