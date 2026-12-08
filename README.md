@@ -833,7 +833,9 @@ si le `fabsuite-ubuntu.sh` du serveur est plus ancien que la fenêtre (réponse
 courante du helper et de `suite_backup.py`, puis relance l'action une seule
 fois. Si la copie distante reste ancienne, la boîte de dialogue indique
 « ↑ Upload fichiers » puis « Mettre à jour » ; la ligne technique reste dans
-le journal, jamais dans la fenêtre.
+le journal, jamais dans la fenêtre. Un helper serveur plus ancien que celui du
+GUI (comparaison de `HELPER_VERSION`) est aussi remplacé automatiquement avant
+la première action ; une version plus récente n'est jamais rétrogradée.
 
 ### Copier les sauvegardes hors-site
 

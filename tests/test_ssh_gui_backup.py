@@ -4601,5 +4601,103 @@ class GuiHelperIntegrationTest(unittest.TestCase):
         self.assertTrue((staging / "FabHome" / "data" / "fabhome.db").is_file())
 
 
+class HelperAutoUpdateTest(unittest.TestCase):
+    """Un helper serveur plus ancien est remplace avant l'action.
+
+    Sans cela, un correctif du helper (comme la copie hors-site non
+    bloquante) n'atteindrait jamais un serveur qui a deja un helper sain.
+    """
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.logs = []
+        self.backend._log = self.logs.append
+        self.backend._resolve_remote_dir = lambda: "/opt/fabsuite"
+        self.backend._enforce_remote_apps_list = lambda dossier: None
+        self.backend._local_helper_version = (
+            lambda: "2026-12-08-copie-hors-site-avertissement-v30"
+        )
+        self.uploads = []
+        self.backend._upload_helper_script_only = (
+            lambda dossier: self.uploads.append(dossier)
+        )
+        self.backend._ensure_remote_backup_module = (
+            lambda dossier: f"{dossier}/suite_backup.py"
+        )
+        self.etat = {
+            "helper_exists": True,
+            "helper_exec": True,
+            "module_path": "/opt/fabsuite/suite_backup.py",
+            "module_readable": True,
+            "remote_writable": True,
+            "helper_version": "",
+        }
+        self.backend._remote_helper_state = lambda dossier: dict(self.etat)
+
+    def test_helper_ancien_remplace_automatiquement(self):
+        self.etat["helper_version"] = "2026-11-19-suite-backup-v2"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, ["/opt/fabsuite"])
+        self.assertTrue(
+            any("mise a jour automatique" in ligne for ligne in self.logs)
+        )
+        self.assertIn("Helper serveur mis a jour.", self.logs)
+
+    def test_helper_a_jour_non_reecrit(self):
+        self.etat["helper_version"] = "2026-12-08-copie-hors-site-avertissement-v30"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+
+    def test_helper_plus_recent_non_retrograde(self):
+        self.etat["helper_version"] = "2026-12-09-correctif-v31"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+
+    def test_helper_ancien_en_lecture_seule_ne_bloque_pas(self):
+        self.etat["helper_version"] = "2026-12-01-ancien-v10"
+        self.etat["remote_writable"] = False
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+        self.assertTrue(any("Upload fichiers" in ligne for ligne in self.logs))
+
+    def test_versions_comparees_par_date_puis_numero(self):
+        comparer = fabsuite_ssh_gui.FabSuiteBackend._helper_version_obsolete
+
+        self.assertTrue(comparer("2026-11-19-x-v2", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-09-x-v1", "2026-12-08-x-v30"))
+        self.assertTrue(comparer("2026-12-08-x-v9", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-08-x-v30", "2026-12-08-x-v30"))
+        self.assertTrue(comparer("", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-08-x-v30", ""))
+
+    def test_etat_distant_lit_la_version_du_helper(self):
+        sortie = "\n".join(
+            (
+                "__FABSUITE_HELPER_STATE_BEGIN__",
+                "helper_exists=1",
+                "helper_exec=1",
+                "helper_version=2026-12-08-copie-hors-site-avertissement-v30",
+                "__FABSUITE_HELPER_STATE_END__",
+            )
+        )
+
+        etat = fabsuite_ssh_gui.FabSuiteBackend._parse_remote_helper_state(sortie)
+
+        self.assertEqual(
+            etat["helper_version"],
+            "2026-12-08-copie-hors-site-avertissement-v30",
+        )
+        self.assertTrue(etat["helper_exists"])
+
+
 if __name__ == "__main__":
     unittest.main()
