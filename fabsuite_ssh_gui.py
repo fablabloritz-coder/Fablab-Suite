@@ -119,6 +119,20 @@ LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 PERSIST_SSH_IDENTITY = False
 
 
+def helper_arguments(action, app_name=None, extra_args=None):
+    """Tokens exacts envoyes au helper, sans shell ni quoting.
+
+    Le GUI et le parseur bash partagent cette liste pour les tests croises :
+    une action peut deja contenir ses flags (`reset-password --confirm`),
+    l'application eventuelle vient ensuite, puis les arguments explicites.
+    """
+    arguments = shlex.split(str(action))
+    if app_name:
+        arguments.append(str(app_name))
+    arguments.extend(str(argument) for argument in (extra_args or []))
+    return arguments
+
+
 class ConnexionSSHPerdue(RuntimeError):
     """Transport SSH tombe pendant une commande (ou juste avant).
 
@@ -151,6 +165,26 @@ def message_helper_ancien(capacite):
     )
 
 
+def message_argument_refuse(capacite, argument):
+    """Message francais quand le parseur du helper refuse un argument.
+
+    Nomme l'action, l'argument et le geste faisable dans la fenetre ; aucune
+    ligne `ERROR: unknown argument` n'atteint la boite de dialogue.
+    """
+    libelle = HELPER_CAPACITES_RECENTES.get(capacite, f"l'action « {capacite} »")
+    return (
+        f"Le script fabsuite-ubuntu.sh du serveur a refusé l'argument "
+        f"« {argument} » pour {libelle}.\n\n"
+        "Le GUI a tenté de renvoyer ses fichiers et de relancer une seule "
+        "fois : la forme de cet argument reste refusée par la copie présente "
+        "sur le serveur.\n\n"
+        "À faire ici : clique sur « ↑ Upload fichiers », puis relance l'action. "
+        "Si le message revient, clique sur « Mettre à jour » pour installer la "
+        "version courante sur le serveur.\n\n"
+        "Rien n'a été déplacé, supprimé ni modifié."
+    )
+
+
 class HelperTropAncien(RuntimeError):
     """Le helper distant ne connait pas une action recente du GUI.
 
@@ -161,6 +195,19 @@ class HelperTropAncien(RuntimeError):
     def __init__(self, capacite):
         self.capacite = capacite
         super().__init__(message_helper_ancien(capacite))
+
+
+class ArgumentHelperRefuse(HelperTropAncien):
+    """Le helper distant refuse un argument précis, même après mise à jour.
+
+    Sous-classe de `HelperTropAncien` : tous les workers qui expliquent déjà
+    un helper ancien affichent ce message plus précis sans code en plus.
+    """
+
+    def __init__(self, capacite, argument):
+        self.argument = str(argument)
+        RuntimeError.__init__(self, message_argument_refuse(capacite, self.argument))
+        self.capacite = capacite
 
 
 def _erreurs_transport():
@@ -1147,11 +1194,12 @@ class FabSuiteBackend:
             "chmod +x ./fabsuite-ubuntu.sh",
         ]
 
-        helper_call = "./fabsuite-ubuntu.sh " + action
-        if app_name:
-            helper_call += " " + shlex.quote(app_name)
-        for argument in extra_args or []:
-            helper_call += " " + shlex.quote(str(argument))
+        arguments = helper_arguments(
+            action, app_name=app_name, extra_args=extra_args
+        )
+        helper_call = "./fabsuite-ubuntu.sh " + " ".join(
+            shlex.quote(argument) for argument in arguments
+        )
 
         env_prefix = "NON_INTERACTIVE=1"
         if sudo_pass:
@@ -2073,6 +2121,14 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "clique sur « ↑ Upload fichiers ».\n\n" + consequence
         )
 
+    @staticmethod
+    def _argument_refuse(sortie):
+        """Argument cite par `ERROR: unknown argument '...'`, sinon vide."""
+        correspondance = re.search(
+            r"unknown argument ['\"]([^'\"]+)['\"]", sortie or "", re.IGNORECASE
+        )
+        return correspondance.group(1) if correspondance else ""
+
     def _exec_action_recente(self, action, extra_args=None, timeout_sec=None):
         """Execute une action recente en mettant le helper distant a jour.
 
@@ -2091,6 +2147,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         )
         if not self._reponse_helper_ancien(sortie):
             return code, sortie
+        argument_refuse = self._argument_refuse(sortie)
 
         self._log(
             f"Le serveur ne connait pas encore l'action '{action}' "
@@ -2108,6 +2165,8 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
                 raise
             except Exception as exc:
                 self._log(f"Upload automatique impossible: {exc}")
+                if argument_refuse:
+                    raise ArgumentHelperRefuse(action, argument_refuse) from exc
                 raise HelperTropAncien(action) from exc
 
             code, sortie = self._exec_remote_capture(
@@ -2120,6 +2179,9 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
                 ):
                     if ligne:
                         self._log(f"[helper-ancien] {ligne}")
+                argument = self._argument_refuse(sortie)
+                if argument:
+                    raise ArgumentHelperRefuse(action, argument)
                 raise HelperTropAncien(action)
         self._log("Helper distant mis a jour : action relancee.")
         return code, sortie
@@ -3195,9 +3257,10 @@ exit 0
         self._log(
             "Mise de cote des snapshots invalides (deplacement, aucune suppression)..."
         )
-        extra = ["--confirm"] + [
-            f"--name={nom}" for nom in (names or []) if str(nom).strip()
-        ]
+        extra = ["--confirm"]
+        for nom in (names or []):
+            if str(nom).strip():
+                extra.extend(["--name", str(nom)])
         try:
             self._require_connection()
             code, sortie = self._exec_action_recente(
@@ -3212,7 +3275,7 @@ exit 0
             raise RuntimeError(f"mise de cote interrompue: {exc}") from exc
         except HelperTropAncien as exc:
             self._show_alert("Mise de cote impossible", str(exc))
-            raise RuntimeError("mise de cote impossible (helper ancien)") from exc
+            raise RuntimeError("mise de cote impossible (argument ou helper)") from exc
         except Exception as exc:
             self._log(f"Mise de cote: echec technique ({exc})")
             self._show_alert(

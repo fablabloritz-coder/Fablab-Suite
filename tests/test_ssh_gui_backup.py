@@ -1040,7 +1040,8 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._quarantine_worker(["suite-2026-12-07-211238"])
 
         self.assertIn("quarantine --confirm", commandes[0])
-        self.assertIn("--name=suite-2026-12-07-211238", commandes[0])
+        self.assertIn("--name suite-2026-12-07-211238", commandes[0])
+        self.assertNotIn("--name=", commandes[0])
         self.assertEqual(rafraichissements, ["verify", "backup", "notify"])
         titre, message = self.alertes[0]
         self.assertEqual(titre, "Snapshots mis de cote")

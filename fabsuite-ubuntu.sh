@@ -26,7 +26,7 @@ NOTIFY_CODE=""
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-snapshots-invalides-v26"
+HELPER_VERSION="2026-12-08-snapshots-invalides-v27"
 
 usage() {
   cat <<'EOF'
@@ -91,6 +91,19 @@ EOF
 }
 
 while [[ $# -gt 0 ]]; do
+  # Tolerance de forme : le GUI et le helper peuvent etre desynchronises
+  # (script en cache, ancienne copie restee sur le serveur). `--flag=valeur`
+  # est ramene a deux tokens pour que le `case` et ses `shift 2` restent
+  # identiques ; les flags booleens ne sont pas concernes.
+  if [[ "$1" == --*=* ]]; then
+    option_inline="${1%%=*}"
+    case "$option_inline" in
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code)
+        value_inline="${1#*=}"
+        set -- "$option_inline" "$value_inline" "${@:2}"
+        ;;
+    esac
+  fi
   case "$1" in
     prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
