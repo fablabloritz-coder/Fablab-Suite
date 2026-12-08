@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.33.0",
+      "date": "2026-12-08",
+      "title": "P59 — l'auteur du signalement liste rouge",
+      "notes": [
+        "Liste rouge : le signalement enregistre l'identifiant stable de la session (`sub` en SSO, `admin` en local) dans `ajoute_par_identifiant` ; `ajoute_par` garde le nom affiché au moment de l'action.",
+        "Les signalements antérieurs restent lisibles tels quels, avec un identifiant vide.",
+        "Aucune règle d'accès modifiée : les mêmes personnes ajoutent et retirent les signalements qu'avant."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.0"
+    },
+    {
       "version": "1.32.0",
       "date": "2026-12-08",
       "title": "P57 — mode SSO, mode local et mode secours",

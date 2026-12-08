@@ -537,6 +537,16 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_rappels_email_status ON rappels_email_log(status);
     ''')
 
+    # ── Trace d'auteur de la liste rouge : identifiant stable (contrat IDENTITY §3).
+    # Les signalements antérieurs gardent leur nom et un identifiant vide.
+    try:
+        cursor.execute(
+            "ALTER TABLE liste_rouge ADD COLUMN ajoute_par_identifiant "
+            "TEXT NOT NULL DEFAULT ''"
+        )
+    except sqlite3.OperationalError:
+        pass
+
     # ── Migration colonne prefixe_inventaire pour catégories matériel ──
     try:
         cursor.execute("ALTER TABLE categories_materiel ADD COLUMN prefixe_inventaire TEXT DEFAULT ''")

@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P59 : les traces d'auteur, et l'inventaire de ce qui reste ouvert
+
+**Objectif** : photographier toutes les écritures des cinq applications (routes, garde d'accès, trace d'auteur) sans rien changer, puis brancher le contrat de `docs/IDENTITY.md` §3 sur les traces d'auteur qui existent déjà, sans modifier une seule règle d'accès.
+
+- **Inventaire** : 241 routes qui écrivent (Fabtrack 68, FabHome 48, PretGo 53, FabBoard 21, FabInventory 51). 20 sont ouvertes sans aucune session : la connexion locale (5), les gestes self-service de PretGo (8 : prêt, réservation, retours, impression Zebra, mot de passe oublié), le portail professeur de FabInventory (2), la comparaison publique FabInventory (1), trois préférences d'affichage de FabHome et le rendu des widgets TV de FabBoard. Aucune de ces routes n'a été ouverte ni fermée : c'est une photo.
+- `fabsuite_core/identity.py` : nouvelle fonction `auteur_courant()` — `(identifiant, nom affiché)` de `current_identity()`, vide hors session — copiée à l'identique dans les cinq applications (contrat 25 OK).
+- **FabInventory** : migration 17 non destructive ; `audit_log.identifiant` et `checklist_runs.created_by_identifiant` reçoivent le `sub` SSO (ou `admin` en local), le nom reste dans `username` / `created_by`. Les entrées antérieures gardent un identifiant vide, aucune réécriture. L'affichage du journal et de l'historique ne change pas.
+- **PretGo** : `liste_rouge.ajoute_par_identifiant` reçoit l'identifiant de la session ; `ajoute_par` garde le nom affiché (au lieu du littéral `admin`). Les signalements antérieurs restent lisibles.
+- **Fabtrack** : ses trois traces (consommation, étape de mission, mouvement de stock) désignent un préparateur du référentiel choisi dans l'interface, pas la session ; les convertir demanderait de changer le sens de la trace. Laissées en l'état, signalées pour P60.
+- **FabHome / FabBoard** : aucune trace d'auteur dans le schéma ; rien à convertir.
+- Versions : FabInventory **2.16.0 → 2.17.0**, PretGo **1.32.0 → 1.33.0** ; notes et changelogs générés. GUI, lanceur et bandeau SSO non touchés.
+
+**Vérifié**
+- FabInventory : **50 modules OK** (`tests/run_all.py`), dont 5 nouveaux tests (`tests/test_trace_auteur.py`) : session SSO → `identifiant = sub-123` et nom instantané, compte local → `admin`, entrée antérieure sans identifiant toujours affichée dans le journal, aucun auteur inventé sans session.
+- PretGo : **418 tests OK**, dont 3 nouveaux (`tests/test_auteur_liste_rouge.py`) : signalement en SSO → `sub-123`, mise à jour du motif réactualise l'identifiant, ancien signalement `ajoute_par = 'admin'` toujours lisible.
+- Fabtrack **161**, FabHome **305**, FabBoard **255** tests OK ; contrat FabSuite 25 OK ; racine **739 OK** (5 ignorés, hors contrôles de tag) ; `ruff` propre.
+
+**Non vérifié**
+- Aucune capture d'écran : l'interface ne change pas (le journal et l'historique affichent toujours le nom, jamais l'identifiant) et les colonnes ajoutées ne sont rendues nulle part. Pas de vrai fournisseur Keycloak.
+
+**Prochaine action** : trancher pour P60 les décisions d'accès (les 20 écritures ouvertes) et le cas des traces de Fabtrack qui désignent un préparateur.
+
 ## 2026-12-08 — P58 : le parcours SSO de FabInventory
 
 **Objectif** : fermer le dernier trou de la pièce 3 — FabInventory n'avait pas de route `/oidc/login`, donc son mode SSO ne masquait rien. Lui donner le même parcours que les quatre autres apps, branché sur le socle commun, sans réécrire la mécanique ni toucher aux rôles.
