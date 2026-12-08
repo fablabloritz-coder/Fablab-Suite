@@ -431,6 +431,9 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 </div>
 
+<script>
+    window.FABSUITE_HOME_URL = {{ (request.scheme ~ '://' ~ request.hostname ~ ':' ~ config.get('FABHOME_PORT', '3000') ~ '/')|tojson }};
+</script>
 <script src="{{ url_for('static', filename='js/fabsuite-home-link.js') }}?v={{ app_version }}"></script>
 <script>
 (function() {

@@ -3,10 +3,5 @@
 (function () {
     'use strict';
     try { window.name = 'fabsuite-fabhome'; } catch (error) { /* nom imposé */ }
-    try {
-        document.cookie = 'fabsuite_home='
-            + encodeURIComponent(window.location.origin)
-            + '; path=/; max-age=31536000; SameSite=Lax';
-    } catch (error) { /* cookie indisponible : port connu en repli */ }
 })();
 </script>

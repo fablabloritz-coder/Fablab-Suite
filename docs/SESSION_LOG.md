@@ -8428,9 +8428,10 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Les quatre applications affichent une icône maison discrète juste après
   leur nom, dans la barre de navigation existante. Elle porte un libellé
   français (`title` et `aria-label`) et ouvre `fabsuite-fabhome`.
-- FabHome se nomme `fabsuite-fabhome` et dépose un cookie same-host avec son
-  origine réelle ; les applications réutilisent cette origine avant de
-  retomber sur `FABHOME_PORT` (3000, 3001 sous Docker Compose).
+- FabHome se nomme `fabsuite-fabhome`. Chaque application reçoit l'adresse
+  de FabHome depuis le serveur (`FABHOME_PORT`, 3000 ou 3001 sous Docker
+  Compose), dans une variable globale ; le script ne relit jamais une URL
+  depuis le DOM.
 - Le dashboard TV FabBoard, qui n'a volontairement pas de barre de navigation,
   reçoit le même retour en bouton flottant très discret en bas à gauche,
   sous l'overlay prioritaire.
@@ -8464,6 +8465,10 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Une application ouverte indépendamment de FabHome ne peut pas retrouver
   une fenêtre d'une autre origine par son seul nom : le repli ouvre alors
   FabHome dans une nouvelle fenêtre.
+- Le navigateur cloud garde l'onglet de l'application actif après le clic ;
+  le passage de la fenêtre FabHome au premier plan n'a donc pas pu être
+  observé dans les onglets. La navigation de la fenêtre FabHome, elle, est
+  vérifiée.
 - Le script traite tout opener comme FabHome ; une application ouverte
   depuis un site externe mémorise aussi ce lancement. Ce cas marginal n'est
   pas couvert par l'interface.

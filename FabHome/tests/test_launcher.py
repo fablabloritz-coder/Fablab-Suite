@@ -124,7 +124,6 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_accueil_se_nomme_pour_le_retour_des_applications(self):
         body = self._home()
         self.assertIn("window.name = 'fabsuite-fabhome'", body)
-        self.assertIn("document.cookie = 'fabsuite_home='", body)
 
     def test_accueil_affiche_la_date_du_jour(self):
         body = self._home()
