@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.28.2",
+      "date": "2026-12-08",
+      "title": "Salles lues datées du jour de la tournée",
+      "notes": [
+        "Les salles détectées dans Pronote sont maintenant datées du jour de la tournée consulté, et non du jour réel : le badge « vue aujourd’hui » reste juste quand on ouvre un autre jour."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.28.2"
+    },
+    {
       "version": "1.28.1",
       "date": "2026-12-08",
       "title": "Retour discret au lanceur FabHome",

@@ -8472,3 +8472,21 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Le script traite tout opener comme FabHome ; une application ouverte
   depuis un site externe mémorise aussi ce lancement. Ce cas marginal n'est
   pas couvert par l'interface.
+
+## 2026-12-08 — Après P39 : deux checks post-merge
+
+**Corrigé**
+- FabBoard : le test des assets versionnés attend aussi
+  `js/fabsuite-home-link.js`, ajouté par P39. Aucun changement d'interface.
+- PretGo 1.28.2 : les salles lues dans Pronote sont datées du jour de la
+  tournée demandé (`merge_room_catalog(..., today=day)`), pas du jour réel.
+  Le badge « vue aujourd'hui » reste donc juste quand on consulte une autre
+  date ; le test existant, qui utilise une date fixe, ne dépend plus du jour
+  d'exécution.
+
+**Vérifié**
+- FabBoard 242 tests OK, PretGo 347 tests OK, racine 584 OK (5 ignorés),
+  `ruff`, `git diff --check`, changelogs et notes à jour.
+- Les releases P39 restent `fabhome-v1.38.1`, `fabtrack-v2.22.1`,
+  `pretgo-v1.28.1`, `fabboard-v3.18.1` et `fabinventory-v2.13.1` ; ce correctif
+  PretGo ouvre 1.28.2.

@@ -951,6 +951,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.28.2 — 2026-12-08
+
+#### Salles lues datées du jour de la tournée
+
+- Les salles détectées dans Pronote sont maintenant datées du jour de la tournée consulté, et non du jour réel : le badge « vue aujourd’hui » reste juste quand on ouvre un autre jour.
+
+---
+
 ### v1.28.1 — 2026-12-08
 
 #### Retour discret au lanceur FabHome

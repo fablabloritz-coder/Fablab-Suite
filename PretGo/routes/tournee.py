@@ -370,7 +370,7 @@ def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
         )
         error = DEFAULT_ERROR
     rooms_seen = list((data or {}).get("rooms_seen") or [])
-    merged = merge_room_catalog(catalog, rooms_seen)
+    merged = merge_room_catalog(catalog, rooms_seen, today=day)
 
     # Les salles déjà enregistrées mais jamais cataloguées restent visibles.
     if layout is not None:
