@@ -633,6 +633,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.23.0 — 2026-12-08
+
+#### Sélecteur de profil partagé
+
+- Un sélecteur de profil apparaît en haut à gauche : pastille d'avatar, nom affiché et menu (Se connecter, Changer de profil, Se déconnecter). Les boutons existants et leur charte ne changent pas.
+- L'avatar est une image déposée à la main dans static/avatars/<identifiant>.png, .jpg ou .webp ; sinon la pastille affiche les initiales, dans une couleur stable propre à chaque compte.
+- Le bouton « Se connecter avec FabDesk » n'apparaît que si le SSO est configuré : il reste invisible aujourd'hui.
+- Aucune page publique ne demande de connexion : la lecture libre et les formulaires actuels sont inchangés.
+
+---
+
 ### v2.22.2 — 2026-12-08
 
 #### Retrait de l'icône maison de la navigation

@@ -27,14 +27,24 @@ REQUIRED_MANIFEST_ARGS = ("app_id", "name", "version", "description")
 
 
 def core_files(app: str) -> dict[str, str]:
-    """Empreintes des fichiers partages de fabsuite_core pour une application."""
+    """Empreintes des fichiers partages de fabsuite_core pour une application.
+
+    Tous les fichiers comptent, pas seulement les modules Python : le
+    selecteur de profil embarque aussi son gabarit, son CSS et son JS, qui
+    doivent rester identiques dans les quatre copies.
+    """
     core = ROOT / app / "fabsuite_core"
     digests = {}
-    for path in sorted(core.glob("*.py")):
-        digests[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    version_file = core / "VERSION"
-    if version_file.is_file():
-        digests["VERSION"] = version_file.read_text(encoding="utf-8").strip()
+    for path in sorted(core.rglob("*")):
+        if not path.is_file():
+            continue
+        if "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
+        relatif = path.relative_to(core).as_posix()
+        if relatif == "VERSION":
+            digests[relatif] = path.read_text(encoding="utf-8").strip()
+        else:
+            digests[relatif] = hashlib.sha256(path.read_bytes()).hexdigest()
     return digests
 
 
@@ -385,6 +395,15 @@ IDENTITY_API = (
     "Identity",
 )
 
+PROFILE_API = (
+    "create_profile_blueprint",
+    "construire_profil",
+    "url_avatar",
+    "nom_fichier_avatar",
+    "couleur_pastille",
+    "sso_disponible",
+)
+
 
 def identity_module(app: str):
     """Charge la copie vendored du socle d'identité, sans requête ni réseau."""
@@ -429,6 +448,62 @@ class IdentityModuleContractTests(unittest.TestCase):
                 )
                 self.assertEqual(local.source, module.SOURCE_LOCAL)
                 self.assertEqual(local.initiales, "AF")
+
+
+def profile_module(app: str):
+    """Charge la copie vendored du selecteur de profil, sans requete.
+
+    ``profile`` importe ``.identity`` : la copie est chargee comme un paquet
+    temporaire pour garder l'import relatif intact.
+    """
+    core = ROOT / app / "fabsuite_core"
+    nom = f"_fabsuite_profile_{app.lower()}"
+    spec = importlib.util.spec_from_file_location(
+        nom, core / "profile.py", submodule_search_locations=[str(core)]
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[nom] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class ProfileModuleContractTests(unittest.TestCase):
+    """Le selecteur de profil est present, identique et inerte partout."""
+
+    def test_profile_present_dans_les_quatre_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "profile.py").read_bytes()
+        for app in APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "profile.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/profile.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/profile.py diverge de {APPS[0]}",
+                )
+
+    def test_gabarit_et_assets_presents_dans_chaque_copie(self):
+        for app in APPS:
+            with self.subTest(app=app):
+                core = ROOT / app / "fabsuite_core"
+                for relatif in (
+                    "templates/fabsuite_profil/selecteur.html",
+                    "static/profil.css",
+                    "static/profil.js",
+                ):
+                    self.assertTrue((core / relatif).is_file(), f"{app} : {relatif} manquant")
+
+    def test_profile_importable_et_inerte_dans_chaque_app(self):
+        for app in APPS:
+            with self.subTest(app=app):
+                module = profile_module(app)
+                for nom in PROFILE_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+                self.assertFalse(module.sso_disponible())
+                self.assertEqual(module.nom_fichier_avatar("admin"), "admin")
+                self.assertEqual(
+                    module.couleur_pastille("admin"),
+                    module.couleur_pastille("admin"),
+                )
 
 
 if __name__ == "__main__":

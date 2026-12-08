@@ -66,20 +66,33 @@ application embarque une **copie identique** (comme les autres modules de
 
 Il expose :
 
-- `current_identity()` — le nom affiché, les initiales, l'avatar et la source ;
+- `current_identity()` — le nom affiché, les initiales, l'avatar, l'identifiant
+  stable et la source ;
 - `is_authenticated()` — vrai ou faux ;
 - `require_authenticated` — la garde des écritures ;
 - `initiales(nom)` — le calcul des initiales, réutilisable par l'interface.
 
-**Il est inerte** : aucune application ne l'utilise encore. Tant que personne
-ne l'appelle, le comportement est strictement identique à avant. Son rôle est
-de fixer le vocabulaire pour la suite.
+Le **sélecteur de profil** (pièce 3) vit à côté, dans `fabsuite_core/profile.py`
+avec son gabarit, son CSS et son JS, également copiés à l'identique. Il affiche
+en haut à gauche une pastille, le nom affiché et un menu (« Se connecter » sans
+session ; le nom, « Changer de profil » et « Se déconnecter » avec une session).
+
+L'avatar est une image **déposée à la main** dans
+`static/avatars/<identifiant>.png`, `.jpg` ou `.webp` : l'identifiant est
+`admin` pour le compte local, le `sub` du fournisseur pour une session SSO.
+Sans image, la pastille affiche les initiales dans une couleur stable dérivée de
+l'identifiant — même personne, même couleur dans toutes les applications.
+L'envoi d'image depuis l'interface viendra plus tard.
+
+Le sélecteur est branché **dans Fabtrack uniquement** pour l'instant. Dans les
+autres applications, le module est présent mais inutilisé : rien ne change.
 
 ## 6. Ce qui reste ouvert
 
-La **pièce 3**, le sélecteur de profil, s'appuiera sur ce socle : il montrera
-d'abord un **avatar**, avec les **initiales en repli** quand il n'y a pas
-d'image. Il n'est pas encore construit, et ce document ne le décrit pas.
+- Brancher le sélecteur dans FabHome, PretGo et FabBoard (même gabarit, à
+  inclure dans leur en-tête).
+- Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
+  proprement (le fichier manuel reste le repli).
 
-Ne sont pas non plus au programme de cette étape : les rôles, les groupes, les
-droits fins, ou le remplacement du formulaire de connexion actuel.
+Ne sont pas au programme : les rôles, les groupes, les droits fins, ou le
+remplacement du formulaire de connexion actuel.

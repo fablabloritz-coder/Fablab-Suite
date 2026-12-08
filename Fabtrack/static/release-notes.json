@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "2.23.0",
+      "date": "2026-12-08",
+      "title": "Sélecteur de profil partagé",
+      "notes": [
+        "Un sélecteur de profil apparaît en haut à gauche : pastille d'avatar, nom affiché et menu (Se connecter, Changer de profil, Se déconnecter). Les boutons existants et leur charte ne changent pas.",
+        "L'avatar est une image déposée à la main dans static/avatars/<identifiant>.png, .jpg ou .webp ; sinon la pastille affiche les initiales, dans une couleur stable propre à chaque compte.",
+        "Le bouton « Se connecter avec FabDesk » n'apparaît que si le SSO est configuré : il reste invisible aujourd'hui.",
+        "Aucune page publique ne demande de connexion : la lecture libre et les formulaires actuels sont inchangés."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.23.0"
+    },
+    {
       "version": "2.22.2",
       "date": "2026-12-08",
       "title": "Retrait de l'icône maison de la navigation",

@@ -1,0 +1,55 @@
+{# Sélecteur de profil FabLab Suite — haut à gauche, discret.
+   Données fournies par fabsuite_core.profile.construire_profil() ; aucune
+   logique ici, seulement l'affichage. #}
+{% set p = fs_profil %}
+<div class="fs-profil" data-fs-profil>
+    <button type="button" class="fs-profil-bouton" data-fs-profil-bouton
+            aria-haspopup="true" aria-expanded="false" aria-controls="fs-profil-menu"
+            title="{{ p.nom }}">
+        <span class="fs-profil-pastille" style="--fs-profil-couleur: {{ p.couleur }};">
+            {% if p.avatar %}
+            <img class="fs-profil-image" src="{{ p.avatar }}" alt="">
+            {% elif p.authentifie %}
+            <span class="fs-profil-initiales" aria-hidden="true">{{ p.initiales or '·' }}</span>
+            {% else %}
+            <svg class="fs-profil-silhouette" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 11.5a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5Zm0 2c-4.14 0-7.5 2.24-7.5 5v1.5h15v-1.5c0-2.76-3.36-5-7.5-5Z"/>
+            </svg>
+            {% endif %}
+        </span>
+        <span class="fs-profil-nom">{{ p.nom }}</span>
+        <svg class="fs-profil-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+    </button>
+
+    <div class="fs-profil-menu" id="fs-profil-menu" data-fs-profil-menu
+         role="menu" aria-label="Profil" hidden>
+        {% if p.authentifie %}
+        <div class="fs-profil-entete" role="none">
+            <span class="fs-profil-entete-nom">{{ p.nom }}</span>
+            <span class="fs-profil-entete-source">{{ p.source_libelle }}</span>
+        </div>
+        <a class="fs-profil-lien" href="{{ p.changer_url }}" role="menuitem">
+            Changer de profil
+        </a>
+        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem">
+            Se déconnecter
+        </a>
+        {% else %}
+        <div class="fs-profil-entete" role="none">
+            <span class="fs-profil-entete-nom">Non connecté</span>
+            <span class="fs-profil-entete-source">Lecture libre, écriture sur compte</span>
+        </div>
+        <a class="fs-profil-lien fs-profil-lien--principal" href="{{ p.login_url }}" role="menuitem">
+            Se connecter
+        </a>
+        {% if p.sso %}
+        <a class="fs-profil-lien" href="{{ p.sso_url }}" role="menuitem">
+            Se connecter avec FabDesk
+        </a>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>

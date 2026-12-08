@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P54 : le sélecteur de profil, dans Fabtrack (pièce 3 du plan SSO)
+
+**Objectif** : un composant commun qui montre qui agit, branché d'abord sur Fabtrack, sans toucher aux boutons existants ni exiger de connexion pour lire.
+
+- `fabsuite_core/profile.py` + `templates/fabsuite_profil/selecteur.html`, `static/profil.css` et `static/profil.js`, copiés à l'identique dans les quatre applications. Le gabarit affiche en haut à gauche une pastille, le nom et un menu : « Se connecter » sans session ; le nom, « Changer de profil » et « Se déconnecter » avec une session.
+- Avatar : aucune base, aucun envoi d'image. Une image déposée à la main dans `static/avatars/<identifiant>.png|jpg|jpeg|webp` prend le pas ; sinon la pastille affiche les initiales, dans une couleur stable dérivée de l'identifiant (SHA-256 → teinte HSL). Même personne = même couleur partout. L'identifiant est le `sub` SSO, sinon `admin`.
+- « Se connecter avec FabDesk » n'apparaît que si `fabsuite_core.oidc` a une configuration complète (SSO désactivé aujourd'hui, donc invisible) ; aucun appel réseau n'est fait pour le savoir.
+- Placement : en haut à gauche **du contenu**, pas dans la barre de navigation. Mesuré à 1280 px : la barre contient déjà 1538 px (débordement préexistant, 1280 px de large) ; y ajouter le sélecteur la portait à 1615 px, ce qui aggravait le débordement interdit. Hors de la barre, l'écart est nul (1538 px avec et sans sélecteur ; 1734 px connecté à cause du lien « Déconnexion admin » existant).
+- Fabtrack : `create_profile_blueprint()` enregistré, gabarit inclus dans `base.html`, CSS et JS chargés par l'application. Aucune route publique protégée, aucun `require_authenticated` rebranché (rien n'était strictement équivalent), `auth.py` inchangé.
+- Fabtrack 2.22.2 → **2.23.0**, notes de version et changelog générés ; contrat des copies étendu aux gabarits et fichiers statiques (le test tourne à chaque PR depuis P53).
+
+**Vérifié**
+- Fabtrack : 152 tests OK, dont 9 nouveaux (anonyme, pages publiques 200, connecté, avatar déposé, bouton FabDesk masqué puis visible avec un SSO complet, changement de profil, CSS/JS servis).
+- Racine : 764 tests OK (5 ignorés), dont 19 nouveaux pour le composant et 25 pour le contrat des quatre copies ; `ruff check` propre.
+- Chromium (Playwright) sur la vraie application Fabtrack, base neuve, à 1280 et 1440 px : non connecté, menu ouvert, connecté avec initiales, connecté avec avatar déposé. Captures dans `artifacts/p54/`, mesures dans `artifacts/p54/mesures.json`.
+
+**Non vérifié**
+- Le Chrome et le Firefox réels de Steven, un vrai fournisseur SSO, un vrai écran de portable. Le menu n'a pas été testé au clavier au-delà d'Échap.
+
+**Prochaine action** : inclure le même gabarit dans FabHome, PretGo et FabBoard, puis prévoir l'envoi d'avatar depuis l'interface.
+
 ## 2026-12-08 — P53 : le socle d'identité, écrit et inerte (pièces 1 et 2 du plan SSO)
 
 **Objectif** : fixer une seule définition de l'identité FabLab Suite et un module partagé qui la porte, sans modifier le comportement actuel d'une seule application.

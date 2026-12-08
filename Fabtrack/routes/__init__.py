@@ -3,13 +3,14 @@
 from datetime import datetime, timedelta
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
+from fabsuite_core.profile import create_profile_blueprint
 from fabsuite_core import widgets
 import logging
 
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.22.2"
+APP_VERSION = "2.23.0"
 
 
 def register_blueprints(app):
@@ -110,6 +111,10 @@ def register_blueprints(app):
         color='#198754',
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
 
     # Version exposée aux templates (pied de page).
     app.jinja_env.globals['app_version'] = APP_VERSION

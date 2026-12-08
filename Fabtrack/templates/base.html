@@ -44,7 +44,9 @@
 
     <!-- FabTrack CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dark-mode.css') }}" id="darkModeCSS" disabled>
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
 
     {% block head %}{% endblock %}
 </head>
@@ -140,6 +142,13 @@
 
 <!-- ===== MAIN CONTENT ===== -->
 <main class="container-fluid py-4" style="max-width:1400px;">
+    {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu.
+       Hors de la barre de navigation volontairement : à 1280 px elle déborde
+       déjà, et le sélecteur ne doit pas lui prendre de place supplémentaire. #}
+    <div class="fs-profil-barre">
+        {% include "fabsuite_profil/selecteur.html" %}
+    </div>
+
     {% block content %}{% endblock %}
 </main>
 
