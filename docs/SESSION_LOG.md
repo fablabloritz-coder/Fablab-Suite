@@ -6,6 +6,67 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P53 : le socle d'identité, écrit et inerte (pièces 1 et 2 du plan SSO)
+
+**Objectif** : fixer une seule définition de l'identité FabLab Suite et un module partagé qui la porte, sans modifier le comportement actuel d'une seule application.
+
+- `docs/IDENTITY.md` : contrat lisible par un non-développeur. Il définit l'identité (nom affiché, initiales, avatar facultatif, source `local` / `sso` / `anonyme`), la notion « authentifié ou non », la règle **lecture libre / écriture authentifiée** et la passerelle de secours permanente (le formulaire local reste toujours accessible, aucun démarrage ne dépend du SSO).
+- `fabsuite_core/identity.py`, copie identique dans les quatre applications (FabHome source de vérité) : `current_identity()`, `is_authenticated()`, `require_authenticated` (page non connectée → connexion, API → 401 JSON), `identity_from_session()` et `initiales()`. Il lit la session existante (`admin_logged_in`, `admin_username`, `oidc_sub`, `oidc_email`, `identity_avatar`) et n'importe ni Keycloak ni `fabsuite_core.oidc`.
+- Aucune application ne l'importe : `auth.admin_required` et le formulaire de connexion sont inchangés, la clé de session historique est conservée. Aucun fichier `admin_auth.json` lu par le module (`auth.py` en reste propriétaire).
+- Pas de rôle, pas d'échelle visiteur / staff / admin : la seule distinction exposée est authentifié ou non. Aucune version d'application, aucun bouton, aucune charte touchés ; `fabsuite_core/VERSION` reste 1.0.0.
+- Tests : `tests/test_identity.py` (21 tests : anonyme, local, SSO, initiales, avatar facultatif, garde d'écriture API et page, absence d'import OIDC/Keycloak vérifiée par AST et par sous-processus, dégradation) et `tests/contract_fabsuite.py` (présence, identité octet pour octet et importabilité dans les quatre copies).
+
+**Vérifié**
+- Racine : 722 tests OK (5 ignorés), dont les 21 nouveaux ; `contract_fabsuite` : 22 OK ; FabHome : 291 OK ; `ruff check` propre ; les quatre copies de `identity.py` ont la même empreinte SHA-256 et s'importent hors requête en restant anonymes.
+
+**Non vérifié**
+- Aucune interface ne change : pas de capture ni de vérification visuelle, volontairement. Le sélecteur de profil (pièce 3) et le branchement du SSO n'existent pas encore.
+
+**Prochaine action** : construire la pièce 3 (sélecteur de profil : avatar d'abord, initiales en repli) sur `current_identity()`, sans toucher aux boutons ni à la charte.
+
+## 2026-12-08 — P52 : un clic ramène l'onglet de l'application
+
+**Objectif** : Steven clique les tuiles de la suite depuis FabHome sous Chrome et
+obtient plusieurs onglets pour la même application ; sous Firefox, l'onglet
+existant est réutilisé. Un clic doit ramener l'onglet déjà ouvert.
+
+- Cause mesurée : le partage reposait sur le seul nom de cible HTML
+  (`target="fabsuite-<app>"`). Chromium ne retrouve un onglet nommé que dans
+  certaines relations (page d'origine / même groupe d'onglets) ; une page
+  FabHome ouverte autrement (second onglet, favori, session restaurée, fenêtre
+  en mode application) ne le retrouve pas et crée un nouvel onglet à chaque
+  clic. Firefox est plus permissif. Reproduit dans Chromium 159 avec FabHome et
+  une fausse PretGo sur deux ports : 4 pages après un clic depuis un second
+  onglet FabHome (`artifacts/p52/diagnostic.json`).
+- `FabHome/static/js/suite-tabs.js`, commun à toutes les pages : référence
+  `window.open` conservée par application, `focus()` au clic suivant, marqueur
+  `localStorage` + `BroadcastChannel` pour qu'un second onglet FabHome ramène
+  l'onglet détenu par le premier, ouverture après 350 ms si personne ne le
+  détient, repli sur le lien `target` si l'ouverture est bloquée.
+- Tuiles : `data-suite-tab="<app_id>"` sur le lanceur, le launchpad, le widget
+  du tableau de bord et le bandeau PretGo. Aucun changement d'apparence, le
+  `target` reste en place ; les raccourcis web ne portent pas l'attribut et
+  gardent leur comportement. Ctrl/Cmd/Maj/Alt et clic milieu ne sont pas
+  interceptés.
+- Tests : pilote DOM Node (`tests/js/suite_tabs_check.js`) pour les deux clics,
+  l'onglet fermé, les modificateurs, les raccourcis, la coordination entre
+  onglets et l'ouverture bloquée ; tests serveur sur le rendu des pages et
+  l'absence d'attribut sur les raccourcis.
+- FabHome 1.38.3 et notes de version ; pas de tag manuel (règle du dépôt).
+
+**Vérifié**
+- Chromium 159 (Playwright) sur la vraie application FabHome : avant, 4 pages
+  (2 FabHome + 2 PretGo) ; après, aucun onglet créé, `window.open` appelé une
+  seule fois pour la tuile, contenu interne conservé. Captures composées :
+  `artifacts/p52/p52-avant-deux-onglets.png`, `p52-apres-un-onglet.png`,
+  `p52-focus.png`.
+
+**Non vérifié**
+- Le Chrome et le Firefox de Steven, et le cas des fenêtres ouvertes par
+  `chrome --app=` : non reproductibles ici. Le premier plan n'est pas visible
+  sur une capture d'onglet en mode headless ; la preuve est l'absence de
+  nouvelle ouverture et l'appel à `focus()`.
+
 ## 2026-12-08 — P51 : tester une vraie restauration depuis le GUI (GUI 2.13)
 
 **Besoin**
@@ -8833,46 +8894,3 @@ inventer de salle.
 
 **Non vérifié**
 - Une vraie imprimante et un vrai papier ; la tournée réelle de l'après-midi.
-
-## 2026-12-08 — P52 : un clic ramène l'onglet de l'application
-
-**Objectif** : Steven clique les tuiles de la suite depuis FabHome sous Chrome et
-obtient plusieurs onglets pour la même application ; sous Firefox, l'onglet
-existant est réutilisé. Un clic doit ramener l'onglet déjà ouvert.
-
-- Cause mesurée : le partage reposait sur le seul nom de cible HTML
-  (`target="fabsuite-<app>"`). Chromium ne retrouve un onglet nommé que dans
-  certaines relations (page d'origine / même groupe d'onglets) ; une page
-  FabHome ouverte autrement (second onglet, favori, session restaurée, fenêtre
-  en mode application) ne le retrouve pas et crée un nouvel onglet à chaque
-  clic. Firefox est plus permissif. Reproduit dans Chromium 159 avec FabHome et
-  une fausse PretGo sur deux ports : 4 pages après un clic depuis un second
-  onglet FabHome (`artifacts/p52/diagnostic.json`).
-- `FabHome/static/js/suite-tabs.js`, commun à toutes les pages : référence
-  `window.open` conservée par application, `focus()` au clic suivant, marqueur
-  `localStorage` + `BroadcastChannel` pour qu'un second onglet FabHome ramène
-  l'onglet détenu par le premier, ouverture après 350 ms si personne ne le
-  détient, repli sur le lien `target` si l'ouverture est bloquée.
-- Tuiles : `data-suite-tab="<app_id>"` sur le lanceur, le launchpad, le widget
-  du tableau de bord et le bandeau PretGo. Aucun changement d'apparence, le
-  `target` reste en place ; les raccourcis web ne portent pas l'attribut et
-  gardent leur comportement. Ctrl/Cmd/Maj/Alt et clic milieu ne sont pas
-  interceptés.
-- Tests : pilote DOM Node (`tests/js/suite_tabs_check.js`) pour les deux clics,
-  l'onglet fermé, les modificateurs, les raccourcis, la coordination entre
-  onglets et l'ouverture bloquée ; tests serveur sur le rendu des pages et
-  l'absence d'attribut sur les raccourcis.
-- FabHome 1.38.3 et notes de version ; pas de tag manuel (règle du dépôt).
-
-**Vérifié**
-- Chromium 159 (Playwright) sur la vraie application FabHome : avant, 4 pages
-  (2 FabHome + 2 PretGo) ; après, aucun onglet créé, `window.open` appelé une
-  seule fois pour la tuile, contenu interne conservé. Captures composées :
-  `artifacts/p52/p52-avant-deux-onglets.png`, `p52-apres-un-onglet.png`,
-  `p52-focus.png`.
-
-**Non vérifié**
-- Le Chrome et le Firefox de Steven, et le cas des fenêtres ouvertes par
-  `chrome --app=` : non reproductibles ici. Le premier plan n'est pas visible
-  sur une capture d'onglet en mode headless ; la preuve est l'absence de
-  nouvelle ouverture et l'appel à `focus()`.
