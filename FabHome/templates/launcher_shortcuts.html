@@ -28,7 +28,7 @@
                     <i class="bi bi-image" aria-hidden="true"></i>
                     Réglages des outils
                 </a>
-                <a class="lz-back" href="{{ url_for('launcher.home') }}">
+                <a class="lz-back" href="{{ url_for('launcher.home') }}" data-return-home>
                     <i class="bi bi-arrow-left" aria-hidden="true"></i>
                     Retour au lanceur
                 </a>
@@ -37,7 +37,7 @@
 
         <main class="lz-main">
             <a class="lz-back lz-return" id="shortcutReturn"
-               href="{{ url_for('launcher.home') }}" data-shortcut-return>&larr; Retour</a>
+               href="{{ url_for('launcher.home') }}">&larr; Retour</a>
             <section class="lz-head">
                 <h1 class="lz-greet">Raccourcis et groupes</h1>
                 <p class="lz-lede">Les groupes et leurs tuiles apparaissent sur le lanceur dans cet ordre. Chaque groupe peut être affiché ou masqué ; un groupe vide reste invisible sur l'accueil.</p>
@@ -275,8 +275,10 @@
        formulaire de la page contient des changements non enregistres. */
     (function () {
         'use strict';
-        var retour = document.getElementById('shortcutReturn');
-        if (!retour) return;
+        var retours = Array.prototype.slice.call(
+            document.querySelectorAll('#shortcutReturn, [data-return-home]')
+        );
+        if (!retours.length) return;
 
         function empreinte(formulaire) {
             try {
@@ -304,13 +306,15 @@
             });
         }
 
-        retour.addEventListener('click', function (evenement) {
-            if (!modifie()) return;
-            var quitter = window.confirm(
-                'Des modifications ne sont pas enregistrées sur cette page.\n\n' +
-                'Quitter sans les enregistrer ?'
-            );
-            if (!quitter) evenement.preventDefault();
+        retours.forEach(function (retour) {
+            retour.addEventListener('click', function (evenement) {
+                if (!modifie()) return;
+                var quitter = window.confirm(
+                    'Des modifications ne sont pas enregistrées sur cette page.\n\n' +
+                    'Quitter sans les enregistrer ?'
+                );
+                if (!quitter) evenement.preventDefault();
+            });
         });
     })();
     </script>

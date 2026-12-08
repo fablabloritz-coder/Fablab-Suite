@@ -59,8 +59,9 @@
             <img src="{{ url_for('static', filename='img/Fabtrack (sombre).png') }}" alt="FabTrack" height="36" id="navLogoDark" style="display:none;">
             FabTrack
         </a>
+
         <!-- Toggler (mobile) -->
-        <button class="navbar-toggler border-0 ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
+        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
             <span class="navbar-toggler-icon"></span>
         </button>
 
@@ -419,7 +420,9 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
         </div>
     </div>
-</div><script>
+</div>
+
+<script>
 (function() {
     const STORAGE_KEY = 'fabtrack:last_seen_release';
 

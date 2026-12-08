@@ -69,7 +69,7 @@
                 {% endif %}
                 <span>{{ theme.nom_application }}</span>
             </a>
-            <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
@@ -394,6 +394,8 @@
             maybeShowUpdatesModal();
         }
     })();
-    </script>    {% block scripts %}{% endblock %}
+    </script>
+
+    {% block scripts %}{% endblock %}
 </body>
 </html>

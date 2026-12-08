@@ -354,11 +354,11 @@ class FabHomeLauncherTests(unittest.TestCase):
                 self.assertIn('class="lz-back lz-return"', body)
                 self.assertIn('href="/"', body)
                 self.assertIn('&larr; Retour', body)
-                self.assertIn('data-shortcut-return', body)
 
     def test_le_retour_protege_les_modifications_non_enregistrees(self):
         body = self.admin.get('/raccourcis').get_data(as_text=True)
-        self.assertIn("getElementById('shortcutReturn')", body)
+        self.assertIn("#shortcutReturn, [data-return-home]", body)
+        self.assertIn('data-return-home', body)
         self.assertIn('new FormData(', body)
         self.assertIn('window.confirm(', body)
         self.assertIn('evenement.preventDefault()', body)

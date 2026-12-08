@@ -992,6 +992,7 @@ html {
     background-position: center;
     background-repeat: no-repeat;
 }
+
 /* ========== RESPONSIVE ========== */
 @media (max-width: 768px) {
     .slide-indicator {

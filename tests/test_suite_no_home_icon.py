@@ -59,6 +59,11 @@ class SuiteHomeIconRemovedTests(unittest.TestCase):
                 compose = (folder / 'docker-compose.yml').read_text(
                     encoding='utf-8')
                 self.assertNotIn('FABHOME_PORT', compose)
+                app_py = (folder / 'app.py').read_text(encoding='utf-8')
+                self.assertNotIn('FABHOME_PORT', app_py)
+        racine = (ROOT / 'docker-compose.yml').read_text(encoding='utf-8')
+        self.assertNotIn('FABHOME_PORT: ${', racine)
+        self.assertEqual(racine.count('FABHOME_PORT'), 1)
 
 
 if __name__ == '__main__':

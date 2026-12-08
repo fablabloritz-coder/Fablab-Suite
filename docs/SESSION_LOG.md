@@ -14,7 +14,8 @@ action imperative.
 **Construit**
 - Icône maison retirée de Fabtrack, PretGo, FabBoard, FabInventory et du tableau de bord TV : lien de navigation, `fabsuite-home-link.js`, blocs CSS (dont `body.light-mode` de FabBoard et `.dashboard-home-link` de l'écran TV), `FABHOME_PORT` dans les quatre `app.py` et les cinq `docker-compose.yml`, include `_suite_window.html` et nom de fenêtre FabHome. Les boutons, fonds et couleurs existants ne changent pas ; le port FabHome reste réglé par sa propre variable d'environnement là où il servait déjà (GUI, tests de santé).
 - `/raccourcis` reçoit un lien `<a class="lz-back lz-return" id="shortcutReturn" href="/">← Retour</a>` en tête de `<main>`, collant (`position: sticky; top: 0`), pastille discrète 13 px de la famille `.lz-back`, marges `clamp(20px, 5vw, 64px)` sur mobile.
-- Le lien est un `<a>` simple : souris et clavier fonctionnent sans script. Un script de 40 lignes compare un snapshot `FormData` des formulaires de `.lz-main` et, si un champ a changé, demande confirmation avant de quitter ; refuser annule la navigation.
+- Le lien est un `<a>` simple : souris et clavier fonctionnent sans script. Un script de 40 lignes compare un snapshot `FormData` des formulaires de `.lz-main` et, si un champ a changé, demande confirmation avant de quitter ; refuser annule la navigation. Le « Retour au lanceur » de l'en-tête, qui mène au même endroit, reçoit la même garde ; « Annuler » reste une sortie volontaire.
+- Les quatre `base.html`, les CSS et les `app.py` sont ramenés au texte exact d'avant P39 (y compris les `ms-auto` ajoutés aux togglers et les lignes fusionnées) ; `git diff --check` est propre.
 - Tests : `FabHome/tests/test_launcher.py` (retour présent sur les deux états de la page, href accueil, libellé, garde-fou, style collant), `tests/test_suite_no_home_icon.py` (absence dans les quatre apps, dashboard TV, nom de fenêtre, ports compose). Assertions P39 retirées des quatre `test_pwa_manifest.py`, de `FabBoard/tests/test_ecrans_slides.py` et de `test_launcher.py` ; `tests/test_fabsuite_home_links.py` supprimé.
 
 **Versions**
@@ -24,6 +25,7 @@ action imperative.
 - FabHome `tests.test_launcher` : 72 OK. Quatre `test_pwa_manifest` et `FabBoard/tests.test_ecrans_slides` : OK. `tests.test_suite_no_home_icon` : 4 OK.
 - Chromium sur FabHome local : bouton visible (86 × 33 px, libellé « ← Retour », href `/`), encore à `y = 0` après 827 px de défilement ; clic sans modification → accueil ; champ modifié → dialogue « Des modifications ne sont pas enregistrées sur cette page. Quitter sans les enregistrer ? », annulation → reste sur `/raccourcis`, confirmation → accueil. Captures : `artifacts/p41-raccourcis-retour.png`, `artifacts/p41-raccourcis-retour-scrolle.png`, `artifacts/p41-pretgo-sans-icone.png`.
 - PretGo local : zéro élément `.fabsuite-home-link` / `#fabsuiteHomeLink`, barre de navigation intacte.
+- Garde vérifiée aussi sur le lien d'en-tête (dialogue, annulation → reste sur la page) et au clavier (focus + Entrée sur la pastille → dialogue).
 
 **Non vérifié**
 - Aucune capture du tableau de bord TV FabBoard ni des barres Fabtrack/FabInventory : retrait couvert par les tests et le grep, pas à l'écran.
