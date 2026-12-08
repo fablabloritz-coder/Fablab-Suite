@@ -68,6 +68,40 @@
                     {{ section.zone }}{% if section.suite %} <span class="zone-suite">(suite)</span>{% endif %}
                 </h2>
                 <p class="zone-recap">{{ section.recap }}</p>
+                {% if section.type == 'sans_salle' %}
+                <table class="sheet-table sans-salle-table">
+                    <colgroup>
+                        <col class="col-fait">
+                        <col class="col-personne">
+                        <col class="col-classe">
+                        <col class="col-materiel">
+                        <col class="col-motif">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th scope="col">Fait</th>
+                            <th scope="col">Personne</th>
+                            <th scope="col">Classe / fonction</th>
+                            <th scope="col">Matériel</th>
+                            <th scope="col">Motif</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in section.rows %}
+                        <tr>
+                            <td class="col-fait">
+                                <span class="checkbox" aria-hidden="true"></span>
+                                <span class="check-label">À cocher</span>
+                            </td>
+                            <td class="col-personne"><span class="cell student-name">{{ row.personne }}</span></td>
+                            <td class="col-classe"><span class="cell">{{ row.classe }}</span></td>
+                            <td class="col-materiel"><span class="cell cell-break">{{ row.materiel }}</span></td>
+                            <td class="col-motif"><span class="cell">{{ row.motif }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
                 <table class="sheet-table">
                     <colgroup>
                         <col class="col-fait">
@@ -106,6 +140,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                {% endif %}
             </section>
             {% endfor %}
         </div>

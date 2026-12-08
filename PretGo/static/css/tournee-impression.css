@@ -209,6 +209,23 @@ body {
     width: 32mm;
 }
 
+/* Tableau des personnes sans salle connue : 5 colonnes, 186 mm au total. */
+.sans-salle-table col.col-personne {
+    width: 60mm;
+}
+
+.sans-salle-table col.col-classe {
+    width: 32mm;
+}
+
+.sans-salle-table col.col-materiel {
+    width: 36mm;
+}
+
+.sans-salle-table col.col-motif {
+    width: 50mm;
+}
+
 .sheet-table thead {
     display: table-header-group;
 }

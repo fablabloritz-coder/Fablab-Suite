@@ -276,6 +276,46 @@
 </div>
 {% endif %}
 
+{% if data.sans_salle %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-3">
+        <i class="bi bi-geo-alt-fill text-danger me-2"></i>
+        <strong>Sans salle — à localiser</strong>
+        <span class="badge text-bg-danger ms-1">{{ data.sans_salle|length }}</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            Ces personnes ont un prêt en retard mais aucune salle connue à cet
+            instant : à retrouver sur place. Aucune salle n'est inventée.
+        </p>
+        <ul class="list-group list-group-flush">
+            {% for entry in data.sans_salle %}
+            <li class="list-group-item px-0">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold text-break">{{ entry.name }}</div>
+                        {% if entry.class or entry.personnel_label %}
+                        <div class="small text-muted">{{ entry.class or entry.personnel_label }}</div>
+                        {% endif %}
+                    </div>
+                    <span class="badge text-bg-danger">Salle inconnue</span>
+                </div>
+                <div class="small mt-1 text-break">
+                    {{ entry.sans_salle_raison or entry.message }}
+                </div>
+                {% if entry.duplicate_note %}
+                <div class="small mt-1 text-muted text-break">
+                    <i class="bi bi-people me-1"></i>{{ entry.duplicate_note }}
+                </div>
+                {% endif %}
+                <div class="small mt-1"><span class="text-muted">Matériel :</span> {{ materiel(entry) }}</div>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
 <div class="row g-3 mb-3">
     <div class="col-12 col-lg-6">
         <div class="card border-0 shadow-sm h-100">
@@ -319,21 +359,22 @@
     </div>
 </div>
 
+{% set personnel_avec_lieu = data.personnel|rejectattr('sans_salle')|list %}
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-header bg-white py-3">
         <i class="bi bi-person-badge-fill text-secondary me-2"></i>
         <strong>Personnel</strong>
-        <span class="badge text-bg-secondary ms-1">{{ data.personnel|length }}</span>
+        <span class="badge text-bg-secondary ms-1">{{ personnel_avec_lieu|length }}</span>
     </div>
     <div class="card-body">
-        {% if data.personnel %}
+        {% if personnel_avec_lieu %}
         <ul class="list-group list-group-flush">
-            {% for entry in data.personnel %}
+            {% for entry in personnel_avec_lieu %}
             <li class="list-group-item px-0">{{ personne(entry, avec_classe=false) }}</li>
             {% endfor %}
         </ul>
         {% else %}
-        <div class="text-muted small">Aucun personnel.</div>
+        <div class="text-muted small">Aucun personnel avec un lieu connu.</div>
         {% endif %}
     </div>
 </div>

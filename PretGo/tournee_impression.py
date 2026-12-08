@@ -25,6 +25,10 @@ from tournee_lib import Layout, zone_for_room
 # Sections : une zone inconnue tombe dans la zone par defaut de la disposition
 # (« Cas particuliers / ADMIN »), comme sur l'ecran de configuration.
 SECTION_SANS_ZONE = "Tournée de la journée"
+# Personnes sans salle connue : section separee en fin de feuille, sans heure
+# ni salle inventees. La raison est ecrite sur leur ligne.
+SECTION_SANS_SALLE = "Sans salle — à localiser"
+SANS_SALLE_TYPE = "sans_salle"
 
 # Mesures de la feuille A4 portrait : 210 x 297 mm, marges 12 mm.
 PAGE_HEIGHT_MM = 297.0
@@ -59,6 +63,13 @@ COLUMN_CHARS = {
     "classe": 9,
     "eleve": 20,
     "materiel": 15,
+}
+# Tableau « Sans salle » : Personne | Classe / fonction | Matériel | Motif.
+COLUMN_CHARS_SANS_SALLE = {
+    "personne": 28,
+    "classe": 14,
+    "materiel": 16,
+    "motif": 26,
 }
 
 EMPTY_TEACHER = "—"
@@ -107,10 +118,13 @@ def estimer_lignes(texte: str, capacite: int) -> int:
     return max(1, min(lignes, MAX_CELL_LINES))
 
 
-def hauteur_ligne(row: dict[str, Any]) -> float:
+def hauteur_ligne(
+    row: dict[str, Any],
+    colonnes: Optional[dict[str, int]] = None,
+) -> float:
     """Hauteur d'une ligne de tableau, en millimetres."""
     lignes = 1
-    for colonne, capacite in COLUMN_CHARS.items():
+    for colonne, capacite in (colonnes or COLUMN_CHARS).items():
         lignes = max(lignes, estimer_lignes(str(row.get(colonne) or ""), capacite))
     return lignes * LINE_HEIGHT_MM + ROW_PADDING_MM
 
@@ -172,6 +186,37 @@ def lignes_arrets(stops: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             row["hauteur_mm"] = hauteur_ligne(row)
             rows.append(row)
+    return rows
+
+
+def lignes_sans_salle(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Une ligne par personne sans salle connue, avec la raison sur sa ligne.
+
+    Aucune heure ni salle n'est inventee : la colonne Salle dit « Salle
+    inconnue » et la colonne Motif reprend la raison reelle (pas d'emploi du
+    temps, doublon d'identifiant, salle absente de l'EDT).
+    """
+    rows: list[dict[str, Any]] = []
+    for entry in entries:
+        raison = _clean(entry.get("sans_salle_raison")) or _clean(
+            entry.get("recommendation")
+        )
+        motif = f"{EMPTY_ROOM} — {raison}" if raison else EMPTY_ROOM
+        note = _clean(entry.get("duplicate_note"))
+        if note:
+            motif = f"{motif} · {note}"
+        row = {
+            "heure": EMPTY_TIME,
+            "salle": EMPTY_ROOM,
+            "personne": _clean(entry.get("name")) or EMPTY_TEACHER,
+            "classe": _classe(entry),
+            "materiel": _materiel(entry),
+            "motif": motif,
+            "_start": "",
+            "_room": EMPTY_ROOM,
+        }
+        row["hauteur_mm"] = hauteur_ligne(row, COLUMN_CHARS_SANS_SALLE)
+        rows.append(row)
     return rows
 
 
@@ -315,7 +360,13 @@ def paginer(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 continue
 
             page["sections"].append(
-                {"zone": zone, "recap": recap, "suite": suite, "rows": prises}
+                {
+                    "zone": zone,
+                    "recap": recap,
+                    "suite": suite,
+                    "rows": prises,
+                    "type": section.get("type", ""),
+                }
             )
             page["used_mm"] += gap + SECTION_TITLE_MM + TABLE_HEAD_MM + utilise
             rows = rows[len(prises) :]
@@ -349,6 +400,22 @@ def construire_modele(
     """Modele complet de la feuille : en-tete, sections et pages numerotees."""
     stops = list((data or {}).get("stops") or [])
     sections = construire_sections(stops, layout)
+    # Les personnes sans salle connue restent sur le papier, dans une section
+    # a part : ni heure ni salle inventees, la raison est sur leur ligne.
+    rows_sans_salle = lignes_sans_salle((data or {}).get("sans_salle") or [])
+    if rows_sans_salle:
+        personnes = len(rows_sans_salle)
+        sections.append(
+            {
+                "zone": SECTION_SANS_SALLE,
+                "recap": (
+                    f"{personnes} personne{'s' if personnes != 1 else ''} "
+                    "sans salle connue · à localiser sur place"
+                ),
+                "rows": rows_sans_salle,
+                "type": SANS_SALLE_TYPE,
+            }
+        )
     pages = paginer(sections) if sections else []
     salles = {_clean(stop.get("room")) for stop in stops if _clean(stop.get("room"))}
     eleves = sum(len(stop.get("students") or []) for stop in stops)
@@ -375,6 +442,7 @@ def construire_modele(
         "nb_arrets": len(stops),
         "nb_eleves": eleves,
         "partiel": partiel,
+        "nb_sans_salle": len(rows_sans_salle),
         "sections": sections,
         "pages": pages,
         "nb_pages": len(pages),

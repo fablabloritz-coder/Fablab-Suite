@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.30.1",
+      "date": "2026-12-08",
+      "title": "Les personnes sans salle restent visibles dans la tournée",
+      "notes": [
+        "Un professeur ou un personnel sans salle connue n'est plus muet : la page Tournée du jour affiche une carte « Sans salle — à localiser » et la feuille imprimable une section dédiée, avec le badge « Salle inconnue » et la raison sur la ligne (pas d'emploi du temps, salle absente de l'EDT, aucun cours ni salle des professeurs connu).",
+        "Aucune salle n'est inventée et personne n'est supprimé : la personne garde son nom, sa classe ou fonction et son matériel. Une leçon dont la salle manque dans Pronote est libellée « Salle inconnue » au lieu d'un code interne.",
+        "Un même professeur saisi sous deux identifiants (par exemple DORN Daniel et #DORN) est fusionné en une seule ligne : matériels repris et mention « Doublon d'identifiant … fusionné ». Un nom seul n'est rapproché que s'il ne correspond qu'à une personne de la tournée, jamais au hasard.",
+        "La feuille imprimable garde ses compteurs d'arrêts et d'élèves : la section Sans salle est comptée à part et n'ajoute aucune heure ni aucun arrêt fictif."
+      ]
+    },
+    {
       "version": "1.30.0",
       "date": "2026-12-08",
       "title": "Tournée imprimable lisible sur papier",
