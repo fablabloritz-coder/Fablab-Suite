@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P50 : la modale d'alertes attend la configuration enregistree (GUI 2.12)
+
+**Cause reproduite**
+- Le bouton **Envoyer une alerte de test** de la carte « Canaux d'alerte » ouvrait la modale puis lancait le test apres un delai arbitraire de 150 ms (`setTimeout`), sans attendre `eel.notify_status()` : la lecture SSH de `fabsuite-ubuntu.env` (helper `notify-status`) peut prendre plusieurs secondes.
+- Pendant ce temps la liste deroulante affichait encore sa valeur par defaut (« JSON générique »). Depuis P49 le test envoie la selection affichee : il partait donc en `generic` vers le webhook Discord, qui repond 400 « Cannot send an empty message ». L'ecran donnait l'impression que les parametres enregistres avaient saute, alors que le fichier etait correct.
+- Le meme defaut touchait l'enregistrement : avec une lecture non aboutie, `saveHealthConfig` reecrivait `FABSUITE_NOTIFY_FORMAT=generic` et effacait prefixe et suffixe.
+
+**Construit**
+- `appendNotifySettings` desactive **Voir l'apercu** et **Envoyer une alerte de test** tant que la lecture n'a pas repondu, et affiche « Lecture de la configuration enregistree... » a la place de l'aide.
+- `fillNotifySettings` publie un etat (`notifySettingsLoaded`) et reactive les deux boutons a la fin, succes ou echec.
+- `currentNotifySelection` ne renvoie **aucune selection** si la lecture n'a pas reussi : le helper relit le fichier, seule verite. L'echec est ecrit dans la modale (« Configuration enregistree non lue (...) : l'apercu et le test utilisent la configuration du serveur »).
+- `sendNotifyTest` et `showNotifyPreview` attendent la lecture (`waitNotifySettings`) au lieu du delai de 150 ms, supprime.
+- `saveHealthConfig` refuse d'ecrire quand la lecture a echoue, avec un message qui dit quoi faire (au lieu d'ecraser format et prefixe).
+- Les champs URL et e-mail restent vides (secrets non relus) mais leur texte indicatif dit « deja enregistre — laisser vide pour le garder ».
+- GUI 2.11 → **2.12**, cache du lanceur 13 → **14**. Helper inchange (v31), aucune des cinq applications touchee, boutons et charte inchanges.
+
+**Verifie**
+- Nouveau pilote `tests/js/notify_modal_check.js` (DOM et Eel simules, aucun envoi) et `NotifyModalLoadTest` dans `tests/test_notify_alerts.py` : clic sur le test avant la lecture → **aucun** appel `notify_test`, bouton desactive ; apres lecture `format=discord` envoye, bouton actif, select « Discord », prefixe `[Atelier]` ; lecture en echec → selection `None` et aide explicite ; enregistrement sans lecture → aucun `health_save_env`, alerte « Configuration non lue ».
+- `tests/test_launcher_cache_modules.py` : schema de cache 14. Suite racine (`unittest`, modules du workflow CI) au meme etat qu'avant la modification ; `node --check web/js/app.js`.
+- Les 7 echecs et 4 erreurs restants sont **pre-existants dans cet environnement** (pas de ruff, pas de Docker, imports `test_auth_sessions`/`test_security_common`/`test_suite_admin`, tests helper `test_ssh_gui_backup`) : identiques sur un clone propre de `d19e91a` sans mes modifications.
+- Aucun navigateur reel ni serveur SSH ici : l'attente reelle sur le lycee et le 204 Discord restent a confirmer.
+
+**Non verifie**
+- `ruff check .` n'a pas pu tourner (ruff absent de l'environnement de travail) ; les autres controles CI sont verts.
+
+**Prochaine action** : Steven relance le lanceur (cache 14, GUI 2.12), ouvre « Configurer les notifications » et attend que les boutons reviennent actifs, puis clique « Envoyer une alerte de test ».
+
 ## 2026-12-08 — P49 : l'apercu et le test partent du format choisi (GUI 2.11)
 
 **Cause reproduite**
