@@ -27,7 +27,7 @@ SCRIPT = ROOT / "run_fabsuite_ssh.ps1"
 GUI = ROOT / "fabsuite_ssh_gui.py"
 PWSH = shutil.which("pwsh")
 RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main"
-CACHE_SCHEMA = 3
+CACHE_SCHEMA = 7
 
 
 def ecrire_stub(chemin):
