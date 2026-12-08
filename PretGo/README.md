@@ -951,6 +951,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.29.0 — 2026-12-08
+
+#### Toutes les salles Pronote et classement par paquet
+
+- Toutes les salles de Pronote : l’écran d’ordre de passage lit la liste des salles de l’établissement en plus des salles déjà vues dans un emploi du temps. Si Pronote ne la donne pas, l’écran le dit clairement et garde les salles connues ; aucune salle n’est inventée.
+- Classement par paquet : filtres bâtiment / étage / début de nom, cases à cocher, « tout sélectionner ce qui est filtré », affectation d’une zone et/ou d’un bâtiment et d’un étage en une fois. Une salle déjà classée ailleurs est signalée avant d’appliquer.
+- Bâtiment, étage et numéro déclarés par salle, saisis à la main ou par paquet ; les trois modes de zone les lisent. Sans bâtiment déclaré, l’ancienne lecture du nom reste le repli, sans régression.
+- Migration des configurations existantes : zones, ordre manuel et salle par défaut conservés. Les bâtiments sont proposés (L → LOBEAU, V → VALLIN, G → GÉOMÈTRES, sans préfixe → cas particuliers), applicables d’un clic ou ignorables ; les fichiers v1 restent lisibles.
+
+---
+
 ### v1.28.3 — 2026-12-08
 
 #### Retrait de l'icône maison de la navigation

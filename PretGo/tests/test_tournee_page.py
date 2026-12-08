@@ -881,7 +881,7 @@ class TourneePageTests(unittest.TestCase):
             set(payload),
             {"version", "etablissement", "zones", "salles", "defaut"},
         )
-        self.assertEqual(payload["version"], 2)
+        self.assertEqual(payload["version"], 3)
         self.assertEqual(payload["zones"][0]["id"], "B1")
         self.assertEqual(payload["salles"], [{"motif": "L1*", "zone": "B1"}])
 
@@ -1029,7 +1029,7 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Zones proposées créées", response.get_data(as_text=True))
         saved = self._saved_layout()
-        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["version"], 3)
         self.assertEqual(
             {zone["id"]: zone["nom"] for zone in saved["zones"]},
             {"L": "LOBEAU", "V": "VALLIN", "G": "GÉOMÈTRES"},
@@ -1253,7 +1253,7 @@ class TourneePageTests(unittest.TestCase):
         )
         self.assertEqual(simple_again, ["L99", "L115", "L205"])
         self.assertEqual(layout.rules[3].ordre, 2)
-        self.assertEqual(tournee_lib.layout_to_dict(layout)["version"], 2)
+        self.assertEqual(tournee_lib.layout_to_dict(layout)["version"], 3)
 
 
 if __name__ == "__main__":

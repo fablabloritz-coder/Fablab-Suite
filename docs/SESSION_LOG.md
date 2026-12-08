@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P42 : toutes les salles Pronote et classement par paquet
+
+**Cause**
+- L’écran d’ordre de passage ne proposait que les salles déjà croisées dans un emploi du temps : 57 chez Steven, alors que Pronote en configure 292. Les autres étaient inclissables.
+- Le tri devinait bâtiment et étage dans le nom (`L115` → étage 1 salle 15), ce qui se trompe sur Forum, Multimédia, PSDS, G1/G2 et l’administration. 292 salles à classer une par une restait infaisable.
+
+**Construit**
+- `tournee_lib` schéma 3 : `RoomRule` reçoit `batiment`, `etage`, `numero` déclarés ; les versions 1 et 2 restent lues. Tri « Numéro simple » et « Étage puis numéro » lisent ces champs ; sans bâtiment déclaré, l’ancienne lecture du nom reste le repli exact. L’ordre manuel n’est jamais touché par un changement de mode.
+- `pronote_tournee.read_pronote_rooms` lit la liste des salles en lecture seule (paramètres déjà chargés, puis page de ressources si besoin), sans écriture ni salle inventée ; `get_pronote_rooms` rend un message français si la liste manque. L’écran fusionne cette liste avec le catalogue déjà vu et marque discrètement « dans Pronote ».
+- Écran : filtres bâtiment / étage / début de nom, cases à cocher, « Tout sélectionner ce qui est filtré », panneau « Classer plusieurs salles d’un coup » (zone, bâtiment, étage), confirmation explicite pour réaffecter une salle déjà classée, conflit signalé avant application. Colonnes Bâtiment / Étage / Numéro éditables par ligne ; l’ordre manuel est conservé.
+- Migration : panneau de propositions (L → LOBEAU, V → VALLIN, G → GÉOMÈTRES, sans préfixe → cas particuliers), boutons « Appliquer ces propositions » et « Ignorer la proposition » ; aucune valeur n’est écrite sans clic. Zones, ordre manuel et cas particuliers sont conservés.
+- Aucun endpoint Pronote de liste des salles n’est documenté : la lecture est tolérante (paramètres, puis `PageSalles` / `PageRessources` / `ListeRessources`) et échoue proprement.
+
+**Versions**
+- PretGo 1.28.3 → 1.29.0.
+
+**Vérifié**
+- `PretGo/tests/test_tournee_rooms.py` (16 tests) : liste complète / partielle / absente, repli page de ressources, tri L115/V302/G1/Forum/sans bâtiment, migration v2 sans perte, proposition non appliquée en silence, conflit de zone, ordre manuel conservé, actions groupées et refus sans confirmation.
+- Suite PretGo complète : 367 tests OK. `ruff check` sur les fichiers touchés : OK.
+- Chromium sur une démo locale à 292 salles factices : liste complète avec filtres et cases, 60 salles filtrées sélectionnées puis affectées (zone VALLIN, bâtiment LOBEAU, étage 2), migration appliquée à 292 salles avec L115 prérempli LOBEAU ; zéro erreur console. Captures : `artifacts/p42-liste.png`, `artifacts/p42-paquet-selection.png`, `artifacts/p42-paquet.png`, `artifacts/p42-paquet-lignes.png`, `artifacts/p42-migration-avant.png`, `artifacts/p42-migration.png`.
+
+**Non vérifié**
+- Aucun vrai Pronote en test : le nom exact de la page qui expose les 292 salles reste à confirmer chez Steven. Si Pronote ne la rend pas, l’écran l’indique et garde les salles déjà vues.
+
+**Prochaine action** : Steven ouvre `/tournee/etablissement`, vérifie que le badge annonce bien 292 salles lues dans Pronote, applique ou ignore les bâtiments proposés, puis filtre (LOBEAU, étage 2) et affecte les paquets.
+
+---
+
 ## 2026-12-08 — Retour FabHome : retrait de l'icône maison, vrai lien sur les raccourcis
 
 **Cause**

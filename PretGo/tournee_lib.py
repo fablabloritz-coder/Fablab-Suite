@@ -59,8 +59,11 @@ SORT_LABELS = {
 }
 
 # Fichier de disposition commun a tous les etablissements : meme schema JSON.
-LAYOUT_VERSION = 2
-SUPPORTED_LAYOUT_VERSIONS = (1, 2)
+# Version 3 : chaque salle declare explicitement batiment, etage et numero.
+# Les versions 1 et 2 restent lues sans perte, avec un repli sur la lecture
+# historique du nom tant qu'aucun batiment n'est declare.
+LAYOUT_VERSION = 3
+SUPPORTED_LAYOUT_VERSIONS = (1, 2, 3)
 LAYOUT_FILENAME = "etablissement.json"
 LAYOUT_ENV_VAR = "PRETGO_ETABLISSEMENT_CONFIG"
 # Cle unique dans la table ``parametres`` : la base PretGo est deja persistee,
@@ -90,6 +93,18 @@ PREFIX_ZONE_NAMES = {
     "V": "VALLIN",
     "G": "GÉOMÈTRES",
 }
+# Prefills proposes par la migration : jamais appliques sans un clic explicite.
+BUILDING_PREFIX_NAMES = {
+    "L": "LOBEAU",
+    "V": "VALLIN",
+    "G": "GÉOMÈTRES",
+}
+SPECIAL_BUILDING_NAME = "Cas particuliers"
+MAX_ROOM_FIELD_LENGTH = 40
+# Décision de migration : « applied » ou « ignored ». Tant qu'elle est vide,
+# les propositions restent visibles, même après un enregistrement anodin.
+MIGRATION_DECISION_KEY = "tournee_migration_v3_decision"
+MIGRATION_DECISIONS = ("applied", "ignored")
 
 DEFAULT_HEURE_FIN_JOURNEE = "17:45"
 DEFAULT_DUREE_ALERTE = "7"
@@ -303,11 +318,19 @@ class Zone:
 
 @dataclass
 class RoomRule:
-    """Rattachement d'un motif de salle (``L1*`` ou ``L120``) a une zone."""
+    """Rattachement d'un motif de salle (``L1*`` ou ``L120``) a une zone.
+
+    ``batiment``, ``etage`` et ``numero`` sont declares explicitement, par
+    saisie manuelle ou par paquet. Tant que ``batiment`` est vide, le tri
+    retombe exactement sur l'ancienne lecture du nom.
+    """
 
     motif: str
     zone: str
     ordre: Optional[int] = None
+    batiment: str = ""
+    etage: str = ""
+    numero: str = ""
 
 
 @dataclass
@@ -322,6 +345,7 @@ class Layout:
     source: Optional[Path] = None
     signature: str = ""
     origin: str = ""
+    version: int = LAYOUT_VERSION
 
 
 @dataclass
@@ -2345,6 +2369,18 @@ def _layout_int(value: Any, label: str) -> int:
         raise LayoutError(f"{label} doit être un nombre entier.") from exc
 
 
+def _layout_text(value: Any, label: str) -> str:
+    """Champ texte facultatif d'une salle, borné et sans espaces superflus."""
+    if value is None:
+        return ""
+    text = " ".join(str(value).split())
+    if len(text) > MAX_ROOM_FIELD_LENGTH:
+        raise LayoutError(
+            f"{label} est limité à {MAX_ROOM_FIELD_LENGTH} caractères."
+        )
+    return text
+
+
 def _validate_motif(motif: Any, label: str) -> str:
     """Nom de salle exact ou prefixe termine par ``*``, rien d'autre."""
     text = " ".join(str(motif or "").split())
@@ -2387,13 +2423,22 @@ def _default_zone(layout: Layout) -> Zone:
 
 
 def matching_rule(room: str, layout: Optional[Layout]) -> Optional[RoomRule]:
-    """Premiere regle qui correspond a la salle, sans supposer sa zone."""
+    """Regle qui correspond a la salle : l'exacte prime sur le joker.
+
+    Une salle declaree explicitement (L115 → VALLIN) ne doit jamais etre
+    avalee par une ancienne regle large (L1* → LOBEAU).
+    """
     if layout is None:
         return None
+    wildcard: Optional[RoomRule] = None
     for rule in layout.rules:
-        if _room_matches(rule.motif, room):
+        if not _room_matches(rule.motif, room):
+            continue
+        if "*" not in rule.motif:
             return rule
-    return None
+        if wildcard is None:
+            wildcard = rule
+    return wildcard
 
 
 def zone_for_room(room: str, layout: Optional[Layout]) -> Optional[Zone]:
@@ -2411,6 +2456,140 @@ def normalize_zone_mode(value: Any) -> str:
     """Mode inconnu ramene a « numero simple », jamais une erreur muette."""
     text = str(value or "").strip().lower()
     return text if text in ZONE_MODES else ZONE_MODE_SIMPLE
+
+
+def proposed_building(room: str) -> str:
+    """Bâtiment proposé par la migration, jamais appliqué sans confirmation.
+
+    L → LOBEAU, V → VALLIN, G → GÉOMÈTRES, sans préfixe → cas particuliers.
+    Un préfixe inconnu ne reçoit aucune proposition : rien n'est inventé.
+    """
+    prefix = room_prefix(room)
+    if prefix:
+        return BUILDING_PREFIX_NAMES.get(prefix, "")
+    return SPECIAL_BUILDING_NAME
+
+
+def _explicit_rule(layout: Layout, room: str) -> Optional[RoomRule]:
+    key = _normalize(room)
+    for rule in layout.rules:
+        if "*" in rule.motif:
+            continue
+        if _normalize(rule.motif) == key:
+            return rule
+    return None
+
+
+def set_room_details(
+    layout: Layout,
+    room: Any,
+    *,
+    zone: Any = None,
+    batiment: Any = None,
+    etage: Any = None,
+    numero: Any = None,
+) -> RoomRule:
+    """Déclare bâtiment, étage, numéro et zone d'une salle, sans doublon.
+
+    ``None`` laisse le champ inchangé ; une chaîne vide l'efface. La salle
+    garde son ordre manuel : changer de mode ne l'efface jamais.
+    """
+    name = _validate_motif(room, "La salle")
+    rule = _explicit_rule(layout, name)
+    if rule is None:
+        current = zone_for_room(name, layout)
+        zone_id = (
+            str(zone or "").strip()
+            or (current.id if current is not None else "")
+            or layout.default_zone
+        )
+        rule = RoomRule(motif=name, zone=zone_id)
+        layout.rules.append(rule)
+    if zone is not None:
+        zone_id = str(zone or "").strip()
+        if not zone_id:
+            zone_id = layout.default_zone
+        if (
+            _normalize(zone_id) not in layout.zones
+            and _normalize(zone_id) != _normalize(layout.default_zone)
+        ):
+            raise LayoutError(
+                f"La zone « {zone_id} » n'existe pas. Choisissez une zone "
+                "de la liste, puis réessayez."
+            )
+        rule.zone = zone_id
+    for field_name, value in (
+        ("batiment", batiment),
+        ("etage", etage),
+        ("numero", numero),
+    ):
+        if value is not None:
+            setattr(
+                rule,
+                field_name,
+                _layout_text(value, f"Le champ {field_name} de « {name} »"),
+            )
+    return rule
+
+
+def apply_building_proposals(
+    layout: Layout, rooms: Optional[list[str]] = None
+) -> int:
+    """Applique les préfills de bâtiment à toutes les salles connues.
+
+    ``rooms`` apporte les salles lues dans Pronote qui n'ont pas encore de
+    règle : elles sont créées dans les cas particuliers avant de recevoir
+    leur proposition. Action explicite : rien n'est écrit sans clic.
+    """
+    names = [rule.motif for rule in layout.rules if "*" not in rule.motif]
+    known = {_normalize(name) for name in names}
+    for raw in rooms or []:
+        name = " ".join(str(raw or "").split())
+        if not name or _normalize(name) in known:
+            continue
+        known.add(_normalize(name))
+        names.append(name)
+    applied = 0
+    for name in names:
+        rule = _explicit_rule(layout, name)
+        if rule is None:
+            rule = RoomRule(motif=name, zone=layout.default_zone)
+            layout.rules.append(rule)
+        if rule.batiment:
+            continue
+        proposal = proposed_building(name)
+        if not proposal:
+            continue
+        rule.batiment = proposal
+        applied += 1
+    return applied
+
+
+def zone_conflicts(
+    layout: Layout, rooms: Any, zone_id: str
+) -> list[dict[str, str]]:
+    """Salles déjà classées ailleurs, à signaler avant tout déplacement."""
+    target = _normalize(zone_id)
+    conflicts: list[dict[str, str]] = []
+    if target == _normalize(layout.default_zone):
+        # Renvoyer vers les cas particuliers n'est pas un conflit de zone.
+        return conflicts
+    for raw in rooms or []:
+        name = " ".join(str(raw or "").split())
+        if not name:
+            continue
+        rule = matching_rule(name, layout)
+        if rule is None:
+            continue
+        if _normalize(rule.zone) == target:
+            continue
+        if _normalize(rule.zone) == _normalize(layout.default_zone):
+            # Passer des cas particuliers à une vraie zone n'est pas un conflit.
+            continue
+        zone = layout.zones.get(_normalize(rule.zone))
+        label = zone.nom if zone is not None else layout.default_name
+        conflicts.append({"salle": name, "zone": label})
+    return conflicts
 
 
 def parse_layout(
@@ -2509,8 +2688,20 @@ def parse_layout(
                 raise LayoutError(
                     f"L'ordre manuel de la salle « {motif} » doit être positif."
                 )
+        batiment = _layout_text(
+            item.get("batiment"), f"salles[{index}].batiment"
+        )
+        etage = _layout_text(item.get("etage"), f"salles[{index}].etage")
+        numero = _layout_text(item.get("numero"), f"salles[{index}].numero")
         rules.append(
-            RoomRule(motif=motif, zone=zone, ordre=ordre_salle)
+            RoomRule(
+                motif=motif,
+                zone=zone,
+                ordre=ordre_salle,
+                batiment=batiment,
+                etage=etage,
+                numero=numero,
+            )
         )
 
     return Layout(
@@ -2522,6 +2713,7 @@ def parse_layout(
         source=source,
         signature=signature,
         origin=origin,
+        version=int(version),
     )
 
 
@@ -2929,6 +3121,9 @@ def layout_to_dict(layout: Layout) -> dict[str, Any]:
                 "motif": rule.motif,
                 "zone": rule.zone,
                 **({"ordre": rule.ordre} if rule.ordre is not None else {}),
+                **({"batiment": rule.batiment} if rule.batiment else {}),
+                **({"etage": rule.etage} if rule.etage else {}),
+                **({"numero": rule.numero} if rule.numero else {}),
             }
             for rule in layout.rules
         ],
@@ -3104,25 +3299,74 @@ def set_layout_meta(
     return layout
 
 
-def _room_sequence_key(room: str) -> tuple[Any, ...]:
-    """Clé lisible pour une salle sans configuration : numéro puis nom."""
-    text = _normalize(room)
-    match = re.search(r"\d+", text)
-    if match:
-        return (0, int(match.group(0)), text)
-    return (1, 0, text)
+def _declared_number_key(value: Any) -> tuple[Any, ...]:
+    """Numéro déclaré : les nombres d'abord, puis le texte, puis l'absence."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        return (2, 0, "")
+    if text.isdigit():
+        return (0, int(text), text)
+    return (1, 0, text.casefold())
 
 
-def _room_floor_key(room: str) -> tuple[Any, ...]:
-    """Étage puis numéro : L115 -> étage 1, salle 15 ; V302 -> 3, 2."""
-    text = _normalize(room)
-    match = re.search(r"\d+", text)
+def _declared_floor_key(value: Any) -> tuple[Any, ...]:
+    text = " ".join(str(value or "").split())
+    if not text:
+        return (2, 0, "")
+    if text.lstrip("-").isdigit():
+        return (0, int(text), text)
+    return (1, 0, text.casefold())
+
+
+def _name_digits(room: str) -> Optional[tuple[int, int, int]]:
+    """Ancienne lecture du nom : nombre complet, étage, reste. Jamais stockée."""
+    match = re.search(r"\d+", _normalize(room))
     if not match:
-        return (1, 0, 0, text)
+        return None
     digits = match.group(0)
-    floor = int(digits[0])
-    rest = int(digits[1:]) if len(digits) > 1 else 0
-    return (0, floor, rest, text)
+    return (
+        int(digits),
+        int(digits[0]),
+        int(digits[1:]) if len(digits) > 1 else 0,
+    )
+
+
+def _room_sequence_key(
+    room: str, rule: Optional[RoomRule] = None
+) -> tuple[Any, ...]:
+    """Numéro déclaré quand il existe, sinon ancienne lecture du nom."""
+    text = _normalize(room)
+    if rule is not None and rule.numero:
+        return _declared_number_key(rule.numero) + (text,)
+    digits = _name_digits(room)
+    if digits is not None:
+        return (0, digits[0], "") + (text,)
+    return (1, 0, "") + (text,)
+
+
+def _room_floor_key(
+    room: str, rule: Optional[RoomRule] = None
+) -> tuple[Any, ...]:
+    """Étage puis numéro déclarés, sinon ancienne lecture du nom.
+
+    L'ancienne lecture (L115 -> étage 1 salle 15 ; V302 -> 3, 2) sert de
+    repli, y compris pour un champ déclaré laissé vide : aucune valeur
+    n'est devinée puis stockée.
+    """
+    text = _normalize(room)
+    digits = _name_digits(room)
+    name_floor = (0, digits[1], "") if digits is not None else (2, 0, "")
+    name_rest = (0, digits[2], "") if digits is not None else (2, 0, "")
+    if rule is None or not (rule.etage or rule.numero):
+        # Repli exact sur l'ancienne lecture : étage puis reste du nombre.
+        return (0,) + name_floor + name_rest + (text,)
+    floor = _declared_floor_key(rule.etage) if rule.etage else name_floor
+    number = (
+        _declared_number_key(rule.numero)
+        if rule.numero
+        else (0, digits[0], "") if digits is not None else (2, 0, "")
+    )
+    return (0,) + floor + number + (text,)
 
 
 def _room_order_key(
@@ -3148,12 +3392,12 @@ def _room_order_key(
     ):
         return base + (0, rule.ordre, _normalize(room))
     if zone is None:
-        return base + (1, _room_sequence_key(room))
+        return base + (1, _room_sequence_key(room, rule))
     if zone.mode == ZONE_MODE_MANUEL:
         return base + (2, 0, _normalize(room))
     if zone.mode == ZONE_MODE_ETAGE:
-        return base + (1, _room_floor_key(room))
-    return base + (1, _room_sequence_key(room))
+        return base + (1, _room_floor_key(room, rule))
+    return base + (1, _room_sequence_key(room, rule))
 
 
 def _room_rank(room: str, layout: Optional[Layout]) -> tuple[Any, ...]:

@@ -19,6 +19,7 @@ from flask import (
 )
 
 import database
+from pronote_tournee import RoomListResult, get_pronote_rooms
 from tournee_service import CACHE_TTL_SECONDS, TourneeUnavailable, get_tournee
 from tournee_lib import (
     DEFAULT_DAY_END,
@@ -27,6 +28,9 @@ from tournee_lib import (
     DEFAULT_TOURNEE_MINUTES,
     DEFAULT_ZONE_NAME,
     FALLBACK_SETTING_KEY,
+    MAX_ROOM_FIELD_LENGTH,
+    MIGRATION_DECISION_KEY,
+    MIGRATION_DECISIONS,
     NO_FALLBACK_LABEL,
     SORT_ETABLISSEMENT,
     SORT_HEURE_SALLE,
@@ -41,6 +45,7 @@ from tournee_lib import (
     Zone,
     add_room,
     add_zone,
+    apply_building_proposals,
     catalog_rows,
     layout_path,
     layout_preview,
@@ -55,6 +60,7 @@ from tournee_lib import (
     parse_layout,
     parse_layout_text,
     propose_layout_from_rooms,
+    proposed_building,
     read_layout,
     read_room_catalog,
     remove_room,
@@ -63,7 +69,9 @@ from tournee_lib import (
     save_layout,
     save_room_catalog,
     set_layout_meta,
+    set_room_details,
     sort_payload,
+    zone_conflicts,
     zone_for_room,
 )
 from utils import admin_required
@@ -72,6 +80,49 @@ bp = Blueprint("tournee", __name__)
 
 DEFAULT_ERROR = "Pronote injoignable, tournée indisponible."
 LAYOUT_IMPORT_MAX_BYTES = 256 * 1024
+ROOM_LIST_CACHE_KEY = "tournee_pronote_salles_cache"
+ROOM_LIST_CACHE_SECONDS = 3600
+ROOM_LIST_ERROR_CACHE_SECONDS = 300
+
+
+def _pronote_rooms_cached() -> RoomListResult:
+    """Liste des salles en cache : une seule session Pronote par heure."""
+    raw = database.get_setting(ROOM_LIST_CACHE_KEY, "") or ""
+    now = dt.datetime.now()
+    if raw:
+        try:
+            cached = json.loads(raw)
+            at = dt.datetime.fromisoformat(str(cached.get("at") or ""))
+            ttl = (
+                ROOM_LIST_CACHE_SECONDS
+                if cached.get("status") == "ok"
+                else ROOM_LIST_ERROR_CACHE_SECONDS
+            )
+            if (now - at).total_seconds() < ttl:
+                return RoomListResult(
+                    rooms=list(cached.get("rooms") or []),
+                    status=str(cached.get("status") or "unavailable"),
+                    message=str(cached.get("message") or ""),
+                )
+        except (ValueError, TypeError):
+            pass
+    result = get_pronote_rooms()
+    try:
+        database.set_setting(
+            ROOM_LIST_CACHE_KEY,
+            json.dumps(
+                {
+                    "rooms": result.rooms,
+                    "status": result.status,
+                    "message": result.message,
+                    "at": now.isoformat(timespec="seconds"),
+                },
+                ensure_ascii=False,
+            ),
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    return result
 
 
 def _parse_day(raw: str, default: dt.date) -> dt.date:
@@ -349,6 +400,23 @@ def _form_rooms(field: str = "salles_vues") -> list[str]:
     return rooms
 
 
+def _migration_counts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Résumé lisible des préfills de bâtiment proposés, jamais appliqués."""
+    counts: dict[str, list[str]] = {}
+    for row in rows:
+        if row["batiment"] or not row["propose_batiment"]:
+            continue
+        counts.setdefault(row["propose_batiment"], []).append(row["nom"])
+    return [
+        {
+            "batiment": name,
+            "nombre": len(names),
+            "exemples": ", ".join(names[:4]),
+        }
+        for name, names in sorted(counts.items(), key=lambda item: item[0].casefold())
+    ]
+
+
 def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
     """Charge l'écran sans écrire : Pronote peut être indisponible."""
     layout, warning = read_layout(db_path=database.DATABASE_PATH)
@@ -372,6 +440,31 @@ def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
     rooms_seen = list((data or {}).get("rooms_seen") or [])
     merged = merge_room_catalog(catalog, rooms_seen, today=day)
 
+    # Liste complète des salles configurees dans Pronote, en lecture seule.
+    if data is not None:
+        try:
+            room_list = _pronote_rooms_cached()
+        except Exception:  # noqa: BLE001
+            room_list = RoomListResult()
+    else:
+        room_list = RoomListResult(
+            status="unavailable",
+            message=(
+                "Pronote est injoignable : la liste complète des salles ne "
+                "peut pas être lue. Les salles déjà vues restent affichées."
+            ),
+        )
+    pronote_keys = {name.casefold() for name in room_list.rooms}
+    for name in room_list.rooms:
+        key = name.casefold()
+        if key in merged:
+            continue
+        merged[key] = {
+            "nom": name,
+            "premiere_vue": "",
+            "derniere_vue": "",
+        }
+
     # Les salles déjà enregistrées mais jamais cataloguées restent visibles.
     if layout is not None:
         for rule in layout.rules:
@@ -394,24 +487,40 @@ def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
         name = str(item["nom"])
         rule = matching_rule(name, layout)
         zone = zone_for_room(name, layout)
+        declared = rule if rule is not None and "*" not in rule.motif else None
+        batiment = declared.batiment if declared is not None else ""
         rows.append(
             {
                 **item,
                 "zone_id": zone.id if zone is not None else "",
                 "zone_nom": zone.nom if zone is not None else "",
-                "ordre": (
-                    rule.ordre
-                    if rule is not None and "*" not in rule.motif
-                    else None
+                "ordre": declared.ordre if declared is not None else None,
+                "batiment": batiment,
+                "etage": declared.etage if declared is not None else "",
+                "numero": declared.numero if declared is not None else "",
+                "propose_batiment": (
+                    "" if batiment else proposed_building(name)
                 ),
                 "prefixe": room_prefix(name),
                 "vu_pronote": name in rooms_seen,
+                "connue_pronote": name.casefold() in pronote_keys,
             }
         )
+
+    def _declared_key(value: str) -> tuple[Any, ...]:
+        text = str(value or "").strip()
+        if text.isdigit():
+            return (0, int(text), "")
+        if text:
+            return (1, 0, text.casefold())
+        return (2, 0, "")
+
     rows.sort(
         key=lambda row: (
-            row["ancienne"],
             row["zone_nom"].casefold(),
+            row["batiment"].casefold() or "~",
+            _declared_key(row["etage"]),
+            _declared_key(row["numero"]),
             row["nom"].casefold(),
         )
     )
@@ -445,7 +554,40 @@ def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
         "proposed_json": layout_to_dict(proposed),
         "show_proposal": bool(proposed.rules)
         and (layout is None or not layout.rules),
-        "rooms_seen": rooms_seen,
+            "rooms_seen": rooms_seen,
+        "pronote_rooms_status": room_list.status,
+        "pronote_rooms_message": room_list.message,
+        "pronote_rooms_count": len(room_list.rooms),
+        "rooms_total": len(rows),
+        "buildings": sorted(
+            {
+                value
+                for value in (
+                    [row["batiment"] for row in rows]
+                    + [row["propose_batiment"] for row in rows]
+                )
+                if value
+            },
+            key=str.casefold,
+        ),
+        "floors": sorted(
+            {row["etage"] for row in rows if row["etage"]},
+            key=lambda value: (not value.isdigit(), int(value) if value.isdigit() else value),
+        ),
+        "migration_proposals": [
+            row
+            for row in rows
+            if not row["batiment"] and row["propose_batiment"]
+        ],
+        "migration_counts": _migration_counts(rows),
+        "show_migration": bool(
+            (database.get_setting(MIGRATION_DECISION_KEY, "") or "")
+            not in MIGRATION_DECISIONS
+            and any(
+                not row["batiment"] and row["propose_batiment"] for row in rows
+            )
+        ),
+        "room_field_max": MAX_ROOM_FIELD_LENGTH,
         "rooms_seen_json": json.dumps(rooms_seen, ensure_ascii=False),
         "rooms_active_json": json.dumps(
             [row["nom"] for row in rows if not row["ancienne"]],
@@ -517,10 +659,26 @@ def _posted_zones() -> dict[str, Zone]:
     return zones
 
 
+def _posted_room_field(
+    values: list[str], index: int, label: str, name: str
+) -> str:
+    raw = values[index] if index < len(values) else ""
+    text = " ".join(str(raw or "").split())
+    if len(text) > MAX_ROOM_FIELD_LENGTH:
+        raise LayoutError(
+            f"Le champ {label} de la salle « {name} » est limité à "
+            f"{MAX_ROOM_FIELD_LENGTH} caractères."
+        )
+    return text
+
+
 def _posted_rules(layout: Layout) -> list[RoomRule]:
     names = request.form.getlist("salle_nom")
     zones = request.form.getlist("salle_zone")
     orders = request.form.getlist("salle_ordre")
+    buildings = request.form.getlist("salle_batiment")
+    floors = request.form.getlist("salle_etage")
+    numbers = request.form.getlist("salle_numero")
     if len(names) > 1500:
         raise LayoutError(
             "Trop de salles d'un coup (1500 maximum). "
@@ -566,7 +724,16 @@ def _posted_rules(layout: Layout) -> list[RoomRule]:
                 raise LayoutError(
                     f"L'ordre manuel de la salle « {name} » doit être positif."
                 )
-        rules.append(RoomRule(motif=name, zone=zone_id, ordre=order))
+        rules.append(
+            RoomRule(
+                motif=name,
+                zone=zone_id,
+                ordre=order,
+                batiment=_posted_room_field(buildings, index, "bâtiment", name),
+                etage=_posted_room_field(floors, index, "étage", name),
+                numero=_posted_room_field(numbers, index, "numéro", name),
+            )
+        )
 
     # Les anciennes règles larges (L1*) restent valables : l'écran ne les
     # affiche pas, mais les effacer changerait silencieusement des salles.
@@ -579,7 +746,16 @@ def _posted_rules(layout: Layout) -> list[RoomRule]:
             and zone_id.casefold() != layout.default_zone.casefold()
         ):
             zone_id = layout.default_zone
-        rules.append(RoomRule(motif=rule.motif, zone=zone_id, ordre=rule.ordre))
+        rules.append(
+            RoomRule(
+                motif=rule.motif,
+                zone=zone_id,
+                ordre=rule.ordre,
+                batiment=rule.batiment,
+                etage=rule.etage,
+                numero=rule.numero,
+            )
+        )
     return rules
 
 
@@ -744,6 +920,113 @@ def etablissement():
                 request.form.get("defaut_nom"),
             )
             message = "Informations enregistrées."
+        elif action == "bulk_apply":
+            rooms = _form_rooms("salles")
+            if not rooms:
+                raise LayoutError(
+                    "Cochez au moins une salle dans la liste, puis appliquez."
+                )
+            if len(rooms) > 1500:
+                raise LayoutError(
+                    "Trop de salles d'un coup (1500 maximum). "
+                    "Affinez le filtre, puis réessayez."
+                )
+            zone_id = " ".join((request.form.get("bulk_zone") or "").split())
+            batiment = " ".join((request.form.get("bulk_batiment") or "").split())
+            etage = " ".join((request.form.get("bulk_etage") or "").split())
+            confirmer = (request.form.get("confirmer") or "") == "1"
+            if not (zone_id or batiment or etage):
+                raise LayoutError(
+                    "Choisissez une zone, un bâtiment ou un étage à appliquer "
+                    "aux salles cochées."
+                )
+            for label, value in (
+                ("bâtiment", batiment),
+                ("étage", etage),
+            ):
+                if len(value) > MAX_ROOM_FIELD_LENGTH:
+                    raise LayoutError(
+                        f"Le champ {label} est limité à "
+                        f"{MAX_ROOM_FIELD_LENGTH} caractères."
+                    )
+            if zone_id:
+                key = zone_id.casefold()
+                if (
+                    key not in layout.zones
+                    and key != layout.default_zone.casefold()
+                ):
+                    raise LayoutError(
+                        "La zone choisie n'existe plus. Rechargez la page, "
+                        "puis réessayez."
+                    )
+                conflicts = zone_conflicts(layout, rooms, zone_id)
+                if conflicts and not confirmer:
+                    names = ", ".join(
+                        f"{item['salle']} ({item['zone']})"
+                        for item in conflicts[:5]
+                    )
+                    suite = (
+                        f" et {len(conflicts) - 5} autre(s)"
+                        if len(conflicts) > 5
+                        else ""
+                    )
+                    raise LayoutError(
+                        f"{len(conflicts)} salle(s) sont déjà dans une autre "
+                        f"zone : {names}{suite}. Rien n'a été appliqué. "
+                        "Cochez « Réaffecter les salles déjà classées », "
+                        "puis validez à nouveau."
+                    )
+            for name in rooms:
+                set_room_details(
+                    layout,
+                    name,
+                    zone=zone_id or None,
+                    batiment=batiment if batiment else None,
+                    etage=etage if etage else None,
+                )
+            details = [
+                label
+                for label, value in (
+                    ("zone", zone_id),
+                    ("bâtiment", batiment),
+                    ("étage", etage),
+                )
+                if value
+            ]
+            message = (
+                f"{len(rooms)} salle(s) mises à jour : "
+                + ", ".join(details)
+                + "."
+            )
+        elif action == "apply_migration":
+            rooms: list[str] = []
+            try:
+                rooms.extend(_pronote_rooms_cached().rooms)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                rooms.extend(
+                    str(item.get("nom") or "")
+                    for item in read_room_catalog(
+                        database.DATABASE_PATH
+                    ).values()
+                )
+            except LayoutError:
+                pass
+            applied = apply_building_proposals(layout, rooms)
+            database.set_setting(MIGRATION_DECISION_KEY, "applied")
+            message = (
+                f"{applied} salle(s) préremplies avec un bâtiment proposé. "
+                "Vérifiez et corrigez au besoin, puis enregistrez."
+                if applied
+                else "Aucune salle ne pouvait être préremplie."
+            )
+        elif action == "ignore_migration":
+            database.set_setting(MIGRATION_DECISION_KEY, "ignored")
+            message = (
+                "Proposition de préremplissage ignorée : aucun bâtiment "
+                "n'a été ajouté. Vous pouvez les saisir à la main."
+            )
         elif action == "fallback":
             place = " ".join((request.form.get("lieu_repli") or "").split())
             if len(place) > 80:
@@ -763,7 +1046,12 @@ def etablissement():
             )
         if action != "fallback":
             save_layout(layout, database.DATABASE_PATH)
-            if action in ("save_config", "auto_zones", "add_room"):
+            if action in (
+                "save_config",
+                "auto_zones",
+                "add_room",
+                "bulk_apply",
+            ):
                 warning = _save_catalog(_form_rooms())
     except LayoutError as exc:
         flash(str(exc), "danger")
