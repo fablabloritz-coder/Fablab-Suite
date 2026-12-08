@@ -1682,13 +1682,27 @@ async function openRestoreDialogRun() {
   getModal("restoreModal").show();
 }
 
+// L'apercu peut mettre a jour le helper distant (copie ancienne) : deux clics
+// rapides ne doivent pas lancer deux uploads en parallele.
+let quarantinePreviewInFlight = false;
+
 async function openQuarantineDialog() {
+  if (quarantinePreviewInFlight) return;
+  quarantinePreviewInFlight = true;
   let resultat;
   try {
     resultat = await eel.quarantine_invalid_snapshots_preview()();
   } catch (e) {
-    show_alert("Mise de côté impossible", "Erreur : " + e);
+    console.error("Aperçu mise de côté impossible:", e);
+    show_alert(
+      "Mise de côté impossible",
+      "La lecture des snapshots invalides a échoué.\n\n" +
+        "Réessaie ; si le message revient, clique sur « ↑ Upload fichiers ».\n\n" +
+        "Rien n'a été déplacé ni supprimé."
+    );
     return;
+  } finally {
+    quarantinePreviewInFlight = false;
   }
   if (resultat && resultat.error) {
     show_alert("Mise de côté impossible", resultat.error);

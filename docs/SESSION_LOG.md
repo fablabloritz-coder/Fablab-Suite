@@ -6,6 +6,35 @@ action imperative.
 
 ---
 
+## 2026-12-08 — Mise de côté : le GUI met le helper distant à jour lui-même (GUI 2.6)
+
+**Cause**
+- Chez Steven, « Mettre de côté les snapshots invalides » affichait une boîte brute : « Inventaire impossible : ERROR: unknown argument '--inventory' ». Le GUI appelait `quarantine --inventory`, mais le `fabsuite-ubuntu.sh` du serveur datait d'avant cette commande ; seule la copie locale du lanceur avait été rafraîchie. Steven restait bloqué avec quatre snapshots invalides et le voyant jaune `verify-degrade`.
+
+**Construit**
+- Mise de côté et vérification passent par un même chemin : l'action est tentée, et si la sortie trahit une copie ancienne (`unknown argument`, `unrecognized arguments`, `invalid choice`, `unknown command`, `MISE A JOUR REQUISE`), le GUI envoie lui-même `fabsuite-ubuntu.sh` **et** `suite_backup.py` (`_upload_helper_script_only(force_module=True)`), puis relance l'action **une seule fois**. Aucun second clic n'est demandé.
+- Si le serveur refuse encore, `HelperTropAncien` porte un message français qui nomme la cause et l'action faisable : « ↑ Upload fichiers », puis « Mettre à jour ». Rien n'est supprimé ni déplacé.
+- La ligne technique (sortie du helper, exception SSH) va dans le journal du GUI, jamais dans la boîte de dialogue. L'onglet Nettoyage et la vérification ne montrent plus de `ERROR:` brut : la cause est reformulée, le motif court (« argument invalide ») reste lisible.
+- L'inventaire de mise de côté affiche de nouveau nom, date, taille et raison courte, un par ligne : `#confirmBody` conserve ses retours à la ligne, comme `#alertBody`.
+- Un verrou (`_helper_repair_lock`) sérialise la mise à jour et la relance, et l'aperçu refuse un second clic pendant la lecture : deux clics ne peuvent plus écrire `suite_backup.py` en parallèle d'un backup. La cause affichée est la ligne `ERROR`/`ECHEC` du helper, jamais la première ligne `ok`.
+- Les messages d'échec des quatre actions dérivent d'un seul texte (`_message_echec_action`) ; « Cleanup Docker » n'affiche plus `[cleanup-safe] ERROR:` brut non plus.
+- `tests/test_ssh_gui_backup.py` : helper ancien simulé → upload unique → relance qui réussit ; échec persistant → message français sans `ERROR:` ; vérification avec module ancien ; cause technique journalisée ; `force_module=True` envoie bien helper + module dans `INSTALL_DIR` ; cause lue sur la ligne d'erreur. `tests/test_ssh_gui_cleanup.py` : échec de lecture de l'inventaire en français.
+
+**Versions**
+- GUI FabSuite 2.5 → 2.6 ; cache du lanceur 7 → 8 (les fichiers du cache changent). Aucune des cinq applications ne change de version. Release GUI 2.6 : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabsuite-gui-v2.6
+
+**Vérifié**
+- Tests ciblés GUI/backup/nettoyage/lanceur : 197 OK (1 skip pwsh). Racine : 598 OK (5 skips). `ruff check`, `py_compile`, `node --check web/js/app.js` OK.
+- Rendu Chromium sur le vrai HTML/CSS du GUI (Eel simulé) : boîte d'échec en français et inventaire des quatre snapshots (nom — date — taille — raison). Captures : `artifacts/p40-echec-dialogue.png`, `artifacts/p40-inventaire.png`.
+
+**Non vérifié**
+- Aucun accès au serveur de Steven : l'upload automatique et le déplacement réel n'ont pas été exécutés sur son installation. Le premier clic réel doit confirmer que le helper distant est bien remplacé et que `verify --all` redevient sain.
+- Le rendu a été vérifié avec un inventaire simulé (sinon les quatre noms/tailles réels de Steven), pas sur son poste Windows.
+
+**Prochaine action** : Steven relance le lanceur (cache 8), clique sur « Mettre de côté les snapshots invalides », confirme l'inventaire, puis relance « Vérifier les snapshots ». Si la boîte demande « ↑ Upload fichiers », il clique dessus puis relance l'action.
+
+---
+
 ## 2026-12-08 — Nettoyage de l'installation : inventaire d'abord, suppression explicite (GUI 2.5)
 
 **Cause**

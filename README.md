@@ -827,6 +827,14 @@ de la racine ; les snapshots déplacés ne dégradent donc plus le statut. Un
 snapshot valide, le dernier valide, un lien symbolique ou une destination
 déjà présente sont refusés.
 
+Depuis le GUI, la mise de côté et la vérification se réparent d'elles-mêmes :
+si le `fabsuite-ubuntu.sh` du serveur est plus ancien que la fenêtre (réponse
+`unknown argument` ou `MISE A JOUR REQUISE`), le GUI envoie la version
+courante du helper et de `suite_backup.py`, puis relance l'action une seule
+fois. Si la copie distante reste ancienne, la boîte de dialogue indique
+« ↑ Upload fichiers » puis « Mettre à jour » ; la ligne technique reste dans
+le journal, jamais dans la fenêtre.
+
 ### Copier les sauvegardes hors-site
 
 ```bash

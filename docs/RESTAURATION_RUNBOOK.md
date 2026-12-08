@@ -112,3 +112,20 @@ les volumes, ni les donnees, ni les images, ni les reseaux.
    `./fabsuite-ubuntu.sh backup` avant de reprendre l'exploitation. Les
    snapshots anterieurs restent valides, mais seul un snapshot posterieur au
    deploiement garantit que les transactions encore dans le WAL sont couvertes.
+
+## 9. « unknown argument » : helper distant trop ancien
+
+Le GUI et le helper evoluent separement : un lanceur mis a jour peut appeler
+une commande (`quarantine --inventory`, par exemple) que la copie presente sur
+le serveur ne connait pas encore.
+
+1. Ne rien taper sur le serveur : dans le GUI, la mise de cote et la
+   verification detectent `unknown argument` / `MISE A JOUR REQUISE`, envoient
+   elles-memes `fabsuite-ubuntu.sh` et `suite_backup.py`, puis relancent
+   l'action une seule fois.
+2. Si le message revient, cliquer « ↑ Upload fichiers ». Le GUI reapplique
+   `chmod +x` et les fins de ligne, puis relance.
+3. Si la copie distante reste ancienne, cliquer « Mettre a jour » : le helper
+   fait un snapshot verifie avant de reprendre le depot et de reconstruire.
+4. La ligne technique du serveur est dans le journal du GUI, jamais dans la
+   boite de dialogue.
