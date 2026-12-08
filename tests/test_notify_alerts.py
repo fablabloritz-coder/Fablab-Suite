@@ -888,5 +888,64 @@ class SelectionAlerteGuiTest(unittest.TestCase):
         self.assertEqual(self.commandes, [])
 
 
+NODE = shutil.which("node")
+NOTIFY_DRIVER = ROOT / "tests" / "js" / "notify_modal_check.js"
+
+
+@unittest.skipUnless(NODE, "node introuvable : modale des alertes ignoree")
+class NotifyModalLoadTest(unittest.TestCase):
+    """La modale ne teste jamais avec un format devine (regression P49).
+
+    La carte « Canaux d'alerte » ouvrait la modale puis lancait le test apres
+    150 ms, avant la lecture SSH de la configuration enregistree : le test
+    partait avec le format affiche par defaut (« generic ») vers un webhook
+    Discord, qui repond 400, et l'ecran donnait l'impression que les valeurs
+    enregistrees avaient saute.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        proc = subprocess.run(
+            [NODE, str(NOTIFY_DRIVER), str(ROOT / "web" / "js" / "app.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+        if proc.returncode != 0:
+            raise AssertionError(
+                "le pilote JS a echoue (code %s) :\n%s"
+                % (proc.returncode, proc.stderr)
+            )
+        cls.rendu = json.loads(proc.stdout)["scenarios"]
+
+    def test_le_test_attend_la_lecture_serveur(self):
+        scenario = self.rendu["clic_avant_lecture"]
+        self.assertTrue(scenario["desactiveAvantLecture"])
+        self.assertEqual(scenario["envoisAvantLecture"], 0)
+        self.assertEqual(scenario["envois"], 1)
+        self.assertEqual(scenario["formatEnvoye"], "discord")
+
+    def test_la_modale_montre_la_configuration_enregistree(self):
+        scenario = self.rendu["clic_avant_lecture"]
+        self.assertEqual(scenario["select"], "discord")
+        self.assertEqual(scenario["prefixe"], "[Atelier]")
+        self.assertIn("déjà enregistré", scenario["placeholder"])
+        self.assertFalse(scenario["desactiveApresLecture"])
+        self.assertIn("format Discord", scenario["resultat"])
+
+    def test_lecture_impossible_aucun_format_devine(self):
+        scenario = self.rendu["lecture_echouee"]
+        self.assertIsNone(scenario["selectionEnvoyee"])
+        self.assertIn("non lue", scenario["aide"])
+        self.assertFalse(scenario["desactiveApresEchec"])
+
+    def test_enregistrement_refuse_sans_lecture(self):
+        scenario = self.rendu["enregistrement_refuse"]
+        self.assertEqual(scenario["appelsEnregistrement"], 0)
+        self.assertEqual(scenario["alerte"], "Configuration non lue")
+
+
 if __name__ == "__main__":
     unittest.main()
