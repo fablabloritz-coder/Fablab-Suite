@@ -136,7 +136,7 @@
                         <i class="bi bi-bell lz-alert-icon" aria-hidden="true"></i>
                         <p class="lz-alert-text"><strong>PretGo</strong> · {{ banner.text }}</p>
                     </div>
-                    <a class="btn btn-primary btn-sm" href="{{ banner.url }}" target="fabsuite-pretgo">Ouvrir PretGo</a>
+                    <a class="btn btn-primary btn-sm" href="{{ banner.url }}" target="fabsuite-pretgo" data-suite-tab="pretgo">Ouvrir PretGo</a>
                 </div>
                 {% endif %}
             </section>
@@ -213,5 +213,6 @@
     </div>
     <script src="{{ static_asset('js/install.js') }}"></script>
     <script src="{{ static_asset('js/launcher.js') }}"></script>
+    <script src="{{ static_asset('js/suite-tabs.js') }}"></script>
 </body>
 </html>

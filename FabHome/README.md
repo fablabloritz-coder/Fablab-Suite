@@ -103,6 +103,22 @@ Les liens des tuiles viennent des applications enregistrées dans la suite
 l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
 exportable avec la configuration).
 
+**Onglets des applications.** Un clic sur une tuile de la suite ramène l'onglet
+déjà ouvert de cette application au lieu d'en créer un autre. Le navigateur seul
+ne suffit pas : Chrome ne retrouve un onglet par son nom (`target="fabsuite-…"`)
+que dans certaines conditions, et FabHome rouvert dans un second onglet, un
+favori ou une fenêtre en mode application ouvrait alors une nouvelle page à
+chaque clic. `static/js/suite-tabs.js`, chargé par toutes les pages de la suite,
+garde donc la référence de la fenêtre ouverte (`window.open`) : le clic suivant
+la remet au premier plan (`focus`) sans la recharger, donc la page en cours de
+l'application et sa recherche restent intactes. Les onglets FabHome se
+coordonnent par `BroadcastChannel` et un marqueur `localStorage`, si bien qu'un
+second onglet FabHome ramène aussi l'application ouverte par le premier. Si
+l'onglet a été fermé, le clic le rouvre. Ctrl, Cmd, Maj, Alt et le clic milieu
+gardent leur comportement, et les raccourcis web ne sont pas concernés : seules
+les tuiles portent `data-suite-tab`. Le `target` d'origine reste en repli si le
+script ne peut pas agir.
+
 **Raccourcis.** À la première ouverture, six raccourcis de départ sont
 installés en base (table `shortcuts`) : Pronote, Mon Bureau Numérique, GitHub
 FabLab, FabDesk, pc21.fr et la messagerie. Ce sont des destinations à adapter.
@@ -271,6 +287,16 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.38.3 — 2026-12-08
+
+#### Un clic ramène l'onglet déjà ouvert
+
+- Un clic sur une application de la suite ramène l'onglet déjà ouvert au lieu d'en créer un autre, y compris sous Chrome quand FabHome est ouvert dans un second onglet, un favori ou une fenêtre en mode application.
+- FabHome garde la référence de l'onglet qu'il a ouvert : le clic le remet au premier plan sans recharger l'application, la page en cours et la recherche restent donc intactes. Si l'onglet a été fermé, un clic le rouvre.
+- Ctrl, Cmd, Maj, Alt et le clic milieu gardent leur comportement (nouvel onglet volontaire), et les raccourcis web ne changent pas. Aucune tuile ne change d'apparence.
+
+---
 
 ### v1.38.2 — 2026-12-08
 
