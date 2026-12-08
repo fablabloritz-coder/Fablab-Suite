@@ -638,7 +638,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Retour discret au lanceur FabHome
 
 - Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
-- Quand l'application a été ouverte depuis FabHome, le bouton ramène à cette fenêtre existante ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
 
 ---
 

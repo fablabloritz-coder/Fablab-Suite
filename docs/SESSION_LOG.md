@@ -8452,7 +8452,7 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   lancement est mémorisé dans l'onglet (`sessionStorage`), donc le retour
   survit aux navigations et au rechargement, y compris avec l'en-tête
   `Referrer-Policy: same-origin` de FabInventory. Sans fenêtre liée, il ouvre
-  un onglet nommé `fabsuite-fabhome`. Icône blanche vérifiée sur PretGo, rendu
+  une fenêtre nommée `fabsuite-fabhome`. Icône blanche vérifiée sur PretGo, rendu
   vérifié sur FabInventory et bouton flottant vérifié sur le dashboard
   FabBoard.
 
@@ -8464,3 +8464,6 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Une application ouverte indépendamment de FabHome ne peut pas retrouver
   une fenêtre d'une autre origine par son seul nom : le repli ouvre alors
   FabHome dans une nouvelle fenêtre.
+- Le script traite tout opener comme FabHome ; une application ouverte
+  depuis un site externe mémorise aussi ce lancement. Ce cas marginal n'est
+  pas couvert par l'interface.
