@@ -2122,10 +2122,14 @@ run_notify_status() {
     email="configured"
   fi
 
-  local webhook_kind="generic"
-  case "$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | tr '[:upper:]' '[:lower:]')" in
-    *discord.com/api/webhooks*|*discordapp.com/api/webhooks*) webhook_kind="discord" ;;
-    *hooks.slack.com*) webhook_kind="slack" ;;
+  local webhook_kind="generic" notify_hote notify_chemin
+  notify_hote="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://([^/]+).*#\1#' | tr '[:upper:]' '[:lower:]')"
+  notify_chemin="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://[^/]+##')"
+  case "$notify_hote" in
+    discord.com|discordapp.com)
+      [[ "$notify_chemin" == /api/webhooks* ]] && webhook_kind="discord"
+      ;;
+    hooks.slack.com) webhook_kind="slack" ;;
   esac
 
   echo "[notify-status] backup_dir=${backup_root}"

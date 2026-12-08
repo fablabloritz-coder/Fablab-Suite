@@ -13,6 +13,7 @@ ligne de commande : les boutons du GUI executent l'action cote serveur.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 import unicodedata
 from datetime import datetime
 from typing import Any, Iterable
@@ -903,11 +904,16 @@ def notify_format_label(valeur: str) -> str:
 
 
 def suggest_notify_format(url: str) -> str:
-    """Format conseillé d'après l'URL : Discord et Slack refusent le JSON brut."""
-    texte = (url or "").strip().lower()
-    if "discord.com/api/webhooks" in texte or "discordapp.com/api/webhooks" in texte:
+    """Format conseillé d'après l'hôte exact de l'URL (jamais une sous-chaîne)."""
+    try:
+        adresse = urlsplit((url or "").strip())
+    except ValueError:
+        return "generic"
+    hote = (adresse.hostname or "").lower()
+    chemin = adresse.path or ""
+    if hote in ("discord.com", "discordapp.com") and chemin.startswith("/api/webhooks"):
         return "discord"
-    if "hooks.slack.com" in texte:
+    if hote == "hooks.slack.com":
         return "slack"
     return "generic"
 

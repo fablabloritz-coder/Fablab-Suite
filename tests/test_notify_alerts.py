@@ -352,6 +352,28 @@ class HelperAlertesTest(unittest.TestCase):
 class CalendriersTest(unittest.TestCase):
     """Conversion et validation des heures des timers."""
 
+    def test_format_deduit_seulement_du_vrai_hote(self):
+        self.assertEqual(
+            health.suggest_notify_format("https://discord.com/api/webhooks/1/x"),
+            "discord",
+        )
+        self.assertEqual(
+            health.suggest_notify_format("https://hooks.slack.com/services/x"),
+            "slack",
+        )
+        # Un chemin qui contient le nom ne doit pas tromper le GUI.
+        self.assertEqual(
+            health.suggest_notify_format(
+                "https://exemple.invalid/discord.com/api/webhooks/1/x"
+            ),
+            "generic",
+        )
+        self.assertEqual(
+            health.suggest_notify_format("https://exemple.invalid/hooks.slack.com"),
+            "generic",
+        )
+        self.assertEqual(health.suggest_notify_format(""), "generic")
+
     def test_calendrier_valide(self):
         self.assertEqual(health.calendar_for_time("03:30"), ("*-*-* 03:30:00", ""))
         self.assertEqual(health.calendar_for_time("4:05"), ("*-*-* 04:05:00", ""))
