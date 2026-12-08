@@ -963,12 +963,36 @@ const HEALTH_STATE_LABELS = {
 let healthRequest = 0;
 let lastHealthReport = null;
 let healthConfigMode = "notify";
+// Un format choisi a la main n'est jamais remplace par la detection d'URL.
+let notifyFormatTouched = false;
+
+const NOTIFY_FORMAT_LABELS = {
+  discord: "Discord",
+  slack: "Slack",
+  generic: "JSON générique",
+};
+
+// Discord refuse un JSON sans champ `content` : une URL Discord sans format
+// explicite est la cause du « Cannot send an empty message » constate.
+function notifyFormatFromUrl(url) {
+  const texte = String(url || "").toLowerCase();
+  if (
+    texte.includes("discord.com/api/webhooks") ||
+    texte.includes("discordapp.com/api/webhooks")
+  ) {
+    return "discord";
+  }
+  if (texte.includes("hooks.slack.com")) return "slack";
+  return "";
+}
 
 const HEALTH_CONFIG = {
   notify: {
     title: "Canaux d'alerte",
     hint:
-      "Renseigne au moins un canal. Laisse vide un champ deja correct : il ne sera pas reecrit.",
+      "Renseigne au moins un canal et choisis le format attendu par ton webhook. " +
+      "Laisse vide un champ deja correct : il ne sera pas reecrit.",
+    extras: true,
     fields: [
       {
         key: "FABSUITE_NOTIFY_WEBHOOK_URL",
@@ -1212,7 +1236,297 @@ function openHealthConfig(mode) {
     zone.appendChild(groupe);
   });
 
+  if (config.extras) appendNotifySettings(zone);
+
   getModal("healthConfigModal").show();
+}
+
+/* ─── Notifications : format, mention, aperçu et test (P46) ─── */
+
+function appendNotifySettings(zone) {
+  notifyFormatTouched = false;
+
+  // Format du webhook.
+  const groupeFormat = document.createElement("div");
+  groupeFormat.className = "health-config-field";
+  const etiquetteFormat = document.createElement("label");
+  etiquetteFormat.textContent = "Format du webhook";
+  etiquetteFormat.htmlFor = "healthNotifyFormat";
+  const selectFormat = document.createElement("select");
+  selectFormat.className = "form-select form-select-sm";
+  selectFormat.id = "healthNotifyFormat";
+  [
+    ["generic", "JSON générique (rétrocompatible)"],
+    ["discord", "Discord (champ content)"],
+    ["slack", "Slack (champ text)"],
+  ].forEach(([valeur, libelle]) => {
+    const option = document.createElement("option");
+    option.value = valeur;
+    option.textContent = libelle;
+    selectFormat.appendChild(option);
+  });
+  selectFormat.value = "generic";
+  selectFormat.addEventListener("change", () => {
+    notifyFormatTouched = true;
+    updateNotifyFormatHint();
+  });
+  const aideFormat = document.createElement("div");
+  aideFormat.className = "health-config-key";
+  aideFormat.id = "healthNotifyFormatHint";
+  aideFormat.textContent = "Le format d'origine (JSON générique) reste le défaut.";
+  groupeFormat.append(etiquetteFormat, selectFormat, aideFormat);
+  zone.appendChild(groupeFormat);
+
+  // Prefixe et suffixe libres autour du message automatique.
+  [
+    ["healthNotifyPrefix", "FABSUITE_NOTIFY_PREFIX", "Préfixe du message (facultatif)"],
+    ["healthNotifySuffix", "FABSUITE_NOTIFY_SUFFIX", "Suffixe du message (facultatif)"],
+  ].forEach(([id, cle, libelle]) => {
+    const groupeTexte = document.createElement("div");
+    groupeTexte.className = "health-config-field";
+    const etiquette = document.createElement("label");
+    etiquette.textContent = libelle;
+    etiquette.htmlFor = id;
+    const entree = document.createElement("input");
+    entree.className = "form-control form-control-sm";
+    entree.id = id;
+    entree.type = "text";
+    entree.maxLength = 200;
+    entree.autocomplete = "off";
+    entree.placeholder = "Texte affiché avant ou après le message automatique";
+    const code = document.createElement("div");
+    code.className = "health-config-key";
+    code.textContent = cle;
+    groupeTexte.append(etiquette, entree, code);
+    zone.appendChild(groupeTexte);
+  });
+
+  // Mention optionnelle, jamais active par defaut.
+  const groupeMention = document.createElement("div");
+  groupeMention.className = "health-config-field";
+  const ligneMention = document.createElement("div");
+  ligneMention.className = "form-check health-config-toggle";
+  const caseMention = document.createElement("input");
+  caseMention.className = "form-check-input";
+  caseMention.type = "checkbox";
+  caseMention.id = "healthNotifyMentionEnabled";
+  caseMention.checked = false;
+  const etiquetteMention = document.createElement("label");
+  etiquetteMention.className = "form-check-label";
+  etiquetteMention.htmlFor = "healthNotifyMentionEnabled";
+  etiquetteMention.textContent = "Mentionner une équipe à l'heure de la panne";
+  ligneMention.append(caseMention, etiquetteMention);
+
+  const selectMention = document.createElement("select");
+  selectMention.className = "form-select form-select-sm mt-1";
+  selectMention.id = "healthNotifyMention";
+  selectMention.disabled = true;
+  [
+    ["everyone", "@everyone (toute l'équipe)"],
+    ["here", "@here (personnes en ligne)"],
+  ].forEach(([valeur, libelle]) => {
+    const option = document.createElement("option");
+    option.value = valeur;
+    option.textContent = libelle;
+    selectMention.appendChild(option);
+  });
+  caseMention.addEventListener("change", () => {
+    selectMention.disabled = !caseMention.checked;
+  });
+
+  const rappelMention = document.createElement("div");
+  rappelMention.className = "health-config-key";
+  rappelMention.textContent =
+    "Une mention réveille tout le monde à l'heure de la panne. " +
+    "Le message de test, lui, n'envoie jamais de mention réelle : elle y apparaît en texte brut.";
+  groupeMention.append(ligneMention, selectMention, rappelMention);
+  zone.appendChild(groupeMention);
+
+  // Aperçu et test : le texte exact, puis un envoi réel.
+  const actions = document.createElement("div");
+  actions.className = "d-flex flex-wrap gap-2 mt-2";
+  const boutonApercu = document.createElement("button");
+  boutonApercu.type = "button";
+  boutonApercu.className = "btn btn-outline-secondary btn-sm";
+  boutonApercu.id = "healthNotifyPreviewBtn";
+  boutonApercu.textContent = "Voir l'aperçu";
+  boutonApercu.addEventListener("click", showNotifyPreview);
+  const boutonTest = document.createElement("button");
+  boutonTest.type = "button";
+  boutonTest.className = "btn btn-outline-primary btn-sm";
+  boutonTest.id = "healthNotifyTest";
+  boutonTest.textContent = "Envoyer une alerte de test";
+  boutonTest.addEventListener("click", sendNotifyTest);
+  actions.append(boutonApercu, boutonTest);
+
+  const apercu = document.createElement("pre");
+  apercu.className = "maintenance-log d-none mt-2 mb-0";
+  apercu.id = "healthNotifyPreview";
+  apercu.style.maxHeight = "200px";
+
+  const resultatTest = document.createElement("div");
+  resultatTest.className = "small mt-1";
+  resultatTest.id = "healthNotifyTestResult";
+
+  const noteApercu = document.createElement("div");
+  noteApercu.className = "text-muted small mt-1";
+  noteApercu.textContent =
+    "L'aperçu et le test utilisent la configuration enregistrée : " +
+    "enregistre d'abord si tu viens de changer le format, la mention ou l'URL.";
+
+  zone.append(actions, apercu, resultatTest, noteApercu);
+
+  const url = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
+  if (url) url.addEventListener("input", autoDetectNotifyFormat);
+
+  fillNotifySettings();
+}
+
+function updateNotifyFormatHint() {
+  const select = document.getElementById("healthNotifyFormat");
+  const aide = document.getElementById("healthNotifyFormatHint");
+  if (!select || !aide) return;
+  const valeur = select.value;
+  if (valeur === "discord") {
+    aide.textContent =
+      "Discord : le message part dans le champ « content ». " +
+      "L'URL doit être un webhook discord.com/api/webhooks.";
+  } else if (valeur === "slack") {
+    aide.textContent =
+      "Slack : le message part dans le champ « text » (URL hooks.slack.com).";
+  } else {
+    aide.textContent =
+      "JSON générique : service, statut, code, hôte et message, comme avant. " +
+      "Si ton webhook est un webhook Discord, choisis Discord : il refuse un message vide (HTTP 400).";
+  }
+  const entree = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
+  const detecte = notifyFormatFromUrl(entree ? entree.value : "");
+  if (detecte && detecte !== valeur) {
+    aide.textContent +=
+      ` URL ${NOTIFY_FORMAT_LABELS[detecte]} détectée : choisis ${NOTIFY_FORMAT_LABELS[detecte]} pour que le message soit accepté.`;
+  }
+}
+
+function autoDetectNotifyFormat() {
+  const select = document.getElementById("healthNotifyFormat");
+  const entree = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
+  if (!select || !entree) return;
+  const detecte = notifyFormatFromUrl(entree.value);
+  if (detecte && !notifyFormatTouched) select.value = detecte;
+  updateNotifyFormatHint();
+}
+
+async function fillNotifySettings() {
+  let etat = null;
+  try {
+    etat = await eel.notify_status()();
+  } catch (e) {
+    etat = null;
+  }
+  const select = document.getElementById("healthNotifyFormat");
+  if (!select) return; // modale fermee entre-temps
+  if (!etat || etat.error) {
+    updateNotifyFormatHint();
+    return;
+  }
+  const format = ["discord", "slack", "generic"].includes(etat.format)
+    ? etat.format
+    : "generic";
+  select.value = format;
+  // Un format enregistre est un choix explicite : la detection d'URL ne
+  // l'ecrase pas.
+  notifyFormatTouched = format !== "generic";
+
+  const prefixe = document.getElementById("healthNotifyPrefix");
+  if (prefixe) prefixe.value = etat.prefix || "";
+  const suffixe = document.getElementById("healthNotifySuffix");
+  if (suffixe) suffixe.value = etat.suffix || "";
+
+  const mentionValue = ["everyone", "here"].includes(etat.mention)
+    ? etat.mention
+    : "none";
+  const caseMention = document.getElementById("healthNotifyMentionEnabled");
+  const selectMention = document.getElementById("healthNotifyMention");
+  if (caseMention) caseMention.checked = mentionValue !== "none";
+  if (selectMention) {
+    selectMention.value = mentionValue === "here" ? "here" : "everyone";
+    selectMention.disabled = mentionValue === "none";
+  }
+  updateNotifyFormatHint();
+}
+
+async function showNotifyPreview() {
+  const bloc = document.getElementById("healthNotifyPreview");
+  if (!bloc) return;
+  bloc.classList.remove("d-none");
+  bloc.textContent = "Lecture de l'aperçu...";
+  let reponse;
+  try {
+    reponse = await eel.notify_preview()();
+  } catch (e) {
+    bloc.textContent = "Aperçu impossible : " + e;
+    return;
+  }
+  if (!reponse || reponse.error) {
+    bloc.textContent =
+      (reponse && reponse.error) || "Aperçu impossible : aucune configuration enregistrée.";
+    return;
+  }
+  const format = NOTIFY_FORMAT_LABELS[reponse.format] || reponse.format || "inconnu";
+  bloc.textContent = `Format : ${format}\n\n${reponse.text || "(message vide)"}`;
+}
+
+async function sendNotifyTest() {
+  const zone = document.getElementById("healthNotifyTestResult");
+  if (!zone) return;
+  const rafraichir = () => {
+    refreshNotificationState();
+    refreshHealthPanel();
+  };
+  zone.className = "small mt-1 text-muted";
+  zone.textContent = "Envoi du message de test...";
+  let reponse;
+  try {
+    reponse = await eel.notify_test()();
+  } catch (e) {
+    zone.className = "small mt-1 text-danger";
+    zone.textContent = "Test impossible : " + e;
+    rafraichir();
+    return;
+  }
+  if (reponse && reponse.error) {
+    rafraichir();
+    const sansCible = /aucune cible/i.test(reponse.error);
+    zone.className = "small mt-1 text-danger";
+    zone.textContent = sansCible
+      ? reponse.error +
+        " Renseigne l'URL du webhook ou l'adresse e-mail, enregistre, puis relance le test."
+      : reponse.error;
+    return;
+  }
+  if (reponse && reponse.ok) {
+    zone.className = "small mt-1 text-success";
+    zone.textContent =
+      "Test envoyé" +
+      (reponse.http_code ? ` (HTTP ${reponse.http_code})` : "") +
+      (reponse.detail ? ` — ${reponse.detail}` : "");
+    rafraichir();
+    return;
+  }
+  const detail = (reponse && reponse.detail) || "";
+  if (/aucune cible/i.test(detail)) {
+    zone.className = "small mt-1 text-warning";
+    zone.textContent =
+      detail +
+      " Clique sur « Configurer les notifications », renseigne un webhook ou un e-mail, enregistre, puis relance le test.";
+    rafraichir();
+    return;
+  }
+  zone.className = "small mt-1 text-danger";
+  zone.textContent =
+    detail ||
+    "Le test a échoué sans détail : vérifie l'URL, le format et le journal du terminal.";
+  rafraichir();
 }
 
 async function saveHealthConfig() {
@@ -1226,6 +1540,27 @@ async function saveHealthConfig() {
   if (config.enabledToggle) {
     const casee = document.getElementById("healthOidcEnabled");
     valeurs["FABSUITE_OIDC_ENABLED"] = casee && casee.checked ? "1" : "0";
+  }
+  if (config.extras) {
+    // Le format et la mention sont toujours ecrits : "generic" et "none"
+    // restent des choix valides. Prefixe et suffixe vides effacent, c'est la
+    // seule facon de retirer un texte deja enregistre.
+    const selectFormat = document.getElementById("healthNotifyFormat");
+    valeurs["FABSUITE_NOTIFY_FORMAT"] = selectFormat ? selectFormat.value : "generic";
+    const caseMention = document.getElementById("healthNotifyMentionEnabled");
+    const selectMention = document.getElementById("healthNotifyMention");
+    valeurs["FABSUITE_NOTIFY_MENTION"] =
+      caseMention && caseMention.checked && selectMention
+        ? selectMention.value
+        : "none";
+    const prefixe = document.getElementById("healthNotifyPrefix");
+    const suffixe = document.getElementById("healthNotifySuffix");
+    valeurs["FABSUITE_NOTIFY_PREFIX"] = prefixe
+      ? (prefixe.value || "").trim().slice(0, 200)
+      : "";
+    valeurs["FABSUITE_NOTIFY_SUFFIX"] = suffixe
+      ? (suffixe.value || "").trim().slice(0, 200)
+      : "";
   }
   if (!Object.keys(valeurs).length) {
     show_alert(
@@ -1257,10 +1592,12 @@ async function saveHealthConfig() {
   const afficher = () => {
     if (affichee) return;
     affichee = true;
-    show_alert(
-      "Configuration enregistree",
-      `Fichier : ${resultat.file}\n\nClique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».`
-    );
+    const suite =
+      healthConfigMode === "notify"
+        ? "Les prochaines alertes liront ce fichier sans redémarrage. " +
+          "Envoie une alerte de test pour vérifier le canal tout de suite."
+        : "Clique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».";
+    show_alert("Configuration enregistree", `Fichier : ${resultat.file}\n\n${suite}`);
   };
   if (modale) {
     modale.addEventListener("hidden.bs.modal", afficher, { once: true });
@@ -1270,6 +1607,7 @@ async function saveHealthConfig() {
     afficher();
   }
   refreshHealthPanel();
+  if (healthConfigMode === "notify") refreshNotificationState();
 }
 
 async function runHealthAction(bouton) {
@@ -1323,6 +1661,16 @@ async function runHealthAction(bouton) {
       break;
     case "configure-notify":
       openHealthConfig("notify");
+      break;
+    case "notify-test":
+      // La zone de resultat vit dans la configuration : on l'ouvre pour que
+      // le test depuis la carte ait un retour visible.
+      openHealthConfig("notify");
+      await new Promise(resolve => setTimeout(resolve, 150));
+      await sendNotifyTest();
+      break;
+    case "set-timer-times":
+      await openTimerSchedule();
       break;
     case "configure-oidc":
       openHealthConfig("oidc");
@@ -1441,7 +1789,9 @@ async function refreshVerifyTimerState() {
     : "aucune exécution enregistrée";
   const parties = [timerDescription(etat, desactiveAuDemarrage)];
   if (!desactiveAuDemarrage || timerActif(etat)) {
-    parties.push(`prochaine exécution : ${etat.next || "inconnue"}`);
+    parties.push(`prochaine exécution : ${formatNextRun(etat.next)}`);
+    const calendrier = timerScheduleSummary(etat);
+    if (calendrier) parties.push(calendrier);
   }
   parties.push(`dernière vérification planifiée : ${dernier}`);
   const manuel = etat.manual_at
@@ -1459,6 +1809,26 @@ async function refreshVerifyTimerState() {
   el.textContent = "Vérification planifiée — " + parties.join(" — ");
 }
 
+function formatNextRun(valeur) {
+  const texte = String(valeur || "").trim();
+  if (!texte) return "inconnue";
+  const trouve = texte.match(
+    /(?:[A-Za-z]{3,9}\s+)?(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::\d{2})?(?:\s+([A-Za-z]{2,5}))?/
+  );
+  if (!trouve) return texte;
+  const [, annee, mois, jour, heure, minute, fuseau] = trouve;
+  return `${jour}/${mois}/${annee} à ${heure}:${minute}${fuseau ? ` (${fuseau})` : ""}`;
+}
+
+// Calendrier reellement installe, relu dans l'unite : explique un horaire
+// different de l'heure memorisee (calendrier personnalise, delai aleatoire).
+function timerScheduleSummary(etat) {
+  const heure = timeFromCalendar(etat.calendar || "", "");
+  if (!heure) return "";
+  const delai = etat.randomized ? ` (délai aléatoire jusqu'à ${etat.randomized})` : "";
+  return `calendrier installé : tous les jours à ${heure}${delai}`;
+}
+
 function timerStateSummary(etat, desactiveAuDemarrage) {
   const code = etat.last_code ? ` (code ${etat.last_code})` : "";
   const dernier = etat.last_run
@@ -1468,8 +1838,9 @@ function timerStateSummary(etat, desactiveAuDemarrage) {
   if (desactiveAuDemarrage && !timerActif(etat)) {
     return `${description} — dernière : ${dernier}`;
   }
-  return `${description} — prochaine exécution : ${
-    etat.next || "inconnue"
+  const calendrier = timerScheduleSummary(etat);
+  return `${description}${calendrier ? ` — ${calendrier}` : ""} — prochaine exécution : ${
+    formatNextRun(etat.next)
   } — dernière : ${dernier}`;
 }
 
@@ -1526,7 +1897,22 @@ function notificationDestinationSummary(etat) {
     etat.webhook ? "webhook configuré" : "webhook absent",
     etat.email ? "mail configuré" : "mail absent",
   ];
+  if (etat.webhook) {
+    cibles.push(
+      "format " + (NOTIFY_FORMAT_LABELS[etat.format] || "JSON générique")
+    );
+  }
   return cibles.join(", ");
+}
+
+function notificationTestSummary(etat) {
+  if (!etat.test_at) return "aucun test d'alerte envoyé";
+  const date = formatAlertDate(etat.test_at);
+  const code = etat.test_code ? ` (HTTP ${etat.test_code})` : "";
+  const ok = etat.test_ok === true || etat.test_ok === "true";
+  return ok
+    ? `dernier test : OK${code} le ${date}`
+    : `dernier test : ÉCHEC${code} le ${date}`;
 }
 
 function formatAlertDate(valeur) {
@@ -1548,6 +1934,128 @@ function notificationServiceSummary(nom, details) {
   }
   const date = formatAlertDate(details.alert_at);
   return `${nom} : alerte déjà envoyée (${date}), pas de rappel avant un succès`;
+}
+
+/* ─── Horaires planifiés : heure de sauvegarde et de vérification (P46) ─── */
+
+const TIMER_DEFAULT_TIME = { backup: "03:30", verify: "04:30" };
+
+// Le helper renvoie le calendrier systemd installe (`*-*-* 03:30:00`). On en
+// extrait l'heure pour pre-remplir le champ sans jamais inventer la valeur.
+function timeFromCalendar(calendar, defaut) {
+  const correspondance = String(calendar || "")
+    .trim()
+    .match(/(\d{2}):(\d{2})(?::\d{2})?$/);
+  if (!correspondance) return defaut;
+  return `${correspondance[1]}:${correspondance[2]}`;
+}
+
+function validTimerTime(valeur) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(valeur || "").trim());
+}
+
+async function readTimerCalendar(service) {
+  try {
+    const etat =
+      service === "backup"
+        ? await eel.backup_timer_status()()
+        : await eel.verify_timer_status()();
+    if (!etat || etat.error) return "";
+    return etat.calendar || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+async function openTimerSchedule() {
+  const champBackup = document.getElementById("timerBackupTime");
+  const champVerify = document.getElementById("timerVerifyTime");
+  if (!champBackup || !champVerify) return;
+  const resultat = document.getElementById("timerScheduleResult");
+  if (resultat) {
+    resultat.className = "small mt-1 d-none";
+    resultat.textContent = "";
+  }
+  champBackup.value = TIMER_DEFAULT_TIME.backup;
+  champVerify.value = TIMER_DEFAULT_TIME.verify;
+  getModal("timerScheduleModal").show();
+
+  const [calendarBackup, calendarVerify] = await Promise.all([
+    readTimerCalendar("backup"),
+    readTimerCalendar("verify"),
+  ]);
+  champBackup.value = timeFromCalendar(calendarBackup, TIMER_DEFAULT_TIME.backup);
+  champVerify.value = timeFromCalendar(calendarVerify, TIMER_DEFAULT_TIME.verify);
+}
+
+async function saveTimerSchedule() {
+  const champBackup = document.getElementById("timerBackupTime");
+  const champVerify = document.getElementById("timerVerifyTime");
+  const resultat = document.getElementById("timerScheduleResult");
+  if (!champBackup || !champVerify) return;
+  const heureBackup = champBackup.value.trim();
+  const heureVerify = champVerify.value.trim();
+  const afficher = (classe, texte) => {
+    if (!resultat) return;
+    resultat.className = "small mt-1 " + classe;
+    resultat.textContent = texte;
+  };
+
+  if (!validTimerTime(heureBackup)) {
+    afficher(
+      "text-danger",
+      "Heure de sauvegarde invalide : écris HH:MM entre 00:00 et 23:59 (par exemple 03:30). Rien n'a été modifié."
+    );
+    return;
+  }
+  if (!validTimerTime(heureVerify)) {
+    afficher(
+      "text-danger",
+      "Heure de vérification invalide : écris HH:MM entre 00:00 et 23:59 (par exemple 04:30). Rien n'a été modifié."
+    );
+    return;
+  }
+
+  const bouton = document.getElementById("timerScheduleSave");
+  if (bouton) bouton.disabled = true;
+  afficher("text-muted", "Enregistrement et réinstallation des timers...");
+  try {
+    const backup = await eel.health_set_timer("backup", heureBackup)();
+    if (!backup || backup.error) {
+      afficher(
+        "text-danger",
+        (backup && backup.error) ||
+          "La sauvegarde planifiée n'a pas pu être réglée. Vérifie la connexion SSH et le mot de passe sudo."
+      );
+      return;
+    }
+    const verify = await eel.health_set_timer("verify", heureVerify)();
+    if (!verify || verify.error) {
+      afficher(
+        "text-danger",
+        `La sauvegarde est réglée à ${heureBackup} (prochaine exécution : ${
+          backup.next || "relue par systemd"
+        }), mais la vérification n'a pas pu être réglée : ${
+          (verify && verify.error) || "erreur inconnue"
+        }`
+      );
+      return;
+    }
+    afficher(
+      "text-success",
+      `Timers réinstallés : sauvegarde tous les jours à ${heureBackup}, vérification à ${heureVerify} ` +
+        `(heure du serveur). Prochaine sauvegarde réelle : ${
+          backup.next || "relue par systemd"
+        }. Prochaine vérification réelle : ${verify.next || "relue par systemd"}.`
+    );
+    refreshBackupTimerState();
+    refreshVerifyTimerState();
+    refreshHealthPanel();
+  } catch (e) {
+    afficher("text-danger", "Réglage impossible : " + e);
+  } finally {
+    if (bouton) bouton.disabled = false;
+  }
 }
 
 eel.expose(refreshNotificationState);
@@ -1574,17 +2082,33 @@ async function refreshNotificationState() {
 
   const parties = [
     notificationDestinationSummary(etat),
+    notificationTestSummary(etat),
     notificationServiceSummary("backup", etat.backup || {}),
     notificationServiceSummary("verify", etat.verify || {}),
   ];
   const aucuneCible = !etat.webhook && !etat.email;
-  el.className = aucuneCible ? "text-warning" : "text-muted";
-  el.textContent =
-    "Notifications d'échec — " +
-    parties.join(" — ") +
-    (aucuneCible
-      ? " — aucune alerte ne sera envoyée : configure FABSUITE_NOTIFY_WEBHOOK_URL ou FABSUITE_NOTIFY_EMAIL."
-      : "");
+  // Un canal jamais testé n'est pas un canal en echec : seul un test
+  // reellement enregistre et rate passe la ligne en rouge.
+  const testEchoue =
+    Boolean(etat.test_at) &&
+    (etat.test_ok === false || etat.test_ok === "false");
+  let suffixe = "";
+  if (aucuneCible) {
+    el.className = "text-warning";
+    suffixe =
+      " — aucune alerte ne sera envoyée : renseigne un webhook ou une adresse e-mail " +
+      "dans « Configurer les notifications ».";
+  } else if (testEchoue) {
+    // Un canal configure dont le dernier test a echoue ne doit jamais
+    // apparaitre en vert : l'erreur HTTP est visible ici.
+    el.className = "text-danger";
+    suffixe =
+      ` — le dernier test a échoué${etat.test_code ? ` (HTTP ${etat.test_code})` : ""} : ` +
+      "ouvre « Configurer les notifications » et relance le test.";
+  } else {
+    el.className = "text-muted";
+  }
+  el.textContent = "Notifications d'échec — " + parties.join(" — ") + suffixe;
 }
 
 // Deux clics rapides pendant la lecture des snapshots empileraient deux
@@ -2280,6 +2804,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const healthConfigSaveBtn = document.getElementById("healthConfigSave");
   if (healthConfigSaveBtn) {
     healthConfigSaveBtn.addEventListener("click", saveHealthConfig);
+  }
+  const timerScheduleOpen = document.getElementById("timerScheduleOpen");
+  if (timerScheduleOpen) {
+    timerScheduleOpen.addEventListener("click", openTimerSchedule);
+  }
+  const timerScheduleSave = document.getElementById("timerScheduleSave");
+  if (timerScheduleSave) {
+    timerScheduleSave.addEventListener("click", saveTimerSchedule);
   }
 
   // Espace & maintenance : rafraichissement manuel uniquement.

@@ -6,6 +6,15 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P46 : alertes de sauvegarde verifiables et configurables (GUI 2.9)
+
+- Webhook multi-format : `FABSUITE_NOTIFY_FORMAT=discord|slack|generic` (`content`, `text`, ou JSON historique), préfixe/suffixe libres (`FABSUITE_NOTIFY_PREFIX/SUFFIX`) et mention optionnelle `@everyone`/`@here` (`FABSUITE_NOTIFY_MENTION`, `none` par défaut, jamais de mention réelle dans un test).
+- GUI : bouton **Envoyer une alerte de test** (vrai envoi, code HTTP et message lisible, fichier `notify-test.state` séparé qui n'arme pas l'anti-rebond), **Voir l'aperçu** (texte exact avec `@everyone` en clair), suggestion du format Discord dès qu'une URL `discord.com/api/webhooks` est reconnue, carte « Canaux d'alerte » honnête (dernier test en échec ou URL Discord en JSON générique → attention, jamais vert).
+- GUI : modale **Régler les heures** (sauvegarde et vérification, HH:MM refusé s'il est invalide) qui écrit `FABSUITE_BACKUP_ON_CALENDAR`/`FABSUITE_VERIFY_ON_CALENDAR`, réinstalle le timer et affiche la prochaine exécution relue depuis systemd. `*-timer-status` remonte aussi `calendar=` et `randomized=` pour expliquer un horaire réel différent (délai aléatoire de 30 min ou calendrier déjà personnalisé).
+- `HELPER_VERSION` → `2026-12-08-alertes-verifiables-v28` ; GUI 2.8 → 2.9 ; cache du lanceur 10 → 11. Aucune des cinq applications ne change de version. Aucune dépendance ajoutée.
+- Tests : 20 nouveaux cas (`tests/test_notify_alerts.py`) — payload Discord/Slack/générique, test sans anti-rebond ni mention, cible absente, curl en échec, calendriers valide/invalide, prochaine exécution lisible, carte et parseurs GUI. Suite racine : 660 tests. `ruff check .` propre.
+- Captures (Eel simulé, aucun webhook réel) : `artifacts/p46/p46-alertes-config.png`, `p46-alertes-etat.png`, `p46-heures.png`.
+
 ## 2026-12-08 — P44 : copie hors-site tirée par le poste de Steven (GUI 2.8)
 
 **Contexte**

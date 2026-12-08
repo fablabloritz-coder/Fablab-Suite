@@ -150,6 +150,8 @@ class GuiHelperArgumentsTest(unittest.TestCase):
         ),
         ("notify-reset", None, ["--notify-service", "backup"]),
         ("notify-status", None, []),
+        ("notify-test", None, []),
+        ("notify-preview", None, []),
         ("reset-password", None, ["--confirm", "--generate"]),
         ("reset-password", None, ["--confirm", "--password-stdin"]),
         ("install", None, []),
@@ -207,7 +209,7 @@ class GuiExecActionRecenteTest(unittest.TestCase):
         backend = fabsuite_ssh_gui.FabSuiteBackend()
         backend.state["remote_dir"] = "/opt/fabsuite"
         sortie = (
-            "[helper] version=2026-12-08-snapshots-invalides-v27 "
+            "[helper] version=2026-12-08-alertes-verifiables-v28 "
             "action=quarantine\n"
             "ERROR: unknown argument '--name=suite-2026-12-05-154848'\n"
         )

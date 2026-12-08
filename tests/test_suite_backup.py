@@ -3882,7 +3882,22 @@ class HelperNotifyFailureTest(unittest.TestCase):
             etat_initial = etat_gui()
             self.assertEqual(
                 set(etat_initial),
-                {"backup_dir", "webhook", "email", "backup", "verify"},
+                {
+                    "backup_dir",
+                    "webhook",
+                    "email",
+                    "format",
+                    "webhook_kind",
+                    "mention",
+                    "prefix",
+                    "suffix",
+                    "test_at",
+                    "test_ok",
+                    "test_code",
+                    "test_detail",
+                    "backup",
+                    "verify",
+                },
             )
             self.assertEqual(etat_initial["backup_dir"], str(backups))
             self.assertIs(etat_initial["webhook"], True)
@@ -5136,7 +5151,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-08-snapshots-invalides-v27", script)
+        self.assertIn("2026-12-08-alertes-verifiables-v28", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

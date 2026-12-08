@@ -24,6 +24,9 @@ from fabsuite_offsite import OffsiteError
 import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
 from fabsuite_health import (
+    calendar_for_time,
+    describe_next_run,
+    time_from_calendar,
     APP_CONTAINERS,
     EDITABLE_ENV_KEYS,
     build_health_report,
@@ -571,6 +574,18 @@ class FabSuiteBackend:
         @eel.expose
         def notify_status():
             return self.notify_status()
+
+        @eel.expose
+        def notify_preview():
+            return self.notify_preview()
+
+        @eel.expose
+        def notify_test():
+            return self.notify_test()
+
+        @eel.expose
+        def health_set_timer(service, heure):
+            return self.health_set_timer(service, heure)
 
         @eel.expose
         def action_install_verify_timer():
@@ -3588,6 +3603,8 @@ exit 0
             "active": valeurs.get("active", ""),
             "enabled": valeurs.get("enabled", ""),
             "next": valeurs.get("next", ""),
+            "calendar": valeurs.get("calendar", ""),
+            "randomized": valeurs.get("randomized", ""),
             "last_trigger": valeurs.get("last_trigger", ""),
             "last_result": valeurs.get("result", ""),
             "last_code": valeurs.get("result_code", ""),
@@ -3666,6 +3683,15 @@ exit 0
             "backup_dir": valeurs.get("backup_dir", ""),
             "webhook": valeurs.get("webhook", "absent") == "configured",
             "email": valeurs.get("email", "absent") == "configured",
+            "format": valeurs.get("format", "generic") or "generic",
+            "webhook_kind": valeurs.get("webhook_kind", "generic") or "generic",
+            "mention": valeurs.get("mention", "none") or "none",
+            "prefix": valeurs.get("prefix", ""),
+            "suffix": valeurs.get("suffix", ""),
+            "test_at": valeurs.get("test_at", ""),
+            "test_ok": valeurs.get("test_ok", "0") == "1",
+            "test_code": valeurs.get("test_code", ""),
+            "test_detail": valeurs.get("test_detail", ""),
         }
         for service in ("backup", "verify"):
             presence = valeurs.get(f"{service}_state_present", "0")
@@ -3709,6 +3735,166 @@ exit 0
                 "error": f"Impossible de lire l'etat des notifications (code {code})."
             }
         return etat
+
+    @staticmethod
+    def _parse_notify_preview(sortie):
+        """Texte exact entre les marqueurs `[notify-preview] begin/end`."""
+        format_value = "generic"
+        mention = "none"
+        lignes = []
+        dedans = False
+        for ligne in sortie.splitlines():
+            depouillee = ligne.strip()
+            if depouillee == "[notify-preview] end":
+                dedans = False
+                continue
+            if depouillee.startswith("[notify-preview] format=") and not dedans and not lignes:
+                format_value = depouillee.split("=", 1)[1].strip() or "generic"
+            elif depouillee.startswith("[notify-preview] mention=") and not dedans and not lignes:
+                mention = depouillee.split("=", 1)[1].strip() or "none"
+            elif depouillee == "[notify-preview] begin":
+                dedans = True
+            elif dedans:
+                lignes.append(ligne)
+        return {
+            "format": format_value,
+            "mention": mention,
+            "text": "\n".join(lignes).strip(),
+        }
+
+    def notify_preview(self):
+        """Apercu du message exact, construit par le helper (source unique)."""
+        if self._is_local_mode():
+            return {
+                "error": "L'apercu des alertes est disponible uniquement en "
+                "mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("notify-preview"), timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de construire l'apercu : {exc}"}
+
+        apercu = self._parse_notify_preview(sortie)
+        if not apercu["text"]:
+            if code != 0:
+                return {
+                    "error": f"Apercu impossible (code {code}). Mets le helper "
+                    "a jour puis reessaie."
+                }
+            return {
+                "error": "Helper trop ancien pour construire l'apercu "
+                "(lance Upload fichiers puis Mettre a jour)."
+            }
+        return apercu
+
+    def notify_test(self):
+        """Envoie un vrai message de test, sans jamais armer l'anti-rebond."""
+        if self._is_local_mode():
+            return {
+                "error": "Le test des alertes est disponible uniquement en "
+                "mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("notify-test"), timeout_sec=120
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible d'envoyer le test : {exc}"}
+
+        valeurs = self._parse_key_values(sortie, "[notify-test] ")
+        if not valeurs:
+            return {
+                "error": f"Le helper n'a pas repondu au test (code {code}). "
+                "Mets-le a jour puis reessaie."
+            }
+        return {
+            "ok": valeurs.get("ok") == "1",
+            "http_code": valeurs.get("http_code", ""),
+            "detail": valeurs.get("detail", ""),
+            "state": valeurs.get("state", ""),
+            "error": valeurs.get("state_error", ""),
+        }
+
+    # ─── Heure des timers planifies ───
+
+    def health_set_timer(self, service, heure):
+        """Regle l'heure d'un timer depuis le GUI, puis relit l'etat reel.
+
+        L'heure est validee ici (refus explicite), ecrite dans le fichier
+        d'environnement puis le timer correspondant est reinstallе/active. La
+        prochaine execution renvoyee est celle que systemd calcule apres coup.
+        """
+        service = str(service or "").strip().lower()
+        if service not in self._TIMERS:
+            return {"error": "Service inconnu : choisis sauvegarde ou verification."}
+        calendrier, erreur = calendar_for_time(str(heure or ""))
+        if erreur:
+            return {"error": erreur}
+        libelle = self._TIMERS[service]
+        cle = f"FABSUITE_{service.upper()}_ON_CALENDAR"
+
+        enregistrement = self.health_save_env({cle: calendrier})
+        if enregistrement.get("error"):
+            return {"error": enregistrement["error"]}
+
+        action = f"install-{service}-timer"
+        try:
+            code, sortie = self._exec_helper_action_capture(action)
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {
+                "error": "Impossible de reinstaller le timer "
+                f"de {libelle} : {exc}. Verifie la connexion SSH et le mot de "
+                "passe sudo (section Avance)."
+            }
+
+        prefixe = f"[{service}-timer] "
+        etat = self._parse_timer_status(sortie, prefixe)
+        if not etat.get("installed") or code != 0:
+            detail = (sortie or "").strip().splitlines()
+            cause = detail[-1] if detail else f"code {code}"
+            return {
+                "error": f"L'heure a ete enregistree mais le timer de {libelle} "
+                f"n'a pas pu etre reinstalle : {cause}. Corrige la cause puis "
+                "rouvre « Regler les heures »."
+            }
+
+        prochain = describe_next_run(etat.get("next", ""))
+        message = (
+            f"Timer de {libelle} regle sur tous les jours a "
+            f"{time_from_calendar(calendrier) or heure}. "
+        )
+        if prochain:
+            message += f"Prochaine execution reelle : {prochain}."
+        else:
+            message += (
+                "Prochaine execution : systemd ne l'a pas encore calculee, "
+                "rouvre « Regler les heures » pour la relire."
+            )
+        return {
+            "ok": True,
+            "service": service,
+            "calendar": etat.get("calendar") or calendrier,
+            "next": prochain,
+            "message": message,
+        }
 
     # ─── Mise en service / desactivation des timers planifies ───
 
@@ -6206,6 +6392,27 @@ exit 0
             # Aucun caractere de controle : le helper `source` ce fichier.
             if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
                 return {"error": f"Valeur invalide pour {cle}."}
+            if cle == "FABSUITE_NOTIFY_FORMAT" and texte not in ("generic", "discord", "slack"):
+                return {
+                    "error": "Format de webhook invalide : choisis Discord, "
+                    "Slack ou JSON générique."
+                }
+            if cle == "FABSUITE_NOTIFY_MENTION" and texte.lstrip("@") not in (
+                "none",
+                "everyone",
+                "here",
+            ):
+                return {
+                    "error": "Mention invalide : choisis aucune, @everyone ou @here."
+                }
+            if (
+                cle in ("FABSUITE_NOTIFY_PREFIX", "FABSUITE_NOTIFY_SUFFIX")
+                and len(texte) > 200
+            ):
+                return {
+                    "error": f"{cle.replace('FABSUITE_NOTIFY_', '').capitalize()} "
+                    "limite a 200 caracteres."
+                }
             propres[cle] = texte
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
