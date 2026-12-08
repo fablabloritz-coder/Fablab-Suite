@@ -79,6 +79,25 @@ HELPER_TIMEOUTS = {
 }
 HELPER_TIMEOUT_DEFAUT = 180
 
+# Actions recentes qui dependent du helper distant. Une copie plus ancienne
+# de fabsuite-ubuntu.sh (ou de suite_backup.py) repond « unknown argument » :
+# le GUI envoie alors ses fichiers, relance une seule fois, puis explique en
+# francais ce qui reste a faire depuis la fenetre.
+HELPER_CAPACITES_RECENTES = {
+    "quarantine": "la mise de côté des snapshots invalides",
+    "verify": "la vérification des snapshots",
+}
+
+# Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
+# jamais apparaitre telles quelles dans une boite de dialogue.
+SIGNATURES_HELPER_ANCIEN = (
+    "unknown argument",
+    "unrecognized arguments",
+    "invalid choice",
+    "unknown command",
+    "MISE A JOUR REQUISE",
+)
+
 # Panneau « Espace & maintenance » : noms de conteneurs fixes (aucune entree
 # utilisateur n'atteint la commande Docker) et profondeur de lecture.
 MAINTENANCE_APPS = {
@@ -115,6 +134,33 @@ class ConnexionSSHPerdue(RuntimeError):
         super().__init__(
             message or f"connexion SSH perdue pendant la commande ({self.detail})"
         )
+
+def message_helper_ancien(capacite):
+    """Message francais, actionnable, sans ligne de shell brute."""
+    libelle = HELPER_CAPACITES_RECENTES.get(capacite, "cette action")
+    return (
+        f"Impossible pour le moment : {libelle} n'est pas reconnue par le "
+        "script fabsuite-ubuntu.sh présent sur le serveur (copie plus ancienne "
+        "que ce GUI).\n\n"
+        "Le GUI a tenté d'envoyer automatiquement la version courante, mais le "
+        "serveur ne l'accepte pas encore.\n\n"
+        "À faire ici : clique sur « ↑ Upload fichiers », puis relance "
+        "l'action. Si le message revient, clique sur « Mettre à jour » pour "
+        "installer la version courante sur le serveur.\n\n"
+        "Rien n'a été déplacé, supprimé ni modifié."
+    )
+
+
+class HelperTropAncien(RuntimeError):
+    """Le helper distant ne connait pas une action recente du GUI.
+
+    Le message porte l'explication francaise et l'action faisable dans la
+    fenetre ; la ligne technique du serveur reste dans le journal.
+    """
+
+    def __init__(self, capacite):
+        self.capacite = capacite
+        super().__init__(message_helper_ancien(capacite))
 
 
 def _erreurs_transport():
@@ -190,6 +236,10 @@ class FabSuiteBackend:
         # Annulation demandee depuis le front : le worker en cours ferme son
         # canal a la prochaine lecture. Le helper peut continuer cote serveur.
         self._cancel_requested = threading.Event()
+        # Une seule mise a jour du helper distant a la fois : deux clics sur
+        # « Mettre de cote » ne doivent pas ecrire suite_backup.py en parallele
+        # (un timer pourrait lire un fichier a moitie remplace).
+        self._helper_repair_lock = threading.Lock()
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -1585,7 +1635,12 @@ class FabSuiteBackend:
         )
         self._log(f"Module de sauvegarde source local: {module}")
 
-    def _upload_helper_script_only(self, remote_dir):
+    def _upload_helper_script_only(self, remote_dir, force_module=False):
+        """Envoie le helper courant, et le module de sauvegarde si demande.
+
+        `force_module=True` sert aux actions recentes : un helper a jour ne
+        suffit pas si le `suite_backup.py` distant ignore encore la commande.
+        """
         helper = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
         if not helper.exists():
             raise RuntimeError(self._local_file_manquant_message(helper))
@@ -1608,7 +1663,11 @@ class FabSuiteBackend:
 
         self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
         self._chmod_helper_executable(remote_dir)
-        self._ensure_remote_backup_module(remote_dir)
+        if force_module:
+            etat = self._remote_helper_state(remote_dir)
+            self._upload_backup_module(remote_dir, etat.get("module_path") or None)
+        else:
+            self._ensure_remote_backup_module(remote_dir)
         self._log(f"Helper source local: {helper}")
 
     def _enforce_remote_apps_list(self, remote_dir):
@@ -1956,6 +2015,115 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         """Alias de `_run_helper_action_capture` pour les actions de timer."""
         return self._run_helper_action_capture(action, timeout_sec=timeout_sec)
 
+    @staticmethod
+    def _reponse_helper_ancien(sortie):
+        """Vrai si la sortie trahit un helper ou un module plus ancien."""
+        texte = (sortie or "").lower()
+        return any(
+            signature.lower() in texte for signature in SIGNATURES_HELPER_ANCIEN
+        )
+
+    @staticmethod
+    def _lignes_techniques(sortie, prefixes=("[quarantine]", "[verify]")):
+        """Lignes brutes utiles au journal, jamais a une boite de dialogue."""
+        lignes = []
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if texte.startswith(prefixes):
+                lignes.append(texte)
+        return lignes[:6]
+
+    @staticmethod
+    def _cause_lisible(sortie, prefixes=("[verify]", "[quarantine]", "[cleanup-safe]")):
+        """Cause courte et deja redigee, sans `ERROR:` ni signature technique.
+
+        L'operateur a besoin du motif (« argument invalide », « snapshot
+        invalide ») mais jamais d'un prefixe de shell ni du message d'un
+        helper trop ancien : ces lignes-la restent dans le journal.
+        """
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if "ERROR" not in texte and "ECHEC" not in texte:
+                continue
+            if prefixes and not texte.startswith(prefixes):
+                continue
+            for prefixe in prefixes:
+                if texte.startswith(prefixe):
+                    texte = texte[len(prefixe):].strip()
+                    break
+            for entete in ("ERROR:", "ECHEC:", "ERROR inattendue:", "ECHEC"):
+                if texte.startswith(entete):
+                    texte = texte[len(entete):].strip(" :-\t")
+            if not texte:
+                continue
+            if any(
+                signature.lower() in texte.lower()
+                for signature in SIGNATURES_HELPER_ANCIEN
+            ):
+                continue
+            return texte[:300]
+        return ""
+
+    @staticmethod
+    def _message_echec_action(consequence):
+        """Message d'echec commun, en francais et sans ligne de shell."""
+        return (
+            "L'action n'a pas pu aboutir depuis le serveur.\n\n"
+            "Vérifie la connexion SSH puis relance ; si le message revient, "
+            "clique sur « ↑ Upload fichiers ».\n\n" + consequence
+        )
+
+    def _exec_action_recente(self, action, extra_args=None, timeout_sec=None):
+        """Execute une action recente en mettant le helper distant a jour.
+
+        Un serveur qui garde une copie ancienne de `fabsuite-ubuntu.sh`
+        repond « ERROR: unknown argument ». Le GUI pousse alors ses fichiers
+        (helper + suite_backup.py) et relance **une seule fois** : aucun
+        second clic n'est demande a l'operateur. Si la copie distante reste
+        ancienne, `HelperTropAncien` porte le message francais a afficher.
+        """
+        remote_dir = self._ensure_remote_helper_ready()
+        if timeout_sec is None:
+            timeout_sec = HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT)
+        code, sortie = self._exec_remote_capture(
+            self._helper_command(action, extra_args=extra_args),
+            timeout_sec=timeout_sec,
+        )
+        if not self._reponse_helper_ancien(sortie):
+            return code, sortie
+
+        self._log(
+            f"Le serveur ne connait pas encore l'action '{action}' "
+            "(helper ancien) : mise a jour automatique puis relance unique..."
+        )
+        for ligne in self._lignes_techniques(sortie) or [sortie.strip()[:300]]:
+            if ligne:
+                self._log(f"[helper-ancien] {ligne}")
+        # Serialise : un seul upload a la fois, meme si deux actions recentes
+        # (ou un double clic) arrivent ensemble.
+        with self._helper_repair_lock:
+            try:
+                self._upload_helper_script_only(remote_dir, force_module=True)
+            except (ConnexionSSHPerdue, NonConnecte):
+                raise
+            except Exception as exc:
+                self._log(f"Upload automatique impossible: {exc}")
+                raise HelperTropAncien(action) from exc
+
+            code, sortie = self._exec_remote_capture(
+                self._helper_command(action, extra_args=extra_args),
+                timeout_sec=timeout_sec,
+            )
+            if self._reponse_helper_ancien(sortie):
+                for ligne in (
+                    self._lignes_techniques(sortie) or [sortie.strip()[:300]]
+                ):
+                    if ligne:
+                        self._log(f"[helper-ancien] {ligne}")
+                raise HelperTropAncien(action)
+        self._log("Helper distant mis a jour : action relancee.")
+        return code, sortie
+
     # ─── Path safety ───
 
     def _ensure_safe_remote_path(self, path):
@@ -2274,7 +2442,9 @@ exit 0
             )
             return
 
-        detail = self._helper_error_detail(sortie, "[cleanup-safe] ERROR:")
+        for ligne in self._lignes_techniques(sortie, ("[cleanup-safe]",)):
+            self._log(ligne)
+        detail = self._cause_lisible(sortie, ("[cleanup-safe]",))
         if code == 2:
             suite = (
                 "Aucune suppression n'a été effectuée : le snapshot n'est pas "
@@ -2854,9 +3024,9 @@ exit 0
         self._log("Verification des snapshots: verify --all en cours...")
         try:
             self._require_connection()
-            self._ensure_remote_helper_ready()
-            code, sortie = self._exec_remote_capture(
-                self._helper_command("verify", extra_args=["--all", "--manual"]),
+            code, sortie = self._exec_action_recente(
+                "verify",
+                extra_args=["--all", "--manual"],
                 timeout_sec=900,
             )
         except NonConnecte:
@@ -2864,21 +3034,18 @@ exit 0
         except ConnexionSSHPerdue as exc:
             self._alerter_connexion_perdue("la verification", "[verify]")
             raise RuntimeError(f"verification interrompue: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Verification impossible", str(exc))
+            raise RuntimeError("verification indisponible (helper ancien)") from exc
         except Exception as exc:
+            self._log(f"Verification: echec technique ({exc})")
             self._show_alert(
                 "Verification impossible",
-                f"Impossible de lancer verify --all: {exc}",
+                self._message_echec_action(
+                    "Aucun marqueur de dégradation n'est posé."
+                ),
             )
             raise RuntimeError("verification impossible") from exc
-
-        if "MISE A JOUR REQUISE" in sortie:
-            self._show_alert(
-                "Mise a jour requise",
-                "Le serveur utilise un ancien suite_backup.py sans la commande "
-                "verify : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                "Mettre a jour), puis relance la verification.",
-            )
-            raise RuntimeError("verification indisponible (module ancien)")
 
         resultat = self._parse_verify_output(sortie)
         bilan = resultat["bilan"]
@@ -2909,20 +3076,19 @@ exit 0
                     "Aucun marqueur de degradation n'est pose.",
                 )
                 raise RuntimeError("aucun snapshot a verifier")
-            echecs = []
-            for ligne in sortie.splitlines():
-                ligne = ligne.strip()
-                if not ligne.startswith("[verify] "):
-                    continue
-                if "ECHEC" in ligne or "ERROR" in ligne:
-                    echecs.append(ligne[len("[verify] "):])
-            detail = "\n".join(echecs) or f"code {code}"
+            for ligne in self._lignes_techniques(sortie, ("[verify]",)):
+                self._log(f"[verify] {ligne}")
+            cause = self._cause_lisible(sortie)
+            message = f"La verification n'a pas pu s'executer (code {code})."
+            if cause:
+                message += f"\n\nCause : {cause}."
             self._show_alert(
                 "Verification impossible",
-                f"La verification n'a pas pu s'executer (code {code}) :\n"
-                f"{detail}\n\n"
-                "Aucun marqueur de degradation n'est pose. Corrige la cause "
-                "(dossier de sauvegarde, arguments ou module a jour), puis relance.",
+                message + "\n\n"
+                "Corrige la cause (dossier de sauvegarde, arguments ou module "
+                "a jour), puis relance. Si le message revient, clique sur "
+                "« ↑ Upload fichiers ».\n\n"
+                "Aucun marqueur de degradation n'est pose.",
             )
             raise RuntimeError(f"verification impossible (code {code})")
 
@@ -2978,29 +3144,37 @@ exit 0
             }
         try:
             self._require_connection()
-            self._ensure_remote_helper_ready()
-            code, sortie = self._exec_remote_capture(
-                self._helper_command("quarantine", extra_args=["--inventory"]),
+            code, sortie = self._exec_action_recente(
+                "quarantine",
+                extra_args=["--inventory"],
                 timeout_sec=900,
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
+        except HelperTropAncien as exc:
+            return {"error": str(exc)}
         except Exception as exc:
-            return {"error": f"Impossible de lire les snapshots invalides : {exc}"}
-
-        if "MISE A JOUR REQUISE" in sortie:
+            # Le detail (shell, droits, chemin) va au journal ; la fenetre
+            # destinee a Steven ne montre qu'un message utilisable.
+            self._log(f"Inventaire des snapshots invalides: {exc}")
             return {
-                "error": "Le serveur utilise un ancien suite_backup.py sans la "
-                "mise de cote : lance './fabsuite-ubuntu.sh update' (ou le "
-                "bouton Mettre a jour), puis relance l'action."
+                "error": self._message_echec_action(
+                    "Rien n'a été déplacé ni supprimé."
+                )
             }
+
         racine, snapshots = self._parse_quarantine_inventory(sortie)
         if code != 0 and not snapshots:
+            for ligne in self._lignes_techniques(sortie):
+                self._log(ligne)
             return {
-                "error": "Inventaire impossible : "
-                + (sortie.strip() or f"code {code}")
+                "error": "L'inventaire des snapshots invalides n'a pas pu être "
+                "lu.\n\n"
+                + self._message_echec_action(
+                    "Rien n'a été déplacé ni supprimé."
+                )
             }
         return {"root": racine, "snapshots": snapshots}
 
@@ -3026,9 +3200,9 @@ exit 0
         ]
         try:
             self._require_connection()
-            self._ensure_remote_helper_ready()
-            code, sortie = self._exec_remote_capture(
-                self._helper_command("quarantine", extra_args=extra),
+            code, sortie = self._exec_action_recente(
+                "quarantine",
+                extra_args=extra,
                 timeout_sec=900,
             )
         except NonConnecte:
@@ -3036,10 +3210,17 @@ exit 0
         except ConnexionSSHPerdue as exc:
             self._alerter_connexion_perdue("la mise de cote", "[quarantine]")
             raise RuntimeError(f"mise de cote interrompue: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Mise de cote impossible", str(exc))
+            raise RuntimeError("mise de cote impossible (helper ancien)") from exc
         except Exception as exc:
+            self._log(f"Mise de cote: echec technique ({exc})")
             self._show_alert(
                 "Mise de cote impossible",
-                f"Impossible de deplacer les snapshots invalides : {exc}",
+                self._message_echec_action(
+                    "Aucun snapshot, aucun fichier et aucune donnée n'ont été "
+                    "supprimés."
+                ),
             )
             raise RuntimeError("mise de cote impossible") from exc
 
@@ -4315,8 +4496,13 @@ exit 0
                 "log_path": "",
             }
         except Exception as exc:
+            # Le detail technique reste dans le journal : la page Nettoyage
+            # n'affiche qu'une cause et une action faisable.
+            self._log(f"Nettoyage: lecture de l'inventaire impossible ({exc})")
             return {
-                "error": f"Lecture impossible : {exc}",
+                "error": self._message_echec_action(
+                    "Rien n'a été supprimé."
+                ),
                 "items": [],
                 "deletable_count": 0,
                 "protected_count": 0,
@@ -4441,8 +4627,13 @@ exit 0
         )
         if code != 0:
             detail = (sortie or "docker rm a echoue").strip()
+            self._log(f"[cleanup] docker rm {element['id']}: {detail}")
             suite_cleanup.append_cleanup_log(journal, "echec-suppression", element["id"], detail)
-            raise suite_cleanup.CleanupRefused(detail)
+            raise suite_cleanup.CleanupRefused(
+                "Le conteneur n'a pas pu être supprimé.\n\n"
+                "Vérifie qu'il est bien arrêté, puis relance « Analyser » et la "
+                "suppression. Le détail technique est dans le journal."
+            )
         suite_cleanup.append_cleanup_log(journal, "supprime", element["id"], "conteneur, volumes conserves")
         return f"{element['label']} : conteneur supprimé, volumes conservés."
 

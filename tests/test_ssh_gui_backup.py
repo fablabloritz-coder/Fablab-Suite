@@ -1048,6 +1048,150 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("aucune suppression", message)
         self.assertIn("Verifier les snapshots", message)
 
+    def _preparer_helper_distant(self, sorties):
+        """Repond aux commandes dans l'ordre et note les uploads automatiques."""
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.uploads = []
+        self.backend._upload_helper_script_only = (
+            lambda remote_dir, force_module=False: self.uploads.append(
+                (remote_dir, force_module)
+            )
+        )
+        self.commandes = []
+        restantes = list(sorties)
+
+        def capturer(commande, timeout_sec=180):
+            self.commandes.append(commande)
+            return restantes.pop(0)
+
+        self.backend._exec_remote_capture = capturer
+
+    @staticmethod
+    def _sortie_inventaire_quarantine():
+        return (
+            "[quarantine] racine: /home/fablab/backup-fabsuite\n"
+            "[quarantine] invalides=1\n"
+            "[quarantine] snapshot: "
+            '{"name": "suite-2026-12-07-211238", "created_at": '
+            '"2026-12-07T21:12:38+01:00", "bytes": 2048, '
+            '"taille": "2.0 Ko", "raison": "marqueur snapshot.ok absent"}\n'
+        )
+
+    def test_apercu_mise_de_cote_met_a_jour_le_helper_ancien_et_relance(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--inventory'\n"),
+                (0, self._sortie_inventaire_quarantine()),
+            ]
+        )
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        self.assertNotIn("error", resultat)
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(len(self.commandes), 2)
+        self.assertIn("quarantine --inventory", self.commandes[1])
+        self.assertEqual(resultat["snapshots"][0]["taille"], "2.0 Ko")
+
+    def test_apercu_mise_de_cote_reste_en_francais_si_le_helper_ne_se_met_pas_a_jour(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--inventory'\n"),
+                (1, "ERROR: unknown argument '--inventory'\n"),
+            ]
+        )
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        message = resultat["error"]
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertIn("Mettre à jour", message)
+        self.assertNotIn("ERROR:", message)
+        self.assertNotIn("unknown argument", message)
+        self.assertEqual(len(self.uploads), 1, "un seul upload automatique")
+
+    def test_mise_de_cote_relance_apres_mise_a_jour_du_helper(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--confirm'\n"),
+                (
+                    0,
+                    "[quarantine] deplace=/home/fablab/backup-fabsuite/"
+                    "invalides/suite-2026-12-07-211238\n"
+                    "[quarantine] bilan=1 deplace(s), 0 refuse(s)\n",
+                ),
+            ]
+        )
+        self.backend._request_verify_state_refresh = lambda: None
+        self.backend._request_backup_state_refresh = lambda: None
+        self.backend._request_notify_state_refresh = lambda: None
+
+        self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(self.alertes[0][0], "Snapshots mis de cote")
+        self.assertIn("invalides/suite-2026-12-07-211238", self.alertes[0][1])
+
+    def test_mise_de_cote_impossible_ne_montre_aucune_ligne_brute(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--confirm'\n"),
+                (1, "ERROR: unknown argument '--confirm'\n"),
+            ]
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Mise de cote impossible")
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("ERROR:", message)
+        self.assertNotIn("unknown argument", message)
+
+    def test_verification_met_a_jour_le_module_ancien_et_relance(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+                (0, "[verify] bilan: 3 ok, 0 invalide(s)\n"),
+            ]
+        )
+
+        self.backend._verify_worker()
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(self.alertes[0][0], "Snapshots valides")
+        self.assertIn("3 ok, 0 invalide", self.alertes[0][1])
+
+    def test_cause_lisible_ignore_les_lignes_saines(self):
+        sortie = (
+            "[verify] /home/x/suite-1: ok (2 archive(s))\n"
+            "[verify] ECHEC: disque plein\n"
+        )
+
+        self.assertEqual(
+            self.backend._cause_lisible(sortie),
+            "disque plein",
+        )
+
+    def test_message_helper_ancien_est_actionnable_sans_ligne_de_shell(self):
+        for capacite in fabsuite_ssh_gui.HELPER_CAPACITES_RECENTES:
+            message = fabsuite_ssh_gui.message_helper_ancien(capacite)
+            self.assertIn("↑ Upload fichiers", message)
+            self.assertIn("Mettre à jour", message)
+            for brut in (
+                "ERROR:",
+                "unknown argument",
+                "MISE A JOUR REQUISE",
+                "./fabsuite-ubuntu.sh",
+            ):
+                self.assertNotIn(brut, message)
+
     def test_verify_worker_affiche_un_bilan_valide(self):
         sortie = (
             "[verify] /home/fablab/backup-fabsuite/suite-2026-11-18-120000: ok (2 archive(s))\n"
@@ -1100,27 +1244,37 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertNotIn("Verification impossible", message)
         self.assertEqual(str(contexte.exception), "aucun snapshot a verifier")
 
-    def test_verify_worker_invite_a_mettre_a_jour_un_module_ancien(self):
-        self.backend._require_connection = lambda: None
-        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=180: (
-            2,
-            "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
-            "ne connait pas la commande verify (version ancienne).\n",
+    def test_verify_worker_met_a_jour_le_module_ancien_puis_explique(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+            ]
         )
 
         with self.assertRaises(RuntimeError):
             self.backend._verify_worker()
 
+        self.assertEqual(len(self.uploads), 1)
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Mise a jour requise")
-        self.assertIn("ancien suite_backup.py", message)
-        self.assertIn("update", message)
+        self.assertEqual(titre, "Verification impossible")
+        self.assertIn("↑ Upload fichiers", message)
         self.assertNotIn("MISE A JOUR REQUISE", message)
+        self.assertNotIn("ERROR:", message)
 
     def test_verify_worker_signale_une_erreur_ssh(self):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        journaux = []
+        self.backend._log = journaux.append
 
         def echouer(commande, timeout_sec=180):
             raise RuntimeError("connexion perdue")
@@ -1132,7 +1286,12 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
         titre, message = self.alertes[0]
         self.assertEqual(titre, "Verification impossible")
-        self.assertIn("connexion perdue", message)
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("connexion perdue", message)
+        self.assertTrue(
+            any("connexion perdue" in ligne for ligne in journaux),
+            "la cause technique doit rester dans le journal",
+        )
 
     def test_notify_status_parse_les_destinations_et_les_etats(self):
         sortie = (
@@ -3857,6 +4016,23 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
             os.access(self.helper, os.X_OK),
             "le GUI doit appliquer chmod +x apres chaque synchronisation",
         )
+
+    def test_force_module_reenvoie_le_module_et_le_helper(self):
+        # Helper et module deja sains : sans `force_module`, rien ne serait
+        # envoye. C'est exactement le cas d'un serveur dont le module ignore
+        # encore la mise de cote.
+        attendu = self.module_install.read_text(encoding="utf-8")
+        self.module_install.write_text("# ancienne copie\n", encoding="utf-8")
+        self.sftp.puts.clear()
+
+        self.backend._upload_helper_script_only(str(self.scripts), force_module=True)
+
+        self.assertEqual(
+            set(self._noms_envoyes()),
+            {"fabsuite-ubuntu.sh", "suite_backup.py"},
+        )
+        self.assertEqual(self.module_install.read_text(encoding="utf-8"), attendu)
+        self.assertTrue(os.access(self.helper, os.X_OK))
 
     def test_module_dans_install_dir_seulement_suffit(self):
         # Le helper resout INSTALL_DIR avant SCRIPT_DIR : le GUI doit faire pareil.

@@ -80,6 +80,19 @@ class GuiNettoyageTest(unittest.TestCase):
         self.assertIn("clique sur Connecter", resultat["error"])
         self.assertEqual(resultat["items"], [])
 
+    def test_inventaire_echec_technique_reste_en_francais(self):
+        def echoue():
+            raise RuntimeError("ERROR: unknown argument '--inventory'")
+
+        self.backend._cleanup_remote_facts = echoue
+
+        resultat = self.backend.cleanup_inventory()
+
+        message = resultat["error"]
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("ERROR:", message)
+        self.assertNotIn("unknown argument", message)
+
     def test_inventaire_transmet_les_faits_et_le_journal(self):
         self.backend._cleanup_remote_facts = _remote
 

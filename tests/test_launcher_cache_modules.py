@@ -112,7 +112,7 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 7)
+        self.assertEqual(int(schema.group(1)), 8)
 
     def test_suite_backup_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avec le helper : il doit etre dans le cache.
@@ -136,7 +136,7 @@ class CacheModulesTest(unittest.TestCase):
                 {"schema_version": 3, "raw_base": base, "file_count": attendu - 1},
                 base,
                 attendu,
-                7,
+                8,
             )
         )
         # Un cache 6 complet doit aussi etre rafraichi : le module de nettoyage
@@ -146,24 +146,34 @@ class CacheModulesTest(unittest.TestCase):
                 {"schema_version": 6, "raw_base": base, "file_count": attendu},
                 base,
                 attendu,
-                7,
+                8,
+            )
+        )
+        # Un cache 7 ne contient pas la mise a jour automatique du helper
+        # distant : le schema a change.
+        self.assertTrue(
+            besoin_de_rafraichir(
+                {"schema_version": 7, "raw_base": base, "file_count": attendu},
+                base,
+                attendu,
+                8,
             )
         )
         # Meme au bon schema, un compte de fichiers incomplet force encore.
         self.assertTrue(
             besoin_de_rafraichir(
-                {"schema_version": 7, "raw_base": base, "file_count": attendu - 1},
+                {"schema_version": 8, "raw_base": base, "file_count": attendu - 1},
                 base,
                 attendu,
-                7,
+                8,
             )
         )
         self.assertFalse(
             besoin_de_rafraichir(
-                {"schema_version": 7, "raw_base": base, "file_count": attendu},
+                {"schema_version": 8, "raw_base": base, "file_count": attendu},
                 base,
                 attendu,
-                7,
+                8,
             )
         )
 
