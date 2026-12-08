@@ -11,7 +11,8 @@
         "En-tête du document : date, établissement, nombre de salles, d'arrêts et d'élèves, heure d'impression et ordre de visite. Le pied de page indique « page 2 / 4 ».",
         "Noms longs et salles particulières (Forum, Multimédia, PSDS, administration) gérés par retour à la ligne et césure des lieux et du matériel, sans couper un nom de personne ; un arrêt sans heure reste lisible.",
         "Rien ne change à l'écran : la page Tournée du jour garde ses boutons et son lien « Planning du jour (imprimable) ». La feuille ne lit que les données déjà affichées et n'écrit jamais dans Pronote."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.30.0"
     },
     {
       "version": "1.29.0",
