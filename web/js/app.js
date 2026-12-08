@@ -61,6 +61,17 @@ function set_action_running(label) {
     if (actionLabel) cancel.classList.remove("d-none");
     else cancel.classList.add("d-none");
   }
+  // Le bouton du test de restauration dit « Test en cours… » pendant le drill
+  // (long) et reprend son libelle des que le worker a termine.
+  const restoreTestLabel = document.getElementById("restoreTestLabel");
+  if (
+    restoreTestLabel &&
+    (!actionLabel || actionLabel === "Test de restauration")
+  ) {
+    restoreTestLabel.textContent = actionLabel
+      ? "Test en cours…"
+      : "Tester la restauration";
+  }
   renderActionState();
   // Une seule action a la fois : les boutons du journal suivent le meme
   // garde-fou que les autres boutons SSH pendant une operation.

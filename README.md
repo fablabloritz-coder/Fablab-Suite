@@ -159,6 +159,16 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   manifeste modifié), avec le détail des erreurs dans le journal `[verify]`.
   Sans aucun snapshot, il affiche « Aucun snapshot » et invite à lancer
   d'abord une sauvegarde (code 2, sans marqueur de dégradation).
+- **Tester la restauration** : lance `drill` sur le dernier snapshot valide
+  après confirmation. Le serveur restaure réellement le snapshot dans un
+  staging temporaire, contrôle chaque base SQLite restaurée, puis supprime le
+  staging : les données en service ne sont ni lues, ni remplacées, ni
+  modifiées. Le bouton affiche **Test en cours…** pendant l'exécution (les
+  autres actions restent verrouillées), puis le résultat en clair : snapshot
+  testé et sa date, applications/rôles restaurés, bases vérifiées, durée, et
+  **Statut : OK** ou **ÉCHEC** avec la cause lisible. Sans snapshot valide, le
+  message invite à lancer d'abord **Sauvegarder** et rappelle le dossier des
+  sauvegardes.
 - **Mettre de côté les snapshots invalides** : affiche d'abord l'inventaire
   (nom, date, raison courte, taille), puis déplace les snapshots invalides
   dans `<racine>/invalides/<nom>` après confirmation. Aucun fichier n'est
@@ -880,7 +890,10 @@ réelle d'une reprise, sans toucher aux données en service. Le dossier d'essai
 n'est jamais conservé, même en cas d'échec. Sortie : `0` restauration d'essai
 réussie, `3` snapshot dégradé ou extraction refusée, `2` aucun snapshot valide.
 À planifier (une fois par mois par exemple) pour vérifier que les sauvegardes
-restent réellement restaurables.
+restent réellement restaurables. Le même test est disponible depuis le GUI :
+carte « Sauvegarde & restauration » → **Tester la restauration** (dernier
+snapshot valide, confirmation, résultat en clair avec les volumes restaurés et
+les bases contrôlées).
 
 ### Rapport et sauvegarde périmée
 
