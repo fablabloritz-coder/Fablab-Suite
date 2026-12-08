@@ -147,9 +147,30 @@ class IdentiteSsoTests(unittest.TestCase):
         ).to_dict()
         self.assertEqual(
             set(donnees),
-            {"nom", "initiales", "avatar", "source", "email", "authentifie"},
+            {
+                "nom",
+                "initiales",
+                "avatar",
+                "source",
+                "email",
+                "identifiant",
+                "authentifie",
+            },
         )
         self.assertTrue(donnees["authentifie"])
+
+    def test_identifiant_stable_pour_l_avatar_et_la_couleur(self):
+        self.assertEqual(
+            IDENTITY.identity_from_session({"admin_logged_in": True}).identifiant,
+            "admin",
+        )
+        self.assertEqual(
+            IDENTITY.identity_from_session(
+                {"admin_logged_in": True, "oidc_sub": "abc-123"}
+            ).identifiant,
+            "abc-123",
+        )
+        self.assertEqual(IDENTITY.identity_from_session({}).identifiant, "")
 
 
 class InitialesTests(unittest.TestCase):

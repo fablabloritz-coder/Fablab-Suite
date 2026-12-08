@@ -12,9 +12,11 @@ Deux portes remplissent la même session, avec la clé historique
 - une future session SSO, qui ajoute ``oidc_sub`` et ``oidc_email``.
 
 L'identité exposée porte le nom affiché, les initiales calculées, un avatar
-facultatif et la source (``local``, ``sso`` ou ``anonyme``). Il n'y a
-volontairement aucune hiérarchie de rôles : avec le SSO chacun aura son compte
-et sera de fait administrateur de ces logiciels.
+facultatif, un identifiant stable et la source (``local``, ``sso`` ou
+``anonyme``). L'identifiant est la clé des images d'avatar et de la couleur de
+pastille : le ``sub`` de la session SSO, sinon ``admin`` pour l'unique compte
+local. Il n'y a volontairement aucune hiérarchie de rôles : avec le SSO chacun
+aura son compte et sera de fait administrateur de ces logiciels.
 
 Règle de la suite : la lecture reste libre et anonyme ; toute modification
 passe par :func:`require_authenticated`.
@@ -64,6 +66,7 @@ class Identity:
     avatar: str | None
     source: str
     email: str = ""
+    identifiant: str = ""
 
     @property
     def est_authentifie(self) -> bool:
@@ -76,12 +79,14 @@ class Identity:
             "avatar": self.avatar,
             "source": self.source,
             "email": self.email,
+            "identifiant": self.identifiant,
             "authentifie": self.est_authentifie,
         }
 
 
 ANONYME = Identity(
-    nom="", initiales="", avatar=None, source=SOURCE_ANONYMOUS, email=""
+    nom="", initiales="", avatar=None, source=SOURCE_ANONYMOUS, email="",
+    identifiant="",
 )
 
 
@@ -118,6 +123,7 @@ def identity_from_session(session_data=None) -> Identity:
 
     source = SOURCE_SSO if _texte(donnees.get(SESSION_OIDC_SUB)) else SOURCE_LOCAL
     email = _texte(donnees.get(SESSION_OIDC_EMAIL))
+    identifiant = _texte(donnees.get(SESSION_OIDC_SUB)) or NOM_PAR_DEFAUT
     nom = (
         _texte(donnees.get(SESSION_NAME))
         or (email if source == SOURCE_SSO else "")
@@ -130,6 +136,7 @@ def identity_from_session(session_data=None) -> Identity:
         avatar=avatar,
         source=source,
         email=email,
+        identifiant=identifiant,
     )
 
 

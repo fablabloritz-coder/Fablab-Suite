@@ -1,0 +1,209 @@
+/* Sélecteur de profil FabLab Suite — styles scopés .fs-profil.
+   Ne touche à aucun bouton existant : tout est préfixé.
+   Placé en haut à gauche du contenu, hors de la barre de navigation : il
+   n'ajoute aucune largeur à un en-tête déjà serré à 1280 px. */
+
+.fs-profil-barre {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 0.85rem;
+}
+
+.fs-profil {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    font-family: inherit;
+}
+
+.fs-profil-bouton {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.6rem 0.25rem 0.3rem;
+    background: var(--fs-profil-fond, #fff);
+    border: 1px solid var(--fs-profil-bordure, rgba(0, 0, 0, 0.12));
+    border-radius: 999px;
+    color: var(--fs-profil-texte, inherit);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: background 0.2s;
+}
+
+.fs-profil-bouton:hover,
+.fs-profil-bouton:focus-visible {
+    background: var(--fs-profil-fond-survol, #f1f3f5);
+}
+
+.fs-profil-bouton:focus-visible {
+    outline: 2px solid var(--fs-profil-texte, #212529);
+    outline-offset: 2px;
+}
+
+.fs-profil-pastille {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--fs-profil-couleur, #6c757d);
+    overflow: hidden;
+}
+
+.fs-profil-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.fs-profil-initiales {
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.fs-profil-silhouette {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: rgba(255, 255, 255, 0.92);
+}
+
+.fs-profil-nom {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fs-profil-chevron {
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: 0 0 auto;
+    opacity: 0.6;
+}
+
+.fs-profil-menu {
+    position: absolute;
+    top: calc(100% + 0.45rem);
+    left: 0;
+    z-index: 1080;
+    min-width: 15rem;
+    padding: 0.3rem;
+    background: #fff;
+    color: #212529;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 0.75rem;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+.fs-profil-menu[hidden] {
+    display: none;
+}
+
+.fs-profil-entete {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.5rem 0.65rem 0.55rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    margin-bottom: 0.3rem;
+}
+
+.fs-profil-entete-nom {
+    font-size: 0.9rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fs-profil-entete-source {
+    font-size: 0.74rem;
+    color: #6c757d;
+}
+
+.fs-profil-lien {
+    display: block;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.5rem;
+    color: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.fs-profil-lien:hover,
+.fs-profil-lien:focus-visible {
+    background: rgba(230, 126, 34, 0.12);
+    color: inherit;
+    text-decoration: none;
+}
+
+.fs-profil-lien--principal {
+    color: #b45309;
+}
+
+.fs-profil-lien--sortie {
+    color: #b02a37;
+}
+
+/* Téléphone : on garde la pastille et le chevron, le nom peut manquer de place. */
+@media (max-width: 420px) {
+    .fs-profil-nom {
+        display: none;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .fs-profil-menu {
+        min-width: 13rem;
+    }
+}
+
+/* Mode sombre de la suite : le menu suit le thème, la pastille ne change pas. */
+[data-bs-theme="dark"] .fs-profil-bouton {
+    background: #212529;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .fs-profil-bouton:hover,
+[data-bs-theme="dark"] .fs-profil-bouton:focus-visible {
+    background: #2b3035;
+}
+
+[data-bs-theme="dark"] .fs-profil-menu {
+    background: #212529;
+    color: #f8f9fa;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .fs-profil-entete {
+    border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-bs-theme="dark"] .fs-profil-entete-source {
+    color: #adb5bd;
+}
+
+[data-bs-theme="dark"] .fs-profil-lien:hover,
+[data-bs-theme="dark"] .fs-profil-lien:focus-visible {
+    background: rgba(230, 126, 34, 0.22);
+}
+
+[data-bs-theme="dark"] .fs-profil-lien--principal {
+    color: #f0a04b;
+}
+
+[data-bs-theme="dark"] .fs-profil-lien--sortie {
+    color: #f08c99;
+}
