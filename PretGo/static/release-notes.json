@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.30.0",
+      "date": "2026-12-08",
+      "title": "Tournée imprimable lisible sur papier",
+      "notes": [
+        "La feuille imprimable est découpée en sections par zone (LOBEAU, VALLIN, GÉOMÈTRES, cas particuliers / administration), avec les horaires rappelés dans chaque section : le document se lit en marchant, sans retraverser un bâtiment dans les deux sens.",
+        "Colonnes fixes et complètes : Fait, Heure, Salle, Professeur, Classe, Élève, Matériel. Les en-têtes de colonnes sont répétés en haut de chaque page et plus aucun texte ne se superpose.",
+        "Pagination A4 maîtrisée : une zone qui ne tient pas sur la page restante commence sur la page suivante, une ligne n'est jamais coupée, et les pages suivantes portent « Tournée (suite) », la date, l'établissement et leurs en-têtes de colonnes.",
+        "En-tête du document : date, établissement, nombre de salles, d'arrêts et d'élèves, heure d'impression et ordre de visite. Le pied de page indique « page 2 / 4 ».",
+        "Noms longs et salles particulières (Forum, Multimédia, PSDS, administration) gérés par retour à la ligne et césure des lieux et du matériel, sans couper un nom de personne ; un arrêt sans heure reste lisible.",
+        "Rien ne change à l'écran : la page Tournée du jour garde ses boutons et son lien « Planning du jour (imprimable) ». La feuille ne lit que les données déjà affichées et n'écrit jamais dans Pronote."
+      ]
+    },
+    {
       "version": "1.29.0",
       "date": "2026-12-08",
       "title": "Toutes les salles Pronote et classement par paquet",

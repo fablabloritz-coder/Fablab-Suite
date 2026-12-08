@@ -8629,3 +8629,56 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Les releases P39 restent `fabhome-v1.38.1`, `fabtrack-v2.22.1`,
   `pretgo-v1.28.1`, `fabboard-v3.18.1` et `fabinventory-v2.13.1` ; ce correctif
   PretGo ouvre 1.28.2.
+
+## 2026-12-08 — P45 : tournée imprimable lisible sur papier
+
+**Fait**
+- Nouveau module pur `PretGo/tournee_impression.py` : sections par zone
+  (LOBEAU, VALLIN, GÉOMÈTRES, multimédia, cas particuliers / administration),
+  heures à l'intérieur, et pagination A4 calculée en millimètres. Les zones
+  suivent leur première visite ; un arrêt sans heure reste en fin de zone.
+- Gabarit `tournee_impression.html` refait : en-tête du document (date,
+  établissement, salles, arrêts, élèves, ordre de visite, heure d'impression),
+  colonnes Fait / Heure / Salle / Professeur / Classe / Élève / Matériel,
+  en-têtes repris à chaque page, « Tournée (suite) » sur les pages suivantes,
+  pied de page « page X / N ». Une ligne à cocher par élève et par arrêt.
+- Feuille de style réécrite : A4 portrait, marges 12 mm, noir sur blanc sans
+  aplat, largeurs de colonnes fixes, césure limitée aux salles et au matériel,
+  lignes insécables, aucune zone coupée sans titre « (suite) ».
+- Route `/tournee/imprimer` : passe la disposition à la feuille sans toucher à
+  l'écran de configuration ni à l'ordre de visite.
+- PretGo 1.30.0 et notes de version ; 25 tests dédiés (aucune perte entre
+  l'écran et le papier, découpage, continuation, capacités de page,
+  échappement HTML, noms longs) dont une reconstruction en millimètres de
+  chaque page à partir du CSS (marge entre sections comprise).
+
+**Revue indépendante — corrigé après la revue**
+- La marge basse de `.zone` (4 mm) n'était pas comptée par la pagination :
+  une page à plusieurs zones pouvait produire deux feuilles pour une seule
+  page numérotée. Elle est désormais comptée et couverte par un test qui
+  relit la marge réelle dans la feuille de style.
+- Une zone qui tient sur une page de suite entière y commence maintenant au
+  lieu d'être coupée en fin de page précédente.
+- Un arrêt sans élève garde une ligne « Aucun élève dans cet arrêt » pour
+  rester visible et cochable.
+- Deux zones de même nom ne sont plus fusionnées (clé = identifiant).
+- L'ordre affiché précise « · regroupé par zone » pour ne pas laisser croire
+  que les lignes suivent l'ordre de passage à la lettre.
+- Tests ajoutés : hauteur réelle de chaque page ≤ 273 mm, marge entre
+  sections comptée, cinq zones sur une page, arrêt sans élève, zones
+  homonymes.
+
+**Vérifié**
+- Rendu Chromium réel avec 106 salles, 183 élèves, noms longs, Forum,
+  Multimédia, PSDS, administration et arrêts sans heure : 10 pages A4,
+  aucun débordement de cellule, aucune troncature, PDF à 10 pages sans page
+  blanche, en-têtes et numérotation contrôlés sur les captures.
+- Document de contrôle à cinq zones courtes : 3 pages modélisées, 3 pages
+  PDF, deux zones par page, marge visible entre les sections.
+- PretGo 386 tests OK, racine 640 OK (5 ignorés), `ruff` propre, notes de
+  version à jour.
+
+**Non vérifié**
+- Une vraie imprimante et un vrai papier ; la tournée réelle du jour.
+- Le comportement des césures et des polices propres au pilote d'impression
+  de Steven (Arial disponible, marges non rognées).
