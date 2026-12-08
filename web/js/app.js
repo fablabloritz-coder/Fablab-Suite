@@ -972,6 +972,47 @@ const NOTIFY_FORMAT_LABELS = {
   generic: "JSON générique",
 };
 
+// Ce que le champ du message s'appelle vraiment pour chaque format :
+// l'aperçu doit nommer le corps que le webhook recevra.
+const NOTIFY_FORMAT_DETAILS = {
+  discord: "champ « content »",
+  slack: "champ « text »",
+  generic: "service, statut, code, hôte, message",
+};
+
+function notifyFormatLabel(valeur) {
+  const libelle = NOTIFY_FORMAT_LABELS[valeur] || valeur || "inconnu";
+  const detail = NOTIFY_FORMAT_DETAILS[valeur];
+  return detail ? `${libelle} (${detail})` : libelle;
+}
+
+// La sélection en cours n'a de sens que si la modale est ouverte : le test
+// lancé depuis la carte de Santé garde la configuration enregistrée.
+function notifyModalVisible() {
+  const modale = document.getElementById("healthConfigModal");
+  return Boolean(modale && modale.classList.contains("show"));
+}
+
+function currentNotifySelection() {
+  if (!notifyModalVisible()) return null;
+  const selectFormat = document.getElementById("healthNotifyFormat");
+  const caseMention = document.getElementById("healthNotifyMentionEnabled");
+  const selectMention = document.getElementById("healthNotifyMention");
+  const prefixe = document.getElementById("healthNotifyPrefix");
+  const suffixe = document.getElementById("healthNotifySuffix");
+  const url = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
+  return {
+    FABSUITE_NOTIFY_FORMAT: selectFormat ? selectFormat.value : "generic",
+    FABSUITE_NOTIFY_MENTION:
+      caseMention && caseMention.checked && selectMention
+        ? selectMention.value
+        : "none",
+    FABSUITE_NOTIFY_PREFIX: prefixe ? (prefixe.value || "").trim() : "",
+    FABSUITE_NOTIFY_SUFFIX: suffixe ? (suffixe.value || "").trim() : "",
+    FABSUITE_NOTIFY_WEBHOOK_URL: url ? (url.value || "").trim() : "",
+  };
+}
+
 // Discord refuse un JSON sans champ `content` : une URL Discord sans format
 // explicite est la cause du « Cannot send an empty message » constate.
 function notifyFormatFromUrl(url) {
@@ -1377,8 +1418,8 @@ function appendNotifySettings(zone) {
   const noteApercu = document.createElement("div");
   noteApercu.className = "text-muted small mt-1";
   noteApercu.textContent =
-    "L'aperçu et le test utilisent la configuration enregistrée : " +
-    "enregistre d'abord si tu viens de changer le format, la mention ou l'URL.";
+    "L'aperçu et le test utilisent les valeurs affichées ici, même avant " +
+    "l'enregistrement. Enregistre pour que les alertes automatiques les utilisent aussi.";
 
   zone.append(actions, apercu, resultatTest, noteApercu);
 
@@ -1468,7 +1509,7 @@ async function showNotifyPreview() {
   bloc.textContent = "Lecture de l'aperçu...";
   let reponse;
   try {
-    reponse = await eel.notify_preview()();
+    reponse = await eel.notify_preview(currentNotifySelection())();
   } catch (e) {
     bloc.textContent = "Aperçu impossible : " + e;
     return;
@@ -1478,8 +1519,10 @@ async function showNotifyPreview() {
       (reponse && reponse.error) || "Aperçu impossible : aucune configuration enregistrée.";
     return;
   }
-  const format = NOTIFY_FORMAT_LABELS[reponse.format] || reponse.format || "inconnu";
-  bloc.textContent = `Format : ${format}\n\n${reponse.text || "(message vide)"}`;
+  const entete = reponse.unsaved
+    ? `Aperçu de la sélection en cours — pas encore enregistrée\nFormat : ${notifyFormatLabel(reponse.format)}`
+    : `Format : ${notifyFormatLabel(reponse.format)}`;
+  bloc.textContent = `${entete}\n\n${reponse.text || "(message vide)"}`;
 }
 
 async function sendNotifyTest() {
@@ -1493,7 +1536,7 @@ async function sendNotifyTest() {
   zone.textContent = "Envoi du message de test...";
   let reponse;
   try {
-    reponse = await eel.notify_test()();
+    reponse = await eel.notify_test(currentNotifySelection())();
   } catch (e) {
     zone.className = "small mt-1 text-danger";
     zone.textContent = "Test impossible : " + e;
@@ -1515,6 +1558,7 @@ async function sendNotifyTest() {
     zone.textContent =
       "Test envoyé" +
       (reponse.http_code ? ` (HTTP ${reponse.http_code})` : "") +
+      (reponse.format ? ` avec le format ${notifyFormatLabel(reponse.format)}` : "") +
       (reponse.detail ? ` — ${reponse.detail}` : "");
     rafraichir();
     return;
@@ -1603,7 +1647,16 @@ async function saveHealthConfig() {
         ? "Les prochaines alertes liront ce fichier sans redémarrage. " +
           "Envoie une alerte de test pour vérifier le canal tout de suite."
         : "Clique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».";
-    show_alert("Configuration enregistree", `Fichier : ${resultat.file}\n\n${suite}`);
+    const enregistre = (resultat && resultat.saved) || {};
+    const formatEnregistre = enregistre["FABSUITE_NOTIFY_FORMAT"];
+    const confirmation =
+      healthConfigMode === "notify" && formatEnregistre
+        ? `Format enregistré : ${notifyFormatLabel(formatEnregistre)}\n\n`
+        : "";
+    show_alert(
+      "Configuration enregistree",
+      `${confirmation}Fichier : ${resultat.file}\n\n${suite}`
+    );
   };
   if (modale) {
     modale.addEventListener("hidden.bs.modal", afficher, { once: true });
