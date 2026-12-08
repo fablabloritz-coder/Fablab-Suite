@@ -67,6 +67,8 @@ défaut. Une source absente est nommée ; « Réenregistrer les sources » les
 redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
 comme sa propre source). Aucune action ne demande de ligne de commande.
 
+L'onglet **Nettoyage** (Serveur SSH) lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
+
 ## Installation recommandée (méthode unique)
 
 Lancer le GUI depuis Windows (PowerShell) — utilise le cache local, télécharge si absent :

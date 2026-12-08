@@ -15,6 +15,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
 from fabsuite_health import (
     APP_CONTAINERS,
@@ -209,6 +210,9 @@ class FabSuiteBackend:
             "advanced": False,
         }
         self._dir_rows = []
+        # Dernier inventaire affiché : sert de référence pour refuser un
+        # identifiant jamais proposé, tout en tolérant un élément disparu.
+        self._cleanup_last_inventory = None
         self._load_config()
         self._register_exposed()
 
@@ -356,6 +360,14 @@ class FabSuiteBackend:
         @eel.expose
         def maintenance_status():
             return self.maintenance_status()
+
+        @eel.expose
+        def cleanup_inventory():
+            return self.cleanup_inventory()
+
+        @eel.expose
+        def action_cleanup_delete(ids):
+            self.action_cleanup_delete(ids)
 
         @eel.expose
         def maintenance_logs(app="Fabtrack", tab="apps"):
@@ -4163,6 +4175,276 @@ exit 0
             "source": "docker logs",
             "text": sortie,
         }
+
+    # ─── Nettoyage de l'installation (inventaire puis suppression explicite) ───
+
+    @staticmethod
+    def _cleanup_remote_command(remote_dir):
+        """Commande de lecture seule : aucune suppression, aucun demarrage."""
+        script_dir = shlex.quote(str(remote_dir).rstrip("/"))
+        return f"""
+set +e
+HOME_DIR="$HOME"
+SCRIPT_DIR={script_dir}
+ENV_FILE="$SCRIPT_DIR/fabsuite-ubuntu.env"
+INSTALL_DIR=""
+if [ -r "$ENV_FILE" ]; then
+  INSTALL_DIR=$(sed -n 's/^[[:space:]]*INSTALL_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d '\\r')
+fi
+INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/fablab-suite}}"
+INSTALL_DIR=$(printf '%s' "$INSTALL_DIR" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
+case "$INSTALL_DIR" in
+  '$HOME/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'$HOME/'}}" ;;
+  '${{HOME}}/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'${{HOME}}/'}}" ;;
+  "~/"*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#\\~/}}" ;;
+esac
+BACKUP_DIR="$HOME_DIR/backup-fabsuite"
+
+emit_dir() {{
+  p="$1"
+  [ -n "$p" ] || return 0
+  if [ -L "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'DIR|%s|%s|%s|1\\n' "$p" "${{size:-}}" "${{mtime:-}}"
+  elif [ -d "$p" ]; then
+    size=$(du -sb "$p" 2>/dev/null | awk '{{print $1}}')
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'DIR|%s|%s|%s|0\\n' "$p" "${{size:-}}" "${{mtime:-}}"
+  fi
+}}
+
+emit_file() {{
+  p="$1"
+  [ -n "$p" ] || return 0
+  if [ -L "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'FILE|%s|%s|%s|%s|1\\n' "$p" "${{size:-}}" "${{mtime:-}}" ""
+  elif [ -f "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    empreinte=$(sha256sum "$p" 2>/dev/null | awk '{{print $1}}')
+    printf 'FILE|%s|%s|%s|%s|0\\n' "$p" "${{size:-}}" "${{mtime:-}}" "${{empreinte:-}}"
+  fi
+}}
+
+printf 'BASE|%s|%s|%s|%s\\n' "$HOME_DIR" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"
+for p in "$HOME_DIR/fabsuite" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"; do
+  emit_dir "$p"
+done
+for p in \\
+  "$INSTALL_DIR/fabsuite-ubuntu.sh" \\
+  "$SCRIPT_DIR/fabsuite-ubuntu.sh" \\
+  "$INSTALL_DIR/suite_backup.py" \\
+  "$SCRIPT_DIR/suite_backup.py"; do
+  emit_file "$p"
+done
+
+for d in /etc/systemd/system /lib/systemd/system "$HOME_DIR/.config/systemd/user"; do
+  [ -d "$d" ] || continue
+  find "$d" -maxdepth 1 \\( -type f -o -type l \\) -name 'fabsuite*' -print0 2>/dev/null \\
+    | while IFS= read -r -d '' unit; do
+        grep -nF "$HOME_DIR/" "$unit" 2>/dev/null | while IFS= read -r ligne; do
+          printf 'UNIT|%s|%s\\n' "$unit" "$ligne"
+        done
+      done
+done
+
+if ! command -v docker >/dev/null 2>&1; then
+  printf 'DOCKER|absent\\n'
+  exit 0
+fi
+if ! timeout 15 docker info >/dev/null 2>&1; then
+  printf 'DOCKER|Docker inaccessible pour cet utilisateur (droits ou service arrete).\\n'
+  exit 0
+fi
+
+if timeout 15 docker inspect fabstock >/dev/null 2>&1; then
+  timeout 15 docker inspect fabstock --format 'CONTAINER|{{{{.Id}}}}|{{{{.Name}}}}|{{{{.State.Status}}}}|{{{{.State.ExitCode}}}}|{{{{index .Config.Labels "com.docker.compose.project"}}}}|{{{{index .Config.Labels "com.docker.compose.project.working_dir"}}}}|{{{{.Created}}}}|{{{{.State.FinishedAt}}}}' 2>/dev/null \\
+    || printf 'DOCKER|Inspection du conteneur fabstock impossible.\\n'
+fi
+
+montees=$(timeout 15 docker inspect fabstock --format '{{{{range .Mounts}}}}{{{{if .Name}}}}{{{{.Name}}}}\\n{{{{end}}}}{{{{end}}}}' 2>/dev/null)
+volumes=$( {{ printf '%s\\n' "$montees"; timeout 15 docker volume ls -q --filter label=com.docker.compose.project=fabsuite 2>/dev/null; }} | sort -u )
+for vol in $volumes; do
+  [ -n "$vol" ] || continue
+  mp=$(timeout 15 docker volume inspect "$vol" --format '{{{{.Mountpoint}}}}' 2>/dev/null)
+  size=""
+  mtime=""
+  if [ -n "$mp" ]; then
+    size=$(du -sb "$mp" 2>/dev/null | awk '{{print $1}}')
+    mtime=$(stat -c '%Y' "$mp" 2>/dev/null)
+  fi
+  utilise=0
+  if printf '%s\\n' "$montees" | grep -Fxq "$vol"; then utilise=1; fi
+  printf 'VOLUME|%s|%s|%s|%s|%s\\n' "$vol" "${{size:-}}" "${{mtime:-}}" "${{mp:-}}" "$utilise"
+done
+exit 0
+"""
+
+    def _cleanup_remote_facts(self):
+        remote_dir = self._resolve_remote_dir()
+        sortie = self._exec_remote_simple(self._cleanup_remote_command(remote_dir))
+        return suite_cleanup.parse_remote_facts(sortie)
+
+    def cleanup_inventory(self):
+        """Lit l'inventaire sans rien modifier ; jamais d'exception vers Eel."""
+        if self._is_local_mode():
+            return {
+                "error": "Nettoyage est disponible uniquement en mode Serveur SSH.",
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        try:
+            self._require_connection()
+            remote = self._cleanup_remote_facts()
+            local = suite_cleanup.collect_local_facts()
+        except NonConnecte as exc:
+            return {"error": str(exc), "items": [], "deletable_count": 0, "protected_count": 0, "errors": [], "log_path": ""}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "error": f"Connexion perdue : {exc.detail}",
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        except Exception as exc:
+            return {
+                "error": f"Lecture impossible : {exc}",
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        resultat = suite_cleanup.build_inventory(remote, local)
+        self._cleanup_last_inventory = resultat
+        return resultat
+
+    def action_cleanup_delete(self, ids):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Nettoyage")
+            return
+        self._run_async("Nettoyage", lambda: self._cleanup_delete_worker(ids))
+
+    def _cleanup_delete_worker(self, ids):
+        # Mémorisé avant le rafraîchissement : c'est l'inventaire que
+        # l'utilisateur a vu et sur lequel il a coché ses éléments.
+        reference = self._cleanup_last_inventory
+        inventaire = self.cleanup_inventory()
+        if inventaire.get("error"):
+            self._show_alert("Nettoyage impossible", str(inventaire["error"]))
+            raise RuntimeError(inventaire["error"])
+
+        # L'inventaire affiché fait référence : un identifiant qui n'y figurait
+        # pas est refusé, alors qu'un élément connu et disparu est « déjà absent ».
+        reference = reference or inventaire
+        try:
+            elements, absents = suite_cleanup.selection(reference, ids or [])
+        except suite_cleanup.CleanupRefused as exc:
+            self._show_alert("Suppression refusée", str(exc))
+            raise RuntimeError(str(exc)) from exc
+
+        if not elements and not absents:
+            self._show_alert("Nettoyage", "Aucun élément sélectionné : coche au moins une ligne supprimable.")
+            raise RuntimeError("aucun element selectionne")
+
+        journal = inventaire.get("log_path") or suite_cleanup.cleanup_log_path()
+        try:
+            suite_cleanup.append_cleanup_log(
+                journal,
+                "selection",
+                ", ".join(item["id"] for item in elements) or "(aucun)",
+                "confirmation explicite",
+            )
+        except suite_cleanup.CleanupRefused as exc:
+            self._show_alert("Nettoyage impossible", str(exc))
+            raise RuntimeError(str(exc)) from exc
+
+        resultats = []
+        erreurs = []
+        for identifiant in absents:
+            try:
+                suite_cleanup.append_cleanup_log(journal, "deja-absent", identifiant, "ignore")
+            except suite_cleanup.CleanupRefused as exc:
+                erreurs.append(f"Journal indisponible pour {identifiant} : {exc}")
+                continue
+            resultats.append(f"Déjà absent : {identifiant}")
+        for element in elements:
+            try:
+                action = element.get("delete") or {}
+                if action.get("kind") == "docker_container":
+                    resultats.append(self._cleanup_delete_container(element, journal))
+                else:
+                    resultat = suite_cleanup.remove_local_item(element, log_path=journal)
+                    resultats.append(f"{element['label']} : {resultat['message']}")
+            except suite_cleanup.CleanupRefused as exc:
+                suite_cleanup.append_cleanup_log(journal, "echec", element.get("id", ""), str(exc))
+                erreurs.append(f"{element.get('label') or element.get('id')} : {exc}")
+            except ConnexionSSHPerdue as exc:
+                erreurs.append(f"Connexion perdue : {exc.detail}")
+                break
+
+        if erreurs:
+            detail = "\n".join(f"- {erreur}" for erreur in erreurs)
+            self._show_alert(
+                "Nettoyage incomplet",
+                detail + "\n\nAucun élément non sélectionné n'a été touché. Journal : " + journal,
+            )
+            raise RuntimeError("nettoyage incomplet")
+
+        self._show_alert(
+            "Nettoyage terminé",
+            "\n".join(resultats) + "\n\nAucun volume Docker ni dossier de données n'a été supprimé."
+            + "\nJournal : " + journal,
+        )
+
+    def _cleanup_delete_container(self, element, journal):
+        """Revalide le conteneur juste avant `docker rm`, sans `-v`."""
+        if not suite_cleanup.container_delete_allowed(element):
+            raise suite_cleanup.CleanupRefused("Ce conteneur n'est pas un reste legacy supprimable.")
+        faits = self._cleanup_remote_facts()
+        conteneur = faits.get("container")
+        identifiant = str((conteneur or {}).get("id") or "")
+        nom = (conteneur or {}).get("name") or ""
+        projet = (conteneur or {}).get("project") or ""
+        dossier = str((conteneur or {}).get("working_dir") or "").rstrip("/")
+        statut = (conteneur or {}).get("status") or ""
+        if not conteneur:
+            suite_cleanup.append_cleanup_log(journal, "deja-absent", element["id"], "conteneur")
+            return f"{element['label']} : déjà absent."
+        action = element.get("delete") or {}
+        if identifiant != action.get("id"):
+            raise suite_cleanup.CleanupRefused(
+                "Le conteneur a été recréé depuis l'analyse (identifiant différent) ; rien n'a été supprimé."
+            )
+        if nom != suite_cleanup.LEGACY_CONTAINER_NAME or projet != suite_cleanup.LEGACY_DOCKER_PROJECT:
+            raise suite_cleanup.CleanupRefused("Le conteneur a changé de nom ou de projet ; rien n'a été supprimé.")
+        dossier_attendu = f"{str(faits.get('home') or '').rstrip('/')}/fabsuite"
+        if not dossier_attendu or dossier != dossier_attendu:
+            raise suite_cleanup.CleanupRefused(
+                "Le dossier de projet du conteneur ne correspond plus à l'ancien dossier ; rien n'a été supprimé."
+            )
+        if statut in ("running", "restarting", "paused"):
+            raise suite_cleanup.CleanupRefused("Le conteneur tourne encore ; arrête-le depuis Docker puis relance l'analyse.")
+
+        suite_cleanup.append_cleanup_log(journal, "debut-suppression", element["id"], "docker rm sans -v")
+        code, sortie = self._exec_remote_capture(
+            f"timeout 30 docker rm {shlex.quote(identifiant)}",
+            timeout_sec=60,
+        )
+        if code != 0:
+            detail = (sortie or "docker rm a echoue").strip()
+            suite_cleanup.append_cleanup_log(journal, "echec-suppression", element["id"], detail)
+            raise suite_cleanup.CleanupRefused(detail)
+        suite_cleanup.append_cleanup_log(journal, "supprime", element["id"], "conteneur, volumes conserves")
+        return f"{element['label']} : conteneur supprimé, volumes conservés."
 
     # ─── Centre de controle : journal de sante et actions ───
 

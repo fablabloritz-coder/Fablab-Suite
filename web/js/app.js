@@ -252,9 +252,221 @@ function refreshModeUI() {
   document.querySelectorAll(".ssh-btn").forEach(btn => {
     // Recalcule a chaque bascule d'onglet : sinon les boutons restent
     // desactives apres un passage par le mode Local.
-    btn.disabled = isLocal || !actionsEnabled;
+    if (btn.id === "cleanupDelete") {
+      btn.disabled = isLocal || !actionsEnabled || cleanupSelectedCount() === 0;
+    } else {
+      btn.disabled = isLocal || !actionsEnabled;
+    }
   });
-  if (isLocal || !sshConnected) resetMaintenanceDisplay();
+  if (isLocal || !sshConnected) {
+    resetMaintenanceDisplay();
+    resetCleanupDisplay();
+  }
+}
+
+/* ─── Nettoyage : inventaire d'abord ─── */
+
+let cleanupInventory = null;
+let cleanupRequest = 0;
+
+function cleanupSelectedCount() {
+  return document.querySelectorAll("#cleanupRows .cleanup-check:checked").length;
+}
+
+function formatCleanupDate(valeur) {
+  if (!valeur) return "Inconnue";
+  const date = new Date(valeur);
+  if (Number.isNaN(date.getTime())) return String(valeur);
+  return date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function cleanupStateBadge(state) {
+  if (state === "legacy") return '<span class="badge bg-warning text-dark">Reste legacy</span>';
+  if (state === "sain") return '<span class="badge maintenance-ok">Sain</span>';
+  if (state === "a_conserver") return '<span class="badge maintenance-count">À conserver</span>';
+  return '<span class="badge maintenance-badge">À vérifier</span>';
+}
+
+function cleanupTableMessage(message, colspan = 7) {
+  const tbody = document.getElementById("cleanupRows");
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="${colspan}" class="text-muted">${esc(message)}</td></tr>`;
+  }
+}
+
+function resetCleanupDisplay() {
+  cleanupInventory = null;
+  cleanupTableMessage("Non lu. Clique sur Analyser.");
+  maintenanceSet("cleanupSummary", "Inventaire non lu.");
+  maintenanceSet("cleanupSource", "Source de vérité : connecte-toi puis clique sur Analyser. Aucun volume Docker ni dossier de données ne sera supprimé.");
+  updateCleanupDeleteButton();
+}
+
+function updateCleanupDeleteButton() {
+  const bouton = document.getElementById("cleanupDelete");
+  if (!bouton) return;
+  bouton.disabled = currentMode === "local" || !actionsEnabled || cleanupSelectedCount() === 0;
+  bouton.textContent = cleanupSelectedCount()
+    ? `Supprimer la sélection (${cleanupSelectedCount()})`
+    : "Supprimer la sélection";
+}
+
+function renderCleanupInventory(data) {
+  cleanupInventory = data || null;
+  const source = data && data.source_of_truth ? data.source_of_truth : {};
+  const sourceEl = document.getElementById("cleanupSource");
+  if (sourceEl) {
+    const morceaux = [];
+    if (source.install_dir) morceaux.push(`données et services : ${source.install_dir}`);
+    if (source.script_dir) morceaux.push(`installeur : ${source.script_dir}`);
+    sourceEl.textContent = morceaux.length
+      ? "Source de vérité — " + morceaux.join(" · ")
+      : "Source de vérité : non lue.";
+  }
+
+  if (!data || data.error) {
+    maintenanceSet("cleanupSummary", (data && data.error) || "Lecture impossible.");
+    cleanupTableMessage((data && data.error) || "Lecture impossible.");
+    updateCleanupDeleteButton();
+    return;
+  }
+
+  const items = data.items || [];
+  const supprimables = data.deletable_count || 0;
+  const proteges = data.protected_count || 0;
+  const journal = data.log_path || "";
+  maintenanceSet(
+    "cleanupSummary",
+    `${items.length} élément(s) · ${supprimables} supprimable(s) · ${proteges} à conserver ou vérifier` +
+      (journal ? ` · Journal : ${journal}` : "")
+  );
+
+  const tbody = document.getElementById("cleanupRows");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+  if (!items.length) {
+    cleanupTableMessage("Aucun élément lu. Vérifie la connexion puis relance l'analyse.");
+    updateCleanupDeleteButton();
+    return;
+  }
+
+  items.forEach(item => {
+    const tr = document.createElement("tr");
+    if (!item.deletable) tr.className = "text-muted";
+
+    const caseTd = document.createElement("td");
+    if (item.deletable) {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "form-check-input cleanup-check";
+      input.value = item.id;
+      input.setAttribute("aria-label", `Sélectionner ${item.label}`);
+      caseTd.appendChild(input);
+    } else {
+      caseTd.innerHTML = '<span class="text-muted">—</span>';
+    }
+    tr.appendChild(caseTd);
+
+    const labelTd = document.createElement("td");
+    labelTd.innerHTML = `<div>${esc(item.label)}</div><div class="small text-muted">${esc(item.path || "")}</div>`;
+    tr.appendChild(labelTd);
+
+    const typeTd = document.createElement("td");
+    typeTd.innerHTML = `${cleanupStateBadge(item.state)}<div class="small text-muted mt-1">${esc(item.type)}</div>`;
+    tr.appendChild(typeTd);
+
+    const sizeTd = document.createElement("td");
+    sizeTd.textContent = item.size_bytes === null || item.size_bytes === undefined
+      ? "Inconnue"
+      : formatMaintenanceBytes(item.size_bytes);
+    tr.appendChild(sizeTd);
+
+    const dateTd = document.createElement("td");
+    dateTd.textContent = formatCleanupDate(item.last_used_at);
+    tr.appendChild(dateTd);
+
+    const reasonTd = document.createElement("td");
+    reasonTd.innerHTML = `<div>${esc(item.reason || "")}</div>` +
+      (item.recommendation ? `<div class="small text-muted mt-1">${esc(item.recommendation)}</div>` : "");
+    tr.appendChild(reasonTd);
+
+    const actionTd = document.createElement("td");
+    actionTd.innerHTML = item.deletable
+      ? '<span class="badge bg-danger">Supprimable</span>'
+      : '<span class="badge maintenance-count">Signalé seulement</span>';
+    tr.appendChild(actionTd);
+
+    tbody.appendChild(tr);
+  });
+
+  const erreurs = data.errors || [];
+  if (erreurs.length) {
+    const ligne = document.createElement("tr");
+    ligne.innerHTML = `<td colspan="7" class="text-warning">${esc(erreurs.join(" · "))}</td>`;
+    tbody.appendChild(ligne);
+  }
+  updateCleanupDeleteButton();
+}
+
+async function refreshCleanupInventory() {
+  const bouton = document.getElementById("cleanupScan");
+  const libelle = bouton ? bouton.textContent : "";
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Lecture...";
+  }
+  maintenanceSet("cleanupSummary", "Lecture de l'inventaire en cours...");
+  cleanupTableMessage("Lecture en cours...");
+  const request = ++cleanupRequest;
+  let data;
+  try {
+    data = await eel.cleanup_inventory()();
+  } catch (e) {
+    data = { error: String(e) };
+  } finally {
+    if (bouton) {
+      bouton.textContent = libelle;
+      bouton.disabled = currentMode === "local" || !actionsEnabled;
+    }
+  }
+  if (request !== cleanupRequest) return;
+  renderCleanupInventory(data);
+}
+
+async function deleteCleanupSelection() {
+  const coches = Array.from(document.querySelectorAll("#cleanupRows .cleanup-check:checked"));
+  if (!coches.length) return;
+  const labels = coches.map(c => {
+    const ligne = c.closest("tr");
+    return ligne ? ligne.querySelector("td:nth-child(2) div")?.textContent || c.value : c.value;
+  });
+  const ok = await confirmDialog(
+    "Confirmer la suppression",
+    "Ces éléments seront supprimés : " + labels.join(" • ") +
+      ". Les volumes Docker et les dossiers de données ne sont jamais supprimés. " +
+      "Chaque suppression est journalisée. Continuer ?"
+  );
+  if (!ok) return;
+  try {
+    await eel.action_cleanup_delete(coches.map(c => c.value))();
+    cleanupTableMessage("Suppression lancée. Clique sur Analyser pour relire l'inventaire.");
+    maintenanceSet("cleanupSummary", "Suppression en cours ; relis l'inventaire après l'alerte.");
+    updateCleanupDeleteButton();
+  } catch (e) {
+    show_alert("Nettoyage impossible", String(e));
+  }
+}
+
+function showSshView(view) {
+  const cleanup = view === "cleanup";
+  const installView = document.getElementById("sshInstallView");
+  const cleanupView = document.getElementById("sshCleanupView");
+  if (installView) installView.classList.toggle("d-none", cleanup);
+  if (cleanupView) cleanupView.classList.toggle("d-none", !cleanup);
+  document.querySelectorAll("#sshViewTabs [data-ssh-view]").forEach(bouton => {
+    bouton.classList.toggle("active", bouton.dataset.sshView === view);
+  });
+  if (cleanup && !cleanupInventory && sshConnected) refreshCleanupInventory();
 }
 
 /* ─── Espace & maintenance (lecture seule) ─── */
@@ -1777,6 +1989,21 @@ document.addEventListener("DOMContentLoaded", () => {
       eel.refresh_actions_state();
     });
   });
+
+  // Onglets secondaires Serveur SSH : Installation / Nettoyage
+  document.querySelectorAll("#sshViewTabs [data-ssh-view]").forEach(bouton => {
+    bouton.addEventListener("click", () => showSshView(bouton.dataset.sshView));
+  });
+  const cleanupScan = document.getElementById("cleanupScan");
+  if (cleanupScan) cleanupScan.addEventListener("click", refreshCleanupInventory);
+  const cleanupDelete = document.getElementById("cleanupDelete");
+  if (cleanupDelete) cleanupDelete.addEventListener("click", deleteCleanupSelection);
+  const cleanupRows = document.getElementById("cleanupRows");
+  if (cleanupRows) {
+    cleanupRows.addEventListener("change", e => {
+      if (e.target && e.target.classList.contains("cleanup-check")) updateCleanupDeleteButton();
+    });
+  }
 
   // Advanced toggle
   document.getElementById("advancedToggle").addEventListener("change", e => {
