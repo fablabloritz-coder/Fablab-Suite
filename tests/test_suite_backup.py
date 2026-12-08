@@ -2281,6 +2281,7 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                 ("volumes", ["--snapshot", str(snapshot)]),
                 ("snapshots", []),
                 ("verify", ["--snapshot", str(snapshot)]),
+                ("drill", []),
             ):
                 with self.subTest(action=action):
                     processus = subprocess.run(
@@ -2303,6 +2304,61 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                     self.assertEqual(processus.returncode, 2, sortie)
                     self.assertIn(f"[{action}] MISE A JOUR REQUISE", sortie)
                     self.assertIn("fabsuite-ubuntu.sh update", sortie)
+
+    def test_un_module_sans_detail_drill_invite_a_mettre_a_jour(self):
+        """Module avec drill mais sans volumes/bases : le GUI doit le remplacer."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            (install / "suite_backup.py").write_text(
+                "def drill_snapshot(*args, **kwargs):\n"
+                "    raise SystemExit(0)\n",
+                encoding="utf-8",
+            )
+
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        "GIT_REPO_URL=https://github.com/fablabloritz-coder/Fablab-Suite.git",
+                        "GIT_BRANCH=main",
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "FLASK_SECRET_KEY=test-secret",
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            env = os.environ.copy()
+            env["HOME"] = str(racine / "home")
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "drill",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("[drill] MISE A JOUR REQUISE", sortie)
+            self.assertIn("detail du test de restauration", sortie)
 
 
 class HelperVerifyTimerTest(unittest.TestCase):
@@ -4733,6 +4789,7 @@ class DrillTest(unittest.TestCase):
         self.assertTrue(resultat.ok, resultat.errors)
         self.assertIn("Fabtrack/data", resultat.restored)
         self.assertGreater(resultat.fichiers, 0)
+        self.assertGreaterEqual(resultat.verified_databases, 1)
         self.assertGreaterEqual(resultat.duration_seconds, 0)
         self.assertFalse(resultat.destination.exists())
 
@@ -4772,6 +4829,9 @@ class DrillTest(unittest.TestCase):
         sortie = processus.stdout + processus.stderr
         self.assertEqual(processus.returncode, 0, sortie)
         self.assertIn(f"[drill] snapshot: {valide}", sortie)
+        self.assertIn("[drill] volume: Fabtrack/data", sortie)
+        self.assertIn("[drill] volume: Fabtrack/uploads", sortie)
+        self.assertIn("[drill] bases: 1 verifiee(s)", sortie)
         self.assertIn("[drill] statut: ok", sortie)
         self.assertNotIn(casse.name, sortie)
 
@@ -5262,11 +5322,12 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-08-alerte-format-selectionne-v31", script)
+        self.assertIn("2026-12-08-test-restauration-gui-v32", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")
         for nom in (
+            "DRILL_DETAIL_VERSION = 1",
             "def copier_snapshot",
             "def drill_snapshot",
             "def rapport_sauvegardes",

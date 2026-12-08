@@ -1294,6 +1294,191 @@ class GuiBackupRestoreTest(unittest.TestCase):
             "la cause technique doit rester dans le journal",
         )
 
+    @staticmethod
+    def _sortie_drill_reussie(racine="/home/fablab/backup-fabsuite"):
+        return (
+            f"[drill] racine: {racine}\n"
+            f"[drill] snapshot: {racine}/suite-2026-12-08-033000\n"
+            "[drill] duree: 12.34 s\n"
+            f"[drill] staging: supprime (/tmp/fabsuite-drill-abc/"
+            "suite-2026-12-08-033000)\n"
+            "[drill] restaure: 2 volume(s), 42 fichier(s)\n"
+            "[drill] volume: FabHome/data\n"
+            "[drill] volume: Fabtrack/uploads\n"
+            "[drill] bases: 3 verifiee(s)\n"
+            "[drill] statut: ok\n"
+        )
+
+    def test_parse_drill_output_reussi_detaille(self):
+        resultat = self.backend._parse_drill_output(self._sortie_drill_reussie())
+
+        self.assertTrue(resultat["ok"])
+        self.assertFalse(resultat["aucun_snapshot"])
+        self.assertEqual(resultat["name"], "suite-2026-12-08-033000")
+        self.assertEqual(resultat["root"], "/home/fablab/backup-fabsuite")
+        self.assertEqual(
+            resultat["volumes"], ["FabHome/data", "Fabtrack/uploads"]
+        )
+        self.assertEqual(resultat["databases"], 3)
+        self.assertAlmostEqual(resultat["duration"], 12.34)
+        self.assertEqual(resultat["errors"], [])
+
+    def test_parse_drill_output_echec_ne_confond_pas_un_snapshot_degrade(self):
+        sortie = (
+            "[drill] racine: /home/fablab/backup-fabsuite\n"
+            "[drill] snapshot: /home/fablab/backup-fabsuite/suite-2026-12-08-033000\n"
+            "[drill] duree: 0.20 s\n"
+            "[drill] ERROR: archive alteree (FabHome-data.tgz)\n"
+            "[drill] ECHEC: restauration d'essai refusee (1 erreur(s))\n"
+        )
+
+        resultat = self.backend._parse_drill_output(sortie)
+
+        self.assertFalse(resultat["ok"])
+        self.assertFalse(resultat["aucun_snapshot"])
+        self.assertIn("archive alteree", resultat["errors"][0])
+        self.assertIn("restauration d'essai refusee", resultat["echec"])
+
+    def test_test_de_restauration_reussi_affiche_le_detail(self):
+        commandes = []
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+
+        def capturer(commande, timeout_sec=1800):
+            commandes.append((commande, timeout_sec))
+            return 0, self._sortie_drill_reussie()
+
+        self.backend._exec_remote_capture = capturer
+
+        self.backend._drill_worker()
+
+        self.assertIn("./fabsuite-ubuntu.sh drill", commandes[0][0])
+        self.assertEqual(
+            commandes[0][1], fabsuite_ssh_gui.HELPER_TIMEOUTS["drill"]
+        )
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration réussi")
+        self.assertIn("suite-2026-12-08-033000", message)
+        self.assertIn("08/12/2026", message)
+        self.assertIn(
+            "Applications / rôles restaurés : FabHome/data, Fabtrack/uploads",
+            message,
+        )
+        self.assertIn("Bases SQLite vérifiées : 3", message)
+        self.assertIn("Durée : 12,34 s", message)
+        self.assertIn("service n'ont pas été touchées", message)
+        self.assertIn("Statut : OK", message)
+
+    def test_test_de_restauration_sans_snapshot_invite_a_sauvegarder(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            2,
+            "[drill] racine: /home/fablab/backup-fabsuite\n"
+            "[drill] ECHEC: aucun snapshot valide dans "
+            "/home/fablab/backup-fabsuite\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Aucun snapshot valide à tester")
+        self.assertIn("lance une sauvegarde d'abord", message)
+        self.assertIn("« Sauvegarder »", message)
+        self.assertIn("/home/fablab/backup-fabsuite", message)
+        self.assertIn("Rien n'a été modifié", message)
+        self.assertNotIn("[drill] ECHEC", message)
+
+    def test_test_de_restauration_echec_affiche_la_cause_et_le_code(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            3,
+            "[drill] snapshot: "
+            "/home/fablab/backup-fabsuite/suite-2026-12-08-033000\n"
+            "[drill] duree: 0.20 s\n"
+            "[drill] ERROR: archive alteree (FabHome-data.tgz)\n"
+            "[drill] ECHEC: restauration d'essai refusee (1 erreur(s))\n",
+        )
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration en échec")
+        self.assertIn("code 3", message)
+        self.assertIn("archive alteree (FabHome-data.tgz)", message)
+        self.assertIn("Aucune donnée en service n'a été modifiée", message)
+        self.assertIn("journal [drill]", message)
+        self.assertNotIn("Traceback", message)
+        self.assertEqual(
+            str(contexte.exception), "test de restauration en echec (code 3)"
+        )
+
+    def test_test_de_restauration_helper_absent_reste_lisible(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            2,
+            "[drill] ERROR: suite_backup.py introuvable "
+            "(/srv/fablab-suite ou /srv/fablab-suite).\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration en échec")
+        self.assertIn("suite_backup.py introuvable", message)
+        self.assertIn("code 2", message)
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("[drill] ERROR:", message)
+
+    def test_test_de_restauration_helper_ancien_met_a_jour_puis_explique(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[drill] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande drill (version ancienne).\n",
+                ),
+                (
+                    2,
+                    "[drill] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande drill (version ancienne).\n",
+                ),
+            ]
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration impossible")
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("MISE A JOUR REQUISE", message)
+        self.assertNotIn("ERROR:", message)
+
+    def test_action_test_restore_lance_le_worker(self):
+        appels = []
+        self.backend._run_async = lambda label, cible: appels.append(label)
+
+        self.backend.action_test_restore()
+
+        self.assertEqual(appels, ["Test de restauration"])
+
+    def test_action_test_restore_refuse_le_mode_local(self):
+        self.backend._is_local_mode = lambda: True
+        lancements = []
+        self.backend._run_async = lambda label, cible: lancements.append(label)
+
+        self.backend.action_test_restore()
+
+        self.assertEqual(lancements, [])
+        self.assertIn("mode Serveur SSH", self.alertes[0][1])
+
     def test_notify_status_parse_les_destinations_et_les_etats(self):
         sortie = (
             "[notify-status] backup_dir=/home/fablab/backup-fabsuite\n"
@@ -4371,7 +4556,23 @@ class GuiHelperIntegrationTest(unittest.TestCase):
             self.alertes,
         )
 
-        # 4. Restauration par le bouton dans un staging vide.
+        # 4. Test de restauration complet (drill) par le bouton : vraie
+        #    restauration dans un staging temporaire, puis suppression.
+        self.alertes.clear()
+        self._executer_sans_thread(self.backend.action_test_restore)
+        self.assertEqual(
+            [titre for titre, _ in self.alertes],
+            ["Test de restauration réussi"],
+            self.alertes,
+        )
+        message = self.alertes[0][1]
+        self.assertIn(snapshot.name, message)
+        self.assertIn("FabHome/data", message)
+        self.assertIn("Fabtrack/uploads", message)
+        self.assertIn("Bases SQLite vérifiées : 1", message)
+        self.assertIn("Statut : OK", message)
+
+        # 5. Restauration par le bouton dans un staging vide.
         staging = self.racine / "staging"
         self.alertes.clear()
         self._executer_sans_thread(
@@ -4398,6 +4599,7 @@ class GuiHelperIntegrationTest(unittest.TestCase):
         )
         self.assertIn("./fabsuite-ubuntu.sh backup", commandes)
         self.assertIn("./fabsuite-ubuntu.sh verify --all", commandes)
+        self.assertIn("./fabsuite-ubuntu.sh drill", commandes)
         self.assertIn("./fabsuite-ubuntu.sh restore --snapshot", commandes)
 
     def test_verify_signale_un_snapshot_degrade_avec_son_detail(self):

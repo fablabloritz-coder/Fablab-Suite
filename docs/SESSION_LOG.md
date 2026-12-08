@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P51 : tester une vraie restauration depuis le GUI (GUI 2.13)
+
+**Besoin**
+- La sauvegarde verifiait les snapshots sur piece (manifeste, empreintes de `snapshot.ok`, `integrity_check` SQLite), mais aucune restauration reelle n'avait jamais ete faite. Le CLI `suite_backup.py drill` existait (staging temporaire, controle des bases restaurees, staging supprime) mais restait invisible pour un utilisateur qui ne passe pas par la ligne de commande.
+
+**Construit**
+- Carte « Sauvegarde & restauration » : bouton **Tester la restauration** (meme charte, aucun bouton existant modifie). Confirmation explicite : la production n'est ni lue, ni remplacee, ni modifiee (staging temporaire supprime).
+- Backend : `action_test_restore` lance `_drill_worker`, qui appelle le helper par le canal SSH habituel (`_exec_action_recente("drill")`, timeout 1800 s, annulation possible). Aucun nouveau canal, aucune ecriture en production.
+- Pendant l'execution, le bouton affiche **Test en cours…** et revient a son libelle a la fin ; les autres actions restent verrouillees par le garde-fou existant.
+- Resultat en clair : snapshot teste et date, applications/roles restaures, bases SQLite verifiees, duree, **Statut : OK** ; en echec, code de sortie et cause lisible (jamais d'exception brute). Sans snapshot valide : message « Aucun snapshot valide a tester — lance une sauvegarde d'abord », bouton **Sauvegarder** nomme et dossier des sauvegardes rappele.
+- `suite_backup.py drill` expose desormais `[drill] volume: APP/role` et `[drill] bases: N verifiee(s)` ; `RestoreResult`/`DrillResult` portent `verified_databases`. Les codes de sortie existants sont inchanges (0 / 3 / 2).
+- Helper **v31 -> v32** : `run_suite_drill` refuse un `suite_backup.py` qui ne fournit pas le detail (marqueur `DRILL_DETAIL_VERSION = 1`) par la signature `MISE A JOUR REQUISE`. Le GUI envoie alors helper + module et relance une seule fois (mecanisme P48 inchange, toujours couvert par test). Code de sortie du helper inchange (0 / 3 / 2).
+- Veille P48 : `_ensure_remote_helper_ready` compare toujours les versions datees et remplace un helper plus ancien ; le module est remplace par l'upload force de `_exec_action_recente` sur la signature ci-dessus.
+- GUI 2.12 -> **2.13**, cache du lanceur 14 -> **15**. Aucune des cinq applications touchee, format des notifications inchange, aucun tag de release GUI.
+
+**Verifie**
+- `tests/test_ssh_gui_backup.py` : parsing du drill (succes et echec), succes avec volumes/bases/duree, aucun snapshot (message et chemin), exit code 3 (cause et code), helper absent (`suite_backup.py introuvable`), helper ancien (upload automatique unique puis message actionnable), mode local refuse.
+- Chaine reelle GUI -> helper -> `suite_backup.py` : le test d'integration fait un vrai backup, une vraie verification, un vrai `drill` par le bouton (snapshot nomme, volumes `FabHome/data` et `Fabtrack/uploads`, 1 base verifiee, statut OK), puis une vraie restauration.
+- `tests/test_suite_backup.py` : `verified_databases`, lignes `[drill] volume:` et `[drill] bases:`.
+- `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`, `ruff check .` verts ; modules `test_ssh_gui_backup` + `test_suite_backup` : 344 tests OK ; suite racine complete : 701 tests OK (5 ignores).
+
+**Non verifie**
+- Aucun serveur SSH reel ni snapshot du lycee ici : duree reelle du drill, comportement sur leurs volumes et la fenetre de confirmation restent a confirmer par Steven.
+
+**Prochaine action** : Steven relance le lanceur (cache 15, GUI 2.13), se connecte en SSH, clique **Tester la restauration**, confirme, puis lit le resultat (snapshot, volumes, bases, duree, statut).
+
 ## 2026-12-08 — P50 : la modale d'alertes attend la configuration enregistree (GUI 2.12)
 
 **Cause reproduite**

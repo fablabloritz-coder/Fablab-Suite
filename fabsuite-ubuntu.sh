@@ -36,7 +36,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-alerte-format-selectionne-v31"
+HELPER_VERSION="2026-12-08-test-restauration-gui-v32"
 
 usage() {
   cat <<'EOF'
@@ -1759,6 +1759,14 @@ run_suite_drill() {
 
   if ! grep -q '^def drill_snapshot' "$backup_module"; then
     echo "[drill] MISE A JOUR REQUISE: ${backup_module} ne connait pas la commande drill (version ancienne)." >&2
+    echo "[drill] Lance './fabsuite-ubuntu.sh update' puis relance l'exercice." >&2
+    return 2
+  fi
+
+  # Le GUI affiche les volumes restaures et le nombre de bases controlees :
+  # un module qui ne les imprime pas est remplace avant la relance.
+  if ! grep -q '^DRILL_DETAIL_VERSION = 1' "$backup_module"; then
+    echo "[drill] MISE A JOUR REQUISE: ${backup_module} ne fournit pas le detail du test de restauration (version ancienne)." >&2
     echo "[drill] Lance './fabsuite-ubuntu.sh update' puis relance l'exercice." >&2
     return 2
   fi

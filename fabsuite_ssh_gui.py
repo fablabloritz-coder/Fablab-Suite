@@ -125,6 +125,7 @@ HELPER_TIMEOUTS = {
     "backup": 900,
     "cleanup-safe": 900,
     "restore": 900,
+    "drill": 1800,
     "repair-env": 300,
     "check-data-safety": 300,
 }
@@ -137,6 +138,7 @@ HELPER_TIMEOUT_DEFAUT = 180
 HELPER_CAPACITES_RECENTES = {
     "quarantine": "la mise de côté des snapshots invalides",
     "verify": "la vérification des snapshots",
+    "drill": "le test de restauration",
 }
 
 # Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
@@ -528,6 +530,10 @@ class FabSuiteBackend:
         @eel.expose
         def action_verify_snapshots():
             self.action_verify_snapshots()
+
+        @eel.expose
+        def action_test_restore():
+            self.action_test_restore()
 
         @eel.expose
         def quarantine_invalid_snapshots_preview():
@@ -3384,6 +3390,209 @@ exit 0
             self._show_ssh_only_info("Verification des snapshots")
             return
         self._run_async("Verification snapshots", self._verify_worker)
+
+    @staticmethod
+    def _parse_drill_output(sortie):
+        """Extrait le resultat de `suite_backup.py drill` (aucune supposition)."""
+        resultat = {
+            "snapshot": "",
+            "name": "",
+            "root": "",
+            "duration": None,
+            "volumes": [],
+            "databases": None,
+            "ok": False,
+            "aucun_snapshot": False,
+            "errors": [],
+            "echec": "",
+        }
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if not texte.startswith("[drill] "):
+                continue
+            texte = texte[len("[drill] "):].strip()
+            if texte.startswith("racine: "):
+                resultat["root"] = texte[len("racine: "):].strip()
+                continue
+            if texte.startswith("snapshot: "):
+                resultat["snapshot"] = texte[len("snapshot: "):].strip()
+                resultat["name"] = resultat["snapshot"].rstrip("/").rsplit("/", 1)[-1]
+                continue
+            if texte.startswith("volume: "):
+                volume = texte[len("volume: "):].strip()
+                if volume:
+                    resultat["volumes"].append(volume)
+                continue
+            if texte.startswith("bases: "):
+                nombre = re.search(r"\d+", texte)
+                if nombre:
+                    resultat["databases"] = int(nombre.group(0))
+                continue
+            if texte.startswith("duree: "):
+                duree = re.search(r"\d+(?:[.,]\d+)?", texte)
+                if duree:
+                    resultat["duration"] = float(
+                        duree.group(0).replace(",", ".")
+                    )
+                continue
+            if texte == "statut: ok":
+                resultat["ok"] = True
+                continue
+            if "aucun snapshot valide" in texte.lower():
+                resultat["aucun_snapshot"] = True
+            if texte.startswith("ERROR:"):
+                erreur = texte[len("ERROR:"):].strip()
+                if erreur:
+                    resultat["errors"].append(erreur)
+                continue
+            if texte.startswith("ECHEC"):
+                detail = texte[len("ECHEC"):].strip(" :\t")
+                if detail:
+                    resultat["echec"] = detail
+        return resultat
+
+    @staticmethod
+    def _date_snapshot_drill(nom):
+        """Date lisible d'un snapshot `suite-AAAA-MM-JJ-HHMMSS`."""
+        correspondance = re.match(
+            r"^suite-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})"
+            r"(?:-[A-Za-z0-9._-]+)?$",
+            nom or "",
+        )
+        if not correspondance:
+            return ""
+        try:
+            cree = datetime(*(int(valeur) for valeur in correspondance.groups()))
+        except ValueError:
+            return ""
+        return cree.strftime("%d/%m/%Y à %H:%M")
+
+    @classmethod
+    def _message_drill_reussi(cls, resultat):
+        """Resultat du test en clair : snapshot, volumes, bases, duree."""
+        nom = resultat["name"] or "snapshot"
+        date = cls._date_snapshot_drill(nom)
+        lignes = [f"Snapshot testé : {nom}" + (f" — {date}" if date else "")]
+        if resultat["volumes"]:
+            lignes.append(
+                "Applications / rôles restaurés : "
+                + ", ".join(resultat["volumes"])
+            )
+        else:
+            lignes.append("Applications / rôles restaurés : aucun volume listé")
+        if resultat["databases"] is not None:
+            lignes.append(f"Bases SQLite vérifiées : {resultat['databases']}")
+        if resultat["duration"] is not None:
+            lignes.append(
+                "Durée : " + f"{resultat['duration']:.2f} s".replace(".", ",")
+            )
+        lignes.append(
+            "Le dossier temporaire d'essai a été supprimé : les données en "
+            "service n'ont pas été touchées."
+        )
+        lignes.append("Statut : OK")
+        return "\n".join(lignes)
+
+    @classmethod
+    def _message_drill_echec(cls, resultat, code):
+        """Echec du test en clair : code, snapshot teste et cause lisible."""
+        raison = ""
+        if resultat["errors"]:
+            raison = resultat["errors"][0]
+        elif resultat["echec"]:
+            raison = resultat["echec"]
+        elif code == 0:
+            raison = "sortie du helper incomplète"
+        message = f"Le test de restauration n'a pas abouti (code {code})."
+        if resultat["name"]:
+            date = cls._date_snapshot_drill(resultat["name"])
+            message += "\n\nSnapshot testé : " + resultat["name"]
+            if date:
+                message += f" — {date}"
+        if raison:
+            message += f"\n\nCause : {raison}."
+        message += (
+            "\n\nAucune donnée en service n'a été modifiée : l'essai se fait "
+            "dans un dossier temporaire, supprimé après le contrôle.\n\n"
+            "Vérifie le journal [drill], corrige la cause (snapshot dégradé, "
+            "espace disque) puis relance. Si le message revient, clique sur "
+            "« ↑ Upload fichiers »."
+        )
+        return message
+
+    def _drill_worker(self):
+        """Restaure pour de vrai le dernier snapshot valide, sans toucher a la prod."""
+        self._log(
+            "Test de restauration: restauration d'essai du dernier snapshot "
+            "valide..."
+        )
+        try:
+            self._require_connection()
+            code, sortie = self._exec_action_recente(
+                "drill", timeout_sec=HELPER_TIMEOUTS["drill"]
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("le test de restauration", "[drill]")
+            raise RuntimeError(f"test de restauration interrompu: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Test de restauration impossible", str(exc))
+            raise RuntimeError(
+                "test de restauration indisponible (helper ancien)"
+            ) from exc
+        except Exception as exc:
+            if "annulee" in str(exc):
+                self._show_alert(
+                    "Test de restauration interrompu",
+                    "Action annulée côté GUI. Le helper peut continuer sur le "
+                    "serveur : vérifie le journal [drill] avant de relancer.\n\n"
+                    "Aucune donnée en service n'a été modifiée.",
+                )
+                raise RuntimeError(f"test de restauration annule: {exc}") from exc
+            self._log(f"Test de restauration: echec technique ({exc})")
+            self._show_alert(
+                "Test de restauration impossible",
+                self._message_echec_action(
+                    "Aucune donnée en service n'a été modifiée."
+                ),
+            )
+            raise RuntimeError("test de restauration impossible") from exc
+
+        resultat = self._parse_drill_output(sortie)
+        if resultat["aucun_snapshot"]:
+            racine = resultat["root"] or "(dossier de sauvegarde du serveur)"
+            self._show_alert(
+                "Aucun snapshot valide à tester",
+                "Aucun snapshot valide à tester — lance une sauvegarde "
+                "d'abord.\n\n"
+                "Clique sur « Sauvegarder » dans la carte « Sauvegarde & "
+                "restauration », attends la fin du snapshot, puis relance "
+                "« Tester la restauration ».\n\n"
+                f"Dossier des sauvegardes : {racine}\n\n"
+                "Rien n'a été modifié.",
+            )
+            raise RuntimeError("aucun snapshot valide a tester")
+
+        if code == 0 and resultat["ok"]:
+            self._log("Test de restauration reussi.")
+            self._show_alert(
+                "Test de restauration réussi",
+                self._message_drill_reussi(resultat),
+            )
+            return
+
+        self._show_alert(
+            "Test de restauration en échec",
+            self._message_drill_echec(resultat, code),
+        )
+        raise RuntimeError(f"test de restauration en echec (code {code})")
+
+    def action_test_restore(self):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Test de restauration")
+            return
+        self._run_async("Test de restauration", self._drill_worker)
 
     @staticmethod
     def _parse_quarantine_inventory(sortie):

@@ -102,6 +102,10 @@ try:
 except ImportError:  # pragma: no cover - la cible est Linux
     fcntl = None
 
+# Detail imprime par `drill` (volumes restaures, bases verifiees).
+# `fabsuite-ubuntu.sh` refuse un module qui ne le fournit pas : le GUI envoie
+# alors sa version courante avant de relancer le test de restauration.
+DRILL_DETAIL_VERSION = 1
 FORMAT_VERSION = 1
 # Code de sortie reserve aux snapshots reellement degrades (3), pour distinguer
 # une verification impossible (2 : arguments, dossier vide, module ancien).
@@ -323,6 +327,7 @@ class RestoreResult:
     skipped: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     verified_archives: int = 0
+    verified_databases: int = 0
 
 
 @dataclass
@@ -1679,6 +1684,7 @@ class DrillResult:
     ok: bool = False
     restored: list[str] = field(default_factory=list)
     fichiers: int = 0
+    verified_databases: int = 0
     duration_seconds: float = 0.0
     errors: list[str] = field(default_factory=list)
 
@@ -1913,6 +1919,7 @@ def drill_snapshot(
         restauration = restaurer_snapshot(snapshot, resultat.destination)
         resultat.errors.extend(restauration.errors)
         resultat.restored = restauration.restored
+        resultat.verified_databases = restauration.verified_databases
         if not restauration.errors:
             resultat.fichiers = sum(
                 1
@@ -2395,6 +2402,7 @@ def _verifier_sqlite_restauree(destination: Path, resultat: RestoreResult) -> No
             ".sqlite3",
         }:
             continue
+        resultat.verified_databases += 1
         integrite = _integrite_sqlite(chemin)
         if integrite != "ok":
             resultat.errors.append(
@@ -2518,6 +2526,9 @@ def _commande_depuis_sauvegardes(args, parseur) -> int:
             f"[drill] restaure: {len(resultat.restored)} volume(s), "
             f"{resultat.fichiers} fichier(s)"
         )
+        for volume in resultat.restored:
+            print(f"[drill] volume: {volume}")
+        print(f"[drill] bases: {resultat.verified_databases} verifiee(s)")
         print("[drill] statut: ok")
         return 0
 
