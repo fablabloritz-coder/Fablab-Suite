@@ -32,6 +32,9 @@ class FabtrackPwaTests(unittest.TestCase):
         models.DATA_DIR = cls._tmpdir
         models.DB_PATH = os.path.join(cls._tmpdir, 'test.db')
         models.init_db()
+        # La page de saisie reste publique, mais elle redirige vers
+        # l'assistant tant que le premier démarrage n'est pas terminé.
+        models.apply_starter_pack('empty')
 
         import app as app_module
 
@@ -56,6 +59,14 @@ class FabtrackPwaTests(unittest.TestCase):
         self.assertEqual(
             {icon['sizes'] for icon in data['icons']},
             {'192x192', '512x512'})
+
+    def test_retour_fabhome_present_sur_accueil(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('id="fabsuiteHomeLink"', page)
+        self.assertIn('target="fabsuite-fabhome"', page)
+        self.assertIn('js/fabsuite-home-link.js', page)
 
     def test_icones_existent_aux_bonnes_dimensions(self):
         for size in (192, 512):

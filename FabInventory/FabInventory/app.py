@@ -168,6 +168,8 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 if os.environ.get("COOKIE_SECURE", "0") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
+# Port public de FabHome, pour le retour au lanceur depuis la barre de navigation.
+app.config["FABHOME_PORT"] = (os.environ.get("FABHOME_PORT") or "3000").strip()
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 

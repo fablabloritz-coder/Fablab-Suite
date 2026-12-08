@@ -8421,3 +8421,39 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   raccourci Bureau et l'ouverture réelle de la fenêtre sans onglets.
 - Le comportement du kiosque TV FabBoard sur un vrai écran : seule la
   non-régression de son rendu et de ses tests est constatée.
+
+## Passe « Retour discret au lanceur FabHome » (P39)
+
+**Construit**
+- Les quatre applications affichent une icône maison discrète juste après
+  leur nom, dans la barre de navigation existante. Elle porte un libellé
+  français (`title` et `aria-label`) et ouvre `fabsuite-fabhome`.
+- FabHome se nomme `fabsuite-fabhome` et dépose un cookie same-host avec son
+  origine réelle ; les applications réutilisent cette origine avant de
+  retomber sur `FABHOME_PORT` (3000, 3001 sous Docker Compose).
+- Le dashboard TV FabBoard, qui n'a volontairement pas de barre de navigation,
+  reçoit le même retour en bouton flottant très discret en bas à gauche,
+  sous l'overlay prioritaire.
+- Le clic est intercepté en JavaScript vanilla : il réutilise la fenêtre
+  existante ou en ouvre une nouvelle, sans naviguer dans la page courante.
+  Le formulaire et l'URL de l'application restent donc intacts.
+- Aucune modification du lancement des applications ni du mode application.
+
+**Vérifié**
+- Racine : 582 tests OK (5 ignorés), `git diff --check` OK, syntaxe Node des
+  quatre scripts OK. FabHome 70 tests, PWA Fabtrack 3, PretGo 3, FabBoard 4,
+  FabInventory 3.
+- Navigateur cloud, largeurs 1280 et 900 px, avant/après sur Fabtrack et
+  PretGo : icône visible, menus mobiles intacts, aucune régression des liens.
+  Le débordement mesuré reste identique : Fabtrack 1532 px, PretGo 1575 px.
+- Comportement réel avec le script livré : FabHome ouvert, un clic depuis
+  l'application ne crée aucun onglet, réutilise FabHome et conserve l'URL et
+  un brouillon de formulaire ; FabHome fermé, il ouvre un onglet nommé
+  `fabsuite-fabhome`. Icône blanche vérifiée sur PretGo, rendu vérifié sur
+  FabInventory et bouton flottant vérifié sur le dashboard FabBoard.
+
+**Non vérifié**
+- L'ouverture réelle en fenêtre `--app=` sans barre d'adresse sous Windows :
+  le navigateur cloud ouvre un onglet ou une fenêtre normale.
+- Les pages FabBoard derrière la connexion administrateur n'ont pas été
+  parcourues visuellement ; leur gabarit et leurs tests couvrent le lien.

@@ -43,6 +43,8 @@ DATA_DIR = os.path.join(BASE_DIR, 'data')
 PORT = int(os.environ.get('FABBOARD_PORT', 5580))
 
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+# Port public de FabHome, pour le retour au lanceur depuis la barre de navigation.
+app.config['FABHOME_PORT'] = (os.environ.get('FABHOME_PORT') or '3000').strip()
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
 
 _COMPRESSIBLE_TYPES = ('text/', 'application/json', 'application/javascript', 'image/svg+xml')
