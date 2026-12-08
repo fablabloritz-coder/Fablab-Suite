@@ -48,6 +48,7 @@ Structure principale :
 - `MEMORY.md` (contexte de reprise pour une nouvelle session)
 - `docs/SESSION_LOG.md` (journal des chantiers livrés, le plus récent en premier)
 - `docs/APPLICATIONS.md` (détail métier par application, compte admin et contrat `fabsuite_core`)
+- `docs/IDENTITY.md` (contrat d'identité : lecture libre, écriture authentifiée, secours local)
 - `docs/FABINVENTORY_FONCTIONNEMENT.md` (fonctionnement de l'inventaire IT)
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)

@@ -376,5 +376,60 @@ class ManifestDeclarationTests(unittest.TestCase):
         self.assertEqual(len(set(app_ids.values())), len(app_ids), f"app_id dupliqué : {app_ids}")
 
 
+IDENTITY_API = (
+    "current_identity",
+    "is_authenticated",
+    "require_authenticated",
+    "identity_from_session",
+    "initiales",
+    "Identity",
+)
+
+
+def identity_module(app: str):
+    """Charge la copie vendored du socle d'identité, sans requête ni réseau."""
+    path = ROOT / app / "fabsuite_core" / "identity.py"
+    spec = importlib.util.spec_from_file_location(
+        f"_fabsuite_identity_{app.lower()}", path
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class IdentityModuleContractTests(unittest.TestCase):
+    """Le socle d'identité est present, identique et inerte dans chaque app."""
+
+    def test_identity_present_dans_les_quatre_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "identity.py").read_bytes()
+        for app in APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "identity.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/identity.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/identity.py diverge de {APPS[0]}",
+                )
+
+    def test_identity_importable_et_inerte_dans_chaque_app(self):
+        for app in APPS:
+            with self.subTest(app=app):
+                module = identity_module(app)
+                for nom in IDENTITY_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+
+                anonyme = module.identity_from_session({})
+                self.assertEqual(anonyme.source, module.SOURCE_ANONYMOUS)
+                self.assertFalse(anonyme.est_authentifie)
+                self.assertFalse(module.current_identity().est_authentifie)
+
+                local = module.identity_from_session(
+                    {"admin_logged_in": True, "admin_username": "Alice Fablab"}
+                )
+                self.assertEqual(local.source, module.SOURCE_LOCAL)
+                self.assertEqual(local.initiales, "AF")
+
+
 if __name__ == "__main__":
     unittest.main()
