@@ -857,6 +857,13 @@ le journal, jamais dans la fenêtre.
   après chaque `backup` réussi. Un échec de la copie (disque absent, plein)
   n'invalide pas le snapshot local : il est signalé par `[copy] ATTENTION` et
   le code de sortie de `backup` reste 0.
+- La copie hors-site ne fait **jamais** partie de `update` : le snapshot pris
+  avant une mise à jour ne copie pas hors-site (`FABSUITE_BACKUP_SKIP_COPY=1`
+  en interne) et affiche seulement `[update] ATTENTION: copie hors-site non
+  incluse dans la mise à jour (avertissement seulement, aucun blocage)`. Un
+  disque hors-site absent, lent ou en échec ne retarde donc ni ne bloque la
+  mise à jour ; la copie reste assurée par le timer de sauvegarde ou le bouton
+  du GUI. Seul le précheck de sécurité des données bloque un `update`.
 
 ### Répéter une restauration (drill)
 
@@ -1153,8 +1160,10 @@ recopier vers les chemins de données avant de redémarrer. Aucune donnée en
 place n'est écrasée par cette commande.
 
 `./fabsuite-ubuntu.sh update` prend automatiquement ce snapshot vérifié avant
-tout `git fetch/reset` et tout rebuild. **Si le snapshot est invalide, l'update
-s'arrête (code 2)**, y compris en mode non interactif :
+tout `git fetch/reset` et tout rebuild. La copie hors-site est exclue de ce
+snapshot (simple avertissement, voir « Copier les sauvegardes hors-site ») :
+seul un snapshot local invalide arrête la mise à jour. **Si le snapshot est
+invalide, l'update s'arrête (code 2)**, y compris en mode non interactif :
 
 - en terminal interactif, l'opérateur peut confirmer explicitement la poursuite
   (`y`) ;

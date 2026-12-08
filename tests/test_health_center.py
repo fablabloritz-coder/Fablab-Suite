@@ -151,20 +151,35 @@ class OffsiteHealthTest(unittest.TestCase):
         boutons = [bouton["id"] for bouton in controle["buttons"]]
         self.assertIn("pull-offsite", boutons)
 
-    def test_absence_de_copie_rouge(self):
+    def test_absence_de_copie_orange_sans_blocage(self):
         rapport = _rapport(
             offsite={"dest": "", "freshness": {"state": "blocked", "at": ""}}
         )
         controle = _controle(rapport, "offsite")
-        self.assertEqual(controle["state"], "blocked")
+        self.assertEqual(controle["state"], "attention")
         self.assertIn("rien n'a encore quitte le serveur", _normalise(controle["cause"]))
         self.assertIn("Copie hors-site", controle["action"])
+        boutons = [bouton["id"] for bouton in controle["buttons"]]
+        self.assertIn("pull-offsite", boutons)
+        self.assertIn("choose-offsite-dir", boutons)
+        self.assertIn("disable-offsite-task", boutons)
+        self.assert_in_la_carte(controle)
+        # La copie hors-site ne doit jamais bloquer la mise a jour.
+        self.assertNotEqual(rapport["state"], "blocked")
+        self.assertIn("aucun blocage", rapport["summary"])
 
-    def test_trop_ancienne_rouge(self):
+    def test_trop_ancienne_orange_sans_blocage(self):
         rapport = _rapport(offsite=self._offsite("blocked", jours=45))
         controle = _controle(rapport, "offsite")
-        self.assertEqual(controle["state"], "blocked")
+        self.assertEqual(controle["state"], "attention")
         self.assertIn("45", controle["cause"])
+        self.assert_in_la_carte(controle)
+        self.assertNotEqual(rapport["state"], "blocked")
+
+    def assert_in_la_carte(self, controle):
+        texte = _normalise(controle["cause"] + " " + controle["action"])
+        self.assertIn("n'empeche ni la mise a jour ni l'installation", texte)
+        self.assertIn("seule la securite des donnees", texte)
 
     def test_sans_lecture_locale_pas_de_controle_ajoute(self):
         rapport = _rapport()

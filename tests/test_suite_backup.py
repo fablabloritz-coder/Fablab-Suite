@@ -809,7 +809,7 @@ class HelperIntegrationTest(unittest.TestCase):
 class UpdateSnapshotTest(unittest.TestCase):
     """Le helper prend un snapshot verifie avant update, avec issue explicite."""
 
-    def _preparer(self, racine, *, corrompue=False, checkout=True):
+    def _preparer(self, racine, *, corrompue=False, checkout=True, copie_hors_site=None):
         install = racine / "suite"
         install.mkdir()
         shutil.copy2(ROOT / "suite_backup.py", install / "suite_backup.py")
@@ -836,6 +836,11 @@ class UpdateSnapshotTest(unittest.TestCase):
                     "FABHOME_DATA_PATH=./data",
                     "FABHOME_ICONS_PATH=./icons",
                     f"FABSUITE_BACKUP_DIR={racine / 'backups'}",
+                    (
+                        f"FABSUITE_BACKUP_COPY_DIR={copie_hors_site}"
+                        if copie_hors_site
+                        else ""
+                    ),
                     "",
                 )
             ),
@@ -907,6 +912,33 @@ class UpdateSnapshotTest(unittest.TestCase):
                 sortie.index("[update] Snapshot de sauvegarde"),
                 sortie.index("[preflight] ERROR"),
             )
+            snapshots = list((racine / "backups").glob("suite-*"))
+            self.assertEqual(len(snapshots), 1)
+            self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
+            self.assertFalse((racine / "backups" / "backup-failed").exists())
+
+    def test_update_continue_si_la_copie_hors_site_echoue(self):
+        """La copie hors-site avertit mais ne bloque jamais update."""
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            # Une cible qui n'est pas un dossier : la copie echouera a coup sur.
+            cible = racine / "hors-site-fichier"
+            cible.write_text("pas un dossier\n", encoding="utf-8")
+            installer, env_file, faux_bin = self._preparer(
+                racine, copie_hors_site=cible
+            )
+
+            processus = self._update(racine, installer, env_file, faux_bin)
+            sortie = processus.stdout + processus.stderr
+
+            # Le preflight echoue apres, mais l'update a bien depasse l'etape
+            # de sauvegarde : la copie hors-site n'a ni bloqué ni ete tentee.
+            self.assertEqual(processus.returncode, 1, sortie)
+            self.assertIn("[update] Snapshot valide", sortie)
+            self.assertIn("[copy] Copie hors-site ignoree", sortie)
+            self.assertNotIn("[copy] copie hors-site vers", sortie)
+            self.assertIn("[update] ATTENTION: copie hors-site non incluse", sortie)
+            self.assertIn("[preflight] ERROR", sortie)
             snapshots = list((racine / "backups").glob("suite-*"))
             self.assertEqual(len(snapshots), 1)
             self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
@@ -5138,6 +5170,85 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertTrue((copie / "snapshot.ok").is_file(), sortie)
             self.assertTrue((copie / "FabHome-data.tgz").is_file(), sortie)
 
+    def test_l_action_backup_signale_une_copie_hors_site_en_echec(self):
+        """Le snapshot local reste valide et le helper sort en code 0."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            shutil.copy2(ROOT / "suite_backup.py", install / "suite_backup.py")
+            creer_base(install / "FabHome/data/fabhome.db")
+
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            backups = racine / "backups"
+            cible = racine / "hors-site-fichier"
+            cible.write_text("pas un dossier\n", encoding="utf-8")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        "GIT_REPO_URL=https://github.com/fablabloritz-coder/Fablab-Suite.git",
+                        "GIT_BRANCH=main",
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "FLASK_SECRET_KEY=test-secret",
+                        "FABHOME_DATA_PATH=./data",
+                        "FABHOME_ICONS_PATH=./icons",
+                        f"FABSUITE_BACKUP_DIR={backups}",
+                        f"FABSUITE_BACKUP_COPY_DIR={cible}",
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            faux_bin = racine / "bin"
+            faux_bin.mkdir()
+            faux_docker = faux_bin / "docker"
+            faux_docker.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "$1" == "compose" && "$2" == "version" ]]; then exit 0; fi\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            faux_docker.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{faux_bin}:{env['PATH']}"
+            env["HOME"] = str(racine / "home")
+            env["NON_INTERACTIVE"] = "1"
+            env.pop("FABSUITE_BACKUP_COPY_DIR", None)
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "backup",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=120,
+            )
+
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn(
+                "[copy] ATTENTION: snapshot local valide, copie hors-site en echec",
+                sortie,
+            )
+            snapshots = list(backups.glob("suite-*"))
+            self.assertEqual(len(snapshots), 1, sortie)
+            self.assertTrue((snapshots[0] / "snapshot.ok").is_file(), sortie)
+            self.assertFalse((backups / "backup-failed").exists())
+
     def test_le_helper_expose_les_actions_de_service(self):
         script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
 
@@ -5151,7 +5262,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-08-alertes-verifiables-v28", script)
+        self.assertIn("2026-12-08-copie-hors-site-avertissement-v30", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

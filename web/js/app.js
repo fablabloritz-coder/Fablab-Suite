@@ -1638,6 +1638,12 @@ async function runHealthAction(bouton) {
     case "pull-offsite":
       eel.action_pull_backup();
       break;
+    case "choose-offsite-dir":
+      eel.action_choose_offsite_dir();
+      break;
+    case "disable-offsite-task":
+      eel.action_disable_offsite_task();
+      break;
     case "refresh":
       refreshHealthPanel();
       break;

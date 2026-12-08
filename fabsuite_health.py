@@ -361,7 +361,9 @@ def _check_offsite(offsite: dict[str, Any] | None) -> dict[str, Any]:
 
     Le serveur peut produire des snapshots valides sans qu'aucune copie
     n'existe hors de lui. Ce controle le dit explicitement : vert moins de
-    7 jours, jaune entre 7 et 30 jours, rouge au-dela ou sans aucune copie.
+    7 jours, orange au-dela ou sans aucune copie. Il n'est jamais bloquant :
+    une copie absente ou en echec avertit, mais n'empeche ni la mise a jour
+    ni l'installation (seule la securite des donnees bloque).
     """
     etat = offsite if isinstance(offsite, dict) else {}
     fraicheur = etat.get("freshness") or {}
@@ -381,7 +383,15 @@ def _check_offsite(offsite: dict[str, Any] | None) -> dict[str, Any]:
     )
     if destination:
         detail_copie += f", dans {destination}."
-    bouton = _button("pull-offsite", "Récupérer la dernière sauvegarde")
+    boutons = [
+        _button("pull-offsite", "Récupérer la dernière sauvegarde"),
+        _button("choose-offsite-dir", "Choisir un dossier…"),
+        _button("disable-offsite-task", "Désactiver la copie automatique"),
+    ]
+    rappel = (
+        " Cet avertissement n'empêche ni la mise à jour ni l'installation : "
+        "seule la sécurité des données peut les bloquer."
+    )
 
     if state == "ok":
         return _check(
@@ -404,10 +414,10 @@ def _check_offsite(offsite: dict[str, Any] | None) -> dict[str, Any]:
             action=(
                 "Clique sur « Récupérer la dernière sauvegarde » pour "
                 "recopier le dernier snapshot valide sur ce poste. Vérifie "
-                "aussi que la copie automatique est active."
+                "aussi que la copie automatique est active." + rappel
             ),
             detail=detail_copie,
-            buttons=[bouton],
+            buttons=boutons,
         )
 
     if not fraicheur.get("at"):
@@ -423,15 +433,15 @@ def _check_offsite(offsite: dict[str, Any] | None) -> dict[str, Any]:
     return _check(
         "offsite",
         "Copie hors-site",
-        "blocked",
+        "attention",
         cause=cause,
         action=(
             "Choisis un dossier (disque USB ou dossier synchronise) dans la "
             "carte « Copie hors-site », clique sur « Récupérer la dernière "
-            "sauvegarde », puis sur « Activer la copie automatique »."
+            "sauvegarde », puis sur « Activer la copie automatique »." + rappel
         ),
         detail=detail_copie,
-        buttons=[bouton],
+        buttons=boutons,
     )
 
 
