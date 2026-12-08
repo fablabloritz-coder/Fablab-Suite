@@ -20,6 +20,7 @@ from flask import (
 
 import database
 from pronote_tournee import RoomListResult, get_pronote_rooms
+from tournee_impression import construire_modele
 from tournee_service import CACHE_TTL_SECONDS, TourneeUnavailable, get_tournee
 from tournee_lib import (
     DEFAULT_DAY_END,
@@ -346,24 +347,38 @@ def imprimer():
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
     requested = normalize_sort_mode(request.args.get("tri"))
-    data, error, _layout, _layout_warning, effective = _load_tournee(
+    data, error, layout, _layout_warning, effective = _load_tournee(
         day, at, requested, day_start, day_end, DEFAULT_TOURNEE_MINUTES
+    )
+    full_day = (day_start, day_end) == (DEFAULT_DAY_START, DEFAULT_DAY_END)
+    # La feuille papier est construite hors gabarit : sections par zone,
+    # pagination A4 et numerotation sont testables sans navigateur.
+    modele = construire_modele(
+        data,
+        layout,
+        day=day,
+        day_start=day_start,
+        day_end=day_end,
+        full_day=full_day,
+        generated_at=dt.datetime.now(),
+        tri_label=SORT_LABELS.get(effective, effective),
     )
 
     response = make_response(
         render_template(
             "tournee_impression.html",
+            modele=modele,
             data=data,
             error=error,
             day=day,
             at=at,
             day_start=day_start,
             day_end=day_end,
-            full_day=(day_start, day_end) == (DEFAULT_DAY_START, DEFAULT_DAY_END),
+            full_day=full_day,
             tri=requested,
             tri_effectif=effective,
             tri_labels=SORT_LABELS,
-            generated_at=dt.datetime.now(),
+            generated_at=modele["genere_le"],
         )
     )
     response.headers["Cache-Control"] = "no-store, private"

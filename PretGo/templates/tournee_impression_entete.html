@@ -1,0 +1,41 @@
+<dl class="sheet-meta">
+    <div>
+        <dt>Date de la tournée</dt>
+        <dd>{{ modele.date }}</dd>
+    </div>
+    <div>
+        <dt>{% if modele.journee_complete %}Journée complète{% else %}Plage horaire{% endif %}</dt>
+        <dd>{{ modele.plage or '—' }}</dd>
+    </div>
+    <div>
+        <dt>Salles</dt>
+        <dd>{{ modele.nb_salles }}</dd>
+    </div>
+    <div>
+        <dt>Arrêts</dt>
+        <dd>{{ modele.nb_arrets }}</dd>
+    </div>
+    <div>
+        <dt>Élèves</dt>
+        <dd>{{ modele.nb_eleves }}</dd>
+    </div>
+    <div>
+        <dt>Ordre de visite</dt>
+        <dd>{{ modele.tri or '—' }}</dd>
+    </div>
+    <div>
+        <dt>Heure de génération</dt>
+        <dd>{{ modele.genere_le }}</dd>
+    </div>
+</dl>
+{% if modele.partiel %}
+<p class="sheet-partial">
+    Sélection partielle : {{ modele.partiel.count }} élève{% if modele.partiel.count != 1 %}s{% endif %}
+    sur {{ modele.partiel.total }} retard{% if modele.partiel.total != 1 %}s{% endif %}, les plus anciens d'abord.
+</p>
+{% endif %}
+<p class="sheet-reminder">
+    Planning de la journée : un élève peut apparaître dans plusieurs cours.
+    Ce n'est pas un parcours de tournée. Aucune donnée n'est enregistrée
+    depuis cette feuille.
+</p>
