@@ -30,6 +30,8 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/favicon.png') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
     
     {% block navbar %}
     <!-- Navbar (masquée sur le dashboard TV) -->

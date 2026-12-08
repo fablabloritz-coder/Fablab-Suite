@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -8956,12 +8956,15 @@ def api_flag():
 def fabsuite_status():
     db = get_db()
     count, snaps = _suite_counts(db)
-    return jsonify({
+    charge = {
         "app": "FabInventory",
         "status": "ok",
         "masters": count,
         "snapshots": snaps,
-    })
+    }
+    # État SSO / local / secours : lecture en cache, aucun appel réseau ici.
+    charge.update(sso_mode.etat_pour_sante())
+    return jsonify(charge)
 
 
 # ── SÉLECTEUR DE PROFIL FABLAB SUITE (pièce 3 du plan SSO) ───────────────────
@@ -8991,6 +8994,37 @@ def _alias_deconnexion():
 
 
 app.register_blueprint(fabsuite_admin_alias)
+
+# ── MODE SSO / LOCAL / SECOURS (P57) ─────────────────────────────────────────
+# FabInventory n'a pas encore de route `/oidc/login` : le mode SSO y reste donc
+# sans effet visible et la connexion locale reste ouverte — on ne bloque
+# personne. Le module, le bandeau de secours et l'état de santé sont branchés :
+# le jour où le parcours OIDC existe, il suffira de passer `sso_login_endpoint`.
+from fabsuite_core import sso_mode  # noqa: E402
+from fabsuite_core.sso_mode import init_sso_mode  # noqa: E402
+
+
+def _mot_de_passe_admin_par_defaut():
+    """Vrai tant que le compte admin local porte le mot de passe d'usine."""
+    try:
+        return _admin_password_is_default(get_db())
+    except Exception:
+        return False
+
+
+init_sso_mode(
+    app,
+    login_paths=("/admin/login",),
+    mot_de_passe_par_defaut=_mot_de_passe_admin_par_defaut,
+)
+
+
+@app.context_processor
+def _injecter_sante_sso():
+    """État SSO affiché sur la page de santé, sans alourdir les autres pages."""
+    if request.endpoint != "fleet_health":
+        return {}
+    return {"fs_sso_sante": sso_mode.etat_pour_sante()}
 
 
 if __name__ == "__main__":

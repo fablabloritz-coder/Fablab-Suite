@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P57 : le mode SSO et le mode local de secours
+
+**Objectif** : appliquer la décision de Steven — sans SSO rien ne change ; avec SSO la connexion interne disparaît, même en tapant l'adresse ; si le fournisseur ne répond pas, retour automatique au fonctionnement local avec un bandeau « mode secours ». Aucun bouton à cliquer.
+
+- `fabsuite_core/sso_mode.py` (nouveau, copie identique dans les cinq apps) : trois états `local` / `sso` / `secours`. La sonde interroge `/.well-known/openid-configuration` avec 2 s de délai, garde le résultat 30 s et tourne dans un fil d'arrière-plan : `etat_actuel()` ne fait jamais d'appel réseau dans la requête et ne lève jamais. Cache vide ou sonde en erreur ⇒ `secours` (le choix qui ne bloque personne). `init_sso_mode(app)` enregistre un blueprint dont le `before_app_request` redirige `/admin/login` en GET **et** POST vers `/oidc/login`, avant la garde CSRF, et un processeur de contexte qui expose `fs_sso` aux gabarits.
+- Bandeau : `fabsuite_core/templates/fabsuite_sso/bandeau.html`, inclus une seule fois dans le gabarit commun (et dans les pages autonomes du lanceur FabHome et les pages de connexion `fabsuite_auth` / `admin/login.html` de FabInventory) — aucune copie app par app ; il disparaît seul au contrôle suivant.
+- Branchement : `init_sso_mode(app)` dans `register_blueprints()` des quatre apps OIDC, donc avant `init_admin_auth()`. FabInventory (pas de route `/oidc/login`) reçoit le module en fin de `app.py` avec un vérificateur `_admin_password_is_default` : le mode SSO y laisse la connexion locale ouverte plutôt que de renvoyer vers un 404 (limite documentée), bandeau et santé actifs.
+- Pas de boucle de redirection : si `/oidc/login` renvoie un échec (`sso_error`), la page de connexion affiche une page de reprise « Réessayer » — jamais le formulaire local, jamais un aller-retour infini.
+- Avertissement sans blocage : mode `sso` + mot de passe local d'usine ⇒ une ligne de journal par processus et `avertissement` / `mot_de_passe_admin_par_defaut` dans `/api/fabsuite/health` (`manifest.py`), `/api/fabsuite/status` et la page `/sante` de FabInventory. Aucune logique de mot de passe modifiée.
+- `docs/IDENTITY.md` §4 réécrit : tableau des trois états, ce qu'ils changent et ne changent pas, retour en local = retirer la configuration OIDC ; §5 documente `sso_mode.py` et le bandeau.
+- Versions : Fabtrack **2.24.0**, FabHome **1.40.0**, PretGo **1.32.0**, FabBoard **3.20.0**, FabInventory **2.15.0** ; notes et changelogs générés. GUI, lanceur et fonctionnalités non touchés.
+
+**Vérifié**
+- 9 tests par application OIDC (`tests/test_sso_mode.py`) : local (formulaire, pas de bandeau), SSO (`/admin/login` GET et POST → 302 `/oidc/login`, aucun formulaire), page de reprise après échec SSO sans formulaire, secours (bandeau + formulaire), retour automatique, sonde qui lève (jamais 500), cache (une seule sonde pour trois lectures), santé avec mot de passe d'usine. FabInventory : 8 tests équivalents, dont connexion locale conservée en mode SSO et avertissement sur `/sante`.
+- Suites complètes : Fabtrack 161, FabHome 305, PretGo 415, FabBoard 255, FabInventory 48 modules — toutes OK. Contrat FabSuite 25 tests OK (cinq copies identiques). Racine : 744 tests, 5 ignorés, et les 10 contrôles de tag encore en attente (ils ne passent qu'après la pose des tags par `auto-release.yml`, qui tourne après le merge). `ruff` propre.
+- Captures Chromium 1280 px dans `artifacts/p57/` : connexion locale sans bandeau, `/admin/login` → fournisseur simulé (aucun formulaire local), bandeau de secours avec formulaire local. Mesures dans `artifacts/p57/mesures.json`.
+
+**Non vérifié**
+- Un vrai fournisseur Keycloak (découverte, jetons, signature, groupes), une panne réelle en production et le délai de bascule perçu (cache de 30 s). Les captures ne portent que sur Fabtrack, même si les tests couvrent les cinq apps. Les contrôles de version liés aux tags ne passent qu'après la pose des tags par `auto-release.yml`.
+
+**Prochaine action** : ajouter le parcours `/oidc/login` à FabInventory pour y activer le masquage, puis relier les écritures au compte.
+
 ## 2026-12-08 — P56 : le sélecteur de profil dans FabInventory, et la règle « qui a fait quoi »
 
 **Objectif** : terminer la pièce 3 en branchant le composant dans la cinquième application, et écrire la règle d'attribution des traces d'auteur pour les pièces suivantes — sans toucher au code des quatre autres apps.

@@ -32,6 +32,8 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body>
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
     {% block content %}{% endblock %}
     <!-- Toast container -->
     <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" style="z-index:9999;"></div>

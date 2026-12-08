@@ -18,6 +18,8 @@
 <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
 </head>
 <body>
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
 
 <nav class="navbar navbar-expand-lg navbar-dark navbar-fi">
   <div class="container-fluid px-4">

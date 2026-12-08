@@ -18,6 +18,8 @@
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
 </head>
 <body class="lz-page lz-theme-{{ theme }}">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
     {% include '_theme_body.html' %}
     <div class="lz-shell">
         <header class="lz-top">

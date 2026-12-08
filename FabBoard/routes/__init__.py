@@ -5,10 +5,11 @@ FabBoard — Enregistrement des blueprints
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
 from fabsuite_core.profile import create_profile_blueprint
+from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.19.0"
+APP_VERSION = "3.20.0"
 
 
 def _health_check():
@@ -107,6 +108,11 @@ def register_blueprints(app):
     # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
     # changement de profil. Inerte tant que le gabarit n'est pas inclus.
     app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
 
     # Démarrage sans jeton autorisé : les widgets PretGo seront indisponibles,
     # mais FabBoard continue de servir et le journal explique la configuration.

@@ -12,6 +12,8 @@
 </head>
 <body class="bg-light d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <div class="card shadow" style="width:360px;">
+  {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+  {% include "fabsuite_sso/bandeau.html" %}
   <div class="card-body p-4">
     <div class="text-center mb-4">
       <i class="bi bi-hdd-stack-fill" style="font-size:2.5rem;color:#2563eb;"></i>
