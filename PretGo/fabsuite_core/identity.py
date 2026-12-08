@@ -106,13 +106,13 @@ def initiales(nom: str, longueur: int = LONGUEUR_MAX_INITIALES) -> str:
     return "".join(lettres)[: max(1, longueur)].upper()
 
 
-def identity_from_session(store=None) -> Identity:
+def identity_from_session(session_data=None) -> Identity:
     """Construit l'identité à partir d'une session (Flask ou simple dict).
 
     Fonction pure, utilisable hors requête et dans les tests. Toute valeur
     absente ou inattendue retombe sur l'anonyme ou sur les replis documentés.
     """
-    donnees = _session_courante() if store is None else store
+    donnees = _session_courante() if session_data is None else session_data
     if not donnees or not donnees.get(SESSION_LOGGED_IN):
         return ANONYME
 
