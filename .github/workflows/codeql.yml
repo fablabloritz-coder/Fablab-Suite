@@ -33,6 +33,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
+          # Copies vendored identiques : une seule (Fabtrack) est scannee.
+          config-file: .github/codeql/codeql-config.yml
 
       - name: Compilation (sans effet pour Python/JavaScript)
         uses: github/codeql-action/autobuild@v4

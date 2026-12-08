@@ -1,0 +1,13 @@
+name: "CodeQL FabLab Suite"
+
+# `fabsuite_core` est vendored à l'identique dans chaque application (contrat
+# `tests/contract_fabsuite.py`). CodeQL identifie une alerte par son chemin :
+# ajouter une cinquième copie crée donc des alertes « nouvelles » pour du code
+# déjà analysé ailleurs. On garde la copie de Fabtrack comme référence scannée
+# et on ignore les copies byte-identiques des quatre autres applications. Tout
+# le reste du code de chaque application reste analysé.
+paths-ignore:
+  - "FabHome/fabsuite_core/**"
+  - "FabBoard/fabsuite_core/**"
+  - "PretGo/fabsuite_core/**"
+  - "FabInventory/FabInventory/fabsuite_core/**"
