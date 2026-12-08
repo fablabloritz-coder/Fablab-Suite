@@ -241,6 +241,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/style.css',
             'js/bootstrap.bundle.min.js',
             'js/dashboard.js',
+            'js/fabsuite-home-link.js',
             'js/parametres.js',
             'js/slides.js',
             'js/utils.js',
