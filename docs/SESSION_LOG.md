@@ -8833,3 +8833,46 @@ inventer de salle.
 
 **Non vérifié**
 - Une vraie imprimante et un vrai papier ; la tournée réelle de l'après-midi.
+
+## 2026-12-08 — P52 : un clic ramène l'onglet de l'application
+
+**Objectif** : Steven clique les tuiles de la suite depuis FabHome sous Chrome et
+obtient plusieurs onglets pour la même application ; sous Firefox, l'onglet
+existant est réutilisé. Un clic doit ramener l'onglet déjà ouvert.
+
+- Cause mesurée : le partage reposait sur le seul nom de cible HTML
+  (`target="fabsuite-<app>"`). Chromium ne retrouve un onglet nommé que dans
+  certaines relations (page d'origine / même groupe d'onglets) ; une page
+  FabHome ouverte autrement (second onglet, favori, session restaurée, fenêtre
+  en mode application) ne le retrouve pas et crée un nouvel onglet à chaque
+  clic. Firefox est plus permissif. Reproduit dans Chromium 159 avec FabHome et
+  une fausse PretGo sur deux ports : 4 pages après un clic depuis un second
+  onglet FabHome (`artifacts/p52/diagnostic.json`).
+- `FabHome/static/js/suite-tabs.js`, commun à toutes les pages : référence
+  `window.open` conservée par application, `focus()` au clic suivant, marqueur
+  `localStorage` + `BroadcastChannel` pour qu'un second onglet FabHome ramène
+  l'onglet détenu par le premier, ouverture après 350 ms si personne ne le
+  détient, repli sur le lien `target` si l'ouverture est bloquée.
+- Tuiles : `data-suite-tab="<app_id>"` sur le lanceur, le launchpad, le widget
+  du tableau de bord et le bandeau PretGo. Aucun changement d'apparence, le
+  `target` reste en place ; les raccourcis web ne portent pas l'attribut et
+  gardent leur comportement. Ctrl/Cmd/Maj/Alt et clic milieu ne sont pas
+  interceptés.
+- Tests : pilote DOM Node (`tests/js/suite_tabs_check.js`) pour les deux clics,
+  l'onglet fermé, les modificateurs, les raccourcis, la coordination entre
+  onglets et l'ouverture bloquée ; tests serveur sur le rendu des pages et
+  l'absence d'attribut sur les raccourcis.
+- FabHome 1.38.3 et notes de version ; pas de tag manuel (règle du dépôt).
+
+**Vérifié**
+- Chromium 159 (Playwright) sur la vraie application FabHome : avant, 4 pages
+  (2 FabHome + 2 PretGo) ; après, aucun onglet créé, `window.open` appelé une
+  seule fois pour la tuile, contenu interne conservé. Captures composées :
+  `artifacts/p52/p52-avant-deux-onglets.png`, `p52-apres-un-onglet.png`,
+  `p52-focus.png`.
+
+**Non vérifié**
+- Le Chrome et le Firefox de Steven, et le cas des fenêtres ouvertes par
+  `chrome --app=` : non reproductibles ici. Le premier plan n'est pas visible
+  sur une capture d'onglet en mode headless ; la preuve est l'absence de
+  nouvelle ouverture et l'appel à `focus()`.

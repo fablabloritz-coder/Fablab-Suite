@@ -310,7 +310,7 @@
                                 <i class="bi {{ sa.icon }}"></i>
                             </div>
                             <div class="suite-app-info">
-                                <a href="{{ sa.browser_url }}" target="fabsuite-{{ sa.app_id }}" class="suite-app-name">{{ sa.name }}</a>
+                                <a href="{{ sa.browser_url }}" target="fabsuite-{{ sa.app_id }}" data-suite-tab="{{ sa.app_id }}" class="suite-app-name">{{ sa.name }}</a>
                                 {% if sa.app_id == 'fabboard' %}
                                 <a href="{{ (sa.browser_url or sa.url).rstrip('/') }}/parametres" target="_blank" class="suite-app-desc" style="text-decoration: underline;">
                                     Paramètres FabBoard
