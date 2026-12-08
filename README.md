@@ -1091,6 +1091,13 @@ notifications) :
 ./fabsuite-ubuntu.sh notify-test --format discord
 ```
 
+- la fenêtre lit d'abord la configuration **enregistrée** (aller-retour SSH) :
+  « Voir l'aperçu » et « Envoyer une alerte de test » restent inactifs le
+  temps de cette lecture, puis partent avec le format enregistré. Si la
+  lecture échoue, le test repart sans sélection (le helper relit le
+  fichier) et la fenêtre dit pourquoi ; enregistrer est refusé tant que la
+  lecture n'a pas réussi, pour ne pas remplacer « Discord » par « JSON
+  générique » ;
 - l'aperçu et le test partent des **valeurs affichées** dans la fenêtre
   (format, mention, préfixe, suffixe, URL), même avant enregistrement ;
   l'aperçu écrit « Aperçu de la sélection en cours — pas encore enregistrée »

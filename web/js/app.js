@@ -965,6 +965,12 @@ let lastHealthReport = null;
 let healthConfigMode = "notify";
 // Un format choisi a la main n'est jamais remplace par la detection d'URL.
 let notifyFormatTouched = false;
+// La modale s'ouvre avant la lecture serveur (un aller-retour SSH). Tant que
+// la configuration enregistree n'est pas lue, l'ecran ne doit ni afficher un
+// format devine ni l'envoyer : un test parti en « generic » vers un webhook
+// Discord repond 400 et ferait croire que les parametres enregistres ont saute.
+let notifySettingsLoad = null;
+let notifySettingsLoaded = false;
 
 const NOTIFY_FORMAT_LABELS = {
   discord: "Discord",
@@ -995,6 +1001,9 @@ function notifyModalVisible() {
 
 function currentNotifySelection() {
   if (!notifyModalVisible()) return null;
+  // Configuration pas encore lue (ou illisible) : aucune selection n'est
+  // envoyee, le helper relit alors le fichier du serveur, seule verite.
+  if (!notifySettingsLoaded) return null;
   const selectFormat = document.getElementById("healthNotifyFormat");
   const caseMention = document.getElementById("healthNotifyMentionEnabled");
   const selectMention = document.getElementById("healthNotifyMention");
@@ -1292,6 +1301,8 @@ function openHealthConfig(mode) {
 
 function appendNotifySettings(zone) {
   notifyFormatTouched = false;
+  notifySettingsLoaded = false;
+  notifySettingsLoad = null;
 
   // Format du webhook.
   const groupeFormat = document.createElement("div");
@@ -1397,12 +1408,16 @@ function appendNotifySettings(zone) {
   boutonApercu.className = "btn btn-outline-secondary btn-sm";
   boutonApercu.id = "healthNotifyPreviewBtn";
   boutonApercu.textContent = "Voir l'aperçu";
+  // Inactif tant que la configuration enregistree n'est pas lue : un clic trop
+  // tot envoyait un format devine (generic) vers le webhook.
+  boutonApercu.disabled = true;
   boutonApercu.addEventListener("click", showNotifyPreview);
   const boutonTest = document.createElement("button");
   boutonTest.type = "button";
   boutonTest.className = "btn btn-outline-primary btn-sm";
   boutonTest.id = "healthNotifyTest";
   boutonTest.textContent = "Envoyer une alerte de test";
+  boutonTest.disabled = true;
   boutonTest.addEventListener("click", sendNotifyTest);
   actions.append(boutonApercu, boutonTest);
 
@@ -1426,7 +1441,9 @@ function appendNotifySettings(zone) {
   const url = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
   if (url) url.addEventListener("input", autoDetectNotifyFormat);
 
-  fillNotifySettings();
+  const attenteFormat = document.getElementById("healthNotifyFormatHint");
+  if (attenteFormat) attenteFormat.textContent = "Lecture de la configuration enregistrée...";
+  notifySettingsLoad = fillNotifySettings();
 }
 
 function updateNotifyFormatHint() {
@@ -1473,9 +1490,23 @@ async function fillNotifySettings() {
   const select = document.getElementById("healthNotifyFormat");
   if (!select) return; // modale fermee entre-temps
   if (!etat || etat.error) {
+    // La lecture a echoue : l'ecran ne montre pas l'etat du serveur. Le test
+    // repart donc sans selection (le helper relit le fichier) et l'ecran dit
+    // pourquoi, au lieu d'afficher « JSON générique » comme si c'etait la
+    // configuration enregistree.
+    notifySettingsLoaded = false;
     updateNotifyFormatHint();
+    const aide = document.getElementById("healthNotifyFormatHint");
+    if (aide) {
+      aide.textContent =
+        "Configuration enregistrée non lue (" +
+        ((etat && etat.error) || "réponse vide") +
+        "). L'aperçu et le test utilisent la configuration du serveur, pas cet écran.";
+    }
+    enableNotifyActions();
     return;
   }
+  notifySettingsLoaded = true;
   const format = ["discord", "slack", "generic"].includes(etat.format)
     ? etat.format
     : "generic";
@@ -1489,6 +1520,18 @@ async function fillNotifySettings() {
   const suffixe = document.getElementById("healthNotifySuffix");
   if (suffixe) suffixe.value = etat.suffix || "";
 
+  // Les URL et adresses ne sont jamais relues (secrets) : le champ reste vide
+  // mais dit qu'une cible est deja enregistree, pour qu'elle ne semble pas
+  // avoir disparu.
+  const url = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
+  if (url && etat.webhook) {
+    url.placeholder = "Webhook déjà enregistré — laisser vide pour le garder";
+  }
+  const mail = document.getElementById("healthConfig-FABSUITE_NOTIFY_EMAIL");
+  if (mail && etat.email) {
+    mail.placeholder = "Adresse déjà enregistrée — laisser vide pour la garder";
+  }
+
   const mentionValue = ["everyone", "here"].includes(etat.mention)
     ? etat.mention
     : "none";
@@ -1500,12 +1543,34 @@ async function fillNotifySettings() {
     selectMention.disabled = mentionValue === "none";
   }
   updateNotifyFormatHint();
+  enableNotifyActions();
+}
+
+function enableNotifyActions() {
+  const boutonTest = document.getElementById("healthNotifyTest");
+  if (boutonTest) boutonTest.disabled = false;
+  const boutonApercu = document.getElementById("healthNotifyPreviewBtn");
+  if (boutonApercu) boutonApercu.disabled = false;
+}
+
+// Attend la lecture de la configuration enregistree avant de construire une
+// selection : sans cela, un clic juste apres l'ouverture envoyait le format
+// affiche par defaut (generic) alors que le fichier disait Discord.
+async function waitNotifySettings() {
+  if (!notifySettingsLoad) return;
+  try {
+    await notifySettingsLoad;
+  } catch (e) {
+    // L'echec est deja explique dans la modale : le test repart sans selection.
+  }
 }
 
 async function showNotifyPreview() {
   const bloc = document.getElementById("healthNotifyPreview");
   if (!bloc) return;
   bloc.classList.remove("d-none");
+  bloc.textContent = "Lecture de la configuration enregistrée...";
+  await waitNotifySettings();
   bloc.textContent = "Lecture de l'aperçu...";
   let reponse;
   try {
@@ -1533,6 +1598,11 @@ async function sendNotifyTest() {
     refreshHealthPanel();
   };
   zone.className = "small mt-1 text-muted";
+  zone.textContent = "Lecture de la configuration enregistrée...";
+  // Un test ne part jamais avec un format devine : on attend la lecture
+  // serveur, sinon le format affiche par defaut (generic) remplace celui du
+  // fichier et Discord repond 400.
+  await waitNotifySettings();
   zone.textContent = "Envoi du message de test...";
   let reponse;
   try {
@@ -1592,6 +1662,18 @@ async function saveHealthConfig() {
     valeurs["FABSUITE_OIDC_ENABLED"] = casee && casee.checked ? "1" : "0";
   }
   if (config.extras) {
+    // Ecrire les valeurs par defaut d'un ecran qui n'a pas pu lire le serveur
+    // remplacerait « discord » par « generic » et effacerait le prefixe : on
+    // refuse et on dit quoi faire.
+    if (!notifySettingsLoaded) {
+      show_alert(
+        "Configuration non lue",
+        "La configuration enregistrée n'a pas pu être lue : enregistrer maintenant " +
+          "écraserait le format et le préfixe du serveur par les valeurs par défaut. " +
+          "Ferme cette fenêtre, vérifie la connexion SSH, puis rouvre-la."
+      );
+      return;
+    }
     // Le format et la mention sont toujours ecrits : "generic" et "none"
     // restent des choix valides. Prefixe et suffixe vides effacent, c'est la
     // seule facon de retirer un texte deja enregistre.
@@ -1729,9 +1811,9 @@ async function runHealthAction(bouton) {
       break;
     case "notify-test":
       // La zone de resultat vit dans la configuration : on l'ouvre pour que
-      // le test depuis la carte ait un retour visible.
+      // le test depuis la carte ait un retour visible. `sendNotifyTest` attend
+      // la lecture de la configuration enregistree : aucun delai arbitraire.
       openHealthConfig("notify");
-      await new Promise(resolve => setTimeout(resolve, 150));
       await sendNotifyTest();
       break;
     case "set-timer-times":
