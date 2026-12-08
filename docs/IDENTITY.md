@@ -50,6 +50,32 @@ le fournisseur pourra changer sans toucher aux applications.
   commune `require_authenticated`. Sans connexion, une page renvoie vers le
   formulaire de connexion et une API répond `401` en JSON.
 
+### Qui a fait quoi
+
+Toute trace d'auteur — journal, historique, dernière modification, prêt —
+s'écrit avec **deux colonnes**, jamais avec un nom seul :
+
+| Colonne | Contenu |
+|---|---|
+| **Identifiant** | l'identifiant stable de `identity.current_identity().identifiant` : le `sub` du fournisseur SSO, sinon `admin` pour l'unique compte local |
+| **Nom affiché** | le nom lisible au moment de l'action, conservé comme **instantané** |
+
+L'identifiant est la seule clé de rapprochement : jamais un nom libre comme
+clé, jamais une comparaison sur le nom. Deux personnes peuvent porter le même
+nom, et une personne peut en changer. Le nom affiché reste figé dans
+l'enregistrement : si la personne est renommée plus tard, l'historique garde ce
+qu'elle s'appelait au moment de l'action — c'est voulu.
+
+Les historiques existants qui ne stockent qu'un nom libre — les prêts de
+Fabtrack notamment — restent lisibles tels quels. Rien n'est supprimé ni
+renommé : ils seront rattachés à un identifiant au fur et à mesure des pièces
+suivantes.
+
+Conséquence pour Fabtrack : quand le SSO est configuré, le choix manuel du
+préparateur devient inutile — c'est la session qui dit qui agit — et le
+sélecteur disparaît. Sans SSO, il reste visible et fonctionne exactement comme
+aujourd'hui.
+
 ## 4. La passerelle de secours, permanente
 
 Le formulaire de connexion local reste **toujours** disponible, même si le
@@ -84,15 +110,18 @@ Sans image, la pastille affiche les initiales dans une couleur stable dérivée 
 l'identifiant — même personne, même couleur dans toutes les applications.
 L'envoi d'image depuis l'interface viendra plus tard.
 
-Le sélecteur est branché dans **FabHome, Fabtrack, FabBoard et PretGo**. Sur
-l'affichage public de FabBoard (la TV du couloir), il n'apparaît pas tant que
-personne n'est connecté : une plaque « Se connecter » n'y a rien à faire. Dans
-FabInventory, le module est présent mais inutilisé : rien ne change.
+Le sélecteur est branché dans **les cinq applications** : FabHome, Fabtrack,
+FabBoard, PretGo et FabInventory. Sur l'affichage public de FabBoard (la TV du
+couloir), il n'apparaît pas tant que personne n'est connecté : une plaque
+« Se connecter » n'y a rien à faire. Dans FabInventory, le composant réutilise
+les routes historiques `/admin/login` et `/admin/logout` : seule la sortie du
+sélecteur passe par un alias qui redirige vers `/admin/logout`, pour ne pas
+dupliquer le traitement de déconnexion.
 
 ## 6. Ce qui reste ouvert
 
-- Brancher le sélecteur dans FabInventory (même gabarit, à inclure dans son
-  en-tête), puis relier les écritures de chaque application au compte.
+- Relier les écritures de chaque application au compte (identifiant stable +
+  nom affiché, voir « Qui a fait quoi »).
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
 

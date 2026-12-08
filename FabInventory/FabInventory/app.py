@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.13.2"
+APP_VERSION = "2.14.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -8962,6 +8962,35 @@ def fabsuite_status():
         "masters": count,
         "snapshots": snaps,
     })
+
+
+# ── SÉLECTEUR DE PROFIL FABLAB SUITE (pièce 3 du plan SSO) ───────────────────
+# Enregistré en fin de module volontairement : les empreintes CodeQL des alertes
+# connues de ce fichier sont liées aux numéros de ligne, et insérer le bloc en
+# tête les décalait toutes (20 fausses « nouvelles » alertes sur la PR).
+# Le composant vit dans `fabsuite_core/profile.py` — copie identique aux quatre
+# autres applications : gabarit, CSS, JS et changement de profil. Son
+# `app_context_processor` fournit `fs_profil` à toutes les pages ; il n'ajoute
+# aucune exigence de connexion et ne touche à aucune route existante.
+from flask import Blueprint  # noqa: E402
+from fabsuite_core.profile import create_profile_blueprint  # noqa: E402
+
+app.register_blueprint(create_profile_blueprint())
+
+# Le composant cherche `fabsuite_admin.login` / `fabsuite_admin.logout`.
+# FabInventory garde ses routes historiques `/admin/login` et `/admin/logout` :
+# ce plan d'alias expose la sortie sous le nom attendu, sans dupliquer la page
+# ni le traitement. `login` reste absent volontairement : `profile` retombe
+# alors sur `/admin/login`, ce qui est le formulaire local existant.
+fabsuite_admin_alias = Blueprint("fabsuite_admin", __name__)
+
+
+@fabsuite_admin_alias.route("/fabsuite/deconnexion", endpoint="logout")
+def _alias_deconnexion():
+    return redirect(url_for("admin_logout"))
+
+
+app.register_blueprint(fabsuite_admin_alias)
 
 
 if __name__ == "__main__":

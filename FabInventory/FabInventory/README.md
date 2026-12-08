@@ -301,6 +301,17 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.14.0 — 2026-12-08
+
+#### Le sélecteur de profil arrive dans FabInventory
+
+- Le sélecteur de profil FabLab Suite est branché en haut à gauche du contenu, comme dans les quatre autres applications : pastille, nom affiché, « Se connecter » sans session, puis « Changer de profil » et « Se déconnecter ».
+- Le socle commun fabsuite_core est désormais embarqué dans FabInventory, en copie identique aux autres applications : gabarit, CSS et JS du sélecteur compris.
+- Aucune page publique ne demande de connexion et aucune route existante ne change : les écritures restent protégées comme avant.
+- La déconnexion du sélecteur passe par la route historique /admin/logout ; la connexion mène toujours au formulaire local /admin/login.
+
+---
+
 ### v2.13.2 — 2026-12-08
 
 #### Retrait de l'icône maison de la navigation
