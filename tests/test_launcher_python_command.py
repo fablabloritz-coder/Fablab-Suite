@@ -13,6 +13,7 @@ la fenetre Windows.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,6 @@ SCRIPT = ROOT / "run_fabsuite_ssh.ps1"
 GUI = ROOT / "fabsuite_ssh_gui.py"
 PWSH = shutil.which("pwsh")
 RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main"
-CACHE_SCHEMA = 7
 
 
 def ecrire_stub(chemin):
@@ -59,6 +59,12 @@ class ResolveurPythonTest(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8-sig")
         obligatoires = liste_tableau(script, "requiredFiles")
         optionnels = liste_tableau(script, "optionalFiles")
+        # Le schema est lu dans le script : une valeur figee ici rendait le cache
+        # perime des qu'il changeait, et le lanceur retéléchargeait alors le GUI
+        # depuis GitHub. Le test dependait donc du reseau et echouait des qu'un
+        # fichier obligatoire n'existait pas encore sur `main`.
+        schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
+        self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
 
         # Cache complet : le script ne telecharge rien et le garde-fou des
         # modules ne doit pas masquer le resolveur.
@@ -70,7 +76,7 @@ class ResolveurPythonTest(unittest.TestCase):
         (cache / "cache-manifest.json").write_text(
             json.dumps(
                 {
-                    "schema_version": CACHE_SCHEMA,
+                    "schema_version": int(schema.group(1)),
                     "raw_base": RAW_BASE,
                     "file_count": len(obligatoires) + len(optionnels),
                 }
@@ -85,7 +91,7 @@ class ResolveurPythonTest(unittest.TestCase):
         env["LOCALAPPDATA"] = str(self.localappdata)
         env["PATH"] = str(self.bin)
         env["ARGS_LOG"] = str(self.args_log)
-        return subprocess.run(
+        resultat = subprocess.run(
             [PWSH, "-NoProfile", "-File", str(SCRIPT)],
             cwd=str(ROOT),
             capture_output=True,
@@ -93,6 +99,13 @@ class ResolveurPythonTest(unittest.TestCase):
             timeout=120,
             env=env,
         )
+        # Le cache du test est complet : le lanceur ne doit rien telecharger.
+        self.assertNotIn(
+            "Mise a jour du cache",
+            resultat.stdout,
+            "cache du test perime : le lanceur a telecharge le GUI",
+        )
+        return resultat
 
     def args_appeles(self):
         return self.args_log.read_text(encoding="utf-8").splitlines()
