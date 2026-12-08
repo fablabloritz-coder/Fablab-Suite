@@ -1,10 +1,8 @@
 """Mode SSO / local / secours dans FabInventory (P57).
 
-FabInventory n'a pas encore de parcours `/oidc/login` : le mode SSO n'y cache
-donc aucune page — la connexion locale reste ouverte plutôt que de renvoyer
-vers un 404. Le module partagé, le bandeau de secours et l'état de santé sont
-néanmoins branchés et testés ici, comme dans les quatre autres applications.
-La sonde est simulée ; aucun test ne fait d'appel réseau.
+Le parcours OIDC de FabInventory existe depuis P58 : le masquage de
+`/admin/login` s'applique ici par le même module partagé que dans les quatre
+autres applications. La sonde est simulée ; aucun test ne fait d'appel réseau.
 """
 
 import os
@@ -75,13 +73,28 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("<form", html)
         self.assertNotIn("fs-sso-secours", html)
 
-    def test_sso_sans_parcours_oidc_laisse_la_connexion_locale(self):
-        # Limite connue et volontaire : pas de route SSO ici, donc pas de
-        # redirection vers un 404 qui fermerait l'administration.
+    def test_sso_masque_la_connexion_locale(self):
+        # Le parcours `/oidc/login` existe depuis P58 : le masquage est le même
+        # que dans les quatre autres applications, sans condition propre ici.
         self.assertEqual(self._mode(), sso_mode.STATE_SSO)
-        reponse = self.client.get("/admin/login")
+        for methode in ("get", "post"):
+            with self.subTest(methode=methode):
+                reponse = getattr(self.client, methode)(
+                    "/admin/login",
+                    data={"username": "admin", "password": "admin"} if methode == "post" else None,
+                )
+                self.assertEqual(reponse.status_code, 302)
+                self.assertTrue(reponse.headers["Location"].startswith("/oidc/login"))
+                self.assertNotIn("<form", reponse.get_data(as_text=True))
+
+    def test_echec_sso_affiche_une_page_de_reprise_sans_formulaire(self):
+        self._mode()
+        reponse = self.client.get("/admin/login?sso_error=refus")
         self.assertEqual(reponse.status_code, 200)
-        self.assertIn("<form", reponse.get_data(as_text=True))
+        html = reponse.get_data(as_text=True)
+        self.assertIn("La connexion SSO n'a pas abouti", html)
+        self.assertNotIn("<form", html)
+        self.assertIn("/oidc/login", html)
 
     def test_secours_affiche_le_bandeau_et_le_formulaire(self):
         self.assertEqual(self._mode(False), sso_mode.STATE_SECOURS)

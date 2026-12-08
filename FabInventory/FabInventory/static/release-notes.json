@@ -1,6 +1,20 @@
 {
   "history": [
     {
+      "version": "2.16.0",
+      "date": "2026-12-08",
+      "title": "P58 — le parcours SSO de FabInventory",
+      "notes": [
+        "Parcours OIDC de FabInventory : `/oidc/login` (PKCE S256, `state` et `nonce` en session, `next` limité à un chemin interne) et `/oidc/callback` (échange du code, vérification de l'ID token, session ouverte avec les clés historiques `admin_logged_in`, `admin_role`, `auth_epoch`). Tout le protocole vient de `fabsuite_core.oidc`, comme dans les quatre autres applications.",
+        "En mode `sso`, `/admin/login` en GET et POST redirige vers `/oidc/login` : le masquage s'applique à FabInventory par le même module partagé, sans condition propre à l'application. La page d'échec ne rend jamais le formulaire local et ne renvoie jamais vers `/admin/login` en boucle.",
+        "Bandeau « mode secours » désormais visible aussi sur les pages autonomes de FabInventory (page de connexion et gabarit commun), avec le même composant que les autres applications.",
+        "Déconnexion : en mode SSO elle termine aussi la session du fournisseur ; en mode secours elle reste locale, pour ne pas bloquer la sortie quand le fournisseur est muet.",
+        "Rôles inchangés : comptes locaux, rôle technicien et portail professeur (jeton) gardent leur comportement. Une identité SSO doit être membre du groupe admin pour ouvrir la session, comme ailleurs.",
+        "Tests : 17 nouveaux tests OIDC (parcours complet, state/nonce/PKCE, refus sans formulaire, déconnexion, technicien, jeton prof), masquage GET/POST et page de reprise ; 49 modules FabInventory OK, contrat des cinq copies identique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.16.0"
+    },
+    {
       "version": "2.15.0",
       "date": "2026-12-08",
       "title": "P57 — mode SSO, mode local et mode secours",

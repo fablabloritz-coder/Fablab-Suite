@@ -103,9 +103,10 @@ restent identiques.
   d'usine, le journal et `/api/fabsuite/health` (et la page `/sante` de
   FabInventory) le disent en clair. Rien n'est bloqué ni forcé : la porte de
   secours doit rester utilisable le jour où le fournisseur tombe.
-- FabInventory n'a pas encore de route `/oidc/login` : le mode SSO y laisse la
-  connexion locale ouverte, plutôt que de renvoyer vers un 404 qui fermerait
-  l'administration. Le mode secours et l'état de santé y fonctionnent.
+- Les **cinq** applications ont leur parcours `/oidc/login` : FabInventory l'a
+  reçu en P58, donc le masquage y est identique aux quatre autres. Sa
+  déconnexion ne renvoie vers le fournisseur qu'en mode `sso` ; en mode secours,
+  elle reste locale, sinon un fournisseur muet empêcherait de sortir.
 
 ### Revenir au mode local
 

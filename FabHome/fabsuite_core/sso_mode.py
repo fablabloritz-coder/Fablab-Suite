@@ -292,6 +292,29 @@ def _etat_sans_echec():
         return STATE_SECOURS
 
 
+def reponse_echec_sso(lien=None, message=None):
+    """Page de reprise après un échec SSO : aucun champ de connexion locale.
+
+    Utilisée par le masquage (:mod:`sso_mode`) et par les parcours OIDC des
+    applications : le retour ne repasse donc jamais par ``/admin/login``, ce
+    qui éviterait une boucle de redirection.
+    """
+    if lien is None:
+        try:
+            lien = url_for("oidc_sso.login")
+        except BuildError:
+            lien = "/"
+    if not message:
+        message = (
+            "Le fournisseur d'identité n'a pas confirmé la connexion. "
+            "Réessayez, ou attendez le retour automatique du mode secours."
+        )
+    html = _PAGE_ECHEC_SSO.replace("{lien}", escape(lien))
+    return current_app.response_class(
+        html.replace("{message}", escape(message)), mimetype="text/html"
+    )
+
+
 _PAGE_ECHEC_SSO = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -307,9 +330,8 @@ a{display:inline-block;padding:12px 16px;border-radius:10px;background:#2563eb;c
 text-decoration:none;font-weight:600;font-size:14px}
 </style></head><body><main>
 <h1>La connexion SSO n'a pas abouti</h1>
-<p>Le fournisseur d'identité n'a pas confirmé la connexion. Le formulaire local
-reste masqué tant que le fournisseur répond : réessayez, ou attendez le retour
-automatique du mode secours.</p>
+<p>{message}</p>
+<p>Le formulaire local reste masqué tant que le fournisseur répond.</p>
 <p><a href="{lien}">Réessayer avec FabDesk</a></p>
 </main></body></html>"""
 
@@ -338,6 +360,23 @@ def _url_connexion_sso(endpoint):
         return url_for(endpoint, next=retour)
     except BuildError:
         return None
+
+
+def _placer_en_tete(app, fonction):
+    """Fait passer une garde `before_request` avant celles déjà enregistrées.
+
+    Flask exécute les gardes dans leur ordre d'enregistrement. Une application
+    qui enregistre son masquage après son propre contrôle CSRF verrait un POST
+    sur la page de connexion refusé (403) au lieu d'être redirigé : ce
+    déplacement garantit le même comportement partout.
+    """
+    if fonction is None:
+        return
+    fonctions = app.before_request_funcs.get(None) or []
+    if fonction not in fonctions:
+        return
+    fonctions.remove(fonction)
+    fonctions.insert(0, fonction)
 
 
 def create_sso_mode_blueprint(
@@ -377,10 +416,12 @@ def create_sso_mode_blueprint(
             # Retour d'un échec SSO : rediriger vers /oidc/login boucherait, et
             # afficher le formulaire local rouvrirait la porte masquée. On affiche
             # une page de reprise, sans aucun champ de connexion.
-            return current_app.response_class(
-                _PAGE_ECHEC_SSO.replace("{lien}", escape(cible)), mimetype="text/html"
-            )
+            return reponse_echec_sso(cible)
         return redirect(cible)
+
+    # Référence gardée pour que `init_sso_mode` place le masquage en tête des
+    # `before_request`, quel que soit l'ordre d'enregistrement dans l'app.
+    bp.garde_connexion_locale = _masquer_connexion_locale
 
     @bp.app_context_processor
     def _injecter_mode():
@@ -414,13 +455,13 @@ def init_sso_mode(
     app.extensions["fabsuite_sso"] = {
         "mot_de_passe_par_defaut": mot_de_passe_par_defaut
     }
-    app.register_blueprint(
-        create_sso_mode_blueprint(
-            login_paths=login_paths,
-            sso_login_endpoint=sso_login_endpoint,
-            mot_de_passe_par_defaut=mot_de_passe_par_defaut,
-        )
+    blueprint = create_sso_mode_blueprint(
+        login_paths=login_paths,
+        sso_login_endpoint=sso_login_endpoint,
+        mot_de_passe_par_defaut=mot_de_passe_par_defaut,
     )
+    app.register_blueprint(blueprint)
+    _placer_en_tete(app, getattr(blueprint, "garde_connexion_locale", None))
     config = configuration()
     if config is not None:
         # Premier contrôle hors requête : la première page trouve déjà un état.

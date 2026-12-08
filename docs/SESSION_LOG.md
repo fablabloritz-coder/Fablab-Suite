@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P58 : le parcours SSO de FabInventory
+
+**Objectif** : fermer le dernier trou de la pièce 3 — FabInventory n'avait pas de route `/oidc/login`, donc son mode SSO ne masquait rien. Lui donner le même parcours que les quatre autres apps, branché sur le socle commun, sans réécrire la mécanique ni toucher aux rôles.
+
+- `FabInventory/FabInventory/oidc_routes.py` (nouveau) : `/oidc/login` (PKCE S256, `state`, `nonce`, `next` réduit à un chemin interne) et `/oidc/callback` (échange, vérification de l'ID token, nonce, appartenance au groupe admin), tout par `fabsuite_core.oidc`. La session ouverte est **la même** que celle du compte local : `admin_logged_in`, `admin_role=admin`, `admin_username`, `auth_epoch` (sinon `_revoke_stale_admin_session` la viderait aussitôt), plus `oidc_sub` / `oidc_email` que `current_identity()` lit déjà.
+- Masquage : `/admin/login` est maintenant redirigé en mode `sso` par le module partagé, sans condition propre à FabInventory. Le module partagé place désormais sa garde en tête des `before_request` (`_placer_en_tete`) : FabInventory l'enregistre en fin de fichier, après son contrôle CSRF, et un POST aurait été refusé au lieu d'être redirigé.
+- Échec : `sso_mode.reponse_echec_sso()` (extrait dans le socle) rend la page de reprise, sans formulaire local et sans repasser par `/admin/login` : aucune boucle possible, y compris quand `/oidc/login` lui-même échoue.
+- Déconnexion : en mode SSO, `/admin/logout` termine aussi la session du fournisseur ; en mode secours elle reste locale, sinon un fournisseur muet empêcherait de sortir.
+- Rôles intacts : comptes locaux, rôle technicien et portail professeur (jeton) inchangés ; une identité hors du groupe admin est refusée.
+- `docs/IDENTITY.md` §4 ne présente plus FabInventory comme une exception : les cinq apps masquent leur connexion locale.
+- FabInventory 2.15.0 → **2.16.0** ; notes et changelog générés. Aucune des quatre autres apps modifiée, GUI et lanceur non touchés.
+
+**Vérifié**
+- 17 nouveaux tests OIDC (`tests/test_oidc_sso.py`) : SSO désactivé (404 et connexion locale intacte), redirection avec state/nonce/PKCE, `next` externe ignoré, déjà connecté, parcours complet avec session admin et `auth_epoch` valide, `current_identity()` en source `sso`, refus (state, nonce, échange, jeton, non-admin) toujours sans formulaire, déconnexion SSO vs secours, rôle technicien (403 sur `/admin/`), portail professeur public et jeton invalide.
+- `tests/test_sso_mode.py` : le cas « pas de parcours OIDC » est remplacé par la redirection GET/POST et la page de reprise ; bandeau, secours, retour automatique, sonde en erreur et cache inchangés.
+- FabInventory : **49 modules OK** (`tests/run_all.py`). Contrat FabSuite 25 OK (cinq copies identiques), tests `test_sso_mode` des quatre autres apps OK, `ruff` propre.
+- Captures Chromium 1280 px dans `artifacts/p58/` : local (formulaire, aucun bandeau), SSO (redirection vers le fournisseur simulé, aucun formulaire), secours (bandeau + formulaire).
+
+**Non vérifié**
+- Un vrai fournisseur Keycloak (découverte, jetons, signature, groupes), une panne réelle en production et le délai perçu (cache 30 s). La session SSO des captures a été simulée par le fournisseur local, pas par un vrai login Keycloak.
+
+**Prochaine action** : relier les écritures de FabInventory au compte (identifiant stable + nom affiché sur les gestes d'inventaire), comme pour le reste de la suite.
+
 ## 2026-12-08 — P57 : le mode SSO et le mode local de secours
 
 **Objectif** : appliquer la décision de Steven — sans SSO rien ne change ; avec SSO la connexion interne disparaît, même en tapant l'adresse ; si le fournisseur ne répond pas, retour automatique au fonctionnement local avec un bandeau « mode secours ». Aucun bouton à cliquer.
