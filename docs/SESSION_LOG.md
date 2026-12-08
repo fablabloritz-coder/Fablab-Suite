@@ -8440,7 +8440,7 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Aucune modification du lancement des applications ni du mode application.
 
 **Vérifié**
-- Racine : 582 tests OK (5 ignorés), `git diff --check` OK, syntaxe Node des
+- Racine : 584 tests OK (5 ignorés), `git diff --check` OK, syntaxe Node des
   quatre scripts OK. FabHome 70 tests, PWA Fabtrack 3, PretGo 3, FabBoard 4,
   FabInventory 3.
 - Navigateur cloud, largeurs 1280 et 900 px, avant/après sur Fabtrack et
@@ -8448,10 +8448,13 @@ Fabtrack, jamais passes au crible de la campagne de charge.
   Le débordement mesuré reste identique : Fabtrack 1532 px, PretGo 1575 px.
 - Comportement réel avec le script livré : quand l'application a été
   ouverte depuis FabHome, le clic revient à cette fenêtre par `window.opener`
-  sans créer d'onglet et conserve l'URL et un brouillon de formulaire ; sans
-  fenêtre liée, il ouvre un onglet nommé `fabsuite-fabhome`. Icône blanche
-  vérifiée sur PretGo, rendu vérifié sur FabInventory et bouton flottant
-  vérifié sur le dashboard FabBoard.
+  sans créer d'onglet et conserve l'URL et un brouillon de formulaire. Le
+  lancement est mémorisé dans l'onglet (`sessionStorage`), donc le retour
+  survit aux navigations et au rechargement, y compris avec l'en-tête
+  `Referrer-Policy: same-origin` de FabInventory. Sans fenêtre liée, il ouvre
+  un onglet nommé `fabsuite-fabhome`. Icône blanche vérifiée sur PretGo, rendu
+  vérifié sur FabInventory et bouton flottant vérifié sur le dashboard
+  FabBoard.
 
 **Non vérifié**
 - L'ouverture réelle en fenêtre `--app=` sans barre d'adresse sous Windows :

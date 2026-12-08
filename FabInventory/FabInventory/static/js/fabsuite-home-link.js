@@ -4,6 +4,7 @@
 
     var HOME_WINDOW = 'fabsuite-fabhome';
     var COOKIE_NAME = 'fabsuite_home';
+    var OPENED_KEY = 'fabsuite_home_opened';
 
     function cookieHome() {
         var parts = document.cookie ? document.cookie.split(';') : [];
@@ -34,18 +35,25 @@
             + (port ? ':' + port : '') + '/';
     }
 
-    function openedFromHome(url) {
-        if (!window.opener || window.opener.closed) return false;
+    function rememberHomeOpening() {
         try {
-            return Boolean(document.referrer)
-                && new URL(document.referrer).origin === new URL(url).origin;
+            if (window.opener && !window.opener.closed) {
+                window.sessionStorage.setItem(OPENED_KEY, '1');
+            }
+        } catch (error) { /* stockage indisponible : on garde le repli */ }
+    }
+
+    function openedFromHome() {
+        try {
+            return window.sessionStorage.getItem(OPENED_KEY) === '1'
+                && Boolean(window.opener) && !window.opener.closed;
         } catch (error) {
-            return false;
+            return Boolean(window.opener) && !window.opener.closed;
         }
     }
 
     function openHome(link) {
-        if (openedFromHome(link.href)) {
+        if (openedFromHome()) {
             try {
                 window.opener.location.href = link.href;
                 window.opener.focus();
@@ -62,6 +70,7 @@
     var link = document.getElementById('fabsuiteHomeLink');
     if (!link) return;
 
+    rememberHomeOpening();
     link.href = homeUrl(link);
     link.addEventListener('click', function (event) {
         if (event.defaultPrevented || event.button !== 0

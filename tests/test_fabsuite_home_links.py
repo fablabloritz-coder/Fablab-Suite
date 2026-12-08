@@ -41,7 +41,9 @@ class FabSuiteHomeLinkTests(unittest.TestCase):
         self.assertIn("var HOME_WINDOW = 'fabsuite-fabhome';", script)
         self.assertIn('window.open(link.href, HOME_WINDOW', script)
         self.assertIn("window.opener.location.href = link.href", script)
-        self.assertIn("document.referrer", script)
+        self.assertIn("window.sessionStorage.setItem(OPENED_KEY, '1')", script)
+        self.assertIn("window.sessionStorage.getItem(OPENED_KEY)", script)
+        self.assertNotIn("document.referrer", script)
         self.assertIn("document.cookie", script)
         self.assertIn("var port = link.getAttribute('data-fabsuite-home-port')",
                       script)
