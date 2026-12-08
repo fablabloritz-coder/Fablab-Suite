@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P56 : le sélecteur de profil dans FabInventory, et la règle « qui a fait quoi »
+
+**Objectif** : terminer la pièce 3 en branchant le composant dans la cinquième application, et écrire la règle d'attribution des traces d'auteur pour les pièces suivantes — sans toucher au code des quatre autres apps.
+
+- Constat à l'ouverture : contrairement à ce que supposait la consigne, FabInventory n'embarquait **aucune** copie de `fabsuite_core` (ni module, ni gabarit, ni CSS/JS). La copie de Fabtrack a donc été déposée telle quelle dans `FabInventory/FabInventory/fabsuite_core/`, sans une ligne modifiée, et le contrat des copies identiques passe de quatre à **cinq**.
+- `create_profile_blueprint()` enregistré dans `app.py` ; gabarit inclus en haut à gauche du contenu de `base.html`, avec `profil.css` et `profil.js` chargés par le blueprint. Aucune page publique ne demande de connexion, aucun `require_authenticated` rebranché, aucune route existante déplacée.
+- Le composant cherche `fabsuite_admin.logout` ; FabInventory a sa propre route `/admin/logout`. Un petit plan d'alias expose `/fabsuite/deconnexion` qui redirige vers la route historique : « Se déconnecter » fonctionne sans dupliquer le traitement. La connexion continue de passer par `/admin/login` (repli documenté du composant).
+- Pas de déplacement dans l'en-tête : le sélecteur reste en haut à gauche du contenu, comme dans les quatre autres apps ; le passage à droite avant le bouton de thème appartient à la refonte graphique commune.
+- `docs/IDENTITY.md` : nouvelle sous-section « Qui a fait quoi » dans §3 — deux colonnes obligatoires (identifiant stable de `identity.current_identity().identifiant` + nom affiché en instantané), jamais un nom libre comme clé ni en comparaison ; les historiques existants à nom libre restent lisibles et seront rattachés progressivement. La même section fixe la règle Fabtrack : le choix manuel du préparateur disparaît quand le SSO est configuré, reste sinon. Aucun code applicatif pour cette règle dans cette pièce.
+- FabInventory 2.13.2 → **2.14.0** ; notes et changelog générés. GUI, lanceur et les quatre autres applications non touchés.
+
+**Vérifié**
+- FabInventory : 47 modules, **325 tests OK**, dont 11 nouveaux (anonyme, pages publiques 200, connecté avec initiales, déconnexion par l'alias puis la route historique, changement de profil, avatar déposé prioritaire, sans avatar, FabDesk masqué puis visible avec un SSO complet, page de connexion hors gabarit sans sélecteur, CSS/JS servis).
+- Contrat FabSuite : **25 tests OK**, cinq copies de `fabsuite_core` identiques (modules, gabarit, CSS, JS). `ruff check` propre, `changelog_gen --check` et `release_notes_gen --check` OK.
+- Chromium (Playwright), vraie application, base neuve, 1280 px : non connecté (silhouette, « Se connecter ») et connecté (initiales « A », nom, menu complet), plus la page de connexion qui n'hérite pas du gabarit et n'affiche rien. Barre de navigation et document sans débordement à 1280 px. Captures dans `artifacts/p56/`, mesures dans `artifacts/p56/mesures.json`.
+
+**Non vérifié**
+- Le Chrome et le Firefox réels de Steven, un vrai écran de portable, un vrai fournisseur SSO, l'envoi d'avatar depuis l'interface. La session connectée des captures a été forgée avec le signataire de l'application (pas de saisie du mot de passe dans le navigateur).
+
+**Prochaine action** : relier les écritures de chaque application au compte (identifiant stable + nom affiché), en commençant par le choix du préparateur dans Fabtrack quand le SSO sera configuré.
+
 ## 2026-12-08 — P55 : le sélecteur de profil dans FabHome, PretGo et FabBoard
 
 **Objectif** : le même composant que P54, sans réécriture, dans les trois autres applications ; sur l'affichage public de FabBoard, rien qui ressemble à une invitation à se connecter.

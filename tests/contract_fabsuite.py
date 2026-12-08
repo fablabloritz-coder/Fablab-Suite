@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS = ("Fabtrack", "FabBoard", "PretGo", "FabHome")
+# FabInventory est un projet imbriqué : sa copie de `fabsuite_core` vit sous
+# `FabInventory/FabInventory/`. Les cinq copies doivent rester identiques.
+CORE_APPS = APPS + ("FabInventory/FabInventory",)
 MANIFEST_ROUTES = (
     "/api/fabsuite/manifest",
     "/api/fabsuite/health",
@@ -31,7 +34,7 @@ def core_files(app: str) -> dict[str, str]:
 
     Tous les fichiers comptent, pas seulement les modules Python : le
     selecteur de profil embarque aussi son gabarit, son CSS et son JS, qui
-    doivent rester identiques dans les quatre copies.
+    doivent rester identiques dans les cinq copies.
     """
     core = ROOT / app / "fabsuite_core"
     digests = {}
@@ -79,7 +82,7 @@ class FabsuiteCoreCopiesTests(unittest.TestCase):
         reference = core_files(reference_app)
         self.assertTrue(reference, f"{reference_app} : fabsuite_core introuvable")
 
-        for app in APPS[1:]:
+        for app in CORE_APPS[1:]:
             with self.subTest(app=app):
                 self.assertEqual(
                     core_files(app), reference,
@@ -308,9 +311,9 @@ def oidc_module(app: str):
 class OidcModuleContractTests(unittest.TestCase):
     """Le module OIDC est présent, identique et importable dans chaque app."""
 
-    def test_oidc_present_dans_les_quatre_copies(self):
+    def test_oidc_present_dans_les_cinq_copies(self):
         reference = (ROOT / APPS[0] / "fabsuite_core" / "oidc.py").read_bytes()
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 path = ROOT / app / "fabsuite_core" / "oidc.py"
                 self.assertTrue(path.is_file(), f"{app}/fabsuite_core/oidc.py manquant")
@@ -320,7 +323,7 @@ class OidcModuleContractTests(unittest.TestCase):
                 )
 
     def test_oidc_importable_et_inerte_dans_chaque_app(self):
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 module = oidc_module(app)
                 for nom in OIDC_API:
@@ -420,9 +423,9 @@ def identity_module(app: str):
 class IdentityModuleContractTests(unittest.TestCase):
     """Le socle d'identité est present, identique et inerte dans chaque app."""
 
-    def test_identity_present_dans_les_quatre_copies(self):
+    def test_identity_present_dans_les_cinq_copies(self):
         reference = (ROOT / APPS[0] / "fabsuite_core" / "identity.py").read_bytes()
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 path = ROOT / app / "fabsuite_core" / "identity.py"
                 self.assertTrue(path.is_file(), f"{app}/fabsuite_core/identity.py manquant")
@@ -432,7 +435,7 @@ class IdentityModuleContractTests(unittest.TestCase):
                 )
 
     def test_identity_importable_et_inerte_dans_chaque_app(self):
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 module = identity_module(app)
                 for nom in IDENTITY_API:
@@ -470,9 +473,9 @@ def profile_module(app: str):
 class ProfileModuleContractTests(unittest.TestCase):
     """Le selecteur de profil est present, identique et inerte partout."""
 
-    def test_profile_present_dans_les_quatre_copies(self):
+    def test_profile_present_dans_les_cinq_copies(self):
         reference = (ROOT / APPS[0] / "fabsuite_core" / "profile.py").read_bytes()
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 path = ROOT / app / "fabsuite_core" / "profile.py"
                 self.assertTrue(path.is_file(), f"{app}/fabsuite_core/profile.py manquant")
@@ -482,7 +485,7 @@ class ProfileModuleContractTests(unittest.TestCase):
                 )
 
     def test_gabarit_et_assets_presents_dans_chaque_copie(self):
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 core = ROOT / app / "fabsuite_core"
                 for relatif in (
@@ -493,7 +496,7 @@ class ProfileModuleContractTests(unittest.TestCase):
                     self.assertTrue((core / relatif).is_file(), f"{app} : {relatif} manquant")
 
     def test_profile_importable_et_inerte_dans_chaque_app(self):
-        for app in APPS:
+        for app in CORE_APPS:
             with self.subTest(app=app):
                 module = profile_module(app)
                 for nom in PROFILE_API:

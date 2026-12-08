@@ -25,7 +25,7 @@ import shutil
 import tempfile
 import threading
 from datetime import datetime, timedelta
-from flask import Flask, Response, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
+from flask import Flask, Blueprint, Response, render_template, request, redirect, url_for, flash, jsonify, g, send_from_directory, session, abort
 from markupsafe import Markup
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
@@ -36,9 +36,10 @@ from pdf_export import (
     build_master_checklist_pdf,
     build_parc_checklist_pdf,
 )
+from fabsuite_core.profile import create_profile_blueprint
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.13.2"
+APP_VERSION = "2.14.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -128,6 +129,28 @@ _SCRIPT_ASSET_NAME = "inventaire_master.ps1"
 _LAUNCHER_ASSET_NAME = "lancer_inventaire_master.bat"
 
 app.jinja_env.globals["app_version"] = APP_VERSION
+
+# ── SÉLECTEUR DE PROFIL FABLAB SUITE (pièce 3 du plan SSO) ───────────────────
+# Le composant commun vit dans `fabsuite_core/profile.py` — copie identique aux
+# quatre autres applications : gabarit, CSS, JS et changement de profil. Son
+# `app_context_processor` fournit `fs_profil` à toutes les pages ; il n'ajoute
+# aucune exigence de connexion et ne touche à aucune route existante.
+app.register_blueprint(create_profile_blueprint())
+
+# Le composant cherche `fabsuite_admin.login` / `fabsuite_admin.logout`.
+# FabInventory garde ses routes historiques `/admin/login` et `/admin/logout` :
+# ce plan d'alias expose la sortie sous le nom attendu, sans dupliquer la page
+# ni le traitement. `login` reste absent volontairement : `profile` retombe
+# alors sur `/admin/login`, ce qui est le formulaire local existant.
+fabsuite_admin_alias = Blueprint("fabsuite_admin", __name__)
+
+
+@fabsuite_admin_alias.route("/fabsuite/deconnexion", endpoint="logout")
+def _alias_deconnexion():
+    return redirect(url_for("admin_logout"))
+
+
+app.register_blueprint(fabsuite_admin_alias)
 
 # Valeurs historiques connues : les accepter reviendrait a laisser forger un
 # cookie de session admin. Elles sont remplacees par une cle aleatoire.
