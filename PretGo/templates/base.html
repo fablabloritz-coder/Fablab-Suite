@@ -69,7 +69,15 @@
                 {% endif %}
                 <span>{{ theme.nom_application }}</span>
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">
+            <a class="nav-link btn-nav fabsuite-home-link" id="fabsuiteHomeLink"
+               href="{{ request.scheme }}://{{ request.hostname }}:{{ config.get('FABHOME_PORT', '3000') }}/"
+               target="fabsuite-fabhome"
+               data-fabsuite-home-port="{{ config.get('FABHOME_PORT', '3000') }}"
+               title="Retour au lanceur FabHome"
+               aria-label="Retour au lanceur FabHome">
+                <i class="bi bi-house-door-fill"></i>
+            </a>
+            <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
@@ -396,6 +404,10 @@
     })();
     </script>
 
+    <script>
+        window.FABSUITE_HOME_URL = {{ (request.scheme ~ '://' ~ request.hostname ~ ':' ~ config.get('FABHOME_PORT', '3000') ~ '/')|tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='js/fabsuite-home-link.js') }}?v={{ app_version }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

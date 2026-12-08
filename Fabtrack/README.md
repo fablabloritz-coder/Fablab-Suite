@@ -633,6 +633,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.22.1 — 2026-12-08
+
+#### Retour discret au lanceur FabHome
+
+- Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+
+---
+
 ### v2.22.0 — 2026-12-07
 
 #### Mode application : manifeste PWA

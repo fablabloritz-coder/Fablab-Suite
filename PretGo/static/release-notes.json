@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.28.1",
+      "date": "2026-12-08",
+      "title": "Retour discret au lanceur FabHome",
+      "notes": [
+        "Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.",
+        "Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.28.1"
+    },
+    {
       "version": "1.28.0",
       "date": "2026-12-07",
       "title": "Tournée : ordre de passage par zones",

@@ -60,8 +60,17 @@
             FabTrack
         </a>
 
+        <a class="nav-link fabsuite-home-link" id="fabsuiteHomeLink"
+           href="{{ request.scheme }}://{{ request.hostname }}:{{ config.get('FABHOME_PORT', '3000') }}/"
+           target="fabsuite-fabhome"
+           data-fabsuite-home-port="{{ config.get('FABHOME_PORT', '3000') }}"
+           title="Retour au lanceur FabHome"
+           aria-label="Retour au lanceur FabHome">
+            <i class="bi bi-house-door-fill" aria-hidden="true"></i>
+        </a>
+
         <!-- Toggler (mobile) -->
-        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
+        <button class="navbar-toggler border-0 ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
             <span class="navbar-toggler-icon"></span>
         </button>
 
@@ -422,6 +431,10 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 </div>
 
+<script>
+    window.FABSUITE_HOME_URL = {{ (request.scheme ~ '://' ~ request.hostname ~ ':' ~ config.get('FABHOME_PORT', '3000') ~ '/')|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/fabsuite-home-link.js') }}?v={{ app_version }}"></script>
 <script>
 (function() {
     const STORAGE_KEY = 'fabtrack:last_seen_release';
