@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.16.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -8995,13 +8995,14 @@ def _alias_deconnexion():
 
 app.register_blueprint(fabsuite_admin_alias)
 
-# ── MODE SSO / LOCAL / SECOURS (P57) ─────────────────────────────────────────
-# FabInventory n'a pas encore de route `/oidc/login` : le mode SSO y reste donc
-# sans effet visible et la connexion locale reste ouverte — on ne bloque
-# personne. Le module, le bandeau de secours et l'état de santé sont branchés :
-# le jour où le parcours OIDC existe, il suffira de passer `sso_login_endpoint`.
+# ── SSO FABDESK : PARCOURS OIDC ET MODE LOCAL / SECOURS (P57, P58) ───────────
+# FabInventory a désormais le même parcours OIDC que les quatre autres apps
+# (`/oidc/login`, `/oidc/callback`). Le module partagé peut donc masquer aussi sa
+# page de connexion locale en mode `sso`, comme ailleurs, et son bandeau de
+# secours s'affiche sur les pages autonomes.
 from fabsuite_core import sso_mode  # noqa: E402
 from fabsuite_core.sso_mode import init_sso_mode  # noqa: E402
+from oidc_routes import init_oidc_sso  # noqa: E402
 
 
 def _mot_de_passe_admin_par_defaut():
@@ -9012,6 +9013,7 @@ def _mot_de_passe_admin_par_defaut():
         return False
 
 
+init_oidc_sso(app)
 init_sso_mode(
     app,
     login_paths=("/admin/login",),
