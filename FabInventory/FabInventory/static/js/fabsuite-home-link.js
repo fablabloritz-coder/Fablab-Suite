@@ -34,6 +34,31 @@
             + (port ? ':' + port : '') + '/';
     }
 
+    function openedFromHome(url) {
+        if (!window.opener || window.opener.closed) return false;
+        try {
+            return Boolean(document.referrer)
+                && new URL(document.referrer).origin === new URL(url).origin;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function openHome(link) {
+        if (openedFromHome(link.href)) {
+            try {
+                window.opener.location.href = link.href;
+                window.opener.focus();
+                return;
+            } catch (error) { /* repli sur la fenêtre nommée */ }
+        }
+        var home = window.open(link.href, HOME_WINDOW,
+            'popup=yes,width=1280,height=900');
+        if (home) {
+            try { home.focus(); } catch (error) { /* deja au premier plan */ }
+        }
+    }
+
     var link = document.getElementById('fabsuiteHomeLink');
     if (!link) return;
 
@@ -45,10 +70,6 @@
             return;
         }
         event.preventDefault();
-        var home = window.open(link.href, HOME_WINDOW,
-            'popup=yes,width=1280,height=900');
-        if (home) {
-            try { home.focus(); } catch (error) { /* deja au premier plan */ }
-        }
+        openHome(link);
     });
 })();

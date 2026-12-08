@@ -306,7 +306,7 @@ liste, sinon un client peut usurper son adresse.
 #### Retour discret au lanceur FabHome
 
 - Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
-- Si FabHome est déjà ouvert, sa fenêtre est réutilisée ; sinon il s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+- Quand l'application a été ouverte depuis FabHome, le bouton ramène à cette fenêtre existante ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
 
 ---
 

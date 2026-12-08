@@ -17,6 +17,7 @@ services:
       - DB_PATH=/data/fabinventory.db
       - UPLOAD_FOLDER=/data/uploads
       - PORT=5590
+      - FABHOME_PORT=${FABHOME_PORT:-3001}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     restart: unless-stopped
 

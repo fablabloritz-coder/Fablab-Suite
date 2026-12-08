@@ -8446,14 +8446,18 @@ Fabtrack, jamais passes au crible de la campagne de charge.
 - Navigateur cloud, largeurs 1280 et 900 px, avant/après sur Fabtrack et
   PretGo : icône visible, menus mobiles intacts, aucune régression des liens.
   Le débordement mesuré reste identique : Fabtrack 1532 px, PretGo 1575 px.
-- Comportement réel avec le script livré : FabHome ouvert, un clic depuis
-  l'application ne crée aucun onglet, réutilise FabHome et conserve l'URL et
-  un brouillon de formulaire ; FabHome fermé, il ouvre un onglet nommé
-  `fabsuite-fabhome`. Icône blanche vérifiée sur PretGo, rendu vérifié sur
-  FabInventory et bouton flottant vérifié sur le dashboard FabBoard.
+- Comportement réel avec le script livré : quand l'application a été
+  ouverte depuis FabHome, le clic revient à cette fenêtre par `window.opener`
+  sans créer d'onglet et conserve l'URL et un brouillon de formulaire ; sans
+  fenêtre liée, il ouvre un onglet nommé `fabsuite-fabhome`. Icône blanche
+  vérifiée sur PretGo, rendu vérifié sur FabInventory et bouton flottant
+  vérifié sur le dashboard FabBoard.
 
 **Non vérifié**
 - L'ouverture réelle en fenêtre `--app=` sans barre d'adresse sous Windows :
   le navigateur cloud ouvre un onglet ou une fenêtre normale.
 - Les pages FabBoard derrière la connexion administrateur n'ont pas été
   parcourues visuellement ; leur gabarit et leurs tests couvrent le lien.
+- Une application ouverte indépendamment de FabHome ne peut pas retrouver
+  une fenêtre d'une autre origine par son seul nom : le repli ouvre alors
+  FabHome dans une nouvelle fenêtre.

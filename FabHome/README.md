@@ -277,7 +277,7 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 #### Retour des applications vers le lanceur
 
 - FabHome se nomme pour être retrouvé par les applications et publie son adresse aux quatre apps de la suite.
-- Depuis chaque application, le retour réutilise la fenêtre FabHome déjà ouverte, ou en ouvre une nouvelle, sans quitter la page en cours.
+- Quand l'application a été ouverte depuis FabHome, le retour ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans quitter la page en cours.
 - Le port de FabHome reste configurable ; Docker Compose fournit le port public aux quatre applications.
 
 ---

@@ -40,9 +40,19 @@ class FabSuiteHomeLinkTests(unittest.TestCase):
         script = next(iter(scripts.values()))
         self.assertIn("var HOME_WINDOW = 'fabsuite-fabhome';", script)
         self.assertIn('window.open(link.href, HOME_WINDOW', script)
+        self.assertIn("window.opener.location.href = link.href", script)
+        self.assertIn("document.referrer", script)
         self.assertIn("document.cookie", script)
         self.assertIn("var port = link.getAttribute('data-fabsuite-home-port')",
                       script)
+
+    def test_le_retour_ne_recouvre_pas_le_nom_et_reste_focusable(self):
+        for name, folder in APPS.items():
+            with self.subTest(app=name):
+                css = (folder / 'static' / 'css' / 'style.css').read_text(
+                    encoding='utf-8')
+                self.assertNotIn('inset: 0 -4px', css)
+                self.assertIn('outline: 2px solid currentColor', css)
 
     def test_fabhome_nomme_sa_fenetre_et_publie_son_origine(self):
         include = (ROOT / 'FabHome' / 'templates' /
@@ -54,6 +64,13 @@ class FabSuiteHomeLinkTests(unittest.TestCase):
                 encoding='utf-8')
             self.assertIn("{% include '_suite_window.html' %}", body)
 
+    def test_les_compose_autonomes_connaissent_le_port_fabhome(self):
+        for name, folder in APPS.items():
+            with self.subTest(app=name):
+                compose = (folder / 'docker-compose.yml').read_text(
+                    encoding='utf-8')
+                self.assertIn('FABHOME_PORT', compose)
+
     def test_le_dashboard_fabboard_garde_un_acces_sans_navbar(self):
         dashboard = (APPS['fabboard'] / 'templates' /
                      'dashboard.html').read_text(encoding='utf-8')
@@ -64,6 +81,7 @@ class FabSuiteHomeLinkTests(unittest.TestCase):
                'dashboard.css').read_text(encoding='utf-8')
         self.assertIn('.dashboard-home-link', css)
         self.assertIn('z-index: 900;', css)
+        self.assertIn('outline: 2px solid #f8f9fa', css)
 
 
 if __name__ == '__main__':

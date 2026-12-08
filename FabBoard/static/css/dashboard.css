@@ -1010,6 +1010,10 @@ html {
     color: #fff !important;
     background: rgba(15, 23, 42, 0.6) !important;
 }
+.dashboard-home-link:focus-visible {
+    outline: 2px solid #f8f9fa;
+    outline-offset: 2px;
+}
 
 /* ========== RESPONSIVE ========== */
 @media (max-width: 768px) {
