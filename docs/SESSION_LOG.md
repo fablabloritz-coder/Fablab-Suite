@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P43 : mise de côté, arguments du helper dans les deux formes (GUI 2.7)
+
+**Cause**
+- Chez Steven, la confirmation de mise de côté échouait encore : `ERROR: unknown argument '--name=suite-2026-12-05-154848'`, code 1, aucun déplacement. L'inventaire (`--inventory`) fonctionnait.
+- `_quarantine_worker` envoyait `--name=<nom>` en **un seul token**, alors que le parseur de `fabsuite-ubuntu.sh` attend `--name` puis la valeur (`$2`, `shift 2`). Le premier `--name=...` était avalé comme nom d'application (`LOG_APP`), le second tombait dans le `*)` final ; avec un seul nom, l'argument disparaissait même sans erreur.
+
+**Construit**
+- GUI : `--confirm`, puis `--name`, `<nom>` pour chaque snapshot. `helper_arguments()` construit la liste de tokens une seule fois, utilisée par `_helper_command` (quoting inclus) et par les tests croisés ; l'action composée `reset-password --confirm --generate` reste découpée correctement.
+- Helper : le parseur ramène `--flag=valeur` à deux tokens pour les neuf flags à valeur (`--env-file`, `--snapshot`, `--dest`, `--source`, `--name`, `--target`, `--max-age-days`, `--notify-service`, `--notify-code`), avant le `case` ; les `shift 2` existants et les flags booléens ne changent pas.
+- Argument refusé : `ArgumentHelperRefuse` (sous-classe de `HelperTropAncien`) affiche un message français qui nomme l'action, l'argument et le geste (« ↑ Upload fichiers », puis « Mettre à jour »), sans ligne `ERROR:`. La mise de côté et la vérification en bénéficient.
+- Audit GUI → parseur : seul `quarantine` était fautif. Déjà corrects : `restore` (`--snapshot`, `--dest`, `--source`), `volumes` (`--snapshot`), `verify` (`--all`, `--manual`), `cleanup-safe` (`--confirm`), `notify-reset` (`--notify-service`), `quarantine --inventory`, `reset-password` (action + flags), `logs` + application. `docker compose logs --tail=300` et `docker exec` ne passent pas par ce parseur.
+
+**Versions**
+- GUI FabSuite 2.6 → 2.7 ; cache du lanceur 8 → 9 ; `HELPER_VERSION` → `2026-12-08-snapshots-invalides-v27`. Aucune des cinq applications ne change de version.
+
+**Vérifié**
+- `tests/test_helper_arguments.py` : la forme `=` à deux noms reproduit l'échec réel (code 1, aucun déplacement) avant correctif, puis déplace les deux snapshots ; un seul `--name=` ne disparaît plus ; les deux formes passent par le vrai parseur et le vrai dispatch `quarantine` (faux `suite_backup.py`) ; les 38 formes action/arguments du GUI sont acceptées ; le message d'argument refusé nomme action et argument.
+- Racine : 605 tests OK (5 skips), `ruff check` et `bash -n fabsuite-ubuntu.sh` OK.
+
+**Non vérifié**
+- Aucun accès au serveur de Steven : le clic Tk réel, l'upload du helper v27 et le déplacement des trois snapshots sur son installation restent à confirmer chez lui.
+
+**Prochaine action** : Steven relance le lanceur (`run_fabsuite_ssh.ps1`, cache 9), clique sur « Mettre de côté les snapshots invalides », confirme : les trois noms passent et se retrouvent dans `<racine>/invalides/`.
+
+---
+
 ## 2026-12-08 — P42 : toutes les salles Pronote et classement par paquet
 
 **Cause**
