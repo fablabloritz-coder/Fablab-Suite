@@ -951,6 +951,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.28.1 — 2026-12-08
+
+#### Retour discret au lanceur FabHome
+
+- Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
+- Si FabHome est déjà ouvert, sa fenêtre est réutilisée ; sinon il s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+
+---
+
 ### v1.28.0 — 2026-12-07
 
 #### Tournée : ordre de passage par zones

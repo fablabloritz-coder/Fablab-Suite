@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.13.1",
+      "date": "2026-12-08",
+      "title": "Retour discret au lanceur FabHome",
+      "notes": [
+        "Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.",
+        "Si FabHome est déjà ouvert, sa fenêtre est réutilisée ; sinon il s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.13.1"
+    },
+    {
       "version": "2.13.0",
       "date": "2026-12-07",
       "title": "Mode application : manifeste PWA",
