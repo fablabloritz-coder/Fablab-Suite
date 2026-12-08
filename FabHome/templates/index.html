@@ -5,6 +5,12 @@
 {% set bento_cols = (settings.get('grid_cols', '4')|int) * bento_unit %}
 
 {% block content %}
+{# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, au-dessus
+   de l'en-tête de FabHome dont les boutons ne changent pas. #}
+<div class="fs-profil-barre">
+    {% include "fabsuite_profil/selecteur.html" %}
+</div>
+
 <!-- ═══ HEADER SYSTÈME ═══ -->
 <header class="system-header">
     <!-- Profil + Logo -->

@@ -966,6 +966,41 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.31.0 — 2026-12-08
+
+#### Le sélecteur de profil dans PretGo
+
+- En haut à gauche de chaque page, une pastille indique qui est connecté : silhouette discrète sans session, initiales avec un compte local.
+- Le menu propose « Se connecter », puis le nom, « Changer de profil » et « Se déconnecter » une fois connecté.
+- L'avatar se dépose à la main dans static/avatars/ ; sinon les initiales prennent le relais, dans une couleur stable par personne.
+- Prêts, réservations et fiches restent consultables sans compte ; la barre de navigation et ses boutons ne changent pas.
+
+---
+
+### v1.30.1 — 2026-12-08
+
+#### Les personnes sans salle restent visibles dans la tournée
+
+- Un professeur ou un personnel sans salle connue n'est plus muet : la page Tournée du jour affiche une carte « Sans salle — à localiser » et la feuille imprimable une section dédiée, avec le badge « Salle inconnue » et la raison sur la ligne (pas d'emploi du temps, salle absente de l'EDT, aucun cours ni salle des professeurs connu).
+- Aucune salle n'est inventée et personne n'est supprimé : la personne garde son nom, sa classe ou fonction et son matériel. Une leçon dont la salle manque dans Pronote est libellée « Salle inconnue » au lieu d'un code interne.
+- Un même professeur saisi sous deux identifiants (par exemple DORN Daniel et #DORN) est fusionné en une seule ligne : matériels repris et mention « Doublon d'identifiant … fusionné ». Un nom seul n'est rapproché que s'il ne correspond qu'à une personne de la tournée, jamais au hasard.
+- La feuille imprimable garde ses compteurs d'arrêts et d'élèves : la section Sans salle est comptée à part et n'ajoute aucune heure ni aucun arrêt fictif.
+
+---
+
+### v1.30.0 — 2026-12-08
+
+#### Tournée imprimable lisible sur papier
+
+- La feuille imprimable est découpée en sections par zone (LOBEAU, VALLIN, GÉOMÈTRES, cas particuliers / administration), avec les horaires rappelés dans chaque section : le document se lit en marchant, sans retraverser un bâtiment dans les deux sens.
+- Colonnes fixes et complètes : Fait, Heure, Salle, Professeur, Classe, Élève, Matériel. Les en-têtes de colonnes sont répétés en haut de chaque page et plus aucun texte ne se superpose.
+- Pagination A4 maîtrisée : une zone qui ne tient pas sur la page restante commence sur la page suivante, une ligne n'est jamais coupée, et les pages suivantes portent « Tournée (suite) », la date, l'établissement et leurs en-têtes de colonnes.
+- En-tête du document : date, établissement, nombre de salles, d'arrêts et d'élèves, heure d'impression et ordre de visite. Le pied de page indique « page 2 / 4 ».
+- Noms longs et salles particulières (Forum, Multimédia, PSDS, administration) gérés par retour à la ligne et césure des lieux et du matériel, sans couper un nom de personne ; un arrêt sans heure reste lisible.
+- Rien ne change à l'écran : la page Tournée du jour garde ses boutons et son lien « Planning du jour (imprimable) ». La feuille ne lit que les données déjà affichées et n'écrit jamais dans Pronote.
+
+---
+
 ### v1.29.0 — 2026-12-08
 
 #### Toutes les salles Pronote et classement par paquet

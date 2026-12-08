@@ -628,6 +628,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.19.0 — 2026-12-08
+
+#### Le sélecteur de profil sur FabBoard
+
+- Sur un écran TV sans compte ouvert, rien ne change : aucune plaque de connexion n'apparaît sur l'affichage public.
+- Dès qu'un compte local est ouvert, une pastille discrète se pose en haut à gauche de la TV ; sur les pages Slides, Paramètres et Médias, elle prend place à gauche de la barre.
+- Le menu montre les initiales, le nom, « Changer de profil » et « Se déconnecter » ; un avatar déposé à la main dans static/avatars/ remplace les initiales.
+- Les slides, les widgets et les réglages ne changent pas : le sélecteur flotte au-dessus sans déplacer la mise en page.
+
+---
+
 ### v3.18.2 — 2026-12-08
 
 #### Retrait de l'icône maison et du bouton flottant

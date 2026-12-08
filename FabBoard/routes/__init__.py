@@ -4,10 +4,11 @@ FabBoard — Enregistrement des blueprints
 
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
+from fabsuite_core.profile import create_profile_blueprint
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.18.2"
+APP_VERSION = "3.19.0"
 
 
 def _health_check():
@@ -102,6 +103,10 @@ def register_blueprints(app):
         health_fn=_health_check,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
 
     # Démarrage sans jeton autorisé : les widgets PretGo seront indisponibles,
     # mais FabBoard continue de servir et le journal explique la configuration.

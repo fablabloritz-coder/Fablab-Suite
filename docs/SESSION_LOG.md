@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-08 — P55 : le sélecteur de profil dans FabHome, PretGo et FabBoard
+
+**Objectif** : le même composant que P54, sans réécriture, dans les trois autres applications ; sur l'affichage public de FabBoard, rien qui ressemble à une invitation à se connecter.
+
+- `create_profile_blueprint()` enregistré dans les trois applications ; gabarit inclus en haut à gauche du contenu, CSS et JS chargés de la même façon que dans Fabtrack. Les copies de `fabsuite_core` restent identiques octet pour octet (contrat en CI).
+- FabHome : lanceur, réglages des outils, raccourcis et tableau de bord (le gabarit commun ne s'applique pas aux pages autonomes du lanceur, chacune reçoit les deux lignes de CSS/JS). PretGo : `base.html`, donc toutes les pages qui en héritent. FabBoard : à gauche de la barre sur Slides, Paramètres et Médias.
+- Affichage public de FabBoard repéré dans `FabBoard/routes/pages.py` : `/` et `/ecran/<n>` rendent `dashboard.html`, le gabarit TV (navbar masquée). Le sélecteur y est conditionné par `fs_profil.authentifie` : invisible sans session, flottant au-dessus des slides (`position: fixed`, réglage dans `dashboard.css`) dès qu'un compte local est ouvert. Aucune plaque « Se connecter » sur un écran de couloir.
+- Aucune page publique ne demande de connexion, aucun `require_authenticated` rebranché, `auth.py` inchangé. Les boutons existants et leur charte ne changent pas.
+- Versions : FabHome 1.38.3 → **1.39.0**, PretGo 1.30.1 → **1.31.0**, FabBoard 3.18.2 → **3.19.0** ; notes + changelog générés, `docs/IDENTITY.md` mis à jour. GUI et lanceur non touchés.
+
+**Vérifié**
+- Tests racine (contrat des quatre copies inclus) et suites des trois applications ; `ruff check` propre.
+- Chromium (Playwright), vraie application, base neuve, à 1280 px : non connecté et connecté avec compte local pour chaque application ; FabBoard en plus sur la TV sans session (aucun sélecteur) et avec session (pastille). Captures dans `artifacts/p55/`, mesures dans `artifacts/p55/mesures.json`.
+
+**Non vérifié**
+- Le Chrome et le Firefox réels de Steven, un vrai écran de portable, un vrai fournisseur SSO. Le menu n'a pas été testé au clavier au-delà d'Échap.
+
+**Prochaine action** : brancher le sélecteur dans FabInventory, puis relier les écritures de chaque application au compte, application par application.
+
 ## 2026-12-08 — P54 : le sélecteur de profil, dans Fabtrack (pièce 3 du plan SSO)
 
 **Objectif** : un composant commun qui montre qui agit, branché d'abord sur Fabtrack, sans toucher aux boutons existants ni exiger de connexion pour lire.

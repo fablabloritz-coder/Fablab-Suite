@@ -15,6 +15,16 @@
 {% endblock %}
 
 {% block content %}
+{# Affichage public de FabBoard (écran TV du couloir) : aucune plaque
+   « Se connecter » quand personne n'est connecté — le sélecteur n'apparaît
+   que si le compte local est ouvert, et flotte au-dessus des slides sans
+   modifier leur mise en page. #}
+{% if fs_profil and fs_profil.authentifie %}
+<div class="fs-profil-barre fs-profil-flottant">
+    {% include "fabsuite_profil/selecteur.html" %}
+</div>
+{% endif %}
+
 <!-- Bandeau d'état manuel : non bloquant, au-dessus des slides et sous l'overlay prioritaire. -->
 <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
     <i class="bi bi-megaphone-fill" aria-hidden="true"></i>
