@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-08 — Nettoyage de l'installation : inventaire d'abord, suppression explicite (GUI 2.5)
+
+**Cause**
+- L'installation conserve un conteneur Docker legacy `fabstock` arrêté (code 128, projet `/home/steven/fabsuite`), un ancien dossier `fabsuite`, deux copies du helper et de `suite_backup.py` (INSTALL_DIR et SCRIPT_DIR), ainsi que d'éventuels vieux caches Windows et archives téléchargées. Aucun écran ne permettait de distinguer un reste d'un dossier de données.
+
+**Construit**
+- Onglet **Nettoyage** dans Serveur SSH : inventaire en lecture seule, puis suppression uniquement après case cochée et confirmation explicite. La page affiche nom, type, taille, dernière modification ou utilisation, la raison du signalement et l'action recommandée.
+- Inventaire serveur : conteneur `fabstock` (projet, état, code de sortie, date d'arrêt, volumes montés), dossier legacy, INSTALL_DIR, SCRIPT_DIR, sauvegardes, copies du helper et du module, unités systemd contenant encore l'ancien chemin. Inventaire local : cache actif, anciens dossiers `ssh-gui-*`, archives FabLab Suite de Téléchargements.
+- Le conteneur legacy arrêté est le seul élément serveur supprimable : `docker rm fabstock`, sans `-v`, après une seconde inspection. Aucun volume, aucun dossier de données, aucun fichier de sauvegarde n'est proposé. Les deux copies du helper et du module sont conservées : les timers utilisent la copie INSTALL_DIR, le GUI la copie SCRIPT_DIR, et les deux sont réellement utilisées.
+- Un ancien chemin systemd est signalé sans suppression, avec renvoi vers la réinstallation des timers. L'ancien dossier `fabsuite` est seulement signalé : il peut contenir des données.
+- Côté Windows, seuls les anciens caches `ssh-gui-*` de plus de 7 jours et les archives de plus de 30 jours sont supprimables. Suppression fichier par fichier puis dossiers vides, sans `rm -rf` ni `shutil.rmtree` ; tout lien symbolique, chemin hors racine ou type inconnu est refusé. Chaque action écrit `debut-suppression`, `supprime`, `deja-absent` ou `echec` dans `%LOCALAPPDATA%\FabSuite\nettoyage.log`.
+- Un élément déjà absent est un succès journalisé, pas une erreur. Les refus répètent la cause et l'action faisable depuis la page.
+- `suite_cleanup.py` est ajouté au cache du lanceur Windows ; schéma du cache 6 → 7. Aucune fonctionnalité de tournée, de sauvegarde, d'application métier ni de restauration n'est modifiée.
+
+**Versions**
+- GUI FabSuite 2.4 → 2.5 ; cache du lanceur 6 → 7. Aucune des cinq applications ne change de version. Release GUI 2.5 : https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabsuite-gui-v2.5
+
+**Vérifié**
+- `tests.test_suite_cleanup` : 17 OK (classification legacy/sain/protégé, tailles, absences, refus volume/données/hors-racine/lien symbolique, journal, déjà absent).
+- `tests.test_ssh_gui_cleanup` : 10 OK (inventaire, sélection protégée, conteneur revalidé, `docker rm` sans `-v`, journal, commande de lecture sans suppression).
+- Racine : 578 tests OK (5 skips) ; `ruff check`, `py_compile`, `node --check web/js/app.js` et `git diff --check` OK.
+- Chromium sur inventaire simulé : onglet Nettoyage, conteneur legacy coché, compteur « Supprimer la sélection (1) », volume et dossier legacy sans case, confirmation explicite. Captures : `artifacts/nettoyage-onglet.png` et `artifacts/nettoyage-confirmation.png`.
+
+**Non vérifié**
+- Aucun accès au vrai serveur : le conteneur, les tailles, les volumes, les unités systemd et les chemins réels n'ont pas été lus ici. Le premier clic sur « Analyser » sur le serveur doit confirmer l'inventaire ; aucune suppression réelle n'a été exécutée.
+- Le rendu a été vérifié à 936 px de large avec un inventaire simulé, pas sur le poste Windows ni avec Docker réel.
+
+**Prochaine action** : Steven ouvre Serveur SSH → Nettoyage, clique sur « Analyser », vérifie que le conteneur `fabstock` est bien arrêté et que ses volumes sont listés comme protégés, puis ne coche que le conteneur s'il veut le retirer. Il relit ensuite l'inventaire et consulte le journal.
+
+---
+
 ## 2026-12-07 — Tournée PretGo : ordre de passage par zones (PretGo 1.28.0)
 
 **Cause**
