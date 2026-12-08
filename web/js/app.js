@@ -975,14 +975,20 @@ const NOTIFY_FORMAT_LABELS = {
 // Discord refuse un JSON sans champ `content` : une URL Discord sans format
 // explicite est la cause du « Cannot send an empty message » constate.
 function notifyFormatFromUrl(url) {
-  const texte = String(url || "").toLowerCase();
+  let adresse;
+  try {
+    adresse = new URL(String(url || "").trim());
+  } catch (e) {
+    return "";
+  }
+  const hote = adresse.hostname.toLowerCase();
   if (
-    texte.includes("discord.com/api/webhooks") ||
-    texte.includes("discordapp.com/api/webhooks")
+    (hote === "discord.com" || hote === "discordapp.com") &&
+    adresse.pathname.startsWith("/api/webhooks")
   ) {
     return "discord";
   }
-  if (texte.includes("hooks.slack.com")) return "slack";
+  if (hote === "hooks.slack.com") return "slack";
   return "";
 }
 
