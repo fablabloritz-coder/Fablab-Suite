@@ -15,18 +15,18 @@ action imperative.
 - **Contenu** : 1200 px centrés, marges 28 px, titres 26 px en 700 et phrase grise. Cartes blanches, bordure 1 px `#e3e5ea`, rayon 12 px (10 px pour les petites), sans ombre ; boutons, onglets et sélecteur à 44 px. Pied de 44 px à deux zones, sans nom d'application ni version.
 - **Connexion et back-office** : icône seule de 34 px dans la barre de la carte. Le paramètre `logo_url` de `fabsuite_core/auth.py` est optionnel : les quatre autres apps gardent l'ancien logo « FL » de 44 px.
 - **Mouvements** : `fabsuite-anim.css` est chargé et les classes `fs-anim-page`, `fs-anim-carte` et `fs-anim-bouton` sont posées une fois par élément. Durées mesurées à 140 ms ; `prefers-reduced-motion` coupe tout.
-- **Logo** : le fichier `combo_track.png` n'est pas arrivé dans le dossier de travail. Le gabarit le prend automatiquement dès qu'il est présent ; en attendant, le repli affiche l'icône 36 px et le mot « FabTrack ».
+- **Logo combo** : le fichier de Steven (`combo_track.png`, 249x80, 2237 octets, commit `0238da2`) est branché directement dans le gabarit. Il mesure 40 px de haut (125x40) et 34 px sous 700 px (106x34). L'ancien repli icône 36 px + mot est retiré.
 
 **Vérifié**
-- Captures Playwright 1440 px avant/après sur les neuf pages, plus 1440 px sombre, 390 px et menu ouvert, et la connexion. Dossier `artifacts/coquille-fabtrack-2.24.0/` (non versionné). Aucun débordement à 1440, 1400, 1280, 1200 et 390 px.
-- FabTrack : **161 tests OK** ; suite racine et contrat OK (6 ignorés) ; `ruff` propre.
-- Mesures : en-tête 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), pastille 30 px, cible de bouton 44 px, logo de repli 36 px (34 px sous 700 px), connexion 34 px. Le logo combo est prévu à 40 px ; FabHome et FabInventory sont à 40 px.
+- Captures Playwright 1440 px avant/après sur les neuf pages, plus 1440 px sombre, 390 px et menu ouvert, la connexion, et l'en-tête seul avant/après à 1440, 1280 et 390 px. Dossier `artifacts/coquille-fabtrack-2.24.0/` (non versionné). Aucun débordement à 1440, 1400, 1280, 1200 et 390 px.
+- FabTrack : **162 tests OK** (dont un test du logo combo dans l'en-tête) ; suite racine et contrat OK (6 ignorés) ; `ruff` et `py_compile` propres.
+- Mesures : en-tête 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), pastille 30 px, cible de bouton 44 px. Logo combo 40 px (125x40) à 1440 et 1280, 34 px (106x34) à 390, image 249x80 non déformée ; connexion 34x34, icône seule. FabHome et FabInventory sont à 40 px.
 
 **Non vérifié**
-- Le logo combo : le fichier joint au message n'a pas été écrit dans le dossier. Le rendu final du logo, à 40 px, reste à voir.
-- Le serveur de Steven et les données réelles. Les captures utilisent la base de démonstration et le forfait Loritz.
+- Le serveur de Steven et les vraies données. Les captures utilisent la base de démonstration et le forfait Loritz.
+- Le rendu sur l'écran physique de Steven (densité, netteté du PNG à 2x).
 
-**Prochaine action** : déposer `combo_track.png` dans `Fabtrack/static/img/`, recharger `/`, vérifier le logo à 40 px (34 px sous 700 px), puis regarder l'en-tête à 1200, 1280 et 390 px.
+**Prochaine action** : Steven ouvre la bêta FabTrack et regarde l'en-tête à 1440, 1280 et 390 px, en clair et en sombre, puis la page de connexion.
 
 ## 2026-12-09 — Page d'essai des animations sur la beta
 

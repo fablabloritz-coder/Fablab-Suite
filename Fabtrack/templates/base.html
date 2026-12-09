@@ -61,15 +61,9 @@
 <!-- ===== NAVBAR ===== -->
 <nav class="navbar navbar-expand-xxl navbar-dark navbar-fabtrack sticky-top">
     <div class="container-fluid ft-entete">
-        <!-- Marque : logo combo 40 px, ou repli icone + nom si le fichier manque. -->
+        <!-- Marque : le logo combo de Steven, une image, 40 px de haut. -->
         <a class="navbar-brand ft-marque" href="/" aria-label="FabTrack, accueil">
-            {% if brand_logo %}
-            <img class="ft-logo" src="{{ url_for('static', filename=brand_logo) }}" alt="FabTrack">
-            {% else %}
-            <img class="ft-logo-repli" src="{{ url_for('static', filename='img/Fabtrack (clair).png') }}" alt="" height="36" id="navLogoLight">
-            <img class="ft-logo-repli" src="{{ url_for('static', filename='img/Fabtrack (sombre).png') }}" alt="" height="36" id="navLogoDark" style="display:none;">
-            <span class="ft-marque-nom">FabTrack</span>
-            {% endif %}
+            <img class="ft-logo" src="{{ url_for('static', filename='img/combo_track.png') }}" alt="FabTrack">
         </a>
 
         <!-- Toggler (mobile) -->
@@ -331,19 +325,12 @@ function toggleDarkMode() {
 function updateDarkModeUI(theme) {
     const icon = document.getElementById('darkIcon');
     const cssLink = document.getElementById('darkModeCSS');
-    const logoLight = document.getElementById('navLogoLight');
-    const logoDark = document.getElementById('navLogoDark');
-
     if (theme === 'dark') {
         icon.className = 'bi bi-sun-fill';
         cssLink.disabled = false;
-        if (logoLight) logoLight.style.display = 'none';
-        if (logoDark) logoDark.style.display = '';
     } else {
         icon.className = 'bi bi-moon-fill';
         cssLink.disabled = true;
-        if (logoLight) logoLight.style.display = '';
-        if (logoDark) logoDark.style.display = 'none';
     }
 }
 
