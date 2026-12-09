@@ -449,8 +449,8 @@ def home():
     settings = models.get_settings(get_current_profile_id())
     is_admin = bool(session.get('admin_logged_in'))
     edit_mode = is_admin and request.args.get('edition') == '1'
-    # Une seule lecture des apps annoncées : elle alimente les tuiles, le
-    # bandeau et le pied de page.
+    # Une seule lecture des apps annoncées : elle alimente les tuiles et le
+    # bandeau de l'accueil.
     suite_apps = models.get_suite_apps()
     tools = _tools(settings, suite_apps)
     return render_template(
@@ -461,6 +461,7 @@ def home():
         edit_mode=edit_mode,
         **_auth_links(),
         date_label=_date_label(),
+        search_provider=(settings.get('search_provider') or 'google'),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(suite_apps),
         releases_url=f'https://github.com/{GITHUB_REPOSITORY}/releases',
@@ -468,7 +469,6 @@ def home():
         shortcut_groups=_shortcut_group_tree(
             visible_only=True, include_empty=False,
             window_targets=_window_targets(tools)),
-        versions=_versions(suite_apps),
     )
 
 

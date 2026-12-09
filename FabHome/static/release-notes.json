@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.41.0",
+      "date": "2026-12-09",
+      "title": "P62 — la coquille commune dans FabHome",
+      "notes": [
+        "En-tête commun : barre encre #292d30 de 64 px, filet d'accent FabHome #f9dd70 de 5 px, logo FabHome et « Loritz'Labs ». Date, recherche web, « Installer l'application », badge de mise à jour, cloche, bascule de thème, mode édition et compte tiennent sur la même barre.",
+        "Une seule règle de connexion : bouton « Connexion » hors session ; pastille ronde avec les initiales et le nom du compte en session, avec « Changer de profil » et « Se déconnecter » dans le menu. Le sélecteur de profil ne figure plus dans le corps du lanceur.",
+        "Pied de page à deux zones : la marque à gauche, la version et le lien « Nouveautés » à droite. Ce lien lit les notes de FabHome, jamais celles d'une autre application.",
+        "Les cartes d'application gardent leur forme, leur voile photo, leur ombre et leur survol ; seule la couleur suit la palette. Raccourcis, catégories, mode édition, CPU/RAM/disque, météo et thèmes clair et sombre ne changent pas. Animations de 140 ms au plus."
+      ]
+    },
+    {
       "version": "1.40.0",
       "date": "2026-12-08",
       "title": "P57 — mode SSO, mode local et mode secours",

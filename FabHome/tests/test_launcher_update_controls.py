@@ -210,9 +210,14 @@ class LauncherMarkupTest(unittest.TestCase):
         self.assertIsNotNone(button)
         classes = set(
             re.search(r'class="([^"]*)"', button.group(0)).group(1).split())
-        self.assertTrue({"btn", "btn-sm"} <= classes)
-        self.assertIn("Vérifier", body)
-        self.assertIn("data-lz-check-label", body)
+        # Le bouton passe dans l'en-tête commun : icône seule, libellé accessible.
+        self.assertIn("lz-check", classes)
+        self.assertIn(
+            'aria-label="Vérifier les mises à jour maintenant"',
+            button.group(0))
+        # L'état lu par launcher.js reste dans le pied, sans affichage.
+        self.assertIn("data-lz-check-when", body)
+        self.assertNotIn("data-lz-check-label", body)
 
     def test_le_poste_de_verification_porte_le_jeton_csrf(self):
         body = self._home()

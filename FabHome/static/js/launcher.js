@@ -719,3 +719,24 @@
 
     if (libraryGrid) loadLibrary();
 })();
+
+/* Recherche web de l'en-tête commun : même fournisseur que le tableau de bord. */
+(function () {
+    'use strict';
+    var form = document.querySelector('[data-lz-search]');
+    if (!form) return;
+    var providers = {
+        google: 'https://www.google.com/search?q=',
+        bing: 'https://www.bing.com/search?q=',
+        startpage: 'https://www.startpage.com/sp/search?query='
+    };
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var input = form.querySelector('input[name="q"]');
+        var query = input ? input.value.trim() : '';
+        if (!query) return;
+        var base = providers[form.dataset.provider] || providers.google;
+        window.open(base + encodeURIComponent(query), '_blank', 'noopener');
+        input.value = '';
+    });
+})();

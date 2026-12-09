@@ -2281,3 +2281,66 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         animation: none;
     }
 }
+
+/* ============================================
+   Pied de page commun (tableau de bord)
+   Une marque à gauche, la version et « Nouveautés » à droite.
+   Même filet d'accent FabHome de 5 px que le lanceur.
+   ============================================ */
+.fh-pied {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-top: 5px solid #f9dd70;
+    background: var(--bs-body-bg, #fff);
+    color: #6c757d;
+    font-size: 0.78rem;
+}
+
+.fh-pied-boite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.fh-pied-marque {
+    color: var(--bs-body-color, #212529);
+    font-weight: 600;
+}
+
+.fh-pied-fin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.fh-pied-version {
+    color: var(--bs-body-color, #212529);
+}
+
+.fh-pied-lien {
+    color: #6c757d;
+    text-decoration: none;
+    transition: color 0.14s ease;
+}
+
+.fh-pied-lien:hover,
+.fh-pied-lien:focus {
+    color: #a16207;
+    text-decoration: none;
+}
+
+[data-bs-theme="dark"] .fh-pied {
+    background: var(--bs-body-bg, #212529);
+}
+
+[data-bs-theme="dark"] .fh-pied-marque,
+[data-bs-theme="dark"] .fh-pied-version {
+    color: var(--bs-body-color, #dee2e6);
+}
+
+[data-bs-theme="dark"] .fh-pied-lien:hover,
+[data-bs-theme="dark"] .fh-pied-lien:focus {
+    color: #f9dd70;
+}

@@ -137,20 +137,22 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     # ── Pied de page et mises à jour ─────────────────────
 
-    def test_pied_de_page_liste_les_versions(self):
+    def test_pied_de_page_une_marque_et_une_version(self):
+        """Deux zones : la marque à gauche, la version et Nouveautés à droite."""
         from routes import APP_VERSION
         body = self._home()
-        self.assertIn('class="lz-foot"', body)
-        self.assertRegex(
-            body,
-            rf'FabHome</span><span class="lz-ver-short">FH</span>\s*'
-            + re.escape(APP_VERSION))
-        for name, short in (('PretGo', 'PG'), ('Fabtrack', 'FT'),
-                            ('FabBoard', 'FB'), ('FabInventory', 'FI')):
-            self.assertRegex(
-                body,
-                rf'{name}</span><span class="lz-ver-short">{short}</span>\s*—')
-        self.assertIn('Vérification des mises à jour', body)
+        pied = re.search(
+            r'<footer class="lz-foot">.*?</footer>', body, re.DOTALL)
+        self.assertIsNotNone(pied)
+        pied = pied.group(0)
+        self.assertEqual(pied.count('lz-foot-marque'), 1)
+        self.assertIn("L'INCUBATEUR Loritz'Labs", pied)
+        self.assertIn(f'v{APP_VERSION}', pied)
+        self.assertEqual(pied.count('Nouveautés'), 1)
+        # Le lien lit les notes de FabHome, jamais celles d'une autre app.
+        self.assertNotIn('fabtrack', pied.lower())
+        self.assertIn('static/release-notes.json', body)
+        self.assertNotIn('fabtrack/static/release-notes.json', body)
 
     def test_pastille_de_mise_a_jour_masquee_par_defaut(self):
         body = self._home()
@@ -163,6 +165,7 @@ class FabHomeLauncherTests(unittest.TestCase):
             'Fablab-Suite/releases"', badge.group(0))
 
     def test_version_dune_app_annoncee_remplace_le_tiret(self):
+        """La version annoncée s'affiche sur la carte, au lieu de « — »."""
         self.models.create_suite_app('https://pretgo.test', {
             'app': 'pretgo', 'name': 'PretGo', 'version': '1.26.0',
             'suite_version': '1.0.0', 'description': 'Prêts',
@@ -175,7 +178,7 @@ class FabHomeLauncherTests(unittest.TestCase):
                     self.models.delete_suite_app(app['id'])
         self.assertRegex(
             body,
-            r'PretGo</span><span class="lz-ver-short">PG</span>\s*1\.26\.0')
+            r'launchpad-app-version">v1\.26\.0</span>')
 
     def test_lien_pretgo_traduit_le_nom_de_service_docker(self):
         # En Docker, PRETGO_URL pointe le service `pretgo` : le navigateur ne
@@ -739,43 +742,30 @@ class FabHomeLauncherTests(unittest.TestCase):
                 hex_value, script,
                 'couleur dupliquée dans launcher.js')
 
-    def test_pied_de_page_ne_force_plus_une_ligne_trop_large(self):
-        """La ligne d'état et les versions peuvent se replier en mobile."""
+    def test_pied_de_page_deux_zones_se_replie_en_mobile(self):
+        """Une marque, une version, un filet d'accent : rien de plus."""
         with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
                   encoding='utf-8') as stream:
             css = stream.read()
 
-        def rule(selector, source, marker=None):
-            bodies = re.findall(
-                rf'{re.escape(selector)}\s*\{{([^}}]*)\}}', source)
-            self.assertTrue(bodies, f'règle absente : {selector}')
-            if marker:
-                bodies = [body for body in bodies if marker in body]
-                self.assertTrue(bodies, f'règle {selector} sans {marker}')
-            return bodies[0]
-
-        # La ligne d'état peut se replier à toutes les largeurs : c'est le
-        # message de mise à jour qui élargissait la page (700 à ~1000 px).
-        base_state = rule('.lz-foot-state', css, 'display: flex')
-        self.assertIn('white-space: normal', base_state)
-        self.assertNotIn('white-space: nowrap', base_state)
-        self.assertIn('flex-wrap: wrap', base_state)
-        shared = re.search(
-            r'\.lz-foot-copy,\s*\.lz-foot-state\s*\{([^}]*)\}', css)
-        self.assertIsNotNone(shared)
-        self.assertIn('min-width: 0', shared.group(1))
-        self.assertIn('overflow-wrap: anywhere', rule('.lz-foot-copy', css))
+        base = re.search(r'\n\.lz-foot\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(base)
+        self.assertIn('flex-wrap: wrap', base.group(1))
+        self.assertIn(
+            'border-top: 5px solid var(--lz-brand-accent)', base.group(1))
 
         mobile = css[css.index('@media (max-width: 700px)'):]
-        mobile_state = rule('.lz-foot-state', mobile)
-        self.assertIn('flex-wrap: wrap', mobile_state)
-        self.assertIn('white-space: normal', mobile_state)
+        mobile_foot = re.search(r'\.lz-foot\s*\{([^}]*)\}', mobile)
+        self.assertIsNotNone(mobile_foot)
+        self.assertIn('flex-direction: column', mobile_foot.group(1))
 
-        # Une entrée par app, séparateurs autonomes : le retour à la ligne se
-        # fait proprement entre deux versions, jamais au milieu d'un numéro.
         body = self.client.get('/').get_data(as_text=True)
-        self.assertEqual(body.count('class="lz-ver"'), 5)
-        self.assertIn('class="lz-sep"', body)
+        pied = body.split('<footer class="lz-foot">', 1)[1]
+        pied = pied.split('</footer>', 1)[0]
+        self.assertEqual(pied.count('lz-foot-marque'), 1)
+        self.assertEqual(pied.count('Nouveautés'), 1)
+        self.assertNotIn('lz-ver', pied)
+        self.assertNotIn('lz-sep', pied)
 
     def test_couleur_preselectionnee_a_la_modification(self):
         raccourci = self.models.create_shortcut(
@@ -882,10 +872,13 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_accueil_montre_la_deconnexion_une_fois_connecte(self):
         body = self.admin.get('/').get_data(as_text=True)
-        self.assertIn('Déconnexion', body)
+        # Une seule règle : la pastille de compte de l'en-tête.
+        self.assertIn('lz-compte-pastille', body)
+        self.assertIn('Se déconnecter', body)
         self.assertIn('/admin/logout', body)
         self.assertIn('>admin<', body)
-        self.assertNotIn('>Connexion<', body.replace('\n', ''))
+        self.assertNotIn('lz-connexion', body)
+        self.assertNotIn('fs-profil-barre', body)
 
     def test_bouton_edition_reserve_a_l_admin(self):
         body = self._home(client=self.admin)
@@ -932,16 +925,13 @@ class FabHomeLauncherTests(unittest.TestCase):
         with patch('routes.launcher.oidc.configuration_depuis_env',
                    return_value=object()):
             body = self._home()
-        # Le bouton « Connexion » de l'en-tête mène au SSO…
+        # Le bouton « Connexion » de l'en-tête mène au SSO.
         ancre = re.search(
-            r'<a class="lz-auth" href="([^"]+)" aria-label="Connexion"',
-            body)
+            r'<a class="lz-connexion" href="([^"]+)"', body)
         self.assertIsNotNone(ancre)
         self.assertIn('/oidc/login', ancre.group(1))
-        # …et le sélecteur de profil partagé garde la porte de secours locale
-        # (arbitrage : le formulaire local reste toujours accessible).
-        self.assertIn('/admin/login', body)
-        self.assertIn('/fabsuite/profil', body)
+        # Aucun second contrôle de connexion dans la page.
+        self.assertNotIn('fs-profil-barre', body)
 
 
     def test_feuille_de_controles_partagee(self):

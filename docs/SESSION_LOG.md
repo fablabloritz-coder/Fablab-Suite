@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Coquille commune : FabHome prend l'en-tete et le pied de la suite
+
+**Objectif** : appliquer a FabHome la coquille commune validee sur FabInventory, sur `beta` seulement, sans reecrire les pages. Aucun merge sur `main`, aucun tag.
+
+- **En-tete** (`templates/launcher.html`, `static/css/launcher.css`) : barre encre `#292d30` de 64 px avec un filet d'accent FabHome `#f9dd70` de 5 px, logo FabHome (`static/img/apps/fabhome.svg`) et « Loritz'Labs ». Elle porte la date, la recherche web (meme `search_provider` que le tableau de bord), « Installer l'application », le badge de mise a jour, le bouton de verification, la cloche, la bascule de theme, le mode edition et le compte.
+- **Une seule regle de connexion** : bouton « Connexion » hors session ; pastille ronde (initiales ou avatar) avec le nom du compte en session, et « Changer de profil » / « Se deconnecter » dans son menu. Le selecteur de profil partage quitte le corps du lanceur ; il reste sur `/tableau-de-bord`, `/outils` et `/raccourcis`.
+- **Pied** (`launcher.html`, `base.html`, `style.css`) : deux zones, la marque a gauche, la version et « Nouveautes » a droite, filet d'accent de 5 px. Le lien ouvre les notes de FabHome (`static/release-notes.json`), jamais celles d'une autre app. La liste des versions installees quitte le pied ; le badge de l'en-tete la resume.
+- **Partiel `_nouveautes.html`** : la modale et son lecteur de notes sortent de `base.html` et servent les deux gabarits ; une seule requete `release-notes.json`. Le lanceur ne chargeait pas `bootstrap.bundle` : la modale ne pouvait pas s'ouvrir, c'est repare.
+- **Preserve** : cartes d'apps (forme, voile photo, ombre, survol), raccourcis et categories, mode edition, tableau de bord (CPU/RAM/disque, meteo, recherche) et ses deux themes. Animations de 140 ms au plus.
+- **Version** : **1.39.0 etait deja publiee et taguee** (`fabhome-v1.39.0`), puis `fabhome-v1.40.0` : la version de ce chantier est **1.41.0**, non publiee et sans tag. README et `release-notes.json` mis a jour.
+
+**Verifie**
+- Captures Playwright a 1440 px, avant et apres : accueil deconnecte, accueil connecte, mode edition des raccourcis, pied, theme sombre, modale Nouveautes, en-tete a 950 px. Dossier `artifacts/fabhome-1.41.0/` (non versionne). Avant : en-tete clair de 84 px, « L » en carre, compte en ligne « Admin · Deconnexion », selecteur de profil en double dans le corps, pied avec versions et « Verifier ». Apres : barre encre de 64 px, filet jaune, pastille de compte, un seul controle, pied a deux zones.
+- Modale « Nouveautes » ouverte depuis le pied (`display: block`, 166 notes, 1.41.0 en tete) ; pas de debordement lateral de 390 a 1440 px ; recherche masquee sous 1121 px ; anneau de focus de 2 px sur les controles ; barre des outils toujours collante au defilement (top 0, apps visibles) ; theme sombre coherent.
+- FabHome : **305 tests, 1 echec** — `/api/health` renvoie 501, **reproduit a l'identique sur l'arbre HEAD non modifie** (prexistant). Racine comme en CI avec le contrat : **OK, 6 ignores**. `ruff check .` propre ; `node --check` sur `launcher.js` et `app.js` OK. `release_notes_gen --check FabHome` OK.
+- Passe de code review : la premiere version laissait la modale inutilisable sur le lanceur, un debordement lateral entre 861 et 1060 px, le JS de la modale duplique dans `base.html` et du CSS mort ; corrige, puis review sans blocage.
+
+**Non verifie**
+- Le rendu sur le serveur de Steven (aucun acces depuis cette session) et les donnees reelles : captures sur une copie de la base de developpement. Le tableau de bord (`/tableau-de-bord`) garde son propre en-tete (sante, meteo, recherche) : seul son pied passe a la coquille commune, l'en-tete est hors de cette passe. `/outils` et `/raccourcis` prennent la barre encre mais gardent leurs liens de retour et leur selecteur de profil dans le corps.
+
+**Prochaine action** : Steven ouvre la beta FabHome (port 3101) et regarde l'accueil connecte et deconnecte, le mode edition, la modale « Nouveautes » et le pied.
+
 ## 2026-12-09 — Boutons de fiche plus visibles, pied de page sans repetition
 
 **Objectif** : sur `beta` seulement, repondre aux deux retours de Steven apres son test de FabInventory 2.18.0 : boutons trop discrets sur `/master/<id>`, pied de page qui repete la marque et la version.

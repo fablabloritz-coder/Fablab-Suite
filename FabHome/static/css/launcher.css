@@ -16,6 +16,9 @@
     --lz-focus-ring: rgba(16, 24, 40, 0.12);
     --lz-font-heading: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
     --lz-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* Coquille commune FabLab Suite : accent FabHome. */
+    --lz-brand-accent: #f9dd70;
+    --lz-brand-accent-fort: #a16207;
 }
 
 body.lz-theme-dark {
@@ -57,18 +60,23 @@ body.lz-page {
 
 /* ── Barre haute ─────────────────────────────────────── */
 
+/* Barre commune : encre #292d30, 64 px, filet d'accent de 5 px. */
 .lz-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 24px 64px;
+    min-height: 64px;
+    padding: 0 24px;
+    background: #292d30;
+    border-bottom: 5px solid var(--lz-brand-accent);
+    color: #f5f2ee;
 }
 
 .lz-brand {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
 }
 
 .lz-brand--link {
@@ -76,31 +84,30 @@ body.lz-page {
     text-decoration: none;
 }
 
+.lz-brand--link:hover,
+.lz-brand--link:focus {
+    color: #fff;
+    text-decoration: none;
+}
+
 .lz-logo {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: var(--lz-primary);
-    color: var(--lz-on-primary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--lz-font-heading);
-    font-size: 15px;
-    font-weight: 700;
+    display: block;
+    width: 34px;
+    height: 34px;
 }
 
 .lz-brandname {
     font-family: var(--lz-font-heading);
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.01em;
+    color: #f5f2ee;
 }
 
 .lz-topright {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
 }
 
 .lz-edit-form {
@@ -335,43 +342,6 @@ body.lz-page {
     font-size: 10.5px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-}
-
-.lz-auth {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border: 1px solid var(--lz-border);
-    border-radius: 8px;
-    color: var(--lz-muted);
-    font-size: 12px;
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.lz-auth:hover {
-    color: var(--lz-text);
-    border-color: var(--lz-border-strong);
-    text-decoration: none;
-}
-
-.lz-auth i {
-    font-size: 14px;
-}
-
-.lz-auth-sep {
-    color: var(--lz-border-strong);
-}
-
-.lz-auth-link {
-    color: var(--lz-muted);
-    text-decoration: none;
-}
-
-.lz-auth-link:hover {
-    color: var(--lz-text);
-    text-decoration: underline;
 }
 
 .lz-back {
@@ -1114,67 +1084,395 @@ body.lz-theme-dark .lz-flash--error {
     font-weight: 500;
 }
 
-/* ── Pied de page (versions) ─────────────────────────── */
+/* ── Contrôles de l'en-tête commun ───────────────────── */
+
+.lz-top .lz-install,
+.lz-top .lz-theme-toggle,
+.lz-top .lz-edit-toggle,
+.lz-top .lz-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 8px;
+    background: transparent;
+    color: #f5f2ee;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.lz-top .lz-install:hover,
+.lz-top .lz-install:focus,
+.lz-top .lz-theme-toggle:hover,
+.lz-top .lz-theme-toggle:focus,
+.lz-top .lz-check:hover,
+.lz-top .lz-check:focus {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.42);
+    color: #fff;
+    text-decoration: none;
+}
+
+.lz-top .lz-edit-toggle:hover,
+.lz-top .lz-edit-toggle:focus {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.42);
+    color: #fff;
+}
+
+/* Le mode édition actif reste plein, dans l'accent de l'application. */
+.lz-top .lz-edit-toggle.btn-primary {
+    background: var(--lz-brand-accent);
+    border-color: var(--lz-brand-accent);
+    color: #292d30;
+}
+
+.lz-top .lz-edit-toggle.btn-primary:hover,
+.lz-top .lz-edit-toggle.btn-primary:focus {
+    background: #fbe89a;
+    border-color: #fbe89a;
+    color: #292d30;
+}
+
+.lz-top .lz-theme-toggle,
+.lz-top .lz-check {
+    width: 34px;
+    padding: 6px;
+}
+
+.lz-top .lz-check.is-busy .bi {
+    animation: lz-check-spin 0.9s linear infinite;
+}
+
+/* Anneau de focus visible sur l'encre, pour tous les contrôles de la barre. */
+.lz-top .lz-install:focus-visible,
+.lz-top .lz-theme-toggle:focus-visible,
+.lz-top .lz-edit-toggle:focus-visible,
+.lz-top .lz-check:focus-visible,
+.lz-top .lz-bell:focus-visible,
+.lz-connexion:focus-visible {
+    outline: 2px solid var(--lz-brand-accent);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+.lz-search input:focus-visible {
+    outline: none;
+}
+
+/* Le libellé lu par launcher.js ne répète pas l'heure à l'écran ni au
+   lecteur d'écran : « quand » porte déjà l'heure. */
+.lz-check-time {
+    display: none;
+}
+
+.lz-date {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+/* Recherche web : même fournisseur que le tableau de bord. */
+.lz-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f5f2ee;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.lz-search i {
+    font-size: 13px;
+    opacity: 0.75;
+}
+
+.lz-search input {
+    width: 148px;
+    border: 0;
+    background: transparent;
+    color: #f5f2ee;
+    font-size: 13px;
+    outline: none;
+}
+
+.lz-search input::placeholder {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.lz-search:focus-within {
+    border-color: rgba(249, 221, 112, 0.7);
+    box-shadow: 0 0 0 3px rgba(249, 221, 112, 0.18);
+}
+
+/* Pages secondaires : mêmes liens de retour, en clair sur l'encre. */
+.lz-top .lz-back {
+    color: rgba(255, 255, 255, 0.78);
+    transition: color 0.14s ease;
+}
+
+.lz-top .lz-back:hover,
+.lz-top .lz-back:focus {
+    color: #fff;
+}
+
+/* Clochette sur fond encre. */
+.lz-top .lz-bell {
+    color: #f5f2ee;
+    border-color: transparent;
+    background: transparent;
+}
+
+.lz-top .lz-bell:hover,
+.lz-top .lz-bell:focus,
+.lz-top .lz-bell.is-open {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Pastille de mise à jour : accent FabHome. */
+.lz-top .lz-update,
+body.lz-theme-dark .lz-top .lz-update {
+    border-color: rgba(249, 221, 112, 0.55);
+    background: rgba(249, 221, 112, 0.16);
+    color: var(--lz-brand-accent);
+}
+
+.lz-top .lz-update:hover,
+body.lz-theme-dark .lz-top .lz-update:hover {
+    background: rgba(249, 221, 112, 0.26);
+    color: #fff3c4;
+}
+
+/* ── Compte : une seule règle de connexion ───────────── */
+
+.lz-compte {
+    position: relative;
+}
+
+.lz-compte-bouton {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 10px 3px 3px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: transparent;
+    color: #f5f2ee;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.lz-compte-bouton:hover,
+.lz-compte-bouton:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.42);
+}
+
+.lz-compte-bouton:focus-visible {
+    outline: 2px solid var(--lz-brand-accent);
+    outline-offset: 2px;
+}
+
+.lz-compte-pastille {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--lz-brand-accent);
+    color: #292d30;
+    font-size: 12px;
+    font-weight: 800;
+    overflow: hidden;
+}
+
+.lz-compte-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.lz-compte-chevron {
+    font-size: 10px;
+    opacity: 0.7;
+}
+
+.lz-compte-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    min-width: 226px;
+    padding: 6px;
+    border: 1px solid var(--lz-border);
+    border-radius: 12px;
+    background: var(--lz-surface);
+    box-shadow: 0 12px 30px rgba(16, 24, 40, 0.18);
+}
+
+.lz-compte-menu[hidden] {
+    display: none;
+}
+
+/* Ouverture courte : 140 ms, comme les survols. */
+.lz-compte-menu:not([hidden]) {
+    animation: lz-menu-in 0.14s ease-out;
+}
+
+@keyframes lz-menu-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.lz-compte-entete {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 8px 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--lz-border);
+    color: var(--lz-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.lz-compte-entete small {
+    color: var(--lz-muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.lz-compte-lien {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: var(--lz-text);
+    font-size: 13px;
+    text-decoration: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.lz-compte-lien:hover,
+.lz-compte-lien:focus {
+    background: var(--lz-tint);
+    color: var(--lz-text);
+    text-decoration: none;
+}
+
+.lz-compte-lien--sortie {
+    color: #b42318;
+}
+
+body.lz-theme-dark .lz-compte-lien--sortie {
+    color: #fca5a5;
+}
+
+/* Hors session : un seul bouton, dans l'accent FabHome. */
+.lz-connexion {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--lz-brand-accent);
+    border-radius: 8px;
+    background: var(--lz-brand-accent);
+    color: #292d30;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.lz-connexion:hover,
+.lz-connexion:focus {
+    background: #fbe89a;
+    border-color: #fbe89a;
+    color: #292d30;
+    text-decoration: none;
+}
+
+/* ── Pied de page : une marque, une version ───────────── */
 
 .lz-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 16px 64px 20px;
-    border-top: 1px solid var(--lz-border);
+    flex-wrap: wrap;
+    margin-top: 24px;
+    min-height: 64px;
+    padding: 12px 24px;
+    border-top: 5px solid var(--lz-brand-accent);
+    background: var(--lz-surface);
     color: var(--lz-muted);
-    font-size: 12px;
+    font-size: 12.5px;
 }
 
-.lz-foot-copy,
-.lz-foot-state {
+.lz-foot-marque,
+.lz-foot-fin {
     margin: 0;
-    /* Sans min-width: 0, un élément flex refuse de descendre sous la largeur
-       de son contenu et pousse la fin de la ligne hors de l'écran. */
     min-width: 0;
 }
 
-/* La ligne des versions reste en flux inline : les séparateurs « · » gardent
-   leurs espaces (un conteneur flex les rognerait). Un numéro de version
-   insécable se replie au lieu de déborder à droite. */
-.lz-foot-copy {
-    display: block;
-    overflow-wrap: anywhere;
+.lz-foot-marque {
+    color: var(--lz-text);
+    font-weight: 600;
 }
 
-.lz-foot-state {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    /* La ligne d'état contient le message de mise à jour : sans repli, elle
-       élargit la page au-delà de la fenêtre entre 700 et ~1000 px. */
-    white-space: normal;
-}
-
-.lz-check-now {
+.lz-foot-fin {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    margin-left: 4px;
-    padding: 2px 8px;
-    font-size: 11px;
+    gap: 12px;
+    color: var(--lz-muted);
 }
 
-.lz-check-now.is-busy .bi {
-    animation: lz-check-spin 0.9s linear infinite;
+.lz-foot-version {
+    color: var(--lz-text);
+}
+
+.lz-foot-lien {
+    color: var(--lz-muted);
+    text-decoration: none;
+    transition: color 0.14s ease;
+}
+
+.lz-foot-lien:hover,
+.lz-foot-lien:focus {
+    color: var(--lz-brand-accent-fort);
+    text-decoration: none;
+}
+
+body.lz-theme-dark .lz-foot-lien:hover,
+body.lz-theme-dark .lz-foot-lien:focus {
+    color: var(--lz-brand-accent);
 }
 
 @keyframes lz-check-spin {
     to {
         transform: rotate(360deg);
     }
-}
-
-.lz-ver-short,
-.lz-check-time {
-    display: none;
 }
 
 /* ── Téléphone ───────────────────────────────────────── */
@@ -1191,22 +1489,26 @@ body.lz-theme-dark .lz-flash--error {
     .lz-install-label-short {
         display: inline;
     }
+
+    /* La recherche garde sa place au-dessus de 860 px ; en dessous, elle
+       prendrait la largeur utile de la barre. */
+    .lz-search {
+        display: none;
+    }
 }
 
 @media (max-width: 700px) {
     .lz-top {
-        padding: 16px 20px;
+        padding: 8px 16px;
     }
 
     .lz-brand {
-        gap: 10px;
+        gap: 8px;
     }
 
     .lz-logo {
         width: 28px;
         height: 28px;
-        border-radius: 8px;
-        font-size: 12px;
     }
 
     .lz-brandname {
@@ -1237,25 +1539,19 @@ body.lz-theme-dark .lz-flash--error {
         max-height: 70vh;
     }
 
-    .lz-check-now {
-        margin-left: 2px;
-        padding: 1px 6px;
-    }
-
-    .lz-check-label {
+    .lz-compte-nom,
+    .lz-compte-chevron,
+    .lz-connexion span {
         display: none;
     }
 
-    .lz-auth {
-        padding: 0;
-        border: 0;
-        font-size: 13px;
+    .lz-compte-bouton {
+        padding: 3px;
+        border-color: transparent;
     }
 
-    .lz-auth-name,
-    .lz-auth-sep,
-    .lz-auth-label {
-        display: none;
+    .lz-connexion {
+        padding: 7px 10px;
     }
 
     .lz-top {
@@ -1329,33 +1625,16 @@ body.lz-theme-dark .lz-flash--error {
 
     .lz-foot {
         flex-direction: column;
+        align-items: center;
         justify-content: center;
-        gap: 4px;
-        padding: 10px 16px 14px;
-        font-size: 10px;
-        white-space: normal;
-    }
-
-    .lz-foot-copy {
+        gap: 6px;
+        padding: 12px 16px;
+        font-size: 11px;
         text-align: center;
     }
 
-    .lz-foot-state {
-        flex-wrap: wrap;
+    .lz-foot-fin {
         justify-content: center;
-        gap: 4px;
-        white-space: normal;
-    }
-
-    .lz-ver-long,
-    [data-lz-check-when],
-    .lz-state-long {
-        display: none;
-    }
-
-    .lz-ver-short,
-    .lz-check-time {
-        display: inline;
     }
 
     .lz-tools {
@@ -2157,7 +2436,15 @@ body.lz-theme-light .launchpad-app {
         animation: none;
     }
 
-    .lz-check-now.is-busy .bi {
+    .lz-top .lz-check.is-busy .bi {
         animation: none;
+    }
+}
+
+/* Entre 860 et 1120 px, la recherche ne tient plus dans la barre :
+   elle revient au-delà, et le reste de la barre ne déborde jamais. */
+@media (max-width: 1120px) {
+    .lz-search {
+        display: none;
     }
 }
