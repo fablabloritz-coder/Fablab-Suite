@@ -17,12 +17,13 @@
 }
 
 [data-bs-theme="dark"] .navbar-fabtrack {
-    background: linear-gradient(135deg, #7f1d1d 0%, #92400e 100%) !important;
+    background: #292d30 !important;
 }
 
 [data-bs-theme="dark"] .card {
     background: #1f2937 !important;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    border-color: #374151 !important;
+    box-shadow: none;
 }
 
 [data-bs-theme="dark"] .card-header {
@@ -31,7 +32,8 @@
 
 [data-bs-theme="dark"] .stat-card {
     background: #1f2937;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    border-color: #374151;
+    box-shadow: none;
 }
 
 [data-bs-theme="dark"] .form-control,
@@ -175,8 +177,20 @@
     background: #4b5563;
 }
 
-[data-bs-theme="dark"] footer {
-    color: #6b7280 !important;
+[data-bs-theme="dark"] .ft-pied {
+    background: #111827;
+    border-top-color: #374151;
+    color: #9ca3af !important;
+}
+
+[data-bs-theme="dark"] .ft-pied-marque {
+    color: #e5e7eb;
+}
+
+[data-bs-theme="dark"] .ft-utilisateur select {
+    background: #1f2937;
+    border-color: #374151;
+    color: #e5e7eb;
 }
 
 /* Personnalisation section */

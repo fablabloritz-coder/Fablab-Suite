@@ -463,6 +463,8 @@ box-shadow:0 24px 60px -20px #0009}
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0d9488);
 color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:.5px}
+.logo img{display:block;width:34px;height:34px;object-fit:contain}
+.logo--image{width:34px;height:34px;background:none}
 h1{font-size:20px;margin:0}
 .sub{font-size:13px;color:#64748b;margin:2px 0 0}
 label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#334155}
@@ -493,7 +495,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
 <main class="card">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
-  <div class="brand"><div class="logo">FL</div>
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% else %}<div class="logo">FL</div>{% endif %}
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
   {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
@@ -523,7 +525,7 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 <main class="card">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
-  <div class="brand"><div class="logo">FL</div>
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% else %}<div class="logo">FL</div>{% endif %}
     <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
     votre propre mot de passe. Le compte restera <strong>{{ username }}</strong>.</div>{% endif %}
@@ -629,7 +631,7 @@ def _csrf_value():
     return token
 
 
-def _render_login(brand, back_url, next_url, error=None, forgot_url=None):
+def _render_login(brand, back_url, next_url, error=None, forgot_url=None, logo_url=None):
     return render_template_string(
         _LOGIN_TEMPLATE,
         style=_BASE_STYLE,
@@ -644,6 +646,7 @@ def _render_login(brand, back_url, next_url, error=None, forgot_url=None):
         username=DEFAULT_ADMIN_USERNAME,
         csrf=_csrf_value(),
         forgot_url=forgot_url,
+        logo_url=logo_url,
     )
 
 
@@ -658,7 +661,7 @@ def _resolve_forgot_url(provider):
     return _safe_next(value)
 
 
-def _render_password(brand, next_url, error=None):
+def _render_password(brand, next_url, error=None, logo_url=None):
     forced = bool(session.get("must_change_password")) or _store().must_change_password()
     return render_template_string(
         _PASSWORD_TEMPLATE,
@@ -673,6 +676,7 @@ def _render_password(brand, next_url, error=None):
         error=error,
         min_length=MIN_PASSWORD_LENGTH,
         csrf=_csrf_value(),
+        logo_url=logo_url,
     )
 
 
@@ -680,7 +684,7 @@ def _render_password(brand, next_url, error=None):
 #  BLUEPRINT
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _build_blueprint(brand, login_redirect, forgot_password_url=None):
+def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=None):
     bp = Blueprint("fabsuite_admin", __name__, url_prefix="/admin")
 
     @bp.route("/login", methods=["GET", "POST"])
@@ -726,6 +730,7 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None):
             next_url,
             error,
             _resolve_forgot_url(forgot_password_url),
+            logo_url=logo_url,
         )
 
     @bp.route("/logout")
@@ -763,7 +768,7 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None):
                 _audit("password_change_failure")
                 error = message
 
-        return _render_password(brand, next_url, error=error)
+        return _render_password(brand, next_url, error=error, logo_url=logo_url)
 
     return bp
 
@@ -813,6 +818,7 @@ def init_admin_auth(
     app_name,
     brand=None,
     login_redirect="/",
+    logo_url=None,
     legacy_hash=None,
     legacy_must_change=None,
     csrf_exempt_endpoints=None,
@@ -851,7 +857,7 @@ def init_admin_auth(
     app.extensions["fabsuite_audit"] = AuditLog(data_dir, app_name)
     app.register_blueprint(
         _build_blueprint(
-            brand or app_name, login_redirect, forgot_password_url
+            brand or app_name, login_redirect, forgot_password_url, logo_url
         )
     )
 

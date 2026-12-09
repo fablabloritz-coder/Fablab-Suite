@@ -42,6 +42,10 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
+    <!-- Jetons et mouvements communs FabLab Suite -->
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+
     <!-- FabTrack CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
@@ -55,23 +59,28 @@
 {% include "fabsuite_sso/bandeau.html" %}
 
 <!-- ===== NAVBAR ===== -->
-<nav class="navbar navbar-expand-lg navbar-dark navbar-fabtrack sticky-top">
-    <div class="container-fluid">
-        <!-- Brand -->
-        <a class="navbar-brand d-flex align-items-center gap-2" href="/">
-            <img src="{{ url_for('static', filename='img/Fabtrack (clair).png') }}" alt="FabTrack" height="36" id="navLogoLight">
-            <img src="{{ url_for('static', filename='img/Fabtrack (sombre).png') }}" alt="FabTrack" height="36" id="navLogoDark" style="display:none;">
-            FabTrack
+<nav class="navbar navbar-expand-xxl navbar-dark navbar-fabtrack sticky-top">
+    <div class="container-fluid ft-entete">
+        <!-- Marque : logo combo 40 px, ou repli icone + nom si le fichier manque. -->
+        <a class="navbar-brand ft-marque" href="/" aria-label="FabTrack, accueil">
+            {% if brand_logo %}
+            <img class="ft-logo" src="{{ url_for('static', filename=brand_logo) }}" alt="FabTrack">
+            {% else %}
+            <img class="ft-logo-repli" src="{{ url_for('static', filename='img/Fabtrack (clair).png') }}" alt="" height="36" id="navLogoLight">
+            <img class="ft-logo-repli" src="{{ url_for('static', filename='img/Fabtrack (sombre).png') }}" alt="" height="36" id="navLogoDark" style="display:none;">
+            <span class="ft-marque-nom">FabTrack</span>
+            {% endif %}
         </a>
 
         <!-- Toggler (mobile) -->
-        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
+        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navContent"
+                aria-controls="navContent" aria-expanded="false" aria-label="Ouvrir le menu">
             <span class="navbar-toggler-icon"></span>
         </button>
 
         <!-- Nav content -->
         <div class="collapse navbar-collapse" id="navContent">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-1">
+            <ul class="navbar-nav me-auto mb-2 mb-xl-0 ft-nav">
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'saisie' %}active{% endif %}" href="/">
                         <i class="bi bi-pencil-square"></i> Saisie
@@ -92,13 +101,6 @@
                         <i class="bi bi-gear"></i> Paramètres
                     </a>
                 </li>
-                {% if is_admin %}
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('fabsuite_admin.logout') }}">
-                        <i class="bi bi-box-arrow-right"></i> Déconnexion admin
-                    </a>
-                </li>
-                {% endif %}
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'calculateur' %}active{% endif %}" href="/calculateur">
                         <i class="bi bi-rulers"></i> Calculateur
@@ -126,14 +128,13 @@
                 </li>
             </ul>
 
-            <!-- Right: user select + dark mode -->
-            <div class="d-flex align-items-center gap-2">
-                <select class="user-select-nav" id="currentUser" title="Utilisateur actif">
-                    <option value="">Choisir utilisateur...</option>
-                </select>
-                <button class="dark-mode-toggle" id="darkToggle" title="Mode sombre / clair" onclick="toggleDarkMode()">
+            <!-- Droite : theme et compte, une seule fois. -->
+            <div class="ft-droite{% if not fs_profil.authentifie %} ft-droite--invite{% endif %}">
+                <button class="dark-mode-toggle" id="darkToggle" title="Mode sombre / clair"
+                        aria-label="Mode sombre ou clair" onclick="toggleDarkMode()">
                     <i class="bi bi-moon-fill" id="darkIcon"></i>
                 </button>
+                {% include "fabsuite_profil/selecteur.html" %}
             </div>
         </div>
     </div>
@@ -143,16 +144,34 @@
 <div class="toast-container-ft" id="toastContainer"></div>
 
 <!-- ===== MAIN CONTENT ===== -->
-<main class="container-fluid py-4" style="max-width:1400px;">
-    {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu.
-       Hors de la barre de navigation volontairement : à 1280 px elle déborde
-       déjà, et le sélecteur ne doit pas lui prendre de place supplémentaire. #}
-    <div class="fs-profil-barre">
-        {% include "fabsuite_profil/selecteur.html" %}
+<main class="ft-contenu py-4">
+    {# Profil et utilisateur actif restent hors de la barre : la navigation
+       occupe deja toute la largeur disponible a 1200 px. #}
+    <div class="ft-barre-outils">
+        <label class="ft-utilisateur" for="currentUser">
+            <span>Utilisateur actif</span>
+            <select id="currentUser" title="Utilisateur actif">
+                <option value="">Choisir utilisateur...</option>
+            </select>
+        </label>
     </div>
 
     {% block content %}{% endblock %}
 </main>
+
+<script>
+// Mouvements communs : classes partagees, une seule fois par element.
+(function () {
+    var main = document.querySelector('main.ft-contenu');
+    if (!main) return;
+    main.classList.add('fs-anim-page');
+    requestAnimationFrame(function () { main.classList.add('fs-joue'); });
+    main.querySelectorAll('.card, .stat-card, .chart-card, .action-card')
+        .forEach(function (el) { el.classList.add('fs-anim-carte'); });
+    main.querySelectorAll('.btn, .filter-tab')
+        .forEach(function (el) { el.classList.add('fs-anim-bouton'); });
+})();
+</script>
 
 <!-- ===== Flask Flash Messages → Toasts ===== -->
 {% with messages = get_flashed_messages(with_categories=true) %}
@@ -167,12 +186,14 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endif %}
 {% endwith %}
 
-<!-- ===== FOOTER ===== -->
-<footer class="text-center text-muted small py-3 no-print">
-    FabTrack v{{ app_version }} &mdash; Fablab Loritz &copy; 2025-2026 &mdash;
-    <a href="#" class="text-muted" onclick="showUpdatesModal(); return false;">
-        <i class="bi bi-stars me-1"></i>Nouveautés
-    </a>
+<!-- ===== FOOTER : deux zones, sans nom d'application ni version. ===== -->
+<footer class="ft-pied no-print">
+    <div class="ft-pied-boite">
+        <span class="ft-pied-marque">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</span>
+        <a class="ft-pied-lien" href="#" onclick="showUpdatesModal(); return false;">
+            <i class="bi bi-stars me-1"></i>Nouveautés
+        </a>
+    </div>
 </footer>
 
 <!-- ===== BOOTSTRAP JS ===== -->

@@ -21,6 +21,18 @@ app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
 
+# Logo combo fourni par Steven : utilise des qu'il est present, sans
+# modifier le gabarit. Sinon, repli sur l'icone et le nom en texte.
+_BRAND_LOGO_PATH = os.path.join(app.static_folder, 'img', 'combo_track.png')
+
+
+@app.context_processor
+def _inject_brand_logo():
+    return {
+        'brand_logo': 'img/combo_track.png'
+        if os.path.exists(_BRAND_LOGO_PATH) else None,
+    }
+
 _COMPRESSIBLE_TYPES = ('text/', 'application/json', 'application/javascript', 'image/svg+xml')
 
 
@@ -61,6 +73,7 @@ init_admin_auth(
     app_name='fabtrack',
     brand='Fabtrack',
     login_redirect='/',
+    logo_url='/static/img/icon-192.png',
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

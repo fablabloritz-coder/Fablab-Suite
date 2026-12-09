@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-09 — FabTrack : la coquille commune
+
+**Objectif** : amener FabTrack à la coquille de FabHome et FabInventory sans retirer de fonction. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 2.24.0 inchangée.
+
+- **En-tête** : encre `#292d30`, 64 px + filet de 5 px `#99e38a`, marge 24 px. Les neuf onglets restent (Saisie, Historique, Statistiques, Paramètres, Calculateur, État machines, Import / Export, Stock, Missions), plus le thème. La barre se replie sous 1400 px ; à 1200 et 1280 px le hamburger donne accès à tout, sans débordement.
+- **Compte** : une seule fois, à droite de l'en-tête. Déconnecté, un bouton « Connexion » ; connecté, la pastille d'initiales 30 px du sélecteur de profil de la suite, avec « Changer de profil » et « Se déconnecter » dans son menu. Le doublon « Déconnexion admin » et le profil dans le corps sont retirés ; le sélecteur « Utilisateur actif » reste sous l'en-tête.
+- **Contenu** : 1200 px centrés, marges 28 px, titres 26 px en 700 et phrase grise. Cartes blanches, bordure 1 px `#e3e5ea`, rayon 12 px (10 px pour les petites), sans ombre ; boutons, onglets et sélecteur à 44 px. Pied de 44 px à deux zones, sans nom d'application ni version.
+- **Connexion et back-office** : icône seule de 34 px dans la barre de la carte. Le paramètre `logo_url` de `fabsuite_core/auth.py` est optionnel : les quatre autres apps gardent l'ancien logo « FL » de 44 px.
+- **Mouvements** : `fabsuite-anim.css` est chargé et les classes `fs-anim-page`, `fs-anim-carte` et `fs-anim-bouton` sont posées une fois par élément. Durées mesurées à 140 ms ; `prefers-reduced-motion` coupe tout.
+- **Logo** : le fichier `combo_track.png` n'est pas arrivé dans le dossier de travail. Le gabarit le prend automatiquement dès qu'il est présent ; en attendant, le repli affiche l'icône 36 px et le mot « FabTrack ».
+
+**Vérifié**
+- Captures Playwright 1440 px avant/après sur les neuf pages, plus 1440 px sombre, 390 px et menu ouvert, et la connexion. Dossier `artifacts/coquille-fabtrack-2.24.0/` (non versionné). Aucun débordement à 1440, 1400, 1280, 1200 et 390 px.
+- FabTrack : **161 tests OK** ; suite racine et contrat OK (6 ignorés) ; `ruff` propre.
+- Mesures : en-tête 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), pastille 30 px, cible de bouton 44 px, logo de repli 36 px (34 px sous 700 px), connexion 34 px. Le logo combo est prévu à 40 px ; FabHome et FabInventory sont à 40 px.
+
+**Non vérifié**
+- Le logo combo : le fichier joint au message n'a pas été écrit dans le dossier. Le rendu final du logo, à 40 px, reste à voir.
+- Le serveur de Steven et les données réelles. Les captures utilisent la base de démonstration et le forfait Loritz.
+
+**Prochaine action** : déposer `combo_track.png` dans `Fabtrack/static/img/`, recharger `/`, vérifier le logo à 40 px (34 px sous 700 px), puis regarder l'en-tête à 1200, 1280 et 390 px.
+
 ## 2026-12-09 — Page d'essai des animations sur la beta
 
 **Objectif** : publier une page temporaire `/animations` sur FabHome pour que Steven voie et choisisse les sept mouvements. Branche `beta` seulement, aucun merge sur `main`, aucun tag.
