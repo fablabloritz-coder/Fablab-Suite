@@ -305,10 +305,10 @@ liste, sinon un client peut usurper son adresse.
 
 #### P61 — la coquille commune dans FabInventory
 
-- En-tête commun FabLab Suite : barre encre #292d30, pastille carrée arrondie avec l'icône, mot FabInventory en #fea087, liens de navigation en blanc cassé, page courante en pastille pleine #fea087, trait d'accent de 5 px sous la barre.
+- En-tête commun FabLab Suite avec les logos dessinés par Steven : l'icône carrée et le mot INVENTORY (PNG transparents, hauteur 40 px), barre encre #292d30, trait d'accent de 5 px. Aucun logo redessiné en CSS ou en texte.
+- Un seul contrôle d'accès, dans l'en-tête : bouton « Connexion » hors session, avatar rond avec les initiales et le nom en session. Le sélecteur en doublon est retiré du corps des pages ; le back-office et la page de connexion gardent leur logique d'administration.
 - Navigation inchangée : mêmes routes et mêmes libellés. « Preparation des masters » et « Pack minimal » restent accessibles, regroupés dans le menu déroulant « Masters ».
-- À droite : « Admin » (ou « Technicien »), avatar rond en #fea087 avec les initiales en encre, nom de la session et déconnexion dans le menu. Hors session, un seul bouton « Connexion » ; aucun des deux sur un écran TV.
-- Pied de page : « FabLab Suite · L'INCUBATEUR Loritz'Labs » à gauche, « FabInventory 2.18.0 · Nouveautés » à droite, ligne discrète centrée comme avant.
+- Même logo sur la page de connexion et le back-office, et l'icône remplace le favicon. Pied de page inchangé : FabLab Suite à gauche, version et Nouveautés à droite, ligne discrète centrée.
 - Coquille seulement : cartes blanches à coins 10 px, bordure #e2e8f0 et ombre légère, boutons principaux en #e8590c, secondaires en contour #cbd5e1. Aucun texte, aucune donnée et aucun comportement de page modifié.
 
 ---
@@ -487,8 +487,8 @@ liste, sinon un client peut usurper son adresse.
 #### Icones des applications dans l'inventaire
 
 - Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.
-- Stockage : les icones sont conservees une seule fois par nom normalise dans la table `software_icons` (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
-- Affichage : les fiches master, le detail d'un scan et le rapport HTML genere par le script montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
+- Stockage : les icones sont conservees une seule fois par nom normalise dans la table software_icons (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
+- Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
 
 ---
 

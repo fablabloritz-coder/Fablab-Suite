@@ -10,19 +10,18 @@ action imperative.
 
 **Objectif** : appliquer la coquille commune a FabInventory, sur la branche `beta` uniquement, sans recoder les pages ni toucher `main`.
 
-- **En-tete** : barre encre `#292d30` de 64 px, pastille carree arrondie avec l'icone, mot FabInventory en `#fea087`, liens en blanc casse, page courante en pastille pleine `#fea087` avec texte encre, trait d'accent de 5 px sous la barre.
+- **En-tete** : barre encre `#292d30` de 64 px avec les deux logos dessines par Steven — `img/icon-inventory.png` (160x160) et `img/logo-inventory.png` (657x160, icone + mot INVENTORY), PNG transparents, hauteur 40 px, aucun cadre ni fond. Liens en blanc casse, page courante en pastille pleine `#fea087` avec texte encre, trait d'accent de 5 px sous la barre. Aucun logo redessine en CSS ou en texte.
 - **Navigation conservee** : Dashboard, Importer, Recherche, Comparer, Sante, Rapports parc a l'identique ; « Preparation des masters » et « Pack minimal » gardent leurs routes et leurs libelles, regroupes dans le menu deroulant **Masters**. Aucune route, aucun onglet, aucun champ supprime ou renomme.
-- **Compte** : hors session, un seul bouton **Connexion** ; en session, « Admin » (ou « Technicien »), avatar rond `#fea087` avec les initiales en encre, nom affiche et **Deconnexion** dans le menu de l'avatar. Aucune bascule de theme n'existe dans FabInventory : rien n'a ete ajoute. Aucun ecran TV n'existe non plus : la regle TV n'a pas de point d'application.
+- **Compte** : un seul controle d'acces, dans l'en-tete. Hors session, un seul bouton **Connexion** ; en session, « Admin » (ou « Technicien »), avatar rond `#fea087` avec les initiales en encre, nom affiche et **Deconnexion** dans le menu de l'avatar. Le selecteur de profil en doublon est retire du corps des pages publiques ; le back-office et la page de connexion gardent leur logique. Aucune bascule de theme ni aucun ecran TV dans FabInventory : rien n'a ete invente.
 - **Pied de page** : « FabLab Suite · L'INCUBATEUR Loritz'Labs » a gauche, « FabInventory 2.18.0 · Nouveautes » a droite, ligne discrete centree reprise a l'identique.
 - **Cartes et boutons** : suppression du `shadow-sm` trop marque au profit de l'ombre legere, cartes blanches a coins 10 px et bordure `#e2e8f0`, bouton principal `#e8590c`, secondaires en contour `#cbd5e1`. Les vignettes de statistiques gardent leur fond teinte et leur couleur de chiffre ; FabInventory n'a pas de vignette de la suite, donc aucun flou 3 px a appliquer.
 - **Version** : FabInventory **2.17.0 → 2.18.0**, notes et changelog generes selon les regles du depot. Aucun tag, aucune release : la version reste sur `beta`.
-- **Perimetre** : le back-office `/admin/*` reprend l'encre, le trait d'accent, l'avatar et la pastille du badge ; il garde sa barre laterale. La page de connexion recoit la meme barre. Les pages d'impression autonomes n'ont pas de coquille, comme avant.
+- **Perimetre** : le back-office `/admin/*` reprend le nouveau logo, l'encre, le trait d'accent, l'avatar et la pastille du badge ; il garde sa barre laterale. La page de connexion recoit la meme barre et l'icone dans la carte. Le favicon et les icones PWA 192/512 sont regeneres depuis `icon-inventory.png`. Les pages d'impression autonomes n'ont pas de coquille, comme avant.
 
 **Verifie**
 - FabInventory : **50 modules OK** (`tests/run_all.py`). Racine comme en CI : **775 tests OK**, 5 ignores ; contrat FabSuite **25 OK** ; `ruff check` propre.
-- Captures Playwright sur l'application lancee en local : dashboard deconnecte (bouton Connexion), dashboard connecte (avatar, nom, Admin), Importer et Rapports parc (lien actif en pastille). En-tete mesure a **64 px**, aucun debordement horizontal a 1440 px. Captures : `artifacts/coquille/` (non versionne).
-- Non verifie : rendu sur un ecran TV (aucun ecran TV dans FabInventory) et bascule de theme (inexistante).
-- Captures complementaires : back-office `/admin/` et page de connexion.
+- Captures Playwright du 9 decembre : dashboard connecte (logo net, avatar et nom), dashboard deconnecte (un seul bouton Connexion), Rapports parc, page de connexion et back-office. Sur chaque page publique : **un seul `.fi-compte`**, **zero `[data-fs-profil]`**, logo transparent sans cadre. Captures : `artifacts/coquille2/` (non versionne).
+- Non verifie visuellement : l'icone de l'onglet du navigateur elle-meme et une installation PWA reelle. Les icones 192/512 sont des agrandissements du PNG 160 px : le 512 peut paraitre doux, les originaux haute resolution de Steven restent la reference.
 
 **Prochaine action** : Steven ouvre la beta, verifie l'en-tete et le pied sur dashboard, Importer et Rapports, puis valide avant tout merge sur `main`.
 

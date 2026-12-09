@@ -798,22 +798,14 @@ body {
   text-decoration: none;
   flex-shrink: 0;
 }
-.fi-pastille {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--fi-brand);
-  color: var(--fi-encre);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1rem;
+.fi-marque-logo {
+  display: block;
+  height: 40px;
+  width: auto;
 }
-.fi-marque-mot {
-  color: var(--fi-brand);
-  font-weight: 800;
-  font-size: 1.2rem;
-  letter-spacing: -.02em;
+.fi-connexion-logo {
+  display: block;
+  margin: 0 auto;
 }
 .fi-burger {
   border-color: rgba(255, 255, 255, .35);
