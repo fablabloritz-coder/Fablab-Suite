@@ -100,6 +100,19 @@ class FabHomeLauncherTests(unittest.TestCase):
         # portent sur le texte affiché par le navigateur.
         return html.unescape(response.get_data(as_text=True))
 
+    def test_logo_combo_servi_et_affiche_dans_l_entete(self):
+        """Le logo combo de Steven est servi et remplace l'ancien carré."""
+        response = self.client.get('/static/img/logo-home.png')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'image/png')
+        self.assertTrue(response.data.startswith(b'\x89PNG'))
+
+        body = self._home()
+        self.assertIn('src="/static/img/logo-home.png"', body)
+        self.assertIn('alt="FabHome"', body)
+        # Le logo contient déjà le nom : pas de marque texte à côté.
+        self.assertNotIn("Loritz'Labs</span>", body)
+
     def _delete_by_name(self, name):
         for shortcut in self.models.get_shortcuts():
             if shortcut['name'] == name:

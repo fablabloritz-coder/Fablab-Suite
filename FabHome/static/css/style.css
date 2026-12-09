@@ -244,16 +244,14 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 .header-logo {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--fh-text);
     white-space: nowrap;
 }
 
-.header-logo i {
-    font-size: 20px;
-    color: var(--fh-accent);
+/* Logo combo FabHome : hauteur fixe, largeur deduite du ratio. */
+.header-logo-img {
+    display: block;
+    width: auto;
+    height: 30px;
 }
 
 .header-section {
@@ -1233,7 +1231,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         right: -6px;
         width: min(380px, 94vw);
     }
-    .header-logo span { display: none; }
+    .header-logo-img { height: 28px; }
 
     .main-container { flex-direction: column; align-items: stretch; }
 

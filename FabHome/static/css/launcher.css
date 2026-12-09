@@ -90,18 +90,12 @@ body.lz-page {
     text-decoration: none;
 }
 
+/* Logo combo FabHome (icone + mot), fourni par Steven : jamais redessine,
+   jamais deforme. Hauteur fixe, largeur deduite du ratio de l'image. */
 .lz-logo {
     display: block;
-    width: 34px;
-    height: 34px;
-}
-
-.lz-brandname {
-    font-family: var(--lz-font-heading);
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: #f5f2ee;
+    width: auto;
+    height: 30px;
 }
 
 .lz-topright {
@@ -1507,12 +1501,8 @@ body.lz-theme-dark .lz-foot-lien:focus {
     }
 
     .lz-logo {
-        width: 28px;
+        width: auto;
         height: 28px;
-    }
-
-    .lz-brandname {
-        font-size: 17px;
     }
 
     .lz-date {

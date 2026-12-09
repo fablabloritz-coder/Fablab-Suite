@@ -6,6 +6,23 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Logos combo : FabHome et FabInventory prennent les dessins de Steven
+
+**Objectif** : remplacer les logos provisoires par les images « combo » (icone + nom) fournies par Steven, sans les redessiner, sans les recadrer, sans changer les couleurs. Branche `beta` seulement, version FabHome inchangee (1.41.0).
+
+- **FabHome** : `static/img/logo-home.png` (PNG 1383x508, copie tel quel depuis le lien fourni). Les en-tetes du lanceur, de `/outils`, de `/raccourcis` et du `/tableau-de-bord` affichent cette image, `alt="FabHome"`, hauteur de 30 px et largeur deduite du ratio (28 px sous 700 px). Le texte voisin (« Loritz'Labs », puis l'icone maison et le mot stylise du tableau de bord) est retire : le logo contient deja le nom, et la marque reste dans le pied de page. `width`/`height` de la balise valent 82x30 pour eviter tout saut de mise en page.
+- **FabInventory** : `static/img/logo-inventory.png` remplace par le PNG 2086x508 fourni, meme nom de fichier, memes usages (en-tete public, page de connexion admin, back-office). Seule la source change : les hauteurs CSS restent 40 px dans l'en-tete et 34 px dans le back-office. Les attributs `width`/`height` des trois gabarits passent a 2086x508. `icon-inventory.png` et les favicons ne bougent pas.
+- **Test** : `test_launcher.py` verifie que `/static/img/logo-home.png` repond 200 en `image/png`, que l'en-tete pointe dessus avec `alt="FabHome"` et qu'aucune marque texte ne l'accompagne plus.
+- **Verifie** : captures 1440 px avant/apres des en-tetes FabHome (clair et sombre), de `/outils`, de `/raccourcis`, du tableau de bord, des en-tetes FabInventory et des pages de connexion, plus le mobile a 390 px. Logo rendu 82x30 (ratio 2,72 conserve), 76x28 sur mobile, 164x40 chez FabInventory ; barre encre dans les deux themes, aucun debordement. Dossier `artifacts/logos-1.41.0/` (non versionne).
+- **Tests** : FabHome 306 tests dont 1 echec preexistant (`api/health` 501) ; FabInventory `tests/run_all.py`, 50 modules OK ; suite racine + contrat OK ; `ruff` propre.
+
+**Releve, non corrige**
+- La page de connexion FabHome (`fabsuite_core/auth.py`, copie vendoree dans les cinq apps) affiche encore un carre degrade « FL » : c'est un logo texte, hors en-tete. Le changer touche les cinq copies partagees, donc a decider pour la suite entiere.
+- Fabtrack (image + mot repete), PretGo (`PretGo.png` en 32 px et carre « FL » sur les pages de mot de passe), FabBoard (icone 32x32 seule) gardent leurs logos actuels : hors FabHome et FabInventory, donc a traiter quand ces apps prendront la coquille.
+- La tuile FabHome du lanceur garde son SVG bleu, contrairement aux tuiles PretGo, Fabtrack et FabBoard qui utilisent des illustrations.
+
+**Prochaine action** : Steven regarde la beta FabHome (port 3101) et la beta FabInventory, en-tete en clair et en sombre, et l'en-tete de la page de connexion FabInventory.
+
 ## 2026-12-09 — Coquille commune : FabHome prend l'en-tete et le pied de la suite
 
 **Objectif** : appliquer a FabHome la coquille commune validee sur FabInventory, sur `beta` seulement, sans reecrire les pages. Aucun merge sur `main`, aucun tag.
