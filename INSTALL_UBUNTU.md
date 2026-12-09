@@ -224,6 +224,9 @@ Depuis votre PC:
 ## 6) Installation assistée via interface graphique (optionnel)
 
 Le script local `fabsuite_ssh_gui.py` permet de piloter l'installation en SSH.
+Le canal beta (boutons « Installer la beta » et « Revenir au stable ») est
+decrit dans `docs/CANAL_BETA.md` : dossier separe, ports +100, copie des bases
+du stable.
 
 Installation:
 

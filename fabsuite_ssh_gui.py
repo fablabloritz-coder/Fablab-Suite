@@ -19,6 +19,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import fabsuite_beta
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
@@ -166,6 +167,11 @@ MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
 PRETGO_APP_NAME = "PretGo"
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+# Canal beta : script distant et delais (clone + construction des images).
+BETA_SCRIPT_NAME = "fabsuite_beta.sh"
+BETA_PREPARE_TIMEOUT = 900
+BETA_INSTALL_TIMEOUT = 1800
+BETA_STOP_TIMEOUT = 300
 
 # Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
@@ -498,6 +504,14 @@ class FabSuiteBackend:
         @eel.expose
         def action_update():
             self.action_update()
+
+        @eel.expose
+        def action_install_beta():
+            self.action_install_beta()
+
+        @eel.expose
+        def action_back_to_stable():
+            self.action_back_to_stable()
 
         @eel.expose
         def action_restart():
@@ -2846,6 +2860,232 @@ exit 0
 
     def action_update(self):
         self._run_async("Update suite", self._update_worker)
+
+    # ─── Canal beta (branche beta, dossier separe) ───
+
+    def action_install_beta(self):
+        """Installe la branche beta a cote du stable, sans le modifier."""
+        if self._is_local_mode():
+            self._show_ssh_only_info("Installer la beta")
+            return
+        self._run_async("Install beta", self._install_beta_worker)
+
+    def action_back_to_stable(self):
+        """Arrete la beta et relance le stable ; les donnees beta restent."""
+        if self._is_local_mode():
+            self._show_ssh_only_info("Revenir au stable")
+            return
+        self._run_async("Back to stable", self._back_to_stable_worker)
+
+    def _beta_remote_script(self):
+        """Envoie fabsuite_beta.sh et rend son chemin distant.
+
+        Le script est renvoye a chaque action : un GUI mis a jour ne peut pas
+        rester bloque sur une copie distante ancienne.
+        """
+        remote_dir = self._ensure_remote_helper_ready()
+        script = self._resolve_local_installer_file(BETA_SCRIPT_NAME)
+        if not script.exists():
+            raise RuntimeError(self._local_file_manquant_message(script))
+
+        remote_path = f"{remote_dir}/{BETA_SCRIPT_NAME}"
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        sftp = self._open_sftp()
+        try:
+            self._log(f"Sync script beta -> {remote_path}")
+            sftp.put(str(script), remote_path)
+        except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
+            raise self._connexion_perdue(exc) from exc
+        finally:
+            self._close_sftp(sftp)
+
+        self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
+        self._exec_remote_simple(
+            f"chmod 0755 {shlex.quote(remote_path)} && "
+            f"test -x {shlex.quote(remote_path)}"
+        )
+        return remote_path
+
+    def _beta_run(self, script, action, timeout_sec=300):
+        commande = f"bash {shlex.quote(script)} {action}"
+        return self._exec_remote_capture(commande, timeout_sec=timeout_sec)
+
+    def _beta_preflight(self, script):
+        """Etat du serveur pour le canal beta (lignes beta_cle=valeur)."""
+        code, sortie = self._beta_run(script, "preflight", timeout_sec=120)
+        faits = fabsuite_beta.parse_preflight(sortie)
+        if code != 0 or not faits:
+            raise RuntimeError(
+                "Le contrôle beta n'a pas répondu sur le serveur. Vérifie la "
+                "connexion SSH puis relance « Installer la beta »."
+            )
+        return faits
+
+    def _beta_stable_env(self, faits):
+        chemin = (faits.get("beta_stable_env") or "").strip()
+        if not chemin:
+            return ""
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(chemin)}", timeout_sec=60
+        )
+        return sortie if code == 0 else ""
+
+    def _write_beta_env(self, dossier, contenu):
+        """Ecrit $BETA_DIR/.env par l'entree standard, secret hors de `ps`."""
+        chemin = shlex.quote(dossier + "/.env")
+        texte = contenu if contenu.endswith("\n") else contenu + "\n"
+        code, _ = self._exec_remote_capture(
+            f"mkdir -p {shlex.quote(dossier)} && umask 077 && cat > {chemin}",
+            timeout_sec=60,
+            stdin_data=texte,
+            log_output=False,
+        )
+        if code == 0:
+            code, _ = self._exec_remote_capture(
+                f"chmod 600 {chemin} && test -r {chemin}", timeout_sec=60
+            )
+        if code != 0:
+            raise RuntimeError(
+                f"écriture de l'environnement beta impossible dans {dossier}"
+            )
+
+    def _beta_echec_texte(self, sortie):
+        """Cause du dernier echec beta, et geste faisable depuis le GUI."""
+        cause = fabsuite_beta.cause_echec(sortie) or (
+            "le serveur n'a pas terminé l'opération beta (voir les lignes "
+            "« [beta] » du journal)."
+        )
+        return (
+            f"CAUSE : {cause}\n\n"
+            "ACTION : lis les lignes « [beta] » du journal, corrige la cause "
+            "indiquée, puis relance « Installer la beta ». Le stable n'est pas "
+            "touché ; « Revenir au stable » arrête une beta à moitié démarrée."
+        )
+
+    def _install_beta_worker(self):
+        self._require_connection()
+        try:
+            script = self._beta_remote_script()
+            faits = self._beta_preflight(script)
+        except RuntimeError as exc:
+            self._show_alert(
+                "Bêta impossible : contrôle du serveur",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis relance "
+                "« Installer la beta ». Rien n'a été modifié.",
+            )
+            return
+        refus = fabsuite_beta.refus(faits)
+        if refus:
+            self._show_alert(*refus)
+            self._log(f"Bêta refusée : {refus[0]}")
+            return
+
+        env_stable = self._beta_stable_env(faits)
+        if not env_stable.strip():
+            self._show_alert(
+                "Bêta impossible : environnement stable illisible",
+                "CAUSE : le fichier "
+                f"{faits.get('beta_stable_env', 'fabsuite-ubuntu.env')} "
+                "n'a pas pu être lu sur le serveur.\n\n"
+                "ACTION : clique sur « Repair env », puis relance "
+                "« Installer la beta ». Rien n'a été modifié.",
+            )
+            return
+
+        dossier = (faits.get("beta_dir") or "").strip()
+        if not dossier:
+            raise RuntimeError("Le serveur n'a pas indiqué le dossier beta.")
+
+        self._log(f"Canal beta : préparation du code dans {dossier}...")
+        code, sortie = self._beta_run(
+            script, "prepare", timeout_sec=BETA_PREPARE_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Bêta impossible : préparation du code",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        self._log("Canal beta : écriture de l'environnement beta...")
+        contenu = fabsuite_beta.beta_env(env_stable, dossier)
+        self._write_beta_env(dossier, contenu)
+
+        self._log("Canal beta : copie des données puis démarrage des services...")
+        code, sortie = self._beta_run(
+            script, "install", timeout_sec=BETA_INSTALL_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Bêta non démarrée",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        ports = fabsuite_beta.beta_ports(env_stable)
+        urls = fabsuite_beta.urls_navigateur(
+            self.state.get("host", ""), ports
+        )
+        lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
+        self._show_alert(
+            "Bêta installée",
+            f"La beta tourne dans {dossier}, sur les ports du stable + 100.\n\n"
+            f"{lignes}\n\n"
+            "Les applications beta affichent un bandeau « version beta ». Le "
+            "stable et ses données n'ont pas été modifiés.\n\n"
+            "Pour arrêter la beta : « Revenir au stable ». Les données beta "
+            "restent dans le dossier beta.",
+        )
+
+    def _back_to_stable_worker(self):
+        self._require_connection()
+        try:
+            script = self._beta_remote_script()
+        except RuntimeError as exc:
+            self._show_alert(
+                "Retour au stable impossible",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis relance "
+                "« Revenir au stable ». Le stable n'a pas été modifié.",
+            )
+            return
+        code, sortie = self._beta_run(
+            script, "stop", timeout_sec=BETA_STOP_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Arrêt de la bêta incomplet",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        self._log("Canal beta arrêté : relance du stable...")
+        try:
+            self._run_helper_action("restart")
+        except Exception as exc:
+            self._show_alert(
+                "Bêta arrêtée, stable non relancé",
+                "CAUSE : la relance du stable a échoué "
+                f"({exc}).\n\n"
+                "ACTION : clique sur « Redémarrer » puis vérifie l'état avec "
+                "« Status ». Les données du stable et de la beta sont intactes.",
+            )
+            return
+
+        self._show_alert(
+            "Retour au stable",
+            "La beta est arrêtée ; la relance du stable a répondu sans "
+            "erreur (vérifie l'état avec « Status » si besoin).\n\n"
+            "Les données beta restent dans son dossier ; la prochaine "
+            "« Installer la beta » les réutilise. Le stable n'a pas été "
+            "modifié.",
+        )
 
     def action_restart(self):
         if self._is_local_mode():

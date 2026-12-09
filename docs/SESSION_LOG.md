@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-09 — P60 : le canal beta, a cote du stable
+
+**Objectif** : pouvoir installer et tester une version beta de la suite sans jamais toucher a l'installation stable de `main`.
+
+- **Branche `beta`** creee depuis `main`. Sur `main`, uniquement le GUI et le mecanisme d'installation beta ; le bandeau « version beta » vit sur la branche `beta` (fichiers `fabsuite_core/sso_mode.py` et `templates/fabsuite_sso/bandeau.html`), donc aucun rendu d'application ne change sur `main`.
+- **Deux boutons** dans la carte « Deploiement » du GUI : **Installer la beta** et **Revenir au stable**, avec confirmation. Le premier installe dans `$HOME/fablab-suite-beta` (bases copiees depuis le stable, ports +100, conteneurs `*-beta`, projets `fabsuite-beta-<app>`). Le second arrete la beta, garde ses donnees et relance le stable par son helper `restart`.
+- `fabsuite_beta.py` : logique pure (ports +100, environnement beta sans SSO ni chemins du stable, refus lisibles, URLs). `fabsuite_beta.sh` : `preflight`, `prepare`, `install`, `stop`. Le GUI renvoie le script a chaque action : aucune copie distante ancienne.
+- Cinq surcouches `<App>/docker-compose.beta.yml` : nom de conteneur beta et `FABSUITE_CHANNEL=beta`. Les ports restent ceux du compose stable, alimentes par l'environnement beta : aucune double publication.
+- Refus avec cause et action : reseau/branche, dossier occupe, ports occupes, Docker absent, service qui ne demarre pas, environnement stable illisible.
+- Separation reelle : la beta recoit un `FLASK_SECRET_KEY` neuf (un cookie du stable n'est pas lisible dans la beta), les tuiles `suite_apps` de FabHome sont reecrites vers les ports beta, et la copie des bases WAL passe par `.backup` sans recopier un `-wal` seul.
+- GUI **2.13 → 2.14**, cache du lanceur **15 → 16** (deux fichiers beta ajoutes). Helper `fabsuite-ubuntu.sh` inchange (v32). Aucune des cinq applications ne change de version ; aucun tag de release GUI, aucun tag sur `beta`.
+
+**Verifie**
+- Racine : **775 tests OK**, 5 ignores, dont 36 nouveaux (`tests/test_beta_channel.py`) : ports +100, environnement beta sans chemin stable, refus, syntaxe `bash -n`, surcouches compose, boutons et confirmations, cache du lanceur. `ruff check .` propre, `py_compile` OK.
+- Rendu du GUI verifie par capture Playwright de `web/index.html` (carte « Deploiement ») : les deux boutons sont visibles. Capture : `artifacts/p60/gui-beta.png` (non versionnee).
+
+**Non verifie**
+- Aucun acces SSH a `servlefchr` depuis cette session : l'installation beta reelle, la copie des bases et le retour au stable n'ont pas ete executes sur le serveur. Docker absent dans l'environnement de developpement.
+- Le bandeau beta n'a pas ete vu dans un navigateur : il vit sur la branche `beta` et n'a pas ete lance.
+
+**Prochaine action** : Steven relance le lanceur (cache 16), se connecte a `steven@servlefchr`, clique **Installer la beta**, ouvre `http://servlefchr:3101`, puis **Revenir au stable**.
+
 ## 2026-12-08 — P59 : les traces d'auteur, et l'inventaire de ce qui reste ouvert
 
 **Objectif** : photographier toutes les écritures des cinq applications (routes, garde d'accès, trace d'auteur) sans rien changer, puis brancher le contrat de `docs/IDENTITY.md` §3 sur les traces d'auteur qui existent déjà, sans modifier une seule règle d'accès.
