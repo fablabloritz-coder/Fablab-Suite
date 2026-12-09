@@ -1,0 +1,266 @@
+"""Canal beta FabLab Suite — logique pure, testable hors serveur.
+
+Le canal beta installe la branche ``beta`` dans ``$HOME/fablab-suite-beta``.
+Le dossier stable ``$HOME/fablab-suite`` n'est jamais modifie : la beta a sa
+propre copie des donnees, ses ports (ceux du stable + 100) et ses conteneurs.
+``fabsuite_beta.sh`` execute les operations Docker sur le serveur ; ce module
+prepare l'environnement, les ports, les messages de refus et les URLs.
+"""
+
+import posixpath
+import secrets
+
+BETA_DIRNAME = "fablab-suite-beta"
+BETA_BRANCH = "beta"
+PORT_OFFSET = 100
+
+# Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
+STABLE_PORTS = {
+    "FABHOME_PORT": 3001,
+    "FABTRACK_PORT": 5555,
+    "PRETGO_PORT": 5000,
+    "FABBOARD_PORT": 5580,
+    "FABINVENTORY_PORT": 5590,
+}
+
+# Chemins de donnees : cle du fichier d'environnement -> (dossier de l'app,
+# valeur par defaut relative a ce dossier). Le stable utilise les memes cles.
+DATA_PATHS = {
+    "FABHOME_DATA_PATH": ("FabHome", "./data"),
+    "FABHOME_ICONS_PATH": ("FabHome", "./icons"),
+    "FABTRACK_DATA_PATH": ("Fabtrack", "./docker-data/data"),
+    "FABTRACK_UPLOADS_PATH": ("Fabtrack", "./docker-data/uploads"),
+    "PRETGO_DATA_PATH": ("PretGo", "./docker-data/data"),
+    "PRETGO_UPLOADS_PATH": ("PretGo", "./docker-data/uploads/materiel"),
+    "FABBOARD_DATA_PATH": ("FabBoard", "./docker-data/data"),
+    "FABBOARD_UPLOADS_PATH": ("FabBoard", "./docker-data/uploads"),
+    "FABINVENTORY_DATA_PATH": ("FabInventory", "./docker-data/data"),
+}
+
+# Les cinq applications tournent en conteneurs separes : la beta joigne ses
+# propres ports par host.docker.internal, jamais ceux du stable.
+CONTAINER_URLS = (
+    "FABTRACK_URL",
+    "PRETGO_URL",
+    "FABBOARD_URL",
+    "FABINVENTORY_URL",
+)
+
+# Prefixes retires de la copie : une beta ne doit pas se connecter au SSO avec
+# les URLs de retour du stable (elle renverrait l'operateur sur le stable).
+OIDC_PREFIXES = (
+    "FABSUITE_OIDC_",
+    "FABHOME_OIDC_",
+    "FABTRACK_OIDC_",
+    "PRETGO_OIDC_",
+    "FABBOARD_OIDC_",
+    "FABINVENTORY_OIDC_",
+)
+
+CLEFS_REMPLACEES = (
+    {
+        "INSTALL_DIR",
+        "GIT_BRANCH",
+        "FABSUITE_CHANNEL",
+        # Un secret propre a la beta : un cookie du stable ne doit jamais
+        # etre lisible par la beta (les cookies ne sont pas limites au port).
+        "FLASK_SECRET_KEY",
+        "FABSUITE_BACKUP_DIR",
+        "FABSUITE_RESTORE_DIR",
+        "FABSUITE_BACKUP_COPY_DIR",
+    }
+    | set(STABLE_PORTS)
+    | set(DATA_PATHS)
+    | set(CONTAINER_URLS)
+)
+
+
+def parse_env(texte):
+    """Valeurs `CLE=valeur` d'un fichier d'environnement (sans commentaires)."""
+    valeurs = {}
+    for ligne in (texte or "").splitlines():
+        texte_ligne = ligne.strip()
+        if not texte_ligne or texte_ligne.startswith("#") or "=" not in texte_ligne:
+            continue
+        cle, _, valeur = texte_ligne.partition("=")
+        cle = cle.strip()
+        if not cle or not cle.replace("_", "").isalnum():
+            continue
+        valeurs[cle] = _sans_quotes(valeur.strip())
+    return valeurs
+
+
+def _sans_quotes(valeur):
+    if len(valeur) >= 2 and valeur[0] == valeur[-1] and valeur[0] in ("'", '"'):
+        return valeur[1:-1]
+    return valeur
+
+
+def beta_ports(texte_env_stable):
+    """Ports de la beta : valeur du stable + 100, ou defaut + 100."""
+    valeurs = parse_env(texte_env_stable)
+    ports = {}
+    for cle, defaut in STABLE_PORTS.items():
+        brut = str(valeurs.get(cle, "")).strip()
+        try:
+            base = int(brut)
+        except (TypeError, ValueError):
+            base = defaut
+        if base <= 0 or base + PORT_OFFSET > 65535:
+            base = defaut
+        ports[cle] = base + PORT_OFFSET
+    return ports
+
+
+def beta_data_paths(dossier_beta):
+    """Chemins absolus des donnees de la beta, une copie par application."""
+    chemins = {}
+    for cle, (app, defaut) in DATA_PATHS.items():
+        relatif = defaut[2:] if defaut.startswith("./") else defaut
+        chemins[cle] = posixpath.join(dossier_beta, app, relatif)
+    return chemins
+
+
+def beta_urls(ports):
+    """URLs Docker internes de la beta (les conteneurs beta entre eux)."""
+    return {
+        "FABTRACK_URL": f"http://host.docker.internal:{ports['FABTRACK_PORT']}",
+        "PRETGO_URL": f"http://host.docker.internal:{ports['PRETGO_PORT']}",
+        "FABBOARD_URL": f"http://host.docker.internal:{ports['FABBOARD_PORT']}",
+        "FABINVENTORY_URL": f"http://host.docker.internal:{ports['FABINVENTORY_PORT']}",
+    }
+
+
+def urls_navigateur(hote, ports):
+    """URLs a ouvrir depuis le navigateur de l'operateur (beta seulement)."""
+    hote = (hote or "localhost").strip() or "localhost"
+    return {
+        "FabHome": f"http://{hote}:{ports['FABHOME_PORT']}",
+        "Fabtrack": f"http://{hote}:{ports['FABTRACK_PORT']}",
+        "PretGo": f"http://{hote}:{ports['PRETGO_PORT']}",
+        "FabBoard": f"http://{hote}:{ports['FABBOARD_PORT']}",
+        "FabInventory": f"http://{hote}:{ports['FABINVENTORY_PORT']}",
+    }
+
+
+def beta_env(texte_env_stable, dossier_beta):
+    """Fichier d'environnement de la beta, derive de celui du stable.
+
+    Les valeurs partagees (jeton PretGo, fuseau, secret Flask) sont reprises.
+    Les ports, les chemins de donnees, les URLs inter-apps et le SSO sont
+    remplaces : la beta ne doit jamais ecrire dans le stable ni s'y connecter.
+    """
+    ports = beta_ports(texte_env_stable)
+    valeurs = parse_env(texte_env_stable)
+    lignes = []
+    for ligne in (texte_env_stable or "").splitlines():
+        texte_ligne = ligne.strip()
+        if texte_ligne and not texte_ligne.startswith("#") and "=" in texte_ligne:
+            cle = texte_ligne.split("=", 1)[0].strip()
+            if cle in CLEFS_REMPLACEES:
+                continue
+            if any(cle.startswith(prefixe) for prefixe in OIDC_PREFIXES):
+                continue
+        lignes.append(ligne.rstrip("\r"))
+
+    secret = secrets.token_hex(24)
+    ajouts = [
+        "",
+        "# ── Canal beta (genere par le GUI) ─────────────────────────────",
+        "# Le stable garde ses ports, ses donnees et ses services. Le tag",
+        "# FABSUITE_CHANNEL affiche le bandeau beta dans les applications.",
+        f"INSTALL_DIR={dossier_beta}",
+        f"GIT_BRANCH={BETA_BRANCH}",
+        "FABSUITE_CHANNEL=beta",
+        f"FLASK_SECRET_KEY={secret}",
+    ]
+    # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
+    # snapshot ne doit partir dans le dossier de sauvegarde du stable.
+    maison = posixpath.dirname(dossier_beta.rstrip("/"))
+    ajouts.append(f"FABSUITE_BACKUP_DIR={posixpath.join(maison, 'backup-fabsuite-beta')}")
+    ajouts.append(
+        f"FABSUITE_RESTORE_DIR={posixpath.join(maison, 'restore-fabsuite-beta')}"
+    )
+    ajouts.extend(f"{cle}={ports[cle]}" for cle in STABLE_PORTS)
+    chemins = beta_data_paths(dossier_beta)
+    ajouts.extend(f"{cle}={chemins[cle]}" for cle in DATA_PATHS)
+    urls = beta_urls(ports)
+    ajouts.extend(f"{cle}={urls[cle]}" for cle in CONTAINER_URLS)
+
+    return "\n".join(lignes + ajouts) + "\n"
+
+
+def parse_preflight(sortie):
+    """Lit les lignes `beta_cle=valeur` du controle distant."""
+    faits = {}
+    for ligne in (sortie or "").splitlines():
+        texte = ligne.strip()
+        if not texte.startswith("beta_") or "=" not in texte:
+            continue
+        cle, _, valeur = texte.partition("=")
+        faits[cle.strip()] = valeur.strip()
+    return faits
+
+
+def refus(faits):
+    """Cause et action faisable pour un refus, ou None si tout est pret."""
+    if faits.get("beta_stable") != "ok":
+        return (
+            "Bêta impossible : installation stable introuvable",
+            "CAUSE : le dossier stable ($HOME/fablab-suite) ou son fichier "
+            "fabsuite-ubuntu.env est absent sur le serveur.\n\n"
+            "ACTION : clique d'abord sur « Installer » pour le stable, puis "
+            "relance « Installer la bêta ».",
+        )
+    if faits.get("beta_docker") != "ok":
+        return (
+            "Bêta impossible : Docker n'est pas prêt",
+            "CAUSE : la commande « docker compose » ne répond pas sur le "
+            "serveur.\n\n"
+            "ACTION : clique sur « Préparer hôte », attends la fin, puis "
+            "relance « Installer la bêta ».",
+        )
+    if faits.get("beta_reseau") == "absent":
+        return (
+            "Bêta impossible : réseau ou branche inaccessible",
+            "CAUSE : le serveur ne joint pas le dépôt GitHub, ou la branche "
+            "beta n'existe pas encore sur le dépôt.\n\n"
+            "ACTION : vérifie la connexion Internet du serveur, puis relance "
+            "« Installer la bêta ». Rien n'a été modifié.",
+        )
+    if faits.get("beta_branche") == "absente":
+        return (
+            "Bêta impossible : branche beta absente",
+            "CAUSE : la branche beta n'existe pas sur le dépôt GitHub.\n\n"
+            "ACTION : vérifie que la branche beta a bien été poussée, puis "
+            "relance « Installer la bêta ». Rien n'a été modifié.",
+        )
+    if faits.get("beta_dossier") == "occupe":
+        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        return (
+            "Bêta impossible : dossier déjà occupé",
+            f"CAUSE : {chemin} existe et n'est pas une copie de la branche "
+            "beta.\n\n"
+            "ACTION : ouvre « Dossiers », renomme ou déplace ce dossier, puis "
+            "relance « Installer la bêta ». Le stable n'est pas touché.",
+        )
+    ports = faits.get("beta_ports", "ok")
+    if ports not in ("ok", ""):
+        occupes = ports.split(":", 1)[1] if ":" in ports else ports
+        return (
+            "Bêta impossible : ports déjà utilisés",
+            f"CAUSE : les ports {occupes} sont déjà occupés sur le serveur.\n\n"
+            "ACTION : clique sur « Revenir au stable » pour arrêter une bêta "
+            "déjà lancée, ou libère ces ports, puis relance « Installer la "
+            "bêta ». Le stable n'est pas touché.",
+        )
+    return None
+
+
+def cause_echec(sortie):
+    """Derniere cause lisible envoyee par le script beta, sans ligne de shell."""
+    for ligne in reversed((sortie or "").splitlines()):
+        texte = ligne.strip()
+        if texte.startswith("[beta] ECHEC:") or texte.startswith("[beta] ERROR:"):
+            return texte.split(":", 1)[1].strip()
+    return ""

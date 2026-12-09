@@ -1,0 +1,441 @@
+#!/usr/bin/env bash
+# Canal beta FabLab Suite.
+#
+# Installe la branche `beta` dans $HOME/fablab-suite-beta, sur les ports du
+# stable +100, avec une copie des donnees du stable. Le dossier stable, ses
+# donnees et ses services ne sont JAMAIS modifies par ce script.
+#
+# Actions :
+#   ./fabsuite_beta.sh preflight   etat du serveur (lignes beta_cle=valeur)
+#   ./fabsuite_beta.sh prepare     clone ou met a jour la branche beta
+#   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
+#   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
+#
+# Ce script est appele par fabsuite_ssh_gui.py (boutons « Installer la beta »
+# et « Revenir au stable »). Aucune entree utilisateur n'atteint Docker.
+
+set -u
+
+HOME_DIR="${HOME:-/home/steven}"
+BETA_DIR="${FABSUITE_BETA_DIR:-$HOME_DIR/fablab-suite-beta}"
+STABLE_DIR="${FABSUITE_STABLE_DIR:-$HOME_DIR/fablab-suite}"
+STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
+BETA_ENV="$BETA_DIR/.env"
+BETA_BRANCH="beta"
+DEFAULT_REPO="https://github.com/fablabloritz-coder/FabLab-Suite.git"
+APPS=(FabHome Fabtrack PretGo FabBoard FabInventory)
+DATA_KEYS=(FABHOME_DATA_PATH FABHOME_ICONS_PATH FABTRACK_DATA_PATH FABTRACK_UPLOADS_PATH PRETGO_DATA_PATH PRETGO_UPLOADS_PATH FABBOARD_DATA_PATH FABBOARD_UPLOADS_PATH FABINVENTORY_DATA_PATH)
+DATA_APPS=(FabHome FabHome Fabtrack Fabtrack PretGo PretGo FabBoard FabBoard FabInventory)
+DATA_DEFAULTS=(./data ./icons ./docker-data/data ./docker-data/uploads ./docker-data/data ./docker-data/uploads/materiel ./docker-data/data ./docker-data/uploads ./docker-data/data)
+ATTENTE_SECONDES=180
+
+log() { echo "[beta] $*"; }
+echec() {
+  echo "[beta] ECHEC: $*"
+  return 1
+}
+
+container_beta() {
+  case "$1" in
+    FabHome) echo "fabhome-beta" ;;
+    Fabtrack) echo "fabtrack-beta" ;;
+    PretGo) echo "pretgo-beta" ;;
+    FabBoard) echo "fabboard-beta" ;;
+    FabInventory) echo "fabinventory-beta" ;;
+    *) return 1 ;;
+  esac
+}
+
+project_app() {
+  case "$1" in
+    FabHome) echo "fabsuite-beta-fabhome" ;;
+    Fabtrack) echo "fabsuite-beta-fabtrack" ;;
+    PretGo) echo "fabsuite-beta-pretgo" ;;
+    FabBoard) echo "fabsuite-beta-fabboard" ;;
+    FabInventory) echo "fabsuite-beta-fabinventory" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Valeur d'une cle du fichier d'environnement, sans executer le fichier.
+env_value() {
+  local fichier="$1" cle="$2"
+  [[ -f "$fichier" ]] || return 0
+  sed -n "s/^[[:space:]]*${cle}=//p" "$fichier" 2>/dev/null | tail -n 1 \
+    | tr -d '\r' \
+    | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+
+# Chemin absolu d'une valeur relative au dossier d'une application.
+resolve_path() {
+  local base="$1" valeur="$2"
+  case "$valeur" in
+    "~/"*) echo "$HOME_DIR/${valeur#\~/}" ;;
+    '$HOME/'*) echo "$HOME_DIR/${valeur#\$HOME/}" ;;
+    /*) echo "$valeur" ;;
+    "") echo "$base" ;;
+    *) echo "$base/${valeur#./}" ;;
+  esac
+}
+
+charger_stable() {
+  local valeur
+  valeur="$(env_value "$STABLE_ENV" INSTALL_DIR)"
+  if [[ -n "$valeur" ]]; then
+    STABLE_DIR="$(resolve_path "$HOME_DIR" "$valeur")"
+    STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
+  fi
+}
+
+port_beta() {
+  local app="$1" cle defaut base
+  case "$app" in
+    FabHome) cle="FABHOME_PORT" ; defaut=3001 ;;
+    Fabtrack) cle="FABTRACK_PORT" ; defaut=5555 ;;
+    PretGo) cle="PRETGO_PORT" ; defaut=5000 ;;
+    FabBoard) cle="FABBOARD_PORT" ; defaut=5580 ;;
+    FabInventory) cle="FABINVENTORY_PORT" ; defaut=5590 ;;
+    *) return 1 ;;
+  esac
+  base="$(env_value "$STABLE_ENV" "$cle")"
+  [[ "$base" =~ ^[0-9]+$ ]] || base="$defaut"
+  echo "$((base + 100))"
+}
+
+beta_tourne_app() {
+  local nom
+  nom="$(container_beta "$1")" || return 1
+  docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$nom"
+}
+
+port_occupe() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${port}$"
+  elif command -v netstat >/dev/null 2>&1; then
+    netstat -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${port}$"
+  else
+    return 1
+  fi
+}
+
+compose_app() {
+  local app="$1"
+  shift
+  # Chaque application a son compose a la racine de son dossier (FabInventory
+  # compris : ./FabInventory/docker-compose.yml).
+  local dossier="$BETA_DIR/$app"
+  local args=(--project-name "$(project_app "$app")")
+  [[ -f "$BETA_ENV" ]] && args+=(--env-file "$BETA_ENV")
+  (
+    cd "$dossier" || exit 1
+    # Sans fichier d'environnement (arrete manuel), compose exige quand meme
+    # FLASK_SECRET_KEY pour interpreter le fichier : une valeur factice suffit
+    # a un `down`, elle ne cree aucun conteneur.
+    if [[ -f "$BETA_ENV" ]]; then
+      docker compose "${args[@]}" \
+        -f docker-compose.yml -f docker-compose.beta.yml "$@"
+    else
+      FLASK_SECRET_KEY=beta docker compose "${args[@]}" \
+        -f docker-compose.yml -f docker-compose.beta.yml "$@"
+    fi
+  )
+}
+
+# ─── preflight ────────────────────────────────────────────────────────────
+
+cmd_preflight() {
+  charger_stable
+  local repo sortie code ports_occupes=() app port
+
+  echo "beta_dir=$BETA_DIR"
+  echo "beta_stable_dir=$STABLE_DIR"
+  echo "beta_stable_env=$STABLE_ENV"
+
+  if [[ -f "$STABLE_DIR/docker-compose.yml" && -f "$STABLE_ENV" ]]; then
+    echo "beta_stable=ok"
+  else
+    echo "beta_stable=absent"
+  fi
+
+  if docker compose version >/dev/null 2>&1; then
+    echo "beta_docker=ok"
+  else
+    echo "beta_docker=absent"
+  fi
+
+  repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
+  [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
+  echo "beta_repo=$repo"
+
+  if [[ ! -e "$BETA_DIR" ]]; then
+    echo "beta_dossier=libre"
+  elif [[ -d "$BETA_DIR/.git" ]] && \
+       [[ "$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" == "$BETA_BRANCH" ]]; then
+    echo "beta_dossier=present"
+  else
+    echo "beta_dossier=occupe"
+  fi
+
+  if command -v git >/dev/null 2>&1; then
+    sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "$BETA_BRANCH" 2>/dev/null)"
+    code=$?
+    if [[ $code -ne 0 ]]; then
+      echo "beta_reseau=absent"
+      echo "beta_branche=inconnue"
+    elif [[ -z "$sortie" ]]; then
+      echo "beta_reseau=ok"
+      echo "beta_branche=absente"
+    else
+      echo "beta_reseau=ok"
+      echo "beta_branche=ok"
+    fi
+  else
+    echo "beta_reseau=absent"
+    echo "beta_branche=inconnue"
+  fi
+
+  for app in "${APPS[@]}"; do
+    port="$(port_beta "$app")"
+    if beta_tourne_app "$app"; then
+      continue
+    fi
+    if port_occupe "$port"; then
+      ports_occupes+=("$port")
+    fi
+  done
+  if [[ ${#ports_occupes[@]} -eq 0 ]]; then
+    echo "beta_ports=ok"
+  else
+    echo "beta_ports=occupe:$(IFS=,; echo "${ports_occupes[*]}")"
+  fi
+}
+
+# ─── prepare ──────────────────────────────────────────────────────────────
+
+cmd_prepare() {
+  charger_stable
+  local repo branche
+  repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
+  [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
+  branche="$BETA_BRANCH"
+
+  if [[ -d "$BETA_DIR/.git" ]]; then
+    local actuelle
+    actuelle="$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+    if [[ "$actuelle" != "$branche" ]]; then
+      echec "le dossier $BETA_DIR suit la branche '${actuelle:-inconnue}' au lieu de '$branche'. Renomme ce dossier puis relance."
+      return 3
+    fi
+    log "code: mise a jour de la branche $branche"
+    if ! GIT_TERMINAL_PROMPT=0 git -C "$BETA_DIR" fetch --quiet origin "$branche"; then
+      echec "reseau indisponible : impossible de joindre $repo depuis le serveur."
+      return 4
+    fi
+    if ! git -C "$BETA_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+      echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
+      return 5
+    fi
+    return 0
+  fi
+
+  if [[ -e "$BETA_DIR" ]] && [[ -n "$(find "$BETA_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+    echec "le dossier $BETA_DIR existe et n'est pas une copie de la branche beta. Renomme ou deplace ce dossier puis relance."
+    return 3
+  fi
+
+  mkdir -p "$BETA_DIR" || { echec "impossible de creer $BETA_DIR."; return 2; }
+  log "code: clone de la branche $branche"
+  if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --branch "$branche" --single-branch "$repo" "$BETA_DIR"; then
+    echec "reseau indisponible ou branche $branche absente : clone impossible depuis $repo."
+    return 4
+  fi
+}
+
+# ─── donnees ──────────────────────────────────────────────────────────────
+
+copier_dossier() {
+  local src="$1" dst="$2" fichier nom
+  [[ -n "$src" && -n "$dst" ]] || return 0
+  if [[ "$src" == "$dst" ]]; then
+    log "donnees: REFUS (chemin identique au stable: $src)"
+    return 2
+  fi
+  if [[ ! -d "$src" ]]; then
+    log "donnees: source absente ($src), ignoree"
+    return 0
+  fi
+  if [[ -d "$dst" ]] && [[ -n "$(find "$dst" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+    log "donnees: conservees ($dst)"
+    return 0
+  fi
+  mkdir -p "$dst" || { echec "impossible de creer $dst."; return 2; }
+  while IFS= read -r fichier; do
+    [[ -e "$fichier" ]] || continue
+    nom="$(basename "$fichier")"
+    case "$nom" in
+      # Les journaux WAL partent avec leur base, jamais seuls : un `.db`
+      # copie sans son `-wal` peut etre lu comme une base malformee.
+      *-wal|*-shm) continue ;;
+      *.db|*.sqlite|*.sqlite3)
+        if command -v sqlite3 >/dev/null 2>&1; then
+          if sqlite3 "$fichier" ".backup '$dst/$nom'" 2>/dev/null; then
+            continue
+          fi
+        fi
+        if command -v python3 >/dev/null 2>&1; then
+          if python3 - "$fichier" "$dst/$nom" <<'PY'
+import sqlite3, sys
+source = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+cible = sqlite3.connect(sys.argv[2])
+source.backup(cible)
+cible.close()
+source.close()
+PY
+          then
+            continue
+          fi
+        fi
+        # Repli : la base et ses journaux, copies ensemble ou pas du tout.
+        cp -a "$fichier" "$dst/$nom"
+        for suffixe in -wal -shm; do
+          [[ -e "$fichier$suffixe" ]] && cp -a "$fichier$suffixe" "$dst/$nom$suffixe"
+        done
+        ;;
+      *)
+        cp -a "$fichier" "$dst/$nom"
+        ;;
+    esac
+  done < <(find "$src" -mindepth 1 -maxdepth 1 -print 2>/dev/null)
+  log "donnees: copiees ($src -> $dst)"
+}
+
+copier_donnees() {
+  charger_stable
+  local i cle app defaut val_stable val_beta src dst
+  for i in "${!DATA_KEYS[@]}"; do
+    cle="${DATA_KEYS[$i]}"
+    app="${DATA_APPS[$i]}"
+    defaut="${DATA_DEFAULTS[$i]}"
+    val_stable="$(env_value "$STABLE_ENV" "$cle")"
+    [[ -n "$val_stable" ]] || val_stable="$defaut"
+    val_beta="$(env_value "$BETA_ENV" "$cle")"
+    [[ -n "$val_beta" ]] || val_beta="$defaut"
+    src="$(resolve_path "$STABLE_DIR/$app" "$val_stable")"
+    dst="$(resolve_path "$BETA_DIR/$app" "$val_beta")"
+    copier_dossier "$src" "$dst" || return 2
+  done
+}
+
+# La base FabHome copiee garde les URLs des applications du stable. Sans ce
+# reglage, une tuile de la beta ouvrirait le stable.
+corriger_urls_fabhome() {
+  local db="$BETA_DIR/FabHome/data/fabhome.db"
+  local app beta_p paires=""
+  [[ -f "$db" ]] || return 0
+  if ! command -v python3 >/dev/null 2>&1; then
+    log "urls: python3 absent, tuiles FabHome de la beta non ajustees"
+    return 0
+  fi
+  for app in "${APPS[@]}"; do
+    beta_p="$(port_beta "$app")"
+    paires="$paires $((beta_p - 100)):$beta_p"
+  done
+  # shellcheck disable=SC2086
+  python3 - "$db" $paires <<'PY' || log "urls: ajustement FabHome incomplet"
+import sqlite3, sys
+base = sqlite3.connect(sys.argv[1])
+paires = [tuple(int(v) for v in arg.split(":", 1)) for arg in sys.argv[2:]]
+modifies = 0
+for identifiant, url in base.execute("SELECT id, url FROM suite_apps").fetchall():
+    neuf = url or ""
+    for stable, beta in paires:
+        neuf = neuf.replace(":" + str(stable), ":" + str(beta))
+    if neuf != (url or ""):
+        base.execute("UPDATE suite_apps SET url=? WHERE id=?", (neuf, identifiant))
+        modifies += 1
+base.commit()
+base.close()
+print("[beta] urls: %d application(s) FabHome pointent vers la beta" % modifies)
+PY
+}
+
+# ─── install ──────────────────────────────────────────────────────────────
+
+attendre_ports() {
+  local ecoule=0 app port restants
+  while [[ $ecoule -lt $ATTENTE_SECONDES ]]; do
+    restants=""
+    for app in "${APPS[@]}"; do
+      port="$(port_beta "$app")"
+      if ! curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then
+        restants="$restants $app:$port"
+      fi
+    done
+    if [[ -z "$restants" ]]; then
+      return 0
+    fi
+    sleep 3
+    ecoule=$((ecoule + 3))
+  done
+  echec "la beta ne repond pas encore sur les ports :${restants}. Les lignes [beta] du journal du GUI donnent la cause ; « Revenir au stable » arrete la beta."
+  return 4
+}
+
+cmd_install() {
+  local app bloque=""
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
+    return 2
+  fi
+  if [[ ! -d "$BETA_DIR/.git" ]]; then
+    echec "le code beta n'est pas encore present dans $BETA_DIR. Relance « Installer la beta » depuis le GUI."
+    return 2
+  fi
+
+  copier_donnees || return 2
+  corriger_urls_fabhome
+
+  for app in "${APPS[@]}"; do
+    log "$app: docker compose up -d --build"
+    if ! compose_app "$app" up -d --build; then
+      bloque="$app"
+      break
+    fi
+  done
+  if [[ -n "$bloque" ]]; then
+    echec "le service $bloque ne demarre pas (docker compose up). Les lignes [beta] du journal du GUI donnent la cause ; « Revenir au stable » arrete la beta."
+    return 3
+  fi
+
+  attendre_ports || return 4
+  log "etat: actif"
+  for app in "${APPS[@]}"; do
+    log "url: $app http://127.0.0.1:$(port_beta "$app")"
+  done
+}
+
+# ─── stop ─────────────────────────────────────────────────────────────────
+
+cmd_stop() {
+  local app dossier
+  if [[ -d "$BETA_DIR" ]]; then
+    for app in "${APPS[@]}"; do
+      dossier="$BETA_DIR/$app"
+      [[ -f "$dossier/docker-compose.beta.yml" ]] || continue
+      compose_app "$app" down --remove-orphans >/dev/null 2>&1 || true
+    done
+  fi
+  log "etat: arrete (donnees de la beta conservees)"
+}
+
+case "${1:-}" in
+  preflight) cmd_preflight ;;
+  prepare) cmd_prepare ;;
+  install) cmd_install ;;
+  stop) cmd_stop ;;
+  *)
+    echec "action inconnue: ${1:-aucune}"
+    exit 2
+    ;;
+esac

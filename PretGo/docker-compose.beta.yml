@@ -1,0 +1,13 @@
+# Canal beta — surcouche de ./PretGo/docker-compose.yml.
+#
+# Utilisee UNIQUEMENT par fabsuite_beta.sh (branche beta, dossier
+# $HOME/fablab-suite-beta). Le stable lance docker-compose.yml seul : ce
+# fichier ne change rien pour lui.
+#
+# Les ports viennent de l'environnement beta (ceux du stable + 100) ; le nom
+# du conteneur change pour ne jamais entrer en conflit avec le stable.
+services:
+  pretgo:
+    container_name: pretgo-beta
+    environment:
+      FABSUITE_CHANNEL: beta

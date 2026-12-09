@@ -2574,6 +2574,32 @@ async function dispatchAction(action, btn) {
     return;
   }
 
+  // Canal beta : dossier separe, ports +100, copie de la base du stable.
+  if (action === "action_install_beta") {
+    const ok = await confirmDialog(
+      "Installer la bêta",
+      "Installer la branche beta dans $HOME/fablab-suite-beta ?\n\n" +
+        "La bêta a sa propre copie de la base (prise maintenant) et ses " +
+        "propres ports (+100). Le stable, ses données et ses services ne " +
+        "sont pas touchés.\n\nLes applications beta afficheront un bandeau " +
+        "« version bêta »."
+    );
+    if (!ok) return;
+    eel.action_install_beta();
+    return;
+  }
+  if (action === "action_back_to_stable") {
+    const ok = await confirmDialog(
+      "Revenir au stable",
+      "Arrêter la bêta et relancer le stable ?\n\n" +
+        "Les données de la bêta sont conservées ; celles du stable ne sont " +
+        "pas modifiées."
+    );
+    if (!ok) return;
+    eel.action_back_to_stable();
+    return;
+  }
+
   // Etat des timers planifies (lecture seule via le helper).
   if (action === "action_verify_timer_status") {
     await refreshVerifyTimerState();

@@ -305,6 +305,14 @@ pip install eel paramiko
 python fabsuite_ssh_gui.py
 ```
 
+### Canal beta (test a cote du stable)
+
+Le GUI (2.14) propose **Installer la beta** et **Revenir au stable** dans la
+carte « Deploiement » (onglet Serveur SSH). La beta vit dans
+`$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
+des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
+Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
+
 ## Notes de version (popup « Nouveautés »)
 
 Chaque application affiche une popup des dernières évolutions, pilotée par `static/release-notes.json`

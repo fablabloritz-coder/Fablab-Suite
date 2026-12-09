@@ -1,0 +1,104 @@
+# Canal beta FabLab Suite
+
+Installer une version beta **a cote** du stable, sans jamais toucher au stable.
+Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), onglet **Serveur SSH**,
+carte **Deploiement**.
+
+## Ce que fait chaque bouton
+
+| Bouton | Effet |
+|---|---|
+| **Installer la beta** | Clone (ou met a jour) la branche `beta` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. |
+| **Revenir au stable** | Arrete les conteneurs beta (`docker compose down`), garde leurs donnees, puis relance le stable avec son helper. |
+
+Le GUI affiche une confirmation avant chaque action. Chaque refus donne une
+**cause** et une **action** faisable depuis la fenetre (pas de ligne de shell).
+
+## Dossier, ports et conteneurs
+
+| Element | Stable | Beta |
+|---|---|---|
+| Dossier | `~/fablab-suite` | `~/fablab-suite-beta` |
+| FabHome | 3001 | 3101 |
+| Fabtrack | 5555 | 5655 |
+| PretGo | 5000 | 5100 |
+| FabBoard | 5580 | 5680 |
+| FabInventory | 5590 | 5690 |
+
+Les ports beta sont lus dans l'environnement stable et augmentes de 100 : un
+stable personnalise reste coherent. Les conteneurs beta s'appellent
+`fabhome-beta`, `fabtrack-beta`, etc. Les projets compose sont
+`fabsuite-beta-<app>` : aucun conflit avec les projets du stable.
+
+## Donnees
+
+La beta a sa propre copie : au premier `install`, `fabsuite_beta.sh` copie les
+donnees du stable (bases SQLite via `.backup`, fichiers d'uploads) vers le
+dossier beta. Une base deja presente dans la beta n'est **jamais** ecrasee :
+« donnees : conservees ». Le script refuse un chemin de destination identique
+au chemin stable.
+
+- **Secret propre** : la beta recoit un `FLASK_SECRET_KEY` neuf. Un cookie du
+  stable n'est donc jamais lisible dans la beta, meme sur le meme hote.
+- **Tuiles FabHome** : les URLs de `suite_apps` sont reecrites vers les ports
+  beta ; une tuile de la beta n'ouvre pas le stable.
+- **Bases WAL** : la copie utilise `.backup` (CLI `sqlite3` ou module Python) et
+  ne copie jamais un `-wal` / `-shm` seul a cote d'une base sauvegardee.
+- **Sauvegardes** : `FABSUITE_BACKUP_DIR` et `FABSUITE_RESTORE_DIR` pointent
+  vers `~/backup-fabsuite-beta` et `~/restore-fabsuite-beta`.
+- Le SSO (OIDC) n'est pas repris : ses URLs de retour renverraient sur le
+  stable.
+
+## Bandeau beta
+
+Les cinq applications beta affichent un bandeau **« version beta »** en haut de
+page. Il est pilote par `FABSUITE_CHANNEL=beta`, present dans l'environnement
+beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
+`main` ne change pas le rendu des applications.
+
+## Refus et actions
+
+| Situation | Cause affichee | Action proposee |
+|---|---|---|
+| Pas de reseau, branche absente | le serveur ne joint pas le depot, ou `beta` n'existe pas | verifier Internet puis relancer ; branche a pousser |
+| Dossier occupe | `~/fablab-suite-beta` n'est pas une copie de `beta` | renommer/deplacer via « Dossiers » |
+| Ports occupes | ports 3101… deja pris | « Revenir au stable » ou liberer les ports |
+| Docker absent | `docker compose` ne repond pas | « Preparer hote » |
+| Service qui ne demarre pas | nom de l'application et etape | lire les lignes `[beta]` du journal, puis « Revenir au stable » |
+| Code beta absent | clone non fait ou interrompu | relancer « Installer la beta » |
+| Environnement stable illisible | `fabsuite-ubuntu.env` absent | « Repair env » |
+
+## Fichiers du mecanisme (sur `main`)
+
+- `fabsuite_beta.py` : logique pure (ports, environnement beta, refus, URLs).
+- `fabsuite_beta.sh` : envoi au serveur, puis `preflight`, `prepare`, `install`, `stop`.
+- `<App>/docker-compose.beta.yml` : surcouche de chaque compose (nom de conteneur
+  et `FABSUITE_CHANNEL`). Le stable ne charge jamais ce fichier.
+- `fabsuite_ssh_gui.py`, `web/index.html`, `web/js/app.js` : les deux boutons.
+- `run_fabsuite_ssh.ps1` : les deux fichiers beta sont dans le cache du lanceur
+  (schema 16).
+
+Sur la branche `beta` uniquement : le bandeau dans
+`fabsuite_core/templates/fabsuite_sso/bandeau.html` et l'etat `fabsuite_canal`
+dans `fabsuite_core/sso_mode.py`, copies a l'identique dans les cinq apps.
+
+## Test sur le serveur perso (`servlefchr`, SSH `steven`)
+
+1. Relancer le lanceur Windows (cache 16) ou `python fabsuite_ssh_gui.py`.
+2. Onglet **Serveur SSH**, cible `steven@servlefchr`, **Connecter**.
+3. Carte **Deploiement** : **Installer la beta**, confirmer.
+4. Ouvrir FabHome beta : `http://servlefchr:3101` — le bandeau doit etre visible.
+5. **Revenir au stable**, puis ouvrir `http://servlefchr:3001` : la beta est
+   arretee, le stable repond, les donnees beta sont toujours dans
+   `~/fablab-suite-beta`.
+
+En ligne de commande, sans le GUI :
+
+```bash
+ssh steven@servlefchr
+bash ~/fabsuite-installer/fabsuite_beta.sh preflight
+bash ~/fabsuite-installer/fabsuite_beta.sh stop
+```
+
+Le GUI renvoie `fabsuite_beta.sh` a chaque action : la copie distante ne peut
+pas rester ancienne.
