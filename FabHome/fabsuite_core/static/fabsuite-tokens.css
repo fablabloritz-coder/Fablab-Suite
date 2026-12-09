@@ -11,6 +11,15 @@
     --fs-text-muted: #565d6b;
     --fs-border: #e3e5ea;
     --fs-bar-link: #c9ccd1;
+    --fs-bg-dark: #101318;
+    --fs-surface-dark: #191d24;
+    --fs-text-dark: #f2f3f5;
+    --fs-text-muted-dark: #a3aab8;
+    --fs-border-dark: #2b313b;
+    --fs-border-strong-dark: #3a4250;
+    --fs-shadow-soft: 0 2px 8px rgba(41, 45, 48, 0.08);
+    --fs-shadow-card: 0 6px 18px rgba(41, 45, 48, 0.09);
+    --fs-shadow-menu: 0 10px 30px rgba(41, 45, 48, 0.12);
 
     /* Coquille */
     --fs-header-height: 64px;
@@ -36,9 +45,13 @@
     --fs-pill-height: 24px;
     --fs-pill-font: 11.5px;
 
-    /* Mouvement */
+    /* Mouvement : 120 a 160 ms pour les transitions. La pastille d'alerte
+       garde une onde unique de 900 ms, jamais repetee. */
     --fs-motion-fast: 120ms;
-    --fs-motion: 150ms;
+    --fs-motion: 140ms;
+    --fs-motion-slow: 160ms;
+    --fs-motion-alerte: 160ms;
+    --fs-motion-onde: 900ms;
 
     /* Accents par application */
     --fs-app-home: #f9dd70;

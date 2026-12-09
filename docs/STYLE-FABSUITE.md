@@ -62,10 +62,21 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 6.5. « En ligne » se place dans l'en-tête, à côté du compte. La pastille de mise à jour se place à côté de « Installer l'application ».
 6.6. Les pastilles restent lisibles sur la barre encre et en thème sombre. Elles ne débordent pas entre 900 et 1100 px de large.
 
-## 7. Mouvement
+## 7. Mouvements
 
-7.1. Un mouvement dure **120 à 160 ms**.
+7.1. Un mouvement dure **120 à 160 ms**. La pastille d'alerte garde un rebond de 160 ms et une onde unique de 900 ms.
 7.2. Aucun mouvement ne boucle.
+7.3. Les mouvements communs sont dans `fabsuite_core/static/fabsuite-anim.css` :
+- `fs-anim-bouton` : ombre douce au survol, appui de 1 px ;
+- `fs-anim-carte` : monte de 2 px et pose une ombre ;
+- `fs-anim-menu` : glisse de 6 px vers le bas ;
+- `fs-anim-chevron` : pivote de 180° quand le menu est ouvert ;
+- `fs-anim-pastille` : rebond à l'arrivée ;
+- `fs-anim-onde` : une seule onde, jamais répétée ;
+- `fs-anim-notif` : entre par la droite ;
+- `fs-anim-page` : fondu de 8 px vers le haut.
+7.4. L'état ouvert se pose avec la classe `fs-ouvert`, l'état joué avec `fs-joue`.
+7.5. Rien ne bouge en boucle, et tout se coupe si le système demande moins d'animations (`prefers-reduced-motion: reduce`).
 
 ## 8. Contraste et accessibilité
 

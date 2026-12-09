@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Page d'essai des animations sur la beta
+
+**Objectif** : publier une page temporaire `/animations` sur FabHome pour que Steven voie et choisisse les sept mouvements. Branche `beta` seulement, aucun merge sur `main`, aucun tag.
+
+- **Page** : `FabHome/templates/animations.html` reprise de la maquette fournie. En-tête 64 px avec logo 40 px, contenu 1200 px, sept blocs, boutons de 44 px, cartes et raccourcis aux couleurs de la palette. Bascule clair/sombre pour l'essai. `noindex, nofollow` ; aucun lien depuis les vraies pages ; adresse directe `/animations`.
+- **Mouvements partagés** : `fabsuite_core/static/fabsuite-anim.css` (copié dans les cinq apps). Classes `fs-anim-bouton`, `fs-anim-carte`, `fs-anim-menu`, `fs-anim-chevron`, `fs-anim-pastille`, `fs-anim-onde`, `fs-anim-notif`, `fs-anim-page` ; états `fs-ouvert` et `fs-joue` ; durées de 140 à 160 ms, onde unique de 900 ms ; `@media (prefers-reduced-motion: reduce)` coupe tout ; aucune boucle. Les couleurs et tailles restent dans `fabsuite-tokens.css`, qui gagne les jetons de mouvement.
+- **Doc** : section 7 « Mouvements » de `docs/STYLE-FABSUITE.md` complétée avec les noms de classes et la règle « rien en boucle, tout se coupe ».
+- **Tests** : page publique et `noindex`, sept blocs, classes présentes ; feuille commune sans `infinite` et avec `prefers-reduced-motion` ; contrat des cinq copies.
+- **Après revue** : le bouton « Rejouer » du menu ne se ferme plus tout seul, les liens du menu fermé ne prennent plus le focus (`visibility`), Échap ferme et rend le focus au bouton. Les couleurs du thème sombre et les ombres passent en jetons (`--fs-*-dark`, `--fs-shadow-*`).
+
+**Vérifié**
+- Captures Playwright 1440 px, thème clair et thème sombre, et une capture pendant l'ouverture du menu. Dossier `artifacts/animations-1.41.0/` (non versionné).
+- FabHome : **310 tests, 1 échec préexistant** (`/api/health` 501) ; suite racine et contrat OK ; `ruff` propre.
+
+**Non vérifié**
+- Le rendu sur le serveur de Steven et les vraies données. Les animations ne sont appliquées à aucune page réelle : c'est l'objet de la page d'essai.
+
+**Prochaine action** : Steven ouvre `/animations` sur la bêta, regarde les sept mouvements en clair, en sombre et au clavier, puis choisit ceux à garder. Retirer la page ensuite.
+
 ## 2026-12-09 — Style commun : logo 40 px et accueil FabHome aligné sur la maquette
 
 **Objectif** : écrire les règles de style communes, corriger la taille du logo partout et rapprocher FabHome de la planche validée. Branche `beta` seulement, aucun merge sur `main`, aucun tag. La version reste 1.41.0 (non publiée).

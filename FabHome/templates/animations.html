@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="fr" data-fs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Essais d'animation · FabLab Suite</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
+<link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+<style>
+    /* Page de demonstration temporaire : les mouvements viennent de
+       fabsuite-anim.css, les couleurs et les tailles de fabsuite-tokens.css. */
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background: var(--fs-bg);
+        color: var(--fs-text);
+        font: 16px/1.5 Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.fs-theme-dark {
+        --fs-bg: var(--fs-bg-dark);
+        --fs-surface: var(--fs-surface-dark);
+        --fs-text: var(--fs-text-dark);
+        --fs-text-muted: var(--fs-text-muted-dark);
+        --fs-border: var(--fs-border-dark);
+        --fs-border-strong: var(--fs-border-strong-dark);
+    }
+
+    .fs-bar {
+        min-height: var(--fs-header-height);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 8px 20px;
+        background: var(--fs-ink);
+        border-bottom: var(--fs-accent-height) solid var(--fs-app-home);
+        color: var(--fs-text);
+    }
+
+    .fs-bar-gauche,
+    .fs-bar-droite,
+    .fs-nav {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .fs-logo {
+        display: block;
+        width: auto;
+        height: var(--fs-logo-height);
+    }
+
+    .fs-nav a {
+        padding: 7px 10px;
+        border-radius: 6px;
+        color: var(--fs-bar-link);
+        font-size: 13px;
+        text-decoration: none;
+    }
+
+    .fs-nav a:hover,
+    .fs-nav a:focus-visible {
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+    }
+
+    .fs-nav a.actif {
+        background: var(--fs-app-home);
+        color: var(--fs-ink);
+        font-weight: 700;
+    }
+
+    .fs-pastille {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: var(--fs-pill-height);
+        padding: 0 10px;
+        border-radius: var(--fs-radius-pill);
+        font-size: var(--fs-pill-font);
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .fs-pastille--maj {
+        background: color-mix(in srgb, var(--fs-app-home) 22%, var(--fs-surface));
+        color: var(--fs-app-home-strong);
+    }
+
+    .fs-pastille--ligne {
+        background: color-mix(in srgb, var(--fs-app-track) 22%, var(--fs-surface));
+        color: var(--fs-app-track-strong);
+    }
+
+    .fs-pt {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        flex: none;
+    }
+
+    .fs-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--fs-app-home);
+        color: var(--fs-ink);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .fs-theme {
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--fs-bar-link);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    .fs-theme:hover,
+    .fs-theme:focus-visible {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+    }
+
+    main {
+        width: 100%;
+        max-width: var(--fs-content-max);
+        margin: 0 auto;
+        padding: var(--fs-content-pad-y) var(--fs-content-pad-x) 60px;
+    }
+
+    h1 {
+        margin: 0 0 4px;
+        font-size: var(--fs-title-size);
+        font-weight: var(--fs-title-weight);
+    }
+
+    .fs-sous {
+        margin: 0 0 26px;
+        color: var(--fs-text-muted);
+        font-size: 14px;
+    }
+
+    h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .fs-note {
+        margin: 0 0 14px;
+        color: var(--fs-text-muted);
+        font-size: 13px;
+    }
+
+    .fs-bloc {
+        margin-bottom: 16px;
+        padding: 18px;
+        border: 1px solid var(--fs-border);
+        border-radius: var(--fs-radius-card);
+        background: var(--fs-surface);
+    }
+
+    .fs-rangee {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .fs-btn {
+        height: var(--fs-min-target);
+        padding: 0 16px;
+        border: 1px solid var(--fs-border);
+        border-radius: 8px;
+        background: var(--fs-surface);
+        color: var(--fs-text);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .fs-btn.principal {
+        border-color: var(--fs-app-home);
+        background: var(--fs-app-home);
+        color: var(--fs-ink);
+        font-weight: 700;
+    }
+
+    .fs-btn.principal:hover {
+        background: color-mix(in srgb, var(--fs-app-home) 88%, #fff);
+        box-shadow: 0 4px 14px rgba(161, 98, 7, 0.22);
+    }
+
+    .fs-rejouer {
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--fs-border);
+        border-radius: 8px;
+        background: var(--fs-surface);
+        color: var(--fs-text-muted);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    code {
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--fs-text) 7%, var(--fs-surface));
+        font: 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .fs-grille,
+    .fs-raccourcis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .fs-carte {
+        padding: 16px;
+        border: 1px solid var(--fs-border);
+        border-radius: var(--fs-radius-card);
+        background: var(--fs-surface);
+    }
+
+    .fs-carte b {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 14px;
+    }
+
+    .fs-carte span {
+        color: var(--fs-text-muted);
+        font-size: 12px;
+    }
+
+    .fs-carte .fs-ouvrir {
+        display: block;
+        margin-top: 10px;
+        color: var(--fs-app-inventory-strong);
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .fs-pastille-app {
+        display: block;
+        width: 40px;
+        height: 40px;
+        margin-bottom: 8px;
+        border-radius: 10px;
+    }
+
+    .fs-menu-wrap {
+        position: relative;
+        display: inline-block;
+    }
+
+    .fs-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        z-index: 10;
+        min-width: 200px;
+        padding: 6px;
+        border: 1px solid var(--fs-border);
+        border-radius: 10px;
+        background: var(--fs-surface);
+        box-shadow: var(--fs-shadow-menu, 0 10px 30px rgba(41, 45, 48, 0.12));
+    }
+
+    .fs-menu a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 6px;
+        color: var(--fs-text);
+        font-size: 13px;
+        text-decoration: none;
+    }
+
+    .fs-menu a:hover {
+        background: color-mix(in srgb, var(--fs-text) 6%, var(--fs-surface));
+    }
+
+    .fs-badge {
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        border-radius: var(--fs-radius-pill);
+        display: inline-grid;
+        place-items: center;
+        background: var(--fs-app-inventory);
+        color: var(--fs-ink);
+        font-size: 10px;
+        font-weight: 800;
+    }
+
+    .fs-notif {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border: 1px solid var(--fs-border);
+        border-left: 4px solid var(--fs-app-track);
+        border-radius: 10px;
+        background: var(--fs-surface);
+        box-shadow: var(--fs-shadow-menu, 0 8px 24px rgba(41, 45, 48, 0.10));
+        font-size: 13px;
+    }
+
+    .fs-raccourci {
+        height: 56px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 14px;
+        border: 1px solid var(--fs-border);
+        border-radius: var(--fs-radius-tile);
+        background: var(--fs-surface);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .fs-ico {
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--fs-app-inventory) 22%, var(--fs-surface));
+        flex: none;
+    }
+
+    /* Sur fond sombre, les textes forts des accents deviennent illisibles :
+       on repasse sur l'accent clair. */
+    body.fs-theme-dark .fs-pastille--maj {
+        color: var(--fs-app-home);
+    }
+
+    body.fs-theme-dark .fs-pastille--ligne {
+        color: var(--fs-app-track);
+    }
+
+    body.fs-theme-dark .fs-carte .fs-ouvrir {
+        color: var(--fs-app-inventory);
+    }
+
+    @media (max-width: 900px) {
+        .fs-grille,
+        .fs-raccourcis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 700px) {
+        .fs-logo {
+            height: var(--fs-logo-height-mobile);
+        }
+
+        main {
+            padding: 20px 20px 40px;
+        }
+
+        .fs-grille,
+        .fs-raccourcis {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+</style>
+</head>
+<body>
+<header class="fs-bar">
+    <div class="fs-bar-gauche">
+        <img class="fs-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
+             alt="FabHome" width="109" height="40">
+        <nav class="fs-nav" aria-label="Exemple de navigation">
+            <a href="#essais" class="actif">Accueil</a>
+            <a href="#essais">Outils</a>
+            <a href="#essais">Raccourcis</a>
+        </nav>
+    </div>
+    <div class="fs-bar-droite">
+        <span class="fs-pastille fs-pastille--maj">Mise à jour disponible</span>
+        <span class="fs-pastille fs-pastille--ligne"><span class="fs-pt"></span>En ligne</span>
+        <span class="fs-avatar" aria-hidden="true">SL</span>
+        <button type="button" class="fs-theme" data-fs-theme-toggle
+                aria-label="Changer de thème">Thème</button>
+    </div>
+</header>
+
+<main id="essais">
+    <h1>Essais d'animation</h1>
+    <p class="fs-sous">Sept propositions, 120 à 160 ms chacune, rien qui bouge en boucle. Clique sur « Rejouer » pour revoir une animation. Page temporaire, retirée après le choix.</p>
+
+    <section class="fs-bloc" aria-labelledby="a1">
+        <h2 id="a1">1. Boutons — survol qui soulève, appui qui s'enfonce</h2>
+        <p class="fs-note">Ombre légère au survol, 1 px vers le bas à l'appui. <code>140 ms</code></p>
+        <div class="fs-rangee">
+            <button type="button" class="fs-btn principal fs-anim-bouton">Ouvrir PretGo</button>
+            <button type="button" class="fs-btn fs-anim-bouton">Version imprimable</button>
+            <button type="button" class="fs-btn fs-anim-bouton">Annuler</button>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a2">
+        <h2 id="a2">2. Cartes — survol qui décolle et pose une ombre</h2>
+        <p class="fs-note">La carte monte de 2 px, l'ombre se pose. <code>140 ms</code></p>
+        <div class="fs-grille">
+            <article class="fs-carte fs-anim-carte">
+                <span class="fs-pastille-app" style="background: var(--fs-app-track)"></span>
+                <b>FabTrack</b><span>Suivi de consommation et missions</span>
+                <span class="fs-ouvrir">Ouvrir</span>
+            </article>
+            <article class="fs-carte fs-anim-carte">
+                <span class="fs-pastille-app" style="background: var(--fs-app-inventory)"></span>
+                <b>FabInventory</b><span>Le parc et les masters</span>
+                <span class="fs-ouvrir">Ouvrir</span>
+            </article>
+            <article class="fs-carte fs-anim-carte">
+                <span class="fs-pastille-app" style="background: var(--fs-app-home)"></span>
+                <b>FabHome</b><span>Tes outils et raccourcis</span>
+                <span class="fs-ouvrir">Ouvrir</span>
+            </article>
+            <article class="fs-carte fs-anim-carte">
+                <span class="fs-pastille-app" style="background: var(--fs-app-board)"></span>
+                <b>FabBoard</b><span>L'écran de l'atelier</span>
+                <span class="fs-ouvrir">Ouvrir</span>
+            </article>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a3">
+        <h2 id="a3">3. Menu — glisse de 6 px, le chevron pivote</h2>
+        <p class="fs-note">Apparaît en descendant de 6 px, disparaît en remontant. <code>140 ms</code></p>
+        <div class="fs-rangee">
+            <div class="fs-menu-wrap">
+                <button type="button" class="fs-btn fs-anim-bouton" data-fs-menu-btn
+                        aria-expanded="false" aria-controls="fs-menu-essai">
+                    Masters <span class="fs-anim-chevron" data-fs-chevron aria-hidden="true">▾</span>
+                </button>
+                <div class="fs-menu fs-anim-menu" id="fs-menu-essai" data-fs-menu>
+                    <a href="#essais">Préparation des masters</a>
+                    <a href="#essais">Pack minimal</a>
+                    <a href="#essais">Inventaires importés</a>
+                </div>
+            </div>
+            <button type="button" class="fs-rejouer" data-fs-menu-replay>Rejouer</button>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a4">
+        <h2 id="a4">4. Pastille d'alerte — arrive en rebond, puis une onde</h2>
+        <p class="fs-note">Apparaît en 160 ms avec un léger dépassement, puis une seule onde de 900 ms. <code>une seule fois, jamais en boucle</code></p>
+        <div class="fs-rangee">
+            <span class="fs-pastille fs-pastille--ligne" style="background: var(--fs-surface); border: 1px solid var(--fs-border); color: var(--fs-text)">
+                Alertes <span class="fs-badge fs-anim-pastille" data-fs-badge>11</span>
+            </span>
+            <span class="fs-pastille fs-pastille--ligne"><span class="fs-pt fs-anim-onde" data-fs-point> </span>En ligne</span>
+            <button type="button" class="fs-rejouer" data-fs-badge-replay>Rejouer</button>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a5">
+        <h2 id="a5">5. Notification — entre par la droite</h2>
+        <p class="fs-note">Glisse de 16 px avec un fondu. <code>160 ms</code></p>
+        <div class="fs-rangee">
+            <button type="button" class="fs-rejouer" data-fs-notif-replay>Rejouer</button>
+            <div class="fs-notif fs-anim-notif" data-fs-notif>Le prêt de la V132 a été rendu</div>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a6">
+        <h2 id="a6">6. Changement de page — le contenu se pose</h2>
+        <p class="fs-note">Un fondu de 8 px vers le haut, à chaque nouvel écran. <code>160 ms</code></p>
+        <div class="fs-rangee">
+            <button type="button" class="fs-rejouer" data-fs-page-replay>Rejouer</button>
+        </div>
+        <div class="fs-anim-page" data-fs-page style="margin-top: 12px">
+            <div class="fs-carte"><b>Titre de l'écran</b><span>Le contenu arrive en fondu, sans secousse.</span></div>
+        </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a7">
+        <h2 id="a7">7. Raccourcis — plaques qui réagissent</h2>
+        <p class="fs-note">Même mouvement que les cartes, appliqué aux plaques d'accès rapide. <code>140 ms</code></p>
+        <div class="fs-raccourcis">
+            <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Nouvelle saisie</div>
+            <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Signaler une panne</div>
+            <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Inventaire du parc</div>
+            <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Réserver du matériel</div>
+        </div>
+    </section>
+
+    <p class="fs-note">Tout se coupe si le système est réglé sur « réduire les animations ». Les durées restent entre 120 et 160 ms, sauf l'onde unique de la pastille d'alerte.</p>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    var body = document.body;
+    var themeButton = document.querySelector('[data-fs-theme-toggle]');
+    try {
+        if (localStorage.getItem('fs-demo-theme') === 'dark') {
+            body.classList.add('fs-theme-dark');
+        }
+    } catch (error) {}
+    if (themeButton) {
+        themeButton.addEventListener('click', function () {
+            var dark = body.classList.toggle('fs-theme-dark');
+            try {
+                localStorage.setItem('fs-demo-theme', dark ? 'dark' : 'light');
+            } catch (error) {}
+        });
+    }
+
+    var menu = document.querySelector('[data-fs-menu]');
+    var menuButton = document.querySelector('[data-fs-menu-btn]');
+    var chevron = document.querySelector('[data-fs-chevron]');
+
+    function ouvrirMenu(force) {
+        if (!menu || !menuButton) return;
+        var ouvert = force === true
+            ? true
+            : !menu.classList.contains('fs-ouvert');
+        menu.classList.toggle('fs-ouvert', ouvert);
+        if (chevron) chevron.classList.toggle('fs-ouvert', ouvert);
+        menuButton.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+    }
+
+    if (menuButton) {
+        menuButton.addEventListener('click', function (event) {
+            event.stopPropagation();
+            ouvrirMenu();
+        });
+    }
+    document.addEventListener('click', function (event) {
+        if (!event.target.closest('.fs-menu-wrap')
+            && !event.target.closest('[data-fs-menu-replay]')) {
+            ouvrirMenu(false);
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && menu
+            && menu.classList.contains('fs-ouvert')) {
+            ouvrirMenu(false);
+            if (menuButton) menuButton.focus();
+        }
+    });
+
+    function rejouer(el, cls) {
+        if (!el) return;
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+    }
+
+    var badge = document.querySelector('[data-fs-badge]');
+    var point = document.querySelector('[data-fs-point]');
+    function jouerBadge() {
+        rejouer(badge, 'fs-joue');
+        rejouer(point, 'fs-joue');
+    }
+
+    var notif = document.querySelector('[data-fs-notif]');
+    var page = document.querySelector('[data-fs-page]');
+
+    var badgeReplay = document.querySelector('[data-fs-badge-replay]');
+    if (badgeReplay) badgeReplay.addEventListener('click', jouerBadge);
+    var notifReplay = document.querySelector('[data-fs-notif-replay]');
+    if (notifReplay) notifReplay.addEventListener('click', function () {
+        rejouer(notif, 'fs-joue');
+    });
+    var pageReplay = document.querySelector('[data-fs-page-replay]');
+    if (pageReplay) pageReplay.addEventListener('click', function () {
+        rejouer(page, 'fs-joue');
+    });
+    var menuReplay = document.querySelector('[data-fs-menu-replay]');
+    if (menuReplay) menuReplay.addEventListener('click', function (event) {
+        event.stopPropagation();
+        ouvrirMenu(false);
+        void menu.offsetWidth;
+        ouvrirMenu(true);
+    });
+
+    jouerBadge();
+    rejouer(notif, 'fs-joue');
+    setTimeout(function () {
+        rejouer(page, 'fs-joue');
+    }, 250);
+})();
+</script>
+</body>
+</html>

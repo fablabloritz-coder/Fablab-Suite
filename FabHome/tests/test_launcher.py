@@ -133,6 +133,37 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIsNotNone(logo_mobile)
         self.assertIn('height: 34px', logo_mobile.group(1))
 
+    def test_page_animations_publique_et_noindex(self):
+        """Page temporaire : sept essais, aucune connexion, aucun indexage."""
+        response = self.client.get('/animations')
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn('noindex, nofollow', body)
+        self.assertIn('fabsuite-tokens.css', body)
+        self.assertIn('fabsuite-anim.css', body)
+        self.assertEqual(body.count('<section class="fs-bloc"'), 7)
+        for classe in (
+                'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
+                'fs-anim-pastille', 'fs-anim-notif', 'fs-anim-page'):
+            self.assertIn(classe, body)
+        self.assertIn("event.key === 'Escape'", body)
+        self.assertIn('event.stopPropagation()', body)
+
+    def test_feuille_animations_commune(self):
+        path = os.path.join(
+            _APP_DIR, 'fabsuite_core', 'static', 'fabsuite-anim.css')
+        with open(path, encoding='utf-8') as stream:
+            css = stream.read()
+        self.assertIn('@media (prefers-reduced-motion: reduce)', css)
+        self.assertNotIn('infinite', css.lower())
+        self.assertIn('visibility: hidden', css)
+        self.assertIn('visibility: visible', css)
+        for classe in (
+                'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
+                'fs-anim-chevron', 'fs-anim-pastille', 'fs-anim-onde',
+                'fs-anim-notif', 'fs-anim-page'):
+            self.assertIn(f'.{classe}', css)
+
     def _delete_by_name(self, name):
         for shortcut in self.models.get_shortcuts():
             if shortcut['name'] == name:

@@ -480,6 +480,12 @@ def home():
     )
 
 
+@bp.route('/animations')
+def animations_page():
+    """Page temporaire de demonstration des mouvements (publique, noindex)."""
+    return render_template('animations.html')
+
+
 @bp.route('/installer')
 def install_page():
     """Mode application : installation directe ou raccourci en fenêtre.
