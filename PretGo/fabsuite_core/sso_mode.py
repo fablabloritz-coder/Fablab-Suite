@@ -25,6 +25,7 @@ doivent rester identiques octet pour octet (contrat de la suite).
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 import urllib.request
@@ -433,7 +434,13 @@ def create_sso_mode_blueprint(
                 "local": etat == STATE_LOCAL,
                 "sso": etat == STATE_SSO,
                 "secours": etat == STATE_SECOURS,
-            }
+            },
+            # Canal beta : les applications de la branche beta affichent un
+            # bandeau. Le stable n'a pas cette variable, donc aucun rendu ne
+            # change pour lui.
+            "fabsuite_canal": os.environ.get("FABSUITE_CHANNEL", "")
+            .strip()
+            .lower(),
         }
 
     return bp
