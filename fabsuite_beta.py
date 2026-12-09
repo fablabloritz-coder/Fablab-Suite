@@ -205,12 +205,36 @@ def parse_preflight(sortie):
 def refus(faits):
     """Cause et action faisable pour un refus, ou None si tout est pret."""
     if faits.get("beta_stable") != "ok":
+        dossier = faits.get("beta_stable_dir") or "$HOME/fablab-suite"
+        env = faits.get("beta_stable_env") or "$HOME/fablab-suite/fabsuite-ubuntu.env"
+        code_ok = faits.get("beta_stable_code", "absent") == "ok"
+        env_ok = faits.get("beta_stable_env_fichier", "absent") == "ok"
+        if code_ok and not env_ok:
+            # Le code stable est la, seuls les reglages manquent : recreer le
+            # fichier est le geste le plus leger, et il se fait depuis le GUI.
+            return (
+                "Bêta impossible : réglages du stable introuvables",
+                f"CAUSE : le fichier d'environnement {env} manque sur le "
+                "serveur.\n\n"
+                "ACTION : clique sur « Repair env » pour créer ce fichier, "
+                "puis relance « Installer la bêta ».",
+            )
+        manques = []
+        if not code_ok:
+            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+        if not env_ok:
+            manques.append(f"le fichier d'environnement {env}")
+        if not manques:
+            # Preflight coherent ne produit pas ce cas ; une cause vide serait
+            # pire qu'une cause large si un autre appelant fournit les faits.
+            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+            manques.append(f"le fichier d'environnement {env}")
+        verbe = "manque" if len(manques) == 1 else "manquent"
         return (
             "Bêta impossible : installation stable introuvable",
-            "CAUSE : le dossier stable ($HOME/fablab-suite) ou son fichier "
-            "fabsuite-ubuntu.env est absent sur le serveur.\n\n"
-            "ACTION : clique d'abord sur « Installer » pour le stable, puis "
-            "relance « Installer la bêta ».",
+            f"CAUSE : {' et '.join(manques)} {verbe} sur le serveur.\n\n"
+            "ACTION : clique sur « Installer » pour installer le stable, "
+            "puis relance « Installer la bêta ».",
         )
     if faits.get("beta_docker") != "ok":
         return (

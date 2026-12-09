@@ -6,6 +6,26 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Canal beta : l'environnement stable est cherche hors du dossier de code
+
+**Objectif** : corriger le refus « Bêta impossible : installation stable introuvable » sur `servlefchr`, ou le stable tourne (5 conteneurs sains) mais ses reglages sont dans `~/fabsuite-installer/fabsuite-ubuntu.env` et son code dans `~/fablab-suite`.
+
+- **Cause** : `charger_stable` ne lisait `INSTALL_DIR` que dans `$STABLE_DIR/fabsuite-ubuntu.env`. Le fichier etant ailleurs, `beta_stable=absent` et le GUI s'arretait avant toute action.
+- **`fabsuite_beta.sh`** : `charger_stable` retient le premier fichier existant parmi `FABSUITE_STABLE_ENV`, `$FABSUITE_STABLE_DIR/fabsuite-ubuntu.env`, `~/fablab-suite/fabsuite-ubuntu.env`, `~/fabsuite-installer/fabsuite-ubuntu.env` et `~/fabsuite-ubuntu.env`. Le dossier de code vient d'`INSTALL_DIR` seulement si ce dossier contient `docker-compose.yml` ; sinon du dossier fourni ou du defaut. Un fichier trouve hors du dossier de code ne peut donc pas detourner la decouverte du stable.
+- **Preflight** : `beta_stable_env` annonce le chemin trouve (le chemin par defaut si aucun candidat) ; `beta_stable_code` et `beta_stable_env_fichier` disent lequel des deux manque ; `beta_stable=absent` seulement si l'un des deux manque.
+- **Refus** (`fabsuite_beta.py`) : la cause nomme ce qui manque vraiment — dossier de code ou fichier de reglages — et l'action reste faisable depuis le GUI : « Repair env » quand seuls les reglages manquent, « Installer » quand le code stable manque. Aucune route, aucun bouton, aucune version ne change.
+- **Docs** : `docs/CANAL_BETA.md` decrit l'ordre de recherche et la resolution des donnees.
+
+**Verifie**
+- `PYTHONPATH="$PWD/tests" python3 -m unittest tests/test_beta_channel.py` : **50 tests OK**, dont 14 nouveaux. HOME simule dans un dossier temporaire, commandes `docker`/`git`/`curl` factices : env dans le dossier stable, env dans `~/fabsuite-installer`, aucun env (refus qui nomme le chemin), `FABSUITE_STABLE_ENV` prioritaire et son repli si le fichier n'existe pas, `FABSUITE_STABLE_DIR`, `INSTALL_DIR` d'un fichier trouve ignore quand il ne contient pas `docker-compose.yml`, refus qui distingue dossier et reglages manquants, et `install` qui copie une donnee depuis `$STABLE_DIR/FabHome/data` vers la beta sans toucher la source.
+- Simulation de la disposition de Steven (`~/fablab-suite` + `~/fabsuite-installer/fabsuite-ubuntu.env`) : preflight `beta_stable=ok`, `beta_stable_env=/tmp/sim/home/fabsuite-installer/fabsuite-ubuntu.env`.
+- Tests racine comme en CI : **789 tests OK**, 6 ignores ; `ruff check .` propre ; `bash -n fabsuite_beta.sh` OK.
+
+**Non verifie**
+- Aucun acces SSH a `servlefchr` depuis cette session : le preflight et l'installation reels sur le serveur de Steven restent a confirmer. Docker absent ici ; le test `install` utilise des commandes factices.
+
+**Prochaine action** : Steven relance le lanceur, clique « Installer la beta » et confirme que le preflight affiche `beta_stable_env=/home/steven/fabsuite-installer/fabsuite-ubuntu.env` avec `beta_stable=ok`.
+
 ## 2026-12-09 — Coquille commune : FabInventory prend l'en-tete et le pied de la suite
 
 **Objectif** : appliquer la coquille commune a FabInventory, sur la branche `beta` uniquement, sans recoder les pages ni toucher `main`.

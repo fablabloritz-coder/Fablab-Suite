@@ -30,6 +30,28 @@ stable personnalise reste coherent. Les conteneurs beta s'appellent
 `fabhome-beta`, `fabtrack-beta`, etc. Les projets compose sont
 `fabsuite-beta-<app>` : aucun conflit avec les projets du stable.
 
+## Fichier d'environnement du stable
+
+Le fichier `fabsuite-ubuntu.env` du stable n'est pas exige dans le dossier de
+code stable : sur `servlefchr` le code est dans `~/fablab-suite` et les
+reglages dans `~/fabsuite-installer`. Le script cherche, dans cet ordre :
+
+1. `$FABSUITE_STABLE_ENV` si la variable est definie ;
+2. `$FABSUITE_STABLE_DIR/fabsuite-ubuntu.env` ;
+3. `~/fablab-suite/fabsuite-ubuntu.env` ;
+4. `~/fabsuite-installer/fabsuite-ubuntu.env` ;
+5. `~/fabsuite-ubuntu.env`.
+
+Le premier fichier existant est retenu et `beta_stable_env` affiche son
+chemin ; si aucun candidat existe, la ligne montre le chemin par defaut
+(`~/fablab-suite/fabsuite-ubuntu.env`). Le preflight donne aussi
+`beta_stable_code` (dossier de code avec `docker-compose.yml`) et
+`beta_stable_env_fichier` : le GUI peut donc nommer ce qui manque. Le dossier
+de code stable vient d'`INSTALL_DIR` quand ce dossier contient bien
+`docker-compose.yml`, sinon du dossier fourni ou du defaut. Les donnees stables
+restent resolues dans `$STABLE_DIR/<app>` : une copie ne depend jamais de
+l'emplacement du fichier de reglages.
+
 ## Donnees
 
 La beta a sa propre copie : au premier `install`, `fabsuite_beta.sh` copie les
@@ -66,7 +88,7 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
 | Docker absent | `docker compose` ne repond pas | « Preparer hote » |
 | Service qui ne demarre pas | nom de l'application et etape | lire les lignes `[beta]` du journal, puis « Revenir au stable » |
 | Code beta absent | clone non fait ou interrompu | relancer « Installer la beta » |
-| Environnement stable illisible | `fabsuite-ubuntu.env` absent | « Repair env » |
+| Environnement stable illisible | `fabsuite-ubuntu.env` introuvable dans les cinq emplacements cherches | « Repair env » |
 
 ## Fichiers du mecanisme (sur `main`)
 

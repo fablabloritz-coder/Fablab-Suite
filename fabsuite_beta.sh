@@ -78,11 +78,48 @@ resolve_path() {
   esac
 }
 
+# Le fichier de reglages du stable peut vivre hors du dossier de code : chez
+# Steven le code est dans ~/fablab-suite et les reglages dans
+# ~/fabsuite-installer. On retient le premier candidat qui existe.
 charger_stable() {
-  local valeur
+  local valeur candidat trouve=""
+  local candidats=()
+  [[ -n "${FABSUITE_STABLE_ENV:-}" ]] && candidats+=("$FABSUITE_STABLE_ENV")
+  [[ -n "${FABSUITE_STABLE_DIR:-}" ]] && \
+    candidats+=("${FABSUITE_STABLE_DIR%/}/fabsuite-ubuntu.env")
+  candidats+=(
+    "$HOME_DIR/fablab-suite/fabsuite-ubuntu.env"
+    "$HOME_DIR/fabsuite-installer/fabsuite-ubuntu.env"
+    "$HOME_DIR/fabsuite-ubuntu.env"
+  )
+  for candidat in "${candidats[@]}"; do
+    if [[ -f "$candidat" ]]; then
+      trouve="$candidat"
+      break
+    fi
+  done
+
+  if [[ -n "$trouve" ]]; then
+    STABLE_ENV="$trouve"
+    log "stable: environnement trouve ($STABLE_ENV)"
+  fi
+
+  # Le dossier de code stable vient d'INSTALL_DIR quand ce dossier existe
+  # vraiment : un reglage lu ailleurs ne doit pas designer un dossier vide.
   valeur="$(env_value "$STABLE_ENV" INSTALL_DIR)"
   if [[ -n "$valeur" ]]; then
-    STABLE_DIR="$(resolve_path "$HOME_DIR" "$valeur")"
+    candidat="$(resolve_path "$HOME_DIR" "$valeur")"
+    if [[ -f "$candidat/docker-compose.yml" ]]; then
+      STABLE_DIR="${candidat%/}"
+    fi
+  fi
+  if [[ ! -f "$STABLE_DIR/docker-compose.yml" ]]; then
+    candidat="$(dirname "$STABLE_ENV")"
+    if [[ -f "$candidat/docker-compose.yml" ]]; then
+      STABLE_DIR="$candidat"
+    fi
+  fi
+  if [[ -z "$trouve" ]]; then
     STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
   fi
 }
@@ -146,13 +183,19 @@ compose_app() {
 
 cmd_preflight() {
   charger_stable
-  local repo sortie code ports_occupes=() app port
+  local repo sortie code ports_occupes=() app port code_ok=absent env_ok=absent
 
   echo "beta_dir=$BETA_DIR"
   echo "beta_stable_dir=$STABLE_DIR"
   echo "beta_stable_env=$STABLE_ENV"
 
-  if [[ -f "$STABLE_DIR/docker-compose.yml" && -f "$STABLE_ENV" ]]; then
+  # Deux preuves separees : le GUI peut dire laquelle manque, sans terminal.
+  [[ -f "$STABLE_DIR/docker-compose.yml" ]] && code_ok=ok
+  [[ -f "$STABLE_ENV" ]] && env_ok=ok
+  echo "beta_stable_code=$code_ok"
+  echo "beta_stable_env_fichier=$env_ok"
+
+  if [[ "$code_ok" == "ok" && "$env_ok" == "ok" ]]; then
     echo "beta_stable=ok"
   else
     echo "beta_stable=absent"
