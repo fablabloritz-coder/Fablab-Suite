@@ -91,15 +91,16 @@
   {% block content %}{% endblock %}
 </div>
 
+{# Pied de page : une information par zone, aucune repetition.
+   Gauche = marque ; droite = version et Nouveautes. #}
 <footer class="fi-pied">
   <div class="container-fluid px-4 fi-pied-boite">
     <span class="fi-pied-gauche">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</span>
     <span class="fi-pied-droite">
-      FabInventory {{ app_version }} &middot;
+      <span class="fi-pied-version">v{{ app_version }}</span>
       <a href="#" onclick="showUpdatesModal(); return false;"><i class="bi bi-stars me-1"></i>Nouveautés</a>
     </span>
   </div>
-  <div class="container-fluid px-4 fi-pied-centre">FabInventory &mdash; FabLab Suite &mdash; v{{ app_version }}</div>
 </footer>
 
 <!-- Modal Nouveautés (affiché une fois par version) -->

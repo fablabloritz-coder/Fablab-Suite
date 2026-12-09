@@ -758,7 +758,7 @@ footer {
   font-size: .78rem;
   border-color: var(--fi-border) !important;
   margin-top: 2.5rem !important;
-  padding: 1rem 0 !important;
+  padding: 1rem 0;
 }
 
 /* ============================================
@@ -892,11 +892,14 @@ body {
 .fi-sous-menu .dropdown-item:hover,
 .fi-sous-menu .dropdown-item:focus { background: #f1f5f9; color: var(--fi-text); }
 
-/* Pied de page */
+/* Pied de page : deux zones utiles, aucune repetition.
+   Gauche = marque une fois ; droite = version et lien Nouveautes.
+   La hauteur totale reste celle du pied precedent (padding augmente
+   pour compenser la ligne centrale retiree). */
 .fi-pied {
   margin-top: 2.5rem;
   border-top: 1px solid var(--fi-border);
-  padding: 1rem 0 .9rem;
+  padding: 1.8rem 0;
   color: var(--fi-text-light);
   font-size: .78rem;
 }
@@ -908,14 +911,91 @@ body {
   flex-wrap: wrap;
 }
 .fi-pied-gauche { font-weight: 600; color: var(--fi-text-muted); }
+.fi-pied-droite {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--fi-text-muted);
+}
+.fi-pied-version { color: var(--fi-text-muted); }
 .fi-pied-droite a { color: var(--fi-text-muted); text-decoration: none; }
 .fi-pied-droite a:hover { color: var(--fi-primaire); }
-.fi-pied-centre {
-  text-align: center;
-  margin-top: .5rem;
-  font-size: .72rem;
-  color: var(--fi-text-light);
+
+/* ============================================
+   Actions de fiche (barre de titre d'un master, d'un scan, d'une liste)
+   Memes libelles, memes icones, memes couleurs de famille : on augmente
+   seulement la presence (fond teinte, bordure, contraste, hauteur).
+   Les autres familles de boutons ne changent pas.
+   ============================================ */
+.page-header-actions { gap: .45rem; flex-wrap: wrap; }
+.page-header-actions form { display: inline-flex; margin: 0; }
+
+/* Une seule hauteur et un seul espacement pour tous les boutons de la barre,
+   remplis ou en contour : « Nouvelle liste » s'aligne sur « Pack minimal ». */
+.page-header-actions .btn {
+  --fi-action-rgb: 100, 116, 139;
+  --fi-action-bord: #475569;
+  --fi-action-texte: var(--fi-encre);
+  min-height: 34px;
+  padding: .38rem .72rem;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
+
+/* Fond teinte a 10 %, bordure pleine d'un ton plus fonce, texte plus contraste.
+   Libelles, ordre, icones et couleur de famille ne bougent pas. */
+.page-header-actions .btn:is(
+  .btn-outline-primary,
+  .btn-outline-secondary,
+  .btn-outline-success,
+  .btn-outline-info,
+  .btn-outline-warning,
+  .btn-outline-danger,
+  .btn-outline-dark
+) {
+  background-color: rgba(var(--fi-action-rgb), .1);
+  border: 1px solid var(--fi-action-bord);
+  color: var(--fi-action-texte);
+  font-weight: 600;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, .04);
+}
+
+.page-header-actions .btn:is(
+  .btn-outline-primary,
+  .btn-outline-secondary,
+  .btn-outline-success,
+  .btn-outline-info,
+  .btn-outline-warning,
+  .btn-outline-danger,
+  .btn-outline-dark
+):is(:hover, :focus-visible) {
+  background-color: rgba(var(--fi-action-rgb), .18);
+  border-color: var(--fi-action-texte);
+  color: var(--fi-action-texte);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+.page-header-actions .btn:is(
+  .btn-outline-primary,
+  .btn-outline-secondary,
+  .btn-outline-success,
+  .btn-outline-info,
+  .btn-outline-warning,
+  .btn-outline-danger,
+  .btn-outline-dark
+):focus-visible {
+  outline: 2px solid var(--fi-action-bord);
+  outline-offset: 2px;
+}
+
+.page-header-actions .btn-outline-success { --fi-action-rgb: 25, 135, 84; --fi-action-bord: #157347; --fi-action-texte: #146c43; }
+.page-header-actions .btn-outline-warning { --fi-action-rgb: 245, 158, 11; --fi-action-bord: #b45309; --fi-action-texte: #8a5a06; }
+.page-header-actions .btn-outline-info    { --fi-action-rgb: 13, 202, 240; --fi-action-bord: #0e8a9e; --fi-action-texte: #0b7285; }
+.page-header-actions .btn-outline-primary { --fi-action-rgb: 8, 145, 178; --fi-action-bord: #0b6f8a; --fi-action-texte: #0b6f8a; }
+.page-header-actions .btn-outline-secondary { --fi-action-rgb: 100, 116, 139; --fi-action-bord: #475569; --fi-action-texte: var(--fi-encre); }
+.page-header-actions .btn-outline-dark    { --fi-action-rgb: 33, 37, 41; --fi-action-bord: #111417; --fi-action-texte: #212529; }
+.page-header-actions .btn-outline-danger { --fi-action-rgb: 220, 53, 69; --fi-action-bord: #a52835; --fi-action-texte: #b02a37; }
 
 /* Cartes et boutons */
 .card { border-radius: 10px; }

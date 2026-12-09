@@ -308,8 +308,9 @@ liste, sinon un client peut usurper son adresse.
 - En-tête commun FabLab Suite avec les logos dessinés par Steven : l'icône carrée et le mot INVENTORY (PNG transparents, hauteur 40 px), barre encre #292d30, trait d'accent de 5 px. Aucun logo redessiné en CSS ou en texte.
 - Un seul contrôle d'accès, dans l'en-tête : bouton « Connexion » hors session, avatar rond avec les initiales et le nom en session. Le sélecteur en doublon est retiré du corps des pages ; le back-office et la page de connexion gardent leur logique d'administration.
 - Navigation inchangée : mêmes routes et mêmes libellés. « Preparation des masters » et « Pack minimal » restent accessibles, regroupés dans le menu déroulant « Masters ».
-- Même logo sur la page de connexion et le back-office, et l'icône remplace le favicon. Pied de page inchangé : FabLab Suite à gauche, version et Nouveautés à droite, ligne discrète centrée.
+- Même logo sur la page de connexion et le back-office, et l'icône remplace le favicon. Pied de page en deux zones utiles : la marque à gauche, la version et le lien « Nouveautés » à droite. La ligne centrale dupliquée est retirée ; hauteur, typographie et filet supérieur ne changent pas.
 - Coquille seulement : cartes blanches à coins 10 px, bordure #e2e8f0 et ombre légère, boutons principaux en #e8590c, secondaires en contour #cbd5e1. Aucun texte, aucune donnée et aucun comportement de page modifié.
+- Barre d'actions d'une fiche (master, scan, liste de préparation) : mêmes libellés, mêmes icônes, mêmes couleurs de famille et même ordre, avec un fond teinté à 10 %, une bordure plus marquée, un texte plus contrasté et une hauteur de 34 px. L'état de survol et le focus au clavier sont visibles ; « Supprimer » garde son rouge. Les autres familles de boutons du site ne changent pas.
 
 ---
 

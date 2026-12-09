@@ -6,6 +6,23 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Boutons de fiche plus visibles, pied de page sans repetition
+
+**Objectif** : sur `beta` seulement, repondre aux deux retours de Steven apres son test de FabInventory 2.18.0 : boutons trop discrets sur `/master/<id>`, pied de page qui repete la marque et la version.
+
+- **CSS (`static/css/style.css`)** : nouvelle famille « actions de fiche », limitee a `.page-header-actions`. Memes libelles, meme ordre, memes icones et memes couleurs de famille ; fond teinte a 10 % de la couleur du bouton, bordure pleine d'un ton plus fonce (`--fi-action-bord`), texte plus contraste, hauteur unique de 34 px, espacement de .45 rem. Survol (fond 18 %, bordure du ton du texte) et focus clavier (anneau de 2 px, `outline-offset: 2px`) visibles. « Supprimer » garde son rouge. Les boutons hors `.page-header-actions` et les modales ne changent pas.
+- **Pied (`templates/base.html`)** : la ligne centrale dupliquee est supprimee. Gauche « FabLab Suite · L'INCUBATEUR Loritz'Labs », droite « v2.18.0 » et « Nouveautes ». Hauteur de 77 px inchangee (padding `1.8rem 0`), meme typographie et meme filet de 1 px. `.fi-pied-centre` retire du CSS ; le `!important` du padding generique de `footer` est retire, `.fi-pied` porte son propre padding.
+- **Notes** : `README.md` et `static/release-notes.json` corriges pour la 2.18.0 non publiee (pied en deux zones, barre d'actions). Version, routes, GUI et `main` non touches.
+- **Test** : `test_phase4_dashboard.test_05_pied_de_page_sans_repetition` : une marque, une version, un seul lien « Nouveautes », aucun `fi-pied-centre`.
+
+**Verifie**
+- Captures Playwright a 1440 px, avant et apres, de `/master/1`, du pied du dashboard, de la page de connexion et du back-office : `artifacts/beta-2.18.0/` (non versionne). Contrastes mesures de 5,11:1 a 12,72:1 ; tous les boutons de la barre a 34 px et au meme `y`, y compris « Nouvelle liste » face a « Pack minimal » sur `/roadmaps` ; survol et focus clavier verifies par styles calcules ; les 7 liens de la barre repondent 200, « Supprimer » poste toujours vers `/master/<id>/delete`, « Modifier » ouvre la modale `#editModal`.
+- FabInventory : **50 modules OK**, dont le nouveau test. Suite racine comme en CI : **OK, 6 ignores**. `ruff check .` propre.
+- Non verifie : le rendu sur `servlefchr` (aucun acces depuis cette session) et les donnees reelles (base de demonstration locale : 1 master, 51 absences). Aucun pied de page n'existe sur `/admin/login` ni dans le back-office : rien a harmoniser, rien n'a ete ajoute.
+- Passe de code review : la premiere version ecrasait les couleurs de famille par la valeur neutre et laissait deux hauteurs dans la barre, avec une bordure plus pale qu'avant ; corrige, puis review sans blocage.
+
+**Prochaine action** : Steven ouvre un master sur la beta et verifie la barre d'actions (survol, focus clavier) et le pied de page.
+
 ## 2026-12-09 — Canal beta : l'environnement stable est cherche hors du dossier de code
 
 **Objectif** : corriger le refus « Bêta impossible : installation stable introuvable » sur `servlefchr`, ou le stable tourne (5 conteneurs sains) mais ses reglages sont dans `~/fabsuite-installer/fabsuite-ubuntu.env` et son code dans `~/fablab-suite`.
