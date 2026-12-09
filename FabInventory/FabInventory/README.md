@@ -301,6 +301,18 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.18.0 — 2026-12-09
+
+#### P61 — la coquille commune dans FabInventory
+
+- En-tête commun FabLab Suite : barre encre #292d30, pastille carrée arrondie avec l'icône, mot FabInventory en #fea087, liens de navigation en blanc cassé, page courante en pastille pleine #fea087, trait d'accent de 5 px sous la barre.
+- Navigation inchangée : mêmes routes et mêmes libellés. « Preparation des masters » et « Pack minimal » restent accessibles, regroupés dans le menu déroulant « Masters ».
+- À droite : « Admin » (ou « Technicien »), avatar rond en #fea087 avec les initiales en encre, nom de la session et déconnexion dans le menu. Hors session, un seul bouton « Connexion » ; aucun des deux sur un écran TV.
+- Pied de page : « FabLab Suite · L'INCUBATEUR Loritz'Labs » à gauche, « FabInventory 2.18.0 · Nouveautés » à droite, ligne discrète centrée comme avant.
+- Coquille seulement : cartes blanches à coins 10 px, bordure #e2e8f0 et ombre légère, boutons principaux en #e8590c, secondaires en contour #cbd5e1. Aucun texte, aucune donnée et aucun comportement de page modifié.
+
+---
+
 ### v2.17.0 — 2026-12-08
 
 #### P59 — chaque trace d'auteur porte son identifiant

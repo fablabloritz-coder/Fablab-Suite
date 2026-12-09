@@ -6,6 +6,26 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Coquille commune : FabInventory prend l'en-tete et le pied de la suite
+
+**Objectif** : appliquer la coquille commune a FabInventory, sur la branche `beta` uniquement, sans recoder les pages ni toucher `main`.
+
+- **En-tete** : barre encre `#292d30` de 64 px, pastille carree arrondie avec l'icone, mot FabInventory en `#fea087`, liens en blanc casse, page courante en pastille pleine `#fea087` avec texte encre, trait d'accent de 5 px sous la barre.
+- **Navigation conservee** : Dashboard, Importer, Recherche, Comparer, Sante, Rapports parc a l'identique ; « Preparation des masters » et « Pack minimal » gardent leurs routes et leurs libelles, regroupes dans le menu deroulant **Masters**. Aucune route, aucun onglet, aucun champ supprime ou renomme.
+- **Compte** : hors session, un seul bouton **Connexion** ; en session, « Admin » (ou « Technicien »), avatar rond `#fea087` avec les initiales en encre, nom affiche et **Deconnexion** dans le menu de l'avatar. Aucune bascule de theme n'existe dans FabInventory : rien n'a ete ajoute. Aucun ecran TV n'existe non plus : la regle TV n'a pas de point d'application.
+- **Pied de page** : « FabLab Suite · L'INCUBATEUR Loritz'Labs » a gauche, « FabInventory 2.18.0 · Nouveautes » a droite, ligne discrete centree reprise a l'identique.
+- **Cartes et boutons** : suppression du `shadow-sm` trop marque au profit de l'ombre legere, cartes blanches a coins 10 px et bordure `#e2e8f0`, bouton principal `#e8590c`, secondaires en contour `#cbd5e1`. Les vignettes de statistiques gardent leur fond teinte et leur couleur de chiffre ; FabInventory n'a pas de vignette de la suite, donc aucun flou 3 px a appliquer.
+- **Version** : FabInventory **2.17.0 → 2.18.0**, notes et changelog generes selon les regles du depot. Aucun tag, aucune release : la version reste sur `beta`.
+- **Perimetre** : le back-office `/admin/*` reprend l'encre, le trait d'accent, l'avatar et la pastille du badge ; il garde sa barre laterale. La page de connexion recoit la meme barre. Les pages d'impression autonomes n'ont pas de coquille, comme avant.
+
+**Verifie**
+- FabInventory : **50 modules OK** (`tests/run_all.py`). Racine comme en CI : **775 tests OK**, 5 ignores ; contrat FabSuite **25 OK** ; `ruff check` propre.
+- Captures Playwright sur l'application lancee en local : dashboard deconnecte (bouton Connexion), dashboard connecte (avatar, nom, Admin), Importer et Rapports parc (lien actif en pastille). En-tete mesure a **64 px**, aucun debordement horizontal a 1440 px. Captures : `artifacts/coquille/` (non versionne).
+- Non verifie : rendu sur un ecran TV (aucun ecran TV dans FabInventory) et bascule de theme (inexistante).
+- Captures complementaires : back-office `/admin/` et page de connexion.
+
+**Prochaine action** : Steven ouvre la beta, verifie l'en-tete et le pied sur dashboard, Importer et Rapports, puis valide avant tout merge sur `main`.
+
 ## 2026-12-09 — P60 : le canal beta, a cote du stable
 
 **Objectif** : pouvoir installer et tester une version beta de la suite sans jamais toucher a l'installation stable de `main`.

@@ -10,7 +10,16 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
 </head>
-<body class="bg-light d-flex align-items-center justify-content-center" style="min-height:100vh;">
+<body class="d-flex flex-column" style="min-height:100vh;">
+<header class="fi-entete">
+  <div class="container-fluid px-4 fi-entete-boite">
+    <a class="fi-marque" href="/">
+      <span class="fi-pastille" aria-hidden="true"><i class="bi bi-hdd-stack-fill"></i></span>
+      <span class="fi-marque-mot">FabInventory</span>
+    </a>
+  </div>
+</header>
+<main class="d-flex align-items-center justify-content-center flex-grow-1 py-4">
 <div class="card shadow" style="width:360px;">
   {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
   {% include "fabsuite_sso/bandeau.html" %}
@@ -43,5 +52,6 @@
     </p>
   </div>
 </div>
+</main>
 </body>
 </html>

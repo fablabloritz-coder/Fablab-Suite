@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.17.0"
+APP_VERSION = "2.18.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1482,9 +1482,16 @@ def _inject_role():
     """Expose le rôle aux templates : la décision d'accès reste côté serveur."""
     logged_in = bool(session.get('admin_logged_in'))
     role = _current_role()
+    # En-tête commun : nom affiché et initiales de la session. Hors session,
+    # rien n'est exposé : le gabarit montre le bouton « Connexion » seul.
+    nom = (session.get('admin_username') or '').strip() if logged_in else ''
+    mots = [mot for mot in nom.split() if mot]
+    initiales = ''.join(mot[0] for mot in mots[:2]).upper()
     return {
         "is_admin": logged_in and role == ROLE_ADMIN,
         "is_technicien": logged_in and role == ROLE_TECHNICIEN,
+        "admin_name": nom,
+        "admin_initials": initiales,
         "csrf_token": _csrf_value,
         "csrf_script": _CSRF_SCRIPT,
     }

@@ -760,3 +760,228 @@ footer {
   margin-top: 2.5rem !important;
   padding: 1rem 0 !important;
 }
+
+/* ============================================
+   Coquille commune FabLab Suite (branche beta)
+   Encre #292d30, accent FabInventory #fea087.
+   Les classes de contenu existantes ne changent pas.
+   ============================================ */
+:root {
+  --fi-encre: #292d30;
+  --fi-brand: #fea087;
+  --fi-blanc-casse: #f5f2ee;
+  --fi-primaire: #e8590c;
+  --fi-contour: #cbd5e1;
+  --fi-coquille-hauteur: 64px;
+}
+
+body {
+  background: #f4f5f7;
+}
+
+/* En-tête */
+.fi-entete {
+  background: var(--fi-encre);
+  border-bottom: 5px solid var(--fi-brand);
+  min-height: var(--fi-coquille-hauteur);
+}
+.fi-entete-boite {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: calc(var(--fi-coquille-hauteur) - 5px);
+}
+.fi-marque {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.fi-pastille {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--fi-brand);
+  color: var(--fi-encre);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+.fi-marque-mot {
+  color: var(--fi-brand);
+  font-weight: 800;
+  font-size: 1.2rem;
+  letter-spacing: -.02em;
+}
+.fi-burger {
+  border-color: rgba(255, 255, 255, .35);
+  margin-left: auto;
+}
+.fi-burger .navbar-toggler-icon { filter: invert(1); }
+.fi-nav { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: .15rem; }
+.fi-nav .fi-lien,
+.fi-compte .fi-lien {
+  color: var(--fi-blanc-casse);
+  font-weight: 600;
+  font-size: .9rem;
+  border-radius: 8px;
+  padding: .45rem .75rem;
+}
+.fi-nav .fi-lien:hover,
+.fi-nav .fi-lien:focus,
+.fi-compte .fi-lien:hover,
+.fi-compte .fi-lien:focus {
+  color: #fff;
+  background: rgba(255, 255, 255, .08);
+}
+.fi-nav .fi-lien.active {
+  background: var(--fi-brand);
+  color: var(--fi-encre) !important;
+}
+.fi-compte { flex-direction: row; flex-shrink: 0; margin-left: auto; align-items: center; gap: .35rem; }
+.fi-avatar-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  text-decoration: none;
+  color: var(--fi-blanc-casse);
+  padding: .3rem .5rem;
+  border-radius: 99px;
+}
+.fi-avatar-lien:hover,
+.fi-avatar-lien:focus { background: rgba(255, 255, 255, .08); color: #fff; }
+.fi-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--fi-brand);
+  color: var(--fi-encre);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: .8rem;
+  flex-shrink: 0;
+}
+.fi-nom {
+  font-weight: 600;
+  font-size: .9rem;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fi-btn-connexion {
+  background: var(--fi-brand);
+  border: 1px solid var(--fi-brand);
+  color: var(--fi-encre);
+  font-weight: 700;
+  border-radius: 8px;
+  padding: .4rem .9rem;
+}
+.fi-btn-connexion:hover,
+.fi-btn-connexion:focus { background: #ffb49f; border-color: #ffb49f; color: var(--fi-encre); }
+.fi-sous-menu {
+  background: #fff;
+  border: 1px solid var(--fi-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
+  padding: .35rem;
+}
+.fi-sous-menu .dropdown-item {
+  border-radius: 6px;
+  font-size: .88rem;
+  font-weight: 500;
+  color: var(--fi-text);
+  padding: .45rem .65rem;
+}
+.fi-sous-menu .dropdown-item:hover,
+.fi-sous-menu .dropdown-item:focus { background: #f1f5f9; color: var(--fi-text); }
+
+/* Pied de page */
+.fi-pied {
+  margin-top: 2.5rem;
+  border-top: 1px solid var(--fi-border);
+  padding: 1rem 0 .9rem;
+  color: var(--fi-text-light);
+  font-size: .78rem;
+}
+.fi-pied-boite {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.fi-pied-gauche { font-weight: 600; color: var(--fi-text-muted); }
+.fi-pied-droite a { color: var(--fi-text-muted); text-decoration: none; }
+.fi-pied-droite a:hover { color: var(--fi-primaire); }
+.fi-pied-centre {
+  text-align: center;
+  margin-top: .5rem;
+  font-size: .72rem;
+  color: var(--fi-text-light);
+}
+
+/* Cartes et boutons */
+.card { border-radius: 10px; }
+.card.border-0.shadow-sm {
+  background: #fff;
+  border: 1px solid var(--fi-border) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .05) !important;
+}
+.btn-primary {
+  background: var(--fi-primaire);
+  border-color: var(--fi-primaire);
+  color: #fff;
+}
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active {
+  background: #c94e0a !important;
+  border-color: #c94e0a !important;
+  color: #fff !important;
+}
+.btn-outline-secondary {
+  background: #fff;
+  border: 1px solid var(--fi-contour);
+  color: var(--fi-encre);
+}
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: var(--fi-encre);
+}
+.btn-secondary {
+  background: #fff;
+  border: 1px solid var(--fi-contour);
+  color: var(--fi-encre);
+}
+.btn-secondary:hover,
+.btn-secondary:focus {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: var(--fi-encre);
+}
+
+/* Liens de l'en-tête sur une seule ligne, icône et libellé côte à côte. */
+.fi-nav .fi-lien,
+.fi-compte .fi-lien { display: inline-flex; align-items: center; white-space: nowrap; }
+
+/* Une seule bascule responsive :
+   - à partir de 1240 px, la barre montre les sept liens d'un coup ;
+   - en dessous, le menu passe derrière le burger, sans rien retirer. */
+@media (min-width: 1240px) {
+  .fi-entete .navbar-collapse { display: flex !important; flex-basis: auto; flex-grow: 1; }
+  .fi-entete .fi-burger { display: none; }
+}
+@media (max-width: 1239.98px) {
+  .fi-entete-boite { flex-wrap: wrap; padding-top: .4rem; padding-bottom: .4rem; }
+  .fi-entete .navbar-collapse { background: var(--fi-encre); padding: 0 0 .6rem; }
+  .fi-nav { flex-direction: column; align-items: flex-start; padding-top: .5rem; }
+  .fi-compte { flex-direction: column; align-items: flex-start; margin-left: 0; padding-bottom: .5rem; }
+}
