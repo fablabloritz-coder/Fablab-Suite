@@ -146,31 +146,51 @@ rendered.forEach((card) => {
 
 // ── Bandeau : résumé global, jamais le tag d'une app ──
 const releasesUrl = "https://github.com/fablabloritz-coder/Fablab-Suite/releases";
+const badgeClasses = [];
 const badge = {
   hidden: true,
   href: "#",
   target: "",
   rel: "",
+  classList: {
+    add(name) {
+      if (!badgeClasses.includes(name)) badgeClasses.push(name);
+    },
+    remove(name) {
+      const index = badgeClasses.indexOf(name);
+      if (index >= 0) badgeClasses.splice(index, 1);
+    },
+  },
   getAttribute(name) {
     return null;
   },
 };
 const badgeLabel = { textContent: "" };
+const shortLabel = { textContent: "" };
+const badgeDocument = {
+  querySelector(selector) {
+    return selector === "[data-lz-update-label-short]" ? shortLabel : null;
+  },
+};
 
 const showBadge = vm.runInNewContext(
   `(function () { ${extractFunction(source, "showBadge")} return showBadge; })()`,
-  { badge, badgeLabel, SUITE_RELEASES_URL: releasesUrl },
+  { badge, badgeLabel, document: badgeDocument, SUITE_RELEASES_URL: releasesUrl },
 );
 
 function bannerState(updates) {
   badge.hidden = true;
   badge.href = "#";
   badgeLabel.textContent = "";
+  shortLabel.textContent = "";
+  badgeClasses.splice(0, badgeClasses.length);
   showBadge(updates);
   return {
     hidden: badge.hidden,
     href: badge.href,
     label: badgeLabel.textContent,
+    short: shortLabel.textContent,
+    classes: badgeClasses.slice(),
     target: badge.target,
   };
 }

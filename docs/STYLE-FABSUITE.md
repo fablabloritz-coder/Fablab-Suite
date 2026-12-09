@@ -1,0 +1,90 @@
+# Style commun FabLab Suite
+
+Ces règles viennent de la planche validée. Elles s'appliquent aux cinq applications.
+Les valeurs sont celles de FabInventory, qui sert de référence.
+
+## 1. En-tête
+
+1.1. L'en-tête est une barre encre `#292d30`, de **64 px de haut**, filet d'accent compris.
+1.2. La marge latérale est de 20 à 24 px.
+1.3. Le filet d'accent fait **5 px** de haut, sur toute la largeur, sous la barre.
+1.4. Le logo a **40 px de haut** et une largeur automatique. Il est centré verticalement.
+1.5. Sous 700 px de large, le logo fait **34 px** de haut.
+1.6. Le logo est **une seule image** : l'icône et le nom sont dans l'image. On n'ajoute jamais le nom en texte à côté.
+1.7. Les liens de la barre encre sont en `#c9ccd1`.
+
+## 2. Contenu
+
+2.1. Le contenu est centré sur **1200 px** au maximum.
+2.2. Les marges sont de **26 px** en haut et en bas, et de **32 px** sur les côtés.
+2.3. L'espace entre deux blocs est de **18 à 20 px**.
+2.4. Le titre de page fait **26 px**, en graisse **700**.
+2.5. Une phrase décrit la page sous le titre, en `#565d6b`.
+2.6. Les actions de la page sont à droite du titre, sur la même ligne.
+2.7. Le bloc des applications reste visible pendant le défilement de la page.
+
+## 3. Pied de page
+
+3.1. Le pied fait **44 px** de haut.
+3.2. Le fond est blanc, avec un filet de **1 px** en haut.
+3.3. Il a deux zones : la marque à gauche, la version et « Nouveautés » à droite.
+3.4. Une information ne se répète pas dans les deux zones.
+
+## 4. Cartes et boutons
+
+4.1. Une carte a un fond blanc, une bordure de **1 px** `#e3e5ea` et un rayon de **12 px**.
+4.2. Un raccourci a un rayon de **10 px** et une hauteur de **56 px**.
+4.3. Dans le contenu, tout ce qui se clique fait au moins **44 px** de haut. Les pastilles et les contrôles de la barre gardent leur propre hauteur (22 à 40 px), imposée par l'en-tête.
+4.4. On n'ajoute pas d'ombre portée sur les cartes et les raccourcis.
+
+## 5. Couleurs
+
+5.1. Fond de page : `#f6f7f9`.
+5.2. Texte : `#292d30`. Texte secondaire : `#565d6b`.
+5.3. Accents par application :
+
+| Application | Accent clair | Accent fort |
+|---|---|---|
+| FabHome | `#f9dd70` | `#a16207` |
+| FabTrack | `#99e38a` | `#3f6212` |
+| FabBoard | `#caade5` | `#6b21a8` |
+| PretGo | `#75c4ed` | `#0369a1` |
+| FabInventory | `#fea087` | `#9a3412` |
+
+5.4. L'accent clair sert aux fonds doux. L'accent fort sert au texte et aux liens.
+
+## 6. Pastilles d'état
+
+6.1. Une pastille est arrondie (rayon **999 px**), fait **22 à 24 px** de haut, avec un texte de **11 à 12 px** en graisse **700**.
+6.2. « En ligne » a un point vert et un fond vert doux.
+6.3. « À jour » a un fond neutre doux et un texte gris foncé.
+6.4. « Mise à jour disponible » a un fond doux de la couleur de l'application et le texte de la couleur forte.
+6.5. « En ligne » se place dans l'en-tête, à côté du compte. La pastille de mise à jour se place à côté de « Installer l'application ».
+6.6. Les pastilles restent lisibles sur la barre encre et en thème sombre. Elles ne débordent pas entre 900 et 1100 px de large.
+
+## 7. Mouvement
+
+7.1. Un mouvement dure **120 à 160 ms**.
+7.2. Aucun mouvement ne boucle.
+
+## 8. Contraste et accessibilité
+
+8.1. Tout texte atteint **4,5:1** de contraste au minimum.
+8.2. Le focus clavier reste visible sur la barre encre.
+
+## 9. Logos et pages de connexion
+
+9.1. Une page de connexion ou un back-office affiche le logo à **34 px** dans la barre.
+9.2. La carte centrale de connexion affiche **l'icône seule**, sans le nom.
+
+## 10. Où trouver les valeurs
+
+Les valeurs ci-dessus sont aussi des variables CSS dans `fabsuite_core/static/fabsuite-tokens.css`.
+Une application les charge avec une seule ligne :
+
+```html
+<link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
+```
+
+Le fichier existe dans les cinq copies de `fabsuite_core` (FabHome, Fabtrack, PretGo, FabBoard, FabInventory).
+Charger ce fichier ne change aucun rendu tant que l'application n'utilise pas les variables `--fs-*`.

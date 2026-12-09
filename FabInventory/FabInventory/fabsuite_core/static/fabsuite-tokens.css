@@ -1,0 +1,54 @@
+/* Jetons de style communs FabLab Suite.
+   Valeurs de reference : FabInventory. Voir docs/STYLE-FABSUITE.md.
+   Ce fichier ne change aucun rendu tant qu'une app n'utilise pas --fs-*. */
+
+:root {
+    /* Couleurs de base */
+    --fs-ink: #292d30;
+    --fs-bg: #f6f7f9;
+    --fs-surface: #ffffff;
+    --fs-text: #292d30;
+    --fs-text-muted: #565d6b;
+    --fs-border: #e3e5ea;
+    --fs-bar-link: #c9ccd1;
+
+    /* Coquille */
+    --fs-header-height: 64px;
+    --fs-accent-height: 5px;
+    --fs-logo-height: 40px;
+    --fs-logo-height-mobile: 34px;
+    --fs-logo-height-login: 34px;
+
+    /* Contenu */
+    --fs-content-max: 1200px;
+    --fs-content-pad-x: 32px;
+    --fs-content-pad-y: 26px;
+    --fs-block-gap: 20px;
+    --fs-title-size: 26px;
+    --fs-title-weight: 700;
+    --fs-footer-height: 44px;
+
+    /* Formes */
+    --fs-radius-card: 12px;
+    --fs-radius-tile: 10px;
+    --fs-radius-pill: 999px;
+    --fs-min-target: 44px;
+    --fs-pill-height: 24px;
+    --fs-pill-font: 11.5px;
+
+    /* Mouvement */
+    --fs-motion-fast: 120ms;
+    --fs-motion: 150ms;
+
+    /* Accents par application */
+    --fs-app-home: #f9dd70;
+    --fs-app-home-strong: #a16207;
+    --fs-app-track: #99e38a;
+    --fs-app-track-strong: #3f6212;
+    --fs-app-board: #caade5;
+    --fs-app-board-strong: #6b21a8;
+    --fs-app-pretgo: #75c4ed;
+    --fs-app-pretgo-strong: #0369a1;
+    --fs-app-inventory: #fea087;
+    --fs-app-inventory-strong: #9a3412;
+}

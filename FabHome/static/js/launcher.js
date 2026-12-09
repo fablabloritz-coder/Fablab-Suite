@@ -49,17 +49,27 @@
        en mise à jour ; le détail par app reste sur chaque carte. */
     function showBadge(updates) {
         if (!badge || !badgeLabel) return;
-        if (!updates.length) {
-            badge.hidden = true;
-            return;
-        }
-        badgeLabel.textContent = updates.length === 1
-            ? '1 app'
-            : updates.length + ' apps';
+        var shortLabel = document.querySelector(
+            '[data-lz-update-label-short]');
+        badge.hidden = false;
         badge.href = SUITE_RELEASES_URL;
         badge.target = '_blank';
         badge.rel = 'noopener noreferrer';
-        badge.hidden = false;
+        if (!updates.length) {
+            badge.classList.remove('is-update_available');
+            badge.classList.add('is-up_to_date');
+            badgeLabel.textContent = 'À jour';
+            if (shortLabel) shortLabel.textContent = 'À jour';
+            badge.title = 'Toutes les applications sont à jour';
+            return;
+        }
+        badge.classList.remove('is-up_to_date');
+        badge.classList.add('is-update_available');
+        badgeLabel.textContent = 'Mise à jour disponible';
+        if (shortLabel) shortLabel.textContent = 'Mise à jour';
+        badge.title = updates.length === 1
+            ? '1 application à mettre à jour'
+            : updates.length + ' applications à mettre à jour';
     }
 
     function renderToolBadges(apps) {
@@ -89,7 +99,7 @@
             if (status === 'update_available') {
                 var version = app.latest ? ' · v' + app.latest : '';
                 badge.classList.add('is-update_available');
-                badge.textContent = 'Mise à jour';
+                badge.textContent = 'Mise à jour disponible';
                 badge.title = 'Mise à jour disponible' + version;
                 badge.setAttribute(
                     'aria-label', 'Mise à jour disponible' + version);
@@ -102,8 +112,20 @@
         });
     }
 
+    /** Pastille neutre quand la vérification échoue : jamais « À jour » à tort. */
+    function showBadgeUnavailable() {
+        if (!badge || !badgeLabel) return;
+        var shortLabel = document.querySelector(
+            '[data-lz-update-label-short]');
+        badge.classList.remove('is-update_available', 'is-up_to_date');
+        badgeLabel.textContent = 'Indisponible';
+        if (shortLabel) shortLabel.textContent = 'Indisponible';
+        badge.title = 'Vérification des mises à jour indisponible';
+    }
+
     /** État d'erreur, partagé par la réponse ``error`` et le ``catch`` réseau. */
     function renderUnavailable() {
+        showBadgeUnavailable();
         prefix.hidden = true;
         prefix.classList.add('d-none');
         whenEl.textContent = 'Vérification des mises à jour indisponible';

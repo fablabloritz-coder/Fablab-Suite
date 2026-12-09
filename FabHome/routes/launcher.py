@@ -83,6 +83,13 @@ TOOL_ACCENTS = {
     'fabboard': '#a78bfa',
     'fabinventory': '#4f9cf9',
 }
+# Couleur forte de l'app : texte lisible sur fond blanc (4,5:1).
+TOOL_ACCENT_STRONG = {
+    'pretgo': '#0369a1',
+    'fabtrack': '#3f6212',
+    'fabboard': '#6b21a8',
+    'fabinventory': '#9a3412',
+}
 _TOOL_UPLOAD_RE = re.compile(
     r'^/uploads/(?:suite-bg|icons)/[A-Za-z0-9][A-Za-z0-9._-]*$')
 _TOOL_IMAGE_URL_RE = re.compile(r'^https?://[^\s"\'()<>\\]{1,480}$')
@@ -414,6 +421,7 @@ def _tools(settings, apps):
             'status_tone': status_tone,
             'settings_url': settings_url,
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
+            'accent_fort': TOOL_ACCENT_STRONG.get(tool['app_id'], '#292d30'),
             **style,
         })
     return tiles
@@ -553,6 +561,7 @@ def tools_page():
             'icon': tool['icon'],
             'version': f'v{version}' if version else '—',
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
+            'accent_fort': TOOL_ACCENT_STRONG.get(tool['app_id'], '#292d30'),
             'status_label': status_label,
             'status_tone': status_tone,
             'registered': app is not None,

@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-09 — Style commun : logo 40 px et accueil FabHome aligné sur la maquette
+
+**Objectif** : écrire les règles de style communes, corriger la taille du logo partout et rapprocher FabHome de la planche validée. Branche `beta` seulement, aucun merge sur `main`, aucun tag. La version reste 1.41.0 (non publiée).
+
+- **Règles durables** : `docs/STYLE-FABSUITE.md` (dix sections numérotées, valeurs exactes, français court). Jetons CSS partagés dans `fabsuite_core/static/fabsuite-tokens.css`, copiés dans les cinq apps ; une app les charge avec `url_for('fabsuite_profil.static', filename='fabsuite-tokens.css')`. Aucun rendu ne change tant qu'une app n'utilise pas les variables `--fs-*`.
+- **Taille du logo, référence FabInventory** : logo combo **40 px** de haut, largeur automatique ; en-tête **64 px** dont filet d'accent de 5 px ; marge latérale 20 à 24 px ; **34 px** sous 700 px. FabHome passe de 30 px à 40 px (34 px sous 700 px) sur le lanceur, `/outils`, `/raccourcis` et le tableau de bord. FabInventory garde 40 px dans l'en-tête public, passe à **34 px** dans la barre de la page de connexion (classe `fi-entete--connexion`) et garde 34 px dans le back-office ; la carte centrale garde l'icône seule à 72 px. Attributs `width`/`height` de FabHome passés à 109x40.
+- **Accueil FabHome** (`templates/launcher.html`, `static/css/launcher.css`) : contenu centré sur 1200 px, marges 26/32 px, titre 26 px en 700, phrase en `#565d6b`, pied 44 px à deux zones et filet de 1 px. Ordre de la barre : date, « Installer l'application », pastille de mise à jour, recherche, vérification, cloche, mode édition, « En ligne », compte, bascule de thème. Pastilles arrondies de 24 px : « En ligne » (point vert, fond vert doux), « À jour » (fond neutre doux) ou « Mise à jour disponible » (fond doux de l'app, texte de la couleur forte). La pastille de mise à jour est visible dans les deux états, et le libellé court « Mise à jour » prend le relais sous 1120 px.
+- **Cartes et raccourcis** : plus de voile photo, plus d'ombre. Cartes d'apps blanches, bordure 1 px `#e3e5ea`, rayon 12 px, icône 40 px, nom, description, « Ouvrir » dans la couleur forte de l'app (bleu, vert olive, violet, brun). Raccourcis en plaques blanches, bordure 1 px, rayon 10 px, hauteur 56 px. Le bloc des outils reste collant au défilement. Ajout, ordre, catégories, mode édition et réglages restent en place ; les réglages photo/flou/voile sont conservés en base mais ne s'affichent plus sur la carte.
+- **Tests adaptés** : pastille de mise à jour visible par défaut, état « À jour » sans mise à jour, pied 44 px et filet 1 px, logo 40 px et 34 px mobile, pilote DOM du bandeau. Nouveau test des tailles logo/en-tête.
+
+**Vérifié**
+- Captures Playwright 1440 px avant/après : accueil clair, thème sombre, mode édition, en-tête FabInventory et sa connexion ; plus 699 px et 1000 px. Dossier `artifacts/style-1.41.0/` (non versionné). Mesures : FabHome logo 108,9x40 px, en-tête 64 px, contenu 1200 px, pied 44 px, raccourcis 56 px, icône de carte 40 px, pastilles 24 px, pas de débordement à 1000 px (pastille « Mise à jour » 100,8 px). FabInventory : en-tête 40 px, connexion et back-office 34 px, icône centrale 72 px, mobile 34 px. Avant : FabHome 30 px, FabInventory 40 px.
+- FabHome : **308 tests, 1 échec préexistant** (`/api/health` 501, reproduit sur HEAD) ; FabInventory `tests/run_all.py`, 50 modules OK ; suite racine et contrat OK ; `ruff` propre.
+- **Après revue** : la barre se replie au lieu de déborder (0 débordement à 760 px et 390 px, « En ligne » reste visible), la pastille attend la vérification (« Vérification… ») et affiche « Indisponible » si elle échoue, et la pastille de carte dit « Mise à jour disponible ». Le CSS photo mort du lanceur est retiré et le pied du tableau de bord passe à 44 px et 1 px de filet.
+
+**Non vérifié**
+- Le rendu sur le serveur de Steven et les données réelles. La pastille « En ligne » des cartes affiche « Inconnu » tant qu'aucune app ne s'est annoncée : la capture utilise la base de démonstration. Le bloc collant n'a pas pu être mesuré au défilement, la page de démonstration étant plus courte que la fenêtre.
+- Fabtrack (image 36 px + mot), PretGo (32 px + mot) et FabBoard (icône 32x32) gardent leurs logos actuels : ils passent à 40 px le jour où ces apps prennent la coquille, quand une image combo existera.
+
+**Prochaine action** : Steven regarde la bêta FabHome (port 3101) et l'en-tête FabInventory, puis valide la taille 40 px et les deux pastilles avant de passer les trois autres apps en coquille.
+
 ## 2026-12-09 — Logos combo : FabHome et FabInventory prennent les dessins de Steven
 
 **Objectif** : remplacer les logos provisoires par les images « combo » (icone + nom) fournies par Steven, sans les redessiner, sans les recadrer, sans changer les couleurs. Branche `beta` seulement, version FabHome inchangee (1.41.0).

@@ -15,6 +15,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
@@ -28,16 +29,10 @@
         <header class="lz-top">
             <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
                 <img class="lz-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
-                     alt="FabHome" width="82" height="30">
+                     alt="FabHome" width="109" height="40">
             </a>
             <div class="lz-topright">
                 <span class="lz-date">{{ date_label }}</span>
-                <form class="lz-search" role="search" data-lz-search
-                      data-provider="{{ search_provider }}">
-                    <i class="bi bi-search" aria-hidden="true"></i>
-                    <input type="search" name="q" aria-label="Rechercher sur le web"
-                           placeholder="Rechercher…" autocomplete="off">
-                </form>
                 <a class="btn btn-sm lz-install"
                    href="{{ url_for('launcher.install_page') }}"
                    data-lz-install
@@ -46,24 +41,21 @@
                     <span class="lz-install-label">Installer l'application</span>
                     <span class="lz-install-label-short">Installer</span>
                 </a>
-                <button type="button"
-                        class="btn btn-sm lz-theme-toggle"
-                        data-lz-theme-toggle
-                        aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}"
-                        aria-label="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}"
-                        title="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}">
-                    <i class="bi {{ 'bi-sun' if theme == 'dark' else 'bi-moon-stars' }}"
-                       data-lz-theme-icon aria-hidden="true"></i>
-                </button>
                 <a class="lz-update" data-lz-update
                    href="{{ releases_url }}" target="_blank"
                    rel="noopener noreferrer"
-                   title="Voir les releases FabSuite sur GitHub" hidden>
-                    <i class="bi bi-download" aria-hidden="true"></i>
-                    <span class="lz-update-long">Mise à jour dispo · </span>
-                    <span class="lz-update-short">MAJ · </span>
-                    <span data-lz-update-label></span>
+                   title="Vérification des mises à jour en cours">
+                    <i class="bi bi-stars" aria-hidden="true"></i>
+                    <span class="lz-update-long" data-lz-update-label>Vérification…</span>
+                    <span class="lz-update-short" data-lz-update-label-short>Vérification…</span>
                 </a>
+
+                <form class="lz-search" role="search" data-lz-search
+                      data-provider="{{ search_provider }}">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" aria-label="Rechercher sur le web"
+                           placeholder="Rechercher…" autocomplete="off">
+                </form>
                 <button type="button" class="lz-check" data-lz-check-updates
                         aria-label="Vérifier les mises à jour maintenant"
                         title="Relire les versions installées et comparer à GitHub, sans attendre le cache">
@@ -109,6 +101,10 @@
                         <span class="lz-edit-toggle-label-short">{{ 'Terminer' if edit_mode else 'Éditer' }}</span>
                     </button>
                 </form>
+                <span class="lz-online" title="Tu es connecté à FabHome">
+                    <span class="lz-online-dot" aria-hidden="true"></span>
+                    En ligne
+                </span>
                 <div class="lz-compte" data-fs-profil>
                     <button type="button" class="lz-compte-bouton"
                             data-fs-profil-bouton
@@ -136,11 +132,24 @@
                     </div>
                 </div>
                 {% else %}
+                <span class="lz-online" title="Tu es connecté à FabHome">
+                    <span class="lz-online-dot" aria-hidden="true"></span>
+                    En ligne
+                </span>
                 <a class="lz-connexion" href="{{ login_url }}">
                     <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                     <span>Connexion</span>
                 </a>
                 {% endif %}
+                <button type="button"
+                        class="btn btn-sm lz-theme-toggle"
+                        data-lz-theme-toggle
+                        aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}"
+                        aria-label="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}"
+                        title="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}">
+                    <i class="bi {{ 'bi-sun' if theme == 'dark' else 'bi-moon-stars' }}"
+                       data-lz-theme-icon aria-hidden="true"></i>
+                </button>
             </div>
         </header>
 

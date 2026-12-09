@@ -251,7 +251,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
 .header-logo-img {
     display: block;
     width: auto;
-    height: 30px;
+    height: 40px;
 }
 
 .header-section {
@@ -1231,7 +1231,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
         right: -6px;
         width: min(380px, 94vw);
     }
-    .header-logo-img { height: 28px; }
+    .header-logo-img { height: 34px; }
 
     .main-container { flex-direction: column; align-items: stretch; }
 
@@ -2283,12 +2283,13 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 /* ============================================
    Pied de page commun (tableau de bord)
    Une marque à gauche, la version et « Nouveautés » à droite.
-   Même filet d'accent FabHome de 5 px que le lanceur.
+   Hauteur 44 px et filet de 1 px, comme le lanceur (règles 3.1 et 3.2).
    ============================================ */
 .fh-pied {
     margin-top: 16px;
-    padding: 12px 16px;
-    border-top: 5px solid #f9dd70;
+    min-height: 44px;
+    padding: 0 16px;
+    border-top: 1px solid #e3e5ea;
     background: var(--bs-body-bg, #fff);
     color: #6c757d;
     font-size: 0.78rem;
@@ -2331,6 +2332,7 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 
 [data-bs-theme="dark"] .fh-pied {
     background: var(--bs-body-bg, #212529);
+    border-top-color: #2b313b;
 }
 
 [data-bs-theme="dark"] .fh-pied-marque,

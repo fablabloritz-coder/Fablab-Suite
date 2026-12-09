@@ -113,6 +113,26 @@ class FabHomeLauncherTests(unittest.TestCase):
         # Le logo contient déjà le nom : pas de marque texte à côté.
         self.assertNotIn("Loritz'Labs</span>", body)
 
+    def test_logo_et_entete_aux_tailles_communes(self):
+        """Logo 40 px, en-tete 64 px, logo 34 px sous 700 px (regles 1.1 a 1.5)."""
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        logo = re.search(r'\.lz-logo\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(logo)
+        self.assertIn('height: 40px', logo.group(1))
+        self.assertIn('width: auto', logo.group(1))
+        entete = re.search(r'\.lz-top\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(entete)
+        self.assertIn('min-height: 64px', entete.group(1))
+        self.assertIn(
+            'border-bottom: 5px solid var(--lz-brand-accent)',
+            entete.group(1))
+        mobile = css[css.index('@media (max-width: 700px)'):]
+        logo_mobile = re.search(r'\.lz-logo\s*\{([^}]*)\}', mobile)
+        self.assertIsNotNone(logo_mobile)
+        self.assertIn('height: 34px', logo_mobile.group(1))
+
     def _delete_by_name(self, name):
         for shortcut in self.models.get_shortcuts():
             if shortcut['name'] == name:
@@ -167,15 +187,27 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('static/release-notes.json', body)
         self.assertNotIn('fabtrack/static/release-notes.json', body)
 
-    def test_pastille_de_mise_a_jour_masquee_par_defaut(self):
+    def test_pastille_de_mise_a_jour_attend_la_verification(self):
         body = self._home()
-        badge = re.search(r'<a class="lz-update".*?</a>', body, re.DOTALL)
+        badge = re.search(r'<a class="lz-update[^"]*".*?</a>', body, re.DOTALL)
         self.assertIsNotNone(badge)
         self.assertIn('data-lz-update', badge.group(0))
-        self.assertIn('hidden>', badge.group(0))
+        self.assertIn('data-lz-update-label>Vérification', badge.group(0))
+        self.assertNotIn(' hidden>', badge.group(0))
         self.assertIn(
             'href="https://github.com/fablabloritz-coder/'
             'Fablab-Suite/releases"', badge.group(0))
+
+    def test_entete_se_replie_sans_masquer_en_ligne(self):
+        """La barre se replie ; « En ligne » reste visible sur telephone."""
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        topright = re.search(r'\.lz-topright\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(topright)
+        self.assertIn('flex-wrap: wrap', topright.group(1))
+        mobile = css[css.index('@media (max-width: 700px)'):]
+        self.assertNotIn('.lz-online', mobile)
 
     def test_version_dune_app_annoncee_remplace_le_tiret(self):
         """La version annoncée s'affiche sur la carte, au lieu de « — »."""
@@ -764,8 +796,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         base = re.search(r'\n\.lz-foot\s*\{([^}]*)\}', css)
         self.assertIsNotNone(base)
         self.assertIn('flex-wrap: wrap', base.group(1))
-        self.assertIn(
-            'border-top: 5px solid var(--lz-brand-accent)', base.group(1))
+        self.assertIn('min-height: 44px', base.group(1))
+        self.assertIn('border-top: 1px solid var(--lz-border)', base.group(1))
 
         mobile = css[css.index('@media (max-width: 700px)'):]
         mobile_foot = re.search(r'\.lz-foot\s*\{([^}]*)\}', mobile)
@@ -1005,7 +1037,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("status === 'up_to_date'", script)
         self.assertIn("status === 'update_available'", script)
         self.assertIn("badge.textContent = 'À jour'", script)
-        self.assertIn("badge.textContent = 'Mise à jour'", script)
+        self.assertIn("badge.textContent = 'Mise à jour disponible'", script)
 
     def test_seule_une_app_en_ligne_affiche_sa_pastille(self):
         app = self._register_tool('pretgo', version='2.17.0')

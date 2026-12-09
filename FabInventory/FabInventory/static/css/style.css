@@ -803,6 +803,15 @@ body {
   height: 40px;
   width: auto;
 }
+/* Connexion et back-office : logo 34 px dans la barre (regle 9.1). */
+.fi-entete--connexion .fi-marque-logo {
+  height: 34px;
+}
+@media (max-width: 700px) {
+  .fi-marque-logo {
+    height: 34px;
+  }
+}
 .fi-connexion-logo {
   display: block;
   margin: 0 auto;

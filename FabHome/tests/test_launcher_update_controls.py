@@ -56,10 +56,12 @@ class LauncherBadgeSummaryTest(unittest.TestCase):
     def setUpClass(cls):
         cls.payload = _run_driver("launcher_badge_states_check.js")
 
-    def test_bandeau_resume_le_nombre_dapps(self):
+    def test_bandeau_resume_letat_des_mises_a_jour(self):
         multiple = self.payload["banner"]["multiple"]
         self.assertFalse(multiple["hidden"])
-        self.assertEqual(multiple["label"], "2 apps")
+        self.assertEqual(multiple["label"], "Mise à jour disponible")
+        self.assertEqual(multiple["short"], "Mise à jour")
+        self.assertIn("is-update_available", multiple["classes"])
         self.assertIsNone(
             re.search(r"\d+\.\d+", multiple["label"]),
             "le bandeau ne doit pas afficher la version d'une seule app",
@@ -68,7 +70,8 @@ class LauncherBadgeSummaryTest(unittest.TestCase):
     def test_bandeau_dune_seule_app_reste_un_resume(self):
         single = self.payload["banner"]["single"]
         self.assertFalse(single["hidden"])
-        self.assertEqual(single["label"], "1 app")
+        self.assertEqual(single["label"], "Mise à jour disponible")
+        self.assertIn("is-update_available", single["classes"])
         self.assertNotIn("3.17.0", single["label"])
 
     def test_bandeau_pointe_vers_la_page_des_releases(self):
@@ -81,8 +84,12 @@ class LauncherBadgeSummaryTest(unittest.TestCase):
             self.assertNotIn("/releases/tag/", href)
             self.assertEqual(self.payload["banner"][key]["target"], "_blank")
 
-    def test_bandeau_masque_sans_mise_a_jour(self):
-        self.assertTrue(self.payload["banner"]["none"]["hidden"])
+    def test_bandeau_affiche_a_jour_sans_mise_a_jour(self):
+        none = self.payload["banner"]["none"]
+        self.assertFalse(none["hidden"])
+        self.assertEqual(none["label"], "À jour")
+        self.assertEqual(none["short"], "À jour")
+        self.assertIn("is-up_to_date", none["classes"])
 
 
 @unittest.skipUnless(NODE, "node introuvable : tests DOM ignorés")
@@ -187,7 +194,7 @@ class LauncherMarkupTest(unittest.TestCase):
             'href="https://github.com/fablabloritz-coder/Fablab-Suite/'
             'releases"', body)
         badge = re.search(
-            r'<a class="lz-update".*?</a>', body, re.DOTALL)
+            r'<a class="lz-update[^"]*".*?</a>', body, re.DOTALL)
         self.assertIsNotNone(badge)
         self.assertNotIn("/releases/tag/", badge.group(0))
 
