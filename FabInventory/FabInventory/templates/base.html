@@ -77,13 +77,6 @@
 </header>
 
 <div class="container-fluid px-4 py-4">
-  {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu.
-     Hors de la barre de navigation volontairement : le profil rejoindra
-     l'en-tête lors de la refonte graphique commune, pas avant. #}
-  <div class="fs-profil-barre">
-    {% include "fabsuite_profil/selecteur.html" %}
-  </div>
-
   {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
     {% for category, message in messages %}
