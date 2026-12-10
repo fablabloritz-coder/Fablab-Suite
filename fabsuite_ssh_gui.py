@@ -506,8 +506,15 @@ class FabSuiteBackend:
             self.action_update()
 
         @eel.expose
-        def action_install_beta():
-            self.action_install_beta()
+        def action_install_beta(depuis_main=False):
+            self.action_install_beta(bool(depuis_main))
+
+        @eel.expose
+        def beta_main_refusee():
+            """Reponse « Annuler » a la proposition d'installer main."""
+            self._log(
+                "Branche beta absente : installation depuis main annulee."
+            )
 
         @eel.expose
         def action_back_to_stable():
@@ -2867,12 +2874,18 @@ exit 0
 
     # ─── Canal beta (branche beta, dossier separe) ───
 
-    def action_install_beta(self):
-        """Installe la branche beta a cote du stable, sans le modifier."""
+    def action_install_beta(self, depuis_main=False):
+        """Installe la branche beta a cote du stable, sans le modifier.
+
+        `depuis_main` vient de la confirmation « branche beta absente » : le
+        canal beta installe alors `main`, apres accord explicite.
+        """
         if self._is_local_mode():
             self._show_ssh_only_info("Installer la beta")
             return
-        self._run_async("Install beta", self._install_beta_worker)
+        self._run_async(
+            "Install beta", lambda: self._install_beta_worker(bool(depuis_main))
+        )
 
     def action_back_to_stable(self):
         """Arrete la beta et relance le stable ; les donnees beta restent."""
@@ -2971,7 +2984,7 @@ exit 0
             "touché ; « Revenir au stable » arrête une beta à moitié démarrée."
         )
 
-    def _install_beta_worker(self):
+    def _install_beta_worker(self, depuis_main=False):
         self._require_connection()
         try:
             script = self._beta_remote_script()
@@ -2990,6 +3003,32 @@ exit 0
             self._log(f"Bêta refusée : {refus[0]}")
             return
 
+        branche = (
+            fabsuite_beta.BRANCH_FALLBACK
+            if depuis_main
+            else fabsuite_beta.branche_a_installer(faits)
+        )
+        if fabsuite_beta.branche_beta_absente(faits) and not depuis_main:
+            # Pas de refus : on propose main, et on ne continue qu'apres la
+            # reponse de l'operateur (JS beta_confirm_main, qui rappelle
+            # action_install_beta(true) ou beta_main_refusee).
+            self._log("Branche beta absente : proposition d'installer main.")
+            try:
+                eel.beta_confirm_main(
+                    fabsuite_beta.message_branche_absente()
+                )()
+            except Exception:
+                # Pas de confirmation disponible (fenetre ou cache ancien) :
+                # ne rien installer sans accord, et dire quoi faire.
+                self._show_alert(
+                    "Branche beta absente",
+                    fabsuite_beta.message_branche_absente()
+                    + "\n\nACTION : ta fenetre n'a pas affiche la "
+                    "confirmation. Relance run_fabsuite_ssh.ps1 -Update, "
+                    "puis « Installer la beta ». Rien n'a ete modifie.",
+                )
+            return
+
         env_stable = self._beta_stable_env(faits)
         if not env_stable.strip():
             self._show_alert(
@@ -3006,9 +3045,11 @@ exit 0
         if not dossier:
             raise RuntimeError("Le serveur n'a pas indiqué le dossier beta.")
 
-        self._log(f"Canal beta : préparation du code dans {dossier}...")
+        self._log(
+            f"Canal beta : préparation du code ({branche}) dans {dossier}..."
+        )
         code, sortie = self._beta_run(
-            script, "prepare", timeout_sec=BETA_PREPARE_TIMEOUT
+            script, f"prepare {branche}", timeout_sec=BETA_PREPARE_TIMEOUT
         )
         if code != 0:
             self._show_alert(
@@ -3018,7 +3059,7 @@ exit 0
             return
 
         self._log("Canal beta : écriture de l'environnement beta...")
-        contenu = fabsuite_beta.beta_env(env_stable, dossier)
+        contenu = fabsuite_beta.beta_env(env_stable, dossier, branche)
         self._write_beta_env(dossier, contenu)
 
         self._log("Canal beta : copie des données puis démarrage des services...")
@@ -3037,9 +3078,16 @@ exit 0
             self.state.get("host", ""), ports
         )
         lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
+        origine = ""
+        if branche != fabsuite_beta.BETA_BRANCH:
+            origine = (
+                f"La branche beta n'existe pas sur le depot : la beta a ete "
+                f"installee depuis {branche}.\n\n"
+            )
         self._show_alert(
             "Bêta installée",
-            f"La beta tourne dans {dossier}, sur les ports du stable + 100.\n\n"
+            origine
+            + f"La beta tourne dans {dossier}, sur les ports du stable + 100.\n\n"
             f"{lignes}\n\n"
             "Les applications beta affichent un bandeau « version beta ». Le "
             "stable et ses données n'ont pas été modifiés.\n\n"

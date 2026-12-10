@@ -26,11 +26,26 @@ stable. Aucune action Docker n'est lancee avant ce refus.
 
 | Bouton | Effet |
 |---|---|
-| **Installer la beta** | Clone (ou met a jour) la branche `beta` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. |
+| **Installer la beta** | Clone (ou met a jour) la branche `beta` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. Si `beta` n'existe pas, propose `main` (voir ci-dessous). |
 | **Revenir au stable** | Arrete les conteneurs beta (`docker compose down`), garde leurs donnees, puis relance le stable avec son helper. |
 
 Le GUI affiche une confirmation avant chaque action. Chaque refus donne une
 **cause** et une **action** faisable depuis la fenetre (pas de ligne de shell).
+
+## Branche beta absente
+
+GitHub supprime la branche `beta` a chaque fusion de PR. Le canal beta ne
+s'arrete plus pour autant : le GUI affiche « la branche beta n'existe pas sur
+le depot GitHub : elle est supprimee apres chaque fusion », puis propose
+d'installer **`main`** dans le dossier beta. L'operateur accepte ou annule ;
+rien n'est modifie avant sa reponse.
+
+S'il accepte, `fabsuite_beta.sh prepare main` clone (ou bascule) `main` dans
+`$HOME/fablab-suite-beta`, et `GIT_BRANCH=main` figure dans le `.env` beta.
+Le canal reste beta : conteneurs `-beta`, ports +100, bandeau « version beta »,
+donnees separees. Seule la source du code change, et le stable n'est pas
+touche. `prepare` n'accepte que `beta` ou `main` ; toute autre valeur est
+refusee avant toute action.
 
 ## Dossier, ports et conteneurs
 
@@ -113,7 +128,8 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
 
 | Situation | Cause affichee | Action proposee |
 |---|---|---|
-| Pas de reseau, branche absente | le serveur ne joint pas le depot, ou `beta` n'existe pas | verifier Internet puis relancer ; branche a pousser |
+| Pas de reseau | le serveur ne joint pas le depot | verifier Internet puis relancer |
+| Branche `beta` absente | la branche est supprimee apres chaque fusion | installer depuis `main` (confirmation, rien n'est modifie avant la reponse) |
 | Dossier occupe | `~/fablab-suite-beta` n'est pas une copie de `beta` | renommer/deplacer via « Dossiers » |
 | Ports occupes | ports 3101… deja pris | « Revenir au stable » ou liberer les ports |
 | Docker absent | `docker compose` ne repond pas | « Preparer hote » |
@@ -129,7 +145,7 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
   et `FABSUITE_CHANNEL`). Le stable ne charge jamais ce fichier.
 - `fabsuite_ssh_gui.py`, `web/index.html`, `web/js/app.js` : les deux boutons.
 - `run_fabsuite_ssh.ps1` : les deux fichiers beta sont dans le cache du lanceur
-  (schema 16).
+  (schema 19).
 
 Sur la branche `beta` uniquement : le bandeau dans
 `fabsuite_core/templates/fabsuite_sso/bandeau.html` et l'etat `fabsuite_canal`

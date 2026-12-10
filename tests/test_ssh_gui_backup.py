@@ -133,8 +133,11 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_cleanup_safe_confirmation_ihm_explicite(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        # Le bouton de confirmation, dans la carte ou dans la frise : la
+        # premiere ligne qui porte l'action est celle de l'etape de la frise.
         ligne = next(
-            ligne for ligne in html.splitlines() if 'action_cleanup_safe' in ligne
+            ligne for ligne in html.splitlines()
+            if 'action_cleanup_safe' in ligne and 'data-confirm' in ligne
         ).lower()
 
         for attendu in (

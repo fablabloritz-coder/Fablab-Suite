@@ -252,6 +252,9 @@ class TlsAccessPanelTests(unittest.TestCase):
         from routes import tls_access
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as taken:
+            # Port ephemere tenu pour le test, sur le modele de Docker
+            # (0.0.0.0). Sonde seule, aucun service ni donnee.
+            # codeql[py/bind-socket-all-network-interfaces]
             taken.bind(('', 0))
             taken.listen(1)
             port = taken.getsockname()[1]
@@ -263,6 +266,8 @@ class TlsAccessPanelTests(unittest.TestCase):
         from routes import tls_access
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            # Port ephemere libre, sur le modele de Docker (0.0.0.0).
+            # codeql[py/bind-socket-all-network-interfaces]
             probe.bind(('', 0))
             port = probe.getsockname()[1]
         with mock.patch.object(tls_access, '_runs_in_container',

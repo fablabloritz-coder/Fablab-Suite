@@ -12,6 +12,10 @@ import secrets
 
 BETA_DIRNAME = "fablab-suite-beta"
 BETA_BRANCH = "beta"
+# Branche installee quand `beta` n'existe plus sur le depot. GitHub supprime
+# `beta` a chaque fusion de PR : sans ce repli, le canal beta refuse de
+# s'installer alors que `main` est utilisable.
+BRANCH_FALLBACK = "main"
 PORT_OFFSET = 100
 
 # Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
@@ -143,12 +147,14 @@ def urls_navigateur(hote, ports):
     }
 
 
-def beta_env(texte_env_stable, dossier_beta):
+def beta_env(texte_env_stable, dossier_beta, branche=BETA_BRANCH):
     """Fichier d'environnement de la beta, derive de celui du stable.
 
     Les valeurs partagees (jeton PretGo, fuseau, secret Flask) sont reprises.
     Les ports, les chemins de donnees, les URLs inter-apps et le SSO sont
     remplaces : la beta ne doit jamais ecrire dans le stable ni s'y connecter.
+    ``branche`` est celle reellement installee (``beta``, ou ``main`` quand
+    GitHub a supprime la branche beta) : le GUI affiche ainsi la vraie source.
     """
     ports = beta_ports(texte_env_stable)
     valeurs = parse_env(texte_env_stable)
@@ -170,7 +176,7 @@ def beta_env(texte_env_stable, dossier_beta):
         "# Le stable garde ses ports, ses donnees et ses services. Le tag",
         "# FABSUITE_CHANNEL affiche le bandeau beta dans les applications.",
         f"INSTALL_DIR={dossier_beta}",
-        f"GIT_BRANCH={BETA_BRANCH}",
+        f"GIT_BRANCH={branche}",
         "FABSUITE_CHANNEL=beta",
         f"FLASK_SECRET_KEY={secret}",
     ]
@@ -202,8 +208,42 @@ def parse_preflight(sortie):
     return faits
 
 
+def branche_beta_absente(faits):
+    """Vrai quand la branche `beta` n'existe plus sur le depot GitHub."""
+    return faits.get("beta_branche") == "absente"
+
+
+def branche_a_installer(faits):
+    """Branche a installer dans le dossier beta.
+
+    GitHub supprime la branche `beta` a chaque fusion de PR. Le canal beta
+    installe alors `main`, apres accord de l'operateur : il garde une version
+    de test dans son propre dossier et sur ses propres ports, au lieu d'etre
+    bloque par une branche absente.
+    """
+    if branche_beta_absente(faits):
+        return BRANCH_FALLBACK
+    return BETA_BRANCH
+
+
+def message_branche_absente():
+    """Texte de la confirmation quand la branche beta n'existe pas."""
+    return (
+        "La branche beta n'existe pas sur le depot GitHub : elle est "
+        "supprimee apres chaque fusion.\n\n"
+        "Installer la version de main dans le dossier beta ?\n\n"
+        "Tu obtiendras le meme code que le stable, mais dans un dossier "
+        "separe, sur les ports +100, avec sa propre copie des donnees. Le "
+        "stable et ses services ne sont pas touches."
+    )
+
+
 def refus(faits):
-    """Cause et action faisable pour un refus, ou None si tout est pret."""
+    """Cause et action faisable pour un refus, ou None si tout est pret.
+
+    Une branche beta absente n'est plus un refus : ``branche_a_installer``
+    renvoie alors ``main``, apres confirmation de l'operateur.
+    """
     if faits.get("beta_stable") != "ok":
         dossier = faits.get("beta_stable_dir") or "$HOME/fablab-suite"
         env = faits.get("beta_stable_env") or "$HOME/fablab-suite/fabsuite-ubuntu.env"
@@ -251,13 +291,6 @@ def refus(faits):
             "beta n'existe pas encore sur le dépôt.\n\n"
             "ACTION : vérifie la connexion Internet du serveur, puis relance "
             "« Installer la bêta ». Rien n'a été modifié.",
-        )
-    if faits.get("beta_branche") == "absente":
-        return (
-            "Bêta impossible : branche beta absente",
-            "CAUSE : la branche beta n'existe pas sur le dépôt GitHub.\n\n"
-            "ACTION : vérifie que la branche beta a bien été poussée, puis "
-            "relance « Installer la bêta ». Rien n'a été modifié.",
         )
     if faits.get("beta_dossier") == "occupe":
         chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"

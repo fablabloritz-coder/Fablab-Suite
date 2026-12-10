@@ -89,6 +89,13 @@ def bind_state(port):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # Sonde de disponibilite, pas un service : le socket est lie puis
+        # ferme aussitot, sans listen ni donnee. Toutes les interfaces sont
+        # voulues, parce que Docker publie le port sur 0.0.0.0 : viser une
+        # seule adresse annoncerait « libre » un port deja pris ailleurs.
+        # Regle CodeQL exclue dans .github/codeql/codeql-config.yml ;
+        # tests/test_codeql_config.py refuse toute autre utilisation du motif.
+        # codeql[py/bind-socket-all-network-interfaces]
         sock.bind(('', port))
     except OSError as exc:
         if exc.errno in (errno.EACCES, errno.EPERM):

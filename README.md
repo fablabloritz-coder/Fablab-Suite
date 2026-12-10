@@ -329,12 +329,18 @@ python fabsuite_ssh_gui.py
 
 ### Canal beta (test a cote du stable)
 
-Le GUI (2.15) propose **Installer la beta** et **Revenir au stable** dans la
+Le GUI (2.17) propose **Installer la beta** et **Revenir au stable** dans la
 vue **Canal beta** du menu lateral. La beta vit dans
 `$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
 des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
 La vue affiche aussi le commit deploye dans chaque dossier et l'etat des cinq
 apps, repris des controles de conteneurs du journal de sante.
+
+GitHub supprime la branche `beta` apres chaque fusion de PR. Le canal beta ne
+se bloque plus pour autant : quand elle manque, le GUI demande « la branche
+beta n'existe pas, installer depuis `main` ? ». S'il accepte, l'operateur
+obtient le code de `main` dans le dossier beta, sur les ports +100, sans
+toucher au stable. Le fichier beta indique alors `GIT_BRANCH=main`.
 
 | | Stable | Beta |
 |---|---|---|
@@ -350,7 +356,7 @@ deploie avec les reglages de l'autre canal.
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
-### Interface du GUI — v2.15 (2026-12-10)
+### Interface du GUI — v2.17 (2026-12-10)
 
 Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
 serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
@@ -358,6 +364,18 @@ Canal beta, Journal) et une barre haute de 56 px avec le titre de la vue et la
 pastille d'etat globale. Le contenu ne defile que dans la vue courante. Sous
 900 px, le menu se replie en bouton hamburger. Chaque bloc existant garde son
 comportement ; seule sa place change.
+
+Dans l'onglet Installation, une frise numerote la procedure du serveur :
+envoi des fichiers, audit, nettoyage Docker, preparation de l'hote,
+reparation de l'environnement, securite des donnees, puis installation ou
+mise a jour. Chaque etape lance la meme action que le bouton d'origine,
+affiche une phrase courte et une infobulle ouverte au survol et au clavier.
+La preparation est commune au stable et a la beta. L'installation et la mise
+a jour portent sur le stable ; pour la beta, garder la preparation puis
+utiliser les boutons de la vue Canal beta.
+
+Le cache du lanceur passe en schema 19 : les fichiers beta et le GUI changes
+sont rettelecharges par `run_fabsuite_ssh.ps1 -Update`.
 
 ## Notes de version (popup « Nouveautés »)
 
