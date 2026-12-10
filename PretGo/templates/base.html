@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
-    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.0-coquille11" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.2-menu12" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='PretGo.png') }}">
@@ -59,7 +59,7 @@
         }
     </style>
     {% if theme.mode_sombre %}
-    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.0-coquille11" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.2-menu12" rel="stylesheet">
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">

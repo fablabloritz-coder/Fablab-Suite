@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.33.2",
+      "date": "2026-12-10",
+      "title": "Le menu Admin reste au-dessus du contenu",
+      "notes": [
+        "Le menu déroulant « Admin » de l'en-tête s'ouvre de nouveau en entier, au-dessus des cartes, sur toutes les pages : impressions d'étiquettes, accueil, personnes, formulaires.",
+        "Cause : `isolation: isolate` sur la barre d'onglets `.fs-onglets` (nécessaire au fond glissant de l'onglet actif) créait un contexte d'empilement qui enfermait le `z-index` du menu ; les cartes Bootstrap, peintes après l'en-tête, recouvraient la fin du menu.",
+        "L'en-tête porte désormais son propre contexte d'empilement dans `PretGo/static/css/style.css` : une seule règle pour tous les écrans, sans correctif par page. Il reste sous les modales (1050) et sous le menu de profil (1080)."
+      ]
+    },
+    {
       "version": "1.33.1",
       "date": "2026-12-10",
       "title": "Mode debug coupé et limite de connexion unique",
