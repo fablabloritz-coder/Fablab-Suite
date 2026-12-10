@@ -670,11 +670,36 @@ virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
 `FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
 uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
 
-Une session administrateur se ferme après **30 minutes sans activité** : un poste partagé ne garde
-pas une connexion ouverte. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête,
-`0` pour désactiver). À l'expiration, la connexion revient avec le message « Session expirée après
-inactivité. Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne
-comptent pas comme une activité.
+Une session administrateur se ferme après **120 minutes sans activité** : un poste partagé ne garde
+pas une connexion ouverte, mais une fiche ou une mission se remplit sans être déconnecté en pleine
+saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête, `0` pour désactiver).
+À l'expiration, la connexion revient avec le message « Session expirée après inactivité.
+Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
+une activité.
+
+Les **réglages d'administration** ont leur propre verrou : y entrer redemande le mot de passe, et
+ce déverrouillage expire après **30 minutes** (`FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` pour
+désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par application :
+
+| Application | Zone des réglages |
+|---|---|
+| FabHome | page `/admin` ; écritures : `/api/settings`, `/api/config/`, `/api/groups`, `/api/links`, `/api/pages`, `/api/grid-widgets`, `/api/widgets`, `/api/upload/`, `/api/icons` |
+| Fabtrack | pages `/parametres`, `/setup`, `/export` ; écritures : `/api/settings/`, `/api/admin/`, `/api/backup/` |
+| PretGo | `/admin/reglages`, `/admin/champs-personnalises`, sauvegarde, restauration, remise à zéro, démonstration |
+| FabBoard | page `/parametres` ; écritures de `/api/parametres` |
+| FabInventory | Auth propre : la zone n'est pas branchée sur ce verrou, et l'expiration d'inactivité n'y existe pas (comportement antérieur) |
+
+Les lectures d'API qui alimentent un écran normal restent ouvertes (par exemple `/api/parametres`
+lue par le dashboard FabBoard) ; seules leurs écritures demandent le déverrouillage.
+Une session ouverte avant la mise à jour garde l'accès aux réglages jusqu'à sa prochaine
+connexion : personne n'est bloqué au déploiement.
+
+**Saisie jamais perdue** : les formulaires des cinq applications gardent leurs valeurs dans le
+stockage de l'onglet. Si la session expire pendant la saisie, le retour sur la page après
+reconnexion restaure les champs et rouvre la fenêtre concernée (« Saisie restaurée après
+reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), à la
+déconnexion et au plus tard après deux heures ; les mots de passe ne sont jamais conservés. Les
+écritures restent refusées sans session.
 
 ### Mémoire des conteneurs
 

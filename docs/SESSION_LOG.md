@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Session longue, réglages verrouillés, saisie jamais perdue
+
+**Objectif** : douzième mission sur `beta`. Une session expirée pendant la saisie d'une mission Fabtrack obligeait à se reconnecter et perdait le formulaire. Décision validée : 2 h d'inactivité pour l'usage normal, 30 min de verrou sur les seuls réglages d'administration, brouillon de saisie restauré après reconnexion. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Inactivité 2 h** : `SESSION_IDLE_DEFAULT_MINUTES` passe de 30 à 120 dans les cinq copies de `fabsuite_core/auth.py`. `FABSUITE_SESSION_IDLE_MINUTES` reste lue à chaque requête (`0` désactive). Défaut Compose aligné (`:-120}`).
+- **Verrou des réglages** : nouvel argument `admin_zone_paths` de `init_admin_auth`. Entrer dans la zone (session authentifiée) redirige vers `/admin/unlock`, qui redemande le mot de passe ; le déverrouillage dure `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 par défaut, `0` désactive) puis expire. Une API de la zone répond 403 JSON avec `unlock_url`. Zones : FabHome `/admin`, `/api/settings`, `/api/config/` ; Fabtrack `/parametres`, `/setup`, `/api/settings/`, `/api/admin/`, `/api/backup/` ; PretGo `/admin/reglages`, champs personnalisés, sauvegarde, restauration, remises à zéro, démonstration ; FabBoard `/parametres`, `/api/parametres`. Connexion classique et SSO posent `admin_unlocked_at = 0` : la première entrée demande le mot de passe. Une session antérieure à la mise à jour garde l'accès jusqu'à sa prochaine connexion.
+- **Saisie jamais perdue** : le script commun (`_CSRF_SCRIPT`, cinq apps dont FabInventory) garde les champs dans `sessionStorage` (`fabsuite:brouillon:`) à chaque frappe et sur `pagehide`. Au retour sur la même page, il restaure les champs vides, rouvre la fenêtre concernée et affiche « Saisie restaurée après reconnexion. ». Les mots de passe, fichiers et champs cachés sont exclus. Le brouillon est effacé après une écriture réussie (fetch 2xx, drapeau « soumis » : aucun doublon de mission), à la déconnexion (`/admin/logout` revient avec `deconnexion=1`, qui vide tous les brouillons du poste) et au plus tard après deux heures.
+- **Écritures et lectures séparées** : `admin_zone_write_paths` verrouille les seules écritures d'une API lue à chaque chargement. FabBoard garde `GET /api/parametres` ouvert (dashboard) et verrouille ses PUT ; Fabtrack et FabHome font de même pour leurs API de réglages.
+- **Réponse 403** : un 403 portant `unlock_url` est suivi par le script commun, donc une page dont l'écriture est refusée amène au déverrouillage au lieu d'échouer en silence.
+- **/missions/api et /stock/api** : `_wants_json` reconnaît tout chemin contenant `/api/`. Une session expirée pendant un appel fetch Fabtrack répond 401 JSON (au lieu d'une redirection HTML), donc le navigateur renvoie vers la connexion.
+
+**Vérifié**
+- `tests/test_auth_sessions.py` : 26 tests OK, dont 11 nouveaux (défaut 120 min, verrou : redemande, mauvais mot de passe, ouverture puis expiration à 31 min, pages normales intactes, API 403, lecture ouverte et écriture verrouillée, marqueur de déconnexion, `0` désactive, session antérieure tolérée) et l'identité des cinq copies de `auth.py`.
+- `Fabtrack/tests/test_brouillon_saisie.py` : 5 tests OK (script livré, mots de passe exclus, vidage à la déconnexion, pas de retour après écriture réussie, écriture expirée refusée en 401 avec `login_url` et aucune mission créée).
+- `Fabtrack/tests/test_brouillon_navigateur.py` (`FABSUITE_E2E=1`) : preuve Chromium réelle, jouée ici — saisie conservée, mission non créée à l'expiration, un seul enregistrement après reconnexion, brouillon absent au retour.
+- Suites complètes : Fabtrack OK, FabHome 340 OK, FabBoard OK, PretGo OK.
+- Preuve navigateur Playwright sur Fabtrack (serveur isolé, `FABSUITE_SESSION_IDLE_MINUTES=1`) : formulaire de mission rempli, expiration pendant la saisie, clic Enregistrer, reconnexion, la fenêtre se rouvre avec titre, description et priorité intacts. Captures : `captures/brouillon/`.
+
+**Non vérifié**
+- Aucun Docker ici : comportement observé sur le serveur de développement, pas sur `servlefchr`.
+- FabInventory garde son authentification propre : son code ne lit pas `FABSUITE_SESSION_IDLE_MINUTES` et n'a **aucune expiration d'inactivité** (déjà le cas avant cette mission), et `/admin/settings` n'est pas branché sur le verrou. Seul le brouillon de saisie y a été ajouté. À traiter dans une mission dédiée si Steven veut la même politique.
+- Les formulaires classiques (POST pleine page) gardent leur brouillon après un enregistrement réussi tant que la page n'est pas rechargée : le nettoyage automatique ne couvre que les écritures fetch.
+
+**Prochaine action** : sur la bêta déployée, ouvrir Paramètres (mot de passe demandé), remplir une mission puis attendre l'expiration pour confirmer le parcours réel.
+
 ## 2026-12-10 — Contraste des pastilles d'état
 
 **Objectif** : onzième mission sur `beta` — le bilan accessibilité relève 3,69:1 sur la pastille de FabInventory et 3,07:1 sur celle de PretGo pour un texte à 11 px. Cible WCAG AA : 4,5:1 pour le texte, 3:1 pour les éléments graphiques. Aucun tag, aucune version, `main` intacte.

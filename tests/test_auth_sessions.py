@@ -4,8 +4,12 @@
 reset CLI (ou un changement de mot de passe) incrémente la version et les
 cookies plus anciens sont détruits au premier appel.
 
-L'expiration par inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 30 minutes par
+L'expiration par inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par
 defaut, 0 pour désactiver) ferme la session d'un poste resté sans activité.
+
+La zone des réglages d'administration a son propre verrou
+(`FABSUITE_ADMIN_UNLOCK_MINUTES`, 30 minutes par défaut) : y entrer redemande
+le mot de passe, les pages courantes ne demandent rien.
 """
 
 import json
@@ -248,6 +252,20 @@ class SessionIdleTests(unittest.TestCase):
             with client.session_transaction() as session:
                 self.assertGreater(session["last_activity"], time.time() - 60)
 
+    def test_defaut_de_deux_heures_sans_variable(self):
+        """Sans réglage, 90 minutes d'inactivité gardent la session ouverte."""
+        with patch.dict(os.environ, {self.ENV: ""}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 90 * 60)
+            self.assertEqual(client.get("/secret").status_code, 200)
+
+            self._age_session(client, 121 * 60)
+            response = client.get("/secret")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("session=expired", response.headers["Location"])
+
     def test_valeur_zero_desactive_l_expiration(self):
         with patch.dict(os.environ, {self.ENV: "0"}):
             client = self.app.test_client()
@@ -298,6 +316,180 @@ class SessionIdleTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "/")
+
+
+class AdminUnlockTests(unittest.TestCase):
+    """Verrou court des réglages : mot de passe redemandé, 30 minutes."""
+
+    ENV = "FABSUITE_ADMIN_UNLOCK_MINUTES"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.app = Flask(__name__)
+        self.app.secret_key = "admin-unlock-test-secret-0123456789"
+        self.app.config["TESTING"] = True
+
+        @self.app.route("/secret")
+        @admin_required
+        def secret():
+            return "ok"
+
+        @self.app.route("/")
+        def accueil():
+            return "accueil"
+
+        @self.app.route("/parametres")
+        @admin_required
+        def parametres():
+            return "reglages"
+
+        @self.app.route("/api/settings/school-year", methods=["PUT"])
+        @admin_required
+        def api_settings():
+            return "ok"
+
+        @self.app.route("/api/lecture", methods=["GET", "PUT"])
+        @admin_required
+        def api_lecture():
+            return "ok"
+
+        init_admin_auth(
+            self.app,
+            data_dir=self._tmp.name,
+            app_name="unlocktest",
+            admin_zone_paths=("/parametres", "/api/settings"),
+            admin_zone_write_paths=("/api/lecture",),
+        )
+        data_path = os.path.join(self._tmp.name, "admin_auth.json")
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["must_change_password"] = False
+        with open(data_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+
+    def _login(self, client):
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+        self.assertEqual(response.status_code, 302)
+        return response
+
+    def _unlock(self, client, password="1234", next_url="/parametres"):
+        return client.post(
+            "/admin/unlock",
+            data={"password": password, "next": next_url},
+        )
+
+    def test_entree_dans_les_reglages_redemande_le_mot_de_passe(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        response = client.get("/parametres")
+
+        self.assertEqual(response.status_code, 302)
+        location = response.headers["Location"]
+        self.assertIn("/admin/unlock", location)
+        self.assertIn("next=/parametres", location)
+
+        page = client.get(location)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Paramètres d'administration", page.get_data(as_text=True))
+
+    def test_mot_de_passe_incorrect_laisse_la_zone_fermee(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        response = self._unlock(client, password="faux")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Mot de passe incorrect.", response.get_data(as_text=True))
+        self.assertEqual(client.get("/parametres").status_code, 302)
+
+    def test_mot_de_passe_correct_ouvre_puis_expire_apres_30_minutes(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        response = self._unlock(client)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/parametres")
+        self.assertEqual(client.get("/parametres").status_code, 200)
+
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        self.assertEqual(client.get("/parametres").status_code, 302)
+
+        # La session normale reste ouverte après le reverrouillage.
+        self.assertEqual(client.get("/secret").status_code, 200)
+
+    def test_pages_normales_ne_demandent_rien(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        self.assertEqual(client.get("/secret").status_code, 200)
+        self.assertEqual(client.get("/").status_code, 200)
+
+    def test_api_de_reglages_repond_403_avec_le_lien(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        response = client.put("/api/settings/school-year")
+
+        self.assertEqual(response.status_code, 403)
+        payload = response.get_json()
+        self.assertIn("/admin/unlock", payload["unlock_url"])
+
+    def test_lecture_ouverte_ecriture_verrouillee(self):
+        """Un écran qui lit son API à chaque chargement reste utilisable."""
+        client = self.app.test_client()
+        self._login(client)
+
+        self.assertEqual(client.get("/api/lecture").status_code, 200)
+        response = client.put("/api/lecture")
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("/admin/unlock", response.get_json()["unlock_url"])
+
+    def test_deconnexion_porte_le_marqueur_de_vidage(self):
+        client = self.app.test_client()
+        self._login(client)
+
+        response = client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("deconnexion=1", response.headers["Location"])
+
+    def test_valeur_zero_desactive_le_verrou(self):
+        with patch.dict(os.environ, {self.ENV: "0"}):
+            client = self.app.test_client()
+            self._login(client)
+            self.assertEqual(client.get("/parametres").status_code, 200)
+
+    def test_session_anterieure_sans_marqueur_reste_ouverte(self):
+        """Une session ouverte avant la mise à jour n'est pas bloquée."""
+        client = self.app.test_client()
+        self._login(client)
+        with client.session_transaction() as session:
+            session.pop("admin_unlocked_at", None)
+
+        self.assertEqual(client.get("/parametres").status_code, 200)
+
+    def test_les_cinq_copies_du_module_sont_identiques(self):
+        reference = os.path.join(ROOT, "FabHome", "fabsuite_core", "auth.py")
+        with open(reference, "rb") as handle:
+            expected = handle.read()
+        copies = [
+            os.path.join(ROOT, app, "fabsuite_core", "auth.py")
+            for app in ("FabHome", "Fabtrack", "PretGo", "FabBoard")
+        ]
+        copies.append(
+            os.path.join(
+                ROOT, "FabInventory", "FabInventory", "fabsuite_core", "auth.py"
+            )
+        )
+        for path in copies:
+            with self.subTest(path=path):
+                with open(path, "rb") as handle:
+                    self.assertEqual(handle.read(), expected)
 
 
 class ProxySupportTests(unittest.TestCase):

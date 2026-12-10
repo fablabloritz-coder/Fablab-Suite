@@ -87,6 +87,12 @@ init_admin_auth(
     brand='FabBoard',
     login_redirect='/',
     logo_url='/static/img/combo_fabboard.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. L'affichage TV reste une page normale.
+    admin_zone_paths=('/parametres',),
+    # Le dashboard lit /api/parametres à chaque chargement : seule
+    # l'écriture de ces réglages est verrouillée.
+    admin_zone_write_paths=('/api/parametres',),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

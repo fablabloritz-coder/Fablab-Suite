@@ -171,6 +171,18 @@ init_admin_auth(
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
     forgot_password_url=_forgot_password_url,
     logo_url='/static/img/combo_pretgo.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Les prêts et les réservations restent des
+    # pages normales.
+    admin_zone_paths=(
+        '/admin/reglages',
+        '/admin/champs-personnalises',
+        '/admin/sauvegarder',
+        '/admin/restaurer',
+        '/admin/reset-db',
+        '/admin/reset-db-partiel',
+        '/admin/generer-demo',
+    ),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

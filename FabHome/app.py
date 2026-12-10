@@ -145,6 +145,24 @@ init_admin_auth(
     brand='FabHome',
     login_redirect='/',
     logo_url='/static/img/logo-home.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Le tableau de bord et le lanceur restent
+    # des pages normales.
+    admin_zone_paths=('/admin',),
+    # Éditeur de la page d'accueil (réglages, groupes, liens, widgets,
+    # icônes) : seules les écritures demandent le déverrouillage, les
+    # lectures du dashboard restent libres.
+    admin_zone_write_paths=(
+        '/api/settings',
+        '/api/config/',
+        '/api/groups',
+        '/api/links',
+        '/api/pages',
+        '/api/grid-widgets',
+        '/api/widgets',
+        '/api/upload/',
+        '/api/icons',
+    ),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et déconnexion

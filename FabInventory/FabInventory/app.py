@@ -227,8 +227,211 @@ _CSRF_SCRIPT = Markup("""<script>
 function a(r){(r||document).querySelectorAll('form').forEach(function(f){if((f.getAttribute('method')||'get').toLowerCase()!=='post'||f.querySelector('input[name="_csrf_token"]'))return;var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=t;f.appendChild(i);});}
 function s(n){if(!n||n.nodeType!==1)return;if(n.tagName==='FORM')a(n.parentNode||document);else if(n.querySelectorAll)a(n);}
 a(document);if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(x){Array.prototype.forEach.call(x.addedNodes,s);});}).observe(document.documentElement,{childList:true,subtree:true});
-var of=window.fetch;if(of)window.fetch=function(i,o){o=o||{};var md=(o.method||(i&&i.method)||'GET').toUpperCase();if(md!=='GET'&&md!=='HEAD'&&md!=='OPTIONS'){var h=new Headers(o.headers||(i instanceof Request?i.headers:undefined));if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}return of.call(this,i,o);};
+var of=window.fetch;if(of)window.fetch=function(i,o){o=o||{};var md=(o.method||(i&&i.method)||'GET').toUpperCase();if(md!=='GET'&&md!=='HEAD'&&md!=='OPTIONS'){var h=new Headers(o.headers||(i instanceof Request?i.headers:undefined));if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}var sent=of.call(this,i,o);if(md==='GET'||md==='HEAD'||md==='OPTIONS')return sent;return sent.then(function(r){if(r&&r.ok&&window.FabSuiteBrouillon)window.FabSuiteBrouillon.clear();if(r&&r.status===403&&r.clone)r.clone().json().then(function(d){if(d&&d.unlock_url)window.location.href=d.unlock_url;}).catch(function(){});return r;});};
 function jq(){if(!window.jQuery||!window.jQuery.ajaxSetup)return false;window.jQuery.ajaxSetup({headers:{'X-CSRF-Token':t}});window.jQuery(document).on('ajaxSend',function(_e,x){x.setRequestHeader('X-CSRF-Token',t);});return true;}if(!jq())document.addEventListener('DOMContentLoaded',jq);})();
+</script>
+<script>
+/*
+ * Brouillon de saisie : ne jamais perdre un formulaire à cause d'une
+ * connexion expirée. Les valeurs sont gardées dans le stockage de l'onglet
+ * (sessionStorage), puis restaurées au retour sur la même page. Le brouillon
+ * disparaît après une écriture réussie et au plus tard après deux heures.
+ */
+(function () {
+  var PREFIX = 'fabsuite:brouillon:';
+  var MAX_AGE = 2 * 60 * 60 * 1000;
+  var SKIP = ['password', 'file', 'hidden', 'submit', 'button', 'reset',
+              'image', 'search'];
+  var timer = null;
+  var soumis = false;
+
+  function storage() {
+    try { return window.sessionStorage; } catch (e) { return null; }
+  }
+  function storageKey() { return PREFIX + location.pathname + location.search; }
+  function usable(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return false;
+    if (el.disabled || el.readOnly) return false;
+    if (!el.id && !el.name) return false;
+    if (el.hasAttribute('data-no-draft')) return false;
+    if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) return false;
+    return true;
+  }
+  function collect() {
+    var data = {};
+    var seen = 0;
+    Array.prototype.forEach.call(
+      document.querySelectorAll('input, select, textarea'),
+      function (el) {
+        if (!usable(el)) return;
+        var type = (el.type || '').toLowerCase();
+        if (type === 'radio') {
+          if (!el.checked || !el.name) return;
+          data['radio:' + el.name] = el.value;
+          seen += 1;
+          return;
+        }
+        if (type === 'checkbox') {
+          if (!el.checked) return;
+          data[el.id || el.name] = true;
+          seen += 1;
+          return;
+        }
+        if (el.value === '') return;
+        data[el.id || el.name] = el.value;
+        seen += 1;
+      }
+    );
+    return seen ? {ts: Date.now(), data: data} : null;
+  }
+  function save() {
+    var mem = storage();
+    if (!mem || soumis) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    try {
+      var snapshot = collect();
+      if (snapshot) mem.setItem(storageKey(), JSON.stringify(snapshot));
+      else mem.removeItem(storageKey());
+    } catch (e) {}
+  }
+  function schedule() {
+    soumis = false;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  }
+  function clear() {
+    // Une écriture a réussi : ce brouillon ne doit jamais revenir, sinon le
+    // formulaire ressusciterait une fiche déjà enregistrée (doublon).
+    soumis = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    var mem = storage();
+    if (!mem) return;
+    try { mem.removeItem(storageKey()); } catch (e) {}
+  }
+  function clearAll() {
+    var mem = storage();
+    if (!mem) return;
+    try {
+      Object.keys(mem).forEach(function (key) {
+        if (key.indexOf(PREFIX) === 0) mem.removeItem(key);
+      });
+    } catch (e) {}
+  }
+  function purgeAfterLogout() {
+    // La déconnexion revient avec deconnexion=1 : rien ne reste pour le
+    // prochain utilisateur du poste.
+    if (!/[?&]deconnexion=1/.test(location.search)) return;
+    clearAll();
+    try {
+      var propre = location.search
+        .replace(/([?&])deconnexion=1&?/, '$1')
+        .replace(/[?&]$/, '');
+      history.replaceState(null, '', location.pathname + propre + location.hash);
+    } catch (e) {}
+  }
+  function notice(el) {
+    if (typeof window.showToast === 'function') {
+      window.showToast('Saisie restaurée après reconnexion.', 'info');
+      return;
+    }
+    if (!document.body) return;
+    var box = document.createElement('div');
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;' +
+      'max-width:320px;padding:12px 14px;border-radius:10px;background:#0f172a;' +
+      'color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px #0006';
+    box.textContent = 'Saisie restaurée après reconnexion.';
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 9000);
+  }
+  function openHost(el) {
+    if (!el || !el.closest) return;
+    var host = el.closest('.modal, dialog, [role="dialog"]');
+    if (!host) return;
+    if (host.classList.contains('show') || host.hasAttribute('open')) return;
+    if (window.bootstrap && window.bootstrap.Modal) {
+      try { window.bootstrap.Modal.getOrCreateInstance(host).show(); return; }
+      catch (e) {}
+    }
+    host.classList.add('show');
+    host.style.display = 'block';
+    host.removeAttribute('aria-hidden');
+  }
+  function fill(entry, selectsOnly) {
+    var first = null;
+    Object.keys(entry.data).forEach(function (key) {
+      var value = entry.data[key];
+      if (key.indexOf('radio:') === 0) {
+        if (selectsOnly) return;
+        var groupe = document.getElementsByName(key.slice(6));
+        Array.prototype.forEach.call(groupe, function (item) {
+          if (item.value === value && !item.checked) {
+            item.checked = true;
+            first = first || item;
+          }
+        });
+        return;
+      }
+      var el = document.getElementById(key);
+      if (!el && !selectsOnly) {
+        el = document.querySelector('[name="' + String(key).replace(/"/g, '') + '"]');
+      }
+      if (!el) return;
+      if (el.tagName.toLowerCase() === 'select') {
+        if (el.value === value) return;
+        var trouve = false;
+        Array.prototype.forEach.call(el.options, function (option) {
+          if (option.value === value) trouve = true;
+        });
+        if (!trouve) return;
+        el.value = value;
+        first = first || el;
+        return;
+      }
+      if (selectsOnly || el.type === 'checkbox') return;
+      if (el.value !== '') return;
+      el.value = value;
+      first = first || el;
+    });
+    return first;
+  }
+  function restore() {
+    var mem = storage();
+    if (!mem) return;
+    var raw = null;
+    var entry = null;
+    try { raw = mem.getItem(storageKey()); } catch (e) { return; }
+    if (!raw) return;
+    try { entry = JSON.parse(raw); } catch (e) { clear(); return; }
+    if (!entry || !entry.data || !entry.ts || Date.now() - entry.ts > MAX_AGE) {
+      clear();
+      return;
+    }
+    var first = fill(entry, false);
+    if (!first) return;
+    // Un champ peut être dans une fenêtre fermée : on la rouvre.
+    openHost(first);
+    notice(first);
+    // Les listes sont parfois remplies après coup (catégories, services).
+    setTimeout(function () { fill(entry, true); }, 1200);
+    setTimeout(function () { fill(entry, true); }, 3000);
+  }
+
+  document.addEventListener('input', schedule, true);
+  document.addEventListener('change', schedule, true);
+  document.addEventListener('submit', save, true);
+  window.addEventListener('pagehide', save);
+  window.addEventListener('beforeunload', save);
+  purgeAfterLogout();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', restore);
+  } else {
+    restore();
+  }
+  window.FabSuiteBrouillon = {clear: clear, save: save};
+})();
 </script>""")
 
 

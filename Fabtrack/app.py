@@ -62,6 +62,17 @@ init_admin_auth(
     brand='Fabtrack',
     login_redirect='/',
     logo_url='/static/img/combo_track.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Les missions, le stock et la saisie
+    # restent des pages normales.
+    admin_zone_paths=('/parametres', '/setup', '/export'),
+    # API de réglages : les lectures restent ouvertes aux pages normales,
+    # les écritures demandent le déverrouillage.
+    admin_zone_write_paths=(
+        '/api/settings/',
+        '/api/admin/',
+        '/api/backup/',
+    ),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

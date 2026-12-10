@@ -79,7 +79,7 @@ services:
     cpus: 1.0
     environment:
       FLASK_DEBUG: "0"
-      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
@@ -148,7 +148,7 @@ services:
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
-      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
@@ -212,7 +212,7 @@ services:
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
-      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
@@ -287,7 +287,7 @@ services:
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
-      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
@@ -366,7 +366,7 @@ services:
     environment:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads

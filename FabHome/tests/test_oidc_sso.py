@@ -418,7 +418,9 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         response = self.client.get("/admin/logout")
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._localiser(response), "/")
+        # La déconnexion porte le marqueur qui vide les brouillons de saisie.
+        self.assertEqual(self._localiser(response).split("?")[0], "/")
+        self.assertIn("deconnexion=1", self._localiser(response))
 
 
 if __name__ == "__main__":
