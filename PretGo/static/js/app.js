@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Mettre en surbrillance le lien de navigation actif
     const currentPath = window.location.pathname;
-    document.querySelectorAll('.btn-nav').forEach(link => {
+    document.querySelectorAll('.pg-onglet').forEach(link => {
         const href = link.getAttribute('href');
         if (href === currentPath || (currentPath.startsWith(href) && href !== '/')) {
             link.classList.add('active');

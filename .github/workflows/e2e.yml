@@ -15,6 +15,10 @@ name: Tests e2e navigateur
 # Un huitième test vérifie l'empilement du menu admin PretGo : il ouvre le menu
 # sur /etiquettes et sur l'accueil et contrôle que chaque entrée reçoit le clic
 # au lieu d'être recouverte par une carte.
+# Un neuvième test contrôle la coquille de l'en-tête PretGo : filet de 5 px en
+# haut de la barre, zéro débordement à 1440, 1400 et 1280 px, ordre et couleurs
+# des onglets et des actions, fond de l'onglet actif, tiroir vertical sous
+# 1440 px.
 # Le nom du job reste « Cinq scénarios Playwright » : c'est le check
 # requis par la protection de main.
 #

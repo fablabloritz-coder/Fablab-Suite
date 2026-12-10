@@ -1,0 +1,350 @@
+"""Scénario de non-régression de l'en-tête PretGo (coquille 1.33.3).
+
+La maquette validée par Steven remplace la rangée de liens par deux zones :
+des onglets de section à droite du logo, puis des actions pleines à droite.
+Ce scénario vérifie ce que la maquette promet, et ce que la refonte devait
+supprimer :
+
+1. le filet plein de 5 px `#0369a1` est en haut de la barre ;
+2. la barre ne déborde pas à 1440, 1400 et 1280 px, et le logo, « Admin » et
+   le compte restent entièrement dans la fenêtre (défaut connu à 1440 px
+   avant la refonte : 119 px de débordement, compte hors écran) ;
+3. les onglets sont ceux des six sections, dans l'ordre, et l'onglet de la
+   page en cours porte le fond blanc translucide à 10 % (`.fs-onglets-fond`)
+   avec un texte blanc en gras ;
+4. chaque action a son fond plein, son rayon de 8 px et sa hauteur de 32 px ;
+5. sous 1440 px, le hamburger ouvre un tiroir vertical : chaque entrée est sur
+   sa propre ligne, pleine largeur, sans débordement.
+"""
+
+import unittest
+from dataclasses import replace
+
+from playwright.sync_api import sync_playwright
+
+from apps import SPECS
+from support import SmokeRun
+
+NEW_PASSWORD = "E2e-entete-refonte-2026!"
+VIEWPORT = {"width": 1440, "height": 900}
+
+ONGLETS = ["Accueil", "Réservations", "Étiquettes", "Recherche", "Historique", "Tournée"]
+# Libellé de l'action -> fond attendu.
+ACTIONS = {
+    "Nouveau Prêt": "rgb(3, 105, 161)",
+    "Retour": "rgb(28, 122, 75)",
+    "Alertes": "rgb(178, 59, 59)",
+    "Admin": "rgb(74, 79, 85)",
+}
+
+MESURE = """
+() => {
+  const style = (el, prop) => (el ? getComputedStyle(el)[prop] : null);
+  const rect = (el) => {
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return {gauche: Math.round(b.left), droite: Math.round(b.right),
+            haut: Math.round(b.top), bas: Math.round(b.bottom),
+            largeur: Math.round(b.width), hauteur: Math.round(b.height)};
+  };
+  const nav = document.querySelector('.pg-entete');
+  const boite = document.querySelector('.pg-entete-boite');
+  const toggler = document.querySelector('.pg-entete .navbar-toggler');
+  const collapse = document.getElementById('navbarNav');
+  const onglets = [...document.querySelectorAll('.pg-entete .pg-onglet')];
+  const actions = [...document.querySelectorAll('.pg-entete .pg-action')];
+  const actif = document.querySelector('.pg-entete .pg-onglet.active');
+  const fond = document.querySelector('.pg-entete .fs-onglets-fond');
+  const visible = (el) => Boolean(el) && getComputedStyle(el).display !== 'none'
+    && el.getBoundingClientRect().width > 0;
+  return {
+    fenetre: window.innerWidth,
+    filet: {
+      epaisseur: style(nav, 'borderTopWidth'),
+      couleur: style(nav, 'borderTopColor'),
+      bas: style(nav, 'borderBottomWidth'),
+    },
+    debordement_boite: boite.scrollWidth - boite.clientWidth,
+    debordement_page: document.documentElement.scrollWidth
+      - document.documentElement.clientWidth,
+    logo: rect(document.querySelector('.pg-entete .navbar-brand')),
+    compte: rect(document.querySelector('.pg-compte')),
+    admin: rect(document.querySelector('.pg-entete .pg-action--admin')),
+    hamburger: visible(toggler),
+    tiroir_ouvert: visible(collapse),
+    tiroir: rect(collapse),
+    invite: Boolean(document.querySelector('.pg-compte--invite')),
+    scanner_ids: [...document.querySelectorAll('.pg-entete [id^="btn-scan-"]')]
+      .map((el) => el.id),
+    entrees_admin: document.querySelectorAll(
+      '.pg-entete .dropdown-menu .dropdown-item').length,
+    onglets: onglets.map((a) => ({
+      texte: a.textContent.trim(),
+      chemin: a.getAttribute('href'),
+      actif: a.classList.contains('active'),
+      couleur: style(a, 'color'),
+      graisse: style(a, 'fontWeight'),
+      ...rect(a),
+    })),
+    actions: actions.map((a) => ({
+      texte: a.textContent.trim().replace(/\\s+/g, ' '),
+      fond: style(a, 'backgroundColor'),
+      rayon: style(a, 'borderRadius'),
+      hauteur: Math.round(a.getBoundingClientRect().height),
+      couleur: style(a, 'color'),
+      ...rect(a),
+    })),
+    actif: actif ? actif.textContent.trim() : null,
+    fond_onglets: fond ? {
+      opacite: style(fond, 'opacity'),
+      couleur: style(fond, 'backgroundColor'),
+      ...rect(fond),
+    } : null,
+    hors_fenetre: [...document.querySelectorAll(
+      '.pg-entete .navbar-brand, .pg-entete .pg-onglet, .pg-entete .pg-action, .pg-compte'
+    )]
+      .filter(visible)
+      .filter((el) => {
+        const b = el.getBoundingClientRect();
+        return b.left < 0 || b.right > window.innerWidth + 0.5
+          || b.top < 0 || b.bottom > window.innerHeight + 0.5;
+      })
+      .map((el) => (el.textContent || '').trim().slice(0, 40)),
+  };
+}
+"""
+
+
+class PretGoEnteteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._playwright = sync_playwright().start()
+        cls.browser = cls._playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls._playwright.stop()
+
+    def test_pretgo_entete_refonte(self):
+        spec = replace(SPECS["pretgo"], viewport=VIEWPORT)
+        with SmokeRun(spec, self.browser) as run:
+            run.login_and_change_password(NEW_PASSWORD)
+            with run.step("entete-1440"):
+                self._barre_entiere(run, 1440, 900)
+            with run.step("entete-onglet-actif"):
+                self._onglet_actif(run)
+            with run.step("entete-1400"):
+                self._barre_repliee(run, 1400, 900)
+            with run.step("entete-1280"):
+                self._barre_repliee(run, 1280, 800)
+            with run.step("entete-tiroir-1400"):
+                self._tiroir_vertical(run, 1400, 900)
+            with run.step("entete-tiroir-900"):
+                self._tiroir_vertical(run, 900, 800)
+            with run.step("entete-invite-1440"):
+                self._entete_invite(run)
+            run.assert_no_page_errors()
+
+    def _ouvrir(self, run: SmokeRun, chemin: str, largeur: int, hauteur: int) -> dict:
+        page = run.page
+        page.set_viewport_size({"width": largeur, "height": hauteur})
+        page.goto(run.base + chemin, wait_until="domcontentloaded")
+        # Laisser l'animation de page (160 ms) et le fond glissant (140 ms)
+        # se poser : une transition en cours fausserait la mesure.
+        page.wait_for_timeout(700)
+        run.dismiss_updates()
+        return page.evaluate(MESURE)
+
+    def _barre_entiere(self, run: SmokeRun, largeur: int, hauteur: int) -> None:
+        mesure = self._ouvrir(run, "/etiquettes", largeur, hauteur)
+
+        self.assertEqual(
+            mesure["filet"],
+            {"epaisseur": "5px", "couleur": "rgb(3, 105, 161)", "bas": "0px"},
+            "le filet plein de 5 px #0369a1 doit être en haut de la barre",
+        )
+        self.assertEqual(
+            mesure["debordement_boite"], 0,
+            f"la barre déborde de {mesure['debordement_boite']} px à {largeur} px",
+        )
+        self.assertEqual(
+            mesure["debordement_page"], 0,
+            f"la page défile horizontalement à {largeur} px",
+        )
+        self.assertEqual(
+            mesure["hors_fenetre"], [],
+            f"éléments hors de la fenêtre à {largeur} px : {mesure['hors_fenetre']}",
+        )
+        self.assertFalse(
+            mesure["hamburger"],
+            f"à {largeur} px le menu complet doit être affiché, sans hamburger",
+        )
+
+        self.assertEqual(
+            [onglet["texte"] for onglet in mesure["onglets"]], ONGLETS,
+            "les onglets doivent être les six sections, dans l'ordre",
+        )
+        self.assertEqual(
+            [action["texte"].split(" ")[0] for action in mesure["actions"]],
+            ["Nouveau", "Retour", "Alertes", "Webcam", "Douchette", "Admin"],
+            "l'ordre des actions a changé",
+        )
+        for action in mesure["actions"]:
+            libelle = next(
+                (nom for nom in ACTIONS if action["texte"].startswith(nom)), None
+            )
+            if libelle is None:
+                continue
+            self.assertEqual(
+                action["fond"], ACTIONS[libelle],
+                f"fond de l'action « {libelle} » : {action['fond']}",
+            )
+            self.assertEqual(
+                action["hauteur"], 32,
+                f"hauteur de l'action « {libelle} » : {action['hauteur']} px",
+            )
+            self.assertEqual(
+                action["rayon"], "8px",
+                f"rayon de l'action « {libelle} » : {action['rayon']}",
+            )
+            self.assertEqual(
+                action["couleur"], "rgb(255, 255, 255)",
+                f"texte de l'action « {libelle} » : {action['couleur']}",
+            )
+
+        # Contrats que les scripts attendent : renommer un id du scanner ou
+        # retirer une entree du menu Admin casserait une fonction muette.
+        self.assertTrue(mesure["scanner_ids"], "aucun bouton de scan dans la barre")
+        self.assertTrue(
+            set(mesure["scanner_ids"])
+            <= {"btn-scan-webcam", "btn-scan-douchette", "btn-scan-global"},
+            f"ids du scanner inattendus : {mesure['scanner_ids']}",
+        )
+        self.assertEqual(
+            mesure["entrees_admin"], 13,
+            f"le menu Admin a {mesure['entrees_admin']} entrées au lieu de 13",
+        )
+
+    def _onglet_actif(self, run: SmokeRun) -> None:
+        mesure = self._ouvrir(run, "/etiquettes", 1440, 900)
+        self.assertEqual(
+            mesure["actif"], "Étiquettes",
+            f"onglet actif sur /etiquettes : {mesure['actif']}",
+        )
+        actif = next(o for o in mesure["onglets"] if o["actif"])
+        self.assertEqual(
+            actif["couleur"], "rgb(255, 255, 255)", "le texte actif doit être blanc"
+        )
+        self.assertEqual(
+            actif["graisse"], "700", "le texte de l'onglet actif doit être en gras"
+        )
+        fond = mesure["fond_onglets"]
+        self.assertIsNotNone(fond, "le fond glissant de l'onglet actif est absent")
+        self.assertEqual(
+            fond["opacite"], "1", "le fond de l'onglet actif n'est pas posé"
+        )
+        self.assertEqual(
+            fond["couleur"], "rgba(255, 255, 255, 0.1)",
+            f"fond de l'onglet actif : {fond['couleur']}",
+        )
+        self.assertEqual(
+            (fond["gauche"], fond["largeur"]), (actif["gauche"], actif["largeur"]),
+            "le fond de l'onglet actif ne couvre pas l'onglet en cours",
+        )
+        for onglet in mesure["onglets"]:
+            if not onglet["actif"]:
+                self.assertEqual(
+                    onglet["couleur"], "rgb(201, 204, 209)",
+                    f"onglet inactif « {onglet['texte']} » : {onglet['couleur']}",
+                )
+
+    def _barre_repliee(self, run: SmokeRun, largeur: int, hauteur: int) -> None:
+        mesure = self._ouvrir(run, "/etiquettes", largeur, hauteur)
+        self.assertEqual(mesure["debordement_page"], 0,
+                         f"la page défile horizontalement à {largeur} px")
+        self.assertEqual(mesure["debordement_boite"], 0,
+                         f"la barre déborde de {mesure['debordement_boite']} px")
+        self.assertTrue(
+            mesure["hamburger"],
+            f"à {largeur} px le hamburger doit prendre le relais",
+        )
+        self.assertFalse(mesure["tiroir_ouvert"], "le tiroir doit être fermé au chargement")
+        self.assertEqual(mesure["hors_fenetre"], [],
+                         f"éléments hors de la fenêtre à {largeur} px : {mesure['hors_fenetre']}")
+        self.assertIsNotNone(mesure["logo"], "logo absent")
+        self.assertLessEqual(mesure["logo"]["droite"], largeur, "logo rogné")
+        self.assertGreaterEqual(mesure["logo"]["gauche"], 0, "logo rogné")
+
+    def _tiroir_vertical(self, run: SmokeRun, largeur: int, hauteur: int) -> None:
+        self._ouvrir(run, "/etiquettes", largeur, hauteur)
+        page = run.page
+        page.locator(".pg-entete .navbar-toggler").click()
+        page.wait_for_timeout(600)
+        mesure = page.evaluate(MESURE)
+
+        self.assertTrue(mesure["tiroir_ouvert"], "le tiroir ne s'ouvre pas")
+        # Le panneau passe sous la barre et prend toute la largeur : sans le
+        # retour à la ligne, Bootstrap le place à droite du hamburger.
+        self.assertIsNotNone(mesure["tiroir"], "panneau déplié introuvable")
+        self.assertLessEqual(
+            mesure["tiroir"]["gauche"], 40,
+            f"le tiroir ne part pas du bord gauche ({mesure['tiroir']['gauche']} px)",
+        )
+        self.assertGreaterEqual(
+            mesure["tiroir"]["largeur"], largeur - 60,
+            "le tiroir n'occupe pas la largeur de la page",
+        )
+        self.assertLessEqual(
+            mesure["logo"]["haut"], 30,
+            f"le logo n'est plus en haut de la barre (y={mesure['logo']['haut']} px)",
+        )
+        self.assertEqual(mesure["debordement_page"], 0,
+                         "le tiroir ouvert fait défiler la page horizontalement")
+        self.assertEqual(mesure["hors_fenetre"], [],
+                         f"entrées hors de la fenêtre : {mesure['hors_fenetre']}")
+        self.assertEqual(
+            [onglet["texte"] for onglet in mesure["onglets"]], ONGLETS,
+            "les onglets doivent rester tous présents dans le tiroir",
+        )
+        # Vertical : une entrée par ligne, toutes de la même largeur pleine.
+        entrees = mesure["onglets"] + mesure["actions"]
+        self.assertGreater(len(entrees), len(ONGLETS), "actions absentes du tiroir")
+        hauteurs = {entree["gauche"] for entree in entrees}
+        self.assertEqual(len(hauteurs), 1, f"entrées non alignées : {sorted(hauteurs)}")
+        for precedent, suivant in zip(entrees, entrees[1:]):
+            self.assertGreater(
+                suivant["haut"], precedent["bas"] - 1,
+                f"« {suivant['texte']} » n'est pas sous « {precedent['texte']} » : "
+                "le tiroir s'affiche en bande horizontale",
+            )
+        self.assertGreaterEqual(
+            min(entree["largeur"] for entree in entrees), largeur - 60,
+            "les entrées du tiroir ne prennent pas la largeur du tiroir",
+        )
+        # L'admin et le compte restent accessibles dans le tiroir.
+        self.assertIn("Admin", [a["texte"] for a in mesure["actions"]])
+        self.assertIsNotNone(mesure["compte"], "compte absent du tiroir")
+
+    def _entete_invite(self, run: SmokeRun) -> None:
+        """Sans session : « Connexion » à droite, pas d'Admin, pas de débordement."""
+        contexte = self.browser.new_context(viewport=VIEWPORT, locale="fr-FR")
+        try:
+            page = contexte.new_page()
+            page.goto(run.base + "/", wait_until="domcontentloaded")
+            page.wait_for_timeout(500)
+            mesure = page.evaluate(MESURE)
+        finally:
+            contexte.close()
+
+        self.assertTrue(mesure["invite"], "le compte devrait être en état invité")
+        self.assertIsNone(mesure["admin"], "l'action Admin s'affiche sans session")
+        self.assertIsNotNone(mesure["compte"], "bouton « Connexion » absent")
+        self.assertEqual(mesure["debordement_page"], 0,
+                         "la barre déborde sans session à 1440 px")
+        self.assertEqual(mesure["hors_fenetre"], [],
+                         f"éléments hors fenêtre : {mesure['hors_fenetre']}")
+
+
+if __name__ == "__main__":
+    unittest.main()
