@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-10 — FabBoard : la coquille commune, sans toucher a l'ecran TV
+
+**Objectif** : amener FabBoard a la coquille des autres apps sur `beta`, sans changer une seule fonction de personnalisation du dashboard et sans appliquer la coquille a l'ecran TV. Aucun tag, aucun merge sur `main`. Version 3.20.0 inchangee.
+
+- **En-tete** : encre `#292d30`, 64 px + filet de 5 px violet `#6b21a8`. Logo combo `img/combo_fabboard.png` : **119x40** a 1440 et 1280, **101,1x34** a 390. Le fichier mesure **238x80** (le message annoncait 249x74) ; l'image n'a pas ete modifiee. Le menu se replie sous 1400 px ; a 1280 et 390 le hamburger est a droite (bord droit 1256 px a 1280, 355 px a 390).
+- **Compte** : une seule fois, a droite, apres l'horloge et le bouton de theme. Pastille d'initiales 30 px connecte, menu « Changer de profil » / « Se deconnecter ». Le selecteur a gauche et le lien « Deconnexion admin » sont retires.
+- **Contenu** : 1200 px centres, marges 28 px ; Parametres et Medias prennent la classe `fb-contenu`. L'editeur de slides est aussi a 1200 px, avec ses trois colonnes ; sous 1200 px il repasse en une colonne et la page defile. Cartes blanches rayon 12, bordure `#e3e5ea`, pied 44 px a deux zones sans nom d'appli ni version. Transitions 140 ms.
+- **Ecran TV** : `/` et `/ecran/2` ne recoivent ni en-tete, ni pied, ni classe `fb-page`. Mesure a 1440, 1280 et 390 : zero `nav`, zero `footer`, hauteur pleine.
+- **Personnalisation** : la page Slides garde selection de slide, apercu, mode d'ajustement des colonnes/lignes, configuration des widgets, ordre, taille, modes et preferences. La modale « Modifier la Slide » s'ouvre avec ses 21 champs. Les 257 tests FabBoard couvrent les layouts, le planning, les widgets et les ecrans.
+- **Connexion** : icone seule 34x34. Les pages Parametres/Slides/Medias sont reservees a l'admin : l'etat « Connexion » deconnecte n'est visible sur aucune d'elles, et la TV masque le selecteur quand personne n'est connecte. FabBoard n'a pas d'autre page de back-office.
+
+**Verifie**
+- Captures Playwright avant/apres 1440/1280/390 px : dashboard TV, editeur de slides avec mode d'ajustement, Parametres, Medias et connexion. Captures sombres : TV et connexion. Dossier `artifacts/coquille-fabboard-3.20.0/` (non versionne). Aucun debordement horizontal.
+- Mesures : en-tete 69 px (64 + 5), contenu 1200, pied 45 px (44 + 1), bordure des cartes `rgb(227,229,234)`, transitions 140 ms, un seul compte et un seul « Se deconnecter ».
+- FabBoard **257 tests OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees ; captures sur la base de demonstration.
+- Le rendu du PNG sur l'ecran physique et sur un vrai ecran TV 1920x1080.
+- Le theme sombre des pages de la coquille : FabBoard ne change aujourd'hui que la barre, pas le fond du corps. La capture sombre est donc la TV ou la connexion, pas Parametres.
+
+**Prochaine action** : Steven ouvre la beta FabBoard et regarde Parametres, Slides et Medias a 1440, 1280 et 390 px, puis verifie que l'ecran TV n'a toujours ni barre ni pied.
+
 ## 2026-12-10 — PretGo : le logo combo de Steven dans l'en-tete
 
 **Objectif** : brancher le logo combo pousse par Steven (`af79c19`) dans l'en-tete PretGo, sans toucher aux autres ecrans. Branche `beta` seulement, aucun tag, aucun merge sur `main`. Version 1.33.0 inchangee.

@@ -67,6 +67,28 @@ class PublicDashboardTests(unittest.TestCase):
         reponse = self.client.post("/api/slides", json={})
         self.assertEqual(reponse.status_code, 401)
 
+    def test_entete_utilise_le_logo_combo(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
+            session["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+        html = client.get("/parametres").get_data(as_text=True)
+        self.assertIn("/static/img/combo_fabboard.png", html)
+        self.assertIn('class="fb-logo"', html)
+        self.assertNotIn("navbar-logo", html)
+        self.assertNotIn("fb-logo-repli", html)
+
+    def test_tv_sans_en_tete_ni_pied(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("dashboard-tv", html)
+        self.assertNotIn("<nav", html)
+        self.assertNotIn("fb-pied", html)
+        self.assertNotIn("fb-entete", html)
+
 
 if __name__ == "__main__":
     unittest.main()
