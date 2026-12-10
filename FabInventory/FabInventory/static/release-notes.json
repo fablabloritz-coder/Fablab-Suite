@@ -9,7 +9,8 @@
         "FabInventory lit `FLASK_DEBUG` comme les autres applications ; `DEBUG=1` seul n'ouvre plus la console.",
         "La limitation de connexion reste à 5 échecs par IP sur 15 minutes, mais ses valeurs viennent désormais de `fabsuite_core.auth` : aucun chiffre recopié.",
         "Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.1"
     },
     {
       "version": "2.19.0",
