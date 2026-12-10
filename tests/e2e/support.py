@@ -231,20 +231,64 @@ class SmokeRun:
         )
 
     def dismiss_updates(self) -> None:
-        """Ferme le modal des notes de version qui masque les contrôles."""
-        if self.page.locator("#updatesModal").count() == 0:
-            return
+        """Ferme la modale des notes de version et les brouillons restaurés.
+
+        Un rechargement peut rouvrir une modale de formulaire depuis le
+        brouillon de saisie (`fabsuite:brouillon:`) : le test part d'une page
+        neutre, sans état hérité de l'étape précédente.
+        """
+        if self.page.locator("#updatesModal").count():
+            try:
+                self.page.wait_for_selector(
+                    "#updatesModal.show", timeout=2500
+                )
+            except PlaywrightTimeoutError:
+                pass
+            else:
+                # Laisser la transition d'ouverture se terminer : un hide()
+                # pendant l'animation est ignoré par Bootstrap.
+                self.page.wait_for_timeout(500)
+                # Fermeture par l'API : un clic sur la croix peut atteindre
+                # un bouton de la page quand la modale disparaît sous le
+                # curseur.
+                self.page.evaluate(
+                    """() => bootstrap.Modal
+                        .getOrCreateInstance(
+                            document.getElementById('updatesModal'))
+                        .hide()"""
+                )
+                self.page.wait_for_selector("#updatesModal", state="hidden")
+
+        self.page.evaluate(
+            """() => {
+                try {
+                    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                        const key = sessionStorage.key(i);
+                        if (key && key.indexOf('fabsuite:brouillon:') === 0) {
+                            sessionStorage.removeItem(key);
+                        }
+                    }
+                } catch (e) {}
+                document.querySelectorAll('.modal.show').forEach(el => {
+                    bootstrap.Modal.getOrCreateInstance(el).hide();
+                });
+            }"""
+        )
+        # Une transition interrompue peut laisser le voile seul : il
+        # intercepterait les clics du formulaire suivant.
         try:
             self.page.wait_for_selector(
-                "#updatesModal.show", timeout=2500
+                ".modal-backdrop", state="detached", timeout=2000
             )
         except PlaywrightTimeoutError:
-            return
-        # Laisser la transition d'ouverture se terminer : un hide() pendant
-        # l'animation est ignore par Bootstrap.
-        self.page.wait_for_timeout(500)
-        self.page.locator("#updatesModal .btn-close").click()
-        self.page.wait_for_selector("#updatesModal", state="hidden")
+            self.page.evaluate(
+                """() => {
+                    document.querySelectorAll('.modal-backdrop')
+                        .forEach(el => el.remove());
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('padding-right');
+                }"""
+            )
 
     def anonymous(self) -> None:
         with self.step("parcours-anonyme"):

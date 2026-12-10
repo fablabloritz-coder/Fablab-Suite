@@ -153,11 +153,14 @@
 }
 
 .fs-anim-page {
-    opacity: 0;
+    opacity: 1;
 }
 
+/* Pas de `forwards` : un `transform` conserve cree un contexte
+   d'empilement, et les modales Bootstrap ouvertes dans <main> passent
+   alors sous leur propre voile. La derniere image vaut l'etat normal. */
 .fs-anim-page.fs-joue {
-    animation: fs-anim-monte var(--fs-motion-slow, 160ms) ease-out forwards;
+    animation: fs-anim-monte var(--fs-motion-slow, 160ms) ease-out;
 }
 
 /* 8. Onglets d'en-tete : le fond de l'onglet actif glisse vers le nouveau.

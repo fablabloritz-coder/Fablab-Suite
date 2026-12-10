@@ -792,6 +792,8 @@ def pretgo(run: "SmokeRun") -> None:
         )
 
         page.locator('input[name="free_text_items[]"]').first.fill(marker)
+        # Les notes de version peuvent s'ouvrir apres le premier chargement.
+        run.dismiss_updates()
         page.click("#btn-valider-pret")
         page.wait_for_selector("#modalEngagement.show")
         page.click("#btn-confirmer-pret")
