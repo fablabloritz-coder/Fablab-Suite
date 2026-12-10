@@ -16,7 +16,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.15</span>
+        <span class="badge bg-accent ms-auto">v2.16</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -233,6 +233,124 @@
 
             <!-- ═══ SSH TAB ═══ -->
             <div class="tab-pane fade" id="sshPane" role="tabpanel">
+
+              <!-- Procedure : frise des etapes, dans l'ordre reel d'utilisation -->
+              <section class="install-flow" id="installFlow" aria-labelledby="installFlowTitle">
+                <div class="install-flow-head">
+                  <h2 class="install-flow-title" id="installFlowTitle">Proc&eacute;dure sur le serveur SSH</h2>
+                  <p class="install-flow-sub">Appuie sur les &eacute;tapes dans l&rsquo;ordre. Chaque &eacute;tape lance la m&ecirc;me action que le bouton plac&eacute; plus bas, et aucun bouton n&rsquo;est retir&eacute;. La pr&eacute;paration (1 &agrave; 6) est commune au stable et &agrave; la b&ecirc;ta. Les &eacute;tapes 7 et 8 visent le stable ; pour la b&ecirc;ta, garde cette pr&eacute;paration puis utilise les boutons de la vue &laquo; Canal b&ecirc;ta &raquo;.</p>
+                  <p class="install-flow-next" id="installFlowNext" aria-live="polite">Prochaine &eacute;tape : 2. Audit serveur.</p>
+                </div>
+
+                <h3 class="install-flow-group-head">Pr&eacute;paration commune</h3>
+                <p class="install-flow-group-sub">M&ecirc;me proc&eacute;dure pour le stable et la b&ecirc;ta.</p>
+                <ol class="install-flow-group install-flow-group--prep" id="installFlowPrep" aria-label="Pr&eacute;paration commune">
+                  <li class="install-step" data-step="upload" data-action="action_upload_files" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_upload_files" aria-describedby="installTipUpload">
+                      <span class="install-step-num" aria-hidden="true">1</span>
+                      <span class="install-step-label">Envoi des fichiers</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Copie les fichiers d&rsquo;installation sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipUpload">Touche&nbsp;: les fichiers d&rsquo;installation copi&eacute;s dans le dossier distant (script et module de sauvegarde). Ne touche pas&nbsp;: les conteneurs, les bases et les fichiers de donn&eacute;es. En cas d&rsquo;&eacute;chec&nbsp;: le script reste incomplet&nbsp;; relance l&rsquo;envoi avant les autres &eacute;tapes. Facultatif si les fichiers sont d&eacute;j&agrave; sur le serveur&nbsp;: le GUI remplace aussi un script plus ancien.</span>
+                  </li>
+                  <li class="install-step" data-step="audit" data-action="action_audit" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_audit" aria-describedby="installTipAudit">
+                      <span class="install-step-num" aria-hidden="true">2</span>
+                      <span class="install-step-label">Audit serveur</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">V&eacute;rifie les pr&eacute;requis du serveur, ne modifie rien.</p>
+                    <span class="install-tip" role="tooltip" id="installTipAudit">Touche&nbsp;: rien, c&rsquo;est une lecture seule. Lit Docker, Docker Compose, Git, l&rsquo;espace disque, les conteneurs et les liens entre applications. Ne touche pas&nbsp;: aucune &eacute;criture, aucun red&eacute;marrage. En cas d&rsquo;&eacute;chec&nbsp;: la connexion SSH ou sudo ne r&eacute;pond pas&nbsp;; v&eacute;rifie la connexion puis relance.</span>
+                  </li>
+                  <li class="install-step" data-step="cleanup" data-action="action_cleanup_safe" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_cleanup_safe" aria-describedby="installTipCleanup">
+                      <span class="install-step-num" aria-hidden="true">3</span>
+                      <span class="install-step-label">Nettoyage Docker</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Retire les conteneurs FabSuite, apr&egrave;s un snapshot v&eacute;rifi&eacute;.</p>
+                    <span class="install-tip" role="tooltip" id="installTipCleanup">Touche&nbsp;: les conteneurs FabSuite nomm&eacute;s (fabhome, fabtrack, pretgo, fabboard, fabinventory), apr&egrave;s un snapshot v&eacute;rifi&eacute;. Ne touche pas&nbsp;: volumes, images, r&eacute;seaux, bases et uploads. En cas d&rsquo;&eacute;chec&nbsp;: sans snapshot valide, rien n&rsquo;est supprim&eacute;&nbsp;; lis le journal. Facultatif&nbsp;: utile seulement si d&rsquo;anciens conteneurs g&ecirc;nent.</span>
+                  </li>
+                  <li class="install-step" data-step="prepare" data-action="action_prepare_host" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_prepare_host" aria-describedby="installTipPrepare">
+                      <span class="install-step-num" aria-hidden="true">4</span>
+                      <span class="install-step-label">Pr&eacute;paration de l&rsquo;h&ocirc;te</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Installe Docker, Compose et Git sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipPrepare">Touche&nbsp;: les paquets du serveur (Docker, Docker Compose, Git) et le d&eacute;p&ocirc;t Docker. Ne touche pas&nbsp;: les conteneurs existants, les bases et les uploads. En cas d&rsquo;&eacute;chec&nbsp;: aucun conteneur n&rsquo;est lanc&eacute;&nbsp;; lis le journal puis relance. Facultatif si Docker, Compose et Git sont d&eacute;j&agrave; install&eacute;s.</span>
+                  </li>
+                  <li class="install-step" data-step="repair" data-action="action_repair_env" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_repair_env" aria-describedby="installTipRepair">
+                      <span class="install-step-num" aria-hidden="true">5</span>
+                      <span class="install-step-label">R&eacute;paration de l&rsquo;environnement</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">R&eacute;pare le fichier de configuration et v&eacute;rifie les chemins.</p>
+                    <span class="install-tip" role="tooltip" id="installTipRepair">Touche&nbsp;: le fichier fabsuite-ubuntu.env dans le dossier distant. Ne touche pas&nbsp;: les bases, les uploads et les conteneurs. En cas d&rsquo;&eacute;chec&nbsp;: l&rsquo;installation et la mise &agrave; jour s&rsquo;arr&ecirc;tent avant tout red&eacute;marrage. Facultatif si la configuration est d&eacute;j&agrave; valide.</span>
+                  </li>
+                  <li class="install-step" data-step="data-safety" data-action="action_data_safety" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_data_safety" aria-describedby="installTipDataSafety">
+                      <span class="install-step-num" aria-hidden="true">6</span>
+                      <span class="install-step-label">S&eacute;curit&eacute; des donn&eacute;es</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Contr&ocirc;le que les donn&eacute;es restent &agrave; leur place.</p>
+                    <span class="install-tip" role="tooltip" id="installTipDataSafety">Touche&nbsp;: rien, contr&ocirc;le en lecture. Compare le dossier de donn&eacute;es pr&eacute;vu et celui du serveur pour &eacute;viter un dossier vide. Ne touche pas&nbsp;: aucune &eacute;criture. En cas d&rsquo;&eacute;chec&nbsp;: l&rsquo;installation et la mise &agrave; jour sont bloqu&eacute;es pour prot&eacute;ger les donn&eacute;es&nbsp;; corrige le chemin affich&eacute;.</span>
+                  </li>
+                </ol>
+
+                <h3 class="install-flow-group-head">Installation ou mise &agrave; jour</h3>
+                <p class="install-flow-group-sub">Canal stable&nbsp;: choisis une seule des deux &eacute;tapes, selon que le serveur est neuf ou d&eacute;j&agrave; install&eacute;. Pour la b&ecirc;ta, la pr&eacute;paration ci-dessus est la m&ecirc;me&nbsp;; les boutons sont dans la vue &laquo;&nbsp;Canal b&ecirc;ta&nbsp;&raquo;.</p>
+                <ol class="install-flow-group install-flow-group--canal" id="installFlowCanal" aria-label="Installation ou mise &agrave; jour, canal stable">
+                  <li class="install-step" data-step="install" data-action="action_install" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_install" aria-describedby="installTipInstall">
+                      <span class="install-step-num" aria-hidden="true">7</span>
+                      <span class="install-step-label">Installation</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">au choix</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Installe la suite stable sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipInstall">Touche&nbsp;: le dossier stable, ses conteneurs et ses images. Ne touche pas&nbsp;: la b&ecirc;ta, ses conteneurs et ses bases. En cas d&rsquo;&eacute;chec&nbsp;: le journal donne l&rsquo;&eacute;tape arr&ecirc;t&eacute;e&nbsp;; les donn&eacute;es restent en place. &Agrave; utiliser sur un serveur neuf&nbsp;; sur un serveur d&eacute;j&agrave; install&eacute;, utilise plut&ocirc;t la mise &agrave; jour.</span>
+                  </li>
+                  <li class="install-step" data-step="update" data-action="action_update" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_update" aria-describedby="installTipUpdate">
+                      <span class="install-step-num" aria-hidden="true">8</span>
+                      <span class="install-step-label">Mise &agrave; jour</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">au choix</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Met &agrave; jour la suite stable sans perdre les donn&eacute;es.</p>
+                    <span class="install-tip" role="tooltip" id="installTipUpdate">Touche&nbsp;: le code et les images du canal stable. Ne touche pas&nbsp;: les bases, les uploads et la b&ecirc;ta. En cas d&rsquo;&eacute;chec&nbsp;: les donn&eacute;es restent en place&nbsp;; lis le journal puis relance. Pour la b&ecirc;ta, utilise &laquo;&nbsp;Mettre &agrave; jour&nbsp;&raquo; dans la vue Canal b&ecirc;ta.</span>
+                  </li>
+                </ol>
+              </section>
 
               <!-- Connexion -->
               <div class="card card-dark mb-2">
