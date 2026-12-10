@@ -70,6 +70,25 @@ Ce que fait la commande:
 
 Sans jeton (par exemple sur une ancienne instance avant son premier `update`), les applications démarrent quand même : PretGo répond `503` sur l'API inter-apps et FabBoard affiche les widgets PretGo en état indisponible. Un avertissement explicite apparaît dans les journaux.
 
+## Deux canaux : stable et bêta
+
+Les deux canaux cohabitent sur la même machine : dossiers, conteneurs, projets
+Docker et ports différents. Ne lancez jamais le helper d'un canal avec
+l'environnement de l'autre.
+
+| | Stable | Bêta |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Environnement | `$HOME/fablab-suite/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier bêta) ou bouton GUI |
+| Mise à jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
+| Conteneurs | `fabhome`, `fabtrack`, … | `fabhome-beta`, `fabtrack-beta`, … |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+
+`fabsuite-ubuntu.sh` refuse un environnement bêta (`FABSUITE_CHANNEL=beta`) :
+sans ce refus, il recréerait les conteneurs stables avec les réglages de la
+bêta. `fabsuite_beta.sh` refuse l'inverse (dossier ou environnement stable).
+
 ## 4) Commandes de maintenance
 
 ```bash

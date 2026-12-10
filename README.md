@@ -312,6 +312,19 @@ Le GUI (2.14) propose **Installer la beta** et **Revenir au stable** dans la
 carte « Deploiement » (onglet Serveur SSH). La beta vit dans
 `$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
 des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
+
+| | Stable | Beta |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) ou bouton GUI |
+| Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+
+Les deux canaux cohabitent sur la meme machine : conteneurs `fabhome` d'un
+cote, `fabhome-beta` de l'autre. `fabsuite-ubuntu.sh` refuse un environnement
+beta, et `fabsuite_beta.sh` refuse un environnement stable : aucun des deux ne
+deploie avec les reglages de l'autre canal.
+
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
 ## Notes de version (popup « Nouveautés »)

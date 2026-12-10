@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Canaux étanches, update répare l'environnement, confiance proxy élargie
+
+**Objectif** : neuvième mission sur `beta` — corriger trois défauts de nos outils révélés par le déploiement réel de `7108596` sur `servlefchr`. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **`fabsuite-ubuntu.sh` refuse la bêta** : `refuser_canal_beta_fichier` lit le fichier avant toute écriture, puis `refuser_canal_beta` vérifie les variables chargées. Signaux lus : `FABSUITE_CHANNEL=beta`, `GIT_BRANCH=beta`, `FABSUITE_BACKUP_DIR`/`FABSUITE_RESTORE_DIR` en `-beta`, `COMPOSE_PROJECT_NAME` en `fabsuite-beta`. Jamais le nom du dossier. Message français : conteneurs stables, risque concret, action `fabsuite_beta.sh`, code 2, aucune action Docker. `repair-env` est refusé aussi (garde interne).
+- **`fabsuite_beta.sh` refuse le stable** : `refuser_si_pas_beta` avant `prepare`, `install`, `stop`, `backup`. Refus si `BETA_DIR == STABLE_DIR`, ou si le `.env` beta n'a pas `FABSUITE_CHANNEL=beta`, ou si son `INSTALL_DIR` ne pointe pas sur `BETA_DIR`.
+- **Sauvegarde beta** : nouvelle action `fabsuite_beta.sh backup`, puisqu'un environnement beta n'est plus piloté par le helper stable. Même module `suite_backup.py`, conteneurs `-beta`.
+- **`update` exécute `repair-env`** après le `git fetch` et avant le redémarrage : la migration `TRUSTED_PROXIES` ne dépend plus d'un geste manuel.
+- **`TRUSTED_PROXIES=10.83.0.0/16`** : couvre le réseau stable (`10.83.0.0/24`, passerelle `10.83.0.1`) et les cinq sous-réseaux de la bêta (`10.83.1.0/24` à `10.83.5.0/24`, passerelles `10.83.1.1` à `10.83.5.1`). Sept Compose, cinq Dockerfiles, `repair-env` et le panneau FabHome. Le sous-réseau `FABSUITE_SUBNET` reste `10.83.0.0/24`.
+- **Sonde** : `scripts/verifier_cookie_secure.py` lit les `Set-Cookie` et sort 0 (tous `Secure`), 1 (au moins un sans `Secure`), 3 (aucun cookie), 2 (erreur réseau).
+- **Docs** : tableau dossier/installation/mise à jour/sauvegarde dans `INSTALL_UBUNTU.md`, `docs/CANAL_BETA.md` et `README.md` ; les deux canaux cohabitent ; `docs/ACCES_TLS.md` décrit les deux déploiements et la sonde.
+
+**Vérifié**
+- `tests/test_canaux_isoles.py` : 26 tests (gardes exécutées en bash réel, refus sans écriture y compris en CRLF, ports +100 seuls, `$HOME` dans `INSTALL_DIR`, noms de conteneurs `-beta`, ordre `bootstrap` → `repair-env` → redémarrage, `/16`, docs, sonde avec faux serveur).
+- `fabsuite-ubuntu.sh update --env-file <env beta>` : code 2, message de refus, fichier identique avant/après (aucune clé générée). `repair-env` : code 2. `bash -n` sur les deux scripts : code 0.
+- FabHome : 335 tests OK. CI racine : OK (5 ignorés). `ruff check .` : code 0.
+
+**Non vérifié**
+- Aucun Docker ici : les passerelles `10.83.x.1` et le cookie `Secure` à travers Caddy dans la bêta ne sont pas observés.
+- `fabsuite_beta.sh backup` et `scripts/verifier_cookie_secure.py` ne sont pas lancés contre une vraie bêta sur `servlefchr`.
+
+**Prochaine action** : sur `servlefchr`, lancer la bêta par `cd ~/fablab-suite-beta && ./fabsuite_beta.sh prepare && ./fabsuite_beta.sh install`, puis `python3 scripts/verifier_cookie_secure.py --url https://<hôte>:3443/ --insecure`.
+
 ## 2026-12-10 — Mémoire par application et dossier de sauvegarde réel
 
 **Objectif** : huitième mission sur `beta` — le durcissement de la mission 4 étouffait PretGo (497,6 Mo sur 512, tué par le noyau le 10/12), et la bêta n'avait aucune sauvegarde parce que son dossier annoncé n'existait pas. Aucun tag, aucune version, `main` intacte.

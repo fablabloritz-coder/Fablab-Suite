@@ -4,6 +4,23 @@ Installer une version beta **a cote** du stable, sans jamais toucher au stable.
 Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), onglet **Serveur SSH**,
 carte **Deploiement**.
 
+## Quel dossier, quelle commande
+
+| | Stable | Beta |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Environnement | `$HOME/fablab-suite/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) |
+| Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install` |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+
+Les deux canaux cohabitent sur la meme machine. `fabsuite-ubuntu.sh` refuse
+tout environnement beta (`FABSUITE_CHANNEL=beta`, dossier de sauvegarde
+`-beta`, projet Compose beta) : ses conteneurs portent les noms stables
+`fabhome`, `fabtrack`… et un `update` lance dedans les recreerait avec les
+ports de la beta. `fabsuite_beta.sh` refuse un dossier ou un environnement
+stable. Aucune action Docker n'est lancee avant ce refus.
+
 ## Ce que fait chaque bouton
 
 | Bouton | Effet |
@@ -71,10 +88,11 @@ au chemin stable.
   `fabsuite_beta.sh` crée le dossier de sauvegarde à l'installation et refuse
   clairement l'installation s'il ne peut pas le créer.
 - **Pas de timer beta** : la bêta n'installe aucune sauvegarde automatique.
-  Un snapshot se lance à la main, avec le code stable et l'environnement beta :
-  `./fabsuite-ubuntu.sh backup --env-file ~/fablab-suite-beta/.env`.
-  Cette commande n'est pas testée ici (pas de Docker) ; vérifier le rapport
-  avant de compter sur ces snapshots.
+  Un snapshot se lance à la main, depuis le dossier bêta :
+  `./fabsuite_beta.sh backup`. Le helper stable refuse l'environnement beta,
+  donc cette action vit dans `fabsuite_beta.sh` (même module `suite_backup.py`,
+  conteneurs `-beta`). Cette commande n'est pas testée ici (pas de Docker) ;
+  vérifier le rapport avant de compter sur ces snapshots.
 - Le SSO (OIDC) n'est pas repris : ses URLs de retour renverraient sur le
   stable.
 

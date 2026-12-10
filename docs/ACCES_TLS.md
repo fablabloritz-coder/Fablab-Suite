@@ -37,7 +37,7 @@ un certificat pour l'adresse indiquée. Le trafic est chiffré.
 
 ```bash
 TLS_HOST=192.168.1.65
-TRUSTED_PROXIES=10.83.0.0/24
+TRUSTED_PROXIES=10.83.0.0/16
 ```
 
 `TLS_HOST` est l'adresse ou l'IP par laquelle les postes ouvrent FabHome, sans
@@ -164,7 +164,7 @@ fabinventory.exemple.org
 ```bash
 TLS_DOMAIN=exemple.org
 TLS_EMAIL=admin@exemple.org
-TRUSTED_PROXIES=10.83.0.0/24
+TRUSTED_PROXIES=10.83.0.0/16
 ```
 
 Le niveau 3 exige un vrai nom public. Une IP ou un nom terminé par `.local`,
@@ -233,13 +233,19 @@ avec un nom de test si possible.
 Le cookie de session doit sortir en `Secure` quand la requête arrive par
 HTTPS, et rester sans `Secure` en HTTP simple. Un seul réglage décide :
 
-- `TRUSTED_PROXIES` liste les réseaux (CIDR) du proxy, par défaut
-  `10.83.0.0/24` dans Compose et dans les images. Les en-têtes
+- `TRUSTED_PROXIES` liste les réseaux (CIDR) des proxies, par défaut
+  `10.83.0.0/16` dans Compose et dans les images. Les en-têtes
   `X-Forwarded-Proto`, `X-Forwarded-Host` et `X-Forwarded-For` ne sont lus que
   si le pair TCP appartient à ces réseaux : un client direct ne peut ni
   inventer son adresse ni forcer HTTPS. Une valeur vide ou absente reprend le
   défaut ; pour couper la confiance, mettez une valeur qui n'est pas un réseau,
   par exemple `TRUSTED_PROXIES=none`.
+
+La plage `/16` couvre **nos** sous-réseaux Docker, et rien d'autre :
+`10.83.0.0/24` quand les cinq applications partagent le projet stable, et
+`10.83.1.0/24` à `10.83.5.0/24` quand chaque application a son propre projet
+(bêta). Elle n'ouvre pas la confiance aux réseaux locaux du lycée (192.168.x,
+172.16.x) ni à Internet.
 
 ### Adressage réseau fixe : le cookie `Secure` sur les cinq applications
 
@@ -260,17 +266,24 @@ networks:
 ```
 
 Le pair vu par une application derrière Caddy est soit la passerelle du
-réseau (`10.83.0.1`), soit l'adresse de Caddy sur ce même réseau
-(`10.83.0.x`) : les deux sont dans la plage, et les cinq applications voient
-donc un pair couvert. Le défaut de `TRUSTED_PROXIES` est cette même plage. La
-confiance reste étroite : un seul `/24`, jamais `0.0.0.0/0`.
+réseau, soit l'adresse de Caddy sur ce même réseau : les deux sont dans la
+plage. En stable, c'est `10.83.0.1` ou `10.83.0.x`. En bêta, chaque
+application a son projet Docker : FabHome voit `10.83.1.1`, Fabtrack
+`10.83.2.1`, PretGo `10.83.3.1`, FabBoard `10.83.4.1`, FabInventory
+`10.83.5.1`. Un seul `/24` ne couvrait pas ces cinq passerelles : le cookie
+restait sans `Secure` sur la bêta. Le défaut est donc `10.83.0.0/16`, qui
+couvre le stable **et** la bêta. La confiance reste étroite : jamais
+`0.0.0.0/0`, jamais un réseau du lycée.
 
-`FABSUITE_SUBNET` et `TRUSTED_PROXIES` doivent rester **égaux**. Ne changez le
-sous-réseau que si `10.83.0.0/24` est déjà pris sur le serveur :
+`FABSUITE_SUBNET` reste le sous-réseau du réseau stable et garde son défaut
+`10.83.0.0/24`. `TRUSTED_PROXIES` n'a plus à lui être égal : il doit couvrir
+ce sous-réseau **et** `10.83.1.0/24` à `10.83.5.0/24`. Ne changez le
+sous-réseau que si `10.83.0.0/24` est déjà pris, et gardez la plage de
+confiance sur `10.83.0.0/16` :
 
 ```bash
 FABSUITE_SUBNET=10.84.0.0/24
-TRUSTED_PROXIES=10.84.0.0/24
+TRUSTED_PROXIES=10.83.0.0/16,10.84.0.0/24
 ```
 
 Au premier démarrage après cette mise à jour, Compose crée le réseau `fabsuite`
@@ -299,8 +312,9 @@ Cette valeur, dans `fabsuite-ubuntu.env`, passe avant le défaut de Compose :
 elle ne couvre pas `10.83.0.1`, donc le cookie redevient sans `Secure`.
 
 - `./fabsuite-ubuntu.sh repair-env` remplace l'ancien contournement
-  `172.16.0.0/12` ou `192.168.0.0/16` par `10.83.0.0/24`, avec la ligne
-  `MIGRATION TRUSTED_PROXIES`. Une valeur volontairement différente n'est pas
+  `172.16.0.0/12` ou `192.168.0.0/16` par `10.83.0.0/16`, avec la ligne
+  `MIGRATION TRUSTED_PROXIES`. `update` exécute cette migration lui-même avant
+  de redémarrer les conteneurs. Une valeur volontairement différente n'est pas
   écrasée : le script affiche un avertissement avec la correction à faire.
 - Le panneau **Accès sécurisé** affiche aussi un avertissement quand la valeur
   en vigueur ne couvre pas `10.83.0.1`, et nomme le fichier
@@ -311,8 +325,30 @@ elle ne couvre pas `10.83.0.1`, donc le cookie redevient sans `Secure`.
 Chaque fichier Compose d'application lancée seule fixe aussi son sous-réseau
 (`10.83.1.0/24` FabHome, `10.83.2.0/24` Fabtrack, `10.83.3.0/24` PretGo,
 `10.83.4.0/24` FabBoard, `10.83.5.0/24` FabInventory) et le même défaut de
-`TRUSTED_PROXIES`. Deux applications lancées seules côte à côte ne se
-gênent donc pas.
+`TRUSTED_PROXIES` (`10.83.0.0/16`). Deux applications lancées seules côte à
+côte ne se gênent donc pas, et la bêta garde le cookie `Secure`.
+
+### Vérifier le cookie depuis la ligne de commande
+
+Sur l'URL HTTPS réellement utilisée, avec une page qui ouvre une session
+(`/admin/login` par exemple) :
+
+```bash
+python3 scripts/verifier_cookie_secure.py \
+  --url https://serveur:3443/admin/login --insecure
+```
+
+Répétez `--url` pour chaque application. Le script affiche chaque cookie
+`Set-Cookie` et s'il porte `Secure`. Codes de sortie : `0` un cookie de session
+a été vu et tous sont `Secure` ; `1` un cookie de session n'a pas `Secure` ;
+`3` aucun cookie de session visible (page sans session, à vérifier à la main) ;
+`2` erreur réseau. `--insecure` accepte le certificat interne de Caddy.
+
+La bêta publie ses cinq applications en HTTP direct sur les ports 3101 à 5690 :
+sans TLS, aucun cookie n'y porte `Secure`, et c'est normal. Ce contrôle ne
+décrit donc la bêta que si elle est placée derrière le Caddy TLS (le même
+`Caddyfile.securise` avec `CADDY_APP_HOST` et les ports bêta), pas sur ses
+ports HTTP directs.
 
 Deux mécanismes se sont chevauchés, ils sont maintenant séparés :
 
@@ -395,9 +431,11 @@ sh scripts/docker_snap_check.sh
   un DNS public et les ports 80/443 joignables depuis Internet.
 - L'import du certificat local sur Windows, macOS, Firefox, Android et iOS.
 - La règle sudoers `ss`/`lsof` : elle est décrite, pas installée ici.
-- Le cookie `Secure` des cinq applications avec le réseau Docker `10.83.0.0/24` :
-  la preuve passe par le vrai Caddy sur `127.0.0.1` avec `TRUSTED_PROXIES=127.0.0.1/32`.
-  Le mécanisme est le même, mais le pair de la passerelle Docker n'est pas
-  observé ici.
+- Le cookie `Secure` des cinq applications avec le réseau Docker `10.83.0.0/24`
+  (stable) et `10.83.1.0/24` à `10.83.5.0/24` (bêta) : la preuve passe par le
+  vrai Caddy sur `127.0.0.1` avec `TRUSTED_PROXIES=127.0.0.1/32`. Le mécanisme
+  est le même, mais les passerelles Docker `10.83.x.1` ne sont pas observées ici.
+- `scripts/verifier_cookie_secure.py` : lecture des en-têtes testée sur un faux
+  serveur local, pas encore lancée contre une vraie bêta sur `servlefchr`.
 - La migration `repair-env` n'est pas exécutée sur un vrai serveur : le code
   est présent et testé comme texte, pas avec un vrai `fabsuite-ubuntu.env`.

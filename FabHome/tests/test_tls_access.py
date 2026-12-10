@@ -149,9 +149,14 @@ class TlsAccessPanelTests(unittest.TestCase):
         self.assertIn('ne couvre pas 10.83.0.1', body)
         self.assertIn('fabsuite-ubuntu.env', body)
 
-        with mock.patch.dict(os.environ, {'TRUSTED_PROXIES': '10.83.0.0/24'}):
+        with mock.patch.dict(os.environ, {'TRUSTED_PROXIES': '10.83.0.0/16'}):
             body = self._body()
         self.assertNotIn('ne couvre pas', body)
+
+        # Un seul /24 ne couvre pas les passerelles de la bêta : avertir.
+        with mock.patch.dict(os.environ, {'TRUSTED_PROXIES': '10.83.5.0/24'}):
+            body = self._body()
+        self.assertIn('ne couvre pas 10.83.0.1', body)
 
     def test_niveau_interne_avertit_pour_une_ip(self):
         self.admin.post('/acces-securise', data={

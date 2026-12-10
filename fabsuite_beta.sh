@@ -10,12 +10,14 @@
 #   ./fabsuite_beta.sh prepare     clone ou met a jour la branche beta
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
+#   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
 #
 # Ce script est appele par fabsuite_ssh_gui.py (boutons « Installer la beta »
 # et « Revenir au stable »). Aucune entree utilisateur n'atteint Docker.
 
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="${HOME:-/home/steven}"
 BETA_DIR="${FABSUITE_BETA_DIR:-$HOME_DIR/fablab-suite-beta}"
 STABLE_DIR="${FABSUITE_STABLE_DIR:-$HOME_DIR/fablab-suite}"
@@ -29,11 +31,45 @@ DATA_APPS=(FabHome FabHome Fabtrack Fabtrack PretGo PretGo FabBoard FabBoard Fab
 DATA_DEFAULTS=(./data ./icons ./docker-data/data ./docker-data/uploads ./docker-data/data ./docker-data/uploads/materiel ./docker-data/data ./docker-data/uploads ./docker-data/data)
 ATTENTE_SECONDES=180
 
-log() { echo "[beta] $*"; }
+log() { echo "[beta] $*" ; }
 echec() {
   echo "[beta] ECHEC: $*"
   return 1
 }
+
+# Refus avant toute action : ce script ne pilote que le dossier beta. Le
+# stable a les memes noms de conteneurs sans suffixe ; deployer avec
+# l'environnement du stable depuis ici recreerait ses conteneurs.
+refuser_si_pas_beta() {
+  local raison="" brut installe attendu
+  attendu="$(resolve_path "$HOME_DIR" "$BETA_DIR")"
+  if [[ "$attendu" == "$(resolve_path "$HOME_DIR" "$STABLE_DIR")" ]]; then
+    raison="BETA_DIR et STABLE_DIR designent le meme dossier ($BETA_DIR)"
+  elif [[ -f "$BETA_ENV" ]]; then
+    if [[ "$(env_value "$BETA_ENV" FABSUITE_CHANNEL)" != "beta" ]]; then
+      raison="$BETA_ENV n'a pas FABSUITE_CHANNEL=beta"
+    else
+      brut="$(env_value "$BETA_ENV" INSTALL_DIR)"
+      installe="$(resolve_path "$HOME_DIR" "$brut")"
+      if [[ -z "$brut" ]]; then
+        raison="INSTALL_DIR absent de $BETA_ENV"
+      elif [[ "$installe" != "$attendu" ]]; then
+        raison="INSTALL_DIR de $BETA_ENV ($installe) ne pointe pas sur $BETA_DIR ($attendu)"
+      fi
+    fi
+  fi
+  if [[ -z "$raison" ]]; then
+    return 0
+  fi
+  echo "[beta] REFUS: cet environnement n'est pas une installation beta (${raison})."
+  echo "[beta] Le script beta ne touche jamais au stable : ses conteneurs"
+  echo "[beta] s'appellent fabhome, fabtrack, pretgo, fabboard, fabinventory."
+  echo "[beta] ACTION: pour le stable, lance ${STABLE_DIR}/fabsuite-ubuntu.sh <action>"
+  echo "[beta]         (install, update, start, stop, restart, backup)."
+  echo "[beta] Aucune action Docker n'a ete lancee."
+  exit 2
+}
+
 
 container_beta() {
   case "$1" in
@@ -258,6 +294,7 @@ cmd_preflight() {
 
 cmd_prepare() {
   charger_stable
+  refuser_si_pas_beta
   local repo branche
   repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
@@ -444,6 +481,8 @@ dossier_sauvegarde_beta() {
 
 cmd_install() {
   local app bloque="" sauvegarde
+  charger_stable
+  refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
     return 2
@@ -491,6 +530,8 @@ cmd_install() {
 
 cmd_stop() {
   local app dossier
+  charger_stable
+  refuser_si_pas_beta
   if [[ -d "$BETA_DIR" ]]; then
     for app in "${APPS[@]}"; do
       dossier="$BETA_DIR/$app"
@@ -501,13 +542,66 @@ cmd_stop() {
   log "etat: arrete (donnees de la beta conservees)"
 }
 
+# Snapshot beta : le helper stable refuse desormais un environnement beta
+# (voir refuser_canal_beta), donc la sauvegarde beta vit ici. Meme module
+# suite_backup.py, mêmes roles, conteneurs suffixes -beta.
+cmd_backup() {
+  charger_stable
+  refuser_si_pas_beta
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
+    return 2
+  fi
+  local module="$BETA_DIR/suite_backup.py"
+  [[ -f "$module" ]] || module="$SCRIPT_DIR/suite_backup.py"
+  if [[ ! -f "$module" ]]; then
+    echec "suite_backup.py introuvable ($BETA_DIR ou $SCRIPT_DIR)."
+    return 2
+  fi
+
+  # shellcheck disable=SC1090
+  set -a; . "$BETA_ENV"; set +a
+  local dest="${FABSUITE_BACKUP_DIR:-$HOME_DIR/backup-fabsuite-beta}"
+  if ! mkdir -p "$dest" 2>/dev/null || [[ ! -w "$dest" ]]; then
+    echec "dossier de sauvegarde beta non inscriptible: $dest"
+    return 2
+  fi
+
+  local -a specs=(
+    "FabHome|data|FABHOME_DATA_PATH|/app/data"
+    "FabHome|icons|FABHOME_ICONS_PATH|/app/static/icons"
+    "Fabtrack|data|FABTRACK_DATA_PATH|/app/data"
+    "Fabtrack|uploads|FABTRACK_UPLOADS_PATH|/app/static/uploads"
+    "PretGo|data|PRETGO_DATA_PATH|/app/data"
+    "PretGo|uploads|PRETGO_UPLOADS_PATH|/app/static/uploads/materiel"
+    "FabBoard|data|FABBOARD_DATA_PATH|/app/data"
+    "FabBoard|uploads|FABBOARD_UPLOADS_PATH|/app/static/uploads"
+    "FabInventory|data|FABINVENTORY_DATA_PATH|/data"
+  )
+  local -a args=()
+  local spec app role variable conteneur chemin_docker chemin
+  for spec in "${specs[@]}"; do
+    IFS='|' read -r app role variable chemin_docker <<< "$spec"
+    chemin="${!variable:-}"
+    if [[ -z "$chemin" ]]; then
+      echec "$variable absent de $BETA_ENV : snapshot annule."
+      return 2
+    fi
+    args+=(--source "${app}|${role}|${chemin}|$(container_beta "$app")|${chemin_docker}")
+  done
+
+  log "sauvegarde: snapshot vers $dest"
+  python3 "$module" snapshot --dest "$dest" "${args[@]}"
+}
+
 case "${1:-}" in
   preflight) cmd_preflight ;;
   prepare) cmd_prepare ;;
   install) cmd_install ;;
   stop) cmd_stop ;;
+  backup) cmd_backup ;;
   *)
-    echec "action inconnue: ${1:-aucune}"
+    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup)"
     exit 2
     ;;
 esac

@@ -910,26 +910,127 @@ ensure_docker_security_profile() {
 }
 
 # Le cookie de session n'est Secure que si TRUSTED_PROXIES couvre la passerelle
-# du reseau fixe de la suite (10.83.0.0/24 par defaut). L'ancien contournement
-# 172.16.0.0/12,192.168.0.0/16 ne la couvre pas : il est remplace. Une valeur
-# volontairement differente est seulement signalee, jamais ecrasee.
+# du reseau de l'application. Le deploiement stable met les cinq apps sur
+# 10.83.0.0/24 (passerelle 10.83.0.1) ; la beta, un projet Docker par app, les
+# met sur 10.83.1.0/24 a 10.83.5.0/24 (passerelles 10.83.1.1 a 10.83.5.1).
+# La plage de confiance couvre donc tous nos sous-reseaux Docker, 10.83.0.0/16,
+# et rien d'autre. L'ancien contournement 172.16.0.0/12,192.168.0.0/16 ne
+# couvrait pas la beta : il est remplace. Une valeur volontairement differente
+# est seulement signalee, jamais ecrasee.
+TRUSTED_PROXIES_DEFAULT="10.83.0.0/16"
+
 ensure_trusted_proxies_network() {
   local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
   local current="${TRUSTED_PROXIES:-}"
 
-  if [[ -z "$current" || "$current" == *"$subnet"* ]]; then
+  if [[ -z "$current" ]]; then
+    return 0
+  fi
+  if [[ "$current" == *"$TRUSTED_PROXIES_DEFAULT"* ]]; then
     return 0
   fi
   if [[ "$current" == *"172.16.0.0/12"* || "$current" == *"192.168.0.0/16"* ]]; then
-    TRUSTED_PROXIES="$subnet"
+    TRUSTED_PROXIES="$TRUSTED_PROXIES_DEFAULT"
     export TRUSTED_PROXIES
-    set_env_var TRUSTED_PROXIES "$subnet"
-    echo "[repair-env] MIGRATION TRUSTED_PROXIES: ${current} -> ${subnet} (reseau fixe de la suite)"
+    set_env_var TRUSTED_PROXIES "$TRUSTED_PROXIES_DEFAULT"
+    echo "[repair-env] MIGRATION TRUSTED_PROXIES: ${current} -> ${TRUSTED_PROXIES_DEFAULT} (sous-reseaux Docker de la suite et de la beta)"
     return 0
   fi
-  echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} ne couvre pas ${subnet}."
+  echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} ne couvre pas ${subnet} (ni les sous-reseaux de la beta)."
   echo "[repair-env] Le cookie de session ne sera pas Secure derriere Caddy."
-  echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${subnet}."
+  echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${TRUSTED_PROXIES_DEFAULT}."
+}
+
+# Un fichier d'environnement beta ne doit jamais etre pilote par ce helper :
+# ses conteneurs portent les noms stables (fabhome, fabtrack...). La detection
+# lit l'environnement, jamais le nom du dossier. Preuves acceptees :
+# FABSUITE_CHANNEL=beta, GIT_BRANCH=beta, dossiers de sauvegarde/restauration
+# en -beta, projet Compose beta, et au moins trois des cinq ports stables +100.
+PORTS_BETA_DEFAUT=(3101 5655 5100 5680 5690)
+
+# Nombre de ports beta (+100 des defauts stables) presents dans l'environnement.
+compter_ports_beta() {
+  local n=0 port
+  local -a valeurs=("${FABHOME_PORT:-}" "${FABTRACK_PORT:-}" "${PRETGO_PORT:-}"
+                    "${FABBOARD_PORT:-}" "${FABINVENTORY_PORT:-}")
+  local i
+  for i in "${!valeurs[@]}"; do
+    if [[ "${valeurs[$i]}" == "${PORTS_BETA_DEFAUT[$i]}" ]]; then
+      n=$((n + 1))
+    fi
+  done
+  echo "$n"
+}
+
+refuser_canal_beta() {
+  local raison="${1:-}"
+  if [[ -z "$raison" ]]; then
+    [[ "${FABSUITE_CHANNEL:-}" == "beta" ]] && raison="FABSUITE_CHANNEL=beta"
+    [[ -z "$raison" && "${GIT_BRANCH:-}" == "beta" ]] && raison="GIT_BRANCH=beta"
+    [[ -z "$raison" && "${FABSUITE_BACKUP_DIR:-}" == */backup-fabsuite-beta ]] && raison="FABSUITE_BACKUP_DIR=${FABSUITE_BACKUP_DIR}"
+    [[ -z "$raison" && "${FABSUITE_RESTORE_DIR:-}" == */restore-fabsuite-beta ]] && raison="FABSUITE_RESTORE_DIR=${FABSUITE_RESTORE_DIR}"
+    [[ -z "$raison" && "${COMPOSE_PROJECT_NAME:-}" == *fabsuite-beta* ]] && raison="COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
+    if [[ -z "$raison" ]] && (( $(compter_ports_beta) >= 3 )); then
+      raison="ports beta (${FABHOME_PORT:-?}/${FABTRACK_PORT:-?}/${PRETGO_PORT:-?}/${FABBOARD_PORT:-?}/${FABINVENTORY_PORT:-?})"
+    fi
+  fi
+  if [[ -z "$raison" ]]; then
+    return 0
+  fi
+
+  echo "[canal] REFUS: cet environnement est une installation beta (${raison})."
+  echo "[canal] fabsuite-ubuntu.sh ne pilote que le canal stable : ses conteneurs"
+  echo "[canal] s'appellent fabhome, fabtrack, pretgo, fabboard et fabinventory."
+  echo "[canal] Lancer update ou install ici recreerait ces conteneurs stables avec"
+  echo "[canal] les ports et les donnees de la beta, et casserait la production."
+  echo "[canal] ACTION: pour la beta, lance ${SCRIPT_DIR}/fabsuite_beta.sh install"
+  echo "[canal]         (ou prepare, stop, backup), ou le bouton « Installer la beta » du GUI."
+  echo "[canal] Aucune action Docker n'a ete lancee."
+  exit 2
+}
+
+# Meme refus, mais lu dans le fichier avant `create_env_from_example` : ce
+# dernier ajoute FLASK_SECRET_KEY et PRETGO_API_TOKEN, et le refus doit
+# arriver avant toute ecriture.
+refuser_canal_beta_fichier() {
+  [[ -f "$ENV_FILE" ]] || return 0
+  local cle valeur n=0
+  local -A vus=()
+  while IFS='=' read -r cle valeur; do
+    cle="${cle//[[:space:]]/}"
+    valeur="${valeur%$'\r'}"
+    valeur="${valeur%\"}"; valeur="${valeur#\"}"
+    valeur="${valeur%\'}"; valeur="${valeur#\'}"
+    vus["$cle"]="$valeur"
+    case "$cle" in
+      FABSUITE_CHANNEL|GIT_BRANCH)
+        if [[ "$valeur" == "beta" ]]; then
+          refuser_canal_beta "${cle}=beta"
+        fi
+        ;;
+      FABSUITE_BACKUP_DIR|FABSUITE_RESTORE_DIR)
+        if [[ "$valeur" == */backup-fabsuite-beta || "$valeur" == */restore-fabsuite-beta ]]; then
+          refuser_canal_beta "${cle}=${valeur}"
+        fi
+        ;;
+      COMPOSE_PROJECT_NAME)
+        if [[ "$valeur" == *fabsuite-beta* ]]; then
+          refuser_canal_beta "${cle}=${valeur}"
+        fi
+        ;;
+    esac
+  done < <(grep -E '^[[:space:]]*(FABSUITE_CHANNEL|GIT_BRANCH|FABSUITE_BACKUP_DIR|FABSUITE_RESTORE_DIR|COMPOSE_PROJECT_NAME|FABHOME_PORT|FABTRACK_PORT|PRETGO_PORT|FABBOARD_PORT|FABINVENTORY_PORT)=' "$ENV_FILE" 2>/dev/null)
+  local i=0
+  for cle in FABHOME_PORT FABTRACK_PORT PRETGO_PORT FABBOARD_PORT FABINVENTORY_PORT; do
+    if [[ "${vus[$cle]:-}" == "${PORTS_BETA_DEFAUT[$i]}" ]]; then
+      n=$((n + 1))
+    fi
+    i=$((i + 1))
+  done
+  if (( n >= 3 )); then
+    refuser_canal_beta "ports beta (${vus[FABHOME_PORT]:-?}/${vus[FABTRACK_PORT]:-?}/${vus[PRETGO_PORT]:-?}/${vus[FABBOARD_PORT]:-?}/${vus[FABINVENTORY_PORT]:-?})"
+  fi
+  return 0
 }
 
 # Best effort : signale un reseau Docker fabsuite cree avec une autre plage.
@@ -1269,6 +1370,7 @@ load_env_readonly() {
 run_repair_env() {
   create_env_from_example
   load_env
+  refuser_canal_beta
 
   echo "[repair-env] ENV file: $ENV_FILE"
   echo "[repair-env] INSTALL_DIR: $INSTALL_DIR"
@@ -3485,6 +3587,11 @@ run_update() {
     exit 1
   fi
 
+  # Meme migration que `repair-env`, automatiquement : une mise a jour ne doit
+  # pas laisser un ancien TRUSTED_PROXIES (cookie sans Secure) en place.
+  echo "[update] repair-env: migration de l'environnement avant redemarrage..."
+  run_repair_env
+
   local suite_remote suite_head
   suite_remote="$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || echo "unknown")"
   suite_head="$(git -C "$INSTALL_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
@@ -3531,6 +3638,12 @@ run_logs() {
 
 # prepare-host, audit and repair-env do not require pre-loading env.
 # cleanup-safe en a besoin : son snapshot vérifié résout les chemins de données.
+# Refus beta avant toute ecriture : create_env_from_example ajoute des cles,
+# et un refus au milieu laisserait le fichier a moitie modifie.
+if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" ]]; then
+  refuser_canal_beta_fichier
+fi
+
 if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "repair-env" ]]; then
   case "$ACTION" in
     report|snapshots|logs)
@@ -3543,6 +3656,9 @@ if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "repai
       load_env
       ;;
   esac
+  # Refus avant toute action : un environnement beta n'est jamais pilote par
+  # ce helper (voir refuser_canal_beta). repair-env se garde lui-meme.
+  refuser_canal_beta
 fi
 
 case "$ACTION" in

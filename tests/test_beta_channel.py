@@ -451,7 +451,10 @@ class DecouverteStableTest(unittest.TestCase):
         )
         beta_dir = self.home / "fablab-suite-beta"
         (beta_dir / ".git").mkdir(parents=True)
-        (beta_dir / ".env").write_text("TZ=Europe/Paris\n", encoding="utf-8")
+        (beta_dir / ".env").write_text(
+            "TZ=Europe/Paris\nFABSUITE_CHANNEL=beta\nINSTALL_DIR=%s\n" % beta_dir,
+            encoding="utf-8",
+        )
         for app in APPS:
             self._code(beta_dir / app)
 

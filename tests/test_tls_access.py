@@ -123,17 +123,21 @@ class ComposeTlsTests(unittest.TestCase):
                 self.assertIn("10.83.", text)
         self.assertEqual(
             COMPOSE_FILES[0].read_text(encoding="utf-8").count(
-                "${TRUSTED_PROXIES:-10.83.0.0/24}"),
+                "${TRUSTED_PROXIES:-10.83.0.0/16}"),
             5,
         )
 
-    def test_le_reseau_est_fixe_et_egal_a_trusted_proxies(self):
-        """La confiance ne doit pas dépendre de l'attribution Docker."""
+    def test_le_reseau_est_fixe_et_couvert_par_trusted_proxies(self):
+        """La confiance couvre nos sous-réseaux, stable comme bêta."""
+        import ipaddress
+
+        confiance = ipaddress.ip_network("10.83.0.0/16")
         for path in COMPOSE_FILES:
             with self.subTest(fichier=str(path.relative_to(ROOT))):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("ipam:", text)
                 self.assertIn("subnet:", text)
+                self.assertIn("TRUSTED_PROXIES:-10.83.0.0/16", text)
                 reglable = re.search(
                     r'subnet: \$\{FABSUITE_SUBNET:-([^}]+)\}', text)
                 if reglable:
@@ -142,7 +146,10 @@ class ComposeTlsTests(unittest.TestCase):
                     fixe = re.search(r'subnet: ([0-9.]+/[0-9]+)', text)
                     self.assertIsNotNone(fixe, path)
                     reseau = fixe.group(1)
-                self.assertIn('TRUSTED_PROXIES:-%s' % reseau, text)
+                sous_reseau = ipaddress.ip_network(reseau)
+                self.assertTrue(sous_reseau.subnet_of(confiance), reseau)
+                for passerelle in ("10.83.0.1", "10.83.5.1"):
+                    self.assertIn(ipaddress.ip_address(passerelle), confiance)
 
     def test_le_fichier_principal_nomme_le_reseau(self):
         text = COMPOSE_FILES[0].read_text(encoding="utf-8")
@@ -157,7 +164,7 @@ class WaitressProxyTests(unittest.TestCase):
             with self.subTest(image=str(path.relative_to(ROOT))):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("--no-clear-untrusted-proxy-headers", text)
-                self.assertIn("TRUSTED_PROXIES=10.83.0.0/24", text)
+                self.assertIn("TRUSTED_PROXIES=10.83.0.0/16", text)
 
     def test_pas_de_confiance_aveugle_dans_les_images(self):
         for path in DOCKERFILES:

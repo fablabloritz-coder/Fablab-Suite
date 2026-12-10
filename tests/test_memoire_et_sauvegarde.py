@@ -139,7 +139,7 @@ class BackupDirTests(unittest.TestCase):
         texte = (ROOT / "docs/CANAL_BETA.md").read_text(encoding="utf-8")
         self.assertIn("crée le dossier de sauvegarde", texte)
         self.assertIn("Pas de timer beta", texte)
-        self.assertIn("fabsuite-ubuntu.sh backup --env-file", texte)
+        self.assertIn("fabsuite_beta.sh backup", texte)
 
 
 class ContainerMemoryHealthTests(unittest.TestCase):
