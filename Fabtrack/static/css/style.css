@@ -760,7 +760,7 @@ main.ft-contenu {
 
 /* ============================================================
    COQUILLE COMMUNE FABLAB SUITE (regles docs/STYLE-FABSUITE.md)
-   En-tete encre 64 px + filet 5 px, contenu 1200 px, cartes
+   En-tete encre 64 px + filet 5 px, contenu pleine largeur, cartes
    blanches bordees, pied 44 px a deux zones, cibles 44 px.
    ============================================================ */
 :root {
@@ -944,10 +944,10 @@ main.ft-contenu {
 /* ── Contenu ─────────────────────────────────────────────── */
 .ft-contenu {
     width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding-left: 28px;
-    padding-right: 28px;
+    max-width: none;
+    margin: 0;
+    padding-left: 32px;
+    padding-right: 32px;
 }
 
 .ft-barre-outils {
@@ -1073,10 +1073,11 @@ main.ft-contenu {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.75rem;
-    max-width: 1200px;
+    width: 100%;
+    max-width: none;
     min-height: 44px;
-    margin: 0 auto;
-    padding: 0 28px;
+    margin: 0;
+    padding: 0 32px;
 }
 
 .ft-pied-marque {
@@ -1140,7 +1141,7 @@ main.ft-contenu {
     color: #fff !important;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 699.98px) {
     .navbar-fabtrack .ft-entete {
         padding: 0 20px;
     }
@@ -1151,8 +1152,8 @@ main.ft-contenu {
 
     .ft-contenu,
     .ft-pied-boite {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: 26px;
+        padding-right: 26px;
     }
 
     .ft-barre-outils {

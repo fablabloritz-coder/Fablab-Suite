@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Logos de connexion et largeur pleine page (1 et 2 sur 3)
+
+**Objectif** : sur `beta`, mettre le logo combine sur les pages de connexion des cinq apps et faire occuper toute la largeur au contenu, comme FabInventory. Les boutons d'apps FabHome restent ouverts : les nouveaux fichiers carres 512 ne sont pas dans le depot. Aucun tag, aucun merge sur `main`. Versions inchangees.
+
+- **Connexion** : les cinq pages `/admin/login` affichent le logo combine de l'app, hauteur **40 px** et **34 px sous 700 px**. FabHome `logo-home.png` (108,9x40 / 92,6x34), FabInventory `logo-inventory.png` (164,3x40 / 139,6x34), FabTrack `combo_track.png`, PretGo `combo_pretgo.png`, FabBoard `combo_fabboard.png`. Le repli « FL » est retire du gabarit partage ; les pages de reinitialisation PretGo passent aussi au combo. Anciens fichiers retires des pages de connexion (`icon-192.png`, `logo-fabboard.png`, `icon-inventory.png`).
+- **Largeur** : contenu a **32 px** de marge laterale, **26 px sous 700 px**, sans plafond 1200. FabHome (accueil, edition, outils, raccourcis, installer), FabTrack (les neuf pages), PretGo (accueil, nouveau pret, tournee, reservations, historique), FabBoard (Parametres, Slides, Medias) et FabInventory (public, back-office, rapports, pages prof) suivent la meme regle. Les barres d'outils FabTrack Stock/Missions et PretGo Historique se replient sous 700 px pour supprimer un debordement horizontal.
+- **TV** : `/` et `/ecran/2` gardent zero `nav`, zero `footer`, zero en-tete, a 1440 et 390 px. `dashboard.html` n'est pas touche.
+- **Boutons FabHome, non faits** : le depot ne contient pas les cinq nouveaux fichiers carres 512 « fabicon ». Les `icon-512.png` presents sont les anciens favicons PWA. Aucun logo n'a ete invente ni remplace par un ancien.
+
+**Verifie**
+- Captures avant/apres 1440 et 390 px : FabTrack « Nouvelle saisie », FabHome accueil, FabHome connexion ; plus FabHome edition, FabTrack Stock/Missions et PretGo Historique a 390. Dossier `artifacts/coquille-largeur-2026-12-10/` (non versionne).
+- Mesures : FabTrack 1200 -> 1440 px de contenu a 1440 ; FabHome 1200 -> 1440 ; FabBoard 1200 -> 1440 ; connexion FabHome 108,9x40 / 92,6x34 ; FabInventory 164,3x40 / 139,6x34. Aucun debordement a 390 apres les deux replis.
+- Tests : FabHome **311 OK**, FabTrack **163 OK**, PretGo **422 OK**, FabBoard **258 OK**, FabInventory **50 modules OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les donnees reelles.
+- Le back-office et `/rapports` FabInventory : la page redirige vers la connexion, elle n'a pas ete ouverte avec un compte.
+- Le rendu tactile sur appareil physique.
+
+**Prochaine action** : Steven pousse les cinq fichiers carres 512 (fabicon home, inventory, track, pretgo, board) sur `beta` ; reprendre le troisieme point et brancher les boutons FabHome.
+
 ## 2026-12-10 — FabBoard : la coquille commune, sans toucher a l'ecran TV
 
 **Objectif** : amener FabBoard a la coquille des autres apps sur `beta`, sans changer une seule fonction de personnalisation du dashboard et sans appliquer la coquille a l'ecran TV. Aucun tag, aucun merge sur `main`. Version 3.20.0 inchangee.

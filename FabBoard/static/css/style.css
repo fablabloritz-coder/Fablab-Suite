@@ -195,7 +195,7 @@ body.light-mode .table {
 
 /* ============================================================
    COQUILLE COMMUNE FABLAB SUITE
-   En-tete encre 64 px + filet 5 px violet FabBoard, contenu 1200,
+   En-tete encre 64 px + filet 5 px violet FabBoard, contenu pleine largeur,
    cartes bordees, pied 44 px a deux zones. L'ecran TV garde son
    plein ecran : ces regles ne s'appliquent qu'aux pages .fb-page.
    ============================================================ */
@@ -385,10 +385,10 @@ body.light-mode .fb-entete .btn-outline-light:hover {
 /* ── Contenu ─────────────────────────────────────────────── */
 .fb-contenu {
     width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding-left: 28px;
-    padding-right: 28px;
+    max-width: none;
+    margin: 0;
+    padding-left: 32px;
+    padding-right: 32px;
 }
 
 .fb-page .fb-contenu h1,
@@ -418,9 +418,9 @@ body.light-mode.fb-page .card {
    defiler : on ne force pas de hauteur. */
 .fb-page .slides-container {
     width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 1rem 28px;
+    max-width: none;
+    margin: 0;
+    padding: 1rem 32px;
 }
 
 @media (min-width: 1200.02px) {
@@ -445,10 +445,10 @@ body.light-mode.fb-page .card {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.75rem;
-    max-width: 1200px;
+    max-width: none;
     min-height: 44px;
-    margin: 0 auto;
-    padding: 0 28px;
+    margin: 0;
+    padding: 0 32px;
 }
 
 .fb-pied-marque {
@@ -492,7 +492,7 @@ body.light-mode.fb-page .card {
     }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 699.98px) {
     .fb-entete .fb-entete-boite {
         padding: 0 20px;
     }
@@ -503,12 +503,12 @@ body.light-mode.fb-page .card {
 
     .fb-contenu,
     .fb-pied-boite {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: 26px;
+        padding-right: 26px;
     }
 
     .fb-page .slides-container {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: 26px;
+        padding-right: 26px;
     }
 }

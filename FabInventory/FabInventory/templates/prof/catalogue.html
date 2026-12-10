@@ -17,6 +17,8 @@
   .logiciel-card { cursor: pointer; transition: box-shadow .15s; }
   .logiciel-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.12); }
   .pack-base-badge { background: #2563eb; color: #fff; font-size:.7rem; }
+  .fi-page { width: 100%; padding-left: 32px; padding-right: 32px; }
+  @media (max-width: 700px) { .fi-page { padding-left: 26px; padding-right: 26px; } }
 </style>
 </head>
 <body class="bg-light">
@@ -32,7 +34,7 @@
   </span>
 </nav>
 
-<div class="container py-4">
+<div class="container-fluid fi-page py-4">
 
   <!-- Bannière info -->
   <div class="alert alert-info d-flex align-items-start gap-3 mb-4" role="alert">

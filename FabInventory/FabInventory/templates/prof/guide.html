@@ -14,6 +14,8 @@
   .markdown-body code { background:#f3f4f6; padding:.1em .3em; border-radius:3px; font-size:.88em; }
   .markdown-body pre { background:#1e293b; color:#e2e8f0; padding:1rem; border-radius:.5rem; overflow-x:auto; }
   .markdown-body pre code { background:transparent; color:inherit; padding:0; }
+  .fi-page { width: 100%; padding-left: 32px; padding-right: 32px; }
+  @media (max-width: 700px) { .fi-page { padding-left: 26px; padding-right: 26px; } }
 </style>
 </head>
 <body class="bg-light">
@@ -24,7 +26,7 @@
   <span class="text-light small"><i class="bi bi-book me-1"></i>Guide logiciel</span>
 </nav>
 
-<div class="container py-4" style="max-width:860px;">
+<div class="container-fluid fi-page py-4">
   <h2 class="fw-bold mb-1">{{ logiciel.nom }}</h2>
   {% if logiciel.categorie %}<p class="text-muted">{{ logiciel.categorie }}</p>{% endif %}
 

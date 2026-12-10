@@ -2344,3 +2344,18 @@ body.edit-mode .link-wrap:hover > .link-overlay { display: flex !important; }
 [data-bs-theme="dark"] .fh-pied-lien:focus {
     color: #f9dd70;
 }
+
+/* Page /installer : meme largeur utile que le lanceur, sans plafond. */
+.fh-installer {
+    width: 100%;
+    max-width: none;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+@media (max-width: 699.98px) {
+    .fh-installer {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+}

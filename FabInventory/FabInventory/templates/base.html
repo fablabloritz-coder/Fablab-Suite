@@ -24,7 +24,7 @@
    Les mêmes routes et les mêmes libellés qu'avant ; seul le groupement
    « Masters » rassemble les deux liens de préparation existants. #}
 <header class="fi-entete">
-  <div class="container-fluid px-4 fi-entete-boite">
+  <div class="container-fluid fi-page fi-entete-boite">
     <a class="fi-marque" href="/">
       <img class="fi-marque-logo" src="{{ url_for('static', filename='img/logo-inventory.png') }}"
            alt="FabInventory" width="2086" height="508">
@@ -75,7 +75,7 @@
   </div>
 </header>
 
-<div class="container-fluid px-4 py-4">
+<div class="container-fluid fi-page py-4">
   {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
     {% for category, message in messages %}
@@ -94,7 +94,7 @@
 {# Pied de page : une information par zone, aucune repetition.
    Gauche = marque ; droite = version et Nouveautes. #}
 <footer class="fi-pied">
-  <div class="container-fluid px-4 fi-pied-boite">
+  <div class="container-fluid fi-page fi-pied-boite">
     <span class="fi-pied-gauche">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</span>
     <span class="fi-pied-droite">
       <span class="fi-pied-version">v{{ app_version }}</span>

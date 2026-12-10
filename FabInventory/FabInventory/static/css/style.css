@@ -780,6 +780,16 @@ body {
 }
 
 /* En-tête */
+/* Marges de contenu de reference : 26 px sous 700 px, 32 px au-dela. */
+.fi-page {
+  width: 100%;
+  padding-left: 26px;
+  padding-right: 26px;
+}
+@media (min-width: 700px) {
+  .fi-page { padding-left: 32px; padding-right: 32px; }
+}
+
 .fi-entete {
   background: var(--fi-encre);
   border-bottom: 5px solid var(--fi-brand);
@@ -814,7 +824,13 @@ body {
 }
 .fi-connexion-logo {
   display: block;
+  height: 40px;
+  width: auto;
+  max-width: 100%;
   margin: 0 auto;
+}
+@media (max-width: 699.98px) {
+  .fi-connexion-logo { height: 34px; }
 }
 .fi-burger {
   border-color: rgba(255, 255, 255, .35);
@@ -1047,6 +1063,15 @@ body {
   background: #f1f5f9;
   border-color: #94a3b8;
   color: var(--fi-encre);
+}
+
+/* Le back-office occupe toute la largeur restante, hors barre laterale. */
+.fi-admin-main {
+  padding-left: 26px !important;
+  padding-right: 26px !important;
+}
+@media (min-width: 700px) {
+  .fi-admin-main { padding-left: 32px !important; padding-right: 32px !important; }
 }
 
 /* Liens de l'en-tête sur une seule ligne, icône et libellé côte à côte. */

@@ -113,6 +113,14 @@ class FabHomeLauncherTests(unittest.TestCase):
         # Le logo contient déjà le nom : pas de marque texte à côté.
         self.assertNotIn("Loritz'Labs</span>", body)
 
+    def test_connexion_utilise_le_logo_combo(self):
+        """La page de connexion reprend le combo, pas l'ancien carre FL."""
+        html = self.client.get('/admin/login').get_data(as_text=True)
+        self.assertIn('src="/static/img/logo-home.png"', html)
+        self.assertNotIn('>FL<', html)
+        self.assertIn('height:40px', html)
+        self.assertIn('height:34px', html)
+
     def test_logo_et_entete_aux_tailles_communes(self):
         """Logo 40 px, en-tete 64 px, logo 34 px sous 700 px (regles 1.1 a 1.5)."""
         with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),

@@ -61,7 +61,7 @@ init_admin_auth(
     app_name='fabtrack',
     brand='Fabtrack',
     login_redirect='/',
-    logo_url='/static/img/icon-192.png',
+    logo_url='/static/img/combo_track.png',
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

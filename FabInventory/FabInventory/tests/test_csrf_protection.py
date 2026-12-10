@@ -50,6 +50,12 @@ class CsrfProtectionTests(unittest.TestCase):
         token = self._token()
         self.assertEqual(len(token), 64)
 
+    def test_la_connexion_affiche_le_logo_combo(self):
+        html = self.client.get("/admin/login").get_data(as_text=True)
+        self.assertIn('class="fi-connexion-logo"', html)
+        self.assertIn("/static/img/logo-inventory.png", html)
+        self.assertNotIn("icon-inventory.png", html)
+
     def test_connexion_sans_jeton_refusee(self):
         self.client.get("/admin/login")
         response = self.client.post(

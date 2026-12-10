@@ -141,6 +141,20 @@ class PasswordResetTests(unittest.TestCase):
 
     # ── Affichage conditionnel du lien ──────────────────────────────────────
 
+    def test_les_pages_de_reinitialisation_utilisent_le_logo_combo(self):
+        request = self.client.get("/mot-de-passe-oublie")
+        self.assertEqual(request.status_code, 200)
+        body = request.get_data(as_text=True)
+        self.assertIn("combo_pretgo.png", body)
+        self.assertNotIn(">FL<", body)
+
+        token = self._create_token()
+        form = self.client.get(f"/reinitialiser-mot-de-passe/{token}")
+        self.assertEqual(form.status_code, 200)
+        body = form.get_data(as_text=True)
+        self.assertIn("combo_pretgo.png", body)
+        self.assertNotIn(">FL<", body)
+
     def test_sans_smtp_le_lien_est_absent_et_la_commande_est_affichee(self):
         page = self._login_page()
         self.assertNotIn("Mot de passe oublié", page)

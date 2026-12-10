@@ -170,7 +170,7 @@ init_admin_auth(
     legacy_must_change=_legacy_must_change,
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
     forgot_password_url=_forgot_password_url,
-    logo_url='/static/icon-192.png',
+    logo_url='/static/img/combo_pretgo.png',
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

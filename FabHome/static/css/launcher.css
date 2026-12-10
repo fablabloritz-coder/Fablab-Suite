@@ -127,7 +127,7 @@ body.lz-page {
     align-items: center;
     justify-content: space-between;
     gap: 12px 16px;
-    width: min(1200px, calc(100% - 64px));
+    width: calc(100% - 64px);
     margin: 12px auto 8px;
     padding: 10px 14px;
     border: 1px dashed var(--lz-border-strong);
@@ -387,7 +387,7 @@ body.lz-page {
 .lz-main {
     flex: 1;
     width: 100%;
-    max-width: 1200px;
+    max-width: none;
     margin: 0 auto;
     padding: 26px 32px 0;
 }
@@ -1609,7 +1609,7 @@ body.lz-theme-dark .lz-foot-lien:focus {
 
     .lz-editbar {
         align-items: flex-start;
-        width: calc(100% - 40px);
+        width: calc(100% - 52px);
         margin: 12px auto;
         padding: 10px 12px;
     }
@@ -1623,7 +1623,7 @@ body.lz-theme-dark .lz-foot-lien:focus {
     }
 
     .lz-main {
-        padding: 20px 20px 0;
+        padding: 20px 26px 0;
     }
 
     .lz-head {
@@ -2336,5 +2336,17 @@ body.lz-theme-dark .lz-foot-lien:focus {
 
     .lz-update-short {
         display: inline;
+    }
+}
+
+/* La marge laterale passe a 32 px des 700 px, y compris a 700 px pile. */
+@media (min-width: 700px) {
+    .lz-main {
+        padding-left: 32px;
+        padding-right: 32px;
+    }
+
+    .lz-editbar {
+        width: calc(100% - 64px);
     }
 }

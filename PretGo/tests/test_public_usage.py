@@ -68,6 +68,12 @@ class PublicLoanUsageTests(unittest.TestCase):
         self.assertNotIn("pg-logo-repli", html)
         self.assertNotIn("pg-marque-nom", html)
 
+    def test_connexion_utilise_le_logo_combo(self):
+        html = self.client.get("/admin/login").get_data(as_text=True)
+        self.assertIn('src="/static/img/combo_pretgo.png"', html)
+        self.assertNotIn("icon-192.png", html)
+        self.assertNotIn(">FL<", html)
+
     def test_back_office_garde_l_icone_seule(self):
         with self.client.session_transaction() as session:
             session["admin_logged_in"] = True

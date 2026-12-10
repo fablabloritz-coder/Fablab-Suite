@@ -86,7 +86,7 @@ init_admin_auth(
     app_name='fabboard',
     brand='FabBoard',
     login_redirect='/',
-    logo_url='/static/img/logo-fabboard.png',
+    logo_url='/static/img/combo_fabboard.png',
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion

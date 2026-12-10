@@ -460,11 +460,11 @@ padding:24px;background:#0f172a;background-image:radial-gradient(circle at 20% 1
 font-family:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:32px 28px;
 box-shadow:0 24px 60px -20px #0009}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
-.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0d9488);
-color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:.5px}
-.logo img{display:block;width:34px;height:34px;object-fit:contain}
-.logo--image{width:34px;height:34px;background:none}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.logo{height:40px;width:auto;display:flex;align-items:center;justify-content:flex-start}
+.logo img{display:block;width:auto;height:40px;max-width:100%;object-fit:contain}
+.logo--image{height:40px;width:auto;background:none}
+@media(max-width:699.98px){.brand{gap:10px}.logo,.logo--image,.logo img{height:34px}h1{font-size:19px}}
 h1{font-size:20px;margin:0}
 .sub{font-size:13px;color:#64748b;margin:2px 0 0}
 label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#334155}
@@ -495,7 +495,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
 <main class="card">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
-  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% else %}<div class="logo">FL</div>{% endif %}
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
   {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
@@ -525,7 +525,7 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 <main class="card">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
-  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% else %}<div class="logo">FL</div>{% endif %}
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
     votre propre mot de passe. Le compte restera <strong>{{ username }}</strong>.</div>{% endif %}

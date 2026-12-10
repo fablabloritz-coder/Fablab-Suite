@@ -67,6 +67,12 @@ class PublicDashboardTests(unittest.TestCase):
         reponse = self.client.post("/api/slides", json={})
         self.assertEqual(reponse.status_code, 401)
 
+    def test_connexion_utilise_le_logo_combo(self):
+        html = self.client.get("/admin/login").get_data(as_text=True)
+        self.assertIn('src="/static/img/combo_fabboard.png"', html)
+        self.assertNotIn("logo-fabboard.png", html)
+        self.assertNotIn(">FL<", html)
+
     def test_entete_utilise_le_logo_combo(self):
         client = self.app.test_client()
         with client.session_transaction() as session:
