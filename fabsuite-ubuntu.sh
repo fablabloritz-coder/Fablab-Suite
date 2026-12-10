@@ -885,6 +885,30 @@ set_env_var() {
   fi
 }
 
+ensure_docker_security_profile() {
+  # Docker snap : le profil AppArmor du snap refuse no-new-privileges et les
+  # conteneurs bouclent (snapd LP#1908448). On desactive l'option pour ce cas
+  # seulement ; une installation apt garde le durcissement complet.
+  local detector="${SCRIPT_DIR}/scripts/docker_snap_check.sh"
+  [[ -f "$detector" ]] || return 0
+
+  local kind
+  kind="$(sh "$detector" 2>/dev/null || echo apt)"
+  if [[ "$kind" != "snap" ]]; then
+    return 0
+  fi
+
+  FABSUITE_NO_NEW_PRIVILEGES="false"
+  export FABSUITE_NO_NEW_PRIVILEGES
+  set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"
+  if [[ "${FABSUITE_SNAP_NOTICE_SHOWN:-0}" != "1" ]]; then
+    echo "[suite] Docker snap detecte : le profil AppArmor du snap refuse no-new-privileges."
+    echo "[suite] FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $ENV_FILE (les conteneurs demarrent)."
+    echo "[suite] Recommande : installer Docker depuis le depot apt (voir docs/ACCES_TLS.md)."
+    FABSUITE_SNAP_NOTICE_SHOWN=1
+  fi
+}
+
 is_placeholder_repo_url() {
   local url="$1"
   [[ "$url" == *"<owner>"* || "$url" == *"OWNER_OR_ORG"* ]]
@@ -1106,6 +1130,9 @@ load_env() {
   PRETGO_PORT="${PRETGO_PORT:-5000}"
   FABBOARD_PORT="${FABBOARD_PORT:-5580}"
   FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
+
+  # Docker snap ou apt : ajuste no-new-privileges avant tout demarrage.
+  ensure_docker_security_profile
 
   # Compute container-safe inter-app URLs.
   # All app compose files define host.docker.internal:host-gateway.

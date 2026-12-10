@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # Image en lecture seule : data et uploads restent des volumes inscriptibles.
     read_only: true
     tmpfs:
@@ -32,6 +32,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
       # Sources de données préconfigurées au premier lancement
       # Adaptez les URLs si les apps tournent sur un autre hôte

@@ -29,7 +29,7 @@ finally:
     except ValueError:
         pass
 
-from flask import Flask  # noqa: E402
+from flask import Flask, request  # noqa: E402
 
 
 class SessionVersionTests(unittest.TestCase):
@@ -298,6 +298,97 @@ class SessionIdleTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "/")
+
+
+class ProxySupportTests(unittest.TestCase):
+    """Reverse proxy de confiance : en-têtes X-Forwarded-* et cookie Secure."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
+    def _app(self):
+        app = Flask(__name__)
+        app.secret_key = "proxy-test-secret-0123456789abcdef"
+        app.config["TESTING"] = True
+
+        @app.route("/secret")
+        @admin_required
+        def secret():
+            return "ok"
+
+        @app.route("/scheme")
+        def scheme():
+            return "%s %s" % (request.is_secure, request.remote_addr)
+
+        init_admin_auth(app, data_dir=self._tmp.name, app_name="proxytest")
+        data_path = os.path.join(self._tmp.name, "admin_auth.json")
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["must_change_password"] = False
+        with open(data_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        return app
+
+    def _login(self, client):
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def _get(self, client, path, peer, proto="https", forwarded="203.0.113.9"):
+        return client.get(
+            path,
+            headers={"X-Forwarded-Proto": proto,
+                     "X-Forwarded-For": forwarded},
+            environ_overrides={"REMOTE_ADDR": peer},
+        )
+
+    def test_sans_proxy_declare_rien_ne_change(self):
+        app = self._app()
+        client = app.test_client()
+        self._login(client)
+        response = self._get(client, "/secret", "192.168.1.50")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Secure", response.headers.get("Set-Cookie", ""))
+        self.assertEqual(self._get(client, "/scheme", "192.168.1.50").data,
+                         b"False 192.168.1.50")
+
+    def test_proxy_de_confiance_force_https_et_cookie_secure(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXIES": "172.28.0.0/16"}):
+            app = self._app()
+            client = app.test_client()
+            self._login(client)
+            response = self._get(client, "/secret", "172.28.0.2")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Secure", response.headers.get("Set-Cookie", ""))
+            self.assertEqual(
+                self._get(client, "/scheme", "172.28.0.2").data,
+                b"True 203.0.113.9",
+            )
+
+    def test_pair_hors_reseau_de_confiance_non_cru(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXIES": "172.28.0.0/16"}):
+            app = self._app()
+            client = app.test_client()
+            self._login(client)
+            response = self._get(client, "/secret", "192.168.1.50")
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("Secure", response.headers.get("Set-Cookie", ""))
+            self.assertEqual(
+                self._get(client, "/scheme", "192.168.1.50").data,
+                b"False 192.168.1.50",
+            )
+
+    def test_entree_illisible_ignoree(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXIES": "pas-un-reseau"}):
+            app = self._app()
+            client = app.test_client()
+            self._login(client)
+            self.assertEqual(
+                self._get(client, "/scheme", "172.28.0.2").data,
+                b"False 172.28.0.2",
+            )
 
 
 if __name__ == "__main__":

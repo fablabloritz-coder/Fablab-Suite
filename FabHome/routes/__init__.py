@@ -33,6 +33,7 @@ def register_blueprints(app):
     from routes.api_config import bp as api_config_bp
     from routes.api_utils import bp as api_utils_bp
     from routes.api_suite import bp as api_suite_bp
+    from routes.tls_access import bp as tls_access_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
     from fabsuite_core.profile import create_profile_blueprint
     from fabsuite_core.sso_mode import init_sso_mode
@@ -47,6 +48,7 @@ def register_blueprints(app):
     app.register_blueprint(api_config_bp)
     app.register_blueprint(api_utils_bp)
     app.register_blueprint(api_suite_bp)
+    app.register_blueprint(tls_access_bp)
 
     # Blueprint FabLab Suite (manifest + health de FabHome lui-même)
     fabsuite_bp = create_fabsuite_blueprint(

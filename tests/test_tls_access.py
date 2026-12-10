@@ -1,0 +1,138 @@
+"""Tests de l'accès HTTPS optionnel et de la contrainte Docker snap.
+
+Sans Docker dans la CI, ces tests lisent les fichiers qui décrivent le
+déploiement (Compose, Caddyfile, installateur) et exécutent la détection du
+snap avec un faux binaire `docker`.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+COMPOSE_FILES = (
+    ROOT / "docker-compose.yml",
+    ROOT / "FabHome/docker-compose.yml",
+    ROOT / "Fabtrack/docker-compose.yml",
+    ROOT / "PretGo/docker-compose.yml",
+    ROOT / "FabBoard/docker-compose.yml",
+    ROOT / "FabInventory/docker-compose.yml",
+    ROOT / "FabInventory/FabInventory/docker-compose.yml",
+)
+APP_COMPOSE = COMPOSE_FILES[1:]
+
+
+class ComposeTlsTests(unittest.TestCase):
+    def test_caddy_est_dans_un_profil_optionnel(self):
+        text = COMPOSE_FILES[0].read_text(encoding="utf-8")
+        self.assertIn("\n  caddy:\n", text)
+        section = text.split("\n  caddy:\n", 1)[1]
+        self.assertIn('profiles: ["tls"]', section)
+        self.assertIn("image: caddy:2.11.9-alpine", section)
+        self.assertIn('"3443:3443"', section)
+        self.assertIn('"${TLS_HTTPS_PORT:-443}:443"', section)
+        self.assertIn("./deploy/caddy:/etc/caddy:ro", section)
+        self.assertIn("caddy_data", text)
+
+    def test_securite_du_service_caddy(self):
+        text = COMPOSE_FILES[0].read_text(encoding="utf-8")
+        section = text.split("\n  caddy:\n", 1)[1]
+        self.assertIn("no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}",
+                      section)
+        self.assertIn("cap_drop:\n      - ALL", section)
+        self.assertIn("NET_BIND_SERVICE", section)
+        self.assertIn("read_only: true", section)
+
+    def test_no_new_privileges_reglable_dans_tous_les_compose(self):
+        for path in COMPOSE_FILES:
+            with self.subTest(fichier=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn(
+                    "no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}",
+                    text,
+                )
+                self.assertNotIn("- no-new-privileges:true\n", text)
+
+    def test_trusted_proxies_transmis_aux_cinq_applications(self):
+        for path in APP_COMPOSE:
+            with self.subTest(fichier=str(path.relative_to(ROOT))):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("TRUSTED_PROXIES", text)
+
+
+class CaddyFilesTests(unittest.TestCase):
+    def test_niveau_interne_utilise_l_autorite_locale(self):
+        text = (ROOT / "deploy/caddy/Caddyfile.interne").read_text(encoding="utf-8")
+        self.assertIn("tls internal", text)
+        for port in ("3443", "3444", "3445", "3446", "3447"):
+            self.assertIn(":%s {" % port, text)
+        self.assertEqual(text.count("reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:"), 5)
+        self.assertIn("{$TLS_HOST}", text)
+
+    def test_niveau_domaine_utilise_acme(self):
+        text = (ROOT / "deploy/caddy/Caddyfile.acme").read_text(encoding="utf-8")
+        self.assertIn("email {$TLS_EMAIL}", text)
+        for prefix in ("fabhome", "fabtrack", "pretgo", "fabboard",
+                       "fabinventory"):
+            self.assertIn("%s.{$TLS_DOMAIN}" % prefix, text)
+        self.assertEqual(text.count("reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:"), 5)
+        self.assertNotIn("tls internal", text)
+
+    def test_documentation_des_trois_niveaux(self):
+        text = (ROOT / "docs/ACCES_TLS.md").read_text(encoding="utf-8")
+        for titre in ("Niveau 1 — Simple", "Niveau 2 — Chiffré sans domaine",
+                      "Niveau 3 — Domaine + certificat public"):
+            self.assertIn(titre, text)
+        self.assertIn("docker compose --profile tls up -d caddy", text)
+        self.assertIn("FABSUITE_NO_NEW_PRIVILEGES=false", text)
+        self.assertIn("dépôt apt", text)
+
+
+class DockerSnapDetectionTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="snap-detector-")
+        self.addCleanup(shutil.rmtree, self._tmp, True)
+        self.script = ROOT / "scripts/docker_snap_check.sh"
+
+    def _run_with_docker(self, body):
+        fake = Path(self._tmp) / "docker"
+        fake.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        env = dict(os.environ)
+        env["PATH"] = self._tmp + os.pathsep + env.get("PATH", "")
+        return subprocess.run(
+            ["sh", str(self.script)], env=env, capture_output=True,
+            text=True, timeout=30,
+        )
+
+    def test_docker_snap_est_detecte(self):
+        result = self._run_with_docker("echo 'Snap Docker version'\n")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "snap")
+
+    def test_docker_apt_est_reconnu(self):
+        result = self._run_with_docker("echo 'Server Version: 27.0.3'\n")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "apt")
+
+    def test_installateur_appelle_la_detection(self):
+        text = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+        self.assertIn("ensure_docker_security_profile() {", text)
+        self.assertIn("scripts/docker_snap_check.sh", text)
+        self.assertIn('set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"', text)
+        self.assertIn("ensure_docker_security_profile\n", text)
+
+    def test_variable_documentee_dans_les_exemples(self):
+        for name in (".env.example", "fabsuite-ubuntu.env.example"):
+            with self.subTest(fichier=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("FABSUITE_NO_NEW_PRIVILEGES", text)
+                self.assertIn("TRUSTED_PROXIES", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

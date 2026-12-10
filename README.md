@@ -53,6 +53,7 @@ Structure principale :
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
+- `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
 - `deploy_core/` (scaffold moteur de workflow unifié)
 
 ## Centre de contrôle (GUI FabSuite)

@@ -202,6 +202,12 @@ app.config["FRAME_ANCESTORS"] = tuple(
     if origin
 )
 
+# Reverse proxy TLS (Caddy) : TRUSTED_PROXIES liste les reseaux de confiance.
+# Sans la variable, rien ne change : les en-tetes X-Forwarded-* sont ignores.
+from fabsuite_core.auth import init_proxy_support  # noqa: E402
+
+init_proxy_support(app)
+
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
 # injecte ci-dessous. Le serveur refuse toute ecriture portant un cookie de

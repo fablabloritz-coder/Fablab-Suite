@@ -1,0 +1,60 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 2 : chiffré sans nom de domaine
+# ═══════════════════════════════════════════════════════════════
+#
+#  Caddy sert chaque application sur son propre port HTTPS, à la
+#  racine de son adresse. Aucun chemin n'est réécrit :
+#    FabHome       https://TLS_HOST:3443
+#    Fabtrack      https://TLS_HOST:3444
+#    PretGo        https://TLS_HOST:3445
+#    FabBoard      https://TLS_HOST:3446
+#    FabInventory  https://TLS_HOST:3447
+#
+#  TLS_HOST vient du fichier .env (adresse ou IP du serveur, sans port).
+#  Le certificat est signé par l'autorité locale de Caddy (`tls internal`) :
+#  chaque navigateur affiche un avertissement à accepter une fois par poste.
+#
+#  Démarrer : docker compose --profile tls up -d caddy
+#  Détail : docs/ACCES_TLS.md
+# ═══════════════════════════════════════════════════════════════
+
+{
+	# Pas d'API d'administration : rien à piloter à distance.
+	admin off
+	# Pas de redirection HTTP->HTTPS : chaque application est jointe
+	# directement sur son port HTTPS, sans écoute sur le port 80.
+	auto_https disable_redirects
+	# L'autorité locale n'est pas installée dans le magasin du système :
+	# le certificat se télécharge depuis le panneau FabHome.
+	skip_install_trust
+}
+
+# Snippet commun au niveau 2.
+(interne) {
+	tls internal
+}
+
+https://{$TLS_HOST}:3443 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABHOME:3001}
+}
+
+https://{$TLS_HOST}:3444 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABTRACK:5555}
+}
+
+https://{$TLS_HOST}:3445 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_PRETGO:5000}
+}
+
+https://{$TLS_HOST}:3446 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABBOARD:5580}
+}
+
+https://{$TLS_HOST}:3447 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABINVENTORY:5590}
+}

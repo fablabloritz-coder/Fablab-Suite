@@ -13,6 +13,7 @@ services:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
@@ -20,7 +21,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # Image en lecture seule : la base et les uploads vivent dans /data.
     read_only: true
     tmpfs:

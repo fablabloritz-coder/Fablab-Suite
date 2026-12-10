@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # Image en lecture seule : seuls les volumes (data, icons) s'écrivent.
     read_only: true
     tmpfs:
@@ -31,6 +31,7 @@ services:
     environment:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # PretGo tourne sur l'hôte quand FabHome est lancé seul :
       # sans jeton, le bandeau du lanceur est masqué.
       PRETGO_URL: ${PRETGO_URL:-http://host.docker.internal:5000}

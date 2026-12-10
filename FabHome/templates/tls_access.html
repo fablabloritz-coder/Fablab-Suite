@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="{{ theme }}"
+      data-lz-theme-pref="{{ theme_preference }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{ csrf_script }}
+    {% include '_theme_boot.html' %}
+    <title>Accès sécurisé · FabHome</title>
+    <link rel="icon" type="image/png" sizes="256x256"
+          href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
+    <style>
+        .lz-form fieldset.tls-fieldset { grid-column: 1 / -1; }
+        .tls-niveaux { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+        @media (max-width: 900px) {
+            .tls-niveaux { grid-template-columns: 1fr; }
+        }
+        .tls-niveau { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--lz-border); border-radius: 12px; padding: 14px; background: var(--lz-surface); cursor: pointer; }
+        .tls-niveau:has(input:checked) { border-color: var(--lz-accent); box-shadow: 0 0 0 2px var(--lz-tint); }
+        .tls-niveau input[type="radio"] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 3px 0 0; flex: none; accent-color: var(--lz-accent); }
+        .tls-niveau strong { display: block; margin-bottom: 4px; color: var(--lz-text); }
+        .tls-niveau span { color: var(--lz-muted); font-size: 13px; line-height: 1.45; }
+        .tls-code { position: relative; }
+        .tls-code pre { margin: 0; padding: 12px 104px 12px 12px; border: 1px solid var(--lz-border); border-radius: 10px; background: var(--lz-tint); color: var(--lz-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .tls-code .tls-copier { position: absolute; top: 8px; right: 8px; }
+        .tls-urls { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+        .tls-urls li { display: grid; gap: 2px; grid-template-columns: 130px 1fr; color: var(--lz-text); }
+        @media (max-width: 480px) {
+            .tls-code pre { padding-right: 12px; }
+            .tls-code .tls-copier { position: static; margin-top: 8px; }
+            .tls-urls li { grid-template-columns: 1fr; }
+        }
+        .tls-urls code { color: var(--lz-text); }
+        .tls-note { color: var(--lz-muted); font-size: 13px; }
+    </style>
+</head>
+<body class="lz-page lz-theme-{{ theme }}">
+{% include "fabsuite_sso/bandeau.html" %}
+    {% include '_theme_body.html' %}
+    <div class="lz-shell">
+        <header class="lz-top">
+            <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
+                <img class="lz-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
+                     alt="FabHome" width="109" height="40">
+            </a>
+            <span class="lz-top-links">
+                <a class="lz-back" href="{{ url_for('launcher.shortcuts_page') }}">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    Mes raccourcis
+                </a>
+                <a class="lz-back" href="{{ url_for('launcher.home') }}">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    Retour au lanceur
+                </a>
+            </span>
+        </header>
+
+        <main class="lz-main">
+            <div class="fs-profil-barre">
+                {% include "fabsuite_profil/selecteur.html" %}
+            </div>
+            <section class="lz-head">
+                <h1 class="lz-greet">Accès sécurisé</h1>
+                <p class="lz-lede">Choisissez comment les navigateurs joignent la suite : HTTP sur le réseau local, HTTPS avec certificat interne, ou nom de domaine avec certificat public.</p>
+            </section>
+
+            {% if message %}
+            <p class="lz-flash lz-flash--ok" role="status">{{ message }}</p>
+            {% endif %}
+            {% if error %}
+            <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <section class="lz-admin-block" aria-labelledby="tls-choix">
+                <h2 class="lz-admin-title" id="tls-choix">Niveau d'accès</h2>
+                <form class="lz-form" method="post" action="{{ url_for('tls_access.page') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <fieldset class="lz-field lz-field--full tls-fieldset">
+                        <legend class="lz-cap">Trois niveaux possibles</legend>
+                        <div class="tls-niveaux">
+                            <label class="tls-niveau" for="mode-simple">
+                                <input type="radio" id="mode-simple" name="mode" value="simple"
+                                       {% if config['mode'] == 'simple' %}checked{% endif %}>
+                                <span>
+                                    <strong>1 · Simple</strong>
+                                    <span>HTTP, réseau local seulement, zéro configuration. C'est le réglage d'origine : rien ne change.</span>
+                                </span>
+                            </label>
+                            <label class="tls-niveau" for="mode-interne">
+                                <input type="radio" id="mode-interne" name="mode" value="interne"
+                                       {% if config['mode'] == 'interne' %}checked{% endif %}>
+                                <span>
+                                    <strong>2 · Chiffré sans domaine</strong>
+                                    <span>Un proxy Caddy signe un certificat avec une autorité locale. Chaque poste accepte l'avertissement une fois.</span>
+                                </span>
+                            </label>
+                            <label class="tls-niveau" for="mode-domaine">
+                                <input type="radio" id="mode-domaine" name="mode" value="domaine"
+                                       {% if config['mode'] == 'domaine' %}checked{% endif %}>
+                                <span>
+                                    <strong>3 · Domaine + certificat public</strong>
+                                    <span>Caddy demande un certificat public (Let's Encrypt). Il faut un nom de domaine, cinq enregistrements DNS et les ports 80 et 443 ouverts.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <div class="lz-field">
+                        <label for="tls-host">Adresse ou IP du serveur (niveau 2)</label>
+                        <input id="tls-host" name="host" type="text" maxlength="253"
+                               value="{{ config['host'] }}" placeholder="192.168.1.20"
+                               autocomplete="off" spellcheck="false">
+                        <p class="tls-note">C'est le nom que portera le certificat interne. Utilisez l'adresse par laquelle les postes ouvrent FabHome.</p>
+                    </div>
+                    <div class="lz-field">
+                        <label for="tls-domain">Nom de domaine (niveau 3)</label>
+                        <input id="tls-domain" name="domain" type="text" maxlength="253"
+                               value="{{ config['domain'] }}" placeholder="exemple.org"
+                               autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="lz-field">
+                        <label for="tls-email">Courriel (niveau 3)</label>
+                        <input id="tls-email" name="email" type="email" maxlength="254"
+                               value="{{ config['email'] }}" placeholder="admin@exemple.org"
+                               autocomplete="off" spellcheck="false">
+                        <p class="tls-note">Adresse utilisée par l'autorité des certificats pour vous prévenir d'une expiration.</p>
+                    </div>
+                    <p class="tls-note"><i class="bi bi-info-circle" aria-hidden="true"></i>
+                        FabHome enregistre le choix mais ne redémarre pas les conteneurs : appliquez les commandes ci-dessous sur le serveur.</p>
+                    <div class="lz-form-actions">
+                        <button class="btn btn-primary" type="submit">Enregistrer ce niveau</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="lz-admin-block" aria-labelledby="tls-appliquer">
+                <h2 class="lz-admin-title" id="tls-appliquer">À faire sur le serveur</h2>
+                {% if env_lines %}
+                <p class="lz-cap">DANS LE FICHIER .ENV DU DÉPÔT</p>
+                <div class="tls-code">
+                    <pre><code>{{ env_lines|join('\n') }}</code></pre>
+                    <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
+                </div>
+                {% else %}
+                <p>Le niveau Simple ne demande aucune variable : le fichier <code>.env</code> reste tel quel.</p>
+                {% endif %}
+                <p class="lz-cap">COMMANDE</p>
+                <div class="tls-code">
+                    <pre><code>{{ commands|join('\n') }}</code></pre>
+                    <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
+                </div>
+                <p class="tls-note">Le service Caddy est dans le profil Compose <code>tls</code> : <code>docker compose up -d</code> ne le démarre jamais.</p>
+            </section>
+
+            <section class="lz-admin-block" aria-labelledby="tls-adresses">
+                <h2 class="lz-admin-title" id="tls-adresses">Adresses des applications</h2>
+                <ul class="tls-urls">
+                    {% for row in app_urls %}
+                    <li><span>{{ row.name }}</span><code>{{ row.url }}</code></li>
+                    {% endfor %}
+                </ul>
+                <p class="tls-note">Chaque application garde sa propre adresse et reste à la racine de cette adresse : aucun chemin n'est réécrit.</p>
+            </section>
+
+            {% if config['mode'] == 'interne' %}
+            <section class="lz-admin-block" aria-labelledby="tls-certificat">
+                <h2 class="lz-admin-title" id="tls-certificat">Accepter le certificat local</h2>
+                <p>Le certificat est signé par l'autorité locale de Caddy, créée au premier démarrage. Sans elle, le navigateur affiche « connexion non privée ».</p>
+                <p class="lz-cap">1. COPIER LE CERTIFICAT DE L'AUTORITÉ</p>
+                <div class="tls-code">
+                    <pre><code>{{ ca_commands|join('\n') }}</code></pre>
+                    <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
+                </div>
+                <p class="lz-cap">2. INSTALLER LE FICHIER SUR CHAQUE POSTE</p>
+                <ul>
+                    <li><strong>Windows</strong> : double-clic sur <code>fabsuite-ca.crt</code>, « Installer le certificat », « Ordinateur local », placer dans « Autorités de certification racines de confiance ».</li>
+                    <li><strong>macOS</strong> : double-clic, ajouter au trousseau « Système », puis ouvrir le certificat et choisir « Toujours approuver ».</li>
+                    <li><strong>Firefox</strong> : Paramètres → Vie privée et sécurité → Certificats → Afficher les certificats → Autorités → Importer.</li>
+                    <li><strong>Android / iOS</strong> : installer le fichier comme certificat d'autorité dans les réglages de sécurité.</li>
+                </ul>
+                <p class="lz-note">Sans installation, il suffit d'accepter l'avertissement du navigateur une fois par poste et par adresse.</p>
+            </section>
+            {% endif %}
+
+            <section class="lz-admin-block" aria-labelledby="tls-limites">
+                <h2 class="lz-admin-title" id="tls-limites">Limites à connaître</h2>
+                <ul>
+                    <li>Le niveau 2 chiffre le trafic mais le certificat n'est pas reconnu par défaut : un avertissement apparaît tant que l'autorité locale n'est pas installée.</li>
+                    <li>Le niveau 3 demande un nom de domaine réel, cinq enregistrements DNS et les ports 80 et 443 joignables depuis Internet. Sans cela, Caddy ne peut pas obtenir de certificat.</li>
+                    <li>Les adresses internes entre applications restent en HTTP : le chiffrement protège le navigateur, pas les échanges entre conteneurs.</li>
+                    <li>Avec Docker installé par snap, le profil AppArmor refuse <code>no-new-privileges</code> : les conteneurs bouclent. L'installateur Ubuntu détecte ce cas et écrit <code>FABSUITE_NO_NEW_PRIVILEGES=false</code>. La recommandation reste Docker depuis le dépôt apt.</li>
+                </ul>
+                <p class="tls-note">Documentation complète : <code>docs/ACCES_TLS.md</code> du dépôt.</p>
+            </section>
+        </main>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        document.querySelectorAll('[data-tls-copy]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var block = button.parentElement.querySelector('code');
+                var text = block ? block.textContent : '';
+                function done() {
+                    button.textContent = 'Copié';
+                    setTimeout(function () { button.textContent = 'Copier'; }, 1500);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, done);
+                    return;
+                }
+                var area = document.createElement('textarea');
+                area.value = text;
+                document.body.appendChild(area);
+                area.select();
+                try { document.execCommand('copy'); } catch (_) {}
+                document.body.removeChild(area);
+                done();
+            });
+        });
+    })();
+    </script>
+    <script src="{{ static_asset('js/suite-tabs.js') }}"></script>
+</body>
+</html>

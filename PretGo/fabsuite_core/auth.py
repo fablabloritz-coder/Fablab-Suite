@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -35,6 +36,7 @@ from flask import (
     Response,
     current_app,
     g,
+    has_request_context,
     jsonify,
     redirect,
     render_template_string,
@@ -43,6 +45,7 @@ from flask import (
     url_for,
 )
 from markupsafe import Markup
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DEFAULT_ADMIN_USERNAME = "admin"
@@ -885,6 +888,90 @@ def _expire_idle_session():
     return redirect(login_url)
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+#  REVERSE PROXY (TLS)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTED_PROXIES_ENV = "TRUSTED_PROXIES"
+
+
+def _proxy_networks():
+    """Réseaux des reverse proxies de confiance, lus dans TRUSTED_PROXIES.
+
+    Valeur vide : aucun proxy n'est cru, les en-têtes X-Forwarded-* sont
+    ignorés et le comportement HTTP simple ne change pas. Les entrées
+    illisibles sont ignorées.
+    """
+    networks = []
+    raw = str(os.environ.get(TRUSTED_PROXIES_ENV, "") or "")
+    for entry in raw.replace(";", ",").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+def _peer_in_networks(peer, networks):
+    try:
+        address = ipaddress.ip_address(str(peer or "").strip())
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
+
+
+def _use_secure_cookies_on_https(app):
+    """Marque le cookie de session ``Secure`` dès que la requête est HTTPS.
+
+    L'interface de session standard lit ``SESSION_COOKIE_SECURE`` une fois pour
+    toutes au démarrage. Ici la décision est prise par requête : derrière le
+    proxy TLS, le cookie devient Secure ; en HTTP simple, rien ne change.
+    """
+    base = app.session_interface
+    if getattr(base, "_fabsuite_proxy_aware", False):
+        return
+    base_class = type(base)
+
+    class _ProxyAwareSessionInterface(base_class):
+        _fabsuite_proxy_aware = True
+
+        def get_cookie_secure(self, app):
+            if has_request_context() and request.is_secure:
+                return True
+            return super().get_cookie_secure(app)
+
+    app.session_interface = _ProxyAwareSessionInterface()
+
+
+def init_proxy_support(app):
+    """Prend en charge un reverse proxy de confiance (Caddy, TLS).
+
+    ``TRUSTED_PROXIES`` liste les réseaux (CIDR) des proxies. Les en-têtes
+    ``X-Forwarded-Proto``, ``X-Forwarded-Host`` et ``X-Forwarded-For`` ne sont
+    lus que si le pair TCP appartient à ces réseaux : un client direct ne peut
+    pas inventer son adresse ni forcer HTTPS. Sans variable, l'application
+    garde exactement son comportement HTTP simple.
+    """
+    _use_secure_cookies_on_https(app)
+    networks = _proxy_networks()
+    if not networks:
+        return False
+
+    inner = app.wsgi_app
+    proxy = ProxyFix(inner, x_for=1, x_proto=1, x_host=1)
+
+    def trusted_proxy(environ, start_response):
+        if _peer_in_networks(environ.get("REMOTE_ADDR"), networks):
+            return proxy(environ, start_response)
+        return inner(environ, start_response)
+
+    app.wsgi_app = trusted_proxy
+    return True
+
+
 def _revoke_stale_session():
     """Déconnecte un cookie dont la version ne correspond plus au stockage.
 
@@ -1027,6 +1114,8 @@ def init_admin_auth(
         return Response(
             "User-agent: *\nDisallow: /\n", mimetype="text/plain"
         )
+
+    init_proxy_support(app)
 
     app.before_request(_expire_idle_session)
     app.before_request(_revoke_stale_session)

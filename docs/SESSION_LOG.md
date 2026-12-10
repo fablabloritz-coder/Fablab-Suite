@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Accès HTTPS optionnel (trois niveaux) et Docker snap
+
+**Objectif** : cinquième mission sur `beta` — un accès chiffré optionnel sans imposer de nom de domaine, un panneau dans FabHome pour le choisir, et le correctif de portabilité Docker snap (`no-new-privileges` refusé par AppArmor). Aucun tag, aucune version, `main` intacte.
+
+- **Trois niveaux** : 1 Simple (HTTP réseau local, défaut inchangé), 2 Chiffré sans domaine (Caddy `tls internal`, un port HTTPS par application : 3443 FabHome, 3444 FabTrack, 3445 PretGo, 3446 FabBoard, 3447 FabInventory), 3 Domaine + certificat public (ACME, sous-domaines `fabhome.<domaine>`, `fabtrack.`, `pretgo.`, `fabboard.`, `fabinventory.` sur 80/443). Chaque application garde sa propre adresse et reste à la racine : aucun chemin n'est réécrit.
+- **Service Caddy optionnel** : `docker-compose.yml` gagne un service `caddy` dans le profil `tls` (`caddy:2.11.9-alpine`, `cap_drop: ALL` + `NET_BIND_SERVICE`, `read_only`, `no-new-privileges`, 512 Mo / 1 CPU). `docker compose up -d` ne le démarre jamais ; il faut `docker compose --profile tls up -d caddy`. Il joint les applications par les ports publiés de l'hôte (`host.docker.internal`), donc il fonctionne aussi quand chaque application est lancée seule. Caddyfiles dans `deploy/caddy/` (`Caddyfile.interne`, `Caddyfile.acme`), choisis par `TLS_CADDYFILE`.
+- **Panneau FabHome** : `/acces-securise` (lien « Accès sécurisé » dans la barre d'édition du lanceur et dans la page Raccourcis). Trois cartes, champs adresse / domaine / courriel, validation, explication en français de chaque niveau, blocs de commandes à copier, adresses obtenues, marche à suivre pour télécharger et installer le certificat de l'autorité locale par système, et les limites. Le choix est enregistré dans `FABHOME_DATA/tls_access.json` (0600) ; FabHome ne redémarre pas les conteneurs.
+- **Côté applications** : `fabsuite_core/auth.py` (5 copies identiques) gagne `init_proxy_support`. `TRUSTED_PROXIES` (liste CIDR) : `ProxyFix` ne s'applique que si le pair TCP appartient à ces réseaux, et le cookie de session passe en `Secure` à chaque requête quand la requête arrive en HTTPS par le proxy. Sans variable, le HTTP simple ne change pas. FabInventory appelle aussi `init_proxy_support`. Les sept fichiers Compose transmettent `TRUSTED_PROXIES`.
+- **Docker snap** : `scripts/docker_snap_check.sh` reconnaît Docker snap (`/snap/docker`, `/var/snap/docker`, binaire sous `/snap`, sinon `docker info`). `fabsuite-ubuntu.sh` l'appelle à chaque `load_env` et, si le snap est détecté, écrit `FABSUITE_NO_NEW_PRIVILEGES=false` (variable lue par les sept Compose, défaut `true`) avec un message clair et le renvoi vers Docker apt. Le durcissement reste complet sur Docker apt.
+- **Documentation** : `docs/ACCES_TLS.md` (les trois niveaux, commandes exactes, plan d'adressage, limites honnêtes, recommandation du dépôt apt) ; `.env.example` et `fabsuite-ubuntu.env.example` documentent les nouvelles variables.
+
+**Vérifié**
+- Les deux Caddyfiles passent `caddy validate` (Caddy 2.11.9).
+- Niveau 2 servi en vrai : FabHome sur 3001, Caddy sur `https://127.0.0.1:3443` → 200, certificat émis par « Caddy Local Authority - ECC Intermediate ».
+- Cookie de session `Secure` obtenu à travers Caddy (`Set-Cookie: …; Secure; HttpOnly; SameSite=Lax`), panneau accessible en HTTPS avec ce cookie ; `TRUSTED_PROXIES=127.0.0.1/32` nécessaire.
+- Tests : FabHome 324, FabTrack 163, PretGo 422, FabBoard 258, FabInventory 50 modules, CI racine OK (5 ignorés), `ruff check .` OK.
+- Captures : panneau 1440 et 390 (`captures/tls-panneau-1440.png`, `captures/tls-panneau-390.png`).
+
+**Non vérifié**
+- Le niveau 3 avec un vrai domaine et un vrai certificat public : il faut un DNS public et les ports 80/443 joignables.
+- Le démarrage des conteneurs (`docker compose --profile tls up -d caddy`) : aucun binaire `docker` dans cet environnement.
+- L'import du certificat local sur Windows, macOS, Firefox, Android et iOS.
+- La capture navigateur de la page HTTPS : le navigateur de prévisualisation refuse `127.0.0.1` (`ERR_BLOCKED_BY_ADMINISTRATOR`) et n'accepte pas l'autorité locale. La preuve HTTPS est `curl` + `openssl s_client`.
+
+---
+
 ## 2026-12-10 — Sécurité : session inactive, conteneurs durcis, dépendances surveillées
 
 **Objectif** : quatrième mission sur `beta`, sur l'hygiène et la sécurité de la suite — expiration de session par inactivité, durcissement des fichiers Compose, contrôle hebdomadaire des dépendances, et deux défauts visibles (titre d'onglet, icône de raccourci). Aucun tag, aucune version, `main` intacte.

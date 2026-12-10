@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # L'image est montée en lecture seule : seuls les volumes de données
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
@@ -67,6 +67,7 @@ services:
     environment:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
@@ -112,7 +113,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # L'image est montée en lecture seule : seuls les volumes de données
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
@@ -134,6 +135,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
@@ -174,7 +176,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # L'image est montée en lecture seule : seuls les volumes de données
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
@@ -196,6 +198,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
@@ -247,7 +250,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # L'image est montée en lecture seule : seuls les volumes de données
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
@@ -269,6 +272,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
@@ -324,7 +328,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     # L'image est montée en lecture seule : seuls les volumes de données
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
@@ -346,10 +350,10 @@ services:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]
@@ -363,3 +367,67 @@ services:
         max-size: "50m"
         max-file: "3"
     mem_limit: 512m
+
+  # ──────────────────────────────────────────────────────────────
+  # Caddy — accès HTTPS optionnel  (profil « tls », jamais par défaut)
+  # ──────────────────────────────────────────────────────────────
+  # `docker compose up -d` ignore ce service : il ne démarre qu'avec
+  # `docker compose --profile tls up -d caddy`. Chaque application garde sa
+  # propre adresse et reste à la racine de cette adresse : aucun chemin n'est
+  # réécrit. Le détail des trois niveaux est dans docs/ACCES_TLS.md.
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles: ["tls"]
+    container_name: fabsuite-caddy
+    restart: unless-stopped
+    # 80 et 443 servent le niveau 3 (ACME) ; 3443 à 3447 le niveau 2.
+    ports:
+      - "${TLS_HTTP_PORT:-80}:80"
+      - "${TLS_HTTPS_PORT:-443}:443"
+      - "3443:3443"
+      - "3444:3444"
+      - "3445:3445"
+      - "3446:3446"
+      - "3447:3447"
+    environment:
+      TLS_HOST: ${TLS_HOST:-localhost}
+      TLS_DOMAIN: ${TLS_DOMAIN:-}
+      TLS_EMAIL: ${TLS_EMAIL:-}
+      # Ports publiés des applications jointes par Caddy. Le préfixe CADDY_
+      # évite de déclarer une variable destinée à FabHome elle-même.
+      CADDY_APP_HOST: ${CADDY_APP_HOST:-host.docker.internal}
+      CADDY_PORT_FABHOME: ${CADDY_PORT_FABHOME:-3001}
+      CADDY_PORT_FABTRACK: ${CADDY_PORT_FABTRACK:-5555}
+      CADDY_PORT_PRETGO: ${CADDY_PORT_PRETGO:-5000}
+      CADDY_PORT_FABBOARD: ${CADDY_PORT_FABBOARD:-5580}
+      CADDY_PORT_FABINVENTORY: ${CADDY_PORT_FABINVENTORY:-5590}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Les applications sont jointes par les ports publiés sur l'hôte : Caddy
+    # fonctionne donc aussi quand chaque application est lancée seule.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["caddy", "run", "--config", "/etc/caddy/${TLS_CADDYFILE:-Caddyfile.interne}", "--adapter", "caddyfile"]
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    pids_limit: 256
+    cpus: 1.0
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
