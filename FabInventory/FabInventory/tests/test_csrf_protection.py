@@ -82,8 +82,28 @@ class CsrfProtectionTests(unittest.TestCase):
         response = self._login()
         self.assertEqual(response.headers["Location"], "/admin/")
 
+    def _unlock(self, next_url="/admin/settings"):
+        """Ouvre les reglages comme l'utilisateur : mot de passe + jeton."""
+        form = self.client.get("/admin/unlock")
+        self.assertEqual(form.status_code, 200)
+        match = re.search(
+            r'name="_csrf_token" value="([0-9a-f]{64})"',
+            form.get_data(as_text=True),
+        )
+        self.assertIsNotNone(match, "jeton CSRF absent du formulaire de deverrouillage")
+        response = self.client.post(
+            "/admin/unlock",
+            data={
+                "password": "csrf-test-password",
+                "next": next_url,
+                "_csrf_token": match.group(1),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
     def test_la_page_admin_porte_le_jeton_et_le_script(self):
         self._login()
+        self._unlock()
         page = self.client.get("/admin/settings")
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
@@ -93,6 +113,7 @@ class CsrfProtectionTests(unittest.TestCase):
 
     def test_changement_de_mot_de_passe_avec_jeton(self):
         self._login()
+        self._unlock()
         page = self.client.get("/admin/settings")
         match = re.search(
             r'name="_csrf_token" value="([0-9a-f]{64})"',

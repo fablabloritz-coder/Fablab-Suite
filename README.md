@@ -687,7 +687,7 @@ désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par ap
 | Fabtrack | pages `/parametres`, `/setup`, `/export` ; écritures : `/api/settings/`, `/api/admin/`, `/api/backup/` |
 | PretGo | `/admin/reglages`, `/admin/champs-personnalises`, sauvegarde, restauration, remise à zéro, démonstration |
 | FabBoard | page `/parametres` ; écritures de `/api/parametres` |
-| FabInventory | Auth propre : la zone n'est pas branchée sur ce verrou, et l'expiration d'inactivité n'y existe pas (comportement antérieur) |
+| FabInventory | page `/admin/settings` ; écran de déverrouillage `/admin/unlock` (même règle, compte propre) |
 
 Les lectures d'API qui alimentent un écran normal restent ouvertes (par exemple `/api/parametres`
 lue par le dashboard FabBoard) ; seules leurs écritures demandent le déverrouillage.
@@ -697,9 +697,10 @@ connexion : personne n'est bloqué au déploiement.
 **Saisie jamais perdue** : les formulaires des cinq applications gardent leurs valeurs dans le
 stockage de l'onglet. Si la session expire pendant la saisie, le retour sur la page après
 reconnexion restaure les champs et rouvre la fenêtre concernée (« Saisie restaurée après
-reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), à la
-déconnexion et au plus tard après deux heures ; les mots de passe ne sont jamais conservés. Les
-écritures restent refusées sans session.
+reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), y compris
+pour un formulaire pleine page qui revient par une redirection, à la déconnexion et au plus tard
+après deux heures ; les mots de passe ne sont jamais conservés. Les écritures restent refusées
+sans session.
 
 ### Mémoire des conteneurs
 

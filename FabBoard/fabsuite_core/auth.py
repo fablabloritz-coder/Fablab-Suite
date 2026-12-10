@@ -28,8 +28,8 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
-from functools import wraps
-from urllib.parse import urlsplit
+from functools import partial, wraps
+from urllib.parse import quote, urlsplit
 
 from flask import (
     Blueprint,
@@ -615,7 +615,7 @@ _CSRF_ERROR_TEMPLATE = """<!doctype html>
 
 # Injecté dans les pages : ajoute le jeton aux formulaires et aux appels
 # fetch/jQuery de même origine. Le serveur reste seul juge de la validité.
-_CSRF_SCRIPT = Markup("""<script>
+_CSRF_SCRIPT = Markup(r"""<script>
 (function () {
   var meta = document.querySelector('meta[name="csrf-token"]');
   if (!meta) return;
@@ -703,6 +703,23 @@ _CSRF_SCRIPT = Markup("""<script>
     try { return window.sessionStorage; } catch (e) { return null; }
   }
   function storageKey() { return PREFIX + location.pathname + location.search; }
+  function consumeServerMarker() {
+    // Formulaire pleine page : le serveur depose un marqueur apres une
+    // ecriture reussie, et le brouillon de la page envoyee disparait.
+    var marque = document.cookie.match(
+      /(?:^|;\s*)fabsuite_brouillon_soumis=([^;]*)/);
+    if (!marque) return;
+    var cible = PREFIX + decodeURIComponent(marque[1]);
+    var mem = storage();
+    if (mem) {
+      try { mem.removeItem(cible); } catch (e) {}
+    }
+    document.cookie = 'fabsuite_brouillon_soumis=; Max-Age=0; path=/';
+    // Ecriture reussie : ce document ne doit plus rien reecrire. Le navigateur
+    // peut avoir restaure les champs du formulaire ; une nouvelle frappe
+    // relance l'enregistrement du brouillon.
+    soumis = true;
+  }
   function usable(el) {
     if (!el || !el.tagName) return false;
     var tag = el.tagName.toLowerCase();
@@ -875,9 +892,16 @@ _CSRF_SCRIPT = Markup("""<script>
 
   document.addEventListener('input', schedule, true);
   document.addEventListener('change', schedule, true);
-  document.addEventListener('submit', save, true);
+  document.addEventListener('submit', function () {
+    // Le brouillon est garde au cas ou la session expire pendant l'envoi,
+    // mais la navigation qui suit ne le reecrit pas : sinon il reviendrait
+    // apres une ecriture reussie (le marqueur serveur l'a deja efface).
+    save();
+    soumis = true;
+  }, true);
   window.addEventListener('pagehide', save);
   window.addEventListener('beforeunload', save);
+  consumeServerMarker();
   purgeAfterLogout();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', restore);
@@ -887,6 +911,46 @@ _CSRF_SCRIPT = Markup("""<script>
   window.FabSuiteBrouillon = {clear: clear, save: save};
 })();
 </script>""")
+
+
+# Nom public : les applications qui gardent leur propre gabarit injectent le
+# même script sans en recopier le contenu.
+CSRF_SCRIPT = _CSRF_SCRIPT
+
+
+def mark_draft_saved(response):
+    """Efface le brouillon d'un formulaire pleine page après une écriture.
+
+    Un POST classique ne passe pas par ``fetch`` : le serveur dépose un
+    marqueur court que le script de brouillon consomme au chargement suivant.
+    La clé est la page d'origine (``Referer`` de même origine, chemin et
+    requête), pas l'action du formulaire : une page peut envoyer vers une autre
+    route. Une redirection vers la connexion ou le déverrouillage, ou qui porte
+    un message d'erreur, ne compte pas comme une écriture réussie.
+    """
+    if request.method not in CSRF_METHODS or not (300 <= response.status_code < 400):
+        return response
+    location = response.headers.get("Location", "")
+    if "login" in location or "unlock" in location:
+        return response
+    for category, _message in session.get("_flashes") or ():
+        if category in ("error", "danger"):
+            return response
+    referrer = urlsplit(request.referrer or "")
+    if referrer.netloc and referrer.netloc != request.host:
+        return response
+    page = referrer.path or request.path
+    if referrer.query:
+        page += "?" + referrer.query
+    response.set_cookie(
+        "fabsuite_brouillon_soumis",
+        quote(page),
+        max_age=60,
+        path="/",
+        samesite="Lax",
+        httponly=False,
+    )
+    return response
 
 
 def _csrf_value():
@@ -1155,14 +1219,24 @@ def _is_static_request():
     return request.endpoint == "static" or request.path.startswith("/static/")
 
 
-def _expire_idle_session():
+def _expire_idle_session(
+    login_endpoint="fabsuite_admin.login",
+    logout_endpoint="fabsuite_admin.logout",
+):
     """Ferme une session authentifiée restée inactive trop longtemps.
 
     L'heure de dernière activité est avancée à chaque requête authentifiée
     (hors fichiers statiques). À l'expiration, la session est vidée et
     l'utilisateur revient à la connexion avec un message et un ``next``
     interne uniquement : jamais une URL externe.
+
+    ``login_endpoint`` permet aux applications qui gardent leur propre écran
+    de connexion (FabInventory) d'utiliser exactement la même règle.
     """
+    # La déconnexion doit toujours aboutir : c'est elle qui vide la session et
+    # les brouillons du poste, même si l'inactivité a déjà dépassé la limite.
+    if request.endpoint == logout_endpoint:
+        return None
     limit = _idle_limit_seconds()
     if not limit or not _is_logged_in() or _is_static_request():
         return None
@@ -1184,11 +1258,9 @@ def _expire_idle_session():
 
     # Ne renvoyer ni vers la connexion ni vers la déconnexion : cela boucle.
     target = ""
-    if request.endpoint not in ("fabsuite_admin.login", "fabsuite_admin.logout"):
+    if request.endpoint != login_endpoint:
         target = _safe_next(_requested_next()) or ""
-    login_url = url_for(
-        "fabsuite_admin.login", session="expired", next=target or None
-    )
+    login_url = url_for(login_endpoint, session="expired", next=target or None)
     _audit("session_expired_idle")
     session.clear()
     if _wants_json():
@@ -1209,6 +1281,14 @@ def _unlock_limit_seconds():
     return max(0, minutes) * 60
 
 
+def admin_unlock_minutes():
+    """Durée du déverrouillage en minutes, pour l'afficher (0 : désactivé)."""
+    seconds = _unlock_limit_seconds()
+    if not seconds:
+        return 0
+    return max(1, int(round(seconds / 60)))
+
+
 def _path_in_admin_zone(path, prefixes):
     """Vrai si le chemin est la zone ou un sous-chemin d'une zone déclarée."""
     for prefix in prefixes or ():
@@ -1218,6 +1298,98 @@ def _path_in_admin_zone(path, prefixes):
         if path == base or path.startswith(base + "/"):
             return True
     return False
+
+
+def _make_admin_unlock_guard(
+    unlock_endpoint, exempt_prefix="", zone_applies=None
+):
+    """Construit la garde qui redemande le mot de passe avant les réglages.
+
+    Seules les pages déclarées dans ``admin_zone_paths`` sont concernées.
+    Une session antérieure à cette version (sans marqueur) garde l'accès
+    jusqu'à sa prochaine connexion : aucun utilisateur connecté n'est bloqué
+    par la mise à jour.
+
+    ``exempt_prefix`` laisse passer les endpoints du blueprint d'administration
+    lui-même (connexion, déverrouillage). ``zone_applies`` restreint le verrou
+    à un rôle : FabInventory ne le pose pas devant un technicien, qui n'a de
+    toute façon pas accès aux réglages.
+    """
+    def guard():
+        if not _is_logged_in():
+            return None
+        if exempt_prefix and (request.endpoint or "").startswith(exempt_prefix):
+            return None
+        if zone_applies is not None and not zone_applies():
+            return None
+        prefixes = current_app.config.get("FABSUITE_ADMIN_ZONE_PATHS") or ()
+        ecritures = current_app.config.get("FABSUITE_ADMIN_ZONE_WRITE_PATHS") or ()
+        in_zone = _path_in_admin_zone(request.path, prefixes)
+        if (
+            not in_zone
+            and request.method in CSRF_METHODS
+            and _path_in_admin_zone(request.path, ecritures)
+        ):
+            in_zone = True
+        if not in_zone:
+            return None
+        limit = _unlock_limit_seconds()
+        if not limit or _UNLOCK_KEY not in session:
+            return None
+        try:
+            unlocked = float(session.get(_UNLOCK_KEY) or 0)
+        except (TypeError, ValueError):
+            unlocked = 0.0
+        if unlocked and time.time() - unlocked <= limit:
+            return None
+
+        target = _safe_next(_requested_next()) or ""
+        unlock_url = url_for(unlock_endpoint, next=target or None)
+        _audit("admin_zone_locked")
+        if _wants_json():
+            return jsonify(
+                error=ADMIN_UNLOCK_MESSAGE, unlock_url=unlock_url
+            ), 403
+        return redirect(unlock_url)
+
+    return guard
+
+
+def init_session_policy(
+    app,
+    *,
+    login_endpoint,
+    unlock_endpoint,
+    logout_endpoint=None,
+    admin_zone_paths=None,
+    admin_zone_write_paths=None,
+    zone_applies=None,
+):
+    """Applique la politique de session commune à une application.
+
+    La règle est exactement celle de :func:`init_admin_auth` : mêmes variables
+    (``FABSUITE_SESSION_IDLE_MINUTES``, ``FABSUITE_ADMIN_UNLOCK_MINUTES``),
+    mêmes clés de session (``last_activity``, ``admin_unlocked_at``), même
+    report de la date d'expiration. Elle sert à une application qui garde son
+    propre compte et son propre écran de connexion (FabInventory) : seule
+    l'identité change, la règle reste à un seul endroit.
+    """
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_PATHS", tuple(admin_zone_paths or ())
+    )
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_WRITE_PATHS", tuple(admin_zone_write_paths or ())
+    )
+    app.before_request(
+        partial(
+            _expire_idle_session,
+            login_endpoint,
+            logout_endpoint or login_endpoint,
+        )
+    )
+    app.before_request(
+        _make_admin_unlock_guard(unlock_endpoint, zone_applies=zone_applies)
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1458,47 +1630,9 @@ def init_admin_auth(
             _audit("admin_write", status=response.status_code)
         return response
 
-    def _require_admin_unlock():
-        """Redemande le mot de passe avant d'entrer dans les réglages.
-
-        Seules les pages déclarées dans ``admin_zone_paths`` sont concernées.
-        Une session antérieure à cette version (sans marqueur) garde l'accès
-        jusqu'à sa prochaine connexion : aucun utilisateur connecté n'est
-        bloqué par la mise à jour.
-        """
-        if not _is_logged_in():
-            return None
-        if (request.endpoint or "").startswith("fabsuite_admin."):
-            return None
-        prefixes = current_app.config.get("FABSUITE_ADMIN_ZONE_PATHS") or ()
-        ecritures = current_app.config.get("FABSUITE_ADMIN_ZONE_WRITE_PATHS") or ()
-        in_zone = _path_in_admin_zone(request.path, prefixes)
-        if (
-            not in_zone
-            and request.method in CSRF_METHODS
-            and _path_in_admin_zone(request.path, ecritures)
-        ):
-            in_zone = True
-        if not in_zone:
-            return None
-        limit = _unlock_limit_seconds()
-        if not limit or _UNLOCK_KEY not in session:
-            return None
-        try:
-            unlocked = float(session.get(_UNLOCK_KEY) or 0)
-        except (TypeError, ValueError):
-            unlocked = 0.0
-        if unlocked and time.time() - unlocked <= limit:
-            return None
-
-        target = _safe_next(_requested_next()) or ""
-        unlock_url = url_for("fabsuite_admin.unlock", next=target or None)
-        _audit("admin_zone_locked")
-        if _wants_json():
-            return jsonify(
-                error=ADMIN_UNLOCK_MESSAGE, unlock_url=unlock_url
-            ), 403
-        return redirect(unlock_url)
+    _require_admin_unlock = _make_admin_unlock_guard(
+        "fabsuite_admin.unlock", exempt_prefix="fabsuite_admin."
+    )
 
     @app.route("/robots.txt")
     def _fabsuite_robots():

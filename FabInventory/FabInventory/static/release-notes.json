@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "2.19.0",
+      "date": "2026-12-10",
+      "title": "P62 — la même session que les quatre autres applications",
+      "notes": [
+        "Expiration d'inactivité identique aux quatre autres applications : 120 minutes par défaut, FABSUITE_SESSION_IDLE_MINUTES lue à chaque requête, 0 désactive. La date d'expiration se reporte à chaque action ; les fichiers statiques ne la ravivent pas.",
+        "Verrou court des seuls paramètres : entrer dans /admin/settings redemande le mot de passe, puis expire après 30 minutes (FABSUITE_ADMIN_UNLOCK_MINUTES, 0 désactive). Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien ; un technicien reçoit toujours 403, sans écran de déverrouillage.",
+        "La règle vient de fabsuite_core.auth.init_session_policy, la même copie que les quatre autres applications : FabInventory ne garde que son compte en base, pas une politique à part.",
+        "Le script de conservation de la saisie est désormais celui du socle commun, sans copie locale. Après une écriture pleine page réussie, le brouillon de la page est effacé ; il disparaît aussi à la déconnexion et au plus tard après 2 h.",
+        "Connexion locale et SSO posent les mêmes marqueurs de session. La déconnexion revient avec deconnexion=1 pour vider les brouillons du poste."
+      ]
+    },
+    {
       "version": "2.18.0",
       "date": "2026-12-09",
       "title": "P61 — la coquille commune dans FabInventory",

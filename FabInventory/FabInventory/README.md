@@ -247,7 +247,7 @@ FabInventory/
 ## Tests et mesures
 
 ```bash
-python3 tests/run_all.py        # 44 modules, un processus par module
+python3 tests/run_all.py        # 52 modules, un processus par module
 python3 tools/parc_scale.py --db /tmp/parc-500.db --force --benchmark
 ```
 
@@ -281,6 +281,8 @@ lieu d'être ignorée.
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
 | `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
+| `FABSUITE_SESSION_IDLE_MINUTES` | `120` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Les fichiers statiques ne comptent pas comme une activité. |
+| `FABSUITE_ADMIN_UNLOCK_MINUTES` | `30` | Minutes pendant lesquelles les paramètres d'administration restent ouverts après la ressaisie du mot de passe. `0` désactive le verrou. Les pages courantes ne demandent rien. |
 
 ### Limitation des tentatives de connexion
 
@@ -300,6 +302,18 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.19.0 — 2026-12-10
+
+#### P62 — la même session que les quatre autres applications
+
+- Expiration d'inactivité identique aux quatre autres applications : 120 minutes par défaut, FABSUITE_SESSION_IDLE_MINUTES lue à chaque requête, 0 désactive. La date d'expiration se reporte à chaque action ; les fichiers statiques ne la ravivent pas.
+- Verrou court des seuls paramètres : entrer dans /admin/settings redemande le mot de passe, puis expire après 30 minutes (FABSUITE_ADMIN_UNLOCK_MINUTES, 0 désactive). Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien ; un technicien reçoit toujours 403, sans écran de déverrouillage.
+- La règle vient de fabsuite_core.auth.init_session_policy, la même copie que les quatre autres applications : FabInventory ne garde que son compte en base, pas une politique à part.
+- Le script de conservation de la saisie est désormais celui du socle commun, sans copie locale. Après une écriture pleine page réussie, le brouillon de la page est effacé ; il disparaît aussi à la déconnexion et au plus tard après 2 h.
+- Connexion locale et SSO posent les mêmes marqueurs de session. La déconnexion revient avec deconnexion=1 pour vider les brouillons du poste.
+
+---
 
 ### v2.18.0 — 2026-12-09
 

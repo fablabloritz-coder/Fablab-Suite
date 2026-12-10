@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-10 — FabInventory aligné sur la politique de session des cinq apps
+
+**Objectif** : treizième mission sur `beta`. La mission 12 laissait un écart : FabInventory n'avait ni expiration d'inactivité ni verrou de `/admin/settings`. Décision de Steven : « j'aime l'uniformité, donc il faut appliquer la même règle partout ». Même règle exactement, dans les cinq applications. Aucun tag, `main` intacte.
+
+**Corrigé**
+- **Une seule règle** : `fabsuite_core/auth.py` (5 copies identiques) expose `init_session_policy`, avec la même expiration et la même garde de zone que `init_admin_auth`. FabInventory l'appelle avec ses propres `login_endpoint`, `unlock_endpoint` et `zone_applies` ; il garde ses comptes en base et ne duplique plus la règle.
+- **Inactivité 120 min** : `last_activity` est posé à la connexion locale et SSO FabInventory. La durée vient de `FABSUITE_SESSION_IDLE_MINUTES`, lue à chaque requête (`0` désactive) ; à l'expiration, retour à `/admin/login?session=expired&next=…` avec le message commun.
+- **Verrou `/admin/settings`** : nouvelle page `/admin/unlock` (mot de passe redemandé, 30 min par défaut, `FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` désactive). `admin_unlocked_at = 0` à la connexion : la première entrée demande le mot de passe. Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien. Un technicien reçoit 403, sans écran de déverrouillage. La page de changement de mot de passe imposé reste ouverte, et un changement réussi ouvre la zone.
+- **Saisie** : FabInventory utilise désormais le script commun (`CSRF_SCRIPT`) au lieu d'une copie locale. Le brouillon disparaît aussi après une écriture pleine page réussie : le serveur dépose un marqueur court (`fabsuite_brouillon_soumis`) que le script consomme au chargement suivant. La clé est la page d'origine (`Referer` de même origine, chemin et requête), donc une action qui poste vers une autre route efface bien le brouillon de la page. Une redirection d'erreur ou vers la connexion ne l'efface pas. La déconnexion revient avec `deconnexion=1`, même si la session a déjà expiré, pour vider les brouillons du poste.
+- **Compose** : les deux fichiers FabInventory transmettent `FABSUITE_ADMIN_UNLOCK_MINUTES` (défaut 30).
+- **Version** : FabInventory 2.19.0, notes de release P62 et changelog README générés.
+- **Docs** : `docs/APPLICATIONS.md` corrigé — FabInventory n'est plus exclu de la règle de synchronisation de `fabsuite_core` (le dossier y est depuis le socle commun), les cinq copies doivent rester identiques.
+
+**Vérifié**
+- `FabInventory/tests/test_session_policy.py` : 16 tests OK (défaut 120, variable qui surcharge, `0` désactive, entrée dans les réglages, mauvais mot de passe, ouverture, expiration à 31 min avec session normale encore ouverte, `0` désactive le verrou, technicien 403, lectures d'API et écriture d'inventaire ouvertes, script de brouillon, déconnexion et déconnexion expirée, marqueur d'écriture pleine page sur la page d'origine, absence de marqueur sur erreur ou connexion).
+- `tests/run_all.py` FabInventory : 52 modules OK (51 → 52 avec le nouveau module).
+- `tests/test_brouillon_navigateur.py` (`FABSUITE_E2E=1`) : preuve Chromium réelle en 83 s — expiration à 1 minute, reconnexion, champs et libellé restaurés, toast affiché, `/admin/settings` redirigé vers `/admin/unlock`, mauvais puis bon mot de passe, brouillon absent après une création réussie. Captures : `captures/brouillon-fabinventory/`.
+- Racine : 918 tests OK (5 ignorés), contrat inclus. `ruff check .` OK.
+
+**Portée retenue**
+- Le verrou couvre la page `/admin/settings`, nommée par Steven ; les autres pages `/admin` gardent leur contrôle de rôle. Si « zone d'administration » doit couvrir aussi les comptes, le journal ou la sauvegarde, c'est une décision à prendre, pas un oubli.
+- `FABSUITE_ADMIN_UNLOCK_MINUTES` est transmise par les deux Compose FabInventory et par les cinq services du Compose racine, et documentée dans `.env.example`.
+
+**Non vérifié**
+- Aucune attente réelle de 2 h : la limite a été réglée à 1 minute pour la preuve, et la mécanique est la même que celle testée à 121 minutes en unitaire.
+- Aucun Docker ici : comportement observé sur le serveur de développement, pas sur `servlefchr`.
+- Le parcours SSO FabInventory est couvert par les tests existants et la présence des marqueurs, pas par une connexion réelle à FabDesk.
+
+---
+
 ## 2026-12-10 — Session longue, réglages verrouillés, saisie jamais perdue
 
 **Objectif** : douzième mission sur `beta`. Une session expirée pendant la saisie d'une mission Fabtrack obligeait à se reconnecter et perdait le formulaire. Décision validée : 2 h d'inactivité pour l'usage normal, 30 min de verrou sur les seuls réglages d'administration, brouillon de saisie restauré après reconnexion. Aucun tag, aucune version, `main` intacte.

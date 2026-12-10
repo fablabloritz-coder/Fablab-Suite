@@ -29,7 +29,7 @@ from flask import Flask, Response, render_template, request, redirect, url_for, 
 from markupsafe import Markup
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from pdf_export import (
     build_history_pdf,
@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.18.0"
+APP_VERSION = "2.19.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -204,9 +204,34 @@ app.config["FRAME_ANCESTORS"] = tuple(
 
 # Reverse proxy TLS (Caddy) : TRUSTED_PROXIES liste les reseaux de confiance.
 # Sans la variable, rien ne change : les en-tetes X-Forwarded-* sont ignores.
-from fabsuite_core.auth import init_proxy_support  # noqa: E402
+from fabsuite_core.auth import (  # noqa: E402
+    CSRF_SCRIPT,
+    SESSION_IDLE_MESSAGE,
+    admin_unlock_minutes,
+    init_proxy_support,
+    init_session_policy,
+    mark_draft_saved,
+)
 
 init_proxy_support(app)
+
+# Politique de session commune aux cinq applications : expiration après
+# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut) et verrou
+# court des réglages d'administration (`FABSUITE_ADMIN_UNLOCK_MINUTES`,
+# 30 minutes par défaut). FabInventory garde son propre compte en base : seule
+# l'identité change, la règle vient de `fabsuite_core.auth`. Le verrou ne vise
+# que l'administrateur : un technicien recoit deja 403 sur ces pages.
+init_session_policy(
+    app,
+    login_endpoint="admin_login",
+    unlock_endpoint="admin_unlock",
+    logout_endpoint="admin_logout",
+    admin_zone_paths=("/admin/settings",),
+    zone_applies=lambda: (
+        session.get("admin_role") == ROLE_ADMIN
+        and not session.get("force_password_change")
+    ),
+)
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
@@ -221,219 +246,6 @@ _CSRF_EXEMPT_ENDPOINTS = {
     "api_prof_creer_demande",
     "api_prof_annuler_demande",
 }
-
-_CSRF_SCRIPT = Markup("""<script>
-(function(){var m=document.querySelector('meta[name="csrf-token"]');if(!m)return;var t=m.getAttribute('content');
-function a(r){(r||document).querySelectorAll('form').forEach(function(f){if((f.getAttribute('method')||'get').toLowerCase()!=='post'||f.querySelector('input[name="_csrf_token"]'))return;var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=t;f.appendChild(i);});}
-function s(n){if(!n||n.nodeType!==1)return;if(n.tagName==='FORM')a(n.parentNode||document);else if(n.querySelectorAll)a(n);}
-a(document);if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(x){Array.prototype.forEach.call(x.addedNodes,s);});}).observe(document.documentElement,{childList:true,subtree:true});
-var of=window.fetch;if(of)window.fetch=function(i,o){o=o||{};var md=(o.method||(i&&i.method)||'GET').toUpperCase();if(md!=='GET'&&md!=='HEAD'&&md!=='OPTIONS'){var h=new Headers(o.headers||(i instanceof Request?i.headers:undefined));if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}var sent=of.call(this,i,o);if(md==='GET'||md==='HEAD'||md==='OPTIONS')return sent;return sent.then(function(r){if(r&&r.ok&&window.FabSuiteBrouillon)window.FabSuiteBrouillon.clear();if(r&&r.status===403&&r.clone)r.clone().json().then(function(d){if(d&&d.unlock_url)window.location.href=d.unlock_url;}).catch(function(){});return r;});};
-function jq(){if(!window.jQuery||!window.jQuery.ajaxSetup)return false;window.jQuery.ajaxSetup({headers:{'X-CSRF-Token':t}});window.jQuery(document).on('ajaxSend',function(_e,x){x.setRequestHeader('X-CSRF-Token',t);});return true;}if(!jq())document.addEventListener('DOMContentLoaded',jq);})();
-</script>
-<script>
-/*
- * Brouillon de saisie : ne jamais perdre un formulaire à cause d'une
- * connexion expirée. Les valeurs sont gardées dans le stockage de l'onglet
- * (sessionStorage), puis restaurées au retour sur la même page. Le brouillon
- * disparaît après une écriture réussie et au plus tard après deux heures.
- */
-(function () {
-  var PREFIX = 'fabsuite:brouillon:';
-  var MAX_AGE = 2 * 60 * 60 * 1000;
-  var SKIP = ['password', 'file', 'hidden', 'submit', 'button', 'reset',
-              'image', 'search'];
-  var timer = null;
-  var soumis = false;
-
-  function storage() {
-    try { return window.sessionStorage; } catch (e) { return null; }
-  }
-  function storageKey() { return PREFIX + location.pathname + location.search; }
-  function usable(el) {
-    if (!el || !el.tagName) return false;
-    var tag = el.tagName.toLowerCase();
-    if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return false;
-    if (el.disabled || el.readOnly) return false;
-    if (!el.id && !el.name) return false;
-    if (el.hasAttribute('data-no-draft')) return false;
-    if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) return false;
-    return true;
-  }
-  function collect() {
-    var data = {};
-    var seen = 0;
-    Array.prototype.forEach.call(
-      document.querySelectorAll('input, select, textarea'),
-      function (el) {
-        if (!usable(el)) return;
-        var type = (el.type || '').toLowerCase();
-        if (type === 'radio') {
-          if (!el.checked || !el.name) return;
-          data['radio:' + el.name] = el.value;
-          seen += 1;
-          return;
-        }
-        if (type === 'checkbox') {
-          if (!el.checked) return;
-          data[el.id || el.name] = true;
-          seen += 1;
-          return;
-        }
-        if (el.value === '') return;
-        data[el.id || el.name] = el.value;
-        seen += 1;
-      }
-    );
-    return seen ? {ts: Date.now(), data: data} : null;
-  }
-  function save() {
-    var mem = storage();
-    if (!mem || soumis) return;
-    if (timer) { clearTimeout(timer); timer = null; }
-    try {
-      var snapshot = collect();
-      if (snapshot) mem.setItem(storageKey(), JSON.stringify(snapshot));
-      else mem.removeItem(storageKey());
-    } catch (e) {}
-  }
-  function schedule() {
-    soumis = false;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(save, 400);
-  }
-  function clear() {
-    // Une écriture a réussi : ce brouillon ne doit jamais revenir, sinon le
-    // formulaire ressusciterait une fiche déjà enregistrée (doublon).
-    soumis = true;
-    if (timer) { clearTimeout(timer); timer = null; }
-    var mem = storage();
-    if (!mem) return;
-    try { mem.removeItem(storageKey()); } catch (e) {}
-  }
-  function clearAll() {
-    var mem = storage();
-    if (!mem) return;
-    try {
-      Object.keys(mem).forEach(function (key) {
-        if (key.indexOf(PREFIX) === 0) mem.removeItem(key);
-      });
-    } catch (e) {}
-  }
-  function purgeAfterLogout() {
-    // La déconnexion revient avec deconnexion=1 : rien ne reste pour le
-    // prochain utilisateur du poste.
-    if (!/[?&]deconnexion=1/.test(location.search)) return;
-    clearAll();
-    try {
-      var propre = location.search
-        .replace(/([?&])deconnexion=1&?/, '$1')
-        .replace(/[?&]$/, '');
-      history.replaceState(null, '', location.pathname + propre + location.hash);
-    } catch (e) {}
-  }
-  function notice(el) {
-    if (typeof window.showToast === 'function') {
-      window.showToast('Saisie restaurée après reconnexion.', 'info');
-      return;
-    }
-    if (!document.body) return;
-    var box = document.createElement('div');
-    box.setAttribute('role', 'status');
-    box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;' +
-      'max-width:320px;padding:12px 14px;border-radius:10px;background:#0f172a;' +
-      'color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px #0006';
-    box.textContent = 'Saisie restaurée après reconnexion.';
-    document.body.appendChild(box);
-    setTimeout(function () { box.remove(); }, 9000);
-  }
-  function openHost(el) {
-    if (!el || !el.closest) return;
-    var host = el.closest('.modal, dialog, [role="dialog"]');
-    if (!host) return;
-    if (host.classList.contains('show') || host.hasAttribute('open')) return;
-    if (window.bootstrap && window.bootstrap.Modal) {
-      try { window.bootstrap.Modal.getOrCreateInstance(host).show(); return; }
-      catch (e) {}
-    }
-    host.classList.add('show');
-    host.style.display = 'block';
-    host.removeAttribute('aria-hidden');
-  }
-  function fill(entry, selectsOnly) {
-    var first = null;
-    Object.keys(entry.data).forEach(function (key) {
-      var value = entry.data[key];
-      if (key.indexOf('radio:') === 0) {
-        if (selectsOnly) return;
-        var groupe = document.getElementsByName(key.slice(6));
-        Array.prototype.forEach.call(groupe, function (item) {
-          if (item.value === value && !item.checked) {
-            item.checked = true;
-            first = first || item;
-          }
-        });
-        return;
-      }
-      var el = document.getElementById(key);
-      if (!el && !selectsOnly) {
-        el = document.querySelector('[name="' + String(key).replace(/"/g, '') + '"]');
-      }
-      if (!el) return;
-      if (el.tagName.toLowerCase() === 'select') {
-        if (el.value === value) return;
-        var trouve = false;
-        Array.prototype.forEach.call(el.options, function (option) {
-          if (option.value === value) trouve = true;
-        });
-        if (!trouve) return;
-        el.value = value;
-        first = first || el;
-        return;
-      }
-      if (selectsOnly || el.type === 'checkbox') return;
-      if (el.value !== '') return;
-      el.value = value;
-      first = first || el;
-    });
-    return first;
-  }
-  function restore() {
-    var mem = storage();
-    if (!mem) return;
-    var raw = null;
-    var entry = null;
-    try { raw = mem.getItem(storageKey()); } catch (e) { return; }
-    if (!raw) return;
-    try { entry = JSON.parse(raw); } catch (e) { clear(); return; }
-    if (!entry || !entry.data || !entry.ts || Date.now() - entry.ts > MAX_AGE) {
-      clear();
-      return;
-    }
-    var first = fill(entry, false);
-    if (!first) return;
-    // Un champ peut être dans une fenêtre fermée : on la rouvre.
-    openHost(first);
-    notice(first);
-    // Les listes sont parfois remplies après coup (catégories, services).
-    setTimeout(function () { fill(entry, true); }, 1200);
-    setTimeout(function () { fill(entry, true); }, 3000);
-  }
-
-  document.addEventListener('input', schedule, true);
-  document.addEventListener('change', schedule, true);
-  document.addEventListener('submit', save, true);
-  window.addEventListener('pagehide', save);
-  window.addEventListener('beforeunload', save);
-  purgeAfterLogout();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', restore);
-  } else {
-    restore();
-  }
-  window.FabSuiteBrouillon = {clear: clear, save: save};
-})();
-</script>""")
-
 
 def _csrf_value():
     """Retourne le jeton de la session, en le creant au premier rendu."""
@@ -517,6 +329,12 @@ def _add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
+
+
+@app.after_request
+def _marquer_brouillon_soumis(response):
+    """Apres une ecriture pleine page reussie, le brouillon de la page s'efface."""
+    return mark_draft_saved(response)
 
 
 @app.route("/robots.txt")
@@ -1702,7 +1520,7 @@ def _inject_role():
         "admin_name": nom,
         "admin_initials": initiales,
         "csrf_token": _csrf_value,
-        "csrf_script": _CSRF_SCRIPT,
+        "csrf_script": CSRF_SCRIPT,
     }
 
 
@@ -1905,7 +1723,12 @@ def _require_admin_for_writes():
 app.before_request(_protect_csrf)
 
 
-_PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {"admin_settings", "admin_logout", "static"}
+_PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {
+    "admin_settings",
+    "admin_logout",
+    "admin_unlock",
+    "static",
+}
 
 
 @app.before_request
@@ -1966,6 +1789,19 @@ def _client_ip():
         if not _in_trusted_proxies(address, networks):
             return str(address)
     return str(forwarded[0]) if forwarded else peer_key
+
+
+def _safe_internal_next(value):
+    """N'accepte qu'un chemin interne, jamais une redirection externe."""
+    candidate = (value or "").strip()
+    if not candidate or "\\" in candidate:
+        return None
+    if not candidate.startswith("/") or candidate.startswith("//"):
+        return None
+    parsed = urlsplit(candidate)
+    if parsed.scheme or parsed.netloc:
+        return None
+    return candidate
 
 
 def _login_retry_after(client_ip):
@@ -2291,13 +2127,21 @@ def log_request_duration(response):
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    next_url = _safe_internal_next(request.values.get("next"))
     if session.get('admin_logged_in'):
+        if next_url and _current_role() == ROLE_ADMIN:
+            return redirect(next_url)
         return redirect(
             url_for(
                 'admin_dashboard' if _current_role() == ROLE_ADMIN else 'index'
             )
         )
     error = None
+    notice = (
+        SESSION_IDLE_MESSAGE
+        if request.args.get("session") == "expired"
+        else None
+    )
     if request.method == "POST":
         client_ip = _client_ip()
         retry_after = _login_retry_after(client_ip)
@@ -2323,6 +2167,11 @@ def admin_login():
             session['admin_user_id'] = user['id']
             session['admin_role'] = role
             session['auth_epoch'] = _auth_epoch(db)
+            # Meme politique que les quatre autres applications : l'inactivite
+            # se compte a partir de maintenant et les reglages redemandent le
+            # mot de passe a la premiere entree.
+            session['last_activity'] = time.time()
+            session['admin_unlocked_at'] = 0
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
@@ -2332,6 +2181,8 @@ def admin_login():
             ):
                 session['force_password_change'] = True
                 return redirect(url_for('admin_settings'))
+            if next_url and role == ROLE_ADMIN:
+                return redirect(next_url)
             return redirect(
                 url_for('admin_dashboard' if role == ROLE_ADMIN else 'index')
             )
@@ -2339,13 +2190,17 @@ def admin_login():
         if retry_after:
             return _login_rate_limit_response(retry_after)
         error = "Identifiants incorrects."
-    return render_template("admin/login.html", error=error)
+    return render_template(
+        "admin/login.html", error=error, notice=notice, next_url=next_url or ""
+    )
 
 
 @app.route("/admin/logout")
 def admin_logout():
     session.clear()
-    return redirect(url_for('admin_login'))
+    # Le marqueur demande au navigateur de vider les brouillons de saisie :
+    # sur un poste partage, le suivant ne doit rien retrouver.
+    return redirect(url_for('admin_login', deconnexion=1))
 
 
 @app.route("/admin/")
@@ -2925,6 +2780,52 @@ def admin_export_pdf():
     )
 
 
+@app.route("/admin/unlock", methods=["GET", "POST"])
+def admin_unlock():
+    """Redemande le mot de passe avant d'entrer dans les parametres.
+
+    Meme regle que les quatre autres applications : la session normale reste
+    ouverte, seul l'acces aux reglages redemande le mot de passe, puis expire
+    apres ``FABSUITE_ADMIN_UNLOCK_MINUTES`` (30 minutes par defaut).
+    """
+    next_url = _safe_internal_next(request.values.get("next")) or url_for(
+        "admin_settings"
+    )
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=next_url))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    error = None
+    if request.method == "POST":
+        client_ip = _client_ip()
+        retry_after = _login_retry_after(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
+        db = get_db()
+        user = db.execute(
+            "SELECT * FROM admin_users WHERE id = ?",
+            (session.get("admin_user_id"),),
+        ).fetchone()
+        password = request.form.get("password") or ""
+        if user and user["is_active"] and check_password_hash(
+            user["password_hash"], password
+        ):
+            _clear_login_failures(client_ip)
+            session["admin_unlocked_at"] = time.time()
+            session["last_activity"] = time.time()
+            return redirect(next_url)
+        retry_after = _record_login_failure(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
+        error = "Mot de passe incorrect."
+    return render_template(
+        "admin/unlock.html",
+        error=error,
+        minutes=admin_unlock_minutes(),
+        next_url=next_url,
+    )
+
+
 @app.route("/admin/settings", methods=["GET", "POST"])
 @admin_required
 def admin_settings():
@@ -2966,6 +2867,8 @@ def admin_settings():
             )
             db.commit()
             session['auth_epoch'] = new_epoch
+            # La ressaisie du mot de passe ouvre aussi la zone des reglages.
+            session["admin_unlocked_at"] = time.time()
             session.pop("force_password_change", None)
             flash("Mot de passe modifié.", "success")
             return redirect(url_for('admin_dashboard'))
