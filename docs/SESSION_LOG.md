@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-10 — PretGo 1.33.2 : le menu Admin repasse au-dessus du contenu
+
+**Objectif** : sur `/etiquettes`, le menu déroulant « Admin » passait derrière la première carte de la page ; Steven signalait le même défaut sur d'autres onglets. Corriger à la source, une seule règle, et le couvrir par un test navigateur.
+
+**Cause**
+- `.fs-onglets` (barre d'onglets de l'en-tête, `fabsuite-anim.css`) porte `isolation: isolate`, nécessaire au fond glissant de l'onglet actif. Ce contexte d'empilement enferme le `z-index: 1000` du `.dropdown-menu`.
+- Les cartes Bootstrap sont `position: relative` sans `z-index` : peintes après l'en-tête dans l'ordre du document, elles recouvrent la fin du menu.
+- Mesuré à 1440 × 900 : 8 entrées recouvertes sur `/etiquettes` (jusqu'à « Liste rouge »), 2 sur l'accueil, 5 sur `/personnes`. Retirer `isolation` suffisait à tout débloquer, mais cassait le fond glissant de l'onglet : le contexte a donc été posé sur l'en-tête.
+
+**Corrigé**
+- `PretGo/static/css/style.css`, règle `.navbar.pg-entete` : `position: relative` et `z-index: 3`, une seule fois pour tous les écrans. Sous les modales (1050) et sous le menu de profil (1080).
+- Les cinq copies de `fabsuite_core` restent identiques : aucune n'est modifiée, le contrat `test_les_copies_de_fabsuite_core_sont_identiques` reste vert.
+- `tests/e2e/test_pretgo_menu.py` : sur `/etiquettes` et l'accueil en 1600 × 900, chaque entrée du menu doit recevoir le clic au point central de son rectangle, puis la dernière entrée est cliquée et doit ouvrir `/admin/rentree`.
+- Version PretGo 1.33.2 avec sa note ; changelog README régénéré ; `docs/STYLE-FABSUITE.md` gagne la règle 1.8.
+
+**Vérifié**
+- Test rouge sans le correctif (échec sur `menu-admin-au-dessus-etiquettes`), vert avec.
+- Captures avant/après 1440 × 900 sur `/etiquettes`, l'accueil, `/personnes` et `/prets/nouveau` : menu entier et cliquable après.
+
+**Non vérifié**
+- Les quatre autres applications gardent leur copie de `fabsuite-anim.css` avec `isolation: isolate` : la même famille de défaut peut y exister, hors du périmètre de cette mission.
+- À 1440 px l'en-tête déborde (logo rogné à gauche, « Admin » et le compte coupés à droite) : la barre ne bascule en hamburger que jusqu'à 1439,98 px. Défaut distinct, non corrigé ici.
+
+**Prochaine action** : fusionner la PR après CI verte, puis décider si la règle d'en-tête rejoint les autres applications et si le palier 1400–1439 px doit s'étendre.
+
 ## 2026-12-10 — Bêta arrêtée : Docker snap refuse `no-new-privileges`, garde-fou dans les deux scripts
 
 **Objectif** : la bêta ne démarrait plus sur `servlefchr` après la fusion de `beta` dans `main` (PR #262). Trouver la cause, la corriger et l'inscrire dans le dépôt pour qu'elle ne revienne pas.

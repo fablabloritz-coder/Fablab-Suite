@@ -12,6 +12,9 @@ name: Tests e2e navigateur
 # FabHome depuis l'administration, vérifie l'aperçu live et la persistance
 # après rechargement, puis compare trois captures (desktop sombre, desktop
 # clair, mobile) aux références de tests/e2e/snapshots/fabhome-launchpad.
+# Un huitième test vérifie l'empilement du menu admin PretGo : il ouvre le menu
+# sur /etiquettes et sur l'accueil et contrôle que chaque entrée reçoit le clic
+# au lieu d'être recouverte par une carte.
 # Le nom du job reste « Cinq scénarios Playwright » : c'est le check
 # requis par la protection de main.
 #

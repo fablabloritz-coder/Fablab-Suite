@@ -814,6 +814,17 @@ body {
     box-shadow: none;
     min-height: 64px;
     padding: 0;
+    /* L'en-tete est toujours au-dessus du contenu.
+       `.fs-onglets` (fabsuite-anim.css) pose `isolation: isolate`, necessaire
+       au fond glissant de l'onglet actif : ce contexte d'empilement y enferme
+       le `z-index` du `.dropdown-menu`. Les cartes Bootstrap, elles, sont
+       `position: relative` sans `z-index` et peignent apres l'en-tete dans
+       l'ordre du document, donc par-dessus la fin du menu admin. Un contexte
+       d'empilement sur l'en-tete entier remet chaque menu au-dessus du
+       contenu, sur tous les ecrans, une seule fois. La valeur 3 reste sous
+       les modales Bootstrap (1050) et sous le menu de profil (1080). */
+    position: relative;
+    z-index: 3;
 }
 
 .pg-entete .pg-entete-boite {
