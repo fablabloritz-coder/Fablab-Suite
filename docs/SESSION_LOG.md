@@ -6,6 +6,23 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Mission 17 : beta passe dans main, GUI 2.15 et cinq releases
+
+**Objectif** : rendre `main` à jour pour que `run_fabsuite_ssh.ps1 -Update` télécharge le GUI 2.15 sur le poste de Steven.
+
+**Fait**
+- PR #262 `beta` → `main` fusionnée en `4929ab8` (42 commits, sans conflit : `main` était un ancêtre de `beta`).
+- CI complète verte sur `bf4fbec` : tests racine, contrat FabSuite, notes et changelogs, FabInventory, cinq scénarios Playwright.
+- `Auto release` a posé les cinq tags sur `4929ab8` et publié leurs releases : FabHome 1.41.1, Fabtrack 2.24.1, FabBoard 3.20.1, PretGo 1.33.1, FabInventory 2.19.1.
+- Correction avant fusion : l'animation de page gardait un `transform` sur `<main>`, ce qui plaçait les modales Bootstrap sous leur voile et rendait leurs boutons inaccessibles. Les cinq copies de `fabsuite-anim.css` ne le conservent plus ; la note figure dans les cinq versions.
+- `main` : `$cacheSchemaVersion = 17`, badge du GUI `v2.15`.
+
+**Vérifié**
+- `origin/main` = `4929ab8` ; les cinq tags pointent `4929ab8` et chaque release a un corps non vide.
+- `fabhome-v1.40.0` et `fabinventory-v2.17.0` existaient déjà depuis le 08/12 ; aucun tag rétroactif créé.
+
+**Prochaine action** : lancer `run_fabsuite_ssh.ps1 -Update` sur le poste de Steven et vérifier le badge `v2.15` dans la fenêtre.
+
 ## 2026-12-10 — Mission 16 : debug coupé, limite de connexion unique, cookie Secure vérifié
 
 **Objectif** : trois durcissements sur `beta`, sans nouvelle fonctionnalité et sans changer l'interface. `main` intacte, aucun tag.
