@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-09 — PretGo : la coquille commune, boutons tactiles intacts
+
+**Objectif** : amener PretGo a la coquille de FabHome, FabInventory et FabTrack sans retirer de fonction ni rapetisser les boutons. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 1.33.0 inchangee.
+
+- **En-tete** : encre `#292d30`, 64 px + filet de 5 px bleu PretGo `#0369a1`, marge 24 px. Les dix entrees restent (Accueil, Nouveau Pret, Reservations, Retour, Alertes, Tournee, Longue duree, Recherche, Historique, Etiquettes) et la barre se replie sous 1400 px ; aucun debordement a 1440, 1280 ou 390 px.
+- **Compte** : une seule fois, a droite. Deconnecte, un bouton « Connexion » 44 px ; connecte, la pastille d'initiales 30 px du selecteur de profil, avec « Changer de profil » et « Se deconnecter ». Le profil dans le corps, le lien Admin deconnecte et le doublon « Deconnexion » du menu Admin sont retires ; les outils Admin restent.
+- **Contenu** : 1200 px centres, marges 28 px, titres 26 px en 700. Cartes blanches (y compris les tuiles de chiffres), bordure 1 px `#e3e5ea`, rayon 12 px, sans ombre ; les bordures semantiques (`border-danger`, `border-start`) sont preservees. Boutons tactiles inchanges : 48 px, 56 px en grand, cartes d'action 130 px (100 px sous 768 px) ; seules les transitions passent a 140 ms. Pied de 44 px a deux zones, sans nom d'application ni version.
+- **Connexion** : icone seule 34 px dans la barre, via `logo_url` (`icon-192.png`). Le back-office garde la meme coquille.
+- **Mouvements** : `fabsuite-tokens.css` et `fabsuite-anim.css` charges ; `fs-anim-page`, `fs-anim-carte`, `fs-anim-bouton` poses une fois par element ; `prefers-reduced-motion` respecte.
+- **Logo combo** : **absent du depot**. Le gabarit garde le repli `PretGo.png` 32 px + nom et detecte automatiquement `PretGo/static/img/combo_pretgo.png` (ou `static/combo_pretgo.png`). Des que Steven pose le fichier, il passe a 40 px (34 px sous 700 px) sans autre changement. Aucun logo n'a ete redessine.
+
+**Verifie**
+- Captures Playwright avant/apres 1440/1280/390 px de l'accueil, de la tournee du jour, de la fiche et de la connexion, plus trois captures sombres et le menu mobile. Dossier `artifacts/coquille-pretgo-1.33.0/` (non versionne). Aucun debordement horizontal.
+- Mesures : en-tete 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), bouton 48 px, carte d'action 170 px, transitions 140 ms, connexion 34x34. Les pages `/admin/reglages` et `/admin/rentree` gardent leurs bordures rouges 2 px et 4 px.
+- PretGo : **418 tests OK** ; racine **789 tests OK** (5 ignores) ; contrat **25 tests OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees : captures sur la base de demonstration.
+- Le rendu du combo (fichier absent), le rendu sur l'ecran et le doigt de Steven.
+- La fiche detaillee a 390 px comprime toujours la rangee objet, comme avant ce lot ; non corrige ici.
+
+**Prochaine action** : Steven pose `PretGo/static/img/combo_pretgo.png` sur `beta`, puis ouvre l'accueil, la tournee et la fiche a 1440, 1280 et 390 px, en clair et en sombre.
+
 ## 2026-12-09 — FabTrack : la coquille commune
 
 **Objectif** : amener FabTrack à la coquille de FabHome et FabInventory sans retirer de fonction. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 2.24.0 inchangée.

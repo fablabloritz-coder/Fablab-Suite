@@ -8,7 +8,9 @@
     <title>{% block title %}PretGo{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet" integrity="sha384-DeN988K4Vg0cDrUgVHjrVM0+ogMrXsv0AZYIH40/9VGpjC7zi8TFGdnPwL1EkU/T" crossorigin="anonymous">
-    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.0-coquille6" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='PretGo.png') }}">
@@ -21,7 +23,7 @@
             --primary-dark: {{ theme.couleur_navbar }};
         }
         .navbar {
-            background: linear-gradient(135deg, {{ theme.couleur_navbar }}, {{ theme.couleur_primaire }}) !important;
+            background: #292d30 !important;
         }
         .btn-primary {
             background-color: {{ theme.couleur_primaire }} !important;
@@ -56,22 +58,25 @@
         }
     </style>
     {% if theme.mode_sombre %}
-    <link href="{{ url_for('static', filename='css/dark-mode.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.0-coquille6" rel="stylesheet">
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% include "fabsuite_sso/bandeau.html" %}
     <!-- Barre de navigation principale -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary" aria-label="Navigation principale">
-        <div class="container-fluid">
-            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('core.index') }}">
-                {% if theme.logo %}
-                <img src="{{ url_for('static', filename=theme.logo) }}" alt="{{ theme.nom_application }}" height="32" class="d-inline-block" style="border-radius:4px;">
+    <nav class="navbar navbar-expand-xxl navbar-dark bg-primary pg-entete" aria-label="Navigation principale">
+        <div class="container-fluid pg-entete-boite">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('core.index') }}" aria-label="PretGo, accueil">
+                {% if brand_logo %}
+                <img class="pg-logo" src="{{ url_for('static', filename=brand_logo) }}" alt="PretGo">
+                {% elif theme.logo %}
+                <img class="pg-logo-repli" src="{{ url_for('static', filename=theme.logo) }}" alt="{{ theme.nom_application }}" height="32" style="border-radius:4px;">
+                <span class="pg-marque-nom">{{ theme.nom_application }}</span>
                 {% else %}
-                <img src="{{ url_for('static', filename='PretGo.png') }}" alt="PretGo" height="32" class="d-inline-block">
+                <img class="pg-logo-repli" src="{{ url_for('static', filename='PretGo.png') }}" alt="PretGo" height="32">
+                <span class="pg-marque-nom">{{ theme.nom_application }}</span>
                 {% endif %}
-                <span>{{ theme.nom_application }}</span>
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">
                 <span class="navbar-toggler-icon"></span>
@@ -187,31 +192,22 @@
                                 <i class="bi bi-exclamation-octagon"></i> Liste rouge</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('admin.admin_rentree') }}">
                                 <i class="bi bi-calendar2-event"></i> Rentrée scolaire</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item text-danger" href="{{ url_for('fabsuite_admin.logout') }}">
-                                <i class="bi bi-box-arrow-right"></i> Déconnexion</a></li>
                         </ul>
-                    </li>
-                    {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link btn-nav btn-nav-admin" href="{{ url_for('fabsuite_admin.login') }}">
-                            <i class="bi bi-shield-lock-fill"></i> Admin
-                        </a>
                     </li>
                     {% endif %}
                 </ul>
+
+                <!-- Compte : une seule fois, à droite. Le sélecteur de profil
+                     de la suite devient « Connexion » une fois déconnecté. -->
+                <div class="pg-compte{% if not fs_profil.authentifie %} pg-compte--invite{% endif %}">
+                    {% include "fabsuite_profil/selecteur.html" %}
+                </div>
             </div>
         </div>
     </nav>
 
     <!-- Contenu principal -->
-    <main class="container-fluid py-3 px-3 px-md-4" role="main">
-        {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, hors
-           de la barre de navigation dont les boutons ne changent pas. #}
-        <div class="fs-profil-barre">
-            {% include "fabsuite_profil/selecteur.html" %}
-        </div>
-
+    <main class="pg-contenu py-3" role="main">
         <!-- Messages flash -->
         <div aria-live="polite" aria-atomic="false">
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -238,9 +234,28 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Footer -->
-    <footer class="text-center text-muted py-3 mt-4 border-top">
-        <small>PretGo &mdash; Données stockées localement &mdash; <a href="#" class="text-muted" onclick="showUpdatesModal(); return false;"><i class="bi bi-stars me-1"></i>Nouveautés</a></small>
+    <script>
+    // Mouvements communs : une seule fois par element, tailles inchangees.
+    (function () {
+        var main = document.querySelector('main.pg-contenu');
+        if (!main) return;
+        main.classList.add('fs-anim-page');
+        requestAnimationFrame(function () { main.classList.add('fs-joue'); });
+        main.querySelectorAll('.card, .stat-card')
+            .forEach(function (el) { el.classList.add('fs-anim-carte'); });
+        main.querySelectorAll('.btn')
+            .forEach(function (el) { el.classList.add('fs-anim-bouton'); });
+    })();
+    </script>
+
+    <!-- Pied de page : deux zones, sans nom d'application ni version. -->
+    <footer class="pg-pied no-print">
+        <div class="pg-pied-boite">
+            <span class="pg-pied-marque">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</span>
+            <a class="pg-pied-lien" href="#" onclick="showUpdatesModal(); return false;">
+                <i class="bi bi-stars me-1"></i>Nouveautés
+            </a>
+        </div>
     </footer>
 
     <!-- Modal Nouveautés (affiché une fois par version) -->

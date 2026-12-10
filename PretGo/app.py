@@ -170,7 +170,21 @@ init_admin_auth(
     legacy_must_change=_legacy_must_change,
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
     forgot_password_url=_forgot_password_url,
+    logo_url='/static/icon-192.png',
 )
+
+
+@app.context_processor
+def _inject_brand_logo():
+    """Logo combo PretGo s'il est present dans le depot.
+
+    Steven pose le fichier ; tant qu'il manque, l'en-tete garde l'icone et
+    le nom. Aucun logo n'est redessine ici.
+    """
+    for rel in ('img/combo_pretgo.png', 'combo_pretgo.png'):
+        if os.path.exists(os.path.join(app.static_folder, rel)):
+            return {'brand_logo': rel}
+    return {'brand_logo': None}
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
