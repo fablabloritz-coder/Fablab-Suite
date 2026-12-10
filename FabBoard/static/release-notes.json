@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.20.2",
+      "date": "2026-12-10",
+      "title": "Médias et Slides vérifiés sur une base vide",
+      "notes": [
+        "Les pages Médias et Slides sont maintenant testées sur une base vide : elles s'affichent sans erreur et leurs boutons répondent.",
+        "Le pied de l'aperçu des slides ne garde plus le nom et la durée de la slide supprimée.",
+        "La page Médias et la page Slides restent protégées par la connexion administrateur."
+      ]
+    },
+    {
       "version": "3.20.1",
       "date": "2026-12-10",
       "title": "Mode debug coupé et limite de connexion unique",

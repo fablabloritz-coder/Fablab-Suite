@@ -46,6 +46,35 @@ retirée, aucun contenu de page modifié.
   et capturé avec Chromium seulement.
 - Mode sombre : l'en-tête reste encre dans les deux thèmes, mais seules les
   pages claires ont été capturées.
+## 2026-12-10 — FabBoard 3.20.2 : Médias et Slides vérifiées sur une base vide
+
+**Objectif** : `/medias` et `/slides` n'avaient jamais été ouvertes depuis leur création. Vérifier qu'elles s'affichent, que leurs boutons répondent et qu'elles ne tombent pas en erreur sur une base neuve, puis figer cela par des tests.
+
+**Constaté, navigateur réel**
+- FabBoard lancé sur une copie avec base neuve (compte admin, mot de passe changé à la première connexion).
+- `/medias` : grille vide « Aucun média », filtres Tous / Images / Vidéos répondent, upload d'une image réelle puis suppression par la modale fonctionnent. Aucune erreur 500, aucune exception JavaScript.
+- `/slides` : la slide par défaut s'affiche, le bouton Ajouter ouvre la modale avec les 17 gabarits et les 2 écrans, la suppression de toutes les slides affiche « Aucune slide créée » et la page tient au rechargement.
+- Défaut trouvé : après « supprimer toutes les slides » (ou une seule), le pied de l'aperçu gardait « Grille (3×2) · Durée : 30s · Écran 1 » alors que rien n'est sélectionné.
+- La modale « Nouveautés » s'ouvre une fois par version et par navigateur : comportement voulu, fermé par « J'ai compris » avant les captures.
+
+**Corrigé**
+- `FabBoard/static/js/slides.js` : `resetPreviewInfo()` remet « Aucune slide » et vide la durée après suppression d'une slide ou de toutes.
+- `FabBoard/tests/test_pages_medias_slides.py` : 9 tests sur base vide (pages 200, `/api/medias` vide, upload puis suppression, `/api/slides` vide avec gabarits et widgets, suppression totale idempotente, redirection sans connexion, pied d'aperçu réinitialisé).
+- Version FabBoard 3.20.2 avec sa note ; changelog README régénéré.
+- Captures dans `artifacts/fabboard-medias-slides/`.
+
+**Vérifié**
+- Suite FabBoard : 267 tests OK. Nouveau module : 9 tests OK.
+- Navigateur : pied d'aperçu passé de « Petit (1×1) · Durée : 5s » à « Aucune slide » après la suppression, capture `slides-base-vide-corrige.png`.
+- `changelog_gen.py --check` et `release_notes_gen.py --check` verts.
+
+**Non vérifié**
+- Les icônes des widgets sont des emojis (📊, 📋) : dans le navigateur de test, sans police emoji, elles s'affichent en carrés vides. Rendu normal attendu sur un poste Windows, non observable ici.
+- Le glisser-déposer de l'ordre des slides dépend de SortableJS chargé depuis un CDN : non exercé.
+- Suppression d'un média : le message d'erreur en cas d'échec serveur n'est pas affiché, défaut non corrigé (comportement à décider).
+- `/api/medias` reste lisible sans connexion ; les écritures sont protégées. Non modifié (décision d'accès).
+
+**Prochaine action** : fusionner la PR après CI verte ; décider si `/api/medias` doit demander la connexion et si les messages d'erreur d'upload et de suppression doivent être visibles.
 
 ## 2026-12-10 — PretGo 1.33.2 : le menu Admin repasse au-dessus du contenu
 
