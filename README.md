@@ -6,16 +6,15 @@ Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Do
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.41.0 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.0 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.0 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.0 |
-| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.0 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.41.1 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.1 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.1 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.1 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.1 |
 
 Ces versions sont celles du code (`APP_VERSION`) sur `beta`, au 10/12/2026. Les derniers tags
-publiés sur GitHub datent du 08/12/2026 et restent en retard sur deux applications :
-`fabhome-v1.40.0` (code 1.41.0) et `fabinventory-v2.17.0` (code 2.19.0). Fabtrack, PretGo et
-FabBoard n'ont pas d'écart entre le code et le tag.
+publiés sur GitHub datent du 08/12/2026 : les cinq applications sont en avance sur leur tag et
+seront taguées à la publication sur `main`.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
 
@@ -697,7 +696,9 @@ local. Tableau des réglages réellement lus par le code (hors Docker) :
 | FabBoard | 5580 | `FABBOARD_PORT`, `FABTRACK_URL`, `FABBOARD_FABTRACK_CACHE_TTL`, `FLASK_DEBUG` | `PORT` est **ignoré** : sans `FABBOARD_PORT`, l'app écoute sur 5580 |
 | PretGo | 5000 | — | Port fixé dans `app.py` (aucune variable de port) |
 | FabHome | 3000 | `PORT`, `FABHOME_APP_PORT` (prioritaire), `FABHOME_DB`, `FABHOME_DATA`, `FLASK_DEBUG` | Base `data/fabhome.db` et dossier `data/` par défaut, déplaçables par `FABHOME_DB`/`FABHOME_DATA` |
-| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `FLASK_DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+
+`FLASK_DEBUG` n'active le mode debug que s'il vaut exactement `1`, dans les cinq applications. Sans variable, ou avec `true`, `yes` ou `0`, la console Werkzeug reste coupée.
 
 Les cinq applications lisent aussi `FRAME_ANCESTORS` (origines séparées par des espaces ou des
 virgules) pour autoriser un parent à les afficher dans une iframe, par exemple

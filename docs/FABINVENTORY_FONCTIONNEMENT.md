@@ -66,8 +66,10 @@ deviennent gênants.
   noms de fichiers CSV.
 - Les guides Markdown sont rendus par `marked` puis filtrés par `DOMPurify`.
 - Le mot de passe admin par défaut déclenche une alerte dans le dashboard ;
-  `SESSION_COOKIE_SAMESITE=Lax` et `HTTPONLY` sont actifs, `Secure` si
-  `COOKIE_SECURE=1`.
+  `SESSION_COOKIE_SAMESITE=Lax` et `HTTPONLY` sont actifs. `Secure` est
+  automatique quand la requête arrive en HTTPS par un proxy de confiance
+  (`TRUSTED_PROXIES` + `X-Forwarded-Proto: https`) ; `COOKIE_SECURE=1` reste
+  possible pour le forcer.
 - **Reste à trancher :** les écritures inventaire publiques (upload, flags,
   roadmap) ne sont pas encore protégées. La lecture publique est conservée.
 

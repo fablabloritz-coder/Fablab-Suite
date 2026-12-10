@@ -288,6 +288,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.41.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+
+---
+
 ### v1.41.0 — 2026-12-09
 
 #### P62 — la coquille commune FabLab Suite

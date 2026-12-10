@@ -241,6 +241,12 @@ HTTPS, et rester sans `Secure` en HTTP simple. Un seul réglage décide :
   défaut ; pour couper la confiance, mettez une valeur qui n'est pas un réseau,
   par exemple `TRUSTED_PROXIES=none`.
 
+Le cookie passe en `Secure` sans `COOKIE_SECURE` : le critère est un pair TCP
+dans `TRUSTED_PROXIES` **et** un `X-Forwarded-Proto: https` (ou une requête
+TLS directe). `COOKIE_SECURE=1` reste accepté pour forcer le drapeau, mais il
+n'est plus nécessaire derrière Caddy. En HTTP simple, le cookie reste
+utilisable, sans `Secure`.
+
 La plage `/16` couvre **nos** sous-réseaux Docker, et rien d'autre :
 `10.83.0.0/24` quand les cinq applications partagent le projet stable, et
 `10.83.1.0/24` à `10.83.5.0/24` quand chaque application a son propre projet

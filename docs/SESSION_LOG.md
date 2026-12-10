@@ -6,6 +6,22 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Mission 16 : debug coupé, limite de connexion unique, cookie Secure vérifié
+
+**Objectif** : trois durcissements sur `beta`, sans nouvelle fonctionnalité et sans changer l'interface. `main` intacte, aucun tag.
+
+**Modifié**
+- **Mode debug** : `fabsuite_core/config.py` (cinq copies identiques) gagne `debug_enabled()` ; les cinq `app.py` l'appellent. Sans `FLASK_DEBUG=1`, le serveur démarre sans la console Werkzeug. Fabtrack et FabBoard passaient par défaut à `1` hors Docker ; FabInventory lisait `DEBUG`, elle lit maintenant `FLASK_DEBUG` comme les autres. `FLASK_DEBUG=true` ou `yes` ne suffit plus.
+- **Limite de connexion** : la règle du noyau passe de 5 échecs par minute à **5 échecs par IP sur 15 minutes**, la plus stricte des deux. FabInventory garde son propre compteur (Réponse 429 et `Retry-After`) mais lit `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` et `LOGIN_LOCKOUT_SECONDS` depuis `fabsuite_core.auth` : aucun chiffre recopié.
+- **Cookie Secure** : déjà en place sur `beta` depuis les missions TLS 6 et 7. Vérifié et couvert : `TRUSTED_PROXIES` + `X-Forwarded-Proto: https` suffit, sans `COOKIE_SECURE` ; en HTTP simple, le cookie reste sans `Secure`. Le critère est écrit dans `docs/ACCES_TLS.md`.
+
+**Tests**
+- `tests/test_hardening.py` : défaut coupé dans les cinq `app.py`, `FLASK_DEBUG=1` active encore le debug, cinquième échec puis blocage encore présent après 61 secondes, FabInventory sans chiffre recopié, cookie `Secure` derrière un proxy de confiance et absent pour un pair non fiable.
+- Les cinq versions passent en patch (FabHome 1.41.1, Fabtrack 2.24.1, PretGo 1.33.1, FabBoard 3.20.1, FabInventory 2.19.1), avec notes de version et changelog.
+
+**Non vérifié**
+- Aucun accès HTTPS réel derrière un proxy dans cette session : le cookie est vérifié par le client de test Flask, pas par Caddy sur `servlefchr`.
+
 ## 2026-12-10 — Coquille du GUI en sept vues, menu fixe à gauche
 
 **Objectif** : quinzième mission sur `beta`. La maquette validée par Steven (« celle du bas me plait beaucoup plus ») remplace la colonne unique du GUI par une fenêtre à menu latéral fixe. Aucune fonction perdue, aucune app touchée, `main` intacte, aucun tag.

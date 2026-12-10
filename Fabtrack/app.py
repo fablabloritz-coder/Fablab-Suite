@@ -146,6 +146,7 @@ def too_large(e):
 # ── Lancement ──
 
 if __name__ == '__main__':
+    from fabsuite_core.config import debug_enabled
     init_db()
     print("\n" + "="*50)
     print(f"  🏭 FabTrack v{APP_VERSION} — Suivi Consommation Fablab")
@@ -153,5 +154,5 @@ if __name__ == '__main__':
     print("  📍 http://localhost:5555")
     print("  📍 Réseau: http://<IP>:5555")
     print("="*50 + "\n")
-    debug_mode = os.environ.get('FLASK_DEBUG', '1').lower() in ('1', 'true', 'yes')
+    debug_mode = debug_enabled()
     app.run(host='0.0.0.0', port=5555, debug=debug_mode)

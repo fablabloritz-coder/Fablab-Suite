@@ -76,6 +76,19 @@ def set_param(db, key, value):
     db.commit()
 
 
+def debug_enabled(environ=None):
+    """Vrai seulement si ``FLASK_DEBUG`` vaut exactement ``1``.
+
+    Sans variable, ou avec toute autre valeur, le mode debug reste coupé :
+    la console Werkzeug ouvre une exécution de code à distance à qui atteint
+    le port. Une application lancée hors Docker ne doit donc jamais démarrer
+    en debug par défaut. ``FLASK_DEBUG=1`` reste possible pour un diagnostic
+    volontaire.
+    """
+    source = os.environ if environ is None else environ
+    return source.get("FLASK_DEBUG", "0") == "1"
+
+
 def get_all_params(db):
     """Retourne tous les paramètres sous forme de dict {cle: valeur}."""
     try:

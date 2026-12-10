@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.20.1",
+      "date": "2026-12-10",
+      "title": "Mode debug coupé et limite de connexion unique",
+      "notes": [
+        "Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.",
+        "La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute."
+      ]
+    },
+    {
       "version": "3.20.0",
       "date": "2026-12-08",
       "title": "P57 — mode SSO, mode local et mode secours",

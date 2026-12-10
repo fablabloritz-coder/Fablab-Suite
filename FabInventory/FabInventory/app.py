@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.19.0"
+APP_VERSION = "2.19.1"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -171,11 +171,9 @@ if os.environ.get("COOKIE_SECURE", "0") == "1":
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 
-# Limitation des tentatives de connexion : 5 echecs par IP sur 15 minutes.
 # TRUSTED_PROXIES est une liste d'IP/CIDR de reverse proxies de confiance.
-app.config["LOGIN_MAX_ATTEMPTS"] = 5
-app.config["LOGIN_WINDOW_SECONDS"] = 15 * 60
-app.config["LOGIN_LOCKOUT_SECONDS"] = 15 * 60
+# La limitation des tentatives vient de `fabsuite_core.auth` (plus bas) :
+# aucun chiffre n'est recopie ici.
 app.config["TRUSTED_PROXIES"] = ()
 
 
@@ -206,6 +204,8 @@ app.config["FRAME_ANCESTORS"] = tuple(
 # Sans la variable, rien ne change : les en-tetes X-Forwarded-* sont ignores.
 from fabsuite_core.auth import (  # noqa: E402
     CSRF_SCRIPT,
+    LOGIN_MAX_FAILURES,
+    LOGIN_WINDOW_SECONDS,
     SESSION_IDLE_MESSAGE,
     admin_unlock_minutes,
     init_proxy_support,
@@ -214,6 +214,12 @@ from fabsuite_core.auth import (  # noqa: E402
 )
 
 init_proxy_support(app)
+
+# Limitation des tentatives de connexion : regle unique de `fabsuite_core.auth`
+# (5 echecs par IP sur 15 minutes). Le verrou dure la meme fenetre.
+app.config["LOGIN_MAX_ATTEMPTS"] = LOGIN_MAX_FAILURES
+app.config["LOGIN_WINDOW_SECONDS"] = LOGIN_WINDOW_SECONDS
+app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
 
 # Politique de session commune aux cinq applications : expiration après
 # inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut) et verrou
@@ -9196,5 +9202,7 @@ def _injecter_sante_sso():
 
 
 if __name__ == "__main__":
+    from fabsuite_core.config import debug_enabled
+
     port = int(os.environ.get("PORT", 5590))
-    app.run(host="0.0.0.0", port=port, debug=os.environ.get("DEBUG", "0") == "1")
+    app.run(host="0.0.0.0", port=port, debug=debug_enabled())

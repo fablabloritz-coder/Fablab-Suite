@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.19.1",
+      "date": "2026-12-10",
+      "title": "Mode debug coupé et limite de connexion unique",
+      "notes": [
+        "Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.",
+        "FabInventory lit `FLASK_DEBUG` comme les autres applications ; `DEBUG=1` seul n'ouvre plus la console.",
+        "La limitation de connexion reste à 5 échecs par IP sur 15 minutes, mais ses valeurs viennent désormais de `fabsuite_core.auth` : aucun chiffre recopié."
+      ]
+    },
+    {
       "version": "2.19.0",
       "date": "2026-12-10",
       "title": "P62 — la même session que les quatre autres applications",

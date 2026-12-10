@@ -56,9 +56,12 @@ SESSION_SECRET_CONTEXT = "fabsuite-session"
 AUDIT_FILENAME = "audit.log"
 AUDIT_MAX_BYTES = 2 * 1024 * 1024
 
-# Limitation des tentatives de connexion : 5 échecs par IP et par minute.
+# Limitation des tentatives de connexion : 5 échecs par IP et par quart
+# d'heure. C'est la règle la plus stricte des deux historiques (FabInventory
+# bloquait déjà 15 minutes) ; elle s'applique maintenant aux cinq applications.
 LOGIN_MAX_FAILURES = 5
-LOGIN_WINDOW_SECONDS = 60
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_WINDOW_MINUTES = LOGIN_WINDOW_SECONDS // 60
 
 # Expiration de session par inactivité. Un poste partagé (salle informatique)
 # ne doit pas laisser une session administrateur ouverte indéfiniment, mais
@@ -1064,7 +1067,10 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
             ip = _client_ip()
             if _login_limited(ip):
                 _audit("login_blocked")
-                error = "Trop de tentatives. Réessayez dans une minute."
+                error = (
+                    "Trop de tentatives. Réessayez dans "
+                    f"{LOGIN_WINDOW_MINUTES} minutes."
+                )
             else:
                 username = request.form.get("username", "")
                 password = request.form.get("password", "")
@@ -1153,7 +1159,10 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
             ip = _client_ip()
             if _login_limited(ip):
                 _audit("unlock_blocked")
-                error = "Trop de tentatives. Réessayez dans une minute."
+                error = (
+                    "Trop de tentatives. Réessayez dans "
+                    f"{LOGIN_WINDOW_MINUTES} minutes."
+                )
             elif _store().verify(
                 DEFAULT_ADMIN_USERNAME, request.form.get("password", "")
             ):

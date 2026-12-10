@@ -237,6 +237,7 @@ if __name__ == '__main__':
     import signal
     import subprocess
     import sys
+    from fabsuite_core.config import debug_enabled
 
     PORT = 5000
 
@@ -279,4 +280,4 @@ if __name__ == '__main__':
         from waitress import serve
         serve(app, host='0.0.0.0', port=PORT, threads=4)
     except ImportError:
-        app.run(host='0.0.0.0', port=PORT, debug=False)
+        app.run(host='0.0.0.0', port=PORT, debug=debug_enabled())
