@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Bêta arrêtée : Docker snap refuse `no-new-privileges`, garde-fou dans les deux scripts
+
+**Objectif** : la bêta ne démarrait plus sur `servlefchr` après la fusion de `beta` dans `main` (PR #262). Trouver la cause, la corriger et l'inscrire dans le dépôt pour qu'elle ne revienne pas.
+
+**Cause**
+- Docker vient du **snap** sur `servlefchr` (29.10.0, rev 3681). Son profil AppArmor refuse `no-new-privileges`.
+- Les cinq conteneurs bêta bouclaient : `exec /entrypoint.sh: operation not permitted`, code 255, puis `install` échouait à `attendre_ports` (code 4 du GUI).
+- Noyau : `apparmor="DENIED" operation="exec" info="no new privs" profile="snap.docker.dockerd" name="/entrypoint.sh"`.
+- Le `.env` réécrit par le GUI n'avait pas la clé : le Compose retombait sur `:-true`. Les conteneurs de 18:59 n'avaient pas l'option (aucun refus AppArmor entre 18:40 et 19:10) ; ceux de 20:27 la portaient et mouraient.
+
+**Corrigé**
+- `fabsuite_beta.sh` : nouvelle fonction `profil_securite_docker`, appelée par `repair-env` et par `install`. Elle lit `scripts/docker_snap_check.sh` (même détecteur que le stable) ; sur Docker snap, elle écrit `FABSUITE_NO_NEW_PRIVILEGES=false` dans le `.env` bêta, dit `deja false` quand c'est déjà le cas, et ne touche à rien sur Docker apt.
+- `fabsuite-ubuntu.sh` : **inchangé**. Son `ensure_docker_security_profile` faisait déjà exactement cela : même détecteur, même clé, même valeur `false`.
+- Le GUI réécrit le `.env` à chaque « Installer la bêta » : le garde-fou placé dans `install` répare donc l'environnement même quand la clé manque.
+
+**Tests**
+- `tests/test_migration_proxies.py`, classe `ProfilSecuriteDockerTest` : snap sans clé → `false` ; snap avec `true` → remplacé sans doublon ; snap avec `false` → `deja false` ; apt → fichier inchangé (sans clé, ou avec `true`) ; espaces autour du `=` ; les deux scripts partagent le détecteur et la clé, et `repair-env` comme `install` appellent le garde-fou. Le détecteur est remplacé par un faux dans un dossier temporaire : aucun test ne dépend de l'hôte.
+
+**Docs**
+- `INSTALL_UBUNTU.md` (étape Docker) et `docs/ACCES_TLS.md` : pourquoi le snap refuse l'option, ce que font les deux scripts, renvoi vers Docker apt.
+
+**Vérifié**
+- Sur `servlefchr` : `repair-env` code 0 puis `install` code 0 ; cinq conteneurs `healthy`, `restart=0`, 200 sur 3101/5655/5100/5680/5690 en local et sur `192.168.1.65` ; aucun refus AppArmor depuis.
+- Cas GUI rejoué : clé retirée du `.env`, `install` la réécrit et les cinq services restent sains.
+
+**Non vérifié**
+- Le démarrage réel sur un hôte Docker apt : seule l'absence d'écriture de la clé est testée, pas un `docker compose up`.
+- Une bascule snap → apt laisse la clé `false` en place ; les deux scripts se comportent de la même façon, ce n'est pas corrigé ici.
+
+**Prochaine action** : fusionner la PR, puis remettre `~/fablab-suite-beta` sur la tête de `main`.
+
 ## 2026-12-10 — Mission 17 : beta passe dans main, GUI 2.15 et cinq releases
 
 **Objectif** : rendre `main` à jour pour que `run_fabsuite_ssh.ps1 -Update` télécharge le GUI 2.15 sur le poste de Steven.
