@@ -41,6 +41,15 @@
         }
         .tls-urls code { color: var(--lz-text); }
         .tls-note { color: var(--lz-muted); font-size: 13px; }
+        .tls-avertissement { border-left: 3px solid #b45309; }
+        .tls-ports { width: 100%; border-collapse: collapse; }
+        .tls-ports th, .tls-ports td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--lz-border); color: var(--lz-text); }
+        .tls-ports th { color: var(--lz-muted); font-weight: 500; font-size: 13px; }
+        .tls-ports .tls-state--libre { color: #1a7f37; }
+        .tls-ports .tls-state--occupe { color: #b42318; font-weight: 600; }
+        .tls-ports .tls-state--inconnu { color: var(--lz-muted); }
+        .tls-ports-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        @media (max-width: 900px) { .tls-ports-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body class="lz-page lz-theme-{{ theme }}">
@@ -79,6 +88,11 @@
             {% if error %}
             <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
             {% endif %}
+            {% for avertissement in warnings %}
+            <p class="lz-flash tls-avertissement" role="status">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                {{ avertissement }}</p>
+            {% endfor %}
 
             <section class="lz-admin-block" aria-labelledby="tls-choix">
                 <h2 class="lz-admin-title" id="tls-choix">Niveau d'accès</h2>
@@ -108,7 +122,7 @@
                                        {% if config['mode'] == 'domaine' %}checked{% endif %}>
                                 <span>
                                     <strong>3 · Domaine + certificat public</strong>
-                                    <span>Caddy demande un certificat public (Let's Encrypt). Il faut un nom de domaine, cinq enregistrements DNS et les ports 80 et 443 ouverts.</span>
+                                    <span>Caddy demande un certificat public (Let's Encrypt). Il faut un nom de domaine, cinq enregistrements DNS et les ports 80 et 443. Une IP ou un nom en .local est refusé : aucune autorité ne les signe.</span>
                                 </span>
                             </label>
                         </div>
@@ -134,6 +148,32 @@
                                autocomplete="off" spellcheck="false">
                         <p class="tls-note">Adresse utilisée par l'autorité des certificats pour vous prévenir d'une expiration.</p>
                     </div>
+                    <fieldset class="lz-field lz-field--full tls-fieldset">
+                        <legend class="lz-cap">Ports publiés (à changer si un port est déjà pris)</legend>
+                        <div class="tls-ports-grid">
+                            <div>
+                                <label for="tls-port-base">Premier port du niveau 2</label>
+                                <input id="tls-port-base" name="port_base" type="number"
+                                       min="1" max="65531" inputmode="numeric"
+                                       value="{{ config['ports']['base'] }}">
+                                <p class="tls-note">Les cinq ports HTTPS se suivent : {{ config['ports']['base'] }}, puis +1, +2, +3 et +4.</p>
+                            </div>
+                            <div>
+                                <label for="tls-port-http">Port HTTP (niveau 3)</label>
+                                <input id="tls-port-http" name="port_http" type="number"
+                                       min="1" max="65535" inputmode="numeric"
+                                       value="{{ config['ports']['http'] }}">
+                                <p class="tls-note">Sert à la validation du certificat public.</p>
+                            </div>
+                            <div>
+                                <label for="tls-port-https">Port HTTPS (niveau 3)</label>
+                                <input id="tls-port-https" name="port_https" type="number"
+                                       min="1" max="65535" inputmode="numeric"
+                                       value="{{ config['ports']['https'] }}">
+                                <p class="tls-note">Adresses publiques du niveau 3.</p>
+                            </div>
+                        </div>
+                    </fieldset>
                     <p class="tls-note"><i class="bi bi-info-circle" aria-hidden="true"></i>
                         FabHome enregistre le choix mais ne redémarre pas les conteneurs : appliquez les commandes ci-dessous sur le serveur.</p>
                     <div class="lz-form-actions">
@@ -142,6 +182,7 @@
                 </form>
             </section>
 
+            {% if not error %}
             <section class="lz-admin-block" aria-labelledby="tls-appliquer">
                 <h2 class="lz-admin-title" id="tls-appliquer">À faire sur le serveur</h2>
                 {% if env_lines %}
@@ -158,7 +199,7 @@
                     <pre><code>{{ commands|join('\n') }}</code></pre>
                     <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
                 </div>
-                <p class="tls-note">Le service Caddy est dans le profil Compose <code>tls</code> : <code>docker compose up -d</code> ne le démarre jamais.</p>
+                <p class="tls-note">Le service Caddy est dans le profil Compose <code>tls</code> : <code>docker compose up -d</code> ne le démarre jamais. Au niveau 3, le second fichier <code>-f</code> publie les ports 80 et 443 : le fichier principal ne les occupe jamais, donc le niveau 2 ne bloque rien.</p>
             </section>
 
             <section class="lz-admin-block" aria-labelledby="tls-adresses">
@@ -170,6 +211,33 @@
                 </ul>
                 <p class="tls-note">Chaque application garde sa propre adresse et reste à la racine de cette adresse : aucun chemin n'est réécrit.</p>
             </section>
+
+            {% if port_rows %}
+            <section class="lz-admin-block" aria-labelledby="tls-ports">
+                <h2 class="lz-admin-title" id="tls-ports">Ports publiés par ce niveau</h2>
+                <table class="tls-ports">
+                    <thead><tr><th>Usage</th><th>Port</th><th>État</th></tr></thead>
+                    <tbody>
+                    {% for row in port_rows %}
+                    <tr>
+                        <td>{{ row.label }}</td>
+                        <td><code>{{ row.port }}</code></td>
+                        <td class="tls-state--{{ row.state }}">{{ port_states[row.state] }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if container_hint %}
+                <p class="tls-note">FabHome tourne dans un conteneur : il ne voit pas les ports du serveur, l'état reste donc « non vérifiable ici ». Contrôlez-les sur le serveur avec la commande ci-dessous.</p>
+                {% else %}
+                <p class="tls-note">Contrôle fait depuis FabHome, en ouvrant chaque port comme le fait Docker. Un port « déjà utilisé » empêche Caddy de démarrer : changez le port ci-dessus, enregistrez, puis appliquez la nouvelle commande.</p>
+                {% endif %}
+                <div class="tls-code">
+                    <pre><code>{{ port_check_commands|join('\n') }}</code></pre>
+                    <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
+                </div>
+            </section>
+            {% endif %}
 
             {% if config['mode'] == 'interne' %}
             <section class="lz-admin-block" aria-labelledby="tls-certificat">
@@ -189,6 +257,7 @@
                 </ul>
                 <p class="lz-note">Sans installation, il suffit d'accepter l'avertissement du navigateur une fois par poste et par adresse.</p>
             </section>
+            {% endif %}
             {% endif %}
 
             <section class="lz-admin-block" aria-labelledby="tls-limites">

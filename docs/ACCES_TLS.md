@@ -12,8 +12,9 @@ aucun chemin n'est réécrit.
 | 3 | Domaine + certificat public | `https://fabhome.exemple.org` … | `TLS_DOMAIN`, `TLS_EMAIL`, DNS, ports 80/443 |
 
 Le panneau **Accès sécurisé** de FabHome (mode édition du lanceur, ou
-`/acces-securise` connecté en administrateur) enregistre le niveau choisi et
-affiche les commandes exactes. FabHome ne redémarre pas les conteneurs.
+`/acces-securise` connecté en administrateur) enregistre le niveau choisi,
+affiche les ports publiés, leur état quand il peut le lire, les commandes
+exactes et les avertissements. FabHome ne redémarre pas les conteneurs.
 
 ## Niveau 1 — Simple (par défaut)
 
@@ -35,7 +36,7 @@ un certificat pour l'adresse indiquée. Le trafic est chiffré.
 1. Renseignez l'adresse du serveur dans le panneau, ou dans le fichier `.env` :
 
 ```bash
-TLS_HOST=192.168.1.20
+TLS_HOST=192.168.1.65
 TRUSTED_PROXIES=172.16.0.0/12
 ```
 
@@ -43,24 +44,68 @@ TRUSTED_PROXIES=172.16.0.0/12
 `http://` et sans port. Le certificat porte ce nom : si vous ouvrez le site par
 un autre nom, l'avertissement revient.
 
-2. Démarrez le proxy :
+2. Démarrez le proxy, avec le fichier de ce niveau :
 
 ```bash
-docker compose --profile tls up -d caddy
+docker compose -f docker-compose.yml -f docker-compose.tls-interne.yml \
+  --profile tls up -d caddy
 ```
 
 3. Adresses obtenues :
 
 | Application | Adresse HTTPS |
 |---|---|
-| FabHome | `https://192.168.1.20:3443` |
-| Fabtrack | `https://192.168.1.20:3444` |
-| PretGo | `https://192.168.1.20:3445` |
-| FabBoard | `https://192.168.1.20:3446` |
-| FabInventory | `https://192.168.1.20:3447` |
+| FabHome | `https://192.168.1.65:3443` |
+| Fabtrack | `https://192.168.1.65:3444` |
+| PretGo | `https://192.168.1.65:3445` |
+| FabBoard | `https://192.168.1.65:3446` |
+| FabInventory | `https://192.168.1.65:3447` |
 
 Les ports HTTP d'origine restent ouverts : le niveau 2 ajoute le chiffrement, il
-ne ferme rien.
+ne ferme rien. Caddy ne publie ici que ces cinq ports HTTPS : les ports 80 et
+443 ne sont pas ouverts, donc un service déjà installé sur ces ports ne gêne
+pas.
+
+### Adresse en IP ou nom de machine
+
+Les deux marchent, avec deux différences visibles côté navigateur.
+
+- **IP** (`192.168.1.65`) : un client n'envoie pas de nom (SNI) pour une IP.
+  Caddy met l'IP dans le certificat (`IP Address:` dans le SAN) et le présente
+  quand aucun nom n'arrive, grâce à `default_sni {$TLS_HOST}`. C'est ce qui
+  évite `alert internal error` quand le volume `caddy_data` contient déjà
+  d'autres certificats. Limite : quelques clients anciens refusent malgré tout
+  les certificats liés à une IP.
+- **Nom** (`servlefchr.local`, `fablab.lan`, …) : la forme la plus robuste sans
+  domaine public. Le nom doit être résolu par le réseau : mDNS (Avahi sur
+  Ubuntu, Bonjour sur macOS, récupéré par Windows 10/11), une entrée
+  `/etc/hosts`, ou un enregistrement du DNS local. Sur le serveur, un nom mDNS
+  s'installe avec `sudo apt install avahi-daemon`.
+
+Le paramètre `default_sni` est global : FabHome le remplit avec `TLS_HOST`, il
+n'y a rien à régler à la main.
+
+### Changer les ports du niveau 2
+
+Les cinq ports HTTPS sont réglables un par un. Un port occupé empêche Caddy de
+démarrer avec un message Docker peu clair (`failed to bind host port`).
+
+```bash
+TLS_PORT_FABHOME=13443
+TLS_PORT_FABTRACK=13444
+TLS_PORT_PRETGO=13445
+TLS_PORT_FABBOARD=13446
+TLS_PORT_FABINVENTORY=13447
+```
+
+Le panneau propose un premier port : les cinq se suivent à partir de là
+(3443, +1, +2, +3, +4) et il écrit les cinq lignes. Vérifier les ports sur le
+serveur :
+
+```bash
+python3 scripts/tls_ports_check.py
+sudo ss -ltnp | grep -E ':(3443|3444|3445|3446|3447)\b'
+```
 
 4. Accepter le certificat local, une fois par poste :
 
@@ -82,7 +127,7 @@ Sans installation, acceptez l'avertissement du navigateur (« Avancé »,
 5. Vérifier :
 
 ```bash
-curl -k https://192.168.1.20:3443/api/fabsuite/health
+curl -k https://192.168.1.65:3443/api/fabsuite/health
 ```
 
 Limites honnêtes : le certificat local n'est pas reconnu par défaut, il porte
@@ -111,35 +156,86 @@ fabinventory.exemple.org
 ```bash
 TLS_DOMAIN=exemple.org
 TLS_EMAIL=admin@exemple.org
-TLS_CADDYFILE=Caddyfile.acme
 TRUSTED_PROXIES=172.16.0.0/12
 ```
 
-4. Démarrez ou rechargez le proxy :
+Le niveau 3 exige un vrai nom public. Une IP ou un nom terminé par `.local`,
+`.lan`, `.home`, `.internal`, `.localhost` ou `.test` est refusé par le panneau :
+aucune autorité publique ne délivre de certificat pour ces noms. Utilisez le
+niveau 2 dans ce cas.
+
+4. Démarrez le proxy avec le fichier de ce niveau, qui publie 80 et 443 et
+   sélectionne `Caddyfile.acme` :
 
 ```bash
-docker compose --profile tls up -d caddy
+docker compose -f docker-compose.yml -f docker-compose.tls-acme.yml --profile tls up -d caddy
 ```
+
+Les deux fichiers de niveau ne se cumulent pas : `docker-compose.tls-interne.yml`
+publie 3443-3447, `docker-compose.tls-acme.yml` publie 80 et 443. Chacun
+remplace la commande de Caddy par son Caddyfile.
 
 5. Adresses obtenues : `https://fabhome.exemple.org`, `https://fabtrack.exemple.org`,
    `https://pretgo.exemple.org`, `https://fabboard.exemple.org`,
    `https://fabinventory.exemple.org`.
 
-Limites honnêtes : sans les cinq noms DNS et sans les ports 80/443 ouverts,
+### Ports 80 et 443 déjà pris
+
+C'est le cas courant quand un serveur web (nginx, Apache, un autre Caddy) est
+déjà installé. Deux solutions :
+
+```bash
+# a) libérer 80 et 443 sur l'autre service, puis relancer la commande du point 4
+
+# b) décaler Caddy, et rediriger 80/443 de la box vers ces ports
+TLS_HTTP_PORT=18080
+TLS_HTTPS_PORT=18443
+```
+
+Avec la solution b, la validation ACME doit joindre le port 80 depuis
+Internet : la redirection de la box vers `18080` est obligatoire, sinon Caddy
+ne peut pas obtenir de certificat. Vérifier avant de démarrer :
+
+```bash
+python3 scripts/tls_ports_check.py
+sudo ss -ltnp | grep -E ':(80|443)\b'
+```
+
+Limites honnêtes : sans les cinq noms DNS et sans les ports 80/443 joignables,
 Caddy ne peut pas obtenir de certificat et le site reste injoignable en HTTPS.
 Un nom existant déjà utilisé ailleurs ne peut pas être réutilisé. Testez d'abord
 avec un nom de test si possible.
 
 ## Côté applications
 
-- `TRUSTED_PROXIES` liste les réseaux du proxy (par défaut Docker :
-  `172.16.0.0/12`). Les en-têtes `X-Forwarded-Proto`, `X-Forwarded-Host` et
-  `X-Forwarded-For` ne sont lus que si le pair TCP appartient à ces réseaux :
-  un client direct ne peut pas inventer son adresse ni forcer HTTPS.
-- Derrière le proxy, le cookie de session devient `Secure` automatiquement
-  (la décision est prise à chaque requête). En HTTP simple, rien ne change.
-- Les adresses entre applications restent en HTTP interne : le chiffrement
-  protège le navigateur, pas les échanges entre conteneurs.
+Le cookie de session doit sortir en `Secure` quand la requête arrive par
+HTTPS, et rester sans `Secure` en HTTP simple. Un seul réglage décide :
+
+- `TRUSTED_PROXIES` liste les réseaux (CIDR) du proxy, par défaut
+  `172.16.0.0/12` dans Compose et dans les images. Les en-têtes
+  `X-Forwarded-Proto`, `X-Forwarded-Host` et `X-Forwarded-For` ne sont lus que
+  si le pair TCP appartient à ces réseaux : un client direct ne peut ni
+  inventer son adresse ni forcer HTTPS. Une valeur vide ou absente reprend le
+  défaut ; pour couper la confiance, mettez une valeur qui n'est pas un réseau,
+  par exemple `TRUSTED_PROXIES=none`.
+
+Deux mécanismes se sont chevauchés, ils sont maintenant séparés :
+
+- **waitress 3** efface par défaut tous les en-têtes `X-Forwarded-*`, même
+  quand ils viennent du proxy : c'est la cause du cookie sans `Secure`. Les
+  cinq images démarrent waitress avec `--no-clear-untrusted-proxy-headers`,
+  qui conserve les en-têtes sans les croire.
+- **l'application** décide ensuite, avec le filtre CIDR de `TRUSTED_PROXIES`.
+  L'option waitress `--trusted-proxy` n'est volontairement pas utilisée : elle
+  n'accepte qu'une IP exacte ou le joker `*`. Une valeur CIDR y est ignorée
+  silencieusement (vérifié avec waitress 3.0.2), et `*` ferait confiance à
+  n'importe quel client, qui pourrait alors falsifier son IP pour contourner
+  la limitation des tentatives de connexion.
+
+Conséquence : derrière Caddy, le cookie devient `Secure` à chaque requête ; en
+HTTP direct, rien ne change. Les adresses entre applications restent en HTTP
+interne : le chiffrement protège le navigateur, pas les échanges entre
+conteneurs.
 
 ## Docker installé par snap (défaut Ubuntu)
 
@@ -167,16 +263,29 @@ sh scripts/docker_snap_check.sh
 ## Ce qui a été vérifié
 
 - Les deux Caddyfiles passent `caddy validate` (Caddy 2.11.9).
-- Le niveau 2 a été servi localement par Caddy avec `tls internal` : page FabHome
-  en HTTPS, certificat signé par l'autorité locale.
-- En-têtes de proxy, cookie `Secure` et non-régression HTTP : tests unitaires des
-  applications et du socle partagé.
+- Niveau 2 avec une adresse en IP (`127.0.0.1`, client sans SNI) : certificat
+  avec `IP Address:` dans le SAN, réponse 200 avec `curl -k` et avec le
+  `default_sni` ajouté ; même résultat avec deux certificats sur le même port.
+- Cookie `Secure` avec waitress 3.0.2 et `--no-clear-untrusted-proxy-headers`
+  quand `TRUSTED_PROXIES` couvre le pair, absence de `Secure` en HTTP simple,
+  y compris à travers Caddy sur `https://127.0.0.1:3443`.
+- `scripts/tls_ports_check.py` : un port occupé est signalé (code de sortie 1),
+  un port libre aussi (code 0).
+- Un CIDR passé à `--trusted-proxy` de waitress est ignoré : mesuré, en-têtes
+  effacés. C'est pourquoi le filtre est dans l'application.
+- En-têtes de proxy, cookie `Secure` et non-régression HTTP : tests unitaires
+  des applications et du socle partagé.
 
 ## Ce qui n'a pas été vérifié
 
+- Le démarrage réel des conteneurs (`docker compose --profile tls up -d caddy`)
+  et le message Docker d'un port déjà pris : aucun binaire `docker` dans
+  l'environnement de développement de la suite.
+- L'erreur exacte `alert internal error` observée en production : non
+  reproduite ici. `default_sni` est le réglage prévu par Caddy pour un client
+  sans SNI, et il est validé.
+- Un nom mDNS (`servlefchr.local`) de bout en bout : demande un poste et un
+  serveur sur le même réseau local.
 - Le niveau 3 avec un vrai nom de domaine et un vrai certificat public : il faut
   un DNS public et les ports 80/443 joignables depuis Internet.
 - L'import du certificat local sur Windows, macOS, Firefox, Android et iOS.
-- Le démarrage des conteneurs Caddy via Docker dans l'environnement de
-  développement de la suite (Docker n'y est pas disponible) ; le binaire Caddy a
-  été utilisé directement pour la vérification du niveau 2.

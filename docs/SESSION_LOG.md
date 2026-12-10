@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Trois correctifs du déploiement TLS réel (cookie, IP, ports)
+
+**Objectif** : sixième mission sur `beta` — corriger les trois défauts constatés sur le serveur `servlefchr` (cookie de session sans `Secure` derrière le proxy, `TLS_HOST` en IP qui échoue, ports 80/443 déjà pris). Aucun tag, aucune version, `main` intacte.
+
+- **Cookie `Secure`** : waitress 3 efface les en-têtes `X-Forwarded-*` de tout pair non fiable, même du proxy ; c'était la cause. Les cinq `Dockerfile` passent `--no-clear-untrusted-proxy-headers` et déclarent `ENV TRUSTED_PROXIES=172.16.0.0/12`. La confiance reste décidée dans `fabsuite_core.auth` par le filtre CIDR de `TRUSTED_PROXIES` : `ProxyFix` ne s'applique que si le pair appartient au réseau, et le cookie passe en `Secure` à chaque requête HTTPS. `--trusted-proxy` de waitress n'est pas utilisé : il n'accepte qu'une IP exacte ou `*`, un CIDR y est ignoré (mesuré sur 3.0.2). Un seul réglage reste : `TRUSTED_PROXIES`, avec `172.16.0.0/12` par défaut dans les sept Compose.
+- **Adresse en IP** : `Caddyfile.interne` gagne `default_sni {$TLS_HOST}` : le certificat porte `IP Address:` dans son SAN et Caddy le présente quand le client n'envoie pas de SNI. Le panneau avertit pour une IP (clients anciens, renvoi vers un nom mDNS type `servlefchr.local`) et le niveau 3 refuse désormais une IP ou un nom en `.local`, `.lan`, `.home`, `.internal`, `.localhost`, `.test` (aucune autorité publique ne les signe).
+- **Ports** : `docker-compose.yml` ne publie plus aucun port de Caddy. Chaque niveau a son fichier, et rien d'autre : `docker-compose.tls-interne.yml` publie les cinq ports HTTPS du niveau 2 (réglables : `TLS_PORT_FABHOME`…`TLS_PORT_FABINVENTORY`), `docker-compose.tls-acme.yml` publie `TLS_HTTP_PORT`/`TLS_HTTPS_PORT` (80/443) et sélectionne `Caddyfile.acme`. `TLS_CADDYFILE` disparaît : un seul fichier décide du niveau. Le panneau gagne trois champs de ports, une table « ports publiés par ce niveau » avec état (libre / déjà utilisé / non vérifiable dans un conteneur), l'avertissement, `scripts/tls_ports_check.py` et la commande `ss` de contrôle. Les valeurs saisies sont réaffichées après une erreur.
+- **Application** : passerelle vers `deploy/caddy` inchangée ; FabHome joint toujours les applications par `host.docker.internal`.
+
+**Vérifié**
+- FabHome sous waitress 3.0.2 derrière Caddy (`https://127.0.0.1:3443`) : `set-cookie: …; Secure; HttpOnly; Path=/; SameSite=Lax` ; en HTTP direct, le même cookie reste sans `Secure`.
+- Sans `--no-clear-untrusted-proxy-headers`, waitress 3.0.2 efface `X-Forwarded-Proto` (`None` côté WSGI) : défaut reproduit avant correctif.
+- `--trusted-proxy=172.16.0.0/12` mesuré : en-têtes effacés (CIDR ignoré) ; `--trusted-proxy=127.0.0.1` fonctionne, d'où le choix du filtre applicatif.
+- `caddy validate` OK sur les deux Caddyfiles ; avec `TLS_HOST=127.0.0.1`, certificat `IP Address:127.0.0.1` et `curl -k` sans SNI → 200, y compris avec deux certificats sur le même port.
+- Tests : FabHome 334, FabTrack 163, PretGo 422, FabBoard 258, FabInventory 50 modules, CI racine 845 OK (5 ignorés), `ruff check .` OK. Nouveaux tests : option waitress et absence de joker dans les cinq images, ports par niveau, `default_sni`, refus d'une IP ou d'un nom `.local` au niveau 3, avertissement IP, port occupé / libre / dans un conteneur, script de contrôle des ports, valeurs conservées après erreur.
+
+**Non vérifié**
+- Le démarrage réel des conteneurs et le message Docker d'un port occupé : aucun binaire `docker` ici.
+- L'erreur exacte `alert internal error` observée en production : non reproduite ; `default_sni` est le réglage prévu pour un client sans SNI, et il est validé.
+- Un nom mDNS de bout en bout, le niveau 3 réel, l'import du certificat local par système.
+
+---
+
 ## 2026-12-10 — Accès HTTPS optionnel (trois niveaux) et Docker snap
 
 **Objectif** : cinquième mission sur `beta` — un accès chiffré optionnel sans imposer de nom de domaine, un panneau dans FabHome pour le choisir, et le correctif de portabilité Docker snap (`no-new-privileges` refusé par AppArmor). Aucun tag, aucune version, `main` intacte.

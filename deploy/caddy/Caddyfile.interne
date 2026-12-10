@@ -14,6 +14,11 @@
 #  Le certificat est signé par l'autorité locale de Caddy (`tls internal`) :
 #  chaque navigateur affiche un avertissement à accepter une fois par poste.
 #
+#  Adresse en IP : le certificat porte l'IP dans son SAN (`IP Address:`),
+#  mais un client n'envoie pas de SNI pour une IP. `default_sni` donne le nom
+#  à utiliser quand le client n'envoie rien : sans lui, un cache contenant
+#  d'autres certificats peut répondre « alert internal error ».
+#
 #  Démarrer : docker compose --profile tls up -d caddy
 #  Détail : docs/ACCES_TLS.md
 # ═══════════════════════════════════════════════════════════════
@@ -27,6 +32,8 @@
 	# L'autorité locale n'est pas installée dans le magasin du système :
 	# le certificat se télécharge depuis le panneau FabHome.
 	skip_install_trust
+	# Nom présenté quand le client n'envoie pas de SNI (cas d'une IP).
+	default_sni {$TLS_HOST}
 }
 
 # Snippet commun au niveau 2.

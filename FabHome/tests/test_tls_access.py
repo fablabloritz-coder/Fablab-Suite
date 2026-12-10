@@ -1,14 +1,17 @@
 """Tests FabHome : panneau « Accès sécurisé » (trois niveaux TLS).
 
 Le panneau enregistre le niveau choisi mais ne redémarre rien : les tests
-vérifient le contenu affiché, la validation des champs et le fichier écrit.
+vérifient le contenu affiché, la validation des champs, les ports et le
+fichier écrit.
 """
 
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -74,6 +77,10 @@ class TlsAccessPanelTests(unittest.TestCase):
         self.assertIn('docker compose --profile tls down caddy', body)
         self.assertIn('Docker installé par snap', body)
         self.assertIn('docs/ACCES_TLS.md', body)
+        # Ports : champs modifiables et rappel de la commande de contrôle.
+        self.assertIn('name="port_base"', body)
+        self.assertIn('name="port_http"', body)
+        self.assertIn('name="port_https"', body)
 
     def test_niveau_interne_enregistre_et_affiche_les_commandes(self):
         response = self.admin.post('/acces-securise', data={
@@ -83,17 +90,20 @@ class TlsAccessPanelTests(unittest.TestCase):
         body = self._body()
         self.assertIn('TLS_HOST=192.168.1.20', body)
         self.assertIn('TRUSTED_PROXIES=172.16.0.0/12', body)
-        self.assertIn('docker compose --profile tls up -d caddy', body)
+        self.assertIn('docker-compose.tls-interne.yml', body)
+        self.assertIn('--profile tls up -d caddy', body)
         self.assertIn('https://192.168.1.20:3443', body)
         self.assertIn('https://192.168.1.20:3447', body)
         self.assertIn('fabsuite-ca.crt', body)
+        self.assertIn('Ports publiés par ce niveau', body)
+        self.assertIn('ss -ltnp', body)
 
         path = os.path.join(self._tmpdir, 'tls_access.json')
         self.assertTrue(os.path.isfile(path))
         if os.name == 'posix':
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
-    def test_niveau_domaine_ecrit_le_caddyfile_acme(self):
+    def test_niveau_domaine_utilise_le_fichier_acme(self):
         response = self.admin.post('/acces-securise', data={
             'mode': 'domaine', 'domain': 'exemple.org',
             'email': 'admin@exemple.org'})
@@ -102,8 +112,9 @@ class TlsAccessPanelTests(unittest.TestCase):
         body = self._body()
         self.assertIn('TLS_DOMAIN=exemple.org', body)
         self.assertIn('TLS_EMAIL=admin@exemple.org', body)
-        self.assertIn('TLS_CADDYFILE=Caddyfile.acme', body)
         self.assertIn('https://fabhome.exemple.org', body)
+        self.assertIn('docker-compose.tls-acme.yml', body)
+        self.assertNotIn('TLS_CADDYFILE', body)
 
     def test_niveau_domaine_exige_le_domaine(self):
         response = self.admin.post('/acces-securise', data={
@@ -112,6 +123,33 @@ class TlsAccessPanelTests(unittest.TestCase):
         self.assertIn('nom de domaine', response.get_data(as_text=True))
         self.assertNotIn('TLS_DOMAIN=',
                          response.get_data(as_text=True))
+
+    def test_niveau_domaine_refuse_une_ip(self):
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'domaine', 'domain': '192.168.1.20',
+            'email': 'admin@exemple.org'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('sans http:// ni chemin',
+                      response.get_data(as_text=True))
+
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'domaine', 'domain': 'fabhome.local',
+            'email': 'admin@exemple.org'})
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn('ne peut pas recevoir de certificat', body)
+        self.assertIn('niveau 2', body)
+
+    def test_niveau_interne_avertit_pour_une_ip(self):
+        self.admin.post('/acces-securise', data={
+            'mode': 'interne', 'host': '192.168.1.20'})
+        body = self._body()
+        self.assertIn('default_sni', body)
+        self.assertIn('servlefchr.local', body)
+
+        self.admin.post('/acces-securise', data={
+            'mode': 'interne', 'host': 'servlefchr.local'})
+        self.assertNotIn('default_sni', self._body())
 
     def test_niveau_interne_exige_l_adresse(self):
         response = self.admin.post('/acces-securise', data={
@@ -130,6 +168,101 @@ class TlsAccessPanelTests(unittest.TestCase):
             'mode': 'interne', 'host': '192.168.1.20:3443'})
         self.assertEqual(response.status_code, 200)
         self.assertIn('sans port', response.get_data(as_text=True))
+
+    def test_ports_du_niveau_2_reglables(self):
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'interne', 'host': '192.168.1.20', 'port_base': '8443'})
+        self.assertEqual(response.status_code, 302)
+
+        body = self._body()
+        for var, port in (('FABHOME', 8443), ('FABTRACK', 8444),
+                          ('PRETGO', 8445), ('FABBOARD', 8446),
+                          ('FABINVENTORY', 8447)):
+            self.assertIn('TLS_PORT_%s=%d' % (var, port), body)
+        self.assertIn('https://192.168.1.20:8443', body)
+        self.assertIn('https://192.168.1.20:8447', body)
+
+    def test_ports_80_et_443_reglables(self):
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'domaine', 'domain': 'exemple.org',
+            'email': 'admin@exemple.org',
+            'port_http': '18080', 'port_https': '18443'})
+        self.assertEqual(response.status_code, 302)
+
+        body = self._body()
+        self.assertIn('TLS_HTTP_PORT=18080', body)
+        self.assertIn('TLS_HTTPS_PORT=18443', body)
+
+    def test_ports_invalides_refuses(self):
+        for champ, valeur, message in (
+                ('port_base', '0', 'premier port du niveau 2'),
+                ('port_base', 'text', 'premier port du niveau 2'),
+                ('port_http', '70000', 'port HTTP du niveau 3'),
+                ('port_https', 'abc', 'port HTTPS du niveau 3')):
+            with self.subTest(champ=champ, valeur=valeur):
+                response = self.admin.post('/acces-securise', data={
+                    'mode': 'domaine', 'domain': 'exemple.org',
+                    'email': 'admin@exemple.org', champ: valeur})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(message, response.get_data(as_text=True))
+
+    def test_valeurs_saisies_conservees_apres_erreur(self):
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'interne', 'host': '10.0.0.5',
+            'port_base': 'abc', 'port_http': '18080', 'port_https': '18443'})
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn('value="10.0.0.5"', body)
+        self.assertIn('value="abc"', body)
+        self.assertIn('value="18080"', body)
+        # Rien n'est enregistré : l'ancien fichier reste absent.
+        self.assertFalse(os.path.exists(
+            os.path.join(self._tmpdir, 'tls_access.json')))
+        # Pas de commande à appliquer tant que la saisie est invalide.
+        self.assertNotIn('docker-compose.tls-interne.yml', body)
+
+    def test_ports_identiques_refuses(self):
+        response = self.admin.post('/acces-securise', data={
+            'mode': 'domaine', 'domain': 'exemple.org',
+            'email': 'admin@exemple.org',
+            'port_http': '8443', 'port_https': '8443'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('doivent être différents',
+                      response.get_data(as_text=True))
+
+    def test_port_occupe_est_signale(self):
+        from routes import tls_access
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as taken:
+            taken.bind(('', 0))
+            taken.listen(1)
+            port = taken.getsockname()[1]
+            with mock.patch.object(tls_access, '_runs_in_container',
+                                   return_value=False):
+                self.assertEqual(tls_access.port_state(port), 'occupe')
+
+    def test_port_libre_est_signale(self):
+        from routes import tls_access
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(('', 0))
+            port = probe.getsockname()[1]
+        with mock.patch.object(tls_access, '_runs_in_container',
+                               return_value=False):
+            self.assertEqual(tls_access.port_state(port), 'libre')
+
+    def test_dans_un_conteneur_l_etat_reste_inconnu(self):
+        from routes import tls_access
+
+        with mock.patch.object(tls_access, '_runs_in_container',
+                               return_value=True):
+            self.assertEqual(tls_access.port_state(3443), 'inconnu')
+        with mock.patch.object(tls_access, '_runs_in_container',
+                               return_value=True):
+            rows = tls_access.port_rows({'mode': 'interne',
+                                         'ports': {'base': '3443'}})
+        self.assertEqual(len(rows), 5)
+        self.assertEqual({row['state'] for row in rows}, {'inconnu'})
 
     def test_adresse_par_defaut_reprend_l_hote_de_la_requete(self):
         from routes.tls_access import _default_host

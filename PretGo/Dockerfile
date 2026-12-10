@@ -2,7 +2,8 @@ FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    TRUSTED_PROXIES=172.16.0.0/12
 
 WORKDIR /app
 
@@ -29,4 +30,8 @@ ENTRYPOINT ["/entrypoint.sh"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=5)" || exit 1
 
-CMD ["waitress-serve", "--listen=0.0.0.0:5000", "app:app"]
+# waitress 3 efface les X-Forwarded-* de tout client non fiable : sans cette
+# option, le cookie de session reste non Secure derriere Caddy. Le reseau de
+# confiance est TRUSTED_PROXIES (gate CIDR dans fabsuite_core.auth).
+CMD ["waitress-serve", "--listen=0.0.0.0:5000", \
+     "--no-clear-untrusted-proxy-headers", "app:app"]

@@ -15,11 +15,10 @@ services:
       - SECRET_KEY=${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - FABSUITE_SESSION_IDLE_MINUTES=${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12}
       - DB_PATH=/data/fabinventory.db
       - UPLOAD_FOLDER=/data/uploads
       - PORT=5590
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:

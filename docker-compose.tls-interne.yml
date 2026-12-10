@@ -1,0 +1,27 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 2 : chiffré sans nom de domaine
+# ═══════════════════════════════════════════════════════════════
+#
+#    docker compose -f docker-compose.yml -f docker-compose.tls-interne.yml \
+#      --profile tls up -d caddy
+#
+#  Ce fichier publie un port HTTPS par application. Ce sont les seuls ports
+#  ouverts à ce niveau : ni 80 ni 443, qui restent libres pour les services
+#  déjà installés sur le serveur.
+#
+#  Un port déjà pris se change par variable dans .env, sans éditer ce fichier :
+#    TLS_PORT_FABHOME=13443 … TLS_PORT_FABINVENTORY=13447
+#
+#  Le certificat est signé par l'autorité locale de Caddy (tls internal).
+#  Détail et limites : docs/ACCES_TLS.md.
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  caddy:
+    ports:
+      - "${TLS_PORT_FABHOME:-3443}:3443"
+      - "${TLS_PORT_FABTRACK:-3444}:3444"
+      - "${TLS_PORT_PRETGO:-3445}:3445"
+      - "${TLS_PORT_FABBOARD:-3446}:3446"
+      - "${TLS_PORT_FABINVENTORY:-3447}:3447"
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.interne", "--adapter", "caddyfile"]

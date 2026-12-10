@@ -67,7 +67,7 @@ services:
     environment:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
@@ -135,7 +135,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       TZ: ${TZ:-Europe/Paris}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
@@ -198,7 +198,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
@@ -272,7 +272,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
@@ -350,7 +350,7 @@ services:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
@@ -380,15 +380,10 @@ services:
     profiles: ["tls"]
     container_name: fabsuite-caddy
     restart: unless-stopped
-    # 80 et 443 servent le niveau 3 (ACME) ; 3443 à 3447 le niveau 2.
-    ports:
-      - "${TLS_HTTP_PORT:-80}:80"
-      - "${TLS_HTTPS_PORT:-443}:443"
-      - "3443:3443"
-      - "3444:3444"
-      - "3445:3445"
-      - "3446:3446"
-      - "3447:3447"
+    # Aucun port publié ici : les fichiers de niveau les apportent, et rien
+    # d'autre. Le niveau 2 publie 3443-3447 (docker-compose.tls-interne.yml),
+    # le niveau 3 publie 80 et 443 (docker-compose.tls-acme.yml). Un port déjà
+    # pris sur le serveur se change par variable, sans toucher ce fichier.
     environment:
       TLS_HOST: ${TLS_HOST:-localhost}
       TLS_DOMAIN: ${TLS_DOMAIN:-}
@@ -409,7 +404,10 @@ services:
     # fonctionne donc aussi quand chaque application est lancée seule.
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    command: ["caddy", "run", "--config", "/etc/caddy/${TLS_CADDYFILE:-Caddyfile.interne}", "--adapter", "caddyfile"]
+    # Commande du niveau 2, reprise par docker-compose.tls-interne.yml. Les
+    # fichiers de niveau décident seuls du Caddyfile et des ports : sans `-f`,
+    # Caddy démarre mais aucun port n'est joignable depuis l'extérieur.
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.interne", "--adapter", "caddyfile"]
     security_opt:
       - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
     read_only: true

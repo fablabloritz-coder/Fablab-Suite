@@ -16,7 +16,9 @@
 #  Prérequis : cinq enregistrements DNS A/AAAA vers le serveur, ports
 #  80 et 443 ouverts depuis Internet, TLS_EMAIL renseigné.
 #
-#  Démarrer : TLS_CADDYFILE=Caddyfile.acme docker compose --profile tls up -d caddy
+#  Démarrer, en ajoutant le fichier qui publie 80 et 443 :
+#    docker compose -f docker-compose.yml -f docker-compose.tls-acme.yml \
+#      --profile tls up -d caddy
 #  Détail : docs/ACCES_TLS.md
 # ═══════════════════════════════════════════════════════════════
 
