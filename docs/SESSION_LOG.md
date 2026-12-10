@@ -31,6 +31,25 @@ action imperative.
 
 **Prochaine action** : fusionner la PR après CI verte, puis décider si la règle d'en-tête rejoint les autres applications et si le palier 1400–1439 px doit s'étendre.
 
+## 2026-12-10 — Le job « Versions et tags » installe Flask pour le contrat FabSuite
+
+**Objectif** : le job `release-versions` du workflow `Version consistency` echouait sur `main` a chaque passage, a l'etape « Contrat FabSuite ». Ce job ne lancait aucune installation de dependances.
+
+**Cause, reproduite**
+- Reproduction locale, commande exacte du workflow (`python3 -m unittest discover -s tests -p 'contract_*.py' -v`) dans un environnement virtuel vide : 25 tests, 10 erreurs, toutes `ModuleNotFoundError: No module named 'flask'`.
+- Le contrat charge les copies vendored `fabsuite_core/identity.py` et `profile.py` avec `importlib` : ces modules importent Flask au chargement. Sans Flask, cinq apps x deux modules echouent.
+- `pip install flask` seul suffit : le contrat repasse a 25 tests OK. Les autres etapes du job (versions, changelogs, notes) passaient deja sans dependance.
+
+**Corrige**
+- `.github/workflows/version-consistency.yml` : nouvelle etape « Dependance du contrat FabSuite » avant le contrat, `python3 -m pip install --disable-pip-version-check flask`. Une seule dependance, celle qu'importent reellement les modules charges ; pas les paquets des cinq applications. Le commentaire qui affirmait « ce job ne depend d'aucun paquet » est corrige.
+- `tests/contract_fabsuite.py` : la docstring ne dit plus « sans Flask » ; elle nomme la dependance et explique pourquoi.
+- Aucun fichier de `fabsuite_core/` modifie, aucune application touchee, aucune version changee.
+
+**Non verifie au moment de la redaction**
+- Python du job = 3.11 ; la reproduction locale utilise 3.12 (versions indisponibles ici). La cause est un import manquant, independant de la version.
+
+**Prochaine action** : fusionner la PR, puis relancer `Version consistency` sur `main` (`workflow_dispatch`) et montrer le job vert.
+
 ## 2026-12-10 — Mission 19 : hygiene du depot (branche beta absente, messages faux, CodeQL)
 
 **Objectif** : trois correctifs d'hygiene, sans nouvelle fonctionnalite : le canal beta ne se bloque plus quand GitHub a supprime `beta` ; les messages de `fabsuite_beta.sh` disent ce que le script fait ; les alertes CodeQL « socket sur toutes les interfaces » sont traitees sans masquer de risque.

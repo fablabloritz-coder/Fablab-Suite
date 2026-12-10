@@ -1,8 +1,11 @@
 """Contrat FabSuite : copies de `fabsuite_core` et manifestes des applications.
 
 Chaque application embarque sa propre copie de `fabsuite_core`. Ces tests
-verifient, sans Flask, que les copies ne divergent pas et que chaque manifeste
-declare les cles attendues avec la version du code.
+verifient que les copies ne divergent pas et que chaque manifeste declare les
+cles attendues avec la version du code.
+
+Flask doit etre installe : `fabsuite_core/identity.py` et `profile.py`
+l'importent au chargement, et le contrat charge ces modules reels.
 
 Le fichier ne suit pas le motif `test_*.py` (comme FabHome/tests/contract_fabsuite.py) :
 il s'execute explicitement avec
