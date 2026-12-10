@@ -31,7 +31,7 @@ services:
     environment:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.1.0/24}
       # PretGo tourne sur l'hôte quand FabHome est lancé seul :
       # sans jeton, le bandeau du lanceur est masqué.
       PRETGO_URL: ${PRETGO_URL:-http://host.docker.internal:5000}
@@ -60,3 +60,11 @@ services:
         max-size: "50m"
         max-file: "3"
     mem_limit: 512m
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours 10.83.1.1, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: 10.83.1.0/24

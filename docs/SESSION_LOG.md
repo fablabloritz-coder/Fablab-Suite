@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Cookie `Secure` déterministe, ports vérifiés, Caddy propre
+
+**Objectif** : septième mission sur `beta` — corriger trois défauts du second test réel sur `servlefchr` : le cookie `Secure` ne sort que sur FabHome selon l'adressage Docker, `scripts/tls_ports_check.py` annonce libres des ports qu'il n'a pas pu tester, `caddy fmt` et l'avertissement QUIC. Aucun tag, aucune version, `main` intacte.
+
+- **Cookie `Secure` sur les cinq applications** : le réseau de la suite a désormais un sous-réseau fixe. `docker-compose.yml` déclare `networks.default` avec `name: fabsuite` et `subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}` ; `TRUSTED_PROXIES` a le même défaut `10.83.0.0/24`. Le pair vu par chaque application derrière Caddy est la passerelle `10.83.0.1` ou l'adresse de Caddy sur ce même réseau : les deux sont dans la plage, donc les cinq sortent un cookie `Secure`. La confiance reste un seul `/24`, jamais `0.0.0.0/0`. Le nom de réseau neuf évite de dépendre d'un ancien réseau créé au hasard. Chaque Compose d'application lancée seule fixe son propre `/24` (`10.83.1.0/24` à `10.83.5.0/24`) avec le même défaut de `TRUSTED_PROXIES` ; deux applications seules côte à côte ne se gênent pas. Les cinq images passent `ENV TRUSTED_PROXIES=10.83.0.0/24`.
+- **Ancienne valeur sur le serveur** : `fabsuite-ubuntu.env` peut encore contenir `TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16` ; elle passe avant le défaut et rendrait le correctif inutile. `repair-env` remplace cet ancien contournement par `10.83.0.0/24` (`MIGRATION TRUSTED_PROXIES`) et signale un réseau `fabsuite` existant avec une autre plage. Une valeur volontairement différente n'est pas écrasée. Le panneau n'écrit plus de ligne `TRUSTED_PROXIES` et avertit quand la valeur en vigueur ne couvre pas `10.83.0.1`.
+- **Contrôle des ports honnête** : `scripts/tls_ports_check.py` lit d'abord `/proc/net/tcp` et `/proc/net/tcp6` (lisibles sans droits) pour les ports déjà liés, puis tente un bind. Trois états : libre, occupé, non vérifiable (droits). Codes de sortie : `0` libre, `1` occupé, `2` argument illisible, `3` contrôle incomplet. Un port non vérifiable n'est plus jamais annoncé libre. Le message donne la règle sudoers limitée à `ss` et `lsof` (`NOPASSWD`) pour identifier le processus sans mot de passe. Le panneau FabHome rappelle le code 3.
+- **Caddy** : les deux Caddyfiles passent `caddy fmt --overwrite` (plus aucune différence). HTTP/3 est coupé par `servers { protocols h1 h2 }` dans les deux fichiers : l'avertissement de tampon UDP QUIC au démarrage disparaît, HTTP/1.1 et HTTP/2 restent disponibles.
+
+**Vérifié**
+- `caddy fmt --diff` : code 0 sur les deux fichiers ; `caddy validate` : code 0 sur les deux, aucune mention QUIC dans la sortie.
+- Les cinq applications servies par le vrai binaire Caddy sur `127.0.0.1` (ports 4443 à 4447, `TRUSTED_PROXIES=127.0.0.1/32`) renvoient un cookie `Secure` ; en HTTP direct, aucune ne le fait. Journal de Caddy : zéro avertissement QUIC.
+- Cookie de session `Secure` produit par les cinq applications quand la requête arrive avec `X-Forwarded-Proto: https` depuis un pair de `TRUSTED_PROXIES`, et sans `Secure` en HTTP simple.
+- `scripts/tls_ports_check.py` : port occupé → code 1 ; port libre → code 0 ; port non vérifiable simulé → code 3 avec « incomplet », sans phrase « tous libres » ; port listé dans un faux `/proc/net/tcp` → occupé même si le bind dirait libre.
+- Tests des applications touchées, contrat, CI racine, `ruff`, codes de sortie consignés dans le compte rendu de mission.
+
+**Non vérifié**
+- Le démarrage réel des conteneurs et le réseau Docker `fabsuite` : aucun binaire `docker` ici. Le cookie est prouvé au niveau des applications, pas à travers Caddy dans Docker.
+- La règle sudoers : décrite et testée comme texte, pas installée sur un serveur.
+- La migration `repair-env` : le code et ses messages sont testés comme texte, pas exécutés sur un vrai `fabsuite-ubuntu.env`. Le réseau Docker `10.83.0.0/24` n'est pas observé (pas de Docker ici).
+- Un port réellement occupé par un conteneur dans un autre espace de noms : simulé par un faux `/proc/net/tcp` et par un port réellement écouté ici.
+- Le niveau 3 réel (DNS public, ACME), le nom mDNS de bout en bout et l'import du certificat par système.
+
+---
+
 ## 2026-12-10 — Trois correctifs du déploiement TLS réel (cookie, IP, ports)
 
 **Objectif** : sixième mission sur `beta` — corriger les trois défauts constatés sur le serveur `servlefchr` (cookie de session sans `Secure` derrière le proxy, `TLS_HOST` en IP qui échoue, ports 80/443 déjà pris). Aucun tag, aucune version, `main` intacte.

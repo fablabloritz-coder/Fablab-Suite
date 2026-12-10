@@ -37,7 +37,7 @@ un certificat pour l'adresse indiquée. Le trafic est chiffré.
 
 ```bash
 TLS_HOST=192.168.1.65
-TRUSTED_PROXIES=172.16.0.0/12
+TRUSTED_PROXIES=10.83.0.0/24
 ```
 
 `TLS_HOST` est l'adresse ou l'IP par laquelle les postes ouvrent FabHome, sans
@@ -107,6 +107,14 @@ python3 scripts/tls_ports_check.py
 sudo ss -ltnp | grep -E ':(3443|3444|3445|3446|3447)\b'
 ```
 
+Le script sépare trois états : libre, occupé, et non vérifiable faute de
+droits. Un port qu'il ne peut pas vérifier n'est jamais annoncé libre. Codes
+de sortie : `0` tout est libre, `1` au moins un port est occupé, `3` contrôle
+incomplet (au moins un port non vérifiable), `2` argument illisible. Les ports
+inférieurs à 1024 (80, 443) sont les seuls qui demandent des droits : sans
+droits, le script lit `/proc/net/tcp`, qui liste les ports liés, et déclare
+« non vérifiable » ce qu'il ne peut pas prouver.
+
 4. Accepter le certificat local, une fois par poste :
 
 ```bash
@@ -156,7 +164,7 @@ fabinventory.exemple.org
 ```bash
 TLS_DOMAIN=exemple.org
 TLS_EMAIL=admin@exemple.org
-TRUSTED_PROXIES=172.16.0.0/12
+TRUSTED_PROXIES=10.83.0.0/24
 ```
 
 Le niveau 3 exige un vrai nom public. Une IP ou un nom terminé par `.local`,
@@ -201,6 +209,20 @@ python3 scripts/tls_ports_check.py
 sudo ss -ltnp | grep -E ':(80|443)\b'
 ```
 
+Pour identifier le processus qui occupe un port sans saisir de mot de passe,
+autorisez seulement `ss` et `lsof` dans un fichier sudoers. Remplacez
+`votre_utilisateur` par votre nom de connexion :
+
+```bash
+sudo visudo -f /etc/sudoers.d/fabsuite-ports
+# contenu :
+votre_utilisateur ALL=(root) NOPASSWD: /usr/bin/ss -ltn, /usr/bin/ss -ltnp, /usr/bin/lsof -nP -iTCP -sTCP:LISTEN
+```
+
+Vérifiez le fichier (`sudo visudo -cf /etc/sudoers.d/fabsuite-ports`), puis
+testez avec `sudo -n ss -ltnp` : aucune question de mot de passe. La règle ne
+donne aucun autre droit que lister les ports ouverts.
+
 Limites honnêtes : sans les cinq noms DNS et sans les ports 80/443 joignables,
 Caddy ne peut pas obtenir de certificat et le site reste injoignable en HTTPS.
 Un nom existant déjà utilisé ailleurs ne peut pas être réutilisé. Testez d'abord
@@ -212,12 +234,85 @@ Le cookie de session doit sortir en `Secure` quand la requête arrive par
 HTTPS, et rester sans `Secure` en HTTP simple. Un seul réglage décide :
 
 - `TRUSTED_PROXIES` liste les réseaux (CIDR) du proxy, par défaut
-  `172.16.0.0/12` dans Compose et dans les images. Les en-têtes
+  `10.83.0.0/24` dans Compose et dans les images. Les en-têtes
   `X-Forwarded-Proto`, `X-Forwarded-Host` et `X-Forwarded-For` ne sont lus que
   si le pair TCP appartient à ces réseaux : un client direct ne peut ni
   inventer son adresse ni forcer HTTPS. Une valeur vide ou absente reprend le
   défaut ; pour couper la confiance, mettez une valeur qui n'est pas un réseau,
   par exemple `TRUSTED_PROXIES=none`.
+
+### Adressage réseau fixe : le cookie `Secure` sur les cinq applications
+
+Sans sous-réseau imposé, Docker choisit la plage à la création du réseau. Au
+second test réel, FabHome était dans `172.16.0.0/12` (donc `Secure`), mais les
+quatre autres applications avaient reçu `192.168.16.0/20`, `192.168.32.0/20`,
+`192.168.48.0/20` et `192.168.64.0/20` : leur cookie restait sans `Secure`.
+
+Le fichier Compose racine fixe donc le réseau lui-même :
+
+```yaml
+networks:
+  default:
+    name: fabsuite
+    ipam:
+      config:
+        - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
+```
+
+Le pair vu par une application derrière Caddy est soit la passerelle du
+réseau (`10.83.0.1`), soit l'adresse de Caddy sur ce même réseau
+(`10.83.0.x`) : les deux sont dans la plage, et les cinq applications voient
+donc un pair couvert. Le défaut de `TRUSTED_PROXIES` est cette même plage. La
+confiance reste étroite : un seul `/24`, jamais `0.0.0.0/0`.
+
+`FABSUITE_SUBNET` et `TRUSTED_PROXIES` doivent rester **égaux**. Ne changez le
+sous-réseau que si `10.83.0.0/24` est déjà pris sur le serveur :
+
+```bash
+FABSUITE_SUBNET=10.84.0.0/24
+TRUSTED_PROXIES=10.84.0.0/24
+```
+
+Au premier démarrage après cette mise à jour, Compose crée le réseau `fabsuite`
+avec le sous-réseau fixe. L'ancien réseau `<dossier>_default`, créé au hasard,
+reste inutilisé : `docker compose down` ne le supprime pas. Vous pouvez
+l'enlever avec `docker network rm <dossier>_default` (facultatif). Les données
+ne sont pas touchées.
+
+Vérifier avant de démarrer qu'aucun réseau ne porte déjà ce nom et que la
+plage est libre :
+
+```bash
+docker network ls --filter name=fabsuite
+ip -4 route show | grep 10.83.0.0/24
+```
+
+Si le réseau `fabsuite` existe avec une autre plage, supprimez-le quand aucun
+conteneur ne l'utilise (`docker network rm fabsuite`). Si la plage est déjà
+utilisée par le réseau local, choisissez-en une autre (`10.84.0.0/24`, par
+exemple) et reportez-la dans `TRUSTED_PROXIES`.
+
+### Une ancienne valeur de `TRUSTED_PROXIES` sur le serveur
+
+Sur `servlefchr`, l'essai manuel a écrit `TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16`.
+Cette valeur, dans `fabsuite-ubuntu.env`, passe avant le défaut de Compose :
+elle ne couvre pas `10.83.0.1`, donc le cookie redevient sans `Secure`.
+
+- `./fabsuite-ubuntu.sh repair-env` remplace l'ancien contournement
+  `172.16.0.0/12` ou `192.168.0.0/16` par `10.83.0.0/24`, avec la ligne
+  `MIGRATION TRUSTED_PROXIES`. Une valeur volontairement différente n'est pas
+  écrasée : le script affiche un avertissement avec la correction à faire.
+- Le panneau **Accès sécurisé** affiche aussi un avertissement quand la valeur
+  en vigueur ne couvre pas `10.83.0.1`, et nomme le fichier
+  `fabsuite-ubuntu.env`.
+- Le panneau n'écrit plus de ligne `TRUSTED_PROXIES` : le défaut de Compose
+  s'applique, et il reste juste tant que `FABSUITE_SUBNET` n'est pas changé.
+
+Chaque fichier Compose d'application lancée seule fixe aussi son sous-réseau
+(`10.83.1.0/24` FabHome, `10.83.2.0/24` Fabtrack, `10.83.3.0/24` PretGo,
+`10.83.4.0/24` FabBoard, `10.83.5.0/24` FabInventory) et le même défaut de
+`TRUSTED_PROXIES`. Deux applications lancées seules côte à côte ne se
+gênent donc pas.
 
 Deux mécanismes se sont chevauchés, ils sont maintenant séparés :
 
@@ -262,15 +357,25 @@ sh scripts/docker_snap_check.sh
 
 ## Ce qui a été vérifié
 
-- Les deux Caddyfiles passent `caddy validate` (Caddy 2.11.9).
+- Les deux Caddyfiles passent `caddy fmt --diff` (aucune différence) et
+  `caddy validate` (Caddy 2.11.9). HTTP/3 est coupé (`protocols h1 h2`) :
+  l'avertissement de tampon QUIC au démarrage disparaît, HTTP/1.1 et HTTP/2
+  restent disponibles.
 - Niveau 2 avec une adresse en IP (`127.0.0.1`, client sans SNI) : certificat
   avec `IP Address:` dans le SAN, réponse 200 avec `curl -k` et avec le
   `default_sni` ajouté ; même résultat avec deux certificats sur le même port.
 - Cookie `Secure` avec waitress 3.0.2 et `--no-clear-untrusted-proxy-headers`
   quand `TRUSTED_PROXIES` couvre le pair, absence de `Secure` en HTTP simple,
   y compris à travers Caddy sur `https://127.0.0.1:3443`.
+- Les **cinq** applications servies par le vrai binaire Caddy sur `127.0.0.1`
+  (ports HTTPS 4443 à 4447) : chaque page `/admin/login` renvoie
+  `fabsuite_<app>_session=…; Secure; HttpOnly; Path=/; SameSite=Lax`.
+  En HTTP direct, le même cookie reste sans `Secure`. Le journal de Caddy
+  contient zéro avertissement QUIC.
 - `scripts/tls_ports_check.py` : un port occupé est signalé (code de sortie 1),
-  un port libre aussi (code 0).
+  un port libre passe (code 0), un port non vérifiable donne le code 3 et
+  n'est jamais annoncé libre. Les ports liés vus dans `/proc/net/tcp` sont
+  détectés même quand un bind non privilégié ne peut pas les tester.
 - Un CIDR passé à `--trusted-proxy` de waitress est ignoré : mesuré, en-têtes
   effacés. C'est pourquoi le filtre est dans l'application.
 - En-têtes de proxy, cookie `Secure` et non-régression HTTP : tests unitaires
@@ -289,3 +394,10 @@ sh scripts/docker_snap_check.sh
 - Le niveau 3 avec un vrai nom de domaine et un vrai certificat public : il faut
   un DNS public et les ports 80/443 joignables depuis Internet.
 - L'import du certificat local sur Windows, macOS, Firefox, Android et iOS.
+- La règle sudoers `ss`/`lsof` : elle est décrite, pas installée ici.
+- Le cookie `Secure` des cinq applications avec le réseau Docker `10.83.0.0/24` :
+  la preuve passe par le vrai Caddy sur `127.0.0.1` avec `TRUSTED_PROXIES=127.0.0.1/32`.
+  Le mécanisme est le même, mais le pair de la passerelle Docker n'est pas
+  observé ici.
+- La migration `repair-env` n'est pas exécutée sur un vrai serveur : le code
+  est présent et testé comme texte, pas avec un vrai `fabsuite-ubuntu.env`.

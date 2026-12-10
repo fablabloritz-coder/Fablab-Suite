@@ -5,7 +5,10 @@ déploiement (Compose, Caddyfile, Dockerfile, installateur) et exécutent la
 détection du snap avec un faux binaire `docker`.
 """
 
+import importlib.util
+import io
 import os
+import re
 import shutil
 import socket
 import stat
@@ -14,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPOSE_FILES = (
@@ -36,6 +40,13 @@ DOCKERFILES = (
 ACME_OVERRIDE = ROOT / "docker-compose.tls-acme.yml"
 INTERNAL_OVERRIDE = ROOT / "docker-compose.tls-interne.yml"
 PORTS_SCRIPT = ROOT / "scripts/tls_ports_check.py"
+
+
+def _ports_module():
+    spec = importlib.util.spec_from_file_location("tls_ports_check", PORTS_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class ComposeTlsTests(unittest.TestCase):
@@ -109,12 +120,33 @@ class ComposeTlsTests(unittest.TestCase):
                 self.assertIn("TRUSTED_PROXIES", text)
                 # Le proxy est cru par défaut : sans cela, le cookie de session
                 # ne sort jamais en Secure derrière Caddy.
-                self.assertIn("172.16.0.0/12", text)
+                self.assertIn("10.83.", text)
         self.assertEqual(
             COMPOSE_FILES[0].read_text(encoding="utf-8").count(
-                "${TRUSTED_PROXIES:-172.16.0.0/12}"),
+                "${TRUSTED_PROXIES:-10.83.0.0/24}"),
             5,
         )
+
+    def test_le_reseau_est_fixe_et_egal_a_trusted_proxies(self):
+        """La confiance ne doit pas dépendre de l'attribution Docker."""
+        for path in COMPOSE_FILES:
+            with self.subTest(fichier=str(path.relative_to(ROOT))):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("ipam:", text)
+                self.assertIn("subnet:", text)
+                reglable = re.search(
+                    r'subnet: \$\{FABSUITE_SUBNET:-([^}]+)\}', text)
+                if reglable:
+                    reseau = reglable.group(1)
+                else:
+                    fixe = re.search(r'subnet: ([0-9.]+/[0-9]+)', text)
+                    self.assertIsNotNone(fixe, path)
+                    reseau = fixe.group(1)
+                self.assertIn('TRUSTED_PROXIES:-%s' % reseau, text)
+
+    def test_le_fichier_principal_nomme_le_reseau(self):
+        text = COMPOSE_FILES[0].read_text(encoding="utf-8")
+        self.assertIn("\n  default:\n    name: fabsuite\n", text)
 
 
 class WaitressProxyTests(unittest.TestCase):
@@ -125,7 +157,7 @@ class WaitressProxyTests(unittest.TestCase):
             with self.subTest(image=str(path.relative_to(ROOT))):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("--no-clear-untrusted-proxy-headers", text)
-                self.assertIn("TRUSTED_PROXIES=172.16.0.0/12", text)
+                self.assertIn("TRUSTED_PROXIES=10.83.0.0/24", text)
 
     def test_pas_de_confiance_aveugle_dans_les_images(self):
         for path in DOCKERFILES:
@@ -147,6 +179,14 @@ class CaddyFilesTests(unittest.TestCase):
     def test_niveau_interne_presente_un_nom_sans_sni(self):
         text = (ROOT / "deploy/caddy/Caddyfile.interne").read_text(encoding="utf-8")
         self.assertIn("default_sni {$TLS_HOST}", text)
+
+    def test_http3_est_coupe_pour_eviter_l_avertissement_quic(self):
+        for name in ("Caddyfile.interne", "Caddyfile.acme"):
+            with self.subTest(fichier=name):
+                text = (ROOT / "deploy/caddy" / name).read_text(encoding="utf-8")
+                self.assertIn("servers {", text)
+                self.assertIn("protocols h1 h2", text)
+                self.assertNotIn("protocols h1 h2 h3", text)
 
     def test_niveau_domaine_utilise_acme(self):
         text = (ROOT / "deploy/caddy/Caddyfile.acme").read_text(encoding="utf-8")
@@ -206,6 +246,33 @@ class TlsPortsScriptTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
 
+    def test_un_port_occupe_hors_droits_n_est_pas_libre(self):
+        module = _ports_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tcp = Path(tmp) / "tcp"
+            tcp.write_text(
+                "  sl  local_address rem_address   st\n"
+                "   0: 00000000:0050 00000000:0000 0A 00000000:00000000\n",
+                encoding="ascii",
+            )
+            bound = module.bound_ports([str(tcp), str(Path(tmp) / "tcp6")])
+        self.assertIn(80, bound)
+        module.bind_state = lambda port: "libre"
+        self.assertEqual(module.port_state(80, bound), "occupe")
+
+    def test_un_port_non_verifiable_rend_le_controle_incomplet(self):
+        module = _ports_module()
+        with mock.patch.object(module, "bound_ports", return_value=set()), \
+                mock.patch.object(module, "bind_state", return_value="inconnu"), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as sortie:
+            code = module.main(["80"])
+        text = sortie.getvalue()
+        self.assertEqual(code, 3)
+        self.assertIn("incomplet", text)
+        self.assertIn("sudoers", text)
+        self.assertIn("sudo -n ss", text)
+        self.assertNotIn("Tous les ports contrôlés sont libres", text)
+
 
 class DockerSnapDetectionTests(unittest.TestCase):
     def setUp(self):
@@ -240,6 +307,15 @@ class DockerSnapDetectionTests(unittest.TestCase):
         self.assertIn("scripts/docker_snap_check.sh", text)
         self.assertIn('set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"', text)
         self.assertIn("ensure_docker_security_profile\n", text)
+
+    def test_l_installateur_migre_l_ancien_trusted_proxies(self):
+        text = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+        self.assertIn("ensure_trusted_proxies_network() {", text)
+        self.assertIn("ensure_trusted_proxies_network\n", text)
+        self.assertIn("MIGRATION TRUSTED_PROXIES", text)
+        self.assertIn("192.168.0.0/16", text)
+        self.assertIn("check_fixed_network() {", text)
+        self.assertIn("docker network rm fabsuite", text)
 
     def test_variable_documentee_dans_les_exemples(self):
         for name in (".env.example", "fabsuite-ubuntu.env.example"):

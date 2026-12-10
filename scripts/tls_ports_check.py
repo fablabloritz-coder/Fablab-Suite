@@ -6,9 +6,13 @@
     python3 scripts/tls_ports_check.py            # 80, 443 et 3443 à 3447
     python3 scripts/tls_ports_check.py 8443 8444  # ports choisis
 
-Sortie : une ligne par port, en français, puis la marche à suivre si un port
-est déjà pris. Code de sortie 0 si tout est libre, 1 si un port est occupé,
-2 en cas d'argument illisible.
+Sortie : une ligne par port, en français, puis la marche à suivre.
+Codes de sortie :
+    0  tous les ports sont libres ;
+    1  au moins un port est occupé (action nécessaire) ;
+    2  argument illisible ;
+    3  contrôle incomplet : au moins un port n'a pas pu être vérifié faute de
+       droits. Un port non vérifiable n'est jamais annoncé libre.
 """
 
 import errno
@@ -16,6 +20,11 @@ import socket
 import sys
 
 DEFAULT_PORTS = (80, 443, 3443, 3444, 3445, 3446, 3447)
+
+# /proc/net/tcp et tcp6 sont lisibles sans droits et listent tous les sockets
+# TCP de la machine, y compris ceux qu'un bind non privilégié ne peut pas
+# tester (ports 80 et 443). Un port qui y figure est déjà lié.
+PROC_NET_FILES = ('/proc/net/tcp', '/proc/net/tcp6')
 
 HINT = """\
 Un port occupé empêche Caddy de démarrer (message Docker « failed to bind host
@@ -28,8 +37,54 @@ port »). Deux solutions :
 Détail : docs/ACCES_TLS.md
 """
 
+RIGHTS_HINT = """\
+Un port non vérifiable ne peut pas être prouvé libre : le script ne le dira
+jamais. Les droits manquants portent sur les ports inférieurs à 1024.
 
-def port_state(port):
+Pour identifier le processus sans saisir de mot de passe, autorisez seulement
+`ss` et `lsof` dans un fichier sudoers (votre_utilisateur à adapter) :
+
+    votre_utilisateur ALL=(root) NOPASSWD: /usr/bin/ss -ltn, /usr/bin/ss -ltnp, /usr/bin/lsof -nP -iTCP -sTCP:LISTEN
+
+    sudo visudo -cf /etc/sudoers.d/fabsuite-ports
+    sudo -n ss -ltnp
+
+Détail : docs/ACCES_TLS.md
+"""
+
+LABELS = {
+    'libre': 'libre',
+    'occupe': 'occupé',
+    'inconnu': 'non vérifiable (droits)',
+}
+
+
+def bound_ports(proc_net_files=PROC_NET_FILES):
+    """Ports TCP déjà liés sur cette machine, lus dans /proc/net/tcp*.
+
+    Aucun droit particulier n'est nécessaire. Un fichier absent ou illisible
+    est ignoré : le bind reste alors la seule preuve.
+    """
+    ports = set()
+    for path in proc_net_files:
+        try:
+            with open(path, encoding='ascii', errors='ignore') as handle:
+                next(handle, None)  # ligne d'en-tête
+                for line in handle:
+                    fields = line.split()
+                    if len(fields) < 2 or ':' not in fields[1]:
+                        continue
+                    port_hex = fields[1].rsplit(':', 1)[1]
+                    try:
+                        ports.add(int(port_hex, 16))
+                    except ValueError:
+                        continue
+        except OSError:
+            continue
+    return ports
+
+
+def bind_state(port):
     """``libre``, ``occupe`` ou ``inconnu`` (droits insuffisants)."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -42,6 +97,15 @@ def port_state(port):
     finally:
         sock.close()
     return 'libre'
+
+
+def port_state(port, bound=None):
+    """État d'un port, avec les ports déjà liés comme première preuve."""
+    if bound is None:
+        bound = bound_ports()
+    if port in bound:
+        return 'occupe'
+    return bind_state(port)
 
 
 def parse_ports(argv):
@@ -61,19 +125,29 @@ def main(argv):
     if ports is None:
         return 2
     print('Contrôle des ports sur cette machine :')
+    bound = bound_ports()
     busy = []
+    unknown = []
     for port in ports:
-        state = port_state(port)
-        label = {'libre': 'libre', 'occupe': 'occupé',
-                 'inconnu': 'non vérifiable (droits)'}[state]
-        print('  %-24s %5d' % (label, port))
+        state = port_state(port, bound)
+        print('  %-26s %5d' % (LABELS[state], port))
         if state == 'occupe':
             busy.append(port)
+        elif state == 'inconnu':
+            unknown.append(port)
     if busy:
         print('')
         print('Port(s) déjà utilisé(s) : %s.' % ', '.join(str(p) for p in busy))
         print(HINT)
+    if unknown:
+        print('')
+        print('Contrôle incomplet : port(s) %s non vérifiable(s) faute de '
+              'droits.' % ', '.join(str(p) for p in unknown))
+        print(RIGHTS_HINT)
+    if busy:
         return 1
+    if unknown:
+        return 3
     print('Tous les ports contrôlés sont libres.')
     return 0
 

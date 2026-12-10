@@ -53,7 +53,10 @@ APP_URLS = (
 DEFAULT_BASE_PORT = 3443
 DEFAULT_HTTP_PORT = 80
 DEFAULT_HTTPS_PORT = 443
-TRUSTED_PROXIES_DEFAULT = '172.16.0.0/12'
+TRUSTED_PROXIES_DEFAULT = '10.83.0.0/24'
+# Passerelle du réseau fixe de la suite : c'est le pair vu par une
+# application quand la requête arrive par Caddy (voir docker-compose.yml).
+FIXED_PROXY_GATEWAY = '10.83.0.1'
 
 # Suffixes qui ne peuvent pas recevoir de certificat public : ACME exige un
 # nom réellement joignable depuis Internet.
@@ -235,7 +238,6 @@ def env_lines(config):
         lines.append('TLS_EMAIL=%s' % (config['email'] or 'admin@exemple.org'))
     else:
         return []
-    lines.append('TRUSTED_PROXIES=%s' % TRUSTED_PROXIES_DEFAULT)
     if mode == 'interne':
         ports = tls_ports(config)
         if ports['fabhome'] != DEFAULT_BASE_PORT:
@@ -289,9 +291,51 @@ def app_urls(config):
     return rows
 
 
+def _trusted_proxy_networks():
+    """Réseaux de TRUSTED_PROXIES tels que lus par FabHome au démarrage."""
+    networks = []
+    raw = str(os.environ.get('TRUSTED_PROXIES') or '')
+    for entry in raw.replace(';', ',').split(','):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def trusted_proxies_cover_gateway():
+    """Vrai si TRUSTED_PROXIES est absent ou couvre la passerelle fixe.
+
+    Absent, Compose applique son défaut, qui couvre cette passerelle. Une
+    valeur présente qui ne la couvre pas est le plus souvent l'ancien
+    contournement (172.16.0.0/12,192.168.0.0/16) : il doit être retiré.
+    """
+    raw = str(os.environ.get('TRUSTED_PROXIES') or '').strip()
+    if not raw:
+        return True
+    try:
+        gateway = ipaddress.ip_address(FIXED_PROXY_GATEWAY)
+    except ValueError:
+        return True
+    return any(gateway in network for network in _trusted_proxy_networks())
+
+
 def warnings(config):
     """Avertissements affichés : cas qui marchent malgré tout, ou pas du tout."""
     items = []
+    if config['mode'] != 'simple' and not trusted_proxies_cover_gateway():
+        items.append(
+            "TRUSTED_PROXIES=%s ne couvre pas %s, l'adresse du proxy sur le "
+            "réseau fixe : le cookie de session ne sortira pas en Secure. "
+            "Sur un serveur Ubuntu, le fichier lu est fabsuite-ubuntu.env : "
+            "retirez-y la ligne TRUSTED_PROXIES (le défaut %s s'applique) "
+            "ou mettez-la à %s." % (
+                os.environ.get('TRUSTED_PROXIES', ''), FIXED_PROXY_GATEWAY,
+                TRUSTED_PROXIES_DEFAULT, TRUSTED_PROXIES_DEFAULT)
+        )
     host = config['host']
     if config['mode'] == 'interne' and host:
         if _is_ip(host):

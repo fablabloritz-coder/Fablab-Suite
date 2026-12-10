@@ -236,6 +236,7 @@
                     <pre><code>{{ port_check_commands|join('\n') }}</code></pre>
                     <button type="button" class="btn btn-sm btn-outline-secondary tls-copier" data-tls-copy>Copier</button>
                 </div>
+                <p class="tls-note">Le script renvoie 3 quand un port n'a pas pu être vérifié : ce n'est pas « libre ». La règle sudoers limitée à <code>ss</code> et <code>lsof</code> est décrite dans <code>docs/ACCES_TLS.md</code>.</p>
             </section>
             {% endif %}
 

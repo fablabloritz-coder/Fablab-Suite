@@ -21,10 +21,15 @@
 #      --profile tls up -d caddy
 #  Détail : docs/ACCES_TLS.md
 # ═══════════════════════════════════════════════════════════════
-
 {
 	email {$TLS_EMAIL}
 	admin off
+	# HTTP/3 (QUIC) demande un tampon UDP plus gros que le défaut du noyau
+	# (net.core.rmem_max) : sans réglage système, Caddy avertit à chaque
+	# démarrage. Le service reste en HTTP/1.1 et HTTP/2, suffisants ici.
+	servers {
+		protocols h1 h2
+	}
 }
 
 fabhome.{$TLS_DOMAIN} {

@@ -89,7 +89,6 @@ class TlsAccessPanelTests(unittest.TestCase):
 
         body = self._body()
         self.assertIn('TLS_HOST=192.168.1.20', body)
-        self.assertIn('TRUSTED_PROXIES=172.16.0.0/12', body)
         self.assertIn('docker-compose.tls-interne.yml', body)
         self.assertIn('--profile tls up -d caddy', body)
         self.assertIn('https://192.168.1.20:3443', body)
@@ -97,6 +96,7 @@ class TlsAccessPanelTests(unittest.TestCase):
         self.assertIn('fabsuite-ca.crt', body)
         self.assertIn('Ports publiés par ce niveau', body)
         self.assertIn('ss -ltnp', body)
+        self.assertIn('renvoie 3', body)
 
         path = os.path.join(self._tmpdir, 'tls_access.json')
         self.assertTrue(os.path.isfile(path))
@@ -139,6 +139,19 @@ class TlsAccessPanelTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('ne peut pas recevoir de certificat', body)
         self.assertIn('niveau 2', body)
+
+    def test_avertit_si_trusted_proxies_ne_couvre_pas_le_reseau_fixe(self):
+        with mock.patch.dict(os.environ, {
+                'TRUSTED_PROXIES': '172.16.0.0/12,192.168.0.0/16'}):
+            self.admin.post('/acces-securise', data={
+                'mode': 'interne', 'host': 'servlefchr.local'})
+            body = self._body()
+        self.assertIn('ne couvre pas 10.83.0.1', body)
+        self.assertIn('fabsuite-ubuntu.env', body)
+
+        with mock.patch.dict(os.environ, {'TRUSTED_PROXIES': '10.83.0.0/24'}):
+            body = self._body()
+        self.assertNotIn('ne couvre pas', body)
 
     def test_niveau_interne_avertit_pour_une_ip(self):
         self.admin.post('/acces-securise', data={

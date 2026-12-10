@@ -909,6 +909,41 @@ ensure_docker_security_profile() {
   fi
 }
 
+# Le cookie de session n'est Secure que si TRUSTED_PROXIES couvre la passerelle
+# du reseau fixe de la suite (10.83.0.0/24 par defaut). L'ancien contournement
+# 172.16.0.0/12,192.168.0.0/16 ne la couvre pas : il est remplace. Une valeur
+# volontairement differente est seulement signalee, jamais ecrasee.
+ensure_trusted_proxies_network() {
+  local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
+  local current="${TRUSTED_PROXIES:-}"
+
+  if [[ -z "$current" || "$current" == *"$subnet"* ]]; then
+    return 0
+  fi
+  if [[ "$current" == *"172.16.0.0/12"* || "$current" == *"192.168.0.0/16"* ]]; then
+    TRUSTED_PROXIES="$subnet"
+    export TRUSTED_PROXIES
+    set_env_var TRUSTED_PROXIES "$subnet"
+    echo "[repair-env] MIGRATION TRUSTED_PROXIES: ${current} -> ${subnet} (reseau fixe de la suite)"
+    return 0
+  fi
+  echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} ne couvre pas ${subnet}."
+  echo "[repair-env] Le cookie de session ne sera pas Secure derriere Caddy."
+  echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${subnet}."
+}
+
+# Best effort : signale un reseau Docker fabsuite cree avec une autre plage.
+check_fixed_network() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
+  local found
+  found="$(docker network inspect fabsuite --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+  if [[ -n "$found" && "$found" != "$subnet" ]]; then
+    echo "[repair-env] ATTENTION: le reseau Docker fabsuite existe avec ${found}, attendu ${subnet}."
+    echo "[repair-env] Quand aucun conteneur ne l'utilise : docker network rm fabsuite"
+  fi
+}
+
 is_placeholder_repo_url() {
   local url="$1"
   [[ "$url" == *"<owner>"* || "$url" == *"OWNER_OR_ORG"* ]]
@@ -1246,6 +1281,9 @@ run_repair_env() {
   else
     echo "[repair-env] OK: GIT_REPO_URL=$GIT_REPO_URL"
   fi
+
+  ensure_trusted_proxies_network
+  check_fixed_network
 
   if [[ -d "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" ]]; then
     if [[ -n "$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then

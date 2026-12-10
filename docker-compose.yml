@@ -67,7 +67,7 @@ services:
     environment:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/24}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
@@ -135,7 +135,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/24}
       TZ: ${TZ:-Europe/Paris}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
@@ -198,7 +198,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/24}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
@@ -272,7 +272,7 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/24}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
@@ -350,7 +350,7 @@ services:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/24}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
@@ -425,6 +425,23 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
+
+networks:
+  # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
+  # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
+  # Secure ne sortait alors que pour FabHome. Ici le sous-réseau est fixe,
+  # donc le pair vu par les cinq applications est toujours 10.83.0.1.
+  # Le nom « fabsuite » crée un réseau neuf au premier démarrage : l'ancien
+  # réseau <dossier>_default reste inutilisé.
+  #
+  # TRUSTED_PROXIES doit rester égal à ce sous-réseau. Les deux valeurs par
+  # défaut sont identiques : ne changez FABSUITE_SUBNET qu'en changeant aussi
+  # TRUSTED_PROXIES dans .env.
+  default:
+    name: fabsuite
+    ipam:
+      config:
+        - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
 
 volumes:
   caddy_data:
