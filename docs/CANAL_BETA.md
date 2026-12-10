@@ -13,6 +13,7 @@ carte **Deploiement**.
 | Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) |
 | Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install` |
 | Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+| Reparation de l'environnement | `./fabsuite-ubuntu.sh repair-env` | `./fabsuite_beta.sh repair-env` |
 
 Les deux canaux cohabitent sur la meme machine. `fabsuite-ubuntu.sh` refuse
 tout environnement beta (`FABSUITE_CHANNEL=beta`, dossier de sauvegarde
@@ -87,6 +88,11 @@ au chemin stable.
   vers `~/backup-fabsuite-beta` et `~/restore-fabsuite-beta`.
   `fabsuite_beta.sh` crée le dossier de sauvegarde à l'installation et refuse
   clairement l'installation s'il ne peut pas le créer.
+- **Migration `TRUSTED_PROXIES`** : `./fabsuite_beta.sh repair-env` remplace
+  une ancienne valeur (`10.83.0.0/24` à `10.83.5.0/24`, `172.16.0.0/12`,
+  `192.168.0.0/16`) par `10.83.0.0/16`, avec la ligne
+  `MIGRATION TRUSTED_PROXIES`. `install` l'exécute aussi. Une valeur choisie
+  par l'administrateur est seulement signalée, jamais écrasée.
 - **Pas de timer beta** : la bêta n'installe aucune sauvegarde automatique.
   Un snapshot se lance à la main, depuis le dossier bêta :
   `./fabsuite_beta.sh backup`. Le helper stable refuse l'environnement beta,

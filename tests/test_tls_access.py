@@ -318,7 +318,7 @@ class DockerSnapDetectionTests(unittest.TestCase):
     def test_l_installateur_migre_l_ancien_trusted_proxies(self):
         text = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
         self.assertIn("ensure_trusted_proxies_network() {", text)
-        self.assertIn("ensure_trusted_proxies_network\n", text)
+        self.assertIn("ensure_trusted_proxies_network || exit 2", text)
         self.assertIn("MIGRATION TRUSTED_PROXIES", text)
         self.assertIn("192.168.0.0/16", text)
         self.assertIn("check_fixed_network() {", text)

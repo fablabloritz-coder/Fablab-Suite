@@ -6,6 +6,26 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Migration des .env existants et scripts exécutables
+
+**Objectif** : dixième mission sur `beta` — corriger deux défauts d'outillage laissés par le test réel : un `.env` existant garde `TRUSTED_PROXIES=10.83.0.0/24`, et les deux scripts n'ont pas le bit exécutable. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Migration stable** : `ensure_trusted_proxies_network` reconnaît aussi nos anciennes valeurs `10.83.0.0/24` à `10.83.5.0/24` (plus `172.16.0.0/12` et `192.168.0.0/16`) et les remplace par `10.83.0.0/16`, avec `MIGRATION TRUSTED_PROXIES`. Une valeur choisie reste signalée, jamais écrasée. Les commentaires, les commentaires de fin de ligne, les espaces autour du `=` et les CRLF sont préservés.
+- **Migration bêta** : nouvelle action `fabsuite_beta.sh repair-env`, utilisable sans le helper stable. Elle redémarre les conteneurs bêta en marche pour appliquer la valeur ; `fabsuite_beta.sh install` l'exécute aussi avant de démarrer. Le helper stable redémarre de la même façon les conteneurs stables en marche.
+- **Centre de contrôle** : `TRUSTED_PROXIES` trop étroite → état « Bloqué », cause en français (passerelles `10.83.1.1` à `10.83.5.1`), bouton « Réparer l'environnement ». Valeur choisie → « Attention », sans bouton de réparation. Valeur absente → aucune ligne, le défaut s'applique.
+- **Bit exécutable** : `fabsuite-ubuntu.sh` et `fabsuite_beta.sh` passent en mode `100755` dans l'index Git. `bootstrap_repo` et `fabsuite_beta.sh prepare` font `chmod +x` après merge ou clone, pour les installations existantes. Un fichier modifié localement bloque le `git merge --ff-only` : le script refuse la mise à jour, rien n'est écrasé, et le `chmod` ne s'applique qu'après un merge réussi.
+
+**Vérifié**
+- `tests/test_migration_proxies.py` : 19 tests (ancienne `/24`, espaces autour du `=`, commentaire de fin de ligne, valeur inconnue, valeur absente, `/16` déjà juste, commentaires, CRLF, action `repair-env` réelle sur une bêta, redémarrage après migration, centre de contrôle, mode Git `100755`, rattrapage `chmod`).
+- `bash -n` sur les deux scripts : code 0. CI racine : OK (5 ignorés). Contrat inclus. `ruff` : code 0.
+
+**Non vérifié**
+- Aucun Docker ici : la migration est prouvée sur de vrais fichiers `.env`, pas sur un serveur déployé.
+- Le changement de mode après un merge Git réel sur `servlefchr` n'est pas observé ; le rattrapage `chmod` est testé comme texte.
+
+**Prochaine action** : sur une bêta existante, lancer `cd ~/fablab-suite-beta && ./fabsuite_beta.sh repair-env`.
+
 ## 2026-12-10 — Canaux étanches, update répare l'environnement, confiance proxy élargie
 
 **Objectif** : neuvième mission sur `beta` — corriger trois défauts de nos outils révélés par le déploiement réel de `7108596` sur `servlefchr`. Aucun tag, aucune version, `main` intacte.

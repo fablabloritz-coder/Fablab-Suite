@@ -307,18 +307,29 @@ exemple) et reportez-la dans `TRUSTED_PROXIES`.
 
 ### Une ancienne valeur de `TRUSTED_PROXIES` sur le serveur
 
-Sur `servlefchr`, l'essai manuel a écrit `TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16`.
-Cette valeur, dans `fabsuite-ubuntu.env`, passe avant le défaut de Compose :
-elle ne couvre pas `10.83.0.1`, donc le cookie redevient sans `Secure`.
+Un `.env` déjà écrit garde sa valeur : changer le défaut de Compose ne
+corrige pas une installation existante. Trois cas sont reconnus comme
+« anciens » et migrés vers `10.83.0.0/16` :
+`172.16.0.0/12`, `192.168.0.0/16`, et nos propres `10.83.0.0/24` à
+`10.83.5.0/24`. Sur `servlefchr`, la bêta gardait `10.83.0.0/24` : elle ne
+couvre pas `10.83.1.1` à `10.83.5.1`, donc le cookie restait sans `Secure`.
 
-- `./fabsuite-ubuntu.sh repair-env` remplace l'ancien contournement
-  `172.16.0.0/12` ou `192.168.0.0/16` par `10.83.0.0/16`, avec la ligne
-  `MIGRATION TRUSTED_PROXIES`. `update` exécute cette migration lui-même avant
-  de redémarrer les conteneurs. Une valeur volontairement différente n'est pas
-  écrasée : le script affiche un avertissement avec la correction à faire.
-- Le panneau **Accès sécurisé** affiche aussi un avertissement quand la valeur
-  en vigueur ne couvre pas `10.83.0.1`, et nomme le fichier
-  `fabsuite-ubuntu.env`.
+- **Stable** : `./fabsuite-ubuntu.sh repair-env` remplace l'ancienne valeur,
+  avec la ligne `MIGRATION TRUSTED_PROXIES`, puis redémarre les conteneurs qui
+  tournent (`docker compose up -d`, sans reconstruction) pour appliquer le
+  réglage. `update` exécute cette migration lui-même avant de redémarrer.
+- **Bêta existante** : `./fabsuite_beta.sh repair-env`, depuis le dossier bêta.
+  Aucun helper stable n'est nécessaire. La commande redémarre aussi les
+  conteneurs bêta en marche. Si Docker n'est pas disponible, elle le dit et
+  `fabsuite_beta.sh install` appliquera la valeur. `install` exécute la
+  migration dans tous les cas.
+- Les lignes avec espaces autour du `=` (`TRUSTED_PROXIES = …`) et les
+  commentaires de fin de ligne sont lus et réécrits correctement.
+- Une valeur volontairement choisie qui ne ressemble pas aux nôtres n'est
+  **jamais** écrasée : le script affiche un avertissement avec la correction à
+  faire. Le centre de contrôle la signale en « Attention », sans bouton de
+  réparation ; une valeur trop étroite est « Bloqué » avec le bouton
+  « Réparer l'environnement ».
 - Le panneau n'écrit plus de ligne `TRUSTED_PROXIES` : le défaut de Compose
   s'applique, et il reste juste tant que `FABSUITE_SUBNET` n'est pas changé.
 

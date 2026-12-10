@@ -918,27 +918,65 @@ ensure_docker_security_profile() {
 # couvrait pas la beta : il est remplace. Une valeur volontairement differente
 # est seulement signalee, jamais ecrasee.
 TRUSTED_PROXIES_DEFAULT="10.83.0.0/16"
+# Anciennes valeurs que nous avons ecrites nous-memes. /24 ne couvre pas les
+# cinq sous-reseaux de la beta : une installation existante doit etre migree.
+TRUSTED_PROXIES_ANCIENS="10.83.0.0/24 10.83.1.0/24 10.83.2.0/24 10.83.3.0/24 10.83.4.0/24 10.83.5.0/24 172.16.0.0/12 192.168.0.0/16"
+
+# Valeur du fichier, avec espaces autour du `=` et commentaire de fin de ligne.
+valeur_trusted_proxies_fichier() {
+  local fichier="${ENV_FILE:-}" brut
+  [[ -n "$fichier" && -f "$fichier" ]] || return 0
+  brut="$(sed -n -E 's/^[[:space:]]*TRUSTED_PROXIES[[:space:]]*=[[:space:]]*//p' "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
 
 ensure_trusted_proxies_network() {
   local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
-  local current="${TRUSTED_PROXIES:-}"
+  local current
+  local reseau inconnu=0 ancien=0
 
+  current="$(valeur_trusted_proxies_fichier)"
+  [[ -n "$current" ]] || current="${TRUSTED_PROXIES:-}"
   if [[ -z "$current" ]]; then
     return 0
   fi
-  if [[ "$current" == *"$TRUSTED_PROXIES_DEFAULT"* ]]; then
+
+  local -a reseaux
+  IFS=',' read -r -a reseaux <<< "$current"
+  for reseau in "${reseaux[@]}"; do
+    reseau="${reseau//[[:space:]]/}"
+    [[ -z "$reseau" ]] && continue
+    [[ "$reseau" == "$TRUSTED_PROXIES_DEFAULT" ]] && continue
+    if [[ " $TRUSTED_PROXIES_ANCIENS " == *" $reseau "* ]]; then
+      ancien=1
+    else
+      inconnu=1
+    fi
+  done
+
+  if (( inconnu )); then
+    echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} contient une valeur choisie : elle n'est pas modifiee."
+    echo "[repair-env] Elle ne couvre pas ${subnet} ni toutes les passerelles de la beta."
+    echo "[repair-env] Le cookie de session ne sera pas Secure derriere Caddy."
+    echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${TRUSTED_PROXIES_DEFAULT}."
     return 0
   fi
-  if [[ "$current" == *"172.16.0.0/12"* || "$current" == *"192.168.0.0/16"* ]]; then
+
+  if (( ancien )); then
+    if ! sed -i -E "s|^([[:space:]]*)TRUSTED_PROXIES[[:space:]]*=.*$|\1TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}|" "$ENV_FILE"; then
+      echo "[repair-env] ERROR: impossible d'ecrire ${ENV_FILE}. TRUSTED_PROXIES n'est pas modifie."
+      return 2
+    fi
     TRUSTED_PROXIES="$TRUSTED_PROXIES_DEFAULT"
     export TRUSTED_PROXIES
-    set_env_var TRUSTED_PROXIES "$TRUSTED_PROXIES_DEFAULT"
+    TRUSTED_PROXIES_MIGRE=1
     echo "[repair-env] MIGRATION TRUSTED_PROXIES: ${current} -> ${TRUSTED_PROXIES_DEFAULT} (sous-reseaux Docker de la suite et de la beta)"
     return 0
   fi
-  echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} ne couvre pas ${subnet} (ni les sous-reseaux de la beta)."
-  echo "[repair-env] Le cookie de session ne sera pas Secure derriere Caddy."
-  echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${TRUSTED_PROXIES_DEFAULT}."
+
+  echo "[repair-env] TRUSTED_PROXIES deja correct (${TRUSTED_PROXIES_DEFAULT})."
 }
 
 # Un fichier d'environnement beta ne doit jamais etre pilote par ce helper :
@@ -1384,7 +1422,7 @@ run_repair_env() {
     echo "[repair-env] OK: GIT_REPO_URL=$GIT_REPO_URL"
   fi
 
-  ensure_trusted_proxies_network
+  ensure_trusted_proxies_network || exit 2
   check_fixed_network
 
   if [[ -d "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" ]]; then
@@ -1432,6 +1470,7 @@ run_repair_env() {
   fi
 
   auto_fix_data_paths_from_running_containers
+  redemarrer_apres_migration_proxies
 
   local app
   local -a app_list
@@ -1443,6 +1482,31 @@ run_repair_env() {
       echo "[repair-env] [INFO] ${app} absent localement (normal avant un premier install)."
     fi
   done
+}
+
+# Un conteneur deja lance garde l'ancienne valeur de TRUSTED_PROXIES : le
+# fichier corrige ne suffit pas. On redemarre les conteneurs qui tournent,
+# sans reconstruire ni demarrer une application arretee.
+redemarrer_apres_migration_proxies() {
+  [[ "${TRUSTED_PROXIES_MIGRE:-0}" == "1" ]] || return 0
+  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+    echo "[repair-env] ACTION: Docker indisponible ici. Apres le demarrage du serveur, lance ./fabsuite-ubuntu.sh update"
+    echo "[repair-env]         pour redemarrer les conteneurs avec TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}."
+    return 0
+  fi
+
+  local app service
+  local -a app_list
+  read -r -a app_list <<< "$APPS"
+  for app in "${app_list[@]}"; do
+    service="$(service_name_for_app "$app")"
+    if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$service"; then
+      echo "[repair-env] redemarrage de ${app} pour appliquer TRUSTED_PROXIES..."
+      with_repo "$app" up -d >/dev/null 2>&1 \
+        || echo "[repair-env] ATTENTION: ${app} n'a pas redemarre. Lance ./fabsuite-ubuntu.sh update."
+    fi
+  done
+  return 0
 }
 
 auto_fix_data_paths_from_running_containers() {
@@ -3006,6 +3070,10 @@ bootstrap_repo() {
     echo "[suite] exists -> git fetch/reset"
     git -C "$target" fetch origin "$GIT_BRANCH"
     git -C "$target" reset --hard "origin/$GIT_BRANCH"
+    # Rattrapage du bit executable : un fichier deja present sur le serveur
+    # peut l'avoir perdu (upload, copie). Le mode du depot reste 100755.
+    [[ -f "$target/fabsuite-ubuntu.sh" ]] && chmod +x "$target/fabsuite-ubuntu.sh"
+    [[ -f "$target/fabsuite_beta.sh" ]] && chmod +x "$target/fabsuite_beta.sh"
     return 0
   fi
 
@@ -3027,6 +3095,8 @@ bootstrap_repo() {
   require_valid_repo_url "$url" || exit 1
   echo "[suite] cloning from $url"
   git clone --branch "$GIT_BRANCH" "$url" "$target"
+  [[ -f "$target/fabsuite-ubuntu.sh" ]] && chmod +x "$target/fabsuite-ubuntu.sh"
+  [[ -f "$target/fabsuite_beta.sh" ]] && chmod +x "$target/fabsuite_beta.sh"
 }
 
 check_port_free() {

@@ -665,6 +665,88 @@ def _check_notify(notify: dict[str, Any] | None, env_file: str) -> dict[str, Any
     )
 
 
+TRUSTED_PROXIES_DEFAULT = "10.83.0.0/16"
+# Anciennes valeurs que la suite a écrites elle-même : elles ne couvrent pas
+# les passerelles de la bêta (10.83.1.1 à 10.83.5.1).
+TRUSTED_PROXIES_ANCIENS = {
+    "10.83.0.0/24", "10.83.1.0/24", "10.83.2.0/24", "10.83.3.0/24",
+    "10.83.4.0/24", "10.83.5.0/24", "172.16.0.0/12", "192.168.0.0/16",
+}
+
+
+def _check_trusted_proxies(
+    env: dict[str, str], env_file: str
+) -> dict[str, Any] | None:
+    """Signale une valeur TRUSTED_PROXIES trop étroite, avec l'action.
+
+    Une valeur choisie par l'administrateur reste seulement signalée : le
+    centre de contrôle ne l'écrase jamais.
+    """
+    valeur = str(env.get("TRUSTED_PROXIES") or "").strip()
+    if not valeur:
+        return None
+
+    reseaux = [
+        morceau.strip()
+        for morceau in valeur.replace(";", ",").split(",")
+        if morceau.strip()
+    ]
+    inconnus = [
+        reseau for reseau in reseaux
+        if reseau not in TRUSTED_PROXIES_ANCIENS and reseau != TRUSTED_PROXIES_DEFAULT
+    ]
+    if inconnus:
+        return _check(
+            "trusted-proxies",
+            "Confiance du proxy TLS",
+            "attention",
+            cause=(
+                f"TRUSTED_PROXIES={valeur} contient une valeur choisie "
+                f"({', '.join(inconnus)}). Le centre de contrôle ne l'écrase "
+                "pas. Si elle ne couvre pas les passerelles de la suite et de "
+                "la bêta, le cookie de session sortira sans Secure."
+            ),
+            action=(
+                "Vérifie la valeur dans "
+                f"{env_file}. Pour revenir au réglage de la suite, remplace la "
+                f"ligne par TRUSTED_PROXIES={TRUSTED_PROXIES_DEFAULT}, puis "
+                "relance la mise à jour."
+            ),
+        )
+
+    if any(reseau in TRUSTED_PROXIES_ANCIENS for reseau in reseaux):
+        return _check(
+            "trusted-proxies",
+            "Confiance du proxy TLS",
+            "blocked",
+            cause=(
+                f"TRUSTED_PROXIES={valeur} est trop étroite : elle ne couvre "
+                "pas les passerelles de la bêta (10.83.1.1 à 10.83.5.1), qui "
+                "vit dans son propre projet Docker. Le cookie de session y "
+                "sort sans Secure."
+            ),
+            action=(
+                "Clique sur « Réparer l'environnement » : repair-env remplace "
+                f"cette ancienne valeur par {TRUSTED_PROXIES_DEFAULT}, "
+                "affiche MIGRATION TRUSTED_PROXIES et redémarre les "
+                "conteneurs en marche pour appliquer le réglage. La bêta se "
+                "corrige avec fabsuite_beta.sh repair-env."
+            ),
+            buttons=[_button("repair-env", "Réparer l'environnement")],
+        )
+
+    return _check(
+        "trusted-proxies",
+        "Confiance du proxy TLS",
+        "ok",
+        detail=(
+            f"TRUSTED_PROXIES={valeur} couvre le stable et la bêta. Ce contrôle "
+            "lit le fichier : après une modification manuelle, un redémarrage "
+            "des conteneurs est nécessaire pour l'appliquer."
+        ),
+    )
+
+
 # Variable Compose qui règle la mémoire de chaque application.
 MEMORY_LIMIT_VARS = {
     "fabhome": "FABHOME_MEM_LIMIT",
@@ -1225,6 +1307,9 @@ def build_health_report(
         pretgo and str(pretgo.get("state", "")).lower() == "running"
     )
     checks.append(_check_oidc(env, env_file, env_error))
+    controle_proxies = _check_trusted_proxies(env, env_file)
+    if controle_proxies is not None:
+        checks.append(controle_proxies)
     checks.append(_check_sources(apps, apps_error))
     checks.append(_check_rights(pretgo_logs, pretgo_running))
     checks.append(_check_resources(icons_count, icon_error))

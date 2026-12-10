@@ -84,6 +84,7 @@ l'environnement de l'autre.
 | Mise à jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
 | Conteneurs | `fabhome`, `fabtrack`, … | `fabhome-beta`, `fabtrack-beta`, … |
 | Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+| Réparation de l'environnement | `./fabsuite-ubuntu.sh repair-env` | `./fabsuite_beta.sh repair-env` |
 
 `fabsuite-ubuntu.sh` refuse un environnement bêta (`FABSUITE_CHANNEL=beta`) :
 sans ce refus, il recréerait les conteneurs stables avec les réglages de la

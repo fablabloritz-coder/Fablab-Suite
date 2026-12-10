@@ -11,6 +11,7 @@
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
 #   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
+#   ./fabsuite_beta.sh repair-env  migre TRUSTED_PROXIES du .env beta (sans helper stable)
 #
 # Ce script est appele par fabsuite_ssh_gui.py (boutons « Installer la beta »
 # et « Revenir au stable »). Aucune entree utilisateur n'atteint Docker.
@@ -316,6 +317,7 @@ cmd_prepare() {
       echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
       return 5
     fi
+    chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
     return 0
   fi
 
@@ -330,6 +332,7 @@ cmd_prepare() {
     echec "reseau indisponible ou branche $branche absente : clone impossible depuis $repo."
     return 4
   fi
+  chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
 }
 
 # ─── donnees ──────────────────────────────────────────────────────────────
@@ -479,6 +482,87 @@ dossier_sauvegarde_beta() {
   printf '%s' "$dossier"
 }
 
+# Nos anciennes valeurs de TRUSTED_PROXIES ne couvrent pas les cinq
+# sous-reseaux de la beta. Une valeur inconnue est signalee, jamais ecrasee.
+TRUSTED_PROXIES_DEFAULT="10.83.0.0/16"
+TRUSTED_PROXIES_ANCIENS="10.83.0.0/24 10.83.1.0/24 10.83.2.0/24 10.83.3.0/24 10.83.4.0/24 10.83.5.0/24 172.16.0.0/12 192.168.0.0/16"
+
+# Valeur du fichier, avec espaces autour du `=` et commentaire de fin de ligne.
+valeur_trusted_proxies() {
+  local fichier="$1" brut
+  [[ -f "$fichier" ]] || return 0
+  brut="$(sed -n -E 's/^[[:space:]]*TRUSTED_PROXIES[[:space:]]*=[[:space:]]*//p' "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
+
+migrer_trusted_proxies() {
+  local fichier="$1" actuel reseau inconnu=0 ancien=0
+  [[ -f "$fichier" ]] || return 0
+  actuel="$(valeur_trusted_proxies "$fichier")"
+  if [[ -z "$actuel" ]]; then
+    log "TRUSTED_PROXIES: absent, le defaut ${TRUSTED_PROXIES_DEFAULT} s'applique"
+    return 0
+  fi
+
+  local -a reseaux
+  IFS=',' read -r -a reseaux <<< "$actuel"
+  for reseau in "${reseaux[@]}"; do
+    reseau="${reseau//[[:space:]]/}"
+    [[ -z "$reseau" ]] && continue
+    [[ "$reseau" == "$TRUSTED_PROXIES_DEFAULT" ]] && continue
+    if [[ " $TRUSTED_PROXIES_ANCIENS " == *" $reseau "* ]]; then
+      ancien=1
+    else
+      inconnu=1
+    fi
+  done
+
+  if (( inconnu )); then
+    log "ATTENTION: TRUSTED_PROXIES=${actuel} contient une valeur choisie : non modifiee."
+    log "ATTENTION: elle ne couvre pas toutes les passerelles de la beta ; le cookie ne sera pas Secure."
+    log "ACTION: retirer la ligne TRUSTED_PROXIES de $fichier, ou mettre ${TRUSTED_PROXIES_DEFAULT}."
+    return 0
+  fi
+  if (( ancien )); then
+    if ! sed -i -E "s|^([[:space:]]*)TRUSTED_PROXIES[[:space:]]*=.*$|\1TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}|" "$fichier"; then
+      echec "impossible d'ecrire $fichier (droits ou disque plein). TRUSTED_PROXIES non modifie."
+      return 2
+    fi
+    log "MIGRATION TRUSTED_PROXIES: ${actuel} -> ${TRUSTED_PROXIES_DEFAULT} (sous-reseaux Docker de la suite et de la beta)"
+    MIGRATION_BETA=1
+    return 0
+  fi
+  log "TRUSTED_PROXIES: deja correct (${TRUSTED_PROXIES_DEFAULT})"
+}
+
+cmd_repair_env() {
+  charger_stable
+  refuser_si_pas_beta
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
+    return 2
+  fi
+  migrer_trusted_proxies "$BETA_ENV" || return 2
+  if [[ "${MIGRATION_BETA:-0}" == "1" ]]; then
+    # Le fichier corrige ne suffit pas : un conteneur deja lance garde
+    # l'ancienne valeur. On redemarre ceux qui tournent, sans reconstruire.
+    local app redemarre=0
+    for app in "${APPS[@]}"; do
+      if beta_tourne_app "$app"; then
+        log "$app: redemarrage pour appliquer TRUSTED_PROXIES"
+        compose_app "$app" up -d >/dev/null 2>&1 || log "ATTENTION: $app n'a pas redemarre"
+        redemarre=1
+      fi
+    done
+    if [[ "$redemarre" == "0" ]]; then
+      log "aucun conteneur beta en marche : la valeur sera appliquee au prochain install"
+    fi
+  fi
+  log "environnement beta verifie"
+}
+
 cmd_install() {
   local app bloque="" sauvegarde
   charger_stable
@@ -504,6 +588,7 @@ cmd_install() {
     log "sauvegarde: aucun dossier declare (les snapshots beta restent manuels)"
   fi
 
+  migrer_trusted_proxies "$BETA_ENV"
   copier_donnees || return 2
   corriger_urls_fabhome
 
@@ -600,8 +685,9 @@ case "${1:-}" in
   install) cmd_install ;;
   stop) cmd_stop ;;
   backup) cmd_backup ;;
+  repair-env) cmd_repair_env ;;
   *)
-    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup)"
+    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup, repair-env)"
     exit 2
     ;;
 esac
