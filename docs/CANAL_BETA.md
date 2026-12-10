@@ -1,8 +1,8 @@
 # Canal beta FabLab Suite
 
 Installer une version beta **a cote** du stable, sans jamais toucher au stable.
-Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), onglet **Serveur SSH**,
-carte **Deploiement**.
+Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), vue **Canal beta**
+du menu lateral.
 
 ## Quel dossier, quelle commande
 
@@ -139,7 +139,7 @@ dans `fabsuite_core/sso_mode.py`, copies a l'identique dans les cinq apps.
 
 1. Relancer le lanceur Windows (cache 16) ou `python fabsuite_ssh_gui.py`.
 2. Onglet **Serveur SSH**, cible `steven@servlefchr`, **Connecter**.
-3. Carte **Deploiement** : **Installer la beta**, confirmer.
+3. Vue **Canal beta** : **Installer la beta**, confirmer.
 4. Ouvrir FabHome beta : `http://servlefchr:3101` — le bandeau doit etre visible.
 5. **Revenir au stable**, puis ouvrir `http://servlefchr:3001` : la beta est
    arretee, le stable repond, les donnees beta sont toujours dans

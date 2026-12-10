@@ -92,7 +92,7 @@ défaut. Une source absente est nommée ; « Réenregistrer les sources » les
 redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
 comme sa propre source). Aucune action ne demande de ligne de commande.
 
-L'onglet **Nettoyage** (Serveur SSH) lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
+La vue **Nettoyage** lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
 
 ## Installation recommandée (méthode unique)
 
@@ -331,10 +331,12 @@ python fabsuite_ssh_gui.py
 
 ### Canal beta (test a cote du stable)
 
-Le GUI (2.14) propose **Installer la beta** et **Revenir au stable** dans la
-carte « Deploiement » (onglet Serveur SSH). La beta vit dans
+Le GUI (2.15) propose **Installer la beta** et **Revenir au stable** dans la
+vue **Canal beta** du menu lateral. La beta vit dans
 `$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
 des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
+La vue affiche aussi le commit deploye dans chaque dossier et l'etat des cinq
+apps, repris des controles de conteneurs du journal de sante.
 
 | | Stable | Beta |
 |---|---|---|
@@ -349,6 +351,15 @@ beta, et `fabsuite_beta.sh` refuse un environnement stable : aucun des deux ne
 deploie avec les reglages de l'autre canal.
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
+
+### Interface du GUI — v2.15 (2026-12-10)
+
+Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
+serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
+Canal beta, Journal) et une barre haute de 56 px avec le titre de la vue et la
+pastille d'etat globale. Le contenu ne defile que dans la vue courante. Sous
+900 px, le menu se replie en bouton hamburger. Chaque bloc existant garde son
+comportement ; seule sa place change.
 
 ## Notes de version (popup « Nouveautés »)
 

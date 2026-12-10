@@ -514,6 +514,10 @@ class FabSuiteBackend:
             self.action_back_to_stable()
 
         @eel.expose
+        def beta_status():
+            return self.beta_status()
+
+        @eel.expose
         def action_restart():
             self.action_restart()
 
@@ -3086,6 +3090,51 @@ exit 0
             "« Installer la beta » les réutilise. Le stable n'a pas été "
             "modifié.",
         )
+
+    def beta_status(self):
+        """Lit le canal beta sans rien modifier : commits, ref et conteneurs."""
+        if self._is_local_mode():
+            return {"error": "Le canal beta se lit en mode Serveur SSH."}
+        commande = (
+            'beta="$HOME/fablab-suite-beta"; '
+            'stable="$HOME/fablab-suite"; '
+            'printf "beta_dir=%s\\n" "$beta"; '
+            'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
+            'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
+            'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
+            'printf "beta_containers=%s\\n" '
+            '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
+            'true'
+        )
+        try:
+            self._require_connection()
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            return {"error": f"Lecture du canal beta impossible : {exc}"}
+
+        valeurs = {}
+        for ligne in (sortie or "").splitlines():
+            cle, separateur, valeur = ligne.partition("=")
+            if separateur:
+                valeurs[cle.strip()] = valeur.strip()
+        if code != 0 and not valeurs.get("beta_dir"):
+            return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
+        try:
+            conteneurs = int(valeurs.get("beta_containers") or 0)
+        except ValueError:
+            conteneurs = 0
+        return {
+            "beta_dir": valeurs.get("beta_dir", ""),
+            "beta_commit": valeurs.get("beta_commit", ""),
+            "beta_branch": valeurs.get("beta_branch", ""),
+            "stable_commit": valeurs.get("stable_commit", ""),
+            "beta_containers": conteneurs,
+            "error": "",
+        }
 
     def action_restart(self):
         if self._is_local_mode():

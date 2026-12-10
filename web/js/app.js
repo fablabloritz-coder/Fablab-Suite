@@ -6,6 +6,11 @@ let currentMode = "local";
 
 /* ─── Eel-exposed functions (called from Python) ─── */
 
+// Le journal garde les dernieres lignes en memoire pour l'apercu replie de la
+// vue Sante. La vue Journal affiche le terminal complet, sans seconde source.
+const logLines = [];
+const LOG_LINE_LIMIT = 300;
+
 eel.expose(log_append);
 function log_append(text, tag) {
   const terminal = document.getElementById("terminal");
@@ -14,6 +19,31 @@ function log_append(text, tag) {
   line.textContent = text;
   terminal.appendChild(line);
   terminal.scrollTop = terminal.scrollHeight;
+  logLines.push({ text: String(text), tag: tag || "log-normal" });
+  while (logLines.length > LOG_LINE_LIMIT) logLines.shift();
+  renderJournalPreview();
+}
+
+function renderJournalPreview() {
+  const pre = document.getElementById("journalPreview");
+  const hint = document.getElementById("journalHint");
+  if (hint) {
+    hint.textContent = logLines.length ? `${logLines.length} ligne(s)` : "Aucune ligne";
+  }
+  if (!pre) return;
+  pre.innerHTML = "";
+  if (!logLines.length) {
+    pre.textContent = "Aucune ligne.";
+    return;
+  }
+  logLines.slice(-8).forEach(entree => {
+    const ligne = document.createElement("span");
+    ligne.className = "log-line " + entree.tag.replace(/_/g, "-");
+    ligne.textContent = entree.text;
+    pre.appendChild(ligne);
+    pre.appendChild(document.createTextNode("\n"));
+  });
+  pre.scrollTop = pre.scrollHeight;
 }
 
 // Boutons actifs seulement en mode Serveur SSH et une fois connecte.
@@ -81,6 +111,7 @@ function set_action_running(label) {
   // Fin d'action : le journal de sante est relu pour montrer le resultat
   // (conteneur relance, snapshot cree, timer installe) sans clic supplementaire.
   if (!actionLabel && sshConnected) refreshHealthPanel();
+  if (!actionLabel && sshConnected && currentView === "beta") refreshBetaStatus();
 }
 
 async function cancelCurrentAction() {
@@ -117,6 +148,11 @@ function set_connection_status(text, connected) {
   // deconnexion on repasse a inconnu, sans appel au backend (plus de cible).
   refreshBackupCardStates();
   refreshHealthPanel();
+  if (connected) {
+    refreshDiskCardFromServer();
+    refreshBetaStatus();
+  }
+  if (!connected) resetBetaCard();
 }
 
 eel.expose(set_dir_rows);
@@ -468,16 +504,53 @@ async function deleteCleanupSelection() {
   }
 }
 
-function showSshView(view) {
-  const cleanup = view === "cleanup";
-  const installView = document.getElementById("sshInstallView");
-  const cleanupView = document.getElementById("sshCleanupView");
-  if (installView) installView.classList.toggle("d-none", cleanup);
-  if (cleanupView) cleanupView.classList.toggle("d-none", !cleanup);
-  document.querySelectorAll("#sshViewTabs [data-ssh-view]").forEach(bouton => {
-    bouton.classList.toggle("active", bouton.dataset.sshView === view);
+/* ─── Vues : une seule fenetre, menu fixe ─── */
+
+const VIEW_TITLES = {
+  sante: "Sant\u00e9",
+  installation: "Installation",
+  sauvegardes: "Sauvegardes",
+  alertes: "Alertes",
+  nettoyage: "Nettoyage",
+  beta: "Canal b\u00eata",
+  journal: "Journal",
+};
+
+let currentView = "sante";
+
+function showView(name) {
+  if (!VIEW_TITLES[name]) name = "sante";
+  currentView = name;
+  document.querySelectorAll(".view").forEach(vue => {
+    vue.classList.toggle("active", vue.id === "view-" + name);
   });
-  if (cleanup && !cleanupInventory && sshConnected) refreshCleanupInventory();
+  document.querySelectorAll("#mainNav [data-view]").forEach(bouton => {
+    bouton.classList.toggle("active", bouton.dataset.view === name);
+  });
+  const titre = document.getElementById("viewTitle");
+  if (titre) titre.textContent = VIEW_TITLES[name];
+  const zone = document.getElementById("viewContainer");
+  if (zone) zone.scrollTop = 0;
+  closeSidebar();
+  if (name === "beta") {
+    if (!lastHealthReport && sshConnected) refreshHealthPanel();
+    refreshBetaStatus();
+  }
+  if (name === "nettoyage" && !cleanupInventory && sshConnected) refreshCleanupInventory();
+  if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
+  if (name === "alertes" && sshConnected) refreshNotificationState();
+}
+
+function openSidebar() {
+  document.body.classList.add("sidebar-open");
+  const bouton = document.getElementById("sidebarToggle");
+  if (bouton) bouton.setAttribute("aria-expanded", "true");
+}
+
+function closeSidebar() {
+  document.body.classList.remove("sidebar-open");
+  const bouton = document.getElementById("sidebarToggle");
+  if (bouton) bouton.setAttribute("aria-expanded", "false");
 }
 
 /* ─── Espace & maintenance (lecture seule) ─── */
@@ -539,6 +612,7 @@ function resetMaintenanceStats() {
 function resetMaintenanceDisplay() {
   if (!document.getElementById("maintenanceDiskValue")) return;
   resetMaintenanceStats();
+  setHealthCard("healthDiskValue", "healthDiskDetail", "\u2014", "Non lu");
   maintenanceSet("maintenanceLastRead", "Non lu — clique sur Rafraîchir.");
   maintenanceSet("maintenanceDockerMode", "docker system df");
   maintenanceTableMessage("maintenanceDockerRows", "Non lu.");
@@ -570,6 +644,7 @@ function formatMaintenanceAge(jours) {
 }
 
 function renderMaintenance(data) {
+  refreshDiskCard(data);
   if (!data || data.error) {
     const erreur = (data && data.error) ? data.error : "Lecture impossible.";
     maintenanceSet("maintenanceLastRead", "Lecture impossible.");
@@ -854,17 +929,23 @@ async function refreshBackupFreshness() {
   } catch (e) {
     el.className = "text-danger";
     el.textContent = "Dernier snapshot valide — erreur (" + e + ")";
+    setHealthCard("healthBackupValue", "healthBackupDetail", "Indisponible", String(e), "danger");
     return;
   }
   if (etat.error) {
     el.className = "text-danger";
     el.textContent = etat.error;
+    setHealthCard("healthBackupValue", "healthBackupDetail", "Indisponible", etat.error, "danger");
     return;
   }
   if (!etat.snapshots) {
     el.className = "text-warning";
     el.textContent =
       "Dernier snapshot valide — aucun. Lance une sauvegarde des maintenant.";
+    setHealthCard(
+      "healthBackupValue", "healthBackupDetail",
+      "Aucune", "Aucun snapshot valide : lance une sauvegarde.", "warning"
+    );
     return;
   }
   const perime =
@@ -876,6 +957,12 @@ async function refreshBackupFreshness() {
     (perime
       ? ` — plus de ${BACKUP_FRESHNESS_LIMIT_DAYS} jours : verifie la sauvegarde planifiee.`
       : "");
+  setHealthCard(
+    "healthBackupValue", "healthBackupDetail",
+    formatAge(etat.age_seconds),
+    etat.last || "snapshot",
+    perime ? "warning" : "ok"
+  );
 }
 
 /* ─── Copie hors-site (tiree par ce poste) ─── */
@@ -1112,10 +1199,97 @@ function resetHealthPanel(texte) {
   }
   const lu = document.getElementById("healthLastRead");
   if (lu) {
-    lu.textContent = "Non lu \u2014 clique sur Vérifier maintenant.";
-    lu.className = "health-last";
+    lu.textContent = texte;
+    lu.className = "health-last" + (texte.startsWith("Lecture impossible") ? " health-last--blocked" : "");
   }
   lastHealthReport = null;
+  renderGlobalState(null);
+  resetHealthCards();
+}
+
+function renderGlobalState(rapport) {
+  const el = document.getElementById("globalState");
+  if (!el) return;
+  if (!rapport || !rapport.state) {
+    el.className = "global-state";
+    el.textContent = "Non lu";
+    return;
+  }
+  const counts = rapport.counts || {};
+  if (rapport.state === "ok") {
+    el.className = "global-state global-state--ok";
+    el.textContent = `Tout est sain \u00b7 ${Number(counts.ok) || 0} / ${Number(counts.total) || 0}`;
+  } else if (rapport.state === "attention") {
+    el.className = "global-state global-state--attention";
+    el.textContent = `Attention \u00b7 ${Number(counts.attention) || 0}`;
+  } else {
+    el.className = "global-state global-state--blocked";
+    el.textContent = `Bloqu\u00e9 \u00b7 ${Number(counts.blocked) || 0}`;
+  }
+}
+
+/* ─── Cartes de synthese de la vue Sante ─── */
+
+function setHealthCard(valueId, detailId, value, detail, state) {
+  const valeur = document.getElementById(valueId);
+  if (valeur) {
+    valeur.textContent = value;
+    valeur.className = "stat-value" + (state ? ` stat-value--${state}` : "");
+  }
+  const explication = document.getElementById(detailId);
+  if (explication) explication.textContent = detail;
+}
+
+function setActionCard(valueId, detailId, value, detail) {
+  const valeur = document.getElementById(valueId);
+  if (valeur) valeur.textContent = value;
+  const explication = document.getElementById(detailId);
+  if (explication) explication.textContent = detail;
+}
+
+function resetHealthCards() {
+  setHealthCard("healthBackupValue", "healthBackupDetail", "\u2014", "Non lu");
+  setHealthCard("healthVerifyValue", "healthVerifyDetail", "\u2014", "Non lu");
+  setHealthCard("healthDiskValue", "healthDiskDetail", "\u2014", "Non lu");
+  setActionCard("healthAlertsValue", "healthAlertsDetail", "Non lu", "Webhook et e-mail");
+  setActionCard("healthBetaValue", "healthBetaDetail", "Non lu", "Stable ou b\u00eata");
+  maintenanceSet("healthNextBackup", "inconnue");
+  maintenanceSet("healthLastVerify", "inconnue");
+}
+
+async function refreshDiskCardFromServer() {
+  if (currentMode === "local" || !sshConnected) return;
+  let etat;
+  try {
+    etat = await eel.maintenance_status()();
+  } catch (e) {
+    refreshDiskCard({ error: String(e) });
+    return;
+  }
+  refreshDiskCard(etat);
+}
+
+// La carte Disque reprend la meme lecture que le panneau Espace & maintenance :
+// aucun appel supplementaire, aucune valeur inventee.
+function refreshDiskCard(maintenance) {
+  const disque = (maintenance && maintenance.disk) || {};
+  if (!maintenance || maintenance.error || disque.error) {
+    setHealthCard(
+      "healthDiskValue", "healthDiskDetail", "Indisponible",
+      (disque && disque.error) || (maintenance && maintenance.error) || "Lecture impossible.", "danger"
+    );
+    return;
+  }
+  const total = Number(disque.total_bytes) || 0;
+  const libre = Number(disque.free_bytes) || 0;
+  const utilise = Math.max(0, total - libre);
+  const pourcentage = total ? Math.round((utilise / total) * 100) : 0;
+  setHealthCard(
+    "healthDiskValue", "healthDiskDetail",
+    `${pourcentage} %`,
+    `${formatMaintenanceBytes(libre)} libres sur ${formatMaintenanceBytes(total)}`,
+    pourcentage >= 90 ? "danger" : pourcentage >= 75 ? "warning" : "ok"
+  );
 }
 
 function healthSummaryClass(state) {
@@ -1199,6 +1373,8 @@ function renderHealthReport(rapport) {
 
   resume.className = healthSummaryClass(rapport.state);
   resume.textContent = HEALTH_STATE_LABELS[rapport.state] || rapport.label_state || rapport.state;
+  renderGlobalState(rapport);
+  renderBetaApps(rapport);
   if (lu) {
     const heure = rapport.generated_at ? rapport.generated_at.slice(11, 19) : "";
     lu.textContent = `${rapport.summary || ""}${heure ? ` (lu a ${heure})` : ""}`;
@@ -1248,6 +1424,96 @@ async function refreshHealthPanel() {
   }
   lastHealthReport = rapport;
   renderHealthReport(rapport);
+}
+
+/* ─── Canal beta : commit deploye et etat des cinq apps ─── */
+
+const BETA_VIEW_IDS = ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"];
+let betaStatusLoaded = false;
+
+function resetBetaCard() {
+  betaStatusLoaded = false;
+  const badge = document.getElementById("betaStateBadge");
+  if (badge) {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "NON LU";
+  }
+  maintenanceSet("betaCommit", "Commit d\u00e9ploy\u00e9 : non lu.");
+  const tbody = document.getElementById("betaAppsRows");
+  if (tbody) {
+    tbody.innerHTML =
+      '<tr><td colspan="3" class="text-muted">Non lu. Ouvre Sant\u00e9 puis clique sur V\u00e9rifier.</td></tr>';
+  }
+  setActionCard("healthBetaValue", "healthBetaDetail", "Non lu", "Stable ou b\u00eata");
+}
+
+function renderBetaApps(rapport) {
+  const tbody = document.getElementById("betaAppsRows");
+  if (!tbody) return;
+  const lignes = rapport
+    ? (rapport.checks || []).filter(c => String(c.id || "").startsWith("container-"))
+    : [];
+  if (!lignes.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="3" class="text-muted">Non lu. Ouvre Sant\u00e9 puis clique sur V\u00e9rifier.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = "";
+  lignes.forEach(controle => {
+    const tr = document.createElement("tr");
+    const nom = String(controle.label || controle.id).replace(/^Conteneur /, "");
+    tr.innerHTML =
+      `<td>${esc(nom)}</td>` +
+      `<td><span class="health-state health-state--${esc(controle.state)}">` +
+      `${esc(controle.label_state || controle.state)}</span></td>` +
+      `<td>${esc(controle.cause || controle.detail || "")}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function refreshBetaStatus() {
+  const badge = document.getElementById("betaStateBadge");
+  if (currentMode === "local" || !sshConnected) {
+    resetBetaCard();
+    setActionCard("healthBetaValue", "healthBetaDetail", "Non lu", "Serveur SSH requis");
+    return;
+  }
+  if (badge) badge.textContent = "LECTURE...";
+  let etat;
+  try {
+    etat = await eel.beta_status()();
+  } catch (e) {
+    etat = { error: String(e) };
+  }
+  if (!etat || etat.error) {
+    const message = (etat && etat.error) || "Lecture impossible.";
+    setActionCard("healthBetaValue", "healthBetaDetail", "Indisponible", message);
+    maintenanceSet("betaCommit", "Commit d\u00e9ploy\u00e9 : " + message);
+    if (badge) {
+      badge.className = "badge maintenance-badge";
+      badge.textContent = "INCONNU";
+    }
+    return;
+  }
+  betaStatusLoaded = true;
+  const actif = Number(etat.beta_containers) > 0;
+  setActionCard(
+    "healthBetaValue", "healthBetaDetail",
+    actif ? "B\u00eata active" : "Stable",
+    actif ? "La b\u00eata tourne \u00e0 c\u00f4t\u00e9 du stable" : "Aucun conteneur b\u00eata"
+  );
+  if (badge) {
+    badge.className = "badge " + (actif ? "maintenance-warn" : "maintenance-ok");
+    badge.textContent = actif ? "B\u00caTA ACTIVE" : "STABLE";
+  }
+  const betaCommit = etat.beta_commit || "inconnu";
+  const branche = etat.beta_branch ? ` (${etat.beta_branch})` : "";
+  const stableCommit = etat.stable_commit || "inconnu";
+  maintenanceSet(
+    "betaCommit",
+    `Commit d\u00e9ploy\u00e9 \u2014 b\u00eata : ${betaCommit}${branche} \u00b7 stable : ${stableCommit}.`
+  );
+  renderBetaApps(lastHealthReport);
 }
 
 function openHealthConfig(mode) {
@@ -1922,12 +2188,14 @@ async function refreshVerifyTimerState() {
     setTimerInstallLabel("verifyTimerInstallLabel", false);
     el.className = "text-danger";
     el.textContent = "Vérification planifiée : erreur (" + e + ")";
+    setHealthCard("healthVerifyValue", "healthVerifyDetail", "Indisponible", String(e), "danger");
     return;
   }
   if (etat.error) {
     setTimerInstallLabel("verifyTimerInstallLabel", false);
     el.className = "text-danger";
     el.textContent = etat.error;
+    setHealthCard("healthVerifyValue", "healthVerifyDetail", "Indisponible", etat.error, "danger");
     return;
   }
   if (!etat.installed) {
@@ -1936,6 +2204,12 @@ async function refreshVerifyTimerState() {
     el.textContent =
       etat.hint ||
       "Timer non installé : lance ./fabsuite-ubuntu.sh install-verify-timer.";
+    setHealthCard(
+      "healthVerifyValue", "healthVerifyDetail",
+      "Non planifi\u00e9e",
+      etat.hint || "Aucun timer de v\u00e9rification install\u00e9.", "warning"
+    );
+    maintenanceSet("healthLastVerify", "aucune");
     return;
   }
 
@@ -1965,6 +2239,20 @@ async function refreshVerifyTimerState() {
   );
   el.className = timerStateClass(etat, true);
   el.textContent = "Vérification planifiée — " + parties.join(" — ");
+  setHealthCard(
+    "healthVerifyValue", "healthVerifyDetail",
+    formatNextRun(etat.next),
+    etat.last_run
+      ? `Derni\u00e8re : ${etat.last_result || "r\u00e9sultat inconnu"} le ${etat.last_run}`
+      : "Aucune ex\u00e9cution enregistr\u00e9e.",
+    etat.marker ? "danger" : "ok"
+  );
+  maintenanceSet(
+    "healthLastVerify",
+    etat.last_run
+      ? `${etat.last_result || "r\u00e9sultat inconnu"} le ${etat.last_run}`
+      : "aucune"
+  );
 }
 
 function formatNextRun(valeur) {
@@ -2020,12 +2308,14 @@ async function refreshBackupTimerState() {
     setTimerInstallLabel("backupTimerInstallLabel", false);
     el.className = "text-danger";
     el.textContent = "Sauvegarde planifiée : erreur (" + e + ")";
+    maintenanceSet("healthNextBackup", "inconnue");
     return;
   }
   if (etat.error) {
     setTimerInstallLabel("backupTimerInstallLabel", false);
     el.className = "text-danger";
     el.textContent = etat.error;
+    maintenanceSet("healthNextBackup", "inconnue");
     return;
   }
   if (!etat.installed) {
@@ -2034,6 +2324,7 @@ async function refreshBackupTimerState() {
     el.textContent =
       etat.hint ||
       "Timer non installé : lance ./fabsuite-ubuntu.sh install-backup-timer.";
+    maintenanceSet("healthNextBackup", "non planifi\u00e9e");
     return;
   }
   const desactiveAuDemarrage = timerDesactiveAuDemarrage(etat);
@@ -2048,6 +2339,7 @@ async function refreshBackupTimerState() {
     "Sauvegarde planifiée — " +
     timerStateSummary(etat, desactiveAuDemarrage) +
     marker;
+  maintenanceSet("healthNextBackup", formatNextRun(etat.next));
 }
 
 function notificationDestinationSummary(etat) {
@@ -2267,6 +2559,15 @@ async function refreshNotificationState() {
     el.className = "text-muted";
   }
   el.textContent = "Notifications d'échec — " + parties.join(" — ") + suffixe;
+  const canaux = [etat.webhook ? "webhook" : "", etat.email ? "e-mail" : ""]
+    .filter(Boolean)
+    .join(" · ");
+  setActionCard(
+    "healthAlertsValue",
+    "healthAlertsDetail",
+    aucuneCible ? "Aucune" : "Configurées",
+    aucuneCible ? "Aucun canal : les échecs ne sont pas signalés." : canaux
+  );
 }
 
 // Deux clics rapides pendant la lecture des snapshots empileraient deux
@@ -2878,14 +3179,45 @@ document.addEventListener("DOMContentLoaded", () => {
       // laisser les lignes d'etat issues du serveur.
       refreshBackupCardStates();
       refreshHealthPanel();
+      if (currentMode !== "local" && sshConnected) {
+        refreshDiskCardFromServer();
+        refreshBetaStatus();
+      }
       eel.refresh_actions_state();
     });
   });
 
-  // Onglets secondaires Serveur SSH : Installation / Nettoyage
-  document.querySelectorAll("#sshViewTabs [data-ssh-view]").forEach(bouton => {
-    bouton.addEventListener("click", () => showSshView(bouton.dataset.sshView));
+  // Menu lateral : sept vues, une seule visible a la fois.
+  document.querySelectorAll("#mainNav [data-view]").forEach(bouton => {
+    bouton.addEventListener("click", () => showView(bouton.dataset.view));
   });
+  document.querySelectorAll("[data-view-target]").forEach(lien => {
+    lien.addEventListener("click", evenement => {
+      evenement.preventDefault();
+      showView(lien.dataset.viewTarget);
+    });
+  });
+  const sidebarToggle = document.getElementById("sidebarToggle");
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener("click", () => {
+      if (document.body.classList.contains("sidebar-open")) closeSidebar();
+      else openSidebar();
+    });
+  }
+  const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+  if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeSidebar);
+  const journalToggle = document.getElementById("journalToggle");
+  if (journalToggle) {
+    journalToggle.addEventListener("click", () => {
+      const corps = document.getElementById("journalBody");
+      if (!corps) return;
+      const ouvert = !corps.classList.contains("d-none");
+      corps.classList.toggle("d-none", ouvert);
+      journalToggle.setAttribute("aria-expanded", String(!ouvert));
+      journalToggle.classList.toggle("journal-toggle--open", !ouvert);
+      if (!ouvert) renderJournalPreview();
+    });
+  }
   const cleanupScan = document.getElementById("cleanupScan");
   if (cleanupScan) cleanupScan.addEventListener("click", refreshCleanupInventory);
   const cleanupDelete = document.getElementById("cleanupDelete");
@@ -2946,6 +3278,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // Clear / Unlock
   document.getElementById("btnClear").addEventListener("click", () => {
     document.getElementById("terminal").innerHTML = "";
+    logLines.length = 0;
+    renderJournalPreview();
     eel.clear_output();
   });
   document.getElementById("btnUnlock").addEventListener("click", () => eel.manual_unlock_ui());
@@ -2972,18 +3306,21 @@ document.addEventListener("DOMContentLoaded", () => {
     pretgoResetResultModal.addEventListener("hide.bs.modal", clearPretgoResetResult);
   }
 
-  // Sante de la suite : actions et configuration. Delegation sur la liste :
-  // les lignes sont reconstruites a chaque lecture.
-  const healthChecks = document.getElementById("healthChecks");
-  if (healthChecks) {
-    healthChecks.addEventListener("click", evenement => {
-      const bouton = evenement.target.closest("[data-health-action]");
-      if (bouton) runHealthAction(bouton);
-    });
-  }
+  // Sante de la suite : actions et configuration. Delegation sur le document :
+  // les lignes sont reconstruites a chaque lecture, et les cartes Alertes et
+  // Canal beta portent aussi des actions de sante.
+  document.addEventListener("click", evenement => {
+    const bouton = evenement.target.closest("[data-health-action]");
+    if (!bouton) return;
+    evenement.preventDefault();
+    runHealthAction(bouton);
+  });
   const healthRefreshBtn = document.getElementById("healthRefresh");
   if (healthRefreshBtn) {
-    healthRefreshBtn.addEventListener("click", refreshHealthPanel);
+    healthRefreshBtn.addEventListener("click", () => {
+      refreshHealthPanel();
+      refreshMaintenance();
+    });
   }
   const healthConfigSaveBtn = document.getElementById("healthConfigSave");
   if (healthConfigSaveBtn) {
@@ -3016,6 +3353,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setMaintenanceTab("apps");
 
   // Initial UI state
+  showView("sante");
+  renderJournalPreview();
   refreshModeUI();
   eel.refresh_actions_state();
 });

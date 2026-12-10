@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Coquille du GUI en sept vues, menu fixe à gauche
+
+**Objectif** : quinzième mission sur `beta`. La maquette validée par Steven (« celle du bas me plait beaucoup plus ») remplace la colonne unique du GUI par une fenêtre à menu latéral fixe. Aucune fonction perdue, aucune app touchée, `main` intacte, aucun tag.
+
+**Modifié (`web/index.html`, `web/css/app.css`, `web/js/app.js`)**
+- **Menu fixe 248 px** : « FabSuite », l'état du serveur (pastille + texte de connexion), puis sept entrées — Santé, Installation, Sauvegardes, Alertes, Nettoyage, Canal bêta, Journal — avec l'entrée active surlignée. Le menu ne défile pas.
+- **Barre haute 56 px** : titre de la vue à gauche, pastille d'état globale à droite (`Tout est sain · N / N`, ambre ou rouge avec le nombre en cause).
+- **Vue Santé** : bandeau (prochaine sauvegarde, dernière vérification, résumé, bouton Vérifier), trois cartes Sauvegarde / Vérification / Disque, deux cartes Alertes / Canal bêta avec une action principale chacune, les contrôles détaillés existants, la carte Espace & maintenance (Applications / Timers), puis le journal replié en monospace.
+- **Déplacements** : Installation locale + Serveur SSH + Connexion et les phases Préparation / Déploiement / Monitoring + compte admin PretGo + maintenance dossiers dans **Installation** ; snapshots, test de restauration et copie hors-site dans **Sauvegardes** ; webhook, e-mail et leurs tests dans **Alertes** ; inventaire inchangé dans **Nettoyage** ; boutons bêta + commit et état des cinq apps dans **Canal bêta** ; terminal plein écran dans **Journal**. Aucun bouton, champ ou gestionnaire supprimé ; seules les trois enveloppes de la coquille (`sshViewTabs`, `sshInstallView`, `sshCleanupView`) sont remplacées par les vues.
+- **Responsive** : sous 900 px, le menu se replie en hamburger avec fond cliquable ; l'état de l'action et Annuler restent dans la barre haute.
+- **Version** : GUI 2.14 → **2.15** (badge de la coquille, ligne README, cache du lanceur 16 → **17** pour forcer le téléchargement de la nouvelle coquille).
+
+**Ajouté (`fabsuite_ssh_gui.py`)**
+- `beta_status()` et son exposition Eel : lecture seule, sans upload ni action, du dossier bêta, des commits bêta et stable (`git rev-parse`), de la branche et du nombre de conteneurs `-beta`. Les cinq apps viennent des contrôles `container-*` déjà rendus par `health_report()`.
+
+**Vérifié**
+- `python3 -m py_compile fabsuite_ssh_gui.py` OK ; `node --check web/js/app.js` OK.
+- Tests ciblés : canal bêta (version v2.15), panneau maintenance (carte désormais dans Santé), sauvegarde / restauration, PretGo, centre de santé.
+- Captures Chromium headless des sept vues en 1440×900 et du menu replié à 900 px : `captures/gui-refonte/` (non versionnées).
+
+**Non vérifié**
+- Fenêtre Windows réelle et Eel : la coquille est vérifiée sur le HTML servi en Chromium headless, pas dans la fenêtre Edge/Chrome en mode application.
+- Aucun serveur SSH : les captures injectent des valeurs simulées (commit, disque, états des apps) ; elles ne prouvent pas une lecture réelle sur `servlefchr`.
+- Pas de thème clair/sombre séparé : le GUI garde sa charte actuelle (contenu clair, menu clair, terminal sombre).
+
+---
+
 ## 2026-12-10 — FabInventory aligné sur la politique de session des cinq apps
 
 **Objectif** : treizième mission sur `beta`. La mission 12 laissait un écart : FabInventory n'avait ni expiration d'inactivité ni verrou de `/admin/settings`. Décision de Steven : « j'aime l'uniformité, donc il faut appliquer la même règle partout ». Même règle exactement, dans les cinq applications. Aucun tag, `main` intacte.
