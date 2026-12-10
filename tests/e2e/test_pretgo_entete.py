@@ -248,9 +248,15 @@ class PretGoEnteteTests(unittest.TestCase):
             fond["couleur"], "rgba(255, 255, 255, 0.1)",
             f"fond de l'onglet actif : {fond['couleur']}",
         )
-        self.assertEqual(
-            (fond["gauche"], fond["largeur"]), (actif["gauche"], actif["largeur"]),
-            "le fond de l'onglet actif ne couvre pas l'onglet en cours",
+        # Arrondis du navigateur : le fond est placé au pixel entier, donc il
+        # peut manquer 1 px à droite ou à gauche selon la police et l'échelle.
+        self.assertLessEqual(
+            abs(fond["gauche"] - actif["gauche"]), 1,
+            f"le fond commence à {fond['gauche']} px, l'onglet à {actif['gauche']} px",
+        )
+        self.assertLessEqual(
+            abs(fond["largeur"] - actif["largeur"]), 1,
+            f"fond large de {fond['largeur']} px, onglet de {actif['largeur']} px",
         )
         for onglet in mesure["onglets"]:
             if not onglet["actif"]:
