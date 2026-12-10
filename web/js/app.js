@@ -254,6 +254,19 @@ function show_alert(title, msg) {
   getModal("alertModal").show();
 }
 
+/* Branche béta absente : proposer main, puis relancer avec l'accord.
+   La fonction rend la main tout de suite ; la reponse repart vers Python. */
+eel.expose(beta_confirm_main);
+function beta_confirm_main(msg) {
+  confirmDialog("Branche bêta absente", msg).then((ok) => {
+    if (ok) {
+      eel.action_install_beta(true);
+    } else {
+      eel.beta_main_refusee();
+    }
+  });
+}
+
 /* ─── Dir table ─── */
 
 function selectDirRow(tr, path) {

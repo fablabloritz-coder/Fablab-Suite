@@ -31,6 +31,26 @@ action imperative.
 
 **Prochaine action** : fusionner la PR après CI verte, puis décider si la règle d'en-tête rejoint les autres applications et si le palier 1400–1439 px doit s'étendre.
 
+## 2026-12-10 — Mission 19 : hygiene du depot (branche beta absente, messages faux, CodeQL)
+
+**Objectif** : trois correctifs d'hygiene, sans nouvelle fonctionnalite : le canal beta ne se bloque plus quand GitHub a supprime `beta` ; les messages de `fabsuite_beta.sh` disent ce que le script fait ; les alertes CodeQL « socket sur toutes les interfaces » sont traitees sans masquer de risque.
+
+**Corrige**
+- **Branche `beta` absente** : `fabsuite_beta.refus` ne refuse plus ce cas ; `branche_a_installer` rend `main`, `message_branche_absente` porte la proposition lisible. Le GUI la montre en confirmation (`beta_confirm_main`) ; OK rappelle `action_install_beta(true)`, Annuler journalise `beta_main_refusee`. `fabsuite_beta.sh prepare [beta|main]` clone ou bascule la branche (passage `beta` <-> `main` seulement), et `GIT_BRANCH` du `.env` beta suit la branche installee. Le stable, ses conteneurs et ses donnees ne changent pas.
+- **Messages** : TRUSTED_PROXIES choisi (le script ne lit pas un CIDR : il exige `10.83.0.0/16` au lieu d'affirmer que la valeur ne couvre pas les passerelles), `FABSUITE_NO_NEW_PRIVILEGES` deja false (dit « fichier inchange »), ecriture de la cle snap (dit qu'elle s'applique au prochain demarrage), fin de `repair-env` (nomme les deux controles au lieu de « environnement verifie »), et echec de `prepare` : branche absente, reseau coupe et autre cause sont distingues au lieu d'annoncer « reseau indisponible » a tort.
+- **CodeQL** : la sonde de port lie `''` parce que Docker publie sur `0.0.0.0` ; elle n'ecoute jamais et ferme le socket aussitot. Commentaire `# codeql[py/bind-socket-all-network-interfaces]` sur les six occurrences (FabHome, script de controle et leurs tests), exclusion de la regle dans `.github/codeql/codeql-config.yml`, et `tests/test_codeql_config.py` qui echoue si un autre fichier lie toutes les interfaces sans justification. Aucun service n'est ouvert : rien ne change sur le serveur.
+- Version : GUI 2.16 -> **2.17** ; cache du lanceur 18 -> **19**. Aucune des cinq applications ne change de version.
+
+**Tests**
+- `tests/test_beta_channel.py` : branche absente ne bloque plus et propose main ; `beta_env` suit la branche installee ; `prepare main` clone `main` ; bascule beta -> main ; branche absente dite comme telle (pas « reseau ») ; reseau coupe dit reseau ; branche inconnue refusee avant tout appel git ; câblage JS/GUI de la confirmation.
+- `tests/test_codeql_config.py` : regle exclue, aucune ecoute hors sondes, chaque sonde porte son commentaire.
+
+**Non verifie**
+- Connexion SSH reelle : `prepare main` n'a pas tourne sur le depot de `servlefchr`.
+- Effet du filtre CodeQL a confirmer par l'analyse apres fusion ; les alertes existantes doivent alors se fermer.
+
+**Prochaine action** : fusionner la PR apres CI verte, puis lancer `run_fabsuite_ssh.ps1 -Update` sur le poste Windows (cache 19).
+
 ## 2026-12-10 — Mission 18 : l'onglet Installation lit comme une procedure (GUI 2.16)
 
 **Objectif** : rendre l'onglet Installation lisible comme une procedure. La frise guide, elle ne remplace aucun bouton.

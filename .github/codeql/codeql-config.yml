@@ -11,3 +11,17 @@ paths-ignore:
   - "FabBoard/fabsuite_core/**"
   - "PretGo/fabsuite_core/**"
   - "FabInventory/FabInventory/fabsuite_core/**"
+
+# `py/bind-socket-all-network-interfaces` signale les sockets lies sur toutes
+# les interfaces. Les seules occurrences du depot sont des sondes de port :
+# FabHome/routes/tls_access.py (port_state), scripts/tls_ports_check.py
+# (bind_state) et leurs tests lient un socket sur '' pour savoir si Docker
+# peut publier le port, puis le ferment aussitot (aucun listen, aucune
+# donnee). Toutes les interfaces sont voulues : Docker publie sur 0.0.0.0,
+# donc viser une seule adresse annoncerait « libre » un port deja pris
+# ailleurs. La regle est exclue ici, et tests/test_codeql_config.py echoue si
+# un autre fichier utilise ce motif : un vrai service lie sur toutes les
+# interfaces reste visible.
+query-filters:
+  - exclude:
+      id: py/bind-socket-all-network-interfaces

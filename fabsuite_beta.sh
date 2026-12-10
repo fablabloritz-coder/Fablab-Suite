@@ -293,29 +293,77 @@ cmd_preflight() {
 
 # ─── prepare ──────────────────────────────────────────────────────────────
 
+# La branche existe-t-elle sur le depot ? Une branche absente (GitHub supprime
+# `beta` a chaque fusion de PR) n'est pas une panne reseau : le message doit
+# dire laquelle des deux causes s'applique.
+# Sortie : ok, absente ou reseau.
+etat_branche_distante() {
+  local repo="$1" branche="$2" sortie code
+  sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "$branche" 2>/dev/null)"
+  code=$?
+  if [[ $code -ne 0 ]]; then
+    echo reseau
+  elif [[ -z "$sortie" ]]; then
+    echo absente
+  else
+    echo ok
+  fi
+}
+
 cmd_prepare() {
   charger_stable
   refuser_si_pas_beta
-  local repo branche
+  local repo branche actuelle
   repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
-  branche="$BETA_BRANCH"
+  # Premier argument de la fonction : le GUI passe `main` quand la branche
+  # beta n'existe plus, apres confirmation de l'operateur.
+  branche="${1:-$BETA_BRANCH}"
+  case "$branche" in
+    "$BETA_BRANCH"|main) ;;
+    *)
+      echec "branche inconnue : '$branche' (attendu : $BETA_BRANCH ou main). Rien n'a ete modifie."
+      return 2
+      ;;
+  esac
 
   if [[ -d "$BETA_DIR/.git" ]]; then
-    local actuelle
     actuelle="$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
-    if [[ "$actuelle" != "$branche" ]]; then
-      echec "le dossier $BETA_DIR suit la branche '${actuelle:-inconnue}' au lieu de '$branche'. Renomme ce dossier puis relance."
-      return 3
-    fi
-    log "code: mise a jour de la branche $branche"
+    log "code: mise a jour vers la branche $branche (dossier sur ${actuelle:-inconnue})"
     if ! GIT_TERMINAL_PROMPT=0 git -C "$BETA_DIR" fetch --quiet origin "$branche"; then
-      echec "reseau indisponible : impossible de joindre $repo depuis le serveur."
+      case "$(etat_branche_distante "$repo" "$branche")" in
+        absente)
+          echec "la branche $branche n'existe pas sur le depot. Rien n'a ete modifie : relance « Installer la beta », elle proposera main."
+          ;;
+        reseau)
+          echec "le serveur ne joint pas le depot $repo (connexion Internet ou adresse du depot). Rien n'a ete modifie."
+          ;;
+        *)
+          echec "la mise a jour de la branche $branche a echoue. Rien n'a ete modifie."
+          ;;
+      esac
       return 4
     fi
-    if ! git -C "$BETA_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
-      echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
-      return 5
+    if [[ "$actuelle" == "$branche" ]]; then
+      if ! git -C "$BETA_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+        echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
+        return 5
+      fi
+    else
+      # Seul le passage beta <-> main est autorise : une autre branche garde
+      # le refus explicite de l'ancien comportement.
+      case "${actuelle:-inconnue}:$branche" in
+        "$BETA_BRANCH:main"|"main:$BETA_BRANCH") ;;
+        *)
+          echec "le dossier $BETA_DIR suit la branche '${actuelle:-inconnue}' au lieu de '$branche'. Renomme ce dossier puis relance."
+          return 3
+          ;;
+      esac
+      log "code: $BETA_DIR passe de ${actuelle:-inconnue} a $branche"
+      if ! git -C "$BETA_DIR" checkout --quiet -B "$branche" FETCH_HEAD; then
+        echec "impossible de passer $BETA_DIR sur la branche $branche (fichiers locaux modifies). Renomme ce dossier puis relance."
+        return 5
+      fi
     fi
     chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
     return 0
@@ -329,7 +377,17 @@ cmd_prepare() {
   mkdir -p "$BETA_DIR" || { echec "impossible de creer $BETA_DIR."; return 2; }
   log "code: clone de la branche $branche"
   if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --branch "$branche" --single-branch "$repo" "$BETA_DIR"; then
-    echec "reseau indisponible ou branche $branche absente : clone impossible depuis $repo."
+    case "$(etat_branche_distante "$repo" "$branche")" in
+      absente)
+        echec "la branche $branche n'existe pas sur le depot : clone impossible. Relance « Installer la beta », elle proposera main."
+        ;;
+      reseau)
+        echec "le serveur ne joint pas le depot $repo (connexion Internet ou adresse du depot)."
+        ;;
+      *)
+        echec "le clone de la branche $branche a echoue depuis $repo."
+        ;;
+    esac
     return 4
   fi
   chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
@@ -520,8 +578,10 @@ migrer_trusted_proxies() {
   done
 
   if (( inconnu )); then
+    # Le script ne sait pas lire un CIDR : il ne peut pas affirmer que la
+    # valeur ne couvre pas les passerelles. Il dit donc ce qu'il exige.
     log "ATTENTION: TRUSTED_PROXIES=${actuel} contient une valeur choisie : non modifiee."
-    log "ATTENTION: elle ne couvre pas toutes les passerelles de la beta ; le cookie ne sera pas Secure."
+    log "ATTENTION: cette valeur doit couvrir 10.83.0.0/16 (passerelles 10.83.0.1 a 10.83.5.1), sinon le cookie de session ne sera pas Secure."
     log "ACTION: retirer la ligne TRUSTED_PROXIES de $fichier, ou mettre ${TRUSTED_PROXIES_DEFAULT}."
     return 0
   fi
@@ -551,7 +611,7 @@ profil_securite_docker() {
     return 0
   fi
   if [[ "$(env_value "$BETA_ENV" FABSUITE_NO_NEW_PRIVILEGES)" == "false" ]]; then
-    log "FABSUITE_NO_NEW_PRIVILEGES: deja false (Docker snap)"
+    log "FABSUITE_NO_NEW_PRIVILEGES: deja false dans $BETA_ENV, fichier inchange"
     return 0
   fi
   if grep -qE "^[[:space:]]*FABSUITE_NO_NEW_PRIVILEGES[[:space:]]*=" "$BETA_ENV" 2>/dev/null; then
@@ -565,8 +625,8 @@ profil_securite_docker() {
       return 2
     fi
   fi
-  log "Docker snap detecte : profil AppArmor du snap sans no-new-privileges."
-  log "FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $BETA_ENV"
+  log "Docker snap detecte : no-new-privileges doit etre desactive pour que les conteneurs beta demarrent."
+  log "FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $BETA_ENV (applique au prochain demarrage des conteneurs)"
 }
 
 cmd_repair_env() {
@@ -593,7 +653,7 @@ cmd_repair_env() {
       log "aucun conteneur beta en marche : la valeur sera appliquee au prochain install"
     fi
   fi
-  log "environnement beta verifie"
+  log "environnement beta : TRUSTED_PROXIES et profil Docker snap controles ; le reste n'est pas verifie"
 }
 
 cmd_install() {
@@ -715,7 +775,7 @@ cmd_backup() {
 
 case "${1:-}" in
   preflight) cmd_preflight ;;
-  prepare) cmd_prepare ;;
+  prepare) cmd_prepare "${2:-}" ;;
   install) cmd_install ;;
   stop) cmd_stop ;;
   backup) cmd_backup ;;
