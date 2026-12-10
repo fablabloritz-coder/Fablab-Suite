@@ -15,8 +15,6 @@ valeurs recopiées dans FabInventory. Le cookie ``Secure``, déjà livré sur
 """
 
 import importlib.util
-import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -25,7 +23,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
-FABHOME = os.path.join(ROOT, "FabHome")
+FABHOME = str(ROOT / "FabHome")
 sys.path.insert(0, FABHOME)
 try:
     from fabsuite_core.auth import (  # noqa: E402
@@ -100,42 +98,6 @@ class LoginRuleTests(unittest.TestCase):
         self.assertEqual(LOGIN_MAX_FAILURES, 5)
         self.assertEqual(LOGIN_WINDOW_SECONDS, 15 * 60)
         self.assertEqual(LOGIN_WINDOW_MINUTES, 15)
-
-    def test_fabinventory_config_runtime(self):
-        """L'application importée porte bien la règle du noyau, pas un littéral."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = os.environ.copy()
-        env.update(
-            {
-                "DB_PATH": os.path.join(tmp.name, "test.db"),
-                "UPLOAD_FOLDER": os.path.join(tmp.name, "uploads"),
-                "SECRET_KEY": "hardening-runtime-secret-0123456789",
-                "ADMIN_PASSWORD": "hardening-runtime-password",
-            }
-        )
-        code = (
-            "from app import app\n"
-            "print(app.config['LOGIN_MAX_ATTEMPTS'], "
-            "app.config['LOGIN_WINDOW_SECONDS'], "
-            "app.config['LOGIN_LOCKOUT_SECONDS'])\n"
-        )
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            cwd=ROOT / "FabInventory" / "FabInventory",
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=90,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr[-800:])
-        values = tuple(
-            int(value) for value in result.stdout.strip().splitlines()[-1].split()
-        )
-        self.assertEqual(
-            values,
-            (LOGIN_MAX_FAILURES, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS),
-        )
 
     def test_fabinventory_lit_les_valeurs_du_noyau(self):
         source = APP_FILES["FabInventory"].read_text(encoding="utf-8")

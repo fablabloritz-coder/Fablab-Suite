@@ -18,6 +18,10 @@ if _APP_DIR not in sys.path:
 
 from tests.support import reset_temp_db  # noqa: E402
 from app import app, init_db  # noqa: E402
+from fabsuite_core.auth import (  # noqa: E402
+    LOGIN_MAX_FAILURES,
+    LOGIN_WINDOW_SECONDS,
+)
 
 ADMIN_PASSWORD = "login-rate-admin-password"
 
@@ -26,6 +30,18 @@ class LoginRateLimitTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         app.config.update(TESTING=True)
+        # Valeurs par defaut, avant les surcharges de chaque cas de test.
+        cls._defaults = (
+            app.config["LOGIN_MAX_ATTEMPTS"],
+            app.config["LOGIN_WINDOW_SECONDS"],
+            app.config["LOGIN_LOCKOUT_SECONDS"],
+        )
+
+    def test_les_valeurs_par_defaut_viennent_du_noyau(self):
+        self.assertEqual(
+            self._defaults,
+            (LOGIN_MAX_FAILURES, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS),
+        )
 
     def setUp(self):
         self.client = app.test_client()
