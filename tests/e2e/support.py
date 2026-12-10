@@ -295,6 +295,7 @@ class SmokeRun:
             )
 
     def login_and_change_password(self, new_password: str) -> None:
+        self.password = new_password
         with self.step("connexion-admin"):
             self.page.goto(
                 self.base + LOGIN_PATH,
@@ -327,6 +328,24 @@ class SmokeRun:
                 "path => window.location.pathname === path",
                 arg=self.spec.after_change_path,
             )
+
+        # Depuis la politique de session commune, les réglages redemandent le
+        # mot de passe (30 minutes). Le parcours le ressaisit comme un vrai
+        # administrateur avant d'ouvrir les pages et les écritures de réglages.
+        with self.step("deverrouillage-reglages"):
+            self.page.goto(
+                self.base + "/admin/unlock?next=/",
+                wait_until="domcontentloaded",
+            )
+            if self.page.locator('input[name="password"]').count():
+                self.page.fill('input[name="password"]', self.password)
+                self.page.locator(
+                    'form:has(input[name="password"]) button[type="submit"]'
+                ).click(no_wait_after=True)
+                self.page.wait_for_function(
+                    "() => window.location.pathname === '/'", timeout=15000
+                )
+                self.page.wait_for_load_state("domcontentloaded")
 
         with self.step("admin-accessible"):
             response = self.page.goto(
