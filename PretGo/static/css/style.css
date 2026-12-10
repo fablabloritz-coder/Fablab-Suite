@@ -806,11 +806,10 @@ body {
     height: 40px;
 }
 
-.pg-entete .pg-logo-repli {
+.pg-entete .pg-logo-admin {
     display: block;
-    width: 32px;
-    height: 32px;
-    object-fit: cover;
+    width: 34px;
+    height: 34px;
 }
 
 .pg-entete .navbar-toggler {
@@ -1063,6 +1062,34 @@ body {
 }
 
 /* ── Repli ───────────────────────────────────────────────── */
+/* 1400-1439 px : le menu complet ne tient pas avec le logo combo.
+   Le hamburger prend le relais, comme sous 1400 px. */
+@media (min-width: 1400px) and (max-width: 1439.98px) {
+    .pg-entete .navbar-toggler {
+        display: block;
+    }
+
+    .pg-entete .navbar-collapse {
+        display: none !important;
+    }
+
+    .pg-entete .navbar-collapse.show {
+        display: block !important;
+    }
+}
+
+/* 1400-1499 px : le logo combo est plus large que l'ancien repli.
+   On resserre l'ecart et la marge laterale des liens, pas leur hauteur. */
+@media (min-width: 1400px) and (max-width: 1499.98px) {
+    .pg-entete .navbar-nav {
+        gap: 0;
+    }
+
+    .pg-entete .nav-link {
+        padding: 0 0.18rem !important;
+    }
+}
+
 @media (max-width: 1399.98px) {
     .pg-entete .navbar-collapse {
         padding: 8px 0 14px;

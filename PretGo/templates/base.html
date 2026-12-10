@@ -10,7 +10,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet" integrity="sha384-DeN988K4Vg0cDrUgVHjrVM0+ogMrXsv0AZYIH40/9VGpjC7zi8TFGdnPwL1EkU/T" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
-    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.0-coquille6" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.0-coquille10" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='PretGo.png') }}">
@@ -58,7 +58,7 @@
         }
     </style>
     {% if theme.mode_sombre %}
-    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.0-coquille6" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.0-coquille10" rel="stylesheet">
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">
@@ -68,14 +68,12 @@
     <nav class="navbar navbar-expand-xxl navbar-dark bg-primary pg-entete" aria-label="Navigation principale">
         <div class="container-fluid pg-entete-boite">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('core.index') }}" aria-label="PretGo, accueil">
-                {% if brand_logo %}
-                <img class="pg-logo" src="{{ url_for('static', filename=brand_logo) }}" alt="PretGo">
-                {% elif theme.logo %}
-                <img class="pg-logo-repli" src="{{ url_for('static', filename=theme.logo) }}" alt="{{ theme.nom_application }}" height="32" style="border-radius:4px;">
-                <span class="pg-marque-nom">{{ theme.nom_application }}</span>
+                {% if request.endpoint and request.endpoint.startswith('admin.') %}
+                {# Back-office : l'icone seule garde sa taille. #}
+                <img class="pg-logo-admin" src="{{ url_for('static', filename='icon-192.png') }}" alt="PretGo">
                 {% else %}
-                <img class="pg-logo-repli" src="{{ url_for('static', filename='PretGo.png') }}" alt="PretGo" height="32">
-                <span class="pg-marque-nom">{{ theme.nom_application }}</span>
+                {# Le logo combo de Steven : une image, 40 px (34 px sous 700 px). #}
+                <img class="pg-logo" src="{{ url_for('static', filename='img/combo_pretgo.png') }}" alt="PretGo">
                 {% endif %}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Ouvrir le menu de navigation">

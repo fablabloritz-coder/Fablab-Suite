@@ -61,6 +61,22 @@ class PublicLoanUsageTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 302)
         self.assertIn("/admin/login", reponse.headers["Location"])
 
+    def test_entete_utilise_le_logo_combo(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("/static/img/combo_pretgo.png", html)
+        self.assertIn('class="pg-logo"', html)
+        self.assertNotIn("pg-logo-repli", html)
+        self.assertNotIn("pg-marque-nom", html)
+
+    def test_back_office_garde_l_icone_seule(self):
+        with self.client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["must_change_password"] = False
+        html = self.client.get("/admin/reglages").get_data(as_text=True)
+        self.assertIn('class="pg-logo-admin"', html)
+        self.assertIn("/static/icon-192.png", html)
+        self.assertNotIn("combo_pretgo.png", html)
+
 
 if __name__ == "__main__":
     unittest.main()

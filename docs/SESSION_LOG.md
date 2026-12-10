@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-10 — PretGo : le logo combo de Steven dans l'en-tete
+
+**Objectif** : brancher le logo combo pousse par Steven (`af79c19`) dans l'en-tete PretGo, sans toucher aux autres ecrans. Branche `beta` seulement, aucun tag, aucun merge sur `main`. Version 1.33.0 inchangee.
+
+- **Fichier** : `PretGo/static/img/combo_pretgo.png`, 2495 octets. Mesure reelle **249x74** (le message annoncait 249x80) ; l'image n'a pas ete modifiee. Ratio conserve.
+- **En-tete** : le gabarit pointe directement sur `img/combo_pretgo.png`. Le repli icone 32 px + mot « PretGo » et le context processor de detection sont retires. Le logo mesure **134,6x40 px** a 1440, 1400 et 1280 px, **114,4x34 px** a 390 px.
+- **Barre** : a 1440 px le menu complet tient sans debordement. Entre 1400 et 1439 px, le logo plus large impose le hamburger ; il reste a droite (50x50, bord droit a 1366 px pour 1400 px de large). Sous 1400 px, le hamburger reste a droite (bord droit a 1246 px a 1280, 360 px a 390).
+- **Autres ecrans** : la connexion garde l'icone seule 34x34, le back-office `/admin/*` aussi (34x34, pas de combo), et la fiche imprimable garde `PretGo.png` a 50x50. Aucun autre logo n'est change.
+- **Tests** : deux ajouts dans `test_public_usage.py` : presence de `combo_pretgo.png` et de `class="pg-logo"`, absence du repli dans l'en-tete ; icone seule 34 px dans le back-office. PretGo **420 tests OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Verifie**
+- Captures Playwright de l'en-tete a 1440, 1280 et 390 px, plus une capture sombre a 1440 px et le back-office. Dossier `artifacts/coquille-pretgo-1.33.0/apres/` (non versionne). Aucun debordement horizontal.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees ; captures sur la base de demonstration.
+- Le rendu du PNG a l'ecran physique (densite, nettete de la palette reduite) et l'impression papier.
+
+**Prochaine action** : Steven ouvre la beta PretGo et regarde l'en-tete a 1440, 1280 et 390 px, en clair et en sombre, puis la connexion et le back-office.
+
 ## 2026-12-09 — PretGo : la coquille commune, boutons tactiles intacts
 
 **Objectif** : amener PretGo a la coquille de FabHome, FabInventory et FabTrack sans retirer de fonction ni rapetisser les boutons. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 1.33.0 inchangee.
