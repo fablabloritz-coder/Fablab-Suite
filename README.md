@@ -6,18 +6,37 @@ Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Do
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.37.1 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.21.1 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.26.7 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.17.2 |
-| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.12.2 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.41.0 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.0 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.0 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.0 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.0 |
 
-Ces versions sont celles du code (`APP_VERSION`) et des tags `fabhome-vX.Y.Z`, `fabtrack-vX.Y.Z`,
-`pretgo-vX.Y.Z`, `fabboard-vX.Y.Z`, `fabinventory-vX.Y.Z` publiés sur GitHub (07/12/2026).
+Ces versions sont celles du code (`APP_VERSION`) sur `beta`, au 10/12/2026. Les derniers tags
+publiés sur GitHub datent du 08/12/2026 et restent en retard sur deux applications :
+`fabhome-v1.40.0` (code 1.41.0) et `fabinventory-v2.17.0` (code 2.19.0). Fabtrack, PretGo et
+FabBoard n'ont pas d'écart entre le code et le tag.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
 
 Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
+
+### PretGo : tournée du jour et annuaire Pronote
+
+- PretGo expose la **tournée du jour** (`GET /api/fabsuite/tournee`) et les
+  **menus de la semaine** (`GET /api/fabsuite/menus`). Ces lectures sont
+  protégées par `PRETGO_API_TOKEN`, le même jeton que le reste des échanges
+  inter-applications. FabBoard les affiche en lecture seule avec les widgets
+  `pretgo_tournee` et `pretgo_menus`.
+- L'**annuaire** reste local : la table `personnes` de PretGo est la source de
+  vérité. La page `/annuaire/synchronisation` compare Pronote et PretGo et
+  propose un diff (ajout d'un élève, changement de classe, désactivation d'un
+  élève absent, réactivation, rattachement d'un identifiant). Rien n'est
+  appliqué sans cases cochées ni bouton « Appliquer la sélection » ; aucune
+  synchro automatique n'existe.
+- La synchro demande un compte Pronote qui voie les classes et les élèves de
+  chaque classe. Sans ce droit, PretGo affiche un refus explicite au lieu d'un
+  diff vide. Détail : `docs/ANNUAIRE_SYNC_PRETGO.md`.
 
 ## Objectif
 
@@ -54,6 +73,10 @@ Structure principale :
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
 - `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
+- `docs/CANAL_BETA.md` (canal bêta : ports, installation et retour au stable)
+- `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro de l'annuaire Pronote : diff, droits, limites)
+- `docs/MENUS_SOURCES_PRETGO.md` (brancher une autre source que Pronote pour les menus)
+- `docs/STYLE-FABSUITE.md` (charte et composants communs)
 - `deploy_core/` (scaffold moteur de workflow unifié)
 
 ## Centre de contrôle (GUI FabSuite)
@@ -469,7 +492,7 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard. FabInventory conserve ses comptes (admin/technicien) mais applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes (admin/technicien) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
 
@@ -767,8 +790,9 @@ En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (va
 
 ### Authentification unique FabDesk (OIDC, optionnel)
 
-Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par FabHome, FabBoard,
-Fabtrack et PretGo (FabInventory n'est pas concerné). **Sans configuration complète, le SSO
+Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par les cinq applications.
+FabInventory a son propre `oidc_routes.py`, qui appelle le même module sans recopier le protocole.
+**Sans configuration complète, le SSO
 reste inactif** : aucun bouton sur la page de connexion, routes `/oidc/*` en 404, connexion
 locale et déconnexion inchangées.
 
@@ -978,6 +1002,11 @@ la première action ; une version plus récente n'est jamais rétrogradée.
   après chaque `backup` réussi. Un échec de la copie (disque absent, plein)
   n'invalide pas le snapshot local : il est signalé par `[copy] ATTENTION` et
   le code de sortie de `backup` reste 0.
+- Le poste Windows peut aussi **tirer** la copie : dans la carte « Copie hors-site »
+  du GUI, le poste lit en SFTP le dernier snapshot valide et le recopie dans le
+  dossier local choisi, à l'heure réglée (tâche planifiée du poste). Le serveur
+  n'écrit rien et l'état du voyant reste sur le poste ; un snapshot invalide
+  n'est jamais tiré.
 - La copie hors-site ne fait **jamais** partie de `update` : le snapshot pris
   avant une mise à jour ne copie pas hors-site (`FABSUITE_BACKUP_SKIP_COPY=1`
   en interne) et affiche seulement `[update] ATTENTION: copie hors-site non
