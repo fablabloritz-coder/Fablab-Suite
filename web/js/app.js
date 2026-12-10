@@ -254,7 +254,7 @@ function show_alert(title, msg) {
   getModal("alertModal").show();
 }
 
-/* Branche béta absente : proposer main, puis relancer avec l'accord.
+/* Branche bêta absente : proposer main, puis relancer avec l'accord.
    La fonction rend la main tout de suite ; la reponse repart vers Python. */
 eel.expose(beta_confirm_main);
 function beta_confirm_main(msg) {
