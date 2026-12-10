@@ -60,12 +60,16 @@ class ProfileSelectorTests(unittest.TestCase):
                 self.assertNotIn('data-fs-profil', html)
                 self.assertNotIn('Se connecter', html)
 
-    def test_la_tv_montre_le_selecteur_une_fois_connecte(self):
-        html = self._connecte().get('/').get_data(as_text=True)
-        self.assertIn('data-fs-profil', html)
-        self.assertIn('Compte local', html)
-        self.assertIn('Se déconnecter', html)
-        self.assertIn('fs-profil-initiales', html)
+    def test_la_tv_ne_montre_aucun_compte_meme_connecte(self):
+        # B1 : la pastille d'initiales restait collée sous le bandeau beta.
+        # Le compte reste dans la barre des pages d'administration.
+        client = self._connecte()
+        for chemin in ('/', '/ecran/2'):
+            with self.subTest(chemin=chemin):
+                html = client.get(chemin).get_data(as_text=True)
+                self.assertNotIn('data-fs-profil', html)
+                self.assertNotIn('fs-profil-initiales', html)
+                self.assertNotIn('Se déconnecter', html)
 
     def test_les_pages_d_administration_affichent_le_selecteur(self):
         # Ces pages étaient déjà réservées à l'administration (302 vers

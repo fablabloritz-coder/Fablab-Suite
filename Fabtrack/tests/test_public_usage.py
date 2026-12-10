@@ -87,6 +87,19 @@ class PublicUsageTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200)
         self.assertIn("Saisie", reponse.get_data(as_text=True))
 
+    def test_entete_utilise_le_logo_combo(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("/static/img/combo_track.png", html)
+        self.assertIn('class="ft-logo"', html)
+        self.assertNotIn("navLogoLight", html)
+        self.assertNotIn("navLogoDark", html)
+
+    def test_connexion_utilise_le_logo_combo(self):
+        html = self.client.get("/admin/login").get_data(as_text=True)
+        self.assertIn('src="/static/img/combo_track.png"', html)
+        self.assertNotIn("icon-192.png", html)
+        self.assertNotIn(">FL<", html)
+
     def test_lecture_consommations_sans_connexion(self):
         reponse = self.client.get("/api/consommations?per_page=1&page=1")
         self.assertEqual(reponse.status_code, 200)

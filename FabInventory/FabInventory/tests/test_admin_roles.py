@@ -135,6 +135,14 @@ class AdminRolesTests(unittest.TestCase):
     def _login_admin(self):
         return self._login("admin-test", "admin-pass")
 
+    def _unlock_admin(self, password="admin-pass"):
+        """Ressaisit le mot de passe pour ouvrir /admin/settings."""
+        response = self.client.post(
+            "/admin/unlock",
+            data={"password": password, "next": "/admin/settings"},
+        )
+        self.assertEqual(response.status_code, 302)
+
     def _master_id(self, pc_name="PC-TECH"):
         with app.app_context():
             row = get_db().execute(
@@ -188,6 +196,7 @@ class AdminRolesTests(unittest.TestCase):
         )
         self.assertEqual(autre.get("/admin/logiciels").status_code, 200)
 
+        self._unlock_admin()
         response = self.client.post(
             "/admin/settings",
             data={
@@ -381,6 +390,13 @@ class AdminRolesTests(unittest.TestCase):
         self._login_admin()
         for path in ADMIN_GET:
             with self.subTest(path=path):
+                if path == "/admin/settings":
+                    # Les reglages redemandent le mot de passe a la premiere
+                    # entree, puis la page repond normalement.
+                    locked = self.client.get(path)
+                    self.assertEqual(locked.status_code, 302)
+                    self.assertIn("/admin/unlock", locked.headers["Location"])
+                    self._unlock_admin()
                 self.assertEqual(self.client.get(path).status_code, 200)
 
         response = self.client.post(

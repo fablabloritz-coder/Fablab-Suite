@@ -44,7 +44,8 @@ APP_RELEASE_PREFIXES = {
     'fabinventory': 'fabinventory-v',
 }
 
-FAVICON_CACHE_SECONDS = 3600
+# Cache court : quand une app change d'icône, la nouvelle arrive vite.
+FAVICON_CACHE_SECONDS = 300
 FAVICON_FAILURE_SECONDS = 300
 _favicon_cache = {}
 _favicon_cache_lock = threading.Lock()
@@ -254,12 +255,19 @@ def _reset_updates_cache():
         _updates_cache['expires_at'] = 0.0
 
 
+# Commande du GUI, telle que documentee dans le README (section « Installation
+# recommandee »). Une seule source : le panneau « Installer l'application » et
+# le script de telechargement du GUI affichent la meme commande.
+_GUI_COMMAND_PREFIX = (
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+    f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\')))'
+)
+GUI_LAUNCHER_COMMAND = _GUI_COMMAND_PREFIX + '"'
+
+
 def gui_launcher_command():
-    """Commande PowerShell copiable dans un CMD."""
-    return (
-        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
-    )
+    """Commande PowerShell copiable dans un CMD, forcee sur la derniere version."""
+    return _GUI_COMMAND_PREFIX + ' -Update"'
 
 
 def _load_app_favicon(base_url):
@@ -468,7 +476,7 @@ def api_suite_app_favicon(app_id):
         return Response(status=404, headers={'Cache-Control': 'private, max-age=300'})
     data, content_type = image
     response = Response(data, content_type=content_type)
-    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['Cache-Control'] = 'private, max-age=300'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 

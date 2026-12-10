@@ -38,7 +38,7 @@ class LauncherBadgeStatesTest(unittest.TestCase):
         self.assertFalse(update["hidden"])
         self.assertIn("is-update_available", update["classes"])
         self.assertEqual(update["cardClasses"], ["has-update-available"])
-        self.assertEqual(update["text"], "Mise à jour")
+        self.assertEqual(update["text"], "Mise à jour disponible")
         self.assertIn("v2.21.0", update["title"])
         self.assertIn("v2.21.0", update["ariaLabel"])
 
@@ -66,14 +66,14 @@ class LauncherBadgeStatesTest(unittest.TestCase):
         self.assertIn(".lz-tools .launchpad-app.has-update-available", css)
         self.assertIn("border-color: #FBBF24", css)
 
-    def test_mouvement_desactive_avec_reduced_motion(self):
+    def test_pastille_sans_mouvement_en_boucle(self):
+        """Regle 7.2 : aucun mouvement ne boucle."""
         css = (APP_DIR / "static" / "css" / "launcher.css").read_text(
             encoding="utf-8")
-        self.assertIn("@keyframes lz-update-pulse", css)
-        start = css.index("@media (prefers-reduced-motion: reduce)")
-        self.assertIn(
-            ".launchpad-app-update.is-update_available", css[start:])
-        self.assertIn("animation: none", css[start:])
+        self.assertNotIn("@keyframes lz-update-pulse", css)
+        badge = css.split(".launchpad-app-update.is-update_available", 1)[1]
+        badge = badge.split("}", 1)[0]
+        self.assertNotIn("animation:", badge)
 
 
 if __name__ == "__main__":

@@ -170,6 +170,19 @@ init_admin_auth(
     legacy_must_change=_legacy_must_change,
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
     forgot_password_url=_forgot_password_url,
+    logo_url='/static/img/combo_pretgo.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Les prêts et les réservations restent des
+    # pages normales.
+    admin_zone_paths=(
+        '/admin/reglages',
+        '/admin/champs-personnalises',
+        '/admin/sauvegarder',
+        '/admin/restaurer',
+        '/admin/reset-db',
+        '/admin/reset-db-partiel',
+        '/admin/generer-demo',
+    ),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
@@ -224,6 +237,7 @@ if __name__ == '__main__':
     import signal
     import subprocess
     import sys
+    from fabsuite_core.config import debug_enabled
 
     PORT = 5000
 
@@ -266,4 +280,4 @@ if __name__ == '__main__':
         from waitress import serve
         serve(app, host='0.0.0.0', port=PORT, threads=4)
     except ImportError:
-        app.run(host='0.0.0.0', port=PORT, debug=False)
+        app.run(host='0.0.0.0', port=PORT, debug=debug_enabled())

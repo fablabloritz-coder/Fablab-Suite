@@ -8,13 +8,16 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{ csrf_script }}
     {% include '_theme_boot.html' %}
-    <title>FabHome · Loritz'Labs</title>
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+    <title>Accueil · FabHome</title>
+    <link rel="icon" type="image/png" sizes="256x256"
+          href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-256.png') }}">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
     <meta name="theme-color" content="#2563eb">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
@@ -26,13 +29,13 @@
     {% include '_theme_body.html' %}
     <div class="lz-shell">
         <header class="lz-top">
-            <div class="lz-brand">
-                <span class="lz-logo" aria-hidden="true">L</span>
-                <span class="lz-brandname">Loritz'Labs</span>
-            </div>
+            <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
+                <img class="lz-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
+                     alt="FabHome" width="109" height="40">
+            </a>
             <div class="lz-topright">
                 <span class="lz-date">{{ date_label }}</span>
-                <a class="btn btn-sm btn-outline-secondary lz-install"
+                <a class="btn btn-sm lz-install"
                    href="{{ url_for('launcher.install_page') }}"
                    data-lz-install
                    aria-label="Installer l'application">
@@ -40,24 +43,26 @@
                     <span class="lz-install-label">Installer l'application</span>
                     <span class="lz-install-label-short">Installer</span>
                 </a>
-                <button type="button"
-                        class="btn btn-sm btn-outline-secondary lz-theme-toggle"
-                        data-lz-theme-toggle
-                        aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}"
-                        aria-label="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}"
-                        title="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}">
-                    <i class="bi {{ 'bi-sun' if theme == 'dark' else 'bi-moon-stars' }}"
-                       data-lz-theme-icon aria-hidden="true"></i>
-                </button>
                 <a class="lz-update" data-lz-update
                    href="{{ releases_url }}" target="_blank"
                    rel="noopener noreferrer"
-                   title="Voir les releases FabSuite sur GitHub" hidden>
-                    <i class="bi bi-download" aria-hidden="true"></i>
-                    <span class="lz-update-long">Mise à jour dispo · </span>
-                    <span class="lz-update-short">MAJ · </span>
-                    <span data-lz-update-label></span>
+                   title="Vérification des mises à jour en cours">
+                    <i class="bi bi-stars" aria-hidden="true"></i>
+                    <span class="lz-update-long" data-lz-update-label>Vérification…</span>
+                    <span class="lz-update-short" data-lz-update-label-short>Vérification…</span>
                 </a>
+
+                <form class="lz-search" role="search" data-lz-search
+                      data-provider="{{ search_provider }}">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" aria-label="Rechercher sur le web"
+                           placeholder="Rechercher…" autocomplete="off">
+                </form>
+                <button type="button" class="lz-check" data-lz-check-updates
+                        aria-label="Vérifier les mises à jour maintenant"
+                        title="Relire les versions installées et comparer à GitHub, sans attendre le cache">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                </button>
                 <div class="lz-bell-wrap">
                     <button type="button" class="lz-bell" data-lz-bell
                             aria-expanded="false" aria-controls="lz-bell-panel"
@@ -98,18 +103,55 @@
                         <span class="lz-edit-toggle-label-short">{{ 'Terminer' if edit_mode else 'Éditer' }}</span>
                     </button>
                 </form>
-                <span class="lz-auth">
-                    <i class="bi bi-person-check" aria-hidden="true"></i>
-                    <span class="lz-auth-name">{{ admin_name }}</span>
-                    <span class="lz-auth-sep" aria-hidden="true">·</span>
-                    <a class="lz-auth-link" href="{{ logout_url }}">Déconnexion</a>
+                <span class="lz-online" title="Tu es connecté à FabHome">
+                    <span class="lz-online-dot" aria-hidden="true"></span>
+                    En ligne
                 </span>
+                <div class="lz-compte" data-fs-profil>
+                    <button type="button" class="lz-compte-bouton"
+                            data-fs-profil-bouton
+                            aria-haspopup="true" aria-expanded="false"
+                            aria-controls="lz-compte-menu"
+                            title="{{ admin_name }}">
+                        <span class="lz-compte-pastille" aria-hidden="true">{% if fs_profil.avatar %}<img class="lz-compte-image" src="{{ fs_profil.avatar }}" alt="">{% else %}{{ fs_profil.initiales or (admin_name[0]|upper) }}{% endif %}</span>
+                        <span class="lz-compte-nom">{{ admin_name }}</span>
+                        <i class="bi bi-chevron-down lz-compte-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="lz-compte-menu" id="lz-compte-menu"
+                         data-fs-profil-menu role="menu" aria-label="Compte" hidden>
+                        <p class="lz-compte-entete" role="none">
+                            <span>{{ admin_name }}</span>
+                            <small>{{ fs_profil.source_libelle }}</small>
+                        </p>
+                        <a class="lz-compte-lien" href="{{ fs_profil.changer_url }}" role="menuitem">
+                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                            Changer de profil
+                        </a>
+                        <a class="lz-compte-lien lz-compte-lien--sortie" href="{{ logout_url }}" role="menuitem">
+                            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                            Se déconnecter
+                        </a>
+                    </div>
+                </div>
                 {% else %}
-                <a class="lz-auth" href="{{ login_url }}" aria-label="Connexion">
-                    <i class="bi bi-person" aria-hidden="true"></i>
-                    <span class="lz-auth-label">Connexion</span>
+                <span class="lz-online" title="Tu es connecté à FabHome">
+                    <span class="lz-online-dot" aria-hidden="true"></span>
+                    En ligne
+                </span>
+                <a class="lz-connexion" href="{{ login_url }}">
+                    <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                    <span>Connexion</span>
                 </a>
                 {% endif %}
+                <button type="button"
+                        class="btn btn-sm lz-theme-toggle"
+                        data-lz-theme-toggle
+                        aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}"
+                        aria-label="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}"
+                        title="{{ 'Passer en thème clair' if theme == 'dark' else 'Passer en thème sombre' }}">
+                    <i class="bi {{ 'bi-sun' if theme == 'dark' else 'bi-moon-stars' }}"
+                       data-lz-theme-icon aria-hidden="true"></i>
+                </button>
             </div>
         </header>
 
@@ -126,16 +168,15 @@
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('launcher.shortcuts_page') }}">
                     <i class="bi bi-link-45deg" aria-hidden="true"></i> Raccourcis
                 </a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tls_access.page') }}">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i> Accès sécurisé
+                </a>
             </div>
         </section>
         {% endif %}
 
         <main class="lz-main">
-            {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, hors
-               de l'en-tête dont les boutons ne changent pas. #}
-            <div class="fs-profil-barre">
-                {% include "fabsuite_profil/selecteur.html" %}
-            </div>
+            {# Un seul contrôle de connexion : dans l'en-tête. Rien dans le corps. #}
             <section class="lz-head" aria-labelledby="lz-greet">
                 <h1 class="lz-greet" id="lz-greet">Bonjour {{ welcome_name }}</h1>
                 <p class="lz-lede">Tes outils, tes raccourcis et ce qui presse aujourd'hui — tout part d'ici.</p>
@@ -201,25 +242,26 @@
         </main>
 
         <footer class="lz-foot">
-            <p class="lz-foot-copy">
-                {% for app in versions %}<span class="lz-ver"><span class="lz-ver-long">{{ app.name }}</span><span class="lz-ver-short">{{ app.short }}</span> {{ app.version }}</span>{% if not loop.last %}<span class="lz-sep"> · </span>{% endif %}{% endfor %}
+            <p class="lz-foot-marque">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</p>
+            <p class="lz-foot-fin">
+                <span class="lz-foot-version">v{{ app_version }}</span>
+                <a class="lz-foot-lien" href="#"
+                   onclick="showUpdatesModal(); return false;">
+                    <i class="bi bi-stars" aria-hidden="true"></i> Nouveautés
+                </a>
             </p>
-            <p class="lz-foot-state" aria-live="polite">
-                <i class="bi bi-check2" aria-hidden="true"></i>
-                <span class="lz-state-long" data-lz-state-prefix hidden>Mises à jour vérifiées </span>
-                <span data-lz-check-when>Vérification des mises à jour…</span>
+            {# État de vérification des mises à jour : lu par launcher.js, sans
+               affichage dans le pied (le badge de l'en-tête le résume). #}
+            <p class="visually-hidden" aria-live="polite">
+                <span data-lz-state-prefix hidden>Mises à jour vérifiées </span>
+                <span data-lz-check-when></span>
                 <span class="lz-check-time" data-lz-check-time></span>
                 <span data-lz-check-suffix></span>
-                <button type="button" class="btn btn-sm btn-outline-secondary lz-check-now"
-                        data-lz-check-updates
-                        aria-label="Vérifier les mises à jour maintenant"
-                        title="Relire les versions installées et comparer à GitHub, sans attendre le cache">
-                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                    <span class="lz-check-label" data-lz-check-label>Vérifier</span>
-                </button>
             </p>
         </footer>
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    {% include "_nouveautes.html" %}
     <script src="{{ static_asset('js/install.js') }}"></script>
     <script src="{{ static_asset('js/launcher.js') }}"></script>
     <script src="{{ static_asset('js/suite-tabs.js') }}"></script>

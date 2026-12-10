@@ -9,7 +9,9 @@
     {{ csrf_script }}
     {% include '_theme_boot.html' %}
     <title>Réglages des outils · FabHome</title>
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="256x256"
+          href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-256.png') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -25,13 +27,17 @@
     <div class="lz-shell">
         <header class="lz-top">
             <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
-                <span class="lz-logo" aria-hidden="true">L</span>
-                <span class="lz-brandname">Loritz'Labs</span>
+                <img class="lz-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
+                     alt="FabHome" width="109" height="40">
             </a>
             <span class="lz-top-links">
                 <a class="lz-back" href="{{ url_for('launcher.shortcuts_page') }}">
                     <i class="bi bi-link-45deg" aria-hidden="true"></i>
                     Mes raccourcis
+                </a>
+                <a class="lz-back" href="{{ url_for('tls_access.page') }}">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    Accès sécurisé
                 </a>
                 <a class="lz-back" href="{{ url_for('launcher.home') }}">
                     <i class="bi bi-arrow-left" aria-hidden="true"></i>

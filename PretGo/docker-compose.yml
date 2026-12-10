@@ -12,9 +12,27 @@ services:
       - ${PRETGO_UPLOADS_PATH:-./docker-data/uploads/materiel}:/app/static/uploads/materiel
     restart: unless-stopped
     stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # Image en lecture seule : data et uploads restent des volumes inscriptibles.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Capacités minimales du point d'entrée : chown des volumes, puis gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    cpus: 1.0
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
@@ -44,4 +62,13 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${PRETGO_MEM_LIMIT:-768m}"
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours 10.83.3.1, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: 10.83.3.0/24

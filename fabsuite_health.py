@@ -665,9 +665,121 @@ def _check_notify(notify: dict[str, Any] | None, env_file: str) -> dict[str, Any
     )
 
 
+TRUSTED_PROXIES_DEFAULT = "10.83.0.0/16"
+# Anciennes valeurs que la suite a écrites elle-même : elles ne couvrent pas
+# les passerelles de la bêta (10.83.1.1 à 10.83.5.1).
+TRUSTED_PROXIES_ANCIENS = {
+    "10.83.0.0/24", "10.83.1.0/24", "10.83.2.0/24", "10.83.3.0/24",
+    "10.83.4.0/24", "10.83.5.0/24", "172.16.0.0/12", "192.168.0.0/16",
+}
+
+
+def _check_trusted_proxies(
+    env: dict[str, str], env_file: str
+) -> dict[str, Any] | None:
+    """Signale une valeur TRUSTED_PROXIES trop étroite, avec l'action.
+
+    Une valeur choisie par l'administrateur reste seulement signalée : le
+    centre de contrôle ne l'écrase jamais.
+    """
+    valeur = str(env.get("TRUSTED_PROXIES") or "").strip()
+    if not valeur:
+        return None
+
+    reseaux = [
+        morceau.strip()
+        for morceau in valeur.replace(";", ",").split(",")
+        if morceau.strip()
+    ]
+    inconnus = [
+        reseau for reseau in reseaux
+        if reseau not in TRUSTED_PROXIES_ANCIENS and reseau != TRUSTED_PROXIES_DEFAULT
+    ]
+    if inconnus:
+        return _check(
+            "trusted-proxies",
+            "Confiance du proxy TLS",
+            "attention",
+            cause=(
+                f"TRUSTED_PROXIES={valeur} contient une valeur choisie "
+                f"({', '.join(inconnus)}). Le centre de contrôle ne l'écrase "
+                "pas. Si elle ne couvre pas les passerelles de la suite et de "
+                "la bêta, le cookie de session sortira sans Secure."
+            ),
+            action=(
+                "Vérifie la valeur dans "
+                f"{env_file}. Pour revenir au réglage de la suite, remplace la "
+                f"ligne par TRUSTED_PROXIES={TRUSTED_PROXIES_DEFAULT}, puis "
+                "relance la mise à jour."
+            ),
+        )
+
+    if any(reseau in TRUSTED_PROXIES_ANCIENS for reseau in reseaux):
+        return _check(
+            "trusted-proxies",
+            "Confiance du proxy TLS",
+            "blocked",
+            cause=(
+                f"TRUSTED_PROXIES={valeur} est trop étroite : elle ne couvre "
+                "pas les passerelles de la bêta (10.83.1.1 à 10.83.5.1), qui "
+                "vit dans son propre projet Docker. Le cookie de session y "
+                "sort sans Secure."
+            ),
+            action=(
+                "Clique sur « Réparer l'environnement » : repair-env remplace "
+                f"cette ancienne valeur par {TRUSTED_PROXIES_DEFAULT}, "
+                "affiche MIGRATION TRUSTED_PROXIES et redémarre les "
+                "conteneurs en marche pour appliquer le réglage. La bêta se "
+                "corrige avec fabsuite_beta.sh repair-env."
+            ),
+            buttons=[_button("repair-env", "Réparer l'environnement")],
+        )
+
+    return _check(
+        "trusted-proxies",
+        "Confiance du proxy TLS",
+        "ok",
+        detail=(
+            f"TRUSTED_PROXIES={valeur} couvre le stable et la bêta. Ce contrôle "
+            "lit le fichier : après une modification manuelle, un redémarrage "
+            "des conteneurs est nécessaire pour l'appliquer."
+        ),
+    )
+
+
+# Variable Compose qui règle la mémoire de chaque application.
+MEMORY_LIMIT_VARS = {
+    "fabhome": "FABHOME_MEM_LIMIT",
+    "fabtrack": "FABTRACK_MEM_LIMIT",
+    "pretgo": "PRETGO_MEM_LIMIT",
+    "fabboard": "FABBOARD_MEM_LIMIT",
+    "fabinventory": "FABINVENTORY_MEM_LIMIT",
+}
+
+
+def _restart_check(ident, label, nom, *, cause, action):
+    """Controle bloquant d'un conteneur arrete, avec le bouton Relancer."""
+    return _check(
+        ident,
+        f"Conteneur {label}",
+        "blocked",
+        cause=cause,
+        action=action,
+        buttons=[
+            _button(
+                "restart-container",
+                f"Relancer {label}",
+                confirm=f"Relancer le conteneur {nom} ?",
+                arg=nom,
+            )
+        ],
+    )
+
+
 def _check_containers(
     containers: list[dict[str, Any]], containers_error: str = ""
 ) -> list[dict[str, Any]]:
+    """Un conteneur tué (code 137) ou qui redémarre en boucle est expliqué."""
     if containers_error:
         return [
             _check(
@@ -713,6 +825,49 @@ def _check_containers(
         nom = str(conteneur.get("name") or label)
         etat = str(conteneur.get("state") or "").lower()
         statut = str(conteneur.get("status") or "")
+        if re.search(r"\(137\)", statut):
+            variable = MEMORY_LIMIT_VARS.get(app_id, "la limite mémoire")
+            checks.append(
+                _restart_check(
+                    ident,
+                    label,
+                    nom,
+                    cause=(
+                        f"Le conteneur {nom} a été arrêté avec le code 137 "
+                        f"({statut}). Ce code signifie un arrêt forcé, le plus "
+                        "souvent un manque de mémoire : la limite du conteneur "
+                        "peut être atteinte."
+                    ),
+                    action=(
+                        f"Relance {label}. Si le code 137 revient, augmente "
+                        f"{variable} dans fabsuite-ubuntu.env (par exemple "
+                        "1024m), puis clique sur « Mettre a jour » et « Relancer »."
+                    ),
+                )
+            )
+            continue
+
+        if etat in ("restarting", "dead") or "restarting" in statut.lower():
+            checks.append(
+                _restart_check(
+                    ident,
+                    label,
+                    nom,
+                    cause=(
+                        f"Le conteneur {nom} redémarre en boucle ({statut or etat}). "
+                        "Docker le relance, mais l'application ne reste pas "
+                        "démarrée."
+                    ),
+                    action=(
+                        "Ouvre « Espace & maintenance » pour lire ses journaux. "
+                        "Si la dernière sortie indique le code 137, augmente la "
+                        f"limite mémoire ({MEMORY_LIMIT_VARS.get(app_id, 'MEM_LIMIT')}) "
+                        "dans fabsuite-ubuntu.env, puis « Mettre a jour »."
+                    ),
+                )
+            )
+            continue
+
         if etat == "running" and "unhealthy" in statut.lower():
             checks.append(
                 _check(
@@ -1152,6 +1307,9 @@ def build_health_report(
         pretgo and str(pretgo.get("state", "")).lower() == "running"
     )
     checks.append(_check_oidc(env, env_file, env_error))
+    controle_proxies = _check_trusted_proxies(env, env_file)
+    if controle_proxies is not None:
+        checks.append(controle_proxies)
     checks.append(_check_sources(apps, apps_error))
     checks.append(_check_rights(pretgo_logs, pretgo_running))
     checks.append(_check_resources(icons_count, icon_error))

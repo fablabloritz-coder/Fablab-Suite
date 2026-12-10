@@ -31,8 +31,9 @@ from fabsuite_core import oidc
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
 from routes import APP_VERSION, get_current_profile_id
-from routes.api_suite import (GITHUB_REPOSITORY, delete_suite_background_file,
-                              store_suite_background)
+from routes.api_suite import (
+    GITHUB_REPOSITORY, GUI_LAUNCHER_COMMAND, delete_suite_background_file,
+    store_suite_background)
 
 bp = Blueprint('launcher', __name__)
 
@@ -77,11 +78,15 @@ TOOL_FALLBACK_COLORS = {
     'fabboard': '#3b5bdb',
     'fabinventory': '#0e7490',
 }
-TOOL_ACCENTS = {
-    'pretgo': '#4f9cf9',
-    'fabtrack': '#3ecf8e',
-    'fabboard': '#a78bfa',
-    'fabinventory': '#4f9cf9',
+# Accent clair de la charte (docs/STYLE-FABSUITE.md) : fond des pastilles
+# et teinte de la carte. Accent fort : texte lisible sur ce fond.
+TOOL_ACCENTS = models.LAUNCHPAD_ACCENTS
+# Couleur forte de l'app : texte lisible sur fond blanc (4,5:1).
+TOOL_ACCENT_STRONG = {
+    'pretgo': '#0369a1',
+    'fabtrack': '#3f6212',
+    'fabboard': '#6b21a8',
+    'fabinventory': '#9a3412',
 }
 _TOOL_UPLOAD_RE = re.compile(
     r'^/uploads/(?:suite-bg|icons)/[A-Za-z0-9][A-Za-z0-9._-]*$')
@@ -414,6 +419,7 @@ def _tools(settings, apps):
             'status_tone': status_tone,
             'settings_url': settings_url,
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
+            'accent_fort': TOOL_ACCENT_STRONG.get(tool['app_id'], '#292d30'),
             **style,
         })
     return tiles
@@ -449,8 +455,8 @@ def home():
     settings = models.get_settings(get_current_profile_id())
     is_admin = bool(session.get('admin_logged_in'))
     edit_mode = is_admin and request.args.get('edition') == '1'
-    # Une seule lecture des apps annoncées : elle alimente les tuiles, le
-    # bandeau et le pied de page.
+    # Une seule lecture des apps annoncées : elle alimente les tuiles et le
+    # bandeau de l'accueil.
     suite_apps = models.get_suite_apps()
     tools = _tools(settings, suite_apps)
     return render_template(
@@ -461,6 +467,7 @@ def home():
         edit_mode=edit_mode,
         **_auth_links(),
         date_label=_date_label(),
+        search_provider=(settings.get('search_provider') or 'google'),
         welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
         banner=_late_loans_banner(suite_apps),
         releases_url=f'https://github.com/{GITHUB_REPOSITORY}/releases',
@@ -468,8 +475,13 @@ def home():
         shortcut_groups=_shortcut_group_tree(
             visible_only=True, include_empty=False,
             window_targets=_window_targets(tools)),
-        versions=_versions(suite_apps),
     )
+
+
+@bp.route('/animations')
+def animations_page():
+    """Page temporaire de demonstration des mouvements (publique, noindex)."""
+    return render_template('animations.html')
 
 
 @bp.route('/installer')
@@ -496,6 +508,7 @@ def install_page():
         theme_preference=_theme_preference(settings),
         settings=settings,
         install_apps=install_apps,
+        gui_command=GUI_LAUNCHER_COMMAND,
     )
 
 
@@ -553,6 +566,7 @@ def tools_page():
             'icon': tool['icon'],
             'version': f'v{version}' if version else '—',
             'accent': TOOL_ACCENTS.get(tool['app_id'], '#ffffff'),
+            'accent_fort': TOOL_ACCENT_STRONG.get(tool['app_id'], '#292d30'),
             'status_label': status_label,
             'status_tone': status_tone,
             'registered': app is not None,
@@ -651,6 +665,12 @@ def _shortcut_views(shortcuts=None):
     shortcuts = models.get_shortcuts() if shortcuts is None else shortcuts
     for shortcut in shortcuts:
         shortcut['tint_style'] = _shortcut_tint_style(shortcut.get('color'))
+        # Une icône de la bibliothèque dont le fichier a disparu ne doit pas
+        # laisser une image cassée sur le lanceur : on retombe sur l'icône
+        # générique. Une URL distante reste vérifiée par le navigateur.
+        icon = (shortcut.get('icon') or '').strip()
+        if icon.startswith('/') and not _tool_image_available(icon):
+            shortcut['icon'] = SHORTCUT_ICON_DEFAULT
     return shortcuts
 
 

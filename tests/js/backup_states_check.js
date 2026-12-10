@@ -207,6 +207,8 @@ const {
   refreshBackupTimerState,
   refreshNotificationState,
   refreshHealthPanel,
+  refreshDiskCardFromServer,
+  refreshBetaStatus,
 } = context;
 
 // `currentMode` est une `let` du module : on la modifie dans le meme contexte
@@ -276,8 +278,11 @@ async function scenario(nom, action) {
   await scenario("retour_onglet_ssh", () => {
     set_actions_enabled(true);
     refreshBackupCardStates();
-    // Le vrai gestionnaire d'onglet relit aussi le journal de sante.
+    // Le vrai gestionnaire d'onglet relit aussi le journal de sante, le disque
+    // de la carte Sante et le canal beta.
     refreshHealthPanel();
+    refreshDiskCardFromServer();
+    refreshBetaStatus();
   });
 
   // `disconnect_ssh` : statut puis `_refresh_actions_state` (client absent).

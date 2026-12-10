@@ -10,12 +10,15 @@
 #   ./fabsuite_beta.sh prepare     clone ou met a jour la branche beta
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
+#   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
+#   ./fabsuite_beta.sh repair-env  migre TRUSTED_PROXIES du .env beta (sans helper stable)
 #
 # Ce script est appele par fabsuite_ssh_gui.py (boutons « Installer la beta »
 # et « Revenir au stable »). Aucune entree utilisateur n'atteint Docker.
 
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="${HOME:-/home/steven}"
 BETA_DIR="${FABSUITE_BETA_DIR:-$HOME_DIR/fablab-suite-beta}"
 STABLE_DIR="${FABSUITE_STABLE_DIR:-$HOME_DIR/fablab-suite}"
@@ -29,11 +32,45 @@ DATA_APPS=(FabHome FabHome Fabtrack Fabtrack PretGo PretGo FabBoard FabBoard Fab
 DATA_DEFAULTS=(./data ./icons ./docker-data/data ./docker-data/uploads ./docker-data/data ./docker-data/uploads/materiel ./docker-data/data ./docker-data/uploads ./docker-data/data)
 ATTENTE_SECONDES=180
 
-log() { echo "[beta] $*"; }
+log() { echo "[beta] $*" ; }
 echec() {
   echo "[beta] ECHEC: $*"
   return 1
 }
+
+# Refus avant toute action : ce script ne pilote que le dossier beta. Le
+# stable a les memes noms de conteneurs sans suffixe ; deployer avec
+# l'environnement du stable depuis ici recreerait ses conteneurs.
+refuser_si_pas_beta() {
+  local raison="" brut installe attendu
+  attendu="$(resolve_path "$HOME_DIR" "$BETA_DIR")"
+  if [[ "$attendu" == "$(resolve_path "$HOME_DIR" "$STABLE_DIR")" ]]; then
+    raison="BETA_DIR et STABLE_DIR designent le meme dossier ($BETA_DIR)"
+  elif [[ -f "$BETA_ENV" ]]; then
+    if [[ "$(env_value "$BETA_ENV" FABSUITE_CHANNEL)" != "beta" ]]; then
+      raison="$BETA_ENV n'a pas FABSUITE_CHANNEL=beta"
+    else
+      brut="$(env_value "$BETA_ENV" INSTALL_DIR)"
+      installe="$(resolve_path "$HOME_DIR" "$brut")"
+      if [[ -z "$brut" ]]; then
+        raison="INSTALL_DIR absent de $BETA_ENV"
+      elif [[ "$installe" != "$attendu" ]]; then
+        raison="INSTALL_DIR de $BETA_ENV ($installe) ne pointe pas sur $BETA_DIR ($attendu)"
+      fi
+    fi
+  fi
+  if [[ -z "$raison" ]]; then
+    return 0
+  fi
+  echo "[beta] REFUS: cet environnement n'est pas une installation beta (${raison})."
+  echo "[beta] Le script beta ne touche jamais au stable : ses conteneurs"
+  echo "[beta] s'appellent fabhome, fabtrack, pretgo, fabboard, fabinventory."
+  echo "[beta] ACTION: pour le stable, lance ${STABLE_DIR}/fabsuite-ubuntu.sh <action>"
+  echo "[beta]         (install, update, start, stop, restart, backup)."
+  echo "[beta] Aucune action Docker n'a ete lancee."
+  exit 2
+}
+
 
 container_beta() {
   case "$1" in
@@ -78,11 +115,48 @@ resolve_path() {
   esac
 }
 
+# Le fichier de reglages du stable peut vivre hors du dossier de code : chez
+# Steven le code est dans ~/fablab-suite et les reglages dans
+# ~/fabsuite-installer. On retient le premier candidat qui existe.
 charger_stable() {
-  local valeur
+  local valeur candidat trouve=""
+  local candidats=()
+  [[ -n "${FABSUITE_STABLE_ENV:-}" ]] && candidats+=("$FABSUITE_STABLE_ENV")
+  [[ -n "${FABSUITE_STABLE_DIR:-}" ]] && \
+    candidats+=("${FABSUITE_STABLE_DIR%/}/fabsuite-ubuntu.env")
+  candidats+=(
+    "$HOME_DIR/fablab-suite/fabsuite-ubuntu.env"
+    "$HOME_DIR/fabsuite-installer/fabsuite-ubuntu.env"
+    "$HOME_DIR/fabsuite-ubuntu.env"
+  )
+  for candidat in "${candidats[@]}"; do
+    if [[ -f "$candidat" ]]; then
+      trouve="$candidat"
+      break
+    fi
+  done
+
+  if [[ -n "$trouve" ]]; then
+    STABLE_ENV="$trouve"
+    log "stable: environnement trouve ($STABLE_ENV)"
+  fi
+
+  # Le dossier de code stable vient d'INSTALL_DIR quand ce dossier existe
+  # vraiment : un reglage lu ailleurs ne doit pas designer un dossier vide.
   valeur="$(env_value "$STABLE_ENV" INSTALL_DIR)"
   if [[ -n "$valeur" ]]; then
-    STABLE_DIR="$(resolve_path "$HOME_DIR" "$valeur")"
+    candidat="$(resolve_path "$HOME_DIR" "$valeur")"
+    if [[ -f "$candidat/docker-compose.yml" ]]; then
+      STABLE_DIR="${candidat%/}"
+    fi
+  fi
+  if [[ ! -f "$STABLE_DIR/docker-compose.yml" ]]; then
+    candidat="$(dirname "$STABLE_ENV")"
+    if [[ -f "$candidat/docker-compose.yml" ]]; then
+      STABLE_DIR="$candidat"
+    fi
+  fi
+  if [[ -z "$trouve" ]]; then
     STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
   fi
 }
@@ -146,13 +220,19 @@ compose_app() {
 
 cmd_preflight() {
   charger_stable
-  local repo sortie code ports_occupes=() app port
+  local repo sortie code ports_occupes=() app port code_ok=absent env_ok=absent
 
   echo "beta_dir=$BETA_DIR"
   echo "beta_stable_dir=$STABLE_DIR"
   echo "beta_stable_env=$STABLE_ENV"
 
-  if [[ -f "$STABLE_DIR/docker-compose.yml" && -f "$STABLE_ENV" ]]; then
+  # Deux preuves separees : le GUI peut dire laquelle manque, sans terminal.
+  [[ -f "$STABLE_DIR/docker-compose.yml" ]] && code_ok=ok
+  [[ -f "$STABLE_ENV" ]] && env_ok=ok
+  echo "beta_stable_code=$code_ok"
+  echo "beta_stable_env_fichier=$env_ok"
+
+  if [[ "$code_ok" == "ok" && "$env_ok" == "ok" ]]; then
     echo "beta_stable=ok"
   else
     echo "beta_stable=absent"
@@ -215,6 +295,7 @@ cmd_preflight() {
 
 cmd_prepare() {
   charger_stable
+  refuser_si_pas_beta
   local repo branche
   repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
@@ -236,6 +317,7 @@ cmd_prepare() {
       echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
       return 5
     fi
+    chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
     return 0
   fi
 
@@ -250,6 +332,7 @@ cmd_prepare() {
     echec "reseau indisponible ou branche $branche absente : clone impossible depuis $repo."
     return 4
   fi
+  chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
 }
 
 # ─── donnees ──────────────────────────────────────────────────────────────
@@ -382,8 +465,108 @@ attendre_ports() {
   return 4
 }
 
+# Dossier de sauvegarde declare par l'environnement beta. Le GUI ecrit cette
+# ligne ; elle doit correspondre a un dossier reel, sinon la beta n'a aucune
+# sauvegarde sans que personne ne le voie.
+dossier_sauvegarde_beta() {
+  local dossier
+  dossier="$(sed -n 's/^FABSUITE_BACKUP_DIR=//p' "$BETA_ENV" 2>/dev/null | tail -n 1)"
+  dossier="${dossier%\"}"; dossier="${dossier#\"}"
+  dossier="${dossier%\'}"; dossier="${dossier#\'}"
+  # Le GUI ecrit un chemin absolu ; un .env edite a la main peut garder
+  # $HOME ou ~, que le shell du script ne developpe pas ici.
+  dossier="${dossier//\$HOME/$HOME}"
+  if [[ "$dossier" == "~"* ]]; then
+    dossier="$HOME${dossier#\~}"
+  fi
+  printf '%s' "$dossier"
+}
+
+# Nos anciennes valeurs de TRUSTED_PROXIES ne couvrent pas les cinq
+# sous-reseaux de la beta. Une valeur inconnue est signalee, jamais ecrasee.
+TRUSTED_PROXIES_DEFAULT="10.83.0.0/16"
+TRUSTED_PROXIES_ANCIENS="10.83.0.0/24 10.83.1.0/24 10.83.2.0/24 10.83.3.0/24 10.83.4.0/24 10.83.5.0/24 172.16.0.0/12 192.168.0.0/16"
+
+# Valeur du fichier, avec espaces autour du `=` et commentaire de fin de ligne.
+valeur_trusted_proxies() {
+  local fichier="$1" brut
+  [[ -f "$fichier" ]] || return 0
+  brut="$(sed -n -E 's/^[[:space:]]*TRUSTED_PROXIES[[:space:]]*=[[:space:]]*//p' "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
+
+migrer_trusted_proxies() {
+  local fichier="$1" actuel reseau inconnu=0 ancien=0
+  [[ -f "$fichier" ]] || return 0
+  actuel="$(valeur_trusted_proxies "$fichier")"
+  if [[ -z "$actuel" ]]; then
+    log "TRUSTED_PROXIES: absent, le defaut ${TRUSTED_PROXIES_DEFAULT} s'applique"
+    return 0
+  fi
+
+  local -a reseaux
+  IFS=',' read -r -a reseaux <<< "$actuel"
+  for reseau in "${reseaux[@]}"; do
+    reseau="${reseau//[[:space:]]/}"
+    [[ -z "$reseau" ]] && continue
+    [[ "$reseau" == "$TRUSTED_PROXIES_DEFAULT" ]] && continue
+    if [[ " $TRUSTED_PROXIES_ANCIENS " == *" $reseau "* ]]; then
+      ancien=1
+    else
+      inconnu=1
+    fi
+  done
+
+  if (( inconnu )); then
+    log "ATTENTION: TRUSTED_PROXIES=${actuel} contient une valeur choisie : non modifiee."
+    log "ATTENTION: elle ne couvre pas toutes les passerelles de la beta ; le cookie ne sera pas Secure."
+    log "ACTION: retirer la ligne TRUSTED_PROXIES de $fichier, ou mettre ${TRUSTED_PROXIES_DEFAULT}."
+    return 0
+  fi
+  if (( ancien )); then
+    if ! sed -i -E "s|^([[:space:]]*)TRUSTED_PROXIES[[:space:]]*=.*$|\1TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}|" "$fichier"; then
+      echec "impossible d'ecrire $fichier (droits ou disque plein). TRUSTED_PROXIES non modifie."
+      return 2
+    fi
+    log "MIGRATION TRUSTED_PROXIES: ${actuel} -> ${TRUSTED_PROXIES_DEFAULT} (sous-reseaux Docker de la suite et de la beta)"
+    MIGRATION_BETA=1
+    return 0
+  fi
+  log "TRUSTED_PROXIES: deja correct (${TRUSTED_PROXIES_DEFAULT})"
+}
+
+cmd_repair_env() {
+  charger_stable
+  refuser_si_pas_beta
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
+    return 2
+  fi
+  migrer_trusted_proxies "$BETA_ENV" || return 2
+  if [[ "${MIGRATION_BETA:-0}" == "1" ]]; then
+    # Le fichier corrige ne suffit pas : un conteneur deja lance garde
+    # l'ancienne valeur. On redemarre ceux qui tournent, sans reconstruire.
+    local app redemarre=0
+    for app in "${APPS[@]}"; do
+      if beta_tourne_app "$app"; then
+        log "$app: redemarrage pour appliquer TRUSTED_PROXIES"
+        compose_app "$app" up -d >/dev/null 2>&1 || log "ATTENTION: $app n'a pas redemarre"
+        redemarre=1
+      fi
+    done
+    if [[ "$redemarre" == "0" ]]; then
+      log "aucun conteneur beta en marche : la valeur sera appliquee au prochain install"
+    fi
+  fi
+  log "environnement beta verifie"
+}
+
 cmd_install() {
-  local app bloque=""
+  local app bloque="" sauvegarde
+  charger_stable
+  refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
     return 2
@@ -393,6 +576,19 @@ cmd_install() {
     return 2
   fi
 
+  sauvegarde="$(dossier_sauvegarde_beta)"
+  if [[ -n "$sauvegarde" ]]; then
+    if mkdir -p "$sauvegarde" 2>/dev/null && [[ -w "$sauvegarde" ]]; then
+      log "sauvegarde: dossier pret ($sauvegarde)"
+    else
+      echec "dossier de sauvegarde beta impossible a creer ou a ecrire: $sauvegarde. Corrige FABSUITE_BACKUP_DIR dans $BETA_ENV, puis relance « Installer la beta »."
+      return 2
+    fi
+  else
+    log "sauvegarde: aucun dossier declare (les snapshots beta restent manuels)"
+  fi
+
+  migrer_trusted_proxies "$BETA_ENV"
   copier_donnees || return 2
   corriger_urls_fabhome
 
@@ -419,6 +615,8 @@ cmd_install() {
 
 cmd_stop() {
   local app dossier
+  charger_stable
+  refuser_si_pas_beta
   if [[ -d "$BETA_DIR" ]]; then
     for app in "${APPS[@]}"; do
       dossier="$BETA_DIR/$app"
@@ -429,13 +627,67 @@ cmd_stop() {
   log "etat: arrete (donnees de la beta conservees)"
 }
 
+# Snapshot beta : le helper stable refuse desormais un environnement beta
+# (voir refuser_canal_beta), donc la sauvegarde beta vit ici. Meme module
+# suite_backup.py, mêmes roles, conteneurs suffixes -beta.
+cmd_backup() {
+  charger_stable
+  refuser_si_pas_beta
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
+    return 2
+  fi
+  local module="$BETA_DIR/suite_backup.py"
+  [[ -f "$module" ]] || module="$SCRIPT_DIR/suite_backup.py"
+  if [[ ! -f "$module" ]]; then
+    echec "suite_backup.py introuvable ($BETA_DIR ou $SCRIPT_DIR)."
+    return 2
+  fi
+
+  # shellcheck disable=SC1090
+  set -a; . "$BETA_ENV"; set +a
+  local dest="${FABSUITE_BACKUP_DIR:-$HOME_DIR/backup-fabsuite-beta}"
+  if ! mkdir -p "$dest" 2>/dev/null || [[ ! -w "$dest" ]]; then
+    echec "dossier de sauvegarde beta non inscriptible: $dest"
+    return 2
+  fi
+
+  local -a specs=(
+    "FabHome|data|FABHOME_DATA_PATH|/app/data"
+    "FabHome|icons|FABHOME_ICONS_PATH|/app/static/icons"
+    "Fabtrack|data|FABTRACK_DATA_PATH|/app/data"
+    "Fabtrack|uploads|FABTRACK_UPLOADS_PATH|/app/static/uploads"
+    "PretGo|data|PRETGO_DATA_PATH|/app/data"
+    "PretGo|uploads|PRETGO_UPLOADS_PATH|/app/static/uploads/materiel"
+    "FabBoard|data|FABBOARD_DATA_PATH|/app/data"
+    "FabBoard|uploads|FABBOARD_UPLOADS_PATH|/app/static/uploads"
+    "FabInventory|data|FABINVENTORY_DATA_PATH|/data"
+  )
+  local -a args=()
+  local spec app role variable conteneur chemin_docker chemin
+  for spec in "${specs[@]}"; do
+    IFS='|' read -r app role variable chemin_docker <<< "$spec"
+    chemin="${!variable:-}"
+    if [[ -z "$chemin" ]]; then
+      echec "$variable absent de $BETA_ENV : snapshot annule."
+      return 2
+    fi
+    args+=(--source "${app}|${role}|${chemin}|$(container_beta "$app")|${chemin_docker}")
+  done
+
+  log "sauvegarde: snapshot vers $dest"
+  python3 "$module" snapshot --dest "$dest" "${args[@]}"
+}
+
 case "${1:-}" in
   preflight) cmd_preflight ;;
   prepare) cmd_prepare ;;
   install) cmd_install ;;
   stop) cmd_stop ;;
+  backup) cmd_backup ;;
+  repair-env) cmd_repair_env ;;
   *)
-    echec "action inconnue: ${1:-aucune}"
+    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup, repair-env)"
     exit 2
     ;;
 esac

@@ -100,6 +100,104 @@ class FabHomeLauncherTests(unittest.TestCase):
         # portent sur le texte affiché par le navigateur.
         return html.unescape(response.get_data(as_text=True))
 
+    def test_logo_combo_servi_et_affiche_dans_l_entete(self):
+        """Le logo combo de Steven est servi et remplace l'ancien carré."""
+        response = self.client.get('/static/img/logo-home.png')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'image/png')
+        self.assertTrue(response.data.startswith(b'\x89PNG'))
+
+        body = self._home()
+        self.assertIn('src="/static/img/logo-home.png"', body)
+        self.assertIn('alt="FabHome"', body)
+        # Le logo contient déjà le nom : pas de marque texte à côté.
+        self.assertNotIn("Loritz'Labs</span>", body)
+
+    def test_connexion_utilise_le_logo_combo(self):
+        """La page de connexion reprend le combo, pas l'ancien carre FL."""
+        html = self.client.get('/admin/login').get_data(as_text=True)
+        self.assertIn('src="/static/img/logo-home.png"', html)
+        self.assertNotIn('>FL<', html)
+        self.assertIn('height:40px', html)
+        self.assertIn('height:34px', html)
+
+    def test_logo_et_entete_aux_tailles_communes(self):
+        """Logo 40 px, en-tete 64 px, logo 34 px sous 700 px (regles 1.1 a 1.5)."""
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        logo = re.search(r'\.lz-logo\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(logo)
+        self.assertIn('height: 40px', logo.group(1))
+        self.assertIn('width: auto', logo.group(1))
+        entete = re.search(r'\.lz-top\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(entete)
+        self.assertIn('min-height: 64px', entete.group(1))
+        self.assertIn(
+            'border-bottom: 5px solid var(--lz-brand-accent)',
+            entete.group(1))
+        mobile = css[css.index('@media (max-width: 700px)'):]
+        logo_mobile = re.search(r'\.lz-logo\s*\{([^}]*)\}', mobile)
+        self.assertIsNotNone(logo_mobile)
+        self.assertIn('height: 34px', logo_mobile.group(1))
+
+    def test_page_animations_publique_et_noindex(self):
+        """Page temporaire : huit essais, aucune connexion, aucun indexage."""
+        response = self.client.get('/animations')
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn('noindex, nofollow', body)
+        self.assertIn('fabsuite-tokens.css', body)
+        self.assertIn('fabsuite-anim.css', body)
+        self.assertEqual(body.count('<section class="fs-bloc"'), 8)
+        # Huitieme essai : le fond de l'onglet actif glisse.
+        self.assertIn('fs-onglets', body)
+        self.assertIn('fabsuite-anim.js', body)
+        for classe in (
+                'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
+                'fs-anim-pastille', 'fs-anim-notif', 'fs-anim-page'):
+            self.assertIn(classe, body)
+        self.assertIn("event.key === 'Escape'", body)
+        self.assertIn('event.stopPropagation()', body)
+
+    def test_feuille_animations_commune(self):
+        path = os.path.join(
+            _APP_DIR, 'fabsuite_core', 'static', 'fabsuite-anim.css')
+        with open(path, encoding='utf-8') as stream:
+            css = stream.read()
+        self.assertIn('@media (prefers-reduced-motion: reduce)', css)
+        self.assertNotIn('infinite', css.lower())
+        self.assertIn('visibility: hidden', css)
+        self.assertIn('visibility: visible', css)
+        for classe in (
+                'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
+                'fs-anim-chevron', 'fs-anim-pastille', 'fs-anim-onde',
+                'fs-anim-notif', 'fs-anim-page',
+                'fs-onglets', 'fs-onglets-fond'):
+            self.assertIn(f'.{classe}', css)
+        onglets = css.split('.fs-onglets-fond {', 1)[1].split('}', 1)[0]
+        self.assertIn('var(--fs-motion, 140ms)', onglets)
+        self.assertIn('transform', onglets)
+
+    def test_panneau_installer_donne_la_commande_du_gui(self):
+        """H3 : la commande du GUI est sur la page, identique au README."""
+        from html import unescape
+
+        body = self.client.get('/installer').get_data(as_text=True)
+        self.assertIn('data-copy-gui', body)
+        self.assertIn('data-gui-command', body)
+        commande = unescape(
+            body.split('data-gui-command>', 1)[1].split('</code>', 1)[0])
+        self.assertTrue(commande.startswith(
+            'powershell -NoProfile -ExecutionPolicy Bypass -Command'))
+        self.assertIn('run_fabsuite_ssh.ps1', commande)
+        readme = os.path.join(
+            os.path.dirname(_APP_DIR), 'README.md')
+        with open(readme, encoding='utf-8') as stream:
+            texte = stream.read()
+        # La commande affichee est celle du depot, recopiee telle quelle.
+        self.assertIn(commande, texte)
+
     def _delete_by_name(self, name):
         for shortcut in self.models.get_shortcuts():
             if shortcut['name'] == name:
@@ -137,32 +235,47 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     # ── Pied de page et mises à jour ─────────────────────
 
-    def test_pied_de_page_liste_les_versions(self):
+    def test_pied_de_page_une_marque_et_une_version(self):
+        """Deux zones : la marque à gauche, la version et Nouveautés à droite."""
         from routes import APP_VERSION
         body = self._home()
-        self.assertIn('class="lz-foot"', body)
-        self.assertRegex(
-            body,
-            rf'FabHome</span><span class="lz-ver-short">FH</span>\s*'
-            + re.escape(APP_VERSION))
-        for name, short in (('PretGo', 'PG'), ('Fabtrack', 'FT'),
-                            ('FabBoard', 'FB'), ('FabInventory', 'FI')):
-            self.assertRegex(
-                body,
-                rf'{name}</span><span class="lz-ver-short">{short}</span>\s*—')
-        self.assertIn('Vérification des mises à jour', body)
+        pied = re.search(
+            r'<footer class="lz-foot">.*?</footer>', body, re.DOTALL)
+        self.assertIsNotNone(pied)
+        pied = pied.group(0)
+        self.assertEqual(pied.count('lz-foot-marque'), 1)
+        self.assertIn("L'INCUBATEUR Loritz'Labs", pied)
+        self.assertIn(f'v{APP_VERSION}', pied)
+        self.assertEqual(pied.count('Nouveautés'), 1)
+        # Le lien lit les notes de FabHome, jamais celles d'une autre app.
+        self.assertNotIn('fabtrack', pied.lower())
+        self.assertIn('static/release-notes.json', body)
+        self.assertNotIn('fabtrack/static/release-notes.json', body)
 
-    def test_pastille_de_mise_a_jour_masquee_par_defaut(self):
+    def test_pastille_de_mise_a_jour_attend_la_verification(self):
         body = self._home()
-        badge = re.search(r'<a class="lz-update".*?</a>', body, re.DOTALL)
+        badge = re.search(r'<a class="lz-update[^"]*".*?</a>', body, re.DOTALL)
         self.assertIsNotNone(badge)
         self.assertIn('data-lz-update', badge.group(0))
-        self.assertIn('hidden>', badge.group(0))
+        self.assertIn('data-lz-update-label>Vérification', badge.group(0))
+        self.assertNotIn(' hidden>', badge.group(0))
         self.assertIn(
             'href="https://github.com/fablabloritz-coder/'
             'Fablab-Suite/releases"', badge.group(0))
 
+    def test_entete_se_replie_sans_masquer_en_ligne(self):
+        """La barre se replie ; « En ligne » reste visible sur telephone."""
+        with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
+                  encoding='utf-8') as stream:
+            css = stream.read()
+        topright = re.search(r'\.lz-topright\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(topright)
+        self.assertIn('flex-wrap: wrap', topright.group(1))
+        mobile = css[css.index('@media (max-width: 700px)'):]
+        self.assertNotIn('.lz-online', mobile)
+
     def test_version_dune_app_annoncee_remplace_le_tiret(self):
+        """La version annoncée s'affiche sur la carte, au lieu de « — »."""
         self.models.create_suite_app('https://pretgo.test', {
             'app': 'pretgo', 'name': 'PretGo', 'version': '1.26.0',
             'suite_version': '1.0.0', 'description': 'Prêts',
@@ -175,7 +288,7 @@ class FabHomeLauncherTests(unittest.TestCase):
                     self.models.delete_suite_app(app['id'])
         self.assertRegex(
             body,
-            r'PretGo</span><span class="lz-ver-short">PG</span>\s*1\.26\.0')
+            r'launchpad-app-version">v1\.26\.0</span>')
 
     def test_lien_pretgo_traduit_le_nom_de_service_docker(self):
         # En Docker, PRETGO_URL pointe le service `pretgo` : le navigateur ne
@@ -557,9 +670,19 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('lz-theme-dark', body)
         self.assertIn('data-bs-theme="dark"', body)
 
+    def _write_library_icon(self, name):
+        """Crée un fichier dans la bibliothèque d'icônes du dossier de test."""
+        folder = os.path.join(self._tmpdir, 'uploads', 'icons')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, 'wb') as handle:
+            handle.write(b'\x89PNG\r\n\x1a\n')
+        self.addCleanup(lambda: os.remove(path) if os.path.exists(path) else None)
+
     def test_raccourci_avec_icone_de_la_bibliotheque(self):
         nom = 'Serveur atelier'
         self._delete_by_name(nom)
+        self._write_library_icon('atelier.png')
         try:
             self.admin.post(
                 '/raccourcis/ajouter',
@@ -568,6 +691,21 @@ class FabHomeLauncherTests(unittest.TestCase):
             body = self._home()
             self.assertIn('class="lz-shortcut-icon lz-shortcut-image"', body)
             self.assertIn('src="/uploads/icons/atelier.png"', body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_icone_de_bibliotheque_absente_ne_casse_pas_l_image(self):
+        """Fichier d'icône perdu : l'icône générique remplace l'image cassée."""
+        nom = 'Icône disparue'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://atelier.test',
+                      'icon': '/uploads/icons/disparue.png'})
+            body = self._home()
+            self.assertNotIn('/uploads/icons/disparue.png', body)
+            self.assertIn('bi-link-45deg lz-shortcut-icon', body)
         finally:
             self._delete_by_name(nom)
 
@@ -629,6 +767,7 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_couleur_sur_icone_image(self):
         nom = 'Raccourci image vert'
         self._delete_by_name(nom)
+        self._write_library_icon('atelier.png')
         try:
             self.admin.post(
                 '/raccourcis/ajouter',
@@ -726,7 +865,8 @@ class FabHomeLauncherTests(unittest.TestCase):
             css = stream.read()
         self.assertEqual(
             re.findall(
-                r'\.lz-sc-([a-z]+)\s*\{\s*--sc-color:\s*(#[0-9a-f]{6});\s*\}',
+                r'\.lz-sc-([a-z]+)\s*\{\s*--sc-color:\s*(#[0-9a-f]{6});'
+                r'(?:\s*--sc-color-fort:\s*#[0-9a-f]{6};)?\s*\}',
                 css),
             expected,
             'la palette CSS a divergé de models.SHORTCUT_PALETTE')
@@ -739,43 +879,30 @@ class FabHomeLauncherTests(unittest.TestCase):
                 hex_value, script,
                 'couleur dupliquée dans launcher.js')
 
-    def test_pied_de_page_ne_force_plus_une_ligne_trop_large(self):
-        """La ligne d'état et les versions peuvent se replier en mobile."""
+    def test_pied_de_page_deux_zones_se_replie_en_mobile(self):
+        """Une marque, une version, un filet d'accent : rien de plus."""
         with open(os.path.join(_APP_DIR, 'static', 'css', 'launcher.css'),
                   encoding='utf-8') as stream:
             css = stream.read()
 
-        def rule(selector, source, marker=None):
-            bodies = re.findall(
-                rf'{re.escape(selector)}\s*\{{([^}}]*)\}}', source)
-            self.assertTrue(bodies, f'règle absente : {selector}')
-            if marker:
-                bodies = [body for body in bodies if marker in body]
-                self.assertTrue(bodies, f'règle {selector} sans {marker}')
-            return bodies[0]
-
-        # La ligne d'état peut se replier à toutes les largeurs : c'est le
-        # message de mise à jour qui élargissait la page (700 à ~1000 px).
-        base_state = rule('.lz-foot-state', css, 'display: flex')
-        self.assertIn('white-space: normal', base_state)
-        self.assertNotIn('white-space: nowrap', base_state)
-        self.assertIn('flex-wrap: wrap', base_state)
-        shared = re.search(
-            r'\.lz-foot-copy,\s*\.lz-foot-state\s*\{([^}]*)\}', css)
-        self.assertIsNotNone(shared)
-        self.assertIn('min-width: 0', shared.group(1))
-        self.assertIn('overflow-wrap: anywhere', rule('.lz-foot-copy', css))
+        base = re.search(r'\n\.lz-foot\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(base)
+        self.assertIn('flex-wrap: wrap', base.group(1))
+        self.assertIn('min-height: 44px', base.group(1))
+        self.assertIn('border-top: 1px solid var(--lz-border)', base.group(1))
 
         mobile = css[css.index('@media (max-width: 700px)'):]
-        mobile_state = rule('.lz-foot-state', mobile)
-        self.assertIn('flex-wrap: wrap', mobile_state)
-        self.assertIn('white-space: normal', mobile_state)
+        mobile_foot = re.search(r'\.lz-foot\s*\{([^}]*)\}', mobile)
+        self.assertIsNotNone(mobile_foot)
+        self.assertIn('flex-direction: column', mobile_foot.group(1))
 
-        # Une entrée par app, séparateurs autonomes : le retour à la ligne se
-        # fait proprement entre deux versions, jamais au milieu d'un numéro.
         body = self.client.get('/').get_data(as_text=True)
-        self.assertEqual(body.count('class="lz-ver"'), 5)
-        self.assertIn('class="lz-sep"', body)
+        pied = body.split('<footer class="lz-foot">', 1)[1]
+        pied = pied.split('</footer>', 1)[0]
+        self.assertEqual(pied.count('lz-foot-marque'), 1)
+        self.assertEqual(pied.count('Nouveautés'), 1)
+        self.assertNotIn('lz-ver', pied)
+        self.assertNotIn('lz-sep', pied)
 
     def test_couleur_preselectionnee_a_la_modification(self):
         raccourci = self.models.create_shortcut(
@@ -882,10 +1009,13 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_accueil_montre_la_deconnexion_une_fois_connecte(self):
         body = self.admin.get('/').get_data(as_text=True)
-        self.assertIn('Déconnexion', body)
+        # Une seule règle : la pastille de compte de l'en-tête.
+        self.assertIn('lz-compte-pastille', body)
+        self.assertIn('Se déconnecter', body)
         self.assertIn('/admin/logout', body)
         self.assertIn('>admin<', body)
-        self.assertNotIn('>Connexion<', body.replace('\n', ''))
+        self.assertNotIn('lz-connexion', body)
+        self.assertNotIn('fs-profil-barre', body)
 
     def test_bouton_edition_reserve_a_l_admin(self):
         body = self._home(client=self.admin)
@@ -932,16 +1062,13 @@ class FabHomeLauncherTests(unittest.TestCase):
         with patch('routes.launcher.oidc.configuration_depuis_env',
                    return_value=object()):
             body = self._home()
-        # Le bouton « Connexion » de l'en-tête mène au SSO…
+        # Le bouton « Connexion » de l'en-tête mène au SSO.
         ancre = re.search(
-            r'<a class="lz-auth" href="([^"]+)" aria-label="Connexion"',
-            body)
+            r'<a class="lz-connexion" href="([^"]+)"', body)
         self.assertIsNotNone(ancre)
         self.assertIn('/oidc/login', ancre.group(1))
-        # …et le sélecteur de profil partagé garde la porte de secours locale
-        # (arbitrage : le formulaire local reste toujours accessible).
-        self.assertIn('/admin/login', body)
-        self.assertIn('/fabsuite/profil', body)
+        # Aucun second contrôle de connexion dans la page.
+        self.assertNotIn('fs-profil-barre', body)
 
 
     def test_feuille_de_controles_partagee(self):
@@ -1002,7 +1129,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("status === 'up_to_date'", script)
         self.assertIn("status === 'update_available'", script)
         self.assertIn("badge.textContent = 'À jour'", script)
-        self.assertIn("badge.textContent = 'Mise à jour'", script)
+        self.assertIn("badge.textContent = 'Mise à jour disponible'", script)
 
     def test_seule_une_app_en_ligne_affiche_sa_pastille(self):
         app = self._register_tool('pretgo', version='2.17.0')
@@ -1023,8 +1150,11 @@ class FabHomeLauncherTests(unittest.TestCase):
             fabboard['id'], 'https://images.test/fabboard.jpg')
         self._register_tool('fabtrack', version='2.17.0', color='#123456')
         body = self._home()
-        self.assertIn('--launchpad-app-color: #a78bfa', body)
-        self.assertIn('--launchpad-app-color: #3ecf8e', body)
+        # Accent clair de la charte, propre a chaque app.
+        self.assertIn('--launchpad-app-color: #caade5', body)
+        self.assertIn('--launchpad-app-color: #99e38a', body)
+        self.assertIn('--launchpad-app-color: #fea087', body)
+        self.assertIn('--launchpad-app-accent-fort: #9a3412', body)
         self.assertNotIn('--launchpad-app-color: #123456', body)
         self.assertIn('https://fabboard.tools.test/parametres', body)
         settings = re.search(
@@ -1033,6 +1163,15 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('fabboard.tools.test/parametres', settings.group(1))
         self.assertIn('launchpad-app-link', body)
         self.assertIn('aria-label="Ouvrir FabBoard"', body)
+
+    def test_icone_carree_de_fabhome_pour_l_onglet_et_ios(self):
+        body = self._home()
+        self.assertIn('img/icon-256.png', body)
+        self.assertIn('rel="apple-touch-icon"', body)
+        image = self.client.get('/apple-touch-icon.png')
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(image.mimetype, 'image/png')
+        self.assertTrue(image.data.startswith(b'\x89PNG'))
 
     def test_une_carte_outil_suit_les_reglages_de_son_app(self):
         app = self._register_tool('pretgo', version='2.17.0', color='#123456')

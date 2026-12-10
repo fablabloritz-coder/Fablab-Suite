@@ -14,11 +14,46 @@ services:
     environment:
       - SECRET_KEY=${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - FABSUITE_SESSION_IDLE_MINUTES=${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      - FABSUITE_ADMIN_UNLOCK_MINUTES=${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.83.0.0/16}
       - DB_PATH=/data/fabinventory.db
       - UPLOAD_FOLDER=/data/uploads
       - PORT=5590
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # Image en lecture seule : la base et les uploads vivent dans le volume /data.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Capacités minimales du point d'entrée : chown du volume, puis gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    cpus: 1.0
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${FABINVENTORY_MEM_LIMIT:-768m}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours 10.83.5.1, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: 10.83.5.0/24
 
 volumes:
   fabinventory-data:

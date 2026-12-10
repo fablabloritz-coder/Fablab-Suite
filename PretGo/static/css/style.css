@@ -47,34 +47,67 @@ body {
     font-weight: 700;
 }
 
+/* Onglets de l'en-tete encre : palette PretGo (#75c4ed accent, #0369a1
+   encre, #eaf6fd fond clair). Le rouge d'alerte reste rouge, accorde. */
 .btn-nav {
     padding: 0.5rem 1rem !important;
     border-radius: 8px !important;
     font-size: 0.95rem !important;
     white-space: nowrap;
+    color: rgba(255, 255, 255, 0.88) !important;
     transition: background-color 0.2s;
 }
 
 .btn-nav:hover,
+.btn-nav:focus-visible {
+    background-color: rgba(117, 196, 237, 0.22) !important;
+    color: #eaf6fd !important;
+}
+
+/* Onglet actif : accent PretGo plein, texte encre (8,3:1). */
 .btn-nav.active {
-    background-color: rgba(255, 255, 255, 0.2) !important;
+    background-color: #75c4ed !important;
+    color: #16232b !important;
+    font-weight: 700;
 }
 
 .btn-nav-highlight-new {
-    background-color: rgba(255, 255, 255, 0.1) !important;
+    background-color: #0369a1 !important;
+    color: #eaf6fd !important;
+}
+
+.btn-nav-highlight-new:hover,
+.btn-nav-highlight-new.active {
+    background-color: #075985 !important;
+    color: #fff !important;
 }
 
 .btn-nav-highlight-return {
-    background-color: rgba(13, 144, 79, 0.3) !important;
+    background-color: rgba(153, 227, 138, 0.22) !important;
+    color: #d8f6cf !important;
+}
+
+.btn-nav-highlight-return:hover,
+.btn-nav-highlight-return.active {
+    background-color: rgba(153, 227, 138, 0.34) !important;
+    color: #f0fbe9 !important;
 }
 
 .btn-nav-highlight-alert {
-    background-color: rgba(217, 48, 37, 0.25) !important;
+    background-color: rgba(217, 48, 37, 0.26) !important;
+    color: #ffd7d5 !important;
     position: relative;
 }
 
+.btn-nav-highlight-alert:hover,
+.btn-nav-highlight-alert.active {
+    background-color: rgba(217, 48, 37, 0.4) !important;
+    color: #fff !important;
+}
+
 .btn-nav-admin {
-    background-color: rgba(255, 255, 255, 0.08) !important;
+    background-color: rgba(117, 196, 237, 0.14) !important;
+    color: #eaf6fd !important;
 }
 
 /* Badge d'alerte dans la navbar */
@@ -82,7 +115,7 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background-color: #ff1744;
+    background-color: #d92d20;
     color: white;
     font-size: 0.7rem;
     font-weight: 800;
@@ -756,4 +789,424 @@ body {
 .dropdown-menu .dropdown-item i {
     width: 20px;
     text-align: center;
+}
+
+/* ============================================================
+   COQUILLE COMMUNE FABLAB SUITE
+   En-tete encre 64 px + filet 5 px bleu PretGo, contenu pleine largeur,
+   cartes bordees, pied 44 px a deux zones. Les boutons tactiles
+   gardent leurs tailles (48/56 px, cartes d'action 130/100 px).
+   ============================================================ */
+:root {
+    --pg-ink: var(--fs-ink, #292d30);
+    --pg-accent: #0369a1;
+    --pg-accent-clair: #75c4ed;
+    --pg-accent-fort: #075985;
+    --pg-border-clair: var(--fs-border, #e3e5ea);
+    --pg-card-bg: #ffffff;
+    --pg-text-muted: #667085;
+}
+
+/* ── En-tete ─────────────────────────────────────────────── */
+.navbar.pg-entete {
+    background: var(--pg-ink) !important;
+    border-bottom: 5px solid var(--pg-accent);
+    box-shadow: none;
+    min-height: 64px;
+    padding: 0;
+}
+
+.pg-entete .pg-entete-boite {
+    min-height: 64px;
+    padding: 0 24px;
+    gap: 12px;
+}
+
+.pg-entete .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 8px 0 0;
+    padding: 0;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.pg-entete .pg-logo {
+    display: block;
+    width: auto;
+    height: 40px;
+}
+
+.pg-entete .pg-logo-admin {
+    display: block;
+    width: 34px;
+    height: 34px;
+}
+
+.pg-entete .navbar-toggler {
+    border: 0;
+    padding: 10px;
+}
+
+.pg-entete .navbar-toggler:focus {
+    box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.45);
+}
+
+.pg-entete .navbar-nav {
+    align-items: center;
+    gap: 2px;
+}
+
+.pg-entete .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    padding: 0 0.3rem !important;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.8) !important;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.pg-entete .nav-link:hover,
+.pg-entete .nav-link:focus-visible {
+    background: rgba(117, 196, 237, 0.22);
+    color: #eaf6fd !important;
+}
+
+/* Memes teintes que .btn-nav, avec la specificite de l'en-tete. */
+.pg-entete .nav-link.active {
+    background: #75c4ed;
+    color: #16232b !important;
+    font-weight: 700;
+}
+
+.pg-entete .nav-link.btn-nav-highlight-return {
+    color: #d8f6cf !important;
+}
+
+.pg-entete .nav-link.btn-nav-highlight-alert {
+    color: #ffd7d5 !important;
+}
+
+.pg-entete .nav-link.btn-nav-highlight-return:hover,
+.pg-entete .nav-link.btn-nav-highlight-return.active {
+    color: #f0fbe9 !important;
+}
+
+.pg-entete .nav-link.btn-nav-highlight-alert:hover,
+.pg-entete .nav-link.btn-nav-highlight-alert.active {
+    color: #fff !important;
+}
+
+.pg-entete .nav-link.btn-nav-admin {
+    color: #eaf6fd !important;
+}
+
+.pg-entete .nav-link:focus-visible {
+    outline: 2px solid var(--pg-accent);
+    outline-offset: 1px;
+}
+
+.pg-entete .btn-nav-highlight-new {
+    background: #0369a1 !important;
+    color: #eaf6fd !important;
+}
+
+.pg-entete .btn-nav-highlight-new:hover,
+.pg-entete .btn-nav-highlight-new.active {
+    background: #075985 !important;
+    color: #fff !important;
+}
+
+/* Le focus du mouvement partage prend le bleu PretGo. */
+.pg-contenu .fs-anim-bouton:focus-visible {
+    outline-color: var(--pg-accent);
+}
+
+/* ── Compte : une seule fois, a droite ───────────────────── */
+.pg-compte {
+    display: flex;
+    align-items: center;
+    margin-left: 8px;
+}
+
+.pg-compte .fs-profil {
+    position: relative;
+}
+
+.pg-compte .fs-profil-bouton {
+    min-height: 44px;
+    padding: 6px 9px 6px 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    color: #fff;
+    box-shadow: none;
+}
+
+.pg-compte .fs-profil-bouton:hover,
+.pg-compte .fs-profil-bouton:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.pg-compte .fs-profil-bouton:focus-visible {
+    outline-color: var(--pg-accent);
+}
+
+.pg-compte .fs-profil-nom {
+    display: none;
+}
+
+.pg-compte .fs-profil-pastille {
+    width: 30px;
+    height: 30px;
+}
+
+.pg-compte .fs-profil-menu {
+    left: auto;
+    right: 0;
+}
+
+/* Deconnecte : le selecteur devient le bouton « Connexion » 44 px. */
+.pg-compte--invite .fs-profil-bouton {
+    min-height: 44px;
+    padding: 0 14px;
+    background: var(--pg-accent) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+}
+
+.pg-compte--invite .fs-profil-bouton:hover,
+.pg-compte--invite .fs-profil-bouton:focus-visible {
+    background: var(--pg-accent-fort) !important;
+    color: #fff !important;
+}
+
+.pg-compte--invite .fs-profil-pastille,
+.pg-compte--invite .fs-profil-chevron {
+    display: none;
+}
+
+.pg-compte--invite .fs-profil-nom {
+    display: inline;
+    font-size: 0;
+}
+
+.pg-compte--invite .fs-profil-nom::after {
+    content: "Connexion";
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+/* ── Contenu ─────────────────────────────────────────────── */
+.pg-contenu {
+    width: 100%;
+    max-width: none;
+    margin: 0 auto;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.page-title {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* ── Cartes ──────────────────────────────────────────────── */
+.card {
+    background: var(--pg-card-bg);
+    /* Sans !important : les utilitaires .border-danger, .border-start,
+       .border-0 et .border-4 gardent leur sens. */
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px !important;
+    box-shadow: none !important;
+}
+
+/* Tuiles de chiffres : fond blanc, la couleur reste sur le nombre.
+   Les classes bg-* de Bootstrap sont !important : on les reprend une
+   par une pour que le blanc gagne aussi sur la couleur du theme. */
+.stat-card,
+.stat-card.bg-warning.bg-opacity-10,
+.stat-card.bg-success.bg-opacity-10,
+.stat-card.bg-primary.bg-opacity-10,
+.stat-card.bg-info.bg-opacity-10,
+.stat-card.bg-secondary.bg-opacity-10,
+.stat-card.bg-danger.bg-opacity-10 {
+    background: #fff !important;
+}
+
+/* Cartes tactiles de /retour : meme rayon et meme bordure que la coquille. */
+.pret-card {
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+.pret-card.border-danger,
+.pret-card.border-warning {
+    border-width: 2px;
+}
+
+.alerte-card {
+    border-radius: 12px;
+}
+
+/* Mouvements 140 ms : les tailles tactiles ne bougent pas. */
+.pg-contenu .fs-anim-bouton {
+    transition: transform 140ms ease, box-shadow 140ms ease,
+                background-color 140ms ease, border-color 140ms ease,
+                color 140ms ease;
+}
+
+.action-card,
+.pret-card,
+.stat-card {
+    transition: transform 140ms ease, box-shadow 140ms ease,
+                background-color 140ms ease;
+}
+
+.card-header {
+    border-bottom: 1px solid var(--pg-border-clair);
+}
+
+.stat-card {
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px;
+    box-shadow: none !important;
+}
+
+.action-card {
+    border-radius: 12px;
+}
+
+.alert,
+.list-group-item {
+    border-radius: 10px;
+}
+
+/* ── Pied de page : 44 px, deux zones ────────────────────── */
+.pg-pied {
+    min-height: 44px;
+    margin-top: 24px;
+    border-top: 1px solid var(--pg-border-clair);
+    background: var(--pg-card-bg);
+    color: var(--pg-text-muted);
+    font-size: 0.78rem;
+}
+
+.pg-pied-boite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    max-width: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 32px;
+}
+
+.pg-pied-marque {
+    color: #1f2328;
+    font-weight: 600;
+}
+
+.pg-pied-lien {
+    color: var(--pg-text-muted);
+    text-decoration: none;
+}
+
+.pg-pied-lien:hover,
+.pg-pied-lien:focus {
+    color: var(--pg-accent-fort);
+    text-decoration: none;
+}
+
+/* ── Repli ───────────────────────────────────────────────── */
+/* 1400-1439 px : le menu complet ne tient pas avec le logo combo.
+   Le hamburger prend le relais, comme sous 1400 px. */
+@media (min-width: 1400px) and (max-width: 1439.98px) {
+    .pg-entete .navbar-toggler {
+        display: block;
+    }
+
+    .pg-entete .navbar-collapse {
+        display: none !important;
+    }
+
+    .pg-entete .navbar-collapse.show {
+        display: block !important;
+    }
+}
+
+/* 1400-1499 px : le logo combo est plus large que l'ancien repli.
+   On resserre l'ecart et la marge laterale des liens, pas leur hauteur. */
+@media (min-width: 1400px) and (max-width: 1499.98px) {
+    .pg-entete .navbar-nav {
+        gap: 0;
+    }
+
+    .pg-entete .nav-link {
+        padding: 0 0.18rem !important;
+    }
+}
+
+@media (max-width: 1399.98px) {
+    .pg-entete .navbar-collapse {
+        padding: 8px 0 14px;
+    }
+
+    .pg-entete .navbar-nav {
+        align-items: stretch;
+        gap: 2px;
+    }
+
+    .pg-entete .nav-link {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 0 0.75rem !important;
+        font-size: 0.95rem;
+    }
+
+    .pg-compte {
+        width: 100%;
+        justify-content: flex-end;
+        margin: 8px 0 0;
+        padding: 10px 0.75rem 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+}
+
+@media (max-width: 768px) {
+    .page-title {
+        font-size: 22px;
+    }
+}
+
+@media (max-width: 699.98px) {
+    .pg-entete .pg-entete-boite {
+        padding: 0 20px;
+    }
+
+    .pg-entete .pg-logo {
+        height: 34px;
+    }
+
+    .pg-contenu {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+
+    .pg-pied-boite {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
 }

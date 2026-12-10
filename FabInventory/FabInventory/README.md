@@ -247,7 +247,7 @@ FabInventory/
 ## Tests et mesures
 
 ```bash
-python3 tests/run_all.py        # 44 modules, un processus par module
+python3 tests/run_all.py        # 52 modules, un processus par module
 python3 tools/parc_scale.py --db /tmp/parc-500.db --force --benchmark
 ```
 
@@ -281,6 +281,8 @@ lieu d'être ignorée.
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
 | `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
+| `FABSUITE_SESSION_IDLE_MINUTES` | `120` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Les fichiers statiques ne comptent pas comme une activité. |
+| `FABSUITE_ADMIN_UNLOCK_MINUTES` | `30` | Minutes pendant lesquelles les paramètres d'administration restent ouverts après la ressaisie du mot de passe. `0` désactive le verrou. Les pages courantes ne demandent rien. |
 
 ### Limitation des tentatives de connexion
 
@@ -300,6 +302,41 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.19.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- FabInventory lit `FLASK_DEBUG` comme les autres applications ; `DEBUG=1` seul n'ouvre plus la console.
+- La limitation de connexion reste à 5 échecs par IP sur 15 minutes, mais ses valeurs viennent désormais de `fabsuite_core.auth` : aucun chiffre recopié.
+
+---
+
+### v2.19.0 — 2026-12-10
+
+#### P62 — la même session que les quatre autres applications
+
+- Expiration d'inactivité identique aux quatre autres applications : 120 minutes par défaut, FABSUITE_SESSION_IDLE_MINUTES lue à chaque requête, 0 désactive. La date d'expiration se reporte à chaque action ; les fichiers statiques ne la ravivent pas.
+- Verrou court des seuls paramètres : entrer dans /admin/settings redemande le mot de passe, puis expire après 30 minutes (FABSUITE_ADMIN_UNLOCK_MINUTES, 0 désactive). Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien ; un technicien reçoit toujours 403, sans écran de déverrouillage.
+- La règle vient de fabsuite_core.auth.init_session_policy, la même copie que les quatre autres applications : FabInventory ne garde que son compte en base, pas une politique à part.
+- Le script de conservation de la saisie est désormais celui du socle commun, sans copie locale. Après une écriture pleine page réussie, le brouillon de la page est effacé ; il disparaît aussi à la déconnexion et au plus tard après 2 h.
+- Connexion locale et SSO posent les mêmes marqueurs de session. La déconnexion revient avec deconnexion=1 pour vider les brouillons du poste.
+
+---
+
+### v2.18.0 — 2026-12-09
+
+#### P61 — la coquille commune dans FabInventory
+
+- En-tête commun FabLab Suite avec les logos dessinés par Steven : l'icône carrée et le mot INVENTORY (PNG transparents, hauteur 40 px), barre encre #292d30, trait d'accent de 5 px. Aucun logo redessiné en CSS ou en texte.
+- Un seul contrôle d'accès, dans l'en-tête : bouton « Connexion » hors session, avatar rond avec les initiales et le nom en session. Le sélecteur en doublon est retiré du corps des pages ; le back-office et la page de connexion gardent leur logique d'administration.
+- Navigation inchangée : mêmes routes et mêmes libellés. « Preparation des masters » et « Pack minimal » restent accessibles, regroupés dans le menu déroulant « Masters ».
+- Même logo sur la page de connexion et le back-office, et l'icône remplace le favicon. Pied de page en deux zones utiles : la marque à gauche, la version et le lien « Nouveautés » à droite. La ligne centrale dupliquée est retirée ; hauteur, typographie et filet supérieur ne changent pas.
+- Coquille seulement : cartes blanches à coins 10 px, bordure #e2e8f0 et ombre légère, boutons principaux en #e8590c, secondaires en contour #cbd5e1. Aucun texte, aucune donnée et aucun comportement de page modifié.
+- Barre d'actions d'une fiche (master, scan, liste de préparation) : mêmes libellés, mêmes icônes, mêmes couleurs de famille et même ordre, avec un fond teinté à 10 %, une bordure plus marquée, un texte plus contrasté et une hauteur de 34 px. L'état de survol et le focus au clavier sont visibles ; « Supprimer » garde son rouge. Les autres familles de boutons du site ne changent pas.
+
+---
 
 ### v2.17.0 — 2026-12-08
 
@@ -475,8 +512,8 @@ liste, sinon un client peut usurper son adresse.
 #### Icones des applications dans l'inventaire
 
 - Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.
-- Stockage : les icones sont conservees une seule fois par nom normalise dans la table `software_icons` (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
-- Affichage : les fiches master, le detail d'un scan et le rapport HTML genere par le script montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
+- Stockage : les icones sont conservees une seule fois par nom normalise dans la table software_icons (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.
+- Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas.
 
 ---
 

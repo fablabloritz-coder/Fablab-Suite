@@ -6,18 +6,36 @@ Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Do
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.37.1 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.21.1 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.26.7 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.17.2 |
-| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.12.2 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.41.1 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.1 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.1 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.1 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.1 |
 
-Ces versions sont celles du code (`APP_VERSION`) et des tags `fabhome-vX.Y.Z`, `fabtrack-vX.Y.Z`,
-`pretgo-vX.Y.Z`, `fabboard-vX.Y.Z`, `fabinventory-vX.Y.Z` publiés sur GitHub (07/12/2026).
+Ces versions sont celles du code (`APP_VERSION`) sur `beta`, au 10/12/2026. Les derniers tags
+publiés sur GitHub datent du 08/12/2026 : les cinq applications sont en avance sur leur tag et
+seront taguées à la publication sur `main`.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
 
 Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
+
+### PretGo : tournée du jour et annuaire Pronote
+
+- PretGo expose la **tournée du jour** (`GET /api/fabsuite/tournee`) et les
+  **menus de la semaine** (`GET /api/fabsuite/menus`). Ces lectures sont
+  protégées par `PRETGO_API_TOKEN`, le même jeton que le reste des échanges
+  inter-applications. FabBoard les affiche en lecture seule avec les widgets
+  `pretgo_tournee` et `pretgo_menus`.
+- L'**annuaire** reste local : la table `personnes` de PretGo est la source de
+  vérité. La page `/annuaire/synchronisation` compare Pronote et PretGo et
+  propose un diff (ajout d'un élève, changement de classe, désactivation d'un
+  élève absent, réactivation, rattachement d'un identifiant). Rien n'est
+  appliqué sans cases cochées ni bouton « Appliquer la sélection » ; aucune
+  synchro automatique n'existe.
+- La synchro demande un compte Pronote qui voie les classes et les élèves de
+  chaque classe. Sans ce droit, PretGo affiche un refus explicite au lieu d'un
+  diff vide. Détail : `docs/ANNUAIRE_SYNC_PRETGO.md`.
 
 ## Objectif
 
@@ -53,6 +71,11 @@ Structure principale :
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
+- `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
+- `docs/CANAL_BETA.md` (canal bêta : ports, installation et retour au stable)
+- `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro de l'annuaire Pronote : diff, droits, limites)
+- `docs/MENUS_SOURCES_PRETGO.md` (brancher une autre source que Pronote pour les menus)
+- `docs/STYLE-FABSUITE.md` (charte et composants communs)
 - `deploy_core/` (scaffold moteur de workflow unifié)
 
 ## Centre de contrôle (GUI FabSuite)
@@ -68,7 +91,7 @@ défaut. Une source absente est nommée ; « Réenregistrer les sources » les
 redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
 comme sa propre source). Aucune action ne demande de ligne de commande.
 
-L'onglet **Nettoyage** (Serveur SSH) lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
+La vue **Nettoyage** lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
 
 ## Installation recommandée (méthode unique)
 
@@ -307,11 +330,35 @@ python fabsuite_ssh_gui.py
 
 ### Canal beta (test a cote du stable)
 
-Le GUI (2.14) propose **Installer la beta** et **Revenir au stable** dans la
-carte « Deploiement » (onglet Serveur SSH). La beta vit dans
+Le GUI (2.15) propose **Installer la beta** et **Revenir au stable** dans la
+vue **Canal beta** du menu lateral. La beta vit dans
 `$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
 des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
+La vue affiche aussi le commit deploye dans chaque dossier et l'etat des cinq
+apps, repris des controles de conteneurs du journal de sante.
+
+| | Stable | Beta |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) ou bouton GUI |
+| Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+
+Les deux canaux cohabitent sur la meme machine : conteneurs `fabhome` d'un
+cote, `fabhome-beta` de l'autre. `fabsuite-ubuntu.sh` refuse un environnement
+beta, et `fabsuite_beta.sh` refuse un environnement stable : aucun des deux ne
+deploie avec les reglages de l'autre canal.
+
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
+
+### Interface du GUI — v2.15 (2026-12-10)
+
+Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
+serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
+Canal beta, Journal) et une barre haute de 56 px avec le titre de la vue et la
+pastille d'etat globale. Le contenu ne defile que dans la vue courante. Sous
+900 px, le menu se replie en bouton hamburger. Chaque bloc existant garde son
+comportement ; seule sa place change.
 
 ## Notes de version (popup « Nouveautés »)
 
@@ -455,7 +502,7 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard. FabInventory conserve ses comptes (admin/technicien) mais applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes (admin/technicien) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
 
@@ -619,6 +666,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
 | `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; avec `AUTO_RELEASE_TOKEN`, les workflows `pull_request` se déclenchent et la PR s'auto-merge, sinon les trois checks sont lancés en diagnostic |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
+| `dependency-audit.yml` | lundi 6h UTC (`schedule`) et manuel | `pip-audit` sur les cinq `requirements.txt` avec `constraints.txt` ; aucun déclencheur `pull_request`, donc une PR n'est jamais bloquée par une faille tierce |
 
 Les workflows sont **enchaînés** : `auto-release` crée les tags, puis `version-consistency`
 contrôle que chaque version publiée a bien le sien. Le contrôle n'est donc plus lancé sur le push
@@ -648,12 +696,99 @@ local. Tableau des réglages réellement lus par le code (hors Docker) :
 | FabBoard | 5580 | `FABBOARD_PORT`, `FABTRACK_URL`, `FABBOARD_FABTRACK_CACHE_TTL`, `FLASK_DEBUG` | `PORT` est **ignoré** : sans `FABBOARD_PORT`, l'app écoute sur 5580 |
 | PretGo | 5000 | — | Port fixé dans `app.py` (aucune variable de port) |
 | FabHome | 3000 | `PORT`, `FABHOME_APP_PORT` (prioritaire), `FABHOME_DB`, `FABHOME_DATA`, `FLASK_DEBUG` | Base `data/fabhome.db` et dossier `data/` par défaut, déplaçables par `FABHOME_DB`/`FABHOME_DATA` |
-| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `FLASK_DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+
+`FLASK_DEBUG` n'active le mode debug que s'il vaut exactement `1`, dans les cinq applications. Sans variable, ou avec `true`, `yes` ou `0`, la console Werkzeug reste coupée.
 
 Les cinq applications lisent aussi `FRAME_ANCESTORS` (origines séparées par des espaces ou des
 virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
 `FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
 uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
+
+Une session administrateur se ferme après **120 minutes sans activité** : un poste partagé ne garde
+pas une connexion ouverte, mais une fiche ou une mission se remplit sans être déconnecté en pleine
+saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête, `0` pour désactiver).
+À l'expiration, la connexion revient avec le message « Session expirée après inactivité.
+Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
+une activité.
+
+Les **réglages d'administration** ont leur propre verrou : y entrer redemande le mot de passe, et
+ce déverrouillage expire après **30 minutes** (`FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` pour
+désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par application :
+
+| Application | Zone des réglages |
+|---|---|
+| FabHome | page `/admin` ; écritures : `/api/settings`, `/api/config/`, `/api/groups`, `/api/links`, `/api/pages`, `/api/grid-widgets`, `/api/widgets`, `/api/upload/`, `/api/icons` |
+| Fabtrack | pages `/parametres`, `/setup`, `/export` ; écritures : `/api/settings/`, `/api/admin/`, `/api/backup/` |
+| PretGo | `/admin/reglages`, `/admin/champs-personnalises`, sauvegarde, restauration, remise à zéro, démonstration |
+| FabBoard | page `/parametres` ; écritures de `/api/parametres` |
+| FabInventory | page `/admin/settings` ; écran de déverrouillage `/admin/unlock` (même règle, compte propre) |
+
+Les lectures d'API qui alimentent un écran normal restent ouvertes (par exemple `/api/parametres`
+lue par le dashboard FabBoard) ; seules leurs écritures demandent le déverrouillage.
+Une session ouverte avant la mise à jour garde l'accès aux réglages jusqu'à sa prochaine
+connexion : personne n'est bloqué au déploiement.
+
+**Saisie jamais perdue** : les formulaires des cinq applications gardent leurs valeurs dans le
+stockage de l'onglet. Si la session expire pendant la saisie, le retour sur la page après
+reconnexion restaure les champs et rouvre la fenêtre concernée (« Saisie restaurée après
+reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), y compris
+pour un formulaire pleine page qui revient par une redirection, à la déconnexion et au plus tard
+après deux heures ; les mots de passe ne sont jamais conservés. Les écritures restent refusées
+sans session.
+
+### Mémoire des conteneurs
+
+Les fichiers Compose fixent une limite mémoire **par application**. Le plafond
+uniforme de 512 Mo était trop bas : sur `servlefchr`, `pretgo` occupait 497,6 Mo
+sur 512 (97 %) et le noyau l'a tué (code 137) le 10/12. Quatre processus
+`waitress-serve` ont été tués en 8 jours.
+
+| Application | Limite | Calcul |
+|---|---|---|
+| FabHome | 640 Mo | 43 Mo mesurés au repos, 73 Mo au pic local |
+| Fabtrack | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 44-46 Mo |
+| PretGo | 768 Mo | 497,6 Mo mesurés sur `servlefchr` + 54 % de marge |
+| FabBoard | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 46 Mo |
+| FabInventory | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 63-65 Mo (93 Mo au pic) |
+
+Les quatre processus tués sont des `waitress-serve` : seuls quatre des cinq
+services utilisent ce point d'entrée, mais le journal consulté ne dit pas
+lesquels. FabHome ne peut donc pas être déclarée indemne ; elle garde une limite
+plus basse parce que sa mesure locale est la plus basse.
+
+Les mesures locales viennent de `waitress` à 4 fils, au repos puis sous 40
+requêtes `GET /`, RSS lu dans `/proc/<pid>/status` (`VmRSS`, `VmHWM`). Elles
+servent de plancher : la mesure serveur de PretGo est dix fois plus haute, parce
+que la limite du conteneur compte aussi le cache de fichiers de la base et des
+modèles.
+
+`/tmp` est un `tmpfs` limité à **128 Mo**, qui compte dans cette limite : un
+export temporaire ne peut plus faire grossir le conteneur sans borne.
+
+Chaque limite est réglable sans éditer les fichiers Compose :
+
+```bash
+FABHOME_MEM_LIMIT=640m
+FABTRACK_MEM_LIMIT=768m
+PRETGO_MEM_LIMIT=768m
+FABBOARD_MEM_LIMIT=768m
+FABINVENTORY_MEM_LIMIT=768m
+```
+
+Les autres limites ne peuvent pas produire le code 137 : `cpus: 1.0` ralentit
+un conteneur sans le tuer, et `pids_limit: 256` reste très au-dessus des 5 ou 6
+fils d'un serveur `waitress` à 4 fils. Le noyau ne tue que sur la mémoire. Quand
+un conteneur sort avec le code 137 ou redémarre en boucle, le centre de
+contrôle l'écrit en français et nomme la variable à augmenter.
+
+Les Compose déposent aussi toutes les capacités (`cap_drop: [ALL]`) puis rendent
+au point d'entrée les quatre capacités minimales dont il a besoin (`CHOWN`,
+`DAC_OVERRIDE`, `SETGID`, `SETUID` pour le `chown` des volumes et `gosu`).
+L'image est montée en lecture seule ; seuls les volumes de données (`data`,
+`uploads`, `/data`) s'écrivent et `/tmp` est un `tmpfs`.
+`PretGo/docker-compose.dev.yml` reste sans ces limites : c'est un sur-couche de
+développement qui monte le code source.
 
 En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (variables du `.env`) :
 
@@ -667,8 +802,9 @@ En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (va
 
 ### Authentification unique FabDesk (OIDC, optionnel)
 
-Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par FabHome, FabBoard,
-Fabtrack et PretGo (FabInventory n'est pas concerné). **Sans configuration complète, le SSO
+Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par les cinq applications.
+FabInventory a son propre `oidc_routes.py`, qui appelle le même module sans recopier le protocole.
+**Sans configuration complète, le SSO
 reste inactif** : aucun bouton sur la page de connexion, routes `/oidc/*` en 404, connexion
 locale et déconnexion inchangées.
 
@@ -878,6 +1014,11 @@ la première action ; une version plus récente n'est jamais rétrogradée.
   après chaque `backup` réussi. Un échec de la copie (disque absent, plein)
   n'invalide pas le snapshot local : il est signalé par `[copy] ATTENTION` et
   le code de sortie de `backup` reste 0.
+- Le poste Windows peut aussi **tirer** la copie : dans la carte « Copie hors-site »
+  du GUI, le poste lit en SFTP le dernier snapshot valide et le recopie dans le
+  dossier local choisi, à l'heure réglée (tâche planifiée du poste). Le serveur
+  n'écrit rien et l'état du voyant reste sur le poste ; un snapshot invalide
+  n'est jamais tiré.
 - La copie hors-site ne fait **jamais** partie de `update` : le snapshot pris
   avant une mise à jour ne copie pas hors-site (`FABSUITE_BACKUP_SKIP_COPY=1`
   en interne) et affiche seulement `[update] ATTENTION: copie hors-site non

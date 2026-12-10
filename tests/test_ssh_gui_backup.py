@@ -4901,5 +4901,52 @@ class HelperAutoUpdateTest(unittest.TestCase):
         self.assertTrue(etat["helper_exists"])
 
 
+class GuiBetaStatusTest(unittest.TestCase):
+    """Lecture seule du canal beta : commits et conteneurs, sans action."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._is_local_mode = lambda: False
+        self.backend._require_connection = lambda: None
+
+    def test_lit_les_commits_et_les_conteneurs(self):
+        self.backend._exec_remote_capture = lambda commande, **options: (
+            0,
+            "beta_dir=/home/steven/fablab-suite-beta\n"
+            "beta_commit=4f2a9c1\n"
+            "beta_branch=beta\n"
+            "stable_commit=0f0fa3d\n"
+            "beta_containers=2\n",
+        )
+
+        etat = self.backend.beta_status()
+
+        self.assertEqual(etat["beta_commit"], "4f2a9c1")
+        self.assertEqual(etat["beta_branch"], "beta")
+        self.assertEqual(etat["stable_commit"], "0f0fa3d")
+        self.assertEqual(etat["beta_containers"], 2)
+        self.assertEqual(etat["error"], "")
+
+    def test_mode_local_refuse_sans_lecture(self):
+        self.backend._is_local_mode = lambda: True
+        appels = []
+        self.backend._exec_remote_capture = lambda *a, **k: appels.append(a)
+
+        etat = self.backend.beta_status()
+
+        self.assertIn("Serveur SSH", etat["error"])
+        self.assertEqual(appels, [])
+
+    def test_erreur_ssh_rend_une_erreur_lisible(self):
+        def echouer(*a, **k):
+            raise RuntimeError("connexion perdue")
+
+        self.backend._exec_remote_capture = echouer
+
+        etat = self.backend.beta_status()
+
+        self.assertIn("connexion perdue", etat["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

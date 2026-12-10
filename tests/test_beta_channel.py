@@ -6,9 +6,11 @@ ports +100, environnement beta, refus lisibles, surcouches compose et branchemen
 des deux boutons dans l'interface.
 """
 
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -162,6 +164,35 @@ class RefusBetaTest(unittest.TestCase):
         self.assertIn("ACTION", message)
         self.assertIn("Installer", message)
 
+    def test_refus_nomme_le_dossier_absent(self):
+        faits = dict(
+            self.PRET,
+            beta_stable="absent",
+            beta_stable_dir="/home/steven/fablab-suite",
+            beta_stable_env="/home/steven/fabsuite-installer/fabsuite-ubuntu.env",
+            beta_stable_code="absent",
+            beta_stable_env_fichier="ok",
+        )
+        titre, message = beta.refus(faits)
+        self.assertIn("le dossier stable /home/steven/fablab-suite", message)
+        self.assertNotIn("le fichier d'environnement", message)
+        self.assertIn("« Installer »", message)
+
+    def test_refus_reglages_seuls_manquants_propose_repair_env(self):
+        faits = dict(
+            self.PRET,
+            beta_stable="absent",
+            beta_stable_dir="/home/steven/fablab-suite",
+            beta_stable_env="/home/steven/fabsuite-installer/fabsuite-ubuntu.env",
+            beta_stable_code="ok",
+            beta_stable_env_fichier="absent",
+        )
+        titre, message = beta.refus(faits)
+        self.assertIn("réglages", titre)
+        self.assertIn("/home/steven/fabsuite-installer/fabsuite-ubuntu.env", message)
+        self.assertIn("Repair env", message)
+        self.assertNotIn("dossier stable /home/steven/fablab-suite", message)
+
     def test_refus_docker_absent(self):
         titre, message = beta.refus(dict(self.PRET, beta_docker="absent"))
         self.assertIn("Docker", titre)
@@ -240,10 +271,201 @@ class ScriptBetaTest(unittest.TestCase):
         self.assertIn("*-wal|*-shm) continue", self.script)
         self.assertIn("source.backup(cible)", self.script)
 
+    def test_environnement_stable_cherche_hors_du_dossier_de_code(self):
+        self.assertIn("FABSUITE_STABLE_ENV", self.script)
+        self.assertIn("fabsuite-installer/fabsuite-ubuntu.env", self.script)
+        self.assertIn("beta_stable_env_fichier", self.script)
+        self.assertIn("beta_stable_code", self.script)
+
+    def test_donnees_relatives_au_dossier_stable(self):
+        self.assertIn('resolve_path "$STABLE_DIR/$app"', self.script)
+
     def test_conteneurs_beta(self):
         for nom in ("fabhome-beta", "fabtrack-beta", "pretgo-beta",
                     "fabboard-beta", "fabinventory-beta"):
             self.assertIn(nom, self.script)
+
+
+class DecouverteStableTest(unittest.TestCase):
+    """Le fichier d'environnement stable peut vivre hors du dossier de code.
+
+    Cas de Steven : code stable dans ~/fablab-suite, reglages dans
+    ~/fabsuite-installer. Le script est lance avec un HOME simule et des
+    commandes docker/git/curl factices : aucun serveur, aucun conteneur.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        for nom in ("docker", "git", "curl"):
+            execut = self.bin / nom
+            execut.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            execut.chmod(0o755)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _code(self, dossier):
+        dossier.mkdir(parents=True, exist_ok=True)
+        (dossier / "docker-compose.yml").write_text(
+            "services: {}\n", encoding="utf-8"
+        )
+
+    def _env(self, chemin, install_dir, port=5555):
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        chemin.write_text(
+            f"INSTALL_DIR={install_dir}\n"
+            f"FABTRACK_PORT={port}\n"
+            "GIT_REPO_URL=https://example.invalid/suite.git\n",
+            encoding="utf-8",
+        )
+
+    def _lancer(self, action, **extra):
+        environ = dict(os.environ)
+        environ["HOME"] = str(self.home)
+        environ["PATH"] = f"{self.bin}:{environ.get('PATH', '')}"
+        environ.pop("FABSUITE_STABLE_DIR", None)
+        environ.pop("FABSUITE_STABLE_ENV", None)
+        environ.update(extra)
+        return subprocess.run(
+            ["bash", str(ROOT / "fabsuite_beta.sh"), action],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=120,
+        )
+
+    def _preflight(self, **extra):
+        resultat = self._lancer("preflight", **extra)
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        return beta.parse_preflight(resultat.stdout)
+
+    def test_env_dans_le_dossier_stable(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        self._env(code / "fabsuite-ubuntu.env", code)
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable"], "ok")
+        self.assertEqual(faits["beta_stable_dir"], str(code))
+        self.assertEqual(
+            faits["beta_stable_env"], str(code / "fabsuite-ubuntu.env")
+        )
+
+    def test_env_dans_fabsuite_installer(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        env = self.home / "fabsuite-installer" / "fabsuite-ubuntu.env"
+        self._env(env, code)
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable"], "ok")
+        self.assertEqual(faits["beta_stable_dir"], str(code))
+        self.assertEqual(faits["beta_stable_env"], str(env))
+
+    def test_aucun_env_refuse(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable"], "absent")
+        refus = beta.refus(faits)
+        self.assertIsNotNone(refus)
+        self.assertIn(str(code / "fabsuite-ubuntu.env"), refus[1])
+
+    def test_variable_env_prioritaire(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        self._env(self.home / "fabsuite-installer" / "fabsuite-ubuntu.env", code)
+        autre = self.home / "ailleurs" / "stable.env"
+        self._env(autre, code, port=6000)
+        faits = self._preflight(FABSUITE_STABLE_ENV=str(autre))
+        self.assertEqual(faits["beta_stable_env"], str(autre))
+        self.assertEqual(faits["beta_stable"], "ok")
+
+    def test_install_dir_du_fichier_trouve(self):
+        code = self.home / "mon-stable"
+        self._code(code)
+        self._env(
+            self.home / "fabsuite-installer" / "fabsuite-ubuntu.env", code
+        )
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable_dir"], str(code))
+        self.assertEqual(faits["beta_stable"], "ok")
+
+    def test_install_dir_ignore_sans_docker_compose(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        self._env(
+            self.home / "fabsuite-installer" / "fabsuite-ubuntu.env",
+            self.home / "dossier-fantome",
+        )
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable_dir"], str(code))
+        self.assertEqual(faits["beta_stable"], "ok")
+
+    def test_dossier_stable_fourni_par_variable(self):
+        code = self.home / "autre-stable"
+        self._code(code)
+        self._env(code / "fabsuite-ubuntu.env", code)
+        faits = self._preflight(FABSUITE_STABLE_DIR=str(code))
+        self.assertEqual(faits["beta_stable_dir"], str(code))
+        self.assertEqual(
+            faits["beta_stable_env"], str(code / "fabsuite-ubuntu.env")
+        )
+
+    def test_variable_env_inexistante_retombe_sur_le_defaut(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        env = self.home / "fabsuite-installer" / "fabsuite-ubuntu.env"
+        self._env(env, code)
+        faits = self._preflight(FABSUITE_STABLE_ENV="/tmp/absent.env")
+        self.assertEqual(faits["beta_stable_env"], str(env))
+        self.assertEqual(faits["beta_stable"], "ok")
+
+    def test_reglages_trouves_sans_code_dossier(self):
+        # Le fichier existe mais INSTALL_DIR designe un dossier vide : le
+        # preflight doit le dire, pas annoncer un fichier absent.
+        self._env(
+            self.home / "fabsuite-installer" / "fabsuite-ubuntu.env",
+            self.home / "dossier-fantome",
+        )
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable"], "absent")
+        self.assertEqual(faits["beta_stable_code"], "absent")
+        self.assertEqual(faits["beta_stable_env_fichier"], "ok")
+        titre, message = beta.refus(faits)
+        self.assertIn("le dossier stable", message)
+        self.assertIn("« Installer »", message)
+        self.assertNotIn("réglages du stable", titre)
+
+    def test_copie_des_donnees_depuis_le_dossier_stable(self):
+        # Les donnees stables sont resolues dans $STABLE_DIR/$app, meme quand
+        # le fichier d'environnement est dans ~/fabsuite-installer.
+        code = self.home / "fablab-suite"
+        self._code(code)
+        source = code / "FabHome" / "data"
+        source.mkdir(parents=True)
+        (source / "donnees.txt").write_text("stable\n", encoding="utf-8")
+        self._env(
+            self.home / "fabsuite-installer" / "fabsuite-ubuntu.env", code
+        )
+        beta_dir = self.home / "fablab-suite-beta"
+        (beta_dir / ".git").mkdir(parents=True)
+        (beta_dir / ".env").write_text(
+            "TZ=Europe/Paris\nFABSUITE_CHANNEL=beta\nINSTALL_DIR=%s\n" % beta_dir,
+            encoding="utf-8",
+        )
+        for app in APPS:
+            self._code(beta_dir / app)
+
+        resultat = self._lancer("install")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        copie = beta_dir / "FabHome" / "data" / "donnees.txt"
+        self.assertTrue(copie.is_file(), resultat.stdout + resultat.stderr)
+        self.assertEqual(copie.read_text(encoding="utf-8"), "stable\n")
+        self.assertEqual(
+            (source / "donnees.txt").read_text(encoding="utf-8"), "stable\n"
+        )
 
 
 class ComposeBetaTest(unittest.TestCase):
@@ -297,7 +519,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.14<", self.html)
+        self.assertIn(">v2.15<", self.html)
 
 
 class LanceurBetaTest(unittest.TestCase):
@@ -311,7 +533,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 16)
+        self.assertEqual(int(schema.group(1)), 17)
 
 
 if __name__ == "__main__":

@@ -49,17 +49,27 @@
        en mise à jour ; le détail par app reste sur chaque carte. */
     function showBadge(updates) {
         if (!badge || !badgeLabel) return;
-        if (!updates.length) {
-            badge.hidden = true;
-            return;
-        }
-        badgeLabel.textContent = updates.length === 1
-            ? '1 app'
-            : updates.length + ' apps';
+        var shortLabel = document.querySelector(
+            '[data-lz-update-label-short]');
+        badge.hidden = false;
         badge.href = SUITE_RELEASES_URL;
         badge.target = '_blank';
         badge.rel = 'noopener noreferrer';
-        badge.hidden = false;
+        if (!updates.length) {
+            badge.classList.remove('is-update_available');
+            badge.classList.add('is-up_to_date');
+            badgeLabel.textContent = 'À jour';
+            if (shortLabel) shortLabel.textContent = 'À jour';
+            badge.title = 'Toutes les applications sont à jour';
+            return;
+        }
+        badge.classList.remove('is-up_to_date');
+        badge.classList.add('is-update_available');
+        badgeLabel.textContent = 'Mise à jour disponible';
+        if (shortLabel) shortLabel.textContent = 'Mise à jour';
+        badge.title = updates.length === 1
+            ? '1 application à mettre à jour'
+            : updates.length + ' applications à mettre à jour';
     }
 
     function renderToolBadges(apps) {
@@ -89,7 +99,7 @@
             if (status === 'update_available') {
                 var version = app.latest ? ' · v' + app.latest : '';
                 badge.classList.add('is-update_available');
-                badge.textContent = 'Mise à jour';
+                badge.textContent = 'Mise à jour disponible';
                 badge.title = 'Mise à jour disponible' + version;
                 badge.setAttribute(
                     'aria-label', 'Mise à jour disponible' + version);
@@ -102,8 +112,20 @@
         });
     }
 
+    /** Pastille neutre quand la vérification échoue : jamais « À jour » à tort. */
+    function showBadgeUnavailable() {
+        if (!badge || !badgeLabel) return;
+        var shortLabel = document.querySelector(
+            '[data-lz-update-label-short]');
+        badge.classList.remove('is-update_available', 'is-up_to_date');
+        badgeLabel.textContent = 'Indisponible';
+        if (shortLabel) shortLabel.textContent = 'Indisponible';
+        badge.title = 'Vérification des mises à jour indisponible';
+    }
+
     /** État d'erreur, partagé par la réponse ``error`` et le ``catch`` réseau. */
     function renderUnavailable() {
+        showBadgeUnavailable();
         prefix.hidden = true;
         prefix.classList.add('d-none');
         whenEl.textContent = 'Vérification des mises à jour indisponible';
@@ -718,4 +740,51 @@
     }
 
     if (libraryGrid) loadLibrary();
+})();
+
+/* Icône de raccourci cassée : une image (/uploads/icons/… ou URL distante)
+ * qui ne charge pas laisse le pictogramme « image cassée » du navigateur.
+ * On la remplace par l'icône générique, comme le fait déjà le serveur pour
+ * un fichier local absent.
+ */
+(function () {
+    'use strict';
+    function replaceWithIcon(image) {
+        var icon = document.createElement('i');
+        icon.className = 'bi bi-link-45deg' +
+            (image.classList.contains('lz-shortcut-icon')
+                ? ' lz-shortcut-icon' : '');
+        icon.setAttribute('aria-hidden', 'true');
+        image.replaceWith(icon);
+    }
+    document.querySelectorAll('img.lz-shortcut-image, .lz-shortcut img')
+        .forEach(function (image) {
+            image.addEventListener('error', function () {
+                replaceWithIcon(image);
+            });
+            if (image.complete && image.naturalWidth === 0) {
+                replaceWithIcon(image);
+            }
+        });
+})();
+
+/* Recherche web de l'en-tête commun : même fournisseur que le tableau de bord. */
+(function () {
+    'use strict';
+    var form = document.querySelector('[data-lz-search]');
+    if (!form) return;
+    var providers = {
+        google: 'https://www.google.com/search?q=',
+        bing: 'https://www.bing.com/search?q=',
+        startpage: 'https://www.startpage.com/sp/search?query='
+    };
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var input = form.querySelector('input[name="q"]');
+        var query = input ? input.value.trim() : '';
+        if (!query) return;
+        var base = providers[form.dataset.provider] || providers.google;
+        window.open(base + encodeURIComponent(query), '_blank', 'noopener');
+        input.value = '';
+    });
 })();

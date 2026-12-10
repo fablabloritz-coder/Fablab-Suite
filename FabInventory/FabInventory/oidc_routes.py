@@ -27,6 +27,7 @@ d'autre ne change.
 import hmac
 import logging
 import secrets
+import time
 from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, redirect, request, session, url_for
@@ -89,6 +90,10 @@ def _ouvrir_session(identite):
     # s'appliquer, sans quoi la garde `_revoke_stale_admin_session` viderait la
     # session juste après la connexion.
     session["auth_epoch"] = _auth_epoch(get_db())
+    # Meme politique de session que la connexion locale : l'inactivite se
+    # compte a partir de maintenant et les reglages redemandent le mot de passe.
+    session["last_activity"] = time.time()
+    session["admin_unlocked_at"] = 0
     session["oidc_sub"] = identite["sub"]
     session["oidc_email"] = identite["email"]
     _auditer("login_sso", "Connexion SSO FabDesk")

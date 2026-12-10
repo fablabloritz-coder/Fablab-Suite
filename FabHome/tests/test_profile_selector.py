@@ -61,11 +61,13 @@ class ProfileSelectorTests(unittest.TestCase):
             reponse = (client or self.client).get(chemin)
         return reponse
 
-    def test_non_connecte_discret_sans_sso(self):
+    def test_non_connecte_un_seul_bouton_connexion(self):
+        """Depuis la coquille commune, le lanceur n'a qu'un bouton."""
         html = self._get('/').get_data(as_text=True)
-        self.assertIn('data-fs-profil', html)
-        self.assertIn('Se connecter', html)
-        self.assertIn('fs-profil-silhouette', html)
+        self.assertIn('lz-connexion', html)
+        self.assertIn('Connexion', html)
+        # Le sélecteur de profil ne figure plus dans le corps du lanceur.
+        self.assertNotIn('fs-profil-barre', html)
         self.assertNotIn('Se déconnecter', html)
         self.assertNotIn('Se connecter avec FabDesk', html)
 
@@ -76,7 +78,9 @@ class ProfileSelectorTests(unittest.TestCase):
             with self.subTest(chemin=chemin):
                 reponse = self._get(chemin)
                 self.assertEqual(reponse.status_code, 200)
-                self.assertIn('data-fs-profil', reponse.get_data(as_text=True))
+        # Le tableau de bord garde le sélecteur dans son en-tête.
+        self.assertIn('data-fs-profil',
+                      self._get('/tableau-de-bord').get_data(as_text=True))
 
     def test_les_pages_d_administration_affichent_le_selecteur(self):
         for chemin in ('/outils', '/raccourcis'):

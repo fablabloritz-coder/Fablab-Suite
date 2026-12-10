@@ -86,6 +86,13 @@ init_admin_auth(
     app_name='fabboard',
     brand='FabBoard',
     login_redirect='/',
+    logo_url='/static/img/combo_fabboard.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. L'affichage TV reste une page normale.
+    admin_zone_paths=('/parametres',),
+    # Le dashboard lit /api/parametres à chaque chargement : seule
+    # l'écriture de ces réglages est verrouillée.
+    admin_zone_write_paths=('/api/parametres',),
 )
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
@@ -274,8 +281,9 @@ def _auto_bootstrap_sources():
 # ============================================================
 
 if __name__ == '__main__':
+    from fabsuite_core.config import debug_enabled
     print(f'[FabBoard] Démarrage sur http://localhost:{PORT}')
     from fabsuite_core import SUITE_SPEC_VERSION
     print(f'[FabBoard] FabLab Suite manifest v{SUITE_SPEC_VERSION}')
-    debug_mode = os.environ.get('FLASK_DEBUG', '1').lower() in ('1', 'true', 'yes')
+    debug_mode = debug_enabled()
     app.run(host='0.0.0.0', port=PORT, debug=debug_mode)

@@ -288,6 +288,27 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.41.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+
+---
+
+### v1.41.0 — 2026-12-09
+
+#### P62 — la coquille commune FabLab Suite
+
+- En-tête commun : barre encre #292d30 de 64 px avec un filet d'accent FabHome #f9dd70 de 5 px, logo FabHome et « Loritz'Labs ». La barre porte la date, la recherche web, « Installer l'application », le badge de mise à jour, la cloche, la bascule de thème, le mode édition et le compte.
+- Une seule règle de connexion : bouton « Connexion » hors session ; pastille ronde avec les initiales et le nom du compte en session, et « Changer de profil » avec « Se déconnecter » dans son menu. Le sélecteur de profil ne figure plus dans le corps du lanceur.
+- Pied de page à deux zones : la marque à gauche, la version et le lien « Nouveautés » à droite, filet d'accent de 5 px au-dessus. Le lien « Nouveautés » lit les notes de FabHome (`static/release-notes.json`), jamais celles d'une autre application.
+- La liste des versions installées quitte le pied de page ; le badge « Mise à jour dispo · N apps » de l'en-tête la résume et le bouton de vérification passe dans l'en-tête.
+- Les cartes d'application gardent leur forme, leur voile photo, leur ombre et leur survol : seule la couleur suit la palette. Raccourcis et catégories, mode édition, CPU/RAM/disque, météo, thèmes clair et sombre ne changent pas. Animations de 140 ms au plus sur les contrôles et les menus.
+
+---
+
 ### v1.40.0 — 2026-12-08
 
 #### P57 — mode SSO, mode local et mode secours

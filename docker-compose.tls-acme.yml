@@ -1,0 +1,30 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 3 : nom de domaine + certificat public
+# ═══════════════════════════════════════════════════════════════
+#
+#  À ajouter au fichier principal :
+#
+#    docker compose -f docker-compose.yml -f docker-compose.tls-acme.yml \
+#      --profile tls up -d caddy
+#
+#  Ce fichier fait deux choses, et rien d'autre :
+#    - il publie les ports 80 et 443, absents du fichier principal pour ne
+#      jamais entrer en conflit avec les services déjà installés au niveau 2 ;
+#    - il remplace la commande de Caddy par le Caddyfile ACME.
+#  Les cinq ports HTTPS du niveau 2 ne sont pas publiés ici : ils vivent dans
+#  docker-compose.tls-interne.yml, à ne pas ajouter en même temps.
+#
+#  Ports déjà pris sur le serveur : changez TLS_HTTP_PORT et TLS_HTTPS_PORT
+#  dans .env, puis relancez la même commande. Un port décalé (par exemple
+#  18080) ne permet pas la validation ACME depuis Internet : ouvrez alors
+#  les ports 80 et 443 de la box vers ces ports.
+#
+#  Prérequis complets : docs/ACCES_TLS.md.
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  caddy:
+    ports:
+      - "${TLS_HTTP_PORT:-80}:80"
+      - "${TLS_HTTPS_PORT:-443}:443"
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.acme", "--adapter", "caddyfile"]

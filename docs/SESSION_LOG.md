@@ -6,6 +6,572 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Mission 16 : debug coupé, limite de connexion unique, cookie Secure vérifié
+
+**Objectif** : trois durcissements sur `beta`, sans nouvelle fonctionnalité et sans changer l'interface. `main` intacte, aucun tag.
+
+**Modifié**
+- **Mode debug** : `fabsuite_core/config.py` (cinq copies identiques) gagne `debug_enabled()` ; les cinq `app.py` l'appellent. Sans `FLASK_DEBUG=1`, le serveur démarre sans la console Werkzeug. Fabtrack et FabBoard passaient par défaut à `1` hors Docker ; FabInventory lisait `DEBUG`, elle lit maintenant `FLASK_DEBUG` comme les autres. `FLASK_DEBUG=true` ou `yes` ne suffit plus.
+- **Limite de connexion** : la règle du noyau passe de 5 échecs par minute à **5 échecs par IP sur 15 minutes**, la plus stricte des deux. FabInventory garde son propre compteur (Réponse 429 et `Retry-After`) mais lit `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` et `LOGIN_LOCKOUT_SECONDS` depuis `fabsuite_core.auth` : aucun chiffre recopié.
+- **Cookie Secure** : déjà en place sur `beta` depuis les missions TLS 6 et 7. Vérifié et couvert : `TRUSTED_PROXIES` + `X-Forwarded-Proto: https` suffit, sans `COOKIE_SECURE` ; en HTTP simple, le cookie reste sans `Secure`. Le critère est écrit dans `docs/ACCES_TLS.md`.
+
+**Tests**
+- `tests/test_hardening.py` : défaut coupé dans les cinq `app.py`, `FLASK_DEBUG=1` active encore le debug, cinquième échec puis blocage encore présent après 61 secondes, FabInventory sans chiffre recopié, cookie `Secure` derrière un proxy de confiance et absent pour un pair non fiable.
+- Les cinq versions passent en patch (FabHome 1.41.1, Fabtrack 2.24.1, PretGo 1.33.1, FabBoard 3.20.1, FabInventory 2.19.1), avec notes de version et changelog.
+
+**Non vérifié**
+- Aucun accès HTTPS réel derrière un proxy dans cette session : le cookie est vérifié par le client de test Flask, pas par Caddy sur `servlefchr`.
+
+## 2026-12-10 — Coquille du GUI en sept vues, menu fixe à gauche
+
+**Objectif** : quinzième mission sur `beta`. La maquette validée par Steven (« celle du bas me plait beaucoup plus ») remplace la colonne unique du GUI par une fenêtre à menu latéral fixe. Aucune fonction perdue, aucune app touchée, `main` intacte, aucun tag.
+
+**Modifié (`web/index.html`, `web/css/app.css`, `web/js/app.js`)**
+- **Menu fixe 248 px** : « FabSuite », l'état du serveur (pastille + texte de connexion), puis sept entrées — Santé, Installation, Sauvegardes, Alertes, Nettoyage, Canal bêta, Journal — avec l'entrée active surlignée. Le menu ne défile pas.
+- **Barre haute 56 px** : titre de la vue à gauche, pastille d'état globale à droite (`Tout est sain · N / N`, ambre ou rouge avec le nombre en cause).
+- **Vue Santé** : bandeau (prochaine sauvegarde, dernière vérification, résumé, bouton Vérifier), trois cartes Sauvegarde / Vérification / Disque, deux cartes Alertes / Canal bêta avec une action principale chacune, les contrôles détaillés existants, la carte Espace & maintenance (Applications / Timers), puis le journal replié en monospace.
+- **Déplacements** : Installation locale + Serveur SSH + Connexion et les phases Préparation / Déploiement / Monitoring + compte admin PretGo + maintenance dossiers dans **Installation** ; snapshots, test de restauration et copie hors-site dans **Sauvegardes** ; webhook, e-mail et leurs tests dans **Alertes** ; inventaire inchangé dans **Nettoyage** ; boutons bêta + commit et état des cinq apps dans **Canal bêta** ; terminal plein écran dans **Journal**. Aucun bouton, champ ou gestionnaire supprimé ; seules les trois enveloppes de la coquille (`sshViewTabs`, `sshInstallView`, `sshCleanupView`) sont remplacées par les vues.
+- **Responsive** : sous 900 px, le menu se replie en hamburger avec fond cliquable ; l'état de l'action et Annuler restent dans la barre haute.
+- **Version** : GUI 2.14 → **2.15** (badge de la coquille, ligne README, cache du lanceur 16 → **17** pour forcer le téléchargement de la nouvelle coquille).
+
+**Ajouté (`fabsuite_ssh_gui.py`)**
+- `beta_status()` et son exposition Eel : lecture seule, sans upload ni action, du dossier bêta, des commits bêta et stable (`git rev-parse`), de la branche et du nombre de conteneurs `-beta`. Les cinq apps viennent des contrôles `container-*` déjà rendus par `health_report()`.
+
+**Vérifié**
+- `python3 -m py_compile fabsuite_ssh_gui.py` OK ; `node --check web/js/app.js` OK.
+- Tests ciblés : canal bêta (version v2.15), panneau maintenance (carte désormais dans Santé), sauvegarde / restauration, PretGo, centre de santé.
+- Captures Chromium headless des sept vues en 1440×900 et du menu replié à 900 px : `captures/gui-refonte/` (non versionnées).
+
+**Non vérifié**
+- Fenêtre Windows réelle et Eel : la coquille est vérifiée sur le HTML servi en Chromium headless, pas dans la fenêtre Edge/Chrome en mode application.
+- Aucun serveur SSH : les captures injectent des valeurs simulées (commit, disque, états des apps) ; elles ne prouvent pas une lecture réelle sur `servlefchr`.
+- Pas de thème clair/sombre séparé : le GUI garde sa charte actuelle (contenu clair, menu clair, terminal sombre).
+
+---
+
+## 2026-12-10 — FabInventory aligné sur la politique de session des cinq apps
+
+**Objectif** : treizième mission sur `beta`. La mission 12 laissait un écart : FabInventory n'avait ni expiration d'inactivité ni verrou de `/admin/settings`. Décision de Steven : « j'aime l'uniformité, donc il faut appliquer la même règle partout ». Même règle exactement, dans les cinq applications. Aucun tag, `main` intacte.
+
+**Corrigé**
+- **Une seule règle** : `fabsuite_core/auth.py` (5 copies identiques) expose `init_session_policy`, avec la même expiration et la même garde de zone que `init_admin_auth`. FabInventory l'appelle avec ses propres `login_endpoint`, `unlock_endpoint` et `zone_applies` ; il garde ses comptes en base et ne duplique plus la règle.
+- **Inactivité 120 min** : `last_activity` est posé à la connexion locale et SSO FabInventory. La durée vient de `FABSUITE_SESSION_IDLE_MINUTES`, lue à chaque requête (`0` désactive) ; à l'expiration, retour à `/admin/login?session=expired&next=…` avec le message commun.
+- **Verrou `/admin/settings`** : nouvelle page `/admin/unlock` (mot de passe redemandé, 30 min par défaut, `FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` désactive). `admin_unlocked_at = 0` à la connexion : la première entrée demande le mot de passe. Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien. Un technicien reçoit 403, sans écran de déverrouillage. La page de changement de mot de passe imposé reste ouverte, et un changement réussi ouvre la zone.
+- **Saisie** : FabInventory utilise désormais le script commun (`CSRF_SCRIPT`) au lieu d'une copie locale. Le brouillon disparaît aussi après une écriture pleine page réussie : le serveur dépose un marqueur court (`fabsuite_brouillon_soumis`) que le script consomme au chargement suivant. La clé est la page d'origine (`Referer` de même origine, chemin et requête), donc une action qui poste vers une autre route efface bien le brouillon de la page. Une redirection d'erreur ou vers la connexion ne l'efface pas. La déconnexion revient avec `deconnexion=1`, même si la session a déjà expiré, pour vider les brouillons du poste.
+- **Compose** : les deux fichiers FabInventory transmettent `FABSUITE_ADMIN_UNLOCK_MINUTES` (défaut 30).
+- **Version** : FabInventory 2.19.0, notes de release P62 et changelog README générés.
+- **Docs** : `docs/APPLICATIONS.md` corrigé — FabInventory n'est plus exclu de la règle de synchronisation de `fabsuite_core` (le dossier y est depuis le socle commun), les cinq copies doivent rester identiques.
+
+**Vérifié**
+- `FabInventory/tests/test_session_policy.py` : 16 tests OK (défaut 120, variable qui surcharge, `0` désactive, entrée dans les réglages, mauvais mot de passe, ouverture, expiration à 31 min avec session normale encore ouverte, `0` désactive le verrou, technicien 403, lectures d'API et écriture d'inventaire ouvertes, script de brouillon, déconnexion et déconnexion expirée, marqueur d'écriture pleine page sur la page d'origine, absence de marqueur sur erreur ou connexion).
+- `tests/run_all.py` FabInventory : 52 modules OK (51 → 52 avec le nouveau module).
+- `tests/test_brouillon_navigateur.py` (`FABSUITE_E2E=1`) : preuve Chromium réelle en 83 s — expiration à 1 minute, reconnexion, champs et libellé restaurés, toast affiché, `/admin/settings` redirigé vers `/admin/unlock`, mauvais puis bon mot de passe, brouillon absent après une création réussie. Captures : `captures/brouillon-fabinventory/`.
+- Racine : 918 tests OK (5 ignorés), contrat inclus. `ruff check .` OK.
+
+**Portée retenue**
+- Le verrou couvre la page `/admin/settings`, nommée par Steven ; les autres pages `/admin` gardent leur contrôle de rôle. Si « zone d'administration » doit couvrir aussi les comptes, le journal ou la sauvegarde, c'est une décision à prendre, pas un oubli.
+- `FABSUITE_ADMIN_UNLOCK_MINUTES` est transmise par les deux Compose FabInventory et par les cinq services du Compose racine, et documentée dans `.env.example`.
+
+**Non vérifié**
+- Aucune attente réelle de 2 h : la limite a été réglée à 1 minute pour la preuve, et la mécanique est la même que celle testée à 121 minutes en unitaire.
+- Aucun Docker ici : comportement observé sur le serveur de développement, pas sur `servlefchr`.
+- Le parcours SSO FabInventory est couvert par les tests existants et la présence des marqueurs, pas par une connexion réelle à FabDesk.
+
+---
+
+## 2026-12-10 — Session longue, réglages verrouillés, saisie jamais perdue
+
+**Objectif** : douzième mission sur `beta`. Une session expirée pendant la saisie d'une mission Fabtrack obligeait à se reconnecter et perdait le formulaire. Décision validée : 2 h d'inactivité pour l'usage normal, 30 min de verrou sur les seuls réglages d'administration, brouillon de saisie restauré après reconnexion. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Inactivité 2 h** : `SESSION_IDLE_DEFAULT_MINUTES` passe de 30 à 120 dans les cinq copies de `fabsuite_core/auth.py`. `FABSUITE_SESSION_IDLE_MINUTES` reste lue à chaque requête (`0` désactive). Défaut Compose aligné (`:-120}`).
+- **Verrou des réglages** : nouvel argument `admin_zone_paths` de `init_admin_auth`. Entrer dans la zone (session authentifiée) redirige vers `/admin/unlock`, qui redemande le mot de passe ; le déverrouillage dure `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 par défaut, `0` désactive) puis expire. Une API de la zone répond 403 JSON avec `unlock_url`. Zones : FabHome `/admin`, `/api/settings`, `/api/config/` ; Fabtrack `/parametres`, `/setup`, `/api/settings/`, `/api/admin/`, `/api/backup/` ; PretGo `/admin/reglages`, champs personnalisés, sauvegarde, restauration, remises à zéro, démonstration ; FabBoard `/parametres`, `/api/parametres`. Connexion classique et SSO posent `admin_unlocked_at = 0` : la première entrée demande le mot de passe. Une session antérieure à la mise à jour garde l'accès jusqu'à sa prochaine connexion.
+- **Saisie jamais perdue** : le script commun (`_CSRF_SCRIPT`, cinq apps dont FabInventory) garde les champs dans `sessionStorage` (`fabsuite:brouillon:`) à chaque frappe et sur `pagehide`. Au retour sur la même page, il restaure les champs vides, rouvre la fenêtre concernée et affiche « Saisie restaurée après reconnexion. ». Les mots de passe, fichiers et champs cachés sont exclus. Le brouillon est effacé après une écriture réussie (fetch 2xx, drapeau « soumis » : aucun doublon de mission), à la déconnexion (`/admin/logout` revient avec `deconnexion=1`, qui vide tous les brouillons du poste) et au plus tard après deux heures.
+- **Écritures et lectures séparées** : `admin_zone_write_paths` verrouille les seules écritures d'une API lue à chaque chargement. FabBoard garde `GET /api/parametres` ouvert (dashboard) et verrouille ses PUT ; Fabtrack et FabHome font de même pour leurs API de réglages.
+- **Réponse 403** : un 403 portant `unlock_url` est suivi par le script commun, donc une page dont l'écriture est refusée amène au déverrouillage au lieu d'échouer en silence.
+- **/missions/api et /stock/api** : `_wants_json` reconnaît tout chemin contenant `/api/`. Une session expirée pendant un appel fetch Fabtrack répond 401 JSON (au lieu d'une redirection HTML), donc le navigateur renvoie vers la connexion.
+
+**Vérifié**
+- `tests/test_auth_sessions.py` : 26 tests OK, dont 11 nouveaux (défaut 120 min, verrou : redemande, mauvais mot de passe, ouverture puis expiration à 31 min, pages normales intactes, API 403, lecture ouverte et écriture verrouillée, marqueur de déconnexion, `0` désactive, session antérieure tolérée) et l'identité des cinq copies de `auth.py`.
+- `Fabtrack/tests/test_brouillon_saisie.py` : 5 tests OK (script livré, mots de passe exclus, vidage à la déconnexion, pas de retour après écriture réussie, écriture expirée refusée en 401 avec `login_url` et aucune mission créée).
+- `Fabtrack/tests/test_brouillon_navigateur.py` (`FABSUITE_E2E=1`) : preuve Chromium réelle, jouée ici — saisie conservée, mission non créée à l'expiration, un seul enregistrement après reconnexion, brouillon absent au retour.
+- Suites complètes : Fabtrack OK, FabHome 340 OK, FabBoard OK, PretGo OK.
+- Preuve navigateur Playwright sur Fabtrack (serveur isolé, `FABSUITE_SESSION_IDLE_MINUTES=1`) : formulaire de mission rempli, expiration pendant la saisie, clic Enregistrer, reconnexion, la fenêtre se rouvre avec titre, description et priorité intacts. Captures : `captures/brouillon/`.
+
+**Non vérifié**
+- Aucun Docker ici : comportement observé sur le serveur de développement, pas sur `servlefchr`.
+- FabInventory garde son authentification propre : son code ne lit pas `FABSUITE_SESSION_IDLE_MINUTES` et n'a **aucune expiration d'inactivité** (déjà le cas avant cette mission), et `/admin/settings` n'est pas branché sur le verrou. Seul le brouillon de saisie y a été ajouté. À traiter dans une mission dédiée si Steven veut la même politique.
+- Les formulaires classiques (POST pleine page) gardent leur brouillon après un enregistrement réussi tant que la page n'est pas rechargée : le nettoyage automatique ne couvre que les écritures fetch.
+
+**Prochaine action** : sur la bêta déployée, ouvrir Paramètres (mot de passe demandé), remplir une mission puis attendre l'expiration pour confirmer le parcours réel.
+
+## 2026-12-10 — Contraste des pastilles d'état
+
+**Objectif** : onzième mission sur `beta` — le bilan accessibilité relève 3,69:1 sur la pastille de FabInventory et 3,07:1 sur celle de PretGo pour un texte à 11 px. Cible WCAG AA : 4,5:1 pour le texte, 3:1 pour les éléments graphiques. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Texte de pastille par application** : nouvel ensemble de jetons `--fs-app-*-pastille` dans les cinq copies de `fabsuite_core/static/fabsuite-tokens.css` : FabHome `#8a5205`, FabTrack `#3f6212` (inchangé), FabBoard `#5b1a8f`, PretGo `#0b3d55`, FabInventory `#7a2a0e`. Le fond reste l'accent clair de l'app.
+- **Lanceur FabHome** : `launcher.css` applique chaque paire par `data-suite-app-key`, donc sur le lanceur et sur la page des outils. Le point et la flèche de la pastille reprennent le texte. Une app inconnue garde les accents de son manifeste.
+- **Raccourcis** : chaque couleur reçoit `--sc-color-fort`, ton plus foncé de la même teinte. L'icône de la tuile et le point du sélecteur l'utilisent ; le point garde son rôle de choix de couleur.
+- **Docs** : `docs/STYLE-FABSUITE.md` gagne le texte de pastille dans le tableau des accents (règle 5.5), la règle 6.4 mise à jour, et les ratios avant/après (règle 8.4).
+
+**Ratios mesurés** (texte sur le fond de la pastille) : FabHome 3,66 → 4,74 ; FabTrack 4,62 → 4,62 ; FabBoard 4,41 → 5,34 ; PretGo 3,07 → 6,00 ; FabInventory 3,69 → 4,89.
+
+**Vérifié**
+- `FabHome/tests/test_contraste_pastilles.py` : 5 tests (4,5:1 sur les cinq paires, copies identiques, règles du lanceur, 3:1 sur les cinq tuiles, ton fort utilisé). Suite FabHome : 340 OK.
+- CI racine : OK (5 ignorés), contrat inclus. `ruff` : code 0.
+- Captures Playwright réelles du lanceur, avant (CSS de `HEAD`) et après, sur PretGo, Fabtrack, FabBoard et FabInventory : le navigateur rend 3,07 / 4,62 / 4,41 / 3,69 avant, 6,00 / 4,62 / 5,34 / 4,89 après. Tuiles de raccourci : pire cas 2,45 avant, 4,58 après. En-tête FabHome : 6,75, inchangé.
+
+**Non vérifié**
+- Pas de Docker ici : rendu sur le serveur de développement, pas sur `servlefchr`.
+- Les pastilles de FabHome ne figurent pas sur sa propre carte : mesurées dans la barre encre (6,75:1) et dans les jetons partagés.
+
+**Prochaine action** : vérifier les cinq pastilles dans le navigateur sur la bêta déployée.
+
+## 2026-12-10 — Migration des .env existants et scripts exécutables
+
+**Objectif** : dixième mission sur `beta` — corriger deux défauts d'outillage laissés par le test réel : un `.env` existant garde `TRUSTED_PROXIES=10.83.0.0/24`, et les deux scripts n'ont pas le bit exécutable. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Migration stable** : `ensure_trusted_proxies_network` reconnaît aussi nos anciennes valeurs `10.83.0.0/24` à `10.83.5.0/24` (plus `172.16.0.0/12` et `192.168.0.0/16`) et les remplace par `10.83.0.0/16`, avec `MIGRATION TRUSTED_PROXIES`. Une valeur choisie reste signalée, jamais écrasée. Les commentaires, les commentaires de fin de ligne, les espaces autour du `=` et les CRLF sont préservés.
+- **Migration bêta** : nouvelle action `fabsuite_beta.sh repair-env`, utilisable sans le helper stable. Elle redémarre les conteneurs bêta en marche pour appliquer la valeur ; `fabsuite_beta.sh install` l'exécute aussi avant de démarrer. Le helper stable redémarre de la même façon les conteneurs stables en marche.
+- **Centre de contrôle** : `TRUSTED_PROXIES` trop étroite → état « Bloqué », cause en français (passerelles `10.83.1.1` à `10.83.5.1`), bouton « Réparer l'environnement ». Valeur choisie → « Attention », sans bouton de réparation. Valeur absente → aucune ligne, le défaut s'applique.
+- **Bit exécutable** : `fabsuite-ubuntu.sh` et `fabsuite_beta.sh` passent en mode `100755` dans l'index Git. `bootstrap_repo` et `fabsuite_beta.sh prepare` font `chmod +x` après merge ou clone, pour les installations existantes. Un fichier modifié localement bloque le `git merge --ff-only` : le script refuse la mise à jour, rien n'est écrasé, et le `chmod` ne s'applique qu'après un merge réussi.
+
+**Vérifié**
+- `tests/test_migration_proxies.py` : 19 tests (ancienne `/24`, espaces autour du `=`, commentaire de fin de ligne, valeur inconnue, valeur absente, `/16` déjà juste, commentaires, CRLF, action `repair-env` réelle sur une bêta, redémarrage après migration, centre de contrôle, mode Git `100755`, rattrapage `chmod`).
+- `bash -n` sur les deux scripts : code 0. CI racine : OK (5 ignorés). Contrat inclus. `ruff` : code 0.
+
+**Non vérifié**
+- Aucun Docker ici : la migration est prouvée sur de vrais fichiers `.env`, pas sur un serveur déployé.
+- Le changement de mode après un merge Git réel sur `servlefchr` n'est pas observé ; le rattrapage `chmod` est testé comme texte.
+
+**Prochaine action** : sur une bêta existante, lancer `cd ~/fablab-suite-beta && ./fabsuite_beta.sh repair-env`.
+
+## 2026-12-10 — Canaux étanches, update répare l'environnement, confiance proxy élargie
+
+**Objectif** : neuvième mission sur `beta` — corriger trois défauts de nos outils révélés par le déploiement réel de `7108596` sur `servlefchr`. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **`fabsuite-ubuntu.sh` refuse la bêta** : `refuser_canal_beta_fichier` lit le fichier avant toute écriture, puis `refuser_canal_beta` vérifie les variables chargées. Signaux lus : `FABSUITE_CHANNEL=beta`, `GIT_BRANCH=beta`, `FABSUITE_BACKUP_DIR`/`FABSUITE_RESTORE_DIR` en `-beta`, `COMPOSE_PROJECT_NAME` en `fabsuite-beta`. Jamais le nom du dossier. Message français : conteneurs stables, risque concret, action `fabsuite_beta.sh`, code 2, aucune action Docker. `repair-env` est refusé aussi (garde interne).
+- **`fabsuite_beta.sh` refuse le stable** : `refuser_si_pas_beta` avant `prepare`, `install`, `stop`, `backup`. Refus si `BETA_DIR == STABLE_DIR`, ou si le `.env` beta n'a pas `FABSUITE_CHANNEL=beta`, ou si son `INSTALL_DIR` ne pointe pas sur `BETA_DIR`.
+- **Sauvegarde beta** : nouvelle action `fabsuite_beta.sh backup`, puisqu'un environnement beta n'est plus piloté par le helper stable. Même module `suite_backup.py`, conteneurs `-beta`.
+- **`update` exécute `repair-env`** après le `git fetch` et avant le redémarrage : la migration `TRUSTED_PROXIES` ne dépend plus d'un geste manuel.
+- **`TRUSTED_PROXIES=10.83.0.0/16`** : couvre le réseau stable (`10.83.0.0/24`, passerelle `10.83.0.1`) et les cinq sous-réseaux de la bêta (`10.83.1.0/24` à `10.83.5.0/24`, passerelles `10.83.1.1` à `10.83.5.1`). Sept Compose, cinq Dockerfiles, `repair-env` et le panneau FabHome. Le sous-réseau `FABSUITE_SUBNET` reste `10.83.0.0/24`.
+- **Sonde** : `scripts/verifier_cookie_secure.py` lit les `Set-Cookie` et sort 0 (tous `Secure`), 1 (au moins un sans `Secure`), 3 (aucun cookie), 2 (erreur réseau).
+- **Docs** : tableau dossier/installation/mise à jour/sauvegarde dans `INSTALL_UBUNTU.md`, `docs/CANAL_BETA.md` et `README.md` ; les deux canaux cohabitent ; `docs/ACCES_TLS.md` décrit les deux déploiements et la sonde.
+
+**Vérifié**
+- `tests/test_canaux_isoles.py` : 26 tests (gardes exécutées en bash réel, refus sans écriture y compris en CRLF, ports +100 seuls, `$HOME` dans `INSTALL_DIR`, noms de conteneurs `-beta`, ordre `bootstrap` → `repair-env` → redémarrage, `/16`, docs, sonde avec faux serveur).
+- `fabsuite-ubuntu.sh update --env-file <env beta>` : code 2, message de refus, fichier identique avant/après (aucune clé générée). `repair-env` : code 2. `bash -n` sur les deux scripts : code 0.
+- FabHome : 335 tests OK. CI racine : OK (5 ignorés). `ruff check .` : code 0.
+
+**Non vérifié**
+- Aucun Docker ici : les passerelles `10.83.x.1` et le cookie `Secure` à travers Caddy dans la bêta ne sont pas observés.
+- `fabsuite_beta.sh backup` et `scripts/verifier_cookie_secure.py` ne sont pas lancés contre une vraie bêta sur `servlefchr`.
+
+**Prochaine action** : sur `servlefchr`, lancer la bêta par `cd ~/fablab-suite-beta && ./fabsuite_beta.sh prepare && ./fabsuite_beta.sh install`, puis `python3 scripts/verifier_cookie_secure.py --url https://<hôte>:3443/ --insecure`.
+
+## 2026-12-10 — Mémoire par application et dossier de sauvegarde réel
+
+**Objectif** : huitième mission sur `beta` — le durcissement de la mission 4 étouffait PretGo (497,6 Mo sur 512, tué par le noyau le 10/12), et la bêta n'avait aucune sauvegarde parce que son dossier annoncé n'existait pas. Aucun tag, aucune version, `main` intacte.
+
+- **Limites mémoire par application** : l'ancien plafond uniforme de 512 Mo est remplacé dans les sept Compose. PretGo passe à 768 Mo (497,6 Mo mesurés sur `servlefchr` + 54 % de marge). Quatre processus `waitress-serve` ont été tués en 8 jours, seul PretGo est identifié : Fabtrack, FabBoard et FabInventory reçoivent le même plafond de 768 Mo par prudence, sans être nommées dans le journal. FabHome garde 640 Mo (43 Mo au repos et 73 Mo au pic local ; son point d'entrée n'est pas `waitress-serve`). Chaque limite se règle par variable : `FABHOME_MEM_LIMIT`, `FABTRACK_MEM_LIMIT`, `PRETGO_MEM_LIMIT`, `FABBOARD_MEM_LIMIT`, `FABINVENTORY_MEM_LIMIT`. Le calcul est dans un commentaire de `docker-compose.yml`, dans `README.md` (« Mémoire des conteneurs ») et dans les deux exemples d'environnement. Caddy garde 512 Mo : il ne charge ni base ni modèle. `/tmp` est un `tmpfs` limité à 128 Mo dans les sept Compose d'application : il compte dans la limite mémoire et ne peut plus grossir sans borne.
+- **Mesures locales** (waitress, 4 fils, au repos puis 40 requêtes) : FabHome 43-44 Mo, Fabtrack 44-46, PretGo 50-52, FabBoard 46, FabInventory 63-65 Mo de RSS. Elles servent de plancher : la mesure serveur de PretGo est dix fois plus haute, car la limite du conteneur compte aussi le cache de fichiers.
+- **Autres limites** : `cpus: 1.0` ralentit mais ne tue pas ; `pids_limit: 256` reste très au-dessus des 5 ou 6 fils observés. Seule la mémoire peut produire le code 137. Le centre de contrôle reconnaît désormais `Exited (137)` et `Restarting` : message en français, cause « manque de mémoire », variable à augmenter nommée.
+- **Dossier de sauvegarde** : `fabsuite-ubuntu.sh` gagne `ensure_backup_dir`, appelé par `install`, `backup` et `install-backup-timer`. Il crée le dossier annoncé, dit qu'il est prêt, ou échoue avec `destination non inscriptible` et le dossier parent à vérifier. `fabsuite_beta.sh` crée le `FABSUITE_BACKUP_DIR` de la bêta au moment de l'installation (avec `$HOME` et `~` développés) et refuse clairement si le dossier ne peut pas être créé. La bêta n'installe aucun timer : `docs/CANAL_BETA.md` donne la commande manuelle avec l'environnement beta.
+
+**Vérifié**
+- `ensure_backup_dir` exécuté pour de vrai : dossier créé (code 0), échec sur un parent qui est un fichier (code 2, message avec `FABSUITE_BACKUP_DIR`).
+- `tests/test_memoire_et_sauvegarde.py` : 9 tests (limites par application, ancienne limite disparue, calcul documenté, variables documentées, dossier de sauvegarde, code 137, redémarrage en boucle).
+- `bash -n fabsuite-ubuntu.sh` et `bash -n fabsuite_beta.sh` : code 0. Compose relus par PyYAML.
+- Suites racine, apps, contrat et `ruff` : codes de sortie consignés dans le compte rendu de mission.
+
+**Non vérifié**
+- Aucun Docker ici : les chiffres de `servlefchr` (PretGo 497,6 Mo, quatre tués) sont la seule référence réelle. Les 768 Mo et 640 Mo sont un calcul sur cette mesure, pas une observation après redémarrage.
+- Le code 137 réellement affiché par `docker ps` : simulé dans les tests, pas observé sur le serveur.
+- La création du dossier sur `servlefchr` : la fonction est testée localement, pas exécutée sur le serveur.
+
+---
+
+## 2026-12-10 — Cookie `Secure` déterministe, ports vérifiés, Caddy propre
+
+**Objectif** : septième mission sur `beta` — corriger trois défauts du second test réel sur `servlefchr` : le cookie `Secure` ne sort que sur FabHome selon l'adressage Docker, `scripts/tls_ports_check.py` annonce libres des ports qu'il n'a pas pu tester, `caddy fmt` et l'avertissement QUIC. Aucun tag, aucune version, `main` intacte.
+
+- **Cookie `Secure` sur les cinq applications** : le réseau de la suite a désormais un sous-réseau fixe. `docker-compose.yml` déclare `networks.default` avec `name: fabsuite` et `subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}` ; `TRUSTED_PROXIES` a le même défaut `10.83.0.0/24`. Le pair vu par chaque application derrière Caddy est la passerelle `10.83.0.1` ou l'adresse de Caddy sur ce même réseau : les deux sont dans la plage, donc les cinq sortent un cookie `Secure`. La confiance reste un seul `/24`, jamais `0.0.0.0/0`. Le nom de réseau neuf évite de dépendre d'un ancien réseau créé au hasard. Chaque Compose d'application lancée seule fixe son propre `/24` (`10.83.1.0/24` à `10.83.5.0/24`) avec le même défaut de `TRUSTED_PROXIES` ; deux applications seules côte à côte ne se gênent pas. Les cinq images passent `ENV TRUSTED_PROXIES=10.83.0.0/24`.
+- **Ancienne valeur sur le serveur** : `fabsuite-ubuntu.env` peut encore contenir `TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16` ; elle passe avant le défaut et rendrait le correctif inutile. `repair-env` remplace cet ancien contournement par `10.83.0.0/24` (`MIGRATION TRUSTED_PROXIES`) et signale un réseau `fabsuite` existant avec une autre plage. Une valeur volontairement différente n'est pas écrasée. Le panneau n'écrit plus de ligne `TRUSTED_PROXIES` et avertit quand la valeur en vigueur ne couvre pas `10.83.0.1`.
+- **Contrôle des ports honnête** : `scripts/tls_ports_check.py` lit d'abord `/proc/net/tcp` et `/proc/net/tcp6` (lisibles sans droits) pour les ports déjà liés, puis tente un bind. Trois états : libre, occupé, non vérifiable (droits). Codes de sortie : `0` libre, `1` occupé, `2` argument illisible, `3` contrôle incomplet. Un port non vérifiable n'est plus jamais annoncé libre. Le message donne la règle sudoers limitée à `ss` et `lsof` (`NOPASSWD`) pour identifier le processus sans mot de passe. Le panneau FabHome rappelle le code 3.
+- **Caddy** : les deux Caddyfiles passent `caddy fmt --overwrite` (plus aucune différence). HTTP/3 est coupé par `servers { protocols h1 h2 }` dans les deux fichiers : l'avertissement de tampon UDP QUIC au démarrage disparaît, HTTP/1.1 et HTTP/2 restent disponibles.
+
+**Vérifié**
+- `caddy fmt --diff` : code 0 sur les deux fichiers ; `caddy validate` : code 0 sur les deux, aucune mention QUIC dans la sortie.
+- Les cinq applications servies par le vrai binaire Caddy sur `127.0.0.1` (ports 4443 à 4447, `TRUSTED_PROXIES=127.0.0.1/32`) renvoient un cookie `Secure` ; en HTTP direct, aucune ne le fait. Journal de Caddy : zéro avertissement QUIC.
+- Cookie de session `Secure` produit par les cinq applications quand la requête arrive avec `X-Forwarded-Proto: https` depuis un pair de `TRUSTED_PROXIES`, et sans `Secure` en HTTP simple.
+- `scripts/tls_ports_check.py` : port occupé → code 1 ; port libre → code 0 ; port non vérifiable simulé → code 3 avec « incomplet », sans phrase « tous libres » ; port listé dans un faux `/proc/net/tcp` → occupé même si le bind dirait libre.
+- Tests des applications touchées, contrat, CI racine, `ruff`, codes de sortie consignés dans le compte rendu de mission.
+
+**Non vérifié**
+- Le démarrage réel des conteneurs et le réseau Docker `fabsuite` : aucun binaire `docker` ici. Le cookie est prouvé au niveau des applications, pas à travers Caddy dans Docker.
+- La règle sudoers : décrite et testée comme texte, pas installée sur un serveur.
+- La migration `repair-env` : le code et ses messages sont testés comme texte, pas exécutés sur un vrai `fabsuite-ubuntu.env`. Le réseau Docker `10.83.0.0/24` n'est pas observé (pas de Docker ici).
+- Un port réellement occupé par un conteneur dans un autre espace de noms : simulé par un faux `/proc/net/tcp` et par un port réellement écouté ici.
+- Le niveau 3 réel (DNS public, ACME), le nom mDNS de bout en bout et l'import du certificat par système.
+
+---
+
+## 2026-12-10 — Trois correctifs du déploiement TLS réel (cookie, IP, ports)
+
+**Objectif** : sixième mission sur `beta` — corriger les trois défauts constatés sur le serveur `servlefchr` (cookie de session sans `Secure` derrière le proxy, `TLS_HOST` en IP qui échoue, ports 80/443 déjà pris). Aucun tag, aucune version, `main` intacte.
+
+- **Cookie `Secure`** : waitress 3 efface les en-têtes `X-Forwarded-*` de tout pair non fiable, même du proxy ; c'était la cause. Les cinq `Dockerfile` passent `--no-clear-untrusted-proxy-headers` et déclarent `ENV TRUSTED_PROXIES=172.16.0.0/12`. La confiance reste décidée dans `fabsuite_core.auth` par le filtre CIDR de `TRUSTED_PROXIES` : `ProxyFix` ne s'applique que si le pair appartient au réseau, et le cookie passe en `Secure` à chaque requête HTTPS. `--trusted-proxy` de waitress n'est pas utilisé : il n'accepte qu'une IP exacte ou `*`, un CIDR y est ignoré (mesuré sur 3.0.2). Un seul réglage reste : `TRUSTED_PROXIES`, avec `172.16.0.0/12` par défaut dans les sept Compose.
+- **Adresse en IP** : `Caddyfile.interne` gagne `default_sni {$TLS_HOST}` : le certificat porte `IP Address:` dans son SAN et Caddy le présente quand le client n'envoie pas de SNI. Le panneau avertit pour une IP (clients anciens, renvoi vers un nom mDNS type `servlefchr.local`) et le niveau 3 refuse désormais une IP ou un nom en `.local`, `.lan`, `.home`, `.internal`, `.localhost`, `.test` (aucune autorité publique ne les signe).
+- **Ports** : `docker-compose.yml` ne publie plus aucun port de Caddy. Chaque niveau a son fichier, et rien d'autre : `docker-compose.tls-interne.yml` publie les cinq ports HTTPS du niveau 2 (réglables : `TLS_PORT_FABHOME`…`TLS_PORT_FABINVENTORY`), `docker-compose.tls-acme.yml` publie `TLS_HTTP_PORT`/`TLS_HTTPS_PORT` (80/443) et sélectionne `Caddyfile.acme`. `TLS_CADDYFILE` disparaît : un seul fichier décide du niveau. Le panneau gagne trois champs de ports, une table « ports publiés par ce niveau » avec état (libre / déjà utilisé / non vérifiable dans un conteneur), l'avertissement, `scripts/tls_ports_check.py` et la commande `ss` de contrôle. Les valeurs saisies sont réaffichées après une erreur.
+- **Application** : passerelle vers `deploy/caddy` inchangée ; FabHome joint toujours les applications par `host.docker.internal`.
+
+**Vérifié**
+- FabHome sous waitress 3.0.2 derrière Caddy (`https://127.0.0.1:3443`) : `set-cookie: …; Secure; HttpOnly; Path=/; SameSite=Lax` ; en HTTP direct, le même cookie reste sans `Secure`.
+- Sans `--no-clear-untrusted-proxy-headers`, waitress 3.0.2 efface `X-Forwarded-Proto` (`None` côté WSGI) : défaut reproduit avant correctif.
+- `--trusted-proxy=172.16.0.0/12` mesuré : en-têtes effacés (CIDR ignoré) ; `--trusted-proxy=127.0.0.1` fonctionne, d'où le choix du filtre applicatif.
+- `caddy validate` OK sur les deux Caddyfiles ; avec `TLS_HOST=127.0.0.1`, certificat `IP Address:127.0.0.1` et `curl -k` sans SNI → 200, y compris avec deux certificats sur le même port.
+- Tests : FabHome 334, FabTrack 163, PretGo 422, FabBoard 258, FabInventory 50 modules, CI racine 845 OK (5 ignorés), `ruff check .` OK. Nouveaux tests : option waitress et absence de joker dans les cinq images, ports par niveau, `default_sni`, refus d'une IP ou d'un nom `.local` au niveau 3, avertissement IP, port occupé / libre / dans un conteneur, script de contrôle des ports, valeurs conservées après erreur.
+
+**Non vérifié**
+- Le démarrage réel des conteneurs et le message Docker d'un port occupé : aucun binaire `docker` ici.
+- L'erreur exacte `alert internal error` observée en production : non reproduite ; `default_sni` est le réglage prévu pour un client sans SNI, et il est validé.
+- Un nom mDNS de bout en bout, le niveau 3 réel, l'import du certificat local par système.
+
+---
+
+## 2026-12-10 — Accès HTTPS optionnel (trois niveaux) et Docker snap
+
+**Objectif** : cinquième mission sur `beta` — un accès chiffré optionnel sans imposer de nom de domaine, un panneau dans FabHome pour le choisir, et le correctif de portabilité Docker snap (`no-new-privileges` refusé par AppArmor). Aucun tag, aucune version, `main` intacte.
+
+- **Trois niveaux** : 1 Simple (HTTP réseau local, défaut inchangé), 2 Chiffré sans domaine (Caddy `tls internal`, un port HTTPS par application : 3443 FabHome, 3444 FabTrack, 3445 PretGo, 3446 FabBoard, 3447 FabInventory), 3 Domaine + certificat public (ACME, sous-domaines `fabhome.<domaine>`, `fabtrack.`, `pretgo.`, `fabboard.`, `fabinventory.` sur 80/443). Chaque application garde sa propre adresse et reste à la racine : aucun chemin n'est réécrit.
+- **Service Caddy optionnel** : `docker-compose.yml` gagne un service `caddy` dans le profil `tls` (`caddy:2.11.9-alpine`, `cap_drop: ALL` + `NET_BIND_SERVICE`, `read_only`, `no-new-privileges`, 512 Mo / 1 CPU). `docker compose up -d` ne le démarre jamais ; il faut `docker compose --profile tls up -d caddy`. Il joint les applications par les ports publiés de l'hôte (`host.docker.internal`), donc il fonctionne aussi quand chaque application est lancée seule. Caddyfiles dans `deploy/caddy/` (`Caddyfile.interne`, `Caddyfile.acme`), choisis par `TLS_CADDYFILE`.
+- **Panneau FabHome** : `/acces-securise` (lien « Accès sécurisé » dans la barre d'édition du lanceur et dans la page Raccourcis). Trois cartes, champs adresse / domaine / courriel, validation, explication en français de chaque niveau, blocs de commandes à copier, adresses obtenues, marche à suivre pour télécharger et installer le certificat de l'autorité locale par système, et les limites. Le choix est enregistré dans `FABHOME_DATA/tls_access.json` (0600) ; FabHome ne redémarre pas les conteneurs.
+- **Côté applications** : `fabsuite_core/auth.py` (5 copies identiques) gagne `init_proxy_support`. `TRUSTED_PROXIES` (liste CIDR) : `ProxyFix` ne s'applique que si le pair TCP appartient à ces réseaux, et le cookie de session passe en `Secure` à chaque requête quand la requête arrive en HTTPS par le proxy. Sans variable, le HTTP simple ne change pas. FabInventory appelle aussi `init_proxy_support`. Les sept fichiers Compose transmettent `TRUSTED_PROXIES`.
+- **Docker snap** : `scripts/docker_snap_check.sh` reconnaît Docker snap (`/snap/docker`, `/var/snap/docker`, binaire sous `/snap`, sinon `docker info`). `fabsuite-ubuntu.sh` l'appelle à chaque `load_env` et, si le snap est détecté, écrit `FABSUITE_NO_NEW_PRIVILEGES=false` (variable lue par les sept Compose, défaut `true`) avec un message clair et le renvoi vers Docker apt. Le durcissement reste complet sur Docker apt.
+- **Documentation** : `docs/ACCES_TLS.md` (les trois niveaux, commandes exactes, plan d'adressage, limites honnêtes, recommandation du dépôt apt) ; `.env.example` et `fabsuite-ubuntu.env.example` documentent les nouvelles variables.
+
+**Vérifié**
+- Les deux Caddyfiles passent `caddy validate` (Caddy 2.11.9).
+- Niveau 2 servi en vrai : FabHome sur 3001, Caddy sur `https://127.0.0.1:3443` → 200, certificat émis par « Caddy Local Authority - ECC Intermediate ».
+- Cookie de session `Secure` obtenu à travers Caddy (`Set-Cookie: …; Secure; HttpOnly; SameSite=Lax`), panneau accessible en HTTPS avec ce cookie ; `TRUSTED_PROXIES=127.0.0.1/32` nécessaire.
+- Tests : FabHome 324, FabTrack 163, PretGo 422, FabBoard 258, FabInventory 50 modules, CI racine OK (5 ignorés), `ruff check .` OK.
+- Captures : panneau 1440 et 390 (`captures/tls-panneau-1440.png`, `captures/tls-panneau-390.png`).
+
+**Non vérifié**
+- Le niveau 3 avec un vrai domaine et un vrai certificat public : il faut un DNS public et les ports 80/443 joignables.
+- Le démarrage des conteneurs (`docker compose --profile tls up -d caddy`) : aucun binaire `docker` dans cet environnement.
+- L'import du certificat local sur Windows, macOS, Firefox, Android et iOS.
+- La capture navigateur de la page HTTPS : le navigateur de prévisualisation refuse `127.0.0.1` (`ERR_BLOCKED_BY_ADMINISTRATOR`) et n'accepte pas l'autorité locale. La preuve HTTPS est `curl` + `openssl s_client`.
+
+---
+
+## 2026-12-10 — Sécurité : session inactive, conteneurs durcis, dépendances surveillées
+
+**Objectif** : quatrième mission sur `beta`, sur l'hygiène et la sécurité de la suite — expiration de session par inactivité, durcissement des fichiers Compose, contrôle hebdomadaire des dépendances, et deux défauts visibles (titre d'onglet, icône de raccourci). Aucun tag, aucune version, `main` intacte.
+
+- **Session inactive** : `fabsuite_core/auth.py` (5 copies identiques) gagne `_expire_idle_session`, enregistré en tête des `before_request`. L'heure `last_activity` est avancée à chaque requête authentifiée, hors fichiers statiques. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (30 par défaut, `0` désactive, lue à chaque requête). À l'expiration : session vidée, audit `session_expired_idle`, retour à `/admin/login?session=expired&next=…` avec le message « Session expirée après inactivité. Reconnectez-vous. » ; une API répond 401 JSON. `_safe_next` refuse toujours une URL externe et la cible n'est jamais la connexion elle-même (pas de boucle).
+- **Compose** : sept fichiers (racine, cinq apps, copie imbriquée FabInventory) — `mem_limit: 512m`, `cpus: 1.0`, `pids_limit: 256`, `cap_drop: [ALL]` puis quatre capacités minimales (`CHOWN`, `DAC_OVERRIDE`, `SETGID`, `SETUID`) pour le `chown` des volumes et `gosu`, `no-new-privileges`, `read_only: true`, `tmpfs: /tmp`. Les chemins d'écriture relevés dans le code restent tous dans des volumes : `data`, `static/uploads`, `/data`. FabBoard reçoit le volume `uploads` dans le Compose racine (sinon `read_only` cassait ses médias). `PretGo/docker-compose.dev.yml` reste inchangé : c'est un sur-couche de développement qui monte le code source.
+- **Dépendances** : `.github/workflows/dependency-audit.yml` lance `pip-audit` sur les cinq `requirements.txt` avec `constraints.txt`, le lundi à 6h UTC et à la demande. Aucun déclencheur `pull_request` : une PR n'est jamais bloquée par une faille tierce.
+- **Titres d'onglet** : « nom de la page · nom de l'app » partout. FabHome ne prend plus le titre du site comme titre d'onglet (`/installer` affiche « Installer les applications · FabHome », l'accueil « Accueil · FabHome ») ; FabTrack, PretGo, FabBoard et FabInventory suivent le même ordre, 65 gabarits de page nettoyés de leur suffixe d'app.
+- **Icône du raccourci** : le modèle de données ne contient qu'une classe Bootstrap (`bi-globe`) pour « Mon Bureau Numérique » ; l'image cassée vient d'une icône image (`/uploads/icons/…` ou URL distante) dont le fichier manque. Aucun repli n'existait : l'image cassée restait. Le serveur remplace maintenant un fichier local absent par l'icône générique (`_shortcut_views`), et `launcher.js` fait de même pour une URL distante en échec.
+
+**Verifié**
+- FabHome 314 OK, FabBoard 258 OK, FabTrack 163 OK, PretGo 422 OK, FabInventory 50 modules OK, contrat 25 OK, CI racine 820 OK (5 ignores), `ruff` propre, 0 template KO sur les cinq apps, `node --check launcher.js` OK.
+- Captures avant/apres 1440 et 390 (`artifacts/securite-2026-12-10/`) : image cassée du raccourci (avant, `naturalWidth = 0`) puis icône generique et titre « Accueil · FabHome » (apres) ; page de connexion avec « Session expirée après inactivité. Reconnectez-vous. » et `next=/raccourcis` (expiration obtenue avec `FABSUITE_SESSION_IDLE_MINUTES=1`).
+- Compose relu par `yaml.safe_load` : chaque service porte `read_only`, `cap_drop`, `tmpfs`, `cpus`, et recoit `FABSUITE_SESSION_IDLE_MINUTES`.
+
+**Non verifie**
+- Le demarrage reel des cinq conteneurs : Docker n'est pas disponible dans cet environnement (aucun binaire `docker`). Le durcissement est valide par lecture du code et par le YAML, pas par un `docker compose up`.
+- Le serveur de Steven ; le rendu des titres d'onglet dans un vrai navigateur n'a ete vu qu'en Chromium headless.
+
+---
+
+## 2026-12-10 — Coquille : le fond d'onglet glisse, la commande du GUI, le « A » en trop
+
+**Objectif** : trois corrections de la revue de Steven sur `beta` — la transition d'onglet dans l'en-tete commun, la commande du GUI dans « Installer l'application », et la pastille « A » collee sous le bandeau beta du Dashboard FabBoard. Aucun tag, aucun merge sur `main`, versions inchangees.
+
+- **Onglets** : `fabsuite-anim.css` gagne `.fs-onglets` / `.fs-onglets-fond` (mouvement 8) et un `fabsuite-anim.js` partage (5 copies identiques) pose un fond mobile sur l'onglet actif, memorise l'onglet quitte dans `sessionStorage` et le fait glisser a l'arrivee en 140 ms (`--fs-motion`), une seule fois. Sans JS, sans feuille ou barre repliee, l'onglet actif garde son fond d'origine ; `prefers-reduced-motion` coupe tout. Couleur par app via `--fs-onglet-couleur` : FabTrack `rgba(153,227,138,.16)`, PretGo `#75c4ed`, FabBoard `rgba(255,255,255,.14)`, FabInventory `#fea087`.
+- **Branchement** : les quatre gabarits `base.html` (FabTrack, PretGo, FabBoard, FabInventory) portent `fs-onglets`, le `li.fs-onglets-fond` et le script ; FabInventory recoit aussi la feuille commune.
+- **/animations** : huitieme essai `#a8` avec un menu cliquable ; les sept existants ne bougent pas.
+- **Commande du GUI** : `GUI_LAUNCHER_COMMAND` dans `routes/api_suite.py`, source unique avec `gui_launcher_command()` (`-Update`) ; le panneau `#gui` de `/installer` affiche la commande du README en monospace, avec un bouton « Copier » (repli `execCommand`) et son etat annonce.
+- **« A »** : c'etait la pastille d'initiales du selecteur de profil flottant de l'ecran TV (`FabBoard/templates/dashboard.html`). Bloc et regles `.fs-profil-flottant` supprimes ; le compte reste sur Slides, Parametres et Medias. Test `test_la_tv_ne_montre_aucun_compte_meme_connecte`.
+
+**Verifie**
+- Captures avant/apres 1440 et 390 (`artifacts/coquille-onglets-gui-2026-12-10/`) : encart GUI et sa copie (« Commande copiee. »), huitieme essai, glissement mesure image par image sur FabTrack (237→245→250→253→254→255 px) et sur la demo (170→189→…→325 px), Dashboard FabBoard admin connecte sans pastille et bandeau beta intact.
+- FabHome 313 OK, FabBoard 258 OK, FabTrack 163 OK, PretGo 422 OK, FabInventory 50 modules OK, contrat 25 OK, CI racine OK (5 ignores), `ruff` propre.
+- `test_release_versions` reste hors perimetre (tags `fabhome` 1.41.0 et `fabinventory` 2.18.0 non pousses).
+
+**Non verifie**
+- Le rendu sur le serveur de Steven ; l'animation avec un vrai pointeur humain et un lecteur d'ecran.
+- La copie presse-papiers dans un vrai navigateur Windows (testee ici en Chromium headless).
+
+---
+
+## 2026-12-10 — Icones carrees de la Suite et couleurs de charte (3 sur 3)
+
+**Objectif** : sur `beta`, brancher les cinq carres 256 px fournis par Steven sur les boutons de la Suite dans FabHome, exposer l'icone FabHome, rafraichir le cache des favicons, et reprendre les couleurs de charte sur les boutons FabTrack, l'en-tete PretGo et les pastilles de mise a jour. Aucun tag, aucun merge sur `main`. Versions inchangees.
+
+- **Favicons** : les quatre apps declarent deja leur carre dans `<link rel="icon">` (`Fabtrack (clair).png`, `PretGo.png`, `img/favicon.png`, `icon-inventory.png`). FabHome declare `icon-256.png` dans ses cinq gabarits et sert `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` et `/favicon.ico` avec ce fichier.
+- **Cache** : la memoire des favicons passe de 3600 a **300 s** et se vide au demarrage ; l'en-tete HTTP de `/api/suite/apps/<id>/favicon` passe a `private, max-age=300`.
+- **Pastilles** : fond plein de l'accent clair de l'app, texte de son accent fort. FabHome `#f9dd70`/`#a16207`, FabTrack `#99e38a`/`#3f6212`, FabBoard `#caade5`/`#6b21a8`, PretGo `#75c4ed`/`#0369a1`, FabInventory `#fea087`/`#9a3412`. Les accents de carte passent de `#4f9cf9`/`#3ecf8e`/`#a78bfa` a la charte.
+- **FabTrack** : `.btn-primary` et `.btn-success` prennent `#99e38a` en fond et `#3f6212` en texte (**4,62:1**), survol et appui plus clairs ; `.btn-outline-success` prend l'encre en texte et en bordure.
+- **PretGo** : onglet actif `#75c4ed` avec encre `#16232b` (**8,3:1**) ; Nouveau Pret `#0369a1` ; Retour vert doux `#d8f6cf` ; Alertes rouge doux `#ffd7d5` ; pastille d'alerte `#d92d20` (blanc **4,83:1**) ; Admin bleu doux.
+
+**Verifie**
+- Captures avant/apres 1440 : FabHome accueil, FabTrack Nouvelle saisie, PretGo en-tete ; plus FabTrack a 390. Dossier `artifacts/couleurs-icones-2026-12-10/` (non versionne).
+- Les cinq icones sont servies en PNG 256x256 : FabHome 6192 o, PretGo 6663 o, FabTrack 4531 o, FabBoard 7609 o, FabInventory 8985 o. Les quatre cartes affichent un favicon de 256 px.
+- Tests : FabHome **312 OK**, FabTrack **163 OK**, PretGo **422 OK** ; racine **792 OK** (5 ignores, 2 echecs de tags preexistants) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Reste ouvert** : le contraste des pastilles FabInventory (**3,69:1**) et PretGo (**3,07:1**) est sous 4,5:1, avec les couleurs demandees.
+
+---
+
+## 2026-12-10 — Logos de connexion et largeur pleine page (1 et 2 sur 3)
+
+**Objectif** : sur `beta`, mettre le logo combine sur les pages de connexion des cinq apps et faire occuper toute la largeur au contenu, comme FabInventory. Les boutons d'apps FabHome restent ouverts : les nouveaux fichiers carres 512 ne sont pas dans le depot. Aucun tag, aucun merge sur `main`. Versions inchangees.
+
+- **Connexion** : les cinq pages `/admin/login` affichent le logo combine de l'app, hauteur **40 px** et **34 px sous 700 px**. FabHome `logo-home.png` (108,9x40 / 92,6x34), FabInventory `logo-inventory.png` (164,3x40 / 139,6x34), FabTrack `combo_track.png`, PretGo `combo_pretgo.png`, FabBoard `combo_fabboard.png`. Le repli « FL » est retire du gabarit partage ; les pages de reinitialisation PretGo passent aussi au combo. Anciens fichiers retires des pages de connexion (`icon-192.png`, `logo-fabboard.png`, `icon-inventory.png`).
+- **Largeur** : contenu a **32 px** de marge laterale, **26 px sous 700 px**, sans plafond 1200. FabHome (accueil, edition, outils, raccourcis, installer), FabTrack (les neuf pages), PretGo (accueil, nouveau pret, tournee, reservations, historique), FabBoard (Parametres, Slides, Medias) et FabInventory (public, back-office, rapports, pages prof) suivent la meme regle. Les barres d'outils FabTrack Stock/Missions et PretGo Historique se replient sous 700 px pour supprimer un debordement horizontal.
+- **TV** : `/` et `/ecran/2` gardent zero `nav`, zero `footer`, zero en-tete, a 1440 et 390 px. `dashboard.html` n'est pas touche.
+- **Boutons FabHome, non faits** : le depot ne contient pas les cinq nouveaux fichiers carres 512 « fabicon ». Les `icon-512.png` presents sont les anciens favicons PWA. Aucun logo n'a ete invente ni remplace par un ancien.
+
+**Verifie**
+- Captures avant/apres 1440 et 390 px : FabTrack « Nouvelle saisie », FabHome accueil, FabHome connexion ; plus FabHome edition, FabTrack Stock/Missions et PretGo Historique a 390. Dossier `artifacts/coquille-largeur-2026-12-10/` (non versionne).
+- Mesures : FabTrack 1200 -> 1440 px de contenu a 1440 ; FabHome 1200 -> 1440 ; FabBoard 1200 -> 1440 ; connexion FabHome 108,9x40 / 92,6x34 ; FabInventory 164,3x40 / 139,6x34. Aucun debordement a 390 apres les deux replis.
+- Tests : FabHome **311 OK**, FabTrack **163 OK**, PretGo **422 OK**, FabBoard **258 OK**, FabInventory **50 modules OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les donnees reelles.
+- Le back-office et `/rapports` FabInventory : la page redirige vers la connexion, elle n'a pas ete ouverte avec un compte.
+- Le rendu tactile sur appareil physique.
+
+**Prochaine action** : Steven pousse les cinq fichiers carres 512 (fabicon home, inventory, track, pretgo, board) sur `beta` ; reprendre le troisieme point et brancher les boutons FabHome.
+
+## 2026-12-10 — FabBoard : la coquille commune, sans toucher a l'ecran TV
+
+**Objectif** : amener FabBoard a la coquille des autres apps sur `beta`, sans changer une seule fonction de personnalisation du dashboard et sans appliquer la coquille a l'ecran TV. Aucun tag, aucun merge sur `main`. Version 3.20.0 inchangee.
+
+- **En-tete** : encre `#292d30`, 64 px + filet de 5 px violet `#6b21a8`. Logo combo `img/combo_fabboard.png` : **119x40** a 1440 et 1280, **101,1x34** a 390. Le fichier mesure **238x80** (le message annoncait 249x74) ; l'image n'a pas ete modifiee. Le menu se replie sous 1400 px ; a 1280 et 390 le hamburger est a droite (bord droit 1256 px a 1280, 355 px a 390).
+- **Compte** : une seule fois, a droite, apres l'horloge et le bouton de theme. Pastille d'initiales 30 px connecte, menu « Changer de profil » / « Se deconnecter ». Le selecteur a gauche et le lien « Deconnexion admin » sont retires.
+- **Contenu** : 1200 px centres, marges 28 px ; Parametres et Medias prennent la classe `fb-contenu`. L'editeur de slides est aussi a 1200 px, avec ses trois colonnes ; sous 1200 px il repasse en une colonne et la page defile. Cartes blanches rayon 12, bordure `#e3e5ea`, pied 44 px a deux zones sans nom d'appli ni version. Transitions 140 ms.
+- **Ecran TV** : `/` et `/ecran/2` ne recoivent ni en-tete, ni pied, ni classe `fb-page`. Mesure a 1440, 1280 et 390 : zero `nav`, zero `footer`, hauteur pleine.
+- **Personnalisation** : la page Slides garde selection de slide, apercu, mode d'ajustement des colonnes/lignes, configuration des widgets, ordre, taille, modes et preferences. La modale « Modifier la Slide » s'ouvre avec ses 21 champs. Les 257 tests FabBoard couvrent les layouts, le planning, les widgets et les ecrans.
+- **Connexion** : icone seule 34x34. Les pages Parametres/Slides/Medias sont reservees a l'admin : l'etat « Connexion » deconnecte n'est visible sur aucune d'elles, et la TV masque le selecteur quand personne n'est connecte. FabBoard n'a pas d'autre page de back-office.
+
+**Verifie**
+- Captures Playwright avant/apres 1440/1280/390 px : dashboard TV, editeur de slides avec mode d'ajustement, Parametres, Medias et connexion. Captures sombres : TV et connexion. Dossier `artifacts/coquille-fabboard-3.20.0/` (non versionne). Aucun debordement horizontal.
+- Mesures : en-tete 69 px (64 + 5), contenu 1200, pied 45 px (44 + 1), bordure des cartes `rgb(227,229,234)`, transitions 140 ms, un seul compte et un seul « Se deconnecter ».
+- FabBoard **257 tests OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees ; captures sur la base de demonstration.
+- Le rendu du PNG sur l'ecran physique et sur un vrai ecran TV 1920x1080.
+- Le theme sombre des pages de la coquille : FabBoard ne change aujourd'hui que la barre, pas le fond du corps. La capture sombre est donc la TV ou la connexion, pas Parametres.
+
+**Prochaine action** : Steven ouvre la beta FabBoard et regarde Parametres, Slides et Medias a 1440, 1280 et 390 px, puis verifie que l'ecran TV n'a toujours ni barre ni pied.
+
+## 2026-12-10 — PretGo : le logo combo de Steven dans l'en-tete
+
+**Objectif** : brancher le logo combo pousse par Steven (`af79c19`) dans l'en-tete PretGo, sans toucher aux autres ecrans. Branche `beta` seulement, aucun tag, aucun merge sur `main`. Version 1.33.0 inchangee.
+
+- **Fichier** : `PretGo/static/img/combo_pretgo.png`, 2495 octets. Mesure reelle **249x74** (le message annoncait 249x80) ; l'image n'a pas ete modifiee. Ratio conserve.
+- **En-tete** : le gabarit pointe directement sur `img/combo_pretgo.png`. Le repli icone 32 px + mot « PretGo » et le context processor de detection sont retires. Le logo mesure **134,6x40 px** a 1440, 1400 et 1280 px, **114,4x34 px** a 390 px.
+- **Barre** : a 1440 px le menu complet tient sans debordement. Entre 1400 et 1439 px, le logo plus large impose le hamburger ; il reste a droite (50x50, bord droit a 1366 px pour 1400 px de large). Sous 1400 px, le hamburger reste a droite (bord droit a 1246 px a 1280, 360 px a 390).
+- **Autres ecrans** : la connexion garde l'icone seule 34x34, le back-office `/admin/*` aussi (34x34, pas de combo), et la fiche imprimable garde `PretGo.png` a 50x50. Aucun autre logo n'est change.
+- **Tests** : deux ajouts dans `test_public_usage.py` : presence de `combo_pretgo.png` et de `class="pg-logo"`, absence du repli dans l'en-tete ; icone seule 34 px dans le back-office. PretGo **420 tests OK** ; racine **789 OK** (5 ignores) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Verifie**
+- Captures Playwright de l'en-tete a 1440, 1280 et 390 px, plus une capture sombre a 1440 px et le back-office. Dossier `artifacts/coquille-pretgo-1.33.0/apres/` (non versionne). Aucun debordement horizontal.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees ; captures sur la base de demonstration.
+- Le rendu du PNG a l'ecran physique (densite, nettete de la palette reduite) et l'impression papier.
+
+**Prochaine action** : Steven ouvre la beta PretGo et regarde l'en-tete a 1440, 1280 et 390 px, en clair et en sombre, puis la connexion et le back-office.
+
+## 2026-12-09 — PretGo : la coquille commune, boutons tactiles intacts
+
+**Objectif** : amener PretGo a la coquille de FabHome, FabInventory et FabTrack sans retirer de fonction ni rapetisser les boutons. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 1.33.0 inchangee.
+
+- **En-tete** : encre `#292d30`, 64 px + filet de 5 px bleu PretGo `#0369a1`, marge 24 px. Les dix entrees restent (Accueil, Nouveau Pret, Reservations, Retour, Alertes, Tournee, Longue duree, Recherche, Historique, Etiquettes) et la barre se replie sous 1400 px ; aucun debordement a 1440, 1280 ou 390 px.
+- **Compte** : une seule fois, a droite. Deconnecte, un bouton « Connexion » 44 px ; connecte, la pastille d'initiales 30 px du selecteur de profil, avec « Changer de profil » et « Se deconnecter ». Le profil dans le corps, le lien Admin deconnecte et le doublon « Deconnexion » du menu Admin sont retires ; les outils Admin restent.
+- **Contenu** : 1200 px centres, marges 28 px, titres 26 px en 700. Cartes blanches (y compris les tuiles de chiffres), bordure 1 px `#e3e5ea`, rayon 12 px, sans ombre ; les bordures semantiques (`border-danger`, `border-start`) sont preservees. Boutons tactiles inchanges : 48 px, 56 px en grand, cartes d'action 130 px (100 px sous 768 px) ; seules les transitions passent a 140 ms. Pied de 44 px a deux zones, sans nom d'application ni version.
+- **Connexion** : icone seule 34 px dans la barre, via `logo_url` (`icon-192.png`). Le back-office garde la meme coquille.
+- **Mouvements** : `fabsuite-tokens.css` et `fabsuite-anim.css` charges ; `fs-anim-page`, `fs-anim-carte`, `fs-anim-bouton` poses une fois par element ; `prefers-reduced-motion` respecte.
+- **Logo combo** : **absent du depot**. Le gabarit garde le repli `PretGo.png` 32 px + nom et detecte automatiquement `PretGo/static/img/combo_pretgo.png` (ou `static/combo_pretgo.png`). Des que Steven pose le fichier, il passe a 40 px (34 px sous 700 px) sans autre changement. Aucun logo n'a ete redessine.
+
+**Verifie**
+- Captures Playwright avant/apres 1440/1280/390 px de l'accueil, de la tournee du jour, de la fiche et de la connexion, plus trois captures sombres et le menu mobile. Dossier `artifacts/coquille-pretgo-1.33.0/` (non versionne). Aucun debordement horizontal.
+- Mesures : en-tete 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), bouton 48 px, carte d'action 170 px, transitions 140 ms, connexion 34x34. Les pages `/admin/reglages` et `/admin/rentree` gardent leurs bordures rouges 2 px et 4 px.
+- PretGo : **418 tests OK** ; racine **789 tests OK** (5 ignores) ; contrat **25 tests OK** ; `ruff` et `py_compile` propres.
+
+**Non verifie**
+- Le serveur de Steven et les vraies donnees : captures sur la base de demonstration.
+- Le rendu du combo (fichier absent), le rendu sur l'ecran et le doigt de Steven.
+- La fiche detaillee a 390 px comprime toujours la rangee objet, comme avant ce lot ; non corrige ici.
+
+**Prochaine action** : Steven pose `PretGo/static/img/combo_pretgo.png` sur `beta`, puis ouvre l'accueil, la tournee et la fiche a 1440, 1280 et 390 px, en clair et en sombre.
+
+## 2026-12-09 — FabTrack : la coquille commune
+
+**Objectif** : amener FabTrack à la coquille de FabHome et FabInventory sans retirer de fonction. Branche `beta` seulement, aucun merge sur `main`, aucun tag. Version 2.24.0 inchangée.
+
+- **En-tête** : encre `#292d30`, 64 px + filet de 5 px `#99e38a`, marge 24 px. Les neuf onglets restent (Saisie, Historique, Statistiques, Paramètres, Calculateur, État machines, Import / Export, Stock, Missions), plus le thème. La barre se replie sous 1400 px ; à 1200 et 1280 px le hamburger donne accès à tout, sans débordement.
+- **Compte** : une seule fois, à droite de l'en-tête. Déconnecté, un bouton « Connexion » ; connecté, la pastille d'initiales 30 px du sélecteur de profil de la suite, avec « Changer de profil » et « Se déconnecter » dans son menu. Le doublon « Déconnexion admin » et le profil dans le corps sont retirés ; le sélecteur « Utilisateur actif » reste sous l'en-tête.
+- **Contenu** : 1200 px centrés, marges 28 px, titres 26 px en 700 et phrase grise. Cartes blanches, bordure 1 px `#e3e5ea`, rayon 12 px (10 px pour les petites), sans ombre ; boutons, onglets et sélecteur à 44 px. Pied de 44 px à deux zones, sans nom d'application ni version.
+- **Connexion et back-office** : icône seule de 34 px dans la barre de la carte. Le paramètre `logo_url` de `fabsuite_core/auth.py` est optionnel : les quatre autres apps gardent l'ancien logo « FL » de 44 px.
+- **Mouvements** : `fabsuite-anim.css` est chargé et les classes `fs-anim-page`, `fs-anim-carte` et `fs-anim-bouton` sont posées une fois par élément. Durées mesurées à 140 ms ; `prefers-reduced-motion` coupe tout.
+- **Logo combo** : le fichier de Steven (`combo_track.png`, 249x80, 2237 octets, commit `0238da2`) est branché directement dans le gabarit. Il mesure 40 px de haut (125x40) et 34 px sous 700 px (106x34). L'ancien repli icône 36 px + mot est retiré.
+
+**Vérifié**
+- Captures Playwright 1440 px avant/après sur les neuf pages, plus 1440 px sombre, 390 px et menu ouvert, la connexion, et l'en-tête seul avant/après à 1440, 1280 et 390 px. Dossier `artifacts/coquille-fabtrack-2.24.0/` (non versionné). Aucun débordement à 1440, 1400, 1280, 1200 et 390 px.
+- FabTrack : **162 tests OK** (dont un test du logo combo dans l'en-tête) ; suite racine et contrat OK (6 ignorés) ; `ruff` et `py_compile` propres.
+- Mesures : en-tête 69 px (64 + 5), contenu 1200 px, pied 45 px (44 + 1), pastille 30 px, cible de bouton 44 px. Logo combo 40 px (125x40) à 1440 et 1280, 34 px (106x34) à 390, image 249x80 non déformée ; connexion 34x34, icône seule. FabHome et FabInventory sont à 40 px.
+
+**Non vérifié**
+- Le serveur de Steven et les vraies données. Les captures utilisent la base de démonstration et le forfait Loritz.
+- Le rendu sur l'écran physique de Steven (densité, netteté du PNG à 2x).
+
+**Prochaine action** : Steven ouvre la bêta FabTrack et regarde l'en-tête à 1440, 1280 et 390 px, en clair et en sombre, puis la page de connexion.
+
+## 2026-12-09 — Page d'essai des animations sur la beta
+
+**Objectif** : publier une page temporaire `/animations` sur FabHome pour que Steven voie et choisisse les sept mouvements. Branche `beta` seulement, aucun merge sur `main`, aucun tag.
+
+- **Page** : `FabHome/templates/animations.html` reprise de la maquette fournie. En-tête 64 px avec logo 40 px, contenu 1200 px, sept blocs, boutons de 44 px, cartes et raccourcis aux couleurs de la palette. Bascule clair/sombre pour l'essai. `noindex, nofollow` ; aucun lien depuis les vraies pages ; adresse directe `/animations`.
+- **Mouvements partagés** : `fabsuite_core/static/fabsuite-anim.css` (copié dans les cinq apps). Classes `fs-anim-bouton`, `fs-anim-carte`, `fs-anim-menu`, `fs-anim-chevron`, `fs-anim-pastille`, `fs-anim-onde`, `fs-anim-notif`, `fs-anim-page` ; états `fs-ouvert` et `fs-joue` ; durées de 140 à 160 ms, onde unique de 900 ms ; `@media (prefers-reduced-motion: reduce)` coupe tout ; aucune boucle. Les couleurs et tailles restent dans `fabsuite-tokens.css`, qui gagne les jetons de mouvement.
+- **Doc** : section 7 « Mouvements » de `docs/STYLE-FABSUITE.md` complétée avec les noms de classes et la règle « rien en boucle, tout se coupe ».
+- **Tests** : page publique et `noindex`, sept blocs, classes présentes ; feuille commune sans `infinite` et avec `prefers-reduced-motion` ; contrat des cinq copies.
+- **Après revue** : le bouton « Rejouer » du menu ne se ferme plus tout seul, les liens du menu fermé ne prennent plus le focus (`visibility`), Échap ferme et rend le focus au bouton. Les couleurs du thème sombre et les ombres passent en jetons (`--fs-*-dark`, `--fs-shadow-*`).
+
+**Vérifié**
+- Captures Playwright 1440 px, thème clair et thème sombre, et une capture pendant l'ouverture du menu. Dossier `artifacts/animations-1.41.0/` (non versionné).
+- FabHome : **310 tests, 1 échec préexistant** (`/api/health` 501) ; suite racine et contrat OK ; `ruff` propre.
+
+**Non vérifié**
+- Le rendu sur le serveur de Steven et les vraies données. Les animations ne sont appliquées à aucune page réelle : c'est l'objet de la page d'essai.
+
+**Prochaine action** : Steven ouvre `/animations` sur la bêta, regarde les sept mouvements en clair, en sombre et au clavier, puis choisit ceux à garder. Retirer la page ensuite.
+
+## 2026-12-09 — Style commun : logo 40 px et accueil FabHome aligné sur la maquette
+
+**Objectif** : écrire les règles de style communes, corriger la taille du logo partout et rapprocher FabHome de la planche validée. Branche `beta` seulement, aucun merge sur `main`, aucun tag. La version reste 1.41.0 (non publiée).
+
+- **Règles durables** : `docs/STYLE-FABSUITE.md` (dix sections numérotées, valeurs exactes, français court). Jetons CSS partagés dans `fabsuite_core/static/fabsuite-tokens.css`, copiés dans les cinq apps ; une app les charge avec `url_for('fabsuite_profil.static', filename='fabsuite-tokens.css')`. Aucun rendu ne change tant qu'une app n'utilise pas les variables `--fs-*`.
+- **Taille du logo, référence FabInventory** : logo combo **40 px** de haut, largeur automatique ; en-tête **64 px** dont filet d'accent de 5 px ; marge latérale 20 à 24 px ; **34 px** sous 700 px. FabHome passe de 30 px à 40 px (34 px sous 700 px) sur le lanceur, `/outils`, `/raccourcis` et le tableau de bord. FabInventory garde 40 px dans l'en-tête public, passe à **34 px** dans la barre de la page de connexion (classe `fi-entete--connexion`) et garde 34 px dans le back-office ; la carte centrale garde l'icône seule à 72 px. Attributs `width`/`height` de FabHome passés à 109x40.
+- **Accueil FabHome** (`templates/launcher.html`, `static/css/launcher.css`) : contenu centré sur 1200 px, marges 26/32 px, titre 26 px en 700, phrase en `#565d6b`, pied 44 px à deux zones et filet de 1 px. Ordre de la barre : date, « Installer l'application », pastille de mise à jour, recherche, vérification, cloche, mode édition, « En ligne », compte, bascule de thème. Pastilles arrondies de 24 px : « En ligne » (point vert, fond vert doux), « À jour » (fond neutre doux) ou « Mise à jour disponible » (fond doux de l'app, texte de la couleur forte). La pastille de mise à jour est visible dans les deux états, et le libellé court « Mise à jour » prend le relais sous 1120 px.
+- **Cartes et raccourcis** : plus de voile photo, plus d'ombre. Cartes d'apps blanches, bordure 1 px `#e3e5ea`, rayon 12 px, icône 40 px, nom, description, « Ouvrir » dans la couleur forte de l'app (bleu, vert olive, violet, brun). Raccourcis en plaques blanches, bordure 1 px, rayon 10 px, hauteur 56 px. Le bloc des outils reste collant au défilement. Ajout, ordre, catégories, mode édition et réglages restent en place ; les réglages photo/flou/voile sont conservés en base mais ne s'affichent plus sur la carte.
+- **Tests adaptés** : pastille de mise à jour visible par défaut, état « À jour » sans mise à jour, pied 44 px et filet 1 px, logo 40 px et 34 px mobile, pilote DOM du bandeau. Nouveau test des tailles logo/en-tête.
+
+**Vérifié**
+- Captures Playwright 1440 px avant/après : accueil clair, thème sombre, mode édition, en-tête FabInventory et sa connexion ; plus 699 px et 1000 px. Dossier `artifacts/style-1.41.0/` (non versionné). Mesures : FabHome logo 108,9x40 px, en-tête 64 px, contenu 1200 px, pied 44 px, raccourcis 56 px, icône de carte 40 px, pastilles 24 px, pas de débordement à 1000 px (pastille « Mise à jour » 100,8 px). FabInventory : en-tête 40 px, connexion et back-office 34 px, icône centrale 72 px, mobile 34 px. Avant : FabHome 30 px, FabInventory 40 px.
+- FabHome : **308 tests, 1 échec préexistant** (`/api/health` 501, reproduit sur HEAD) ; FabInventory `tests/run_all.py`, 50 modules OK ; suite racine et contrat OK ; `ruff` propre.
+- **Après revue** : la barre se replie au lieu de déborder (0 débordement à 760 px et 390 px, « En ligne » reste visible), la pastille attend la vérification (« Vérification… ») et affiche « Indisponible » si elle échoue, et la pastille de carte dit « Mise à jour disponible ». Le CSS photo mort du lanceur est retiré et le pied du tableau de bord passe à 44 px et 1 px de filet.
+
+**Non vérifié**
+- Le rendu sur le serveur de Steven et les données réelles. La pastille « En ligne » des cartes affiche « Inconnu » tant qu'aucune app ne s'est annoncée : la capture utilise la base de démonstration. Le bloc collant n'a pas pu être mesuré au défilement, la page de démonstration étant plus courte que la fenêtre.
+- Fabtrack (image 36 px + mot), PretGo (32 px + mot) et FabBoard (icône 32x32) gardent leurs logos actuels : ils passent à 40 px le jour où ces apps prennent la coquille, quand une image combo existera.
+
+**Prochaine action** : Steven regarde la bêta FabHome (port 3101) et l'en-tête FabInventory, puis valide la taille 40 px et les deux pastilles avant de passer les trois autres apps en coquille.
+
+## 2026-12-09 — Logos combo : FabHome et FabInventory prennent les dessins de Steven
+
+**Objectif** : remplacer les logos provisoires par les images « combo » (icone + nom) fournies par Steven, sans les redessiner, sans les recadrer, sans changer les couleurs. Branche `beta` seulement, version FabHome inchangee (1.41.0).
+
+- **FabHome** : `static/img/logo-home.png` (PNG 1383x508, copie tel quel depuis le lien fourni). Les en-tetes du lanceur, de `/outils`, de `/raccourcis` et du `/tableau-de-bord` affichent cette image, `alt="FabHome"`, hauteur de 30 px et largeur deduite du ratio (28 px sous 700 px). Le texte voisin (« Loritz'Labs », puis l'icone maison et le mot stylise du tableau de bord) est retire : le logo contient deja le nom, et la marque reste dans le pied de page. `width`/`height` de la balise valent 82x30 pour eviter tout saut de mise en page.
+- **FabInventory** : `static/img/logo-inventory.png` remplace par le PNG 2086x508 fourni, meme nom de fichier, memes usages (en-tete public, page de connexion admin, back-office). Seule la source change : les hauteurs CSS restent 40 px dans l'en-tete et 34 px dans le back-office. Les attributs `width`/`height` des trois gabarits passent a 2086x508. `icon-inventory.png` et les favicons ne bougent pas.
+- **Test** : `test_launcher.py` verifie que `/static/img/logo-home.png` repond 200 en `image/png`, que l'en-tete pointe dessus avec `alt="FabHome"` et qu'aucune marque texte ne l'accompagne plus.
+- **Verifie** : captures 1440 px avant/apres des en-tetes FabHome (clair et sombre), de `/outils`, de `/raccourcis`, du tableau de bord, des en-tetes FabInventory et des pages de connexion, plus le mobile a 390 px. Logo rendu 82x30 (ratio 2,72 conserve), 76x28 sur mobile, 164x40 chez FabInventory ; barre encre dans les deux themes, aucun debordement. Dossier `artifacts/logos-1.41.0/` (non versionne).
+- **Tests** : FabHome 306 tests dont 1 echec preexistant (`api/health` 501) ; FabInventory `tests/run_all.py`, 50 modules OK ; suite racine + contrat OK ; `ruff` propre.
+
+**Releve, non corrige**
+- La page de connexion FabHome (`fabsuite_core/auth.py`, copie vendoree dans les cinq apps) affiche encore un carre degrade « FL » : c'est un logo texte, hors en-tete. Le changer touche les cinq copies partagees, donc a decider pour la suite entiere.
+- Fabtrack (image + mot repete), PretGo (`PretGo.png` en 32 px et carre « FL » sur les pages de mot de passe), FabBoard (icone 32x32 seule) gardent leurs logos actuels : hors FabHome et FabInventory, donc a traiter quand ces apps prendront la coquille.
+- La tuile FabHome du lanceur garde son SVG bleu, contrairement aux tuiles PretGo, Fabtrack et FabBoard qui utilisent des illustrations.
+
+**Prochaine action** : Steven regarde la beta FabHome (port 3101) et la beta FabInventory, en-tete en clair et en sombre, et l'en-tete de la page de connexion FabInventory.
+
+## 2026-12-09 — Coquille commune : FabHome prend l'en-tete et le pied de la suite
+
+**Objectif** : appliquer a FabHome la coquille commune validee sur FabInventory, sur `beta` seulement, sans reecrire les pages. Aucun merge sur `main`, aucun tag.
+
+- **En-tete** (`templates/launcher.html`, `static/css/launcher.css`) : barre encre `#292d30` de 64 px avec un filet d'accent FabHome `#f9dd70` de 5 px, logo FabHome (`static/img/apps/fabhome.svg`) et « Loritz'Labs ». Elle porte la date, la recherche web (meme `search_provider` que le tableau de bord), « Installer l'application », le badge de mise a jour, le bouton de verification, la cloche, la bascule de theme, le mode edition et le compte.
+- **Une seule regle de connexion** : bouton « Connexion » hors session ; pastille ronde (initiales ou avatar) avec le nom du compte en session, et « Changer de profil » / « Se deconnecter » dans son menu. Le selecteur de profil partage quitte le corps du lanceur ; il reste sur `/tableau-de-bord`, `/outils` et `/raccourcis`.
+- **Pied** (`launcher.html`, `base.html`, `style.css`) : deux zones, la marque a gauche, la version et « Nouveautes » a droite, filet d'accent de 5 px. Le lien ouvre les notes de FabHome (`static/release-notes.json`), jamais celles d'une autre app. La liste des versions installees quitte le pied ; le badge de l'en-tete la resume.
+- **Partiel `_nouveautes.html`** : la modale et son lecteur de notes sortent de `base.html` et servent les deux gabarits ; une seule requete `release-notes.json`. Le lanceur ne chargeait pas `bootstrap.bundle` : la modale ne pouvait pas s'ouvrir, c'est repare.
+- **Preserve** : cartes d'apps (forme, voile photo, ombre, survol), raccourcis et categories, mode edition, tableau de bord (CPU/RAM/disque, meteo, recherche) et ses deux themes. Animations de 140 ms au plus.
+- **Version** : **1.39.0 etait deja publiee et taguee** (`fabhome-v1.39.0`), puis `fabhome-v1.40.0` : la version de ce chantier est **1.41.0**, non publiee et sans tag. README et `release-notes.json` mis a jour.
+
+**Verifie**
+- Captures Playwright a 1440 px, avant et apres : accueil deconnecte, accueil connecte, mode edition des raccourcis, pied, theme sombre, modale Nouveautes, en-tete a 950 px. Dossier `artifacts/fabhome-1.41.0/` (non versionne). Avant : en-tete clair de 84 px, « L » en carre, compte en ligne « Admin · Deconnexion », selecteur de profil en double dans le corps, pied avec versions et « Verifier ». Apres : barre encre de 64 px, filet jaune, pastille de compte, un seul controle, pied a deux zones.
+- Modale « Nouveautes » ouverte depuis le pied (`display: block`, 166 notes, 1.41.0 en tete) ; pas de debordement lateral de 390 a 1440 px ; recherche masquee sous 1121 px ; anneau de focus de 2 px sur les controles ; barre des outils toujours collante au defilement (top 0, apps visibles) ; theme sombre coherent.
+- FabHome : **305 tests, 1 echec** — `/api/health` renvoie 501, **reproduit a l'identique sur l'arbre HEAD non modifie** (prexistant). Racine comme en CI avec le contrat : **OK, 6 ignores**. `ruff check .` propre ; `node --check` sur `launcher.js` et `app.js` OK. `release_notes_gen --check FabHome` OK.
+- Passe de code review : la premiere version laissait la modale inutilisable sur le lanceur, un debordement lateral entre 861 et 1060 px, le JS de la modale duplique dans `base.html` et du CSS mort ; corrige, puis review sans blocage.
+
+**Non verifie**
+- Le rendu sur le serveur de Steven (aucun acces depuis cette session) et les donnees reelles : captures sur une copie de la base de developpement. Le tableau de bord (`/tableau-de-bord`) garde son propre en-tete (sante, meteo, recherche) : seul son pied passe a la coquille commune, l'en-tete est hors de cette passe. `/outils` et `/raccourcis` prennent la barre encre mais gardent leurs liens de retour et leur selecteur de profil dans le corps.
+
+**Prochaine action** : Steven ouvre la beta FabHome (port 3101) et regarde l'accueil connecte et deconnecte, le mode edition, la modale « Nouveautes » et le pied.
+
+## 2026-12-09 — Boutons de fiche plus visibles, pied de page sans repetition
+
+**Objectif** : sur `beta` seulement, repondre aux deux retours de Steven apres son test de FabInventory 2.18.0 : boutons trop discrets sur `/master/<id>`, pied de page qui repete la marque et la version.
+
+- **CSS (`static/css/style.css`)** : nouvelle famille « actions de fiche », limitee a `.page-header-actions`. Memes libelles, meme ordre, memes icones et memes couleurs de famille ; fond teinte a 10 % de la couleur du bouton, bordure pleine d'un ton plus fonce (`--fi-action-bord`), texte plus contraste, hauteur unique de 34 px, espacement de .45 rem. Survol (fond 18 %, bordure du ton du texte) et focus clavier (anneau de 2 px, `outline-offset: 2px`) visibles. « Supprimer » garde son rouge. Les boutons hors `.page-header-actions` et les modales ne changent pas.
+- **Pied (`templates/base.html`)** : la ligne centrale dupliquee est supprimee. Gauche « FabLab Suite · L'INCUBATEUR Loritz'Labs », droite « v2.18.0 » et « Nouveautes ». Hauteur de 77 px inchangee (padding `1.8rem 0`), meme typographie et meme filet de 1 px. `.fi-pied-centre` retire du CSS ; le `!important` du padding generique de `footer` est retire, `.fi-pied` porte son propre padding.
+- **Notes** : `README.md` et `static/release-notes.json` corriges pour la 2.18.0 non publiee (pied en deux zones, barre d'actions). Version, routes, GUI et `main` non touches.
+- **Test** : `test_phase4_dashboard.test_05_pied_de_page_sans_repetition` : une marque, une version, un seul lien « Nouveautes », aucun `fi-pied-centre`.
+
+**Verifie**
+- Captures Playwright a 1440 px, avant et apres, de `/master/1`, du pied du dashboard, de la page de connexion et du back-office : `artifacts/beta-2.18.0/` (non versionne). Contrastes mesures de 5,11:1 a 12,72:1 ; tous les boutons de la barre a 34 px et au meme `y`, y compris « Nouvelle liste » face a « Pack minimal » sur `/roadmaps` ; survol et focus clavier verifies par styles calcules ; les 7 liens de la barre repondent 200, « Supprimer » poste toujours vers `/master/<id>/delete`, « Modifier » ouvre la modale `#editModal`.
+- FabInventory : **50 modules OK**, dont le nouveau test. Suite racine comme en CI : **OK, 6 ignores**. `ruff check .` propre.
+- Non verifie : le rendu sur `servlefchr` (aucun acces depuis cette session) et les donnees reelles (base de demonstration locale : 1 master, 51 absences). Aucun pied de page n'existe sur `/admin/login` ni dans le back-office : rien a harmoniser, rien n'a ete ajoute.
+- Passe de code review : la premiere version ecrasait les couleurs de famille par la valeur neutre et laissait deux hauteurs dans la barre, avec une bordure plus pale qu'avant ; corrige, puis review sans blocage.
+
+**Prochaine action** : Steven ouvre un master sur la beta et verifie la barre d'actions (survol, focus clavier) et le pied de page.
+
+## 2026-12-09 — Canal beta : l'environnement stable est cherche hors du dossier de code
+
+**Objectif** : corriger le refus « Bêta impossible : installation stable introuvable » sur `servlefchr`, ou le stable tourne (5 conteneurs sains) mais ses reglages sont dans `~/fabsuite-installer/fabsuite-ubuntu.env` et son code dans `~/fablab-suite`.
+
+- **Cause** : `charger_stable` ne lisait `INSTALL_DIR` que dans `$STABLE_DIR/fabsuite-ubuntu.env`. Le fichier etant ailleurs, `beta_stable=absent` et le GUI s'arretait avant toute action.
+- **`fabsuite_beta.sh`** : `charger_stable` retient le premier fichier existant parmi `FABSUITE_STABLE_ENV`, `$FABSUITE_STABLE_DIR/fabsuite-ubuntu.env`, `~/fablab-suite/fabsuite-ubuntu.env`, `~/fabsuite-installer/fabsuite-ubuntu.env` et `~/fabsuite-ubuntu.env`. Le dossier de code vient d'`INSTALL_DIR` seulement si ce dossier contient `docker-compose.yml` ; sinon du dossier fourni ou du defaut. Un fichier trouve hors du dossier de code ne peut donc pas detourner la decouverte du stable.
+- **Preflight** : `beta_stable_env` annonce le chemin trouve (le chemin par defaut si aucun candidat) ; `beta_stable_code` et `beta_stable_env_fichier` disent lequel des deux manque ; `beta_stable=absent` seulement si l'un des deux manque.
+- **Refus** (`fabsuite_beta.py`) : la cause nomme ce qui manque vraiment — dossier de code ou fichier de reglages — et l'action reste faisable depuis le GUI : « Repair env » quand seuls les reglages manquent, « Installer » quand le code stable manque. Aucune route, aucun bouton, aucune version ne change.
+- **Docs** : `docs/CANAL_BETA.md` decrit l'ordre de recherche et la resolution des donnees.
+
+**Verifie**
+- `PYTHONPATH="$PWD/tests" python3 -m unittest tests/test_beta_channel.py` : **50 tests OK**, dont 14 nouveaux. HOME simule dans un dossier temporaire, commandes `docker`/`git`/`curl` factices : env dans le dossier stable, env dans `~/fabsuite-installer`, aucun env (refus qui nomme le chemin), `FABSUITE_STABLE_ENV` prioritaire et son repli si le fichier n'existe pas, `FABSUITE_STABLE_DIR`, `INSTALL_DIR` d'un fichier trouve ignore quand il ne contient pas `docker-compose.yml`, refus qui distingue dossier et reglages manquants, et `install` qui copie une donnee depuis `$STABLE_DIR/FabHome/data` vers la beta sans toucher la source.
+- Simulation de la disposition de Steven (`~/fablab-suite` + `~/fabsuite-installer/fabsuite-ubuntu.env`) : preflight `beta_stable=ok`, `beta_stable_env=/tmp/sim/home/fabsuite-installer/fabsuite-ubuntu.env`.
+- Tests racine comme en CI : **789 tests OK**, 6 ignores ; `ruff check .` propre ; `bash -n fabsuite_beta.sh` OK.
+
+**Non verifie**
+- Aucun acces SSH a `servlefchr` depuis cette session : le preflight et l'installation reels sur le serveur de Steven restent a confirmer. Docker absent ici ; le test `install` utilise des commandes factices.
+
+**Prochaine action** : Steven relance le lanceur, clique « Installer la beta » et confirme que le preflight affiche `beta_stable_env=/home/steven/fabsuite-installer/fabsuite-ubuntu.env` avec `beta_stable=ok`.
+
+## 2026-12-09 — Coquille commune : FabInventory prend l'en-tete et le pied de la suite
+
+**Objectif** : appliquer la coquille commune a FabInventory, sur la branche `beta` uniquement, sans recoder les pages ni toucher `main`.
+
+- **En-tete** : barre encre `#292d30` de 64 px avec les deux logos dessines par Steven — `img/icon-inventory.png` (160x160) et `img/logo-inventory.png` (657x160, icone + mot INVENTORY), PNG transparents, hauteur 40 px, aucun cadre ni fond. Liens en blanc casse, page courante en pastille pleine `#fea087` avec texte encre, trait d'accent de 5 px sous la barre. Aucun logo redessine en CSS ou en texte.
+- **Navigation conservee** : Dashboard, Importer, Recherche, Comparer, Sante, Rapports parc a l'identique ; « Preparation des masters » et « Pack minimal » gardent leurs routes et leurs libelles, regroupes dans le menu deroulant **Masters**. Aucune route, aucun onglet, aucun champ supprime ou renomme.
+- **Compte** : un seul controle d'acces, dans l'en-tete. Hors session, un seul bouton **Connexion** ; en session, « Admin » (ou « Technicien »), avatar rond `#fea087` avec les initiales en encre, nom affiche et **Deconnexion** dans le menu de l'avatar. Le selecteur de profil en doublon est retire du corps des pages publiques ; le back-office et la page de connexion gardent leur logique. Aucune bascule de theme ni aucun ecran TV dans FabInventory : rien n'a ete invente.
+- **Pied de page** : « FabLab Suite · L'INCUBATEUR Loritz'Labs » a gauche, « FabInventory 2.18.0 · Nouveautes » a droite, ligne discrete centree reprise a l'identique.
+- **Cartes et boutons** : suppression du `shadow-sm` trop marque au profit de l'ombre legere, cartes blanches a coins 10 px et bordure `#e2e8f0`, bouton principal `#e8590c`, secondaires en contour `#cbd5e1`. Les vignettes de statistiques gardent leur fond teinte et leur couleur de chiffre ; FabInventory n'a pas de vignette de la suite, donc aucun flou 3 px a appliquer.
+- **Version** : FabInventory **2.17.0 → 2.18.0**, notes et changelog generes selon les regles du depot. Aucun tag, aucune release : la version reste sur `beta`.
+- **Perimetre** : le back-office `/admin/*` reprend le nouveau logo, l'encre, le trait d'accent, l'avatar et la pastille du badge ; il garde sa barre laterale. La page de connexion recoit la meme barre et l'icone dans la carte. Le favicon et les icones PWA 192/512 sont regeneres depuis `icon-inventory.png`. Les pages d'impression autonomes n'ont pas de coquille, comme avant.
+
+**Verifie**
+- FabInventory : **50 modules OK** (`tests/run_all.py`). Racine comme en CI : **775 tests OK**, 5 ignores ; contrat FabSuite **25 OK** ; `ruff check` propre.
+- Captures Playwright du 9 decembre : dashboard connecte (logo net, avatar et nom), dashboard deconnecte (un seul bouton Connexion), Rapports parc, page de connexion et back-office. Sur chaque page publique : **un seul `.fi-compte`**, **zero `[data-fs-profil]`**, logo transparent sans cadre. Captures : `artifacts/coquille2/` (non versionne).
+- Non verifie visuellement : l'icone de l'onglet du navigateur elle-meme et une installation PWA reelle. Les icones 192/512 sont des agrandissements du PNG 160 px : le 512 peut paraitre doux, les originaux haute resolution de Steven restent la reference.
+
+**Prochaine action** : Steven ouvre la beta, verifie l'en-tete et le pied sur dashboard, Importer et Rapports, puis valide avant tout merge sur `main`.
+
 ## 2026-12-09 — P60 : le canal beta, a cote du stable
 
 **Objectif** : pouvoir installer et tester une version beta de la suite sans jamais toucher a l'installation stable de `main`.

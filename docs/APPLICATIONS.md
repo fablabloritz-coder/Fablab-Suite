@@ -92,20 +92,20 @@ Les cinq applications partagent le même contrat d'administration :
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
 - l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
 
-FabHome, Fabtrack, PretGo et FabBoard utilisent la copie commune `fabsuite_core/auth.py`. FabInventory garde ses comptes en base (admin et techniciens) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration.
+Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (admin et techniciens) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 120 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe.
 
 ### Règle de synchronisation de `fabsuite_core`
 
-`fabsuite_core` est **vendored** : ce n'est pas un paquet pip, chaque application en embarque une copie. Les quatre copies doivent rester **identiques octet pour octet**.
+`fabsuite_core` est **vendored** : ce n'est pas un paquet pip, chaque application en embarque une copie. Les cinq copies doivent rester **identiques octet pour octet**.
 
-- Copies concernées : `FabHome/fabsuite_core/`, `Fabtrack/fabsuite_core/`, `PretGo/fabsuite_core/` et `FabBoard/fabsuite_core/`. FabInventory est exclu : il expose ses propres endpoints `/api/fabsuite/*` sans dossier `fabsuite_core`.
-- **Source de vérité : la copie de FabHome** (`FabHome/fabsuite_core/`). Toute évolution part de là, puis est recopiée sur les trois autres **dans le même commit**. Une copie d'application qui diverge est réalignée sur FabHome, jamais l'inverse ; personne ne modifie une seule copie en croyant toucher le noyau global.
-- Aucune divergence volontaire n'est admise : si une application a besoin d'un comportement différent, il passe par un paramètre d'appel ou du code local à l'application, jamais par une retouche de la copie.
-- `fabsuite_core/VERSION` est la version du noyau, commune aux quatre copies. Elle ne suit pas `APP_VERSION` de l'application hôte et ne se confond pas avec elle.
+- Copies concernées : `FabHome/fabsuite_core/`, `Fabtrack/fabsuite_core/`, `PretGo/fabsuite_core/`, `FabBoard/fabsuite_core/` et `FabInventory/FabInventory/fabsuite_core/`. Cette dernière n'existait pas à l'origine : FabInventory expose aussi ses propres endpoints `/api/fabsuite/*`, et son dossier `fabsuite_core` est arrivé avec le socle commun (gabarit, SSO, proxy). Il ne sert pas à son compte administrateur, qui reste en base.
+- **Source de vérité : la copie de FabHome** (`FabHome/fabsuite_core/`). Toute évolution part de là, puis est recopiée sur les quatre autres **dans le même commit**. Une copie d'application qui diverge est réalignée sur FabHome, jamais l'inverse ; personne ne modifie une seule copie en croyant toucher le noyau global.
+- Aucune divergence volontaire n'est admise : si une application a besoin d'un comportement différent, il passe par un paramètre d'appel ou du code local à l'application, jamais par une retouche de la copie. Exemple : FabInventory passe `login_endpoint`, `unlock_endpoint` et `zone_applies` à `init_session_policy`, sans modifier la règle commune.
+- `fabsuite_core/VERSION` est la version du noyau, commune aux cinq copies. Elle ne suit pas `APP_VERSION` de l'application hôte et ne se confond pas avec elle.
 - Contrôle avant commit :
 
 ```bash
-for app in Fabtrack PretGo FabBoard; do
+for app in Fabtrack PretGo FabBoard FabInventory/FabInventory; do
   diff -rq --exclude=__pycache__ FabHome/fabsuite_core "$app/fabsuite_core" || echo "DIVERGENCE: $app"
 done
 python3 -m unittest discover -s tests -p 'contract_*.py' -v
@@ -115,15 +115,15 @@ Recopie après une modification validée dans FabHome (relancer le contrôle ci-
 
 ```bash
 find FabHome/fabsuite_core -name __pycache__ -type d -prune -exec rm -rf {} +
-for app in Fabtrack PretGo FabBoard; do
+for app in Fabtrack PretGo FabBoard FabInventory/FabInventory; do
   rm -rf "$app/fabsuite_core"
   cp -a FabHome/fabsuite_core "$app/fabsuite_core"
 done
 ```
 
-Au dernier contrôle (2026-12-07), les quatre copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.0.0` partout.
+Au dernier contrôle (2026-12-10), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.0.0` partout.
 
-Récupération : supprimer `data/admin_auth.json` dans l'application concernée (FabInventory : commande de réinitialisation de son README).
+Récupération : supprimer `data/admin_auth.json` dans l'application concernée. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
 
 ## Communication inter-apps
 

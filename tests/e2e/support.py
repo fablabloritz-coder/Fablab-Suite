@@ -231,20 +231,64 @@ class SmokeRun:
         )
 
     def dismiss_updates(self) -> None:
-        """Ferme le modal des notes de version qui masque les contrôles."""
-        if self.page.locator("#updatesModal").count() == 0:
-            return
+        """Ferme la modale des notes de version et les brouillons restaurés.
+
+        Un rechargement peut rouvrir une modale de formulaire depuis le
+        brouillon de saisie (`fabsuite:brouillon:`) : le test part d'une page
+        neutre, sans état hérité de l'étape précédente.
+        """
+        if self.page.locator("#updatesModal").count():
+            try:
+                self.page.wait_for_selector(
+                    "#updatesModal.show", timeout=2500
+                )
+            except PlaywrightTimeoutError:
+                pass
+            else:
+                # Laisser la transition d'ouverture se terminer : un hide()
+                # pendant l'animation est ignoré par Bootstrap.
+                self.page.wait_for_timeout(500)
+                # Fermeture par l'API : un clic sur la croix peut atteindre
+                # un bouton de la page quand la modale disparaît sous le
+                # curseur.
+                self.page.evaluate(
+                    """() => bootstrap.Modal
+                        .getOrCreateInstance(
+                            document.getElementById('updatesModal'))
+                        .hide()"""
+                )
+                self.page.wait_for_selector("#updatesModal", state="hidden")
+
+        self.page.evaluate(
+            """() => {
+                try {
+                    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                        const key = sessionStorage.key(i);
+                        if (key && key.indexOf('fabsuite:brouillon:') === 0) {
+                            sessionStorage.removeItem(key);
+                        }
+                    }
+                } catch (e) {}
+                document.querySelectorAll('.modal.show').forEach(el => {
+                    bootstrap.Modal.getOrCreateInstance(el).hide();
+                });
+            }"""
+        )
+        # Une transition interrompue peut laisser le voile seul : il
+        # intercepterait les clics du formulaire suivant.
         try:
             self.page.wait_for_selector(
-                "#updatesModal.show", timeout=2500
+                ".modal-backdrop", state="detached", timeout=2000
             )
         except PlaywrightTimeoutError:
-            return
-        # Laisser la transition d'ouverture se terminer : un hide() pendant
-        # l'animation est ignore par Bootstrap.
-        self.page.wait_for_timeout(500)
-        self.page.locator("#updatesModal .btn-close").click()
-        self.page.wait_for_selector("#updatesModal", state="hidden")
+            self.page.evaluate(
+                """() => {
+                    document.querySelectorAll('.modal-backdrop')
+                        .forEach(el => el.remove());
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('padding-right');
+                }"""
+            )
 
     def anonymous(self) -> None:
         with self.step("parcours-anonyme"):
@@ -295,6 +339,7 @@ class SmokeRun:
             )
 
     def login_and_change_password(self, new_password: str) -> None:
+        self.password = new_password
         with self.step("connexion-admin"):
             self.page.goto(
                 self.base + LOGIN_PATH,
@@ -327,6 +372,24 @@ class SmokeRun:
                 "path => window.location.pathname === path",
                 arg=self.spec.after_change_path,
             )
+
+        # Depuis la politique de session commune, les réglages redemandent le
+        # mot de passe (30 minutes). Le parcours le ressaisit comme un vrai
+        # administrateur avant d'ouvrir les pages et les écritures de réglages.
+        with self.step("deverrouillage-reglages"):
+            self.page.goto(
+                self.base + "/admin/unlock?next=/",
+                wait_until="domcontentloaded",
+            )
+            if self.page.locator('input[name="password"]').count():
+                self.page.fill('input[name="password"]', self.password)
+                self.page.locator(
+                    'form:has(input[name="password"]) button[type="submit"]'
+                ).click(no_wait_after=True)
+                self.page.wait_for_function(
+                    "() => window.location.pathname === '/'", timeout=15000
+                )
+                self.page.wait_for_load_state("domcontentloaded")
 
         with self.step("admin-accessible"):
             response = self.page.goto(

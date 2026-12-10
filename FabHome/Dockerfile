@@ -3,7 +3,8 @@ FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    FLASK_DEBUG=0
+    FLASK_DEBUG=0 \
+    TRUSTED_PROXIES=10.83.0.0/16
 
 WORKDIR /app
 
@@ -29,4 +30,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 ENTRYPOINT ["/entrypoint.sh"]
 
-CMD ["python", "-m", "waitress", "--host=0.0.0.0", "--port=3000", "app:app"]
+# waitress 3 efface les en-tetes X-Forwarded-* de tout client non fiable :
+# derriere Caddy, le cookie de session ne passerait jamais en Secure.
+# --no-clear-untrusted-proxy-headers les conserve ; c'est fabsuite_core.auth
+# qui fait confiance au proxy, et seulement depuis les reseaux listes dans
+# TRUSTED_PROXIES (gate CIDR, jamais de joker « * »).
+CMD ["python", "-m", "waitress", "--host=0.0.0.0", "--port=3000", \
+     "--no-clear-untrusted-proxy-headers", "app:app"]

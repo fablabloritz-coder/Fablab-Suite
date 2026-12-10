@@ -1,8 +1,9 @@
-"""Sélecteur de profil dans FabInventory (pièce 3, P56).
+"""Controle d'acces unique dans l'en-tete FabInventory (coquille commune).
 
-Le composant vient de `fabsuite_core.profile` ; ces tests vérifient qu'il est
-branché en haut à gauche du contenu, qu'il n'ajoute aucune exigence de connexion
-et que la déconnexion passe bien par la route historique `/admin/logout`.
+Le selecteur de profil qui vivait en haut a gauche du contenu a ete retire :
+seul l'en-tete montre « Connexion » hors session, ou l'avatar et le nom en
+session. Ces tests verifient ce contrat et gardent les routes historiques de
+deconnexion et de changement de profil.
 """
 
 import os
@@ -10,7 +11,6 @@ import shutil
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-profil-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -46,8 +46,8 @@ class ProfileSelectorTests(unittest.TestCase):
         shutil.rmtree(_MODULE_TMP, ignore_errors=True)
 
     def setUp(self):
-        # Client neuf à chaque cas : une session ouverte ne fuit pas d'un test
-        # à l'autre (le compte connecté n'a pas de bouton FabDesk).
+        # Client neuf a chaque cas : une session ouverte ne fuit pas d'un test
+        # a l'autre.
         self.client = app.test_client()
         with app.app_context():
             reset_temp_db(init_db)
@@ -59,15 +59,13 @@ class ProfileSelectorTests(unittest.TestCase):
         for cle in OIDC_VARS:
             os.environ.pop(cle, None)
 
-    def test_non_connecte_discret_sans_sso(self):
+    def test_entete_seul_controle_hors_session(self):
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("data-fs-profil", html)
-        self.assertIn("Se connecter", html)
+        self.assertEqual(html.count('class="navbar-nav ms-auto fi-compte"'), 1)
+        self.assertNotIn("data-fs-profil", html)
+        self.assertIn("fi-btn-connexion", html)
+        self.assertIn('href="/admin/login"', html)
         self.assertNotIn("Se déconnecter", html)
-        self.assertNotIn("Se connecter avec FabDesk", html)
-        self.assertIn("fs-profil-silhouette", html)
-        # Sans SSO, « Se connecter » mène au formulaire local existant.
-        self.assertIn("href=\"/admin/login?next=", html)
 
     def test_les_pages_publiques_ne_demandent_pas_de_connexion(self):
         for chemin in ("/", "/roadmaps", "/search", "/compare"):
@@ -75,19 +73,21 @@ class ProfileSelectorTests(unittest.TestCase):
                 reponse = self.client.get(chemin)
                 self.assertEqual(reponse.status_code, 200)
 
-    def test_connecte_affiche_le_nom_et_les_actions(self):
+    def test_entete_connecte_avatar_et_nom(self):
         login_admin(self.client)
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Compte local", html)
-        self.assertIn("Se déconnecter", html)
-        self.assertIn("Changer de profil", html)
-        # Compte local sans nom affiché : repli documenté « admin » → « A ».
-        self.assertIn(">A<", html)
+        self.assertEqual(html.count('class="navbar-nav ms-auto fi-compte"'), 1)
+        self.assertNotIn("data-fs-profil", html)
+        self.assertIn('class="fi-avatar"', html)
+        self.assertIn(">A</span>", html)
+        self.assertIn('class="fi-nom"', html)
+        self.assertIn("Déconnexion", html)
+        self.assertIn('href="/admin/logout"', html)
 
     def test_deconnexion_passe_par_la_route_historique(self):
         login_admin(self.client)
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn('href="/fabsuite/deconnexion"', html)
+        self.assertIn('href="/admin/logout"', html)
         alias = self.client.get("/fabsuite/deconnexion")
         self.assertEqual(alias.status_code, 302)
         self.assertEqual(alias.headers["Location"], "/admin/logout")
@@ -105,55 +105,14 @@ class ProfileSelectorTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             self.assertNotIn("admin_logged_in", sess)
 
-    def test_avatar_depose_prend_le_pas_sur_les_initiales(self):
-        dossier = tempfile.mkdtemp(prefix="fabinventory-static-")
-        try:
-            (Path(dossier) / "avatars").mkdir()
-            (Path(dossier) / "avatars" / "admin.png").write_bytes(
-                b"\x89PNG\r\n\x1a\n"
-            )
-            app.static_folder = dossier
-            login_admin(self.client)
-            html = self.client.get("/").get_data(as_text=True)
-            self.assertIn("fs-profil-image", html)
-            self.assertIn("/static/avatars/admin.png", html)
-            self.assertNotIn("fs-profil-initiales", html)
-            image = self.client.get("/static/avatars/admin.png")
-            self.assertEqual(image.status_code, 200)
-            image.close()
-        finally:
-            shutil.rmtree(dossier, ignore_errors=True)
-
-    def test_sans_avatar_les_initiales_reviennent(self):
-        login_admin(self.client)
-        html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("fs-profil-initiales", html)
-        self.assertNotIn("fs-profil-image", html)
-
-    def test_bouton_fabdesk_masque_sans_configuration(self):
-        html = self.client.get("/").get_data(as_text=True)
-        self.assertNotIn("FabDesk", html)
-        self.assertNotIn("/oidc/login", html)
-
-    def test_bouton_fabdesk_visible_avec_un_sso_complet(self):
-        os.environ.update(
-            {
-                "FABSUITE_OIDC_ENABLED": "1",
-                "FABSUITE_OIDC_ISSUER": "https://auth.example/realms/test",
-                "FABSUITE_OIDC_CLIENT_ID": "fabsuite",
-                "FABSUITE_OIDC_REDIRECT_URL": "https://app.example/oidc/callback",
-            }
-        )
-        html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Se connecter avec FabDesk", html)
-        self.assertIn("/oidc/login", html)
-
-    def test_page_hors_gabarit_sans_selecteur(self):
-        # La page de connexion n'hérite pas de `base.html` : elle n'affiche pas
-        # le sélecteur, et c'est voulu (pas de pastille dans le formulaire).
-        html = self.client.get("/admin/login").get_data(as_text=True)
-        self.assertEqual(self.client.get("/admin/login").status_code, 200)
+    def test_page_hors_gabarit_sans_controle_dans_le_corps(self):
+        # La page de connexion garde sa propre logique d'administration : pas
+        # de controle d'acces du gabarit commun dans son corps.
+        reponse = self.client.get("/admin/login")
+        self.assertEqual(reponse.status_code, 200)
+        html = reponse.get_data(as_text=True)
         self.assertNotIn("data-fs-profil", html)
+        self.assertNotIn('class="navbar-nav ms-auto fi-compte"', html)
 
     def test_css_et_js_servis(self):
         css = self.client.get("/fabsuite/profil/profil.css")

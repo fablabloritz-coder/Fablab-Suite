@@ -1,0 +1,53 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 3 : nom de domaine + certificat public
+# ═══════════════════════════════════════════════════════════════
+#
+#  Caddy demande un certificat public (Let's Encrypt) pour chaque nom,
+#  sur les ports 80 et 443. Chaque application reste à la racine de son
+#  propre nom : aucun chemin n'est réécrit.
+#
+#    TLS_DOMAIN=exemple.org  donne
+#    fabhome.exemple.org       → FabHome
+#    fabtrack.exemple.org      → Fabtrack
+#    pretgo.exemple.org        → PretGo
+#    fabboard.exemple.org      → FabBoard
+#    fabinventory.exemple.org  → FabInventory
+#
+#  Prérequis : cinq enregistrements DNS A/AAAA vers le serveur, ports
+#  80 et 443 ouverts depuis Internet, TLS_EMAIL renseigné.
+#
+#  Démarrer, en ajoutant le fichier qui publie 80 et 443 :
+#    docker compose -f docker-compose.yml -f docker-compose.tls-acme.yml \
+#      --profile tls up -d caddy
+#  Détail : docs/ACCES_TLS.md
+# ═══════════════════════════════════════════════════════════════
+{
+	email {$TLS_EMAIL}
+	admin off
+	# HTTP/3 (QUIC) demande un tampon UDP plus gros que le défaut du noyau
+	# (net.core.rmem_max) : sans réglage système, Caddy avertit à chaque
+	# démarrage. Le service reste en HTTP/1.1 et HTTP/2, suffisants ici.
+	servers {
+		protocols h1 h2
+	}
+}
+
+fabhome.{$TLS_DOMAIN} {
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABHOME:3001}
+}
+
+fabtrack.{$TLS_DOMAIN} {
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABTRACK:5555}
+}
+
+pretgo.{$TLS_DOMAIN} {
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_PRETGO:5000}
+}
+
+fabboard.{$TLS_DOMAIN} {
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABBOARD:5580}
+}
+
+fabinventory.{$TLS_DOMAIN} {
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABINVENTORY:5590}
+}

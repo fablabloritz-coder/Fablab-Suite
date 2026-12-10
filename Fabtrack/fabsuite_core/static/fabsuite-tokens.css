@@ -1,0 +1,77 @@
+/* Jetons de style communs FabLab Suite.
+   Valeurs de reference : FabInventory. Voir docs/STYLE-FABSUITE.md.
+   Ce fichier ne change aucun rendu tant qu'une app n'utilise pas --fs-*. */
+
+:root {
+    /* Couleurs de base */
+    --fs-ink: #292d30;
+    --fs-bg: #f6f7f9;
+    --fs-surface: #ffffff;
+    --fs-text: #292d30;
+    --fs-text-muted: #565d6b;
+    --fs-border: #e3e5ea;
+    --fs-bar-link: #c9ccd1;
+    --fs-bg-dark: #101318;
+    --fs-surface-dark: #191d24;
+    --fs-text-dark: #f2f3f5;
+    --fs-text-muted-dark: #a3aab8;
+    --fs-border-dark: #2b313b;
+    --fs-border-strong-dark: #3a4250;
+    --fs-shadow-soft: 0 2px 8px rgba(41, 45, 48, 0.08);
+    --fs-shadow-card: 0 6px 18px rgba(41, 45, 48, 0.09);
+    --fs-shadow-menu: 0 10px 30px rgba(41, 45, 48, 0.12);
+
+    /* Coquille */
+    --fs-header-height: 64px;
+    --fs-accent-height: 5px;
+    --fs-logo-height: 40px;
+    --fs-logo-height-mobile: 34px;
+    --fs-logo-height-login: 34px;
+
+    /* Contenu */
+    --fs-content-max: 1200px;
+    --fs-content-pad-x: 32px;
+    --fs-content-pad-y: 26px;
+    --fs-block-gap: 20px;
+    --fs-title-size: 26px;
+    --fs-title-weight: 700;
+    --fs-footer-height: 44px;
+
+    /* Formes */
+    --fs-radius-card: 12px;
+    --fs-radius-tile: 10px;
+    --fs-radius-pill: 999px;
+    --fs-min-target: 44px;
+    --fs-pill-height: 24px;
+    --fs-pill-font: 11.5px;
+
+    /* Mouvement : 120 a 160 ms pour les transitions. La pastille d'alerte
+       garde une onde unique de 900 ms, jamais repetee. */
+    --fs-motion-fast: 120ms;
+    --fs-motion: 140ms;
+    --fs-motion-slow: 160ms;
+    --fs-motion-alerte: 160ms;
+    --fs-motion-onde: 900ms;
+
+    /* Accents par application */
+    --fs-app-home: #f9dd70;
+    --fs-app-home-strong: #a16207;
+    --fs-app-track: #99e38a;
+    --fs-app-track-strong: #3f6212;
+    --fs-app-board: #caade5;
+    --fs-app-board-strong: #6b21a8;
+    --fs-app-pretgo: #75c4ed;
+    --fs-app-pretgo-strong: #0369a1;
+    --fs-app-inventory: #fea087;
+    --fs-app-inventory-strong: #9a3412;
+
+    /* Pastilles d'etat : ton fonce du texte de la pastille, verifie a
+       4,5:1 ou plus sur l'accent clair de la meme application (WCAG AA,
+       texte normal). Le point et la fleche reprennent cette couleur.
+       Ratio entre parentheses : texte sur le fond de la pastille. */
+    --fs-app-home-pastille: #8a5205;      /* 4,74:1 sur #f9dd70 */
+    --fs-app-track-pastille: #3f6212;     /* 4,62:1 sur #99e38a */
+    --fs-app-board-pastille: #5b1a8f;     /* 5,34:1 sur #caade5 */
+    --fs-app-pretgo-pastille: #0b3d55;    /* 6,00:1 sur #75c4ed */
+    --fs-app-inventory-pastille: #7a2a0e; /* 4,89:1 sur #fea087 */
+}

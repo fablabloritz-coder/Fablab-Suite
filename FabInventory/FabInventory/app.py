@@ -29,7 +29,7 @@ from flask import Flask, Response, render_template, request, redirect, url_for, 
 from markupsafe import Markup
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from pdf_export import (
     build_history_pdf,
@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.17.0"
+APP_VERSION = "2.19.1"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -171,11 +171,9 @@ if os.environ.get("COOKIE_SECURE", "0") == "1":
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 
-# Limitation des tentatives de connexion : 5 echecs par IP sur 15 minutes.
 # TRUSTED_PROXIES est une liste d'IP/CIDR de reverse proxies de confiance.
-app.config["LOGIN_MAX_ATTEMPTS"] = 5
-app.config["LOGIN_WINDOW_SECONDS"] = 15 * 60
-app.config["LOGIN_LOCKOUT_SECONDS"] = 15 * 60
+# La limitation des tentatives vient de `fabsuite_core.auth` (plus bas) :
+# aucun chiffre n'est recopie ici.
 app.config["TRUSTED_PROXIES"] = ()
 
 
@@ -202,6 +200,45 @@ app.config["FRAME_ANCESTORS"] = tuple(
     if origin
 )
 
+# Reverse proxy TLS (Caddy) : TRUSTED_PROXIES liste les reseaux de confiance.
+# Sans la variable, rien ne change : les en-tetes X-Forwarded-* sont ignores.
+from fabsuite_core.auth import (  # noqa: E402
+    CSRF_SCRIPT,
+    LOGIN_MAX_FAILURES,
+    LOGIN_WINDOW_SECONDS,
+    SESSION_IDLE_MESSAGE,
+    admin_unlock_minutes,
+    init_proxy_support,
+    init_session_policy,
+    mark_draft_saved,
+)
+
+init_proxy_support(app)
+
+# Limitation des tentatives de connexion : regle unique de `fabsuite_core.auth`
+# (5 echecs par IP sur 15 minutes). Le verrou dure la meme fenetre.
+app.config["LOGIN_MAX_ATTEMPTS"] = LOGIN_MAX_FAILURES
+app.config["LOGIN_WINDOW_SECONDS"] = LOGIN_WINDOW_SECONDS
+app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
+
+# Politique de session commune aux cinq applications : expiration après
+# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut) et verrou
+# court des réglages d'administration (`FABSUITE_ADMIN_UNLOCK_MINUTES`,
+# 30 minutes par défaut). FabInventory garde son propre compte en base : seule
+# l'identité change, la règle vient de `fabsuite_core.auth`. Le verrou ne vise
+# que l'administrateur : un technicien recoit deja 403 sur ces pages.
+init_session_policy(
+    app,
+    login_endpoint="admin_login",
+    unlock_endpoint="admin_unlock",
+    logout_endpoint="admin_logout",
+    admin_zone_paths=("/admin/settings",),
+    zone_applies=lambda: (
+        session.get("admin_role") == ROLE_ADMIN
+        and not session.get("force_password_change")
+    ),
+)
+
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
 # injecte ci-dessous. Le serveur refuse toute ecriture portant un cookie de
@@ -215,16 +252,6 @@ _CSRF_EXEMPT_ENDPOINTS = {
     "api_prof_creer_demande",
     "api_prof_annuler_demande",
 }
-
-_CSRF_SCRIPT = Markup("""<script>
-(function(){var m=document.querySelector('meta[name="csrf-token"]');if(!m)return;var t=m.getAttribute('content');
-function a(r){(r||document).querySelectorAll('form').forEach(function(f){if((f.getAttribute('method')||'get').toLowerCase()!=='post'||f.querySelector('input[name="_csrf_token"]'))return;var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=t;f.appendChild(i);});}
-function s(n){if(!n||n.nodeType!==1)return;if(n.tagName==='FORM')a(n.parentNode||document);else if(n.querySelectorAll)a(n);}
-a(document);if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(x){Array.prototype.forEach.call(x.addedNodes,s);});}).observe(document.documentElement,{childList:true,subtree:true});
-var of=window.fetch;if(of)window.fetch=function(i,o){o=o||{};var md=(o.method||(i&&i.method)||'GET').toUpperCase();if(md!=='GET'&&md!=='HEAD'&&md!=='OPTIONS'){var h=new Headers(o.headers||(i instanceof Request?i.headers:undefined));if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}return of.call(this,i,o);};
-function jq(){if(!window.jQuery||!window.jQuery.ajaxSetup)return false;window.jQuery.ajaxSetup({headers:{'X-CSRF-Token':t}});window.jQuery(document).on('ajaxSend',function(_e,x){x.setRequestHeader('X-CSRF-Token',t);});return true;}if(!jq())document.addEventListener('DOMContentLoaded',jq);})();
-</script>""")
-
 
 def _csrf_value():
     """Retourne le jeton de la session, en le creant au premier rendu."""
@@ -308,6 +335,12 @@ def _add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
+
+
+@app.after_request
+def _marquer_brouillon_soumis(response):
+    """Apres une ecriture pleine page reussie, le brouillon de la page s'efface."""
+    return mark_draft_saved(response)
 
 
 @app.route("/robots.txt")
@@ -1482,11 +1515,18 @@ def _inject_role():
     """Expose le rôle aux templates : la décision d'accès reste côté serveur."""
     logged_in = bool(session.get('admin_logged_in'))
     role = _current_role()
+    # En-tête commun : nom affiché et initiales de la session. Hors session,
+    # rien n'est exposé : le gabarit montre le bouton « Connexion » seul.
+    nom = (session.get('admin_username') or '').strip() if logged_in else ''
+    mots = [mot for mot in nom.split() if mot]
+    initiales = ''.join(mot[0] for mot in mots[:2]).upper()
     return {
         "is_admin": logged_in and role == ROLE_ADMIN,
         "is_technicien": logged_in and role == ROLE_TECHNICIEN,
+        "admin_name": nom,
+        "admin_initials": initiales,
         "csrf_token": _csrf_value,
-        "csrf_script": _CSRF_SCRIPT,
+        "csrf_script": CSRF_SCRIPT,
     }
 
 
@@ -1689,7 +1729,12 @@ def _require_admin_for_writes():
 app.before_request(_protect_csrf)
 
 
-_PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {"admin_settings", "admin_logout", "static"}
+_PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {
+    "admin_settings",
+    "admin_logout",
+    "admin_unlock",
+    "static",
+}
 
 
 @app.before_request
@@ -1750,6 +1795,19 @@ def _client_ip():
         if not _in_trusted_proxies(address, networks):
             return str(address)
     return str(forwarded[0]) if forwarded else peer_key
+
+
+def _safe_internal_next(value):
+    """N'accepte qu'un chemin interne, jamais une redirection externe."""
+    candidate = (value or "").strip()
+    if not candidate or "\\" in candidate:
+        return None
+    if not candidate.startswith("/") or candidate.startswith("//"):
+        return None
+    parsed = urlsplit(candidate)
+    if parsed.scheme or parsed.netloc:
+        return None
+    return candidate
 
 
 def _login_retry_after(client_ip):
@@ -2075,13 +2133,21 @@ def log_request_duration(response):
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    next_url = _safe_internal_next(request.values.get("next"))
     if session.get('admin_logged_in'):
+        if next_url and _current_role() == ROLE_ADMIN:
+            return redirect(next_url)
         return redirect(
             url_for(
                 'admin_dashboard' if _current_role() == ROLE_ADMIN else 'index'
             )
         )
     error = None
+    notice = (
+        SESSION_IDLE_MESSAGE
+        if request.args.get("session") == "expired"
+        else None
+    )
     if request.method == "POST":
         client_ip = _client_ip()
         retry_after = _login_retry_after(client_ip)
@@ -2107,6 +2173,11 @@ def admin_login():
             session['admin_user_id'] = user['id']
             session['admin_role'] = role
             session['auth_epoch'] = _auth_epoch(db)
+            # Meme politique que les quatre autres applications : l'inactivite
+            # se compte a partir de maintenant et les reglages redemandent le
+            # mot de passe a la premiere entree.
+            session['last_activity'] = time.time()
+            session['admin_unlocked_at'] = 0
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
@@ -2116,6 +2187,8 @@ def admin_login():
             ):
                 session['force_password_change'] = True
                 return redirect(url_for('admin_settings'))
+            if next_url and role == ROLE_ADMIN:
+                return redirect(next_url)
             return redirect(
                 url_for('admin_dashboard' if role == ROLE_ADMIN else 'index')
             )
@@ -2123,13 +2196,17 @@ def admin_login():
         if retry_after:
             return _login_rate_limit_response(retry_after)
         error = "Identifiants incorrects."
-    return render_template("admin/login.html", error=error)
+    return render_template(
+        "admin/login.html", error=error, notice=notice, next_url=next_url or ""
+    )
 
 
 @app.route("/admin/logout")
 def admin_logout():
     session.clear()
-    return redirect(url_for('admin_login'))
+    # Le marqueur demande au navigateur de vider les brouillons de saisie :
+    # sur un poste partage, le suivant ne doit rien retrouver.
+    return redirect(url_for('admin_login', deconnexion=1))
 
 
 @app.route("/admin/")
@@ -2709,6 +2786,52 @@ def admin_export_pdf():
     )
 
 
+@app.route("/admin/unlock", methods=["GET", "POST"])
+def admin_unlock():
+    """Redemande le mot de passe avant d'entrer dans les parametres.
+
+    Meme regle que les quatre autres applications : la session normale reste
+    ouverte, seul l'acces aux reglages redemande le mot de passe, puis expire
+    apres ``FABSUITE_ADMIN_UNLOCK_MINUTES`` (30 minutes par defaut).
+    """
+    next_url = _safe_internal_next(request.values.get("next")) or url_for(
+        "admin_settings"
+    )
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=next_url))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    error = None
+    if request.method == "POST":
+        client_ip = _client_ip()
+        retry_after = _login_retry_after(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
+        db = get_db()
+        user = db.execute(
+            "SELECT * FROM admin_users WHERE id = ?",
+            (session.get("admin_user_id"),),
+        ).fetchone()
+        password = request.form.get("password") or ""
+        if user and user["is_active"] and check_password_hash(
+            user["password_hash"], password
+        ):
+            _clear_login_failures(client_ip)
+            session["admin_unlocked_at"] = time.time()
+            session["last_activity"] = time.time()
+            return redirect(next_url)
+        retry_after = _record_login_failure(client_ip)
+        if retry_after:
+            return _login_rate_limit_response(retry_after)
+        error = "Mot de passe incorrect."
+    return render_template(
+        "admin/unlock.html",
+        error=error,
+        minutes=admin_unlock_minutes(),
+        next_url=next_url,
+    )
+
+
 @app.route("/admin/settings", methods=["GET", "POST"])
 @admin_required
 def admin_settings():
@@ -2750,6 +2873,8 @@ def admin_settings():
             )
             db.commit()
             session['auth_epoch'] = new_epoch
+            # La ressaisie du mot de passe ouvre aussi la zone des reglages.
+            session["admin_unlocked_at"] = time.time()
             session.pop("force_password_change", None)
             flash("Mot de passe modifié.", "success")
             return redirect(url_for('admin_dashboard'))
@@ -9077,5 +9202,7 @@ def _injecter_sante_sso():
 
 
 if __name__ == "__main__":
+    from fabsuite_core.config import debug_enabled
+
     port = int(os.environ.get("PORT", 5590))
-    app.run(host="0.0.0.0", port=port, debug=os.environ.get("DEBUG", "0") == "1")
+    app.run(host="0.0.0.0", port=port, debug=debug_enabled())

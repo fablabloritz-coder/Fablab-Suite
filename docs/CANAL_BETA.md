@@ -1,8 +1,26 @@
 # Canal beta FabLab Suite
 
 Installer une version beta **a cote** du stable, sans jamais toucher au stable.
-Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), onglet **Serveur SSH**,
-carte **Deploiement**.
+Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), vue **Canal beta**
+du menu lateral.
+
+## Quel dossier, quelle commande
+
+| | Stable | Beta |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Environnement | `$HOME/fablab-suite/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) |
+| Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install` |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+| Reparation de l'environnement | `./fabsuite-ubuntu.sh repair-env` | `./fabsuite_beta.sh repair-env` |
+
+Les deux canaux cohabitent sur la meme machine. `fabsuite-ubuntu.sh` refuse
+tout environnement beta (`FABSUITE_CHANNEL=beta`, dossier de sauvegarde
+`-beta`, projet Compose beta) : ses conteneurs portent les noms stables
+`fabhome`, `fabtrack`… et un `update` lance dedans les recreerait avec les
+ports de la beta. `fabsuite_beta.sh` refuse un dossier ou un environnement
+stable. Aucune action Docker n'est lancee avant ce refus.
 
 ## Ce que fait chaque bouton
 
@@ -30,6 +48,28 @@ stable personnalise reste coherent. Les conteneurs beta s'appellent
 `fabhome-beta`, `fabtrack-beta`, etc. Les projets compose sont
 `fabsuite-beta-<app>` : aucun conflit avec les projets du stable.
 
+## Fichier d'environnement du stable
+
+Le fichier `fabsuite-ubuntu.env` du stable n'est pas exige dans le dossier de
+code stable : sur `servlefchr` le code est dans `~/fablab-suite` et les
+reglages dans `~/fabsuite-installer`. Le script cherche, dans cet ordre :
+
+1. `$FABSUITE_STABLE_ENV` si la variable est definie ;
+2. `$FABSUITE_STABLE_DIR/fabsuite-ubuntu.env` ;
+3. `~/fablab-suite/fabsuite-ubuntu.env` ;
+4. `~/fabsuite-installer/fabsuite-ubuntu.env` ;
+5. `~/fabsuite-ubuntu.env`.
+
+Le premier fichier existant est retenu et `beta_stable_env` affiche son
+chemin ; si aucun candidat existe, la ligne montre le chemin par defaut
+(`~/fablab-suite/fabsuite-ubuntu.env`). Le preflight donne aussi
+`beta_stable_code` (dossier de code avec `docker-compose.yml`) et
+`beta_stable_env_fichier` : le GUI peut donc nommer ce qui manque. Le dossier
+de code stable vient d'`INSTALL_DIR` quand ce dossier contient bien
+`docker-compose.yml`, sinon du dossier fourni ou du defaut. Les donnees stables
+restent resolues dans `$STABLE_DIR/<app>` : une copie ne depend jamais de
+l'emplacement du fichier de reglages.
+
 ## Donnees
 
 La beta a sa propre copie : au premier `install`, `fabsuite_beta.sh` copie les
@@ -46,6 +86,19 @@ au chemin stable.
   ne copie jamais un `-wal` / `-shm` seul a cote d'une base sauvegardee.
 - **Sauvegardes** : `FABSUITE_BACKUP_DIR` et `FABSUITE_RESTORE_DIR` pointent
   vers `~/backup-fabsuite-beta` et `~/restore-fabsuite-beta`.
+  `fabsuite_beta.sh` crée le dossier de sauvegarde à l'installation et refuse
+  clairement l'installation s'il ne peut pas le créer.
+- **Migration `TRUSTED_PROXIES`** : `./fabsuite_beta.sh repair-env` remplace
+  une ancienne valeur (`10.83.0.0/24` à `10.83.5.0/24`, `172.16.0.0/12`,
+  `192.168.0.0/16`) par `10.83.0.0/16`, avec la ligne
+  `MIGRATION TRUSTED_PROXIES`. `install` l'exécute aussi. Une valeur choisie
+  par l'administrateur est seulement signalée, jamais écrasée.
+- **Pas de timer beta** : la bêta n'installe aucune sauvegarde automatique.
+  Un snapshot se lance à la main, depuis le dossier bêta :
+  `./fabsuite_beta.sh backup`. Le helper stable refuse l'environnement beta,
+  donc cette action vit dans `fabsuite_beta.sh` (même module `suite_backup.py`,
+  conteneurs `-beta`). Cette commande n'est pas testée ici (pas de Docker) ;
+  vérifier le rapport avant de compter sur ces snapshots.
 - Le SSO (OIDC) n'est pas repris : ses URLs de retour renverraient sur le
   stable.
 
@@ -66,7 +119,7 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
 | Docker absent | `docker compose` ne repond pas | « Preparer hote » |
 | Service qui ne demarre pas | nom de l'application et etape | lire les lignes `[beta]` du journal, puis « Revenir au stable » |
 | Code beta absent | clone non fait ou interrompu | relancer « Installer la beta » |
-| Environnement stable illisible | `fabsuite-ubuntu.env` absent | « Repair env » |
+| Environnement stable illisible | `fabsuite-ubuntu.env` introuvable dans les cinq emplacements cherches | « Repair env » |
 
 ## Fichiers du mecanisme (sur `main`)
 
@@ -86,7 +139,7 @@ dans `fabsuite_core/sso_mode.py`, copies a l'identique dans les cinq apps.
 
 1. Relancer le lanceur Windows (cache 16) ou `python fabsuite_ssh_gui.py`.
 2. Onglet **Serveur SSH**, cible `steven@servlefchr`, **Connecter**.
-3. Carte **Deploiement** : **Installer la beta**, confirmer.
+3. Vue **Canal beta** : **Installer la beta**, confirmer.
 4. Ouvrir FabHome beta : `http://servlefchr:3101` — le bandeau doit etre visible.
 5. **Revenir au stable**, puis ouvrir `http://servlefchr:3001` : la beta est
    arretee, le stable repond, les donnees beta sont toujours dans
