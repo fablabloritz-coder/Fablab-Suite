@@ -537,6 +537,38 @@ migrer_trusted_proxies() {
   log "TRUSTED_PROXIES: deja correct (${TRUSTED_PROXIES_DEFAULT})"
 }
 
+# Docker snap : le profil AppArmor du snap refuse no-new-privileges. runc
+# echoue alors sur « exec /entrypoint.sh: operation not permitted » (noyau :
+# apparmor="DENIED" info="no new privs" profile="snap.docker.dockerd") et les
+# cinq conteneurs redemarrent en boucle. Le stable a ce garde-fou dans
+# fabsuite-ubuntu.sh ; sans lui ici, un install depuis le GUI ecrit un .env
+# sans la cle, compose retombe sur « :-true » et la beta ne demarre plus.
+profil_securite_docker() {
+  local detecteur="$SCRIPT_DIR/scripts/docker_snap_check.sh" genre
+  [[ -f "$detecteur" ]] || return 0
+  genre="$(sh "$detecteur" 2>/dev/null || echo apt)"
+  if [[ "$genre" != "snap" ]]; then
+    return 0
+  fi
+  if [[ "$(env_value "$BETA_ENV" FABSUITE_NO_NEW_PRIVILEGES)" == "false" ]]; then
+    log "FABSUITE_NO_NEW_PRIVILEGES: deja false (Docker snap)"
+    return 0
+  fi
+  if grep -qE "^[[:space:]]*FABSUITE_NO_NEW_PRIVILEGES[[:space:]]*=" "$BETA_ENV" 2>/dev/null; then
+    if ! sed -i -E "s|^([[:space:]]*)FABSUITE_NO_NEW_PRIVILEGES[[:space:]]*=.*$|\1FABSUITE_NO_NEW_PRIVILEGES=false|" "$BETA_ENV"; then
+      echec "impossible d'ecrire $BETA_ENV (droits ou disque plein). Conteneurs beta non demarres."
+      return 2
+    fi
+  else
+    if ! printf '%s\n' "FABSUITE_NO_NEW_PRIVILEGES=false" >> "$BETA_ENV"; then
+      echec "impossible d'ecrire $BETA_ENV (droits ou disque plein). Conteneurs beta non demarres."
+      return 2
+    fi
+  fi
+  log "Docker snap detecte : profil AppArmor du snap sans no-new-privileges."
+  log "FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $BETA_ENV"
+}
+
 cmd_repair_env() {
   charger_stable
   refuser_si_pas_beta
@@ -545,6 +577,7 @@ cmd_repair_env() {
     return 2
   fi
   migrer_trusted_proxies "$BETA_ENV" || return 2
+  profil_securite_docker || return 2
   if [[ "${MIGRATION_BETA:-0}" == "1" ]]; then
     # Le fichier corrige ne suffit pas : un conteneur deja lance garde
     # l'ancienne valeur. On redemarre ceux qui tournent, sans reconstruire.
@@ -588,6 +621,7 @@ cmd_install() {
     log "sauvegarde: aucun dossier declare (les snapshots beta restent manuels)"
   fi
 
+  profil_securite_docker || return 2
   migrer_trusted_proxies "$BETA_ENV"
   copier_donnees || return 2
   corriger_urls_fabhome

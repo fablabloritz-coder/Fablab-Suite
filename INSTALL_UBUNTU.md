@@ -32,6 +32,15 @@ Optionnel (évite d'ouvrir une nouvelle session SSH):
 newgrp docker
 ```
 
+> **Docker installé par snap** : si `command -v docker` renvoie `/snap/bin/docker`,
+> le profil AppArmor du snap refuse `no-new-privileges` et les conteneurs bouclent
+> sur `exec /entrypoint.sh: operation not permitted` (snapd LP#1908448).
+> `fabsuite-ubuntu.sh` (stable) et `fabsuite_beta.sh` (bêta) lancent
+> `scripts/docker_snap_check.sh` : sur Docker snap, ils écrivent
+> `FABSUITE_NO_NEW_PRIVILEGES=false` dans le fichier d'environnement et les
+> conteneurs démarrent. Sur Docker installé par apt, rien ne change et le
+> durcissement reste complet. Détails : `docs/ACCES_TLS.md`.
+
 ## 2) Configurer le monorepo
 
 ```bash

@@ -392,10 +392,13 @@ bouclent sur `exec /entrypoint.sh: operation not permitted`
 (snapd LP#1908448).
 
 `fabsuite-ubuntu.sh` exécute `scripts/docker_snap_check.sh` à chaque chargement
-de son environnement. Si Docker vient du snap, il écrit
-`FABSUITE_NO_NEW_PRIVILEGES=false` dans `fabsuite-ubuntu.env` et affiche une
-phrase claire. Sur Docker installé par apt, la valeur reste `true` : le
-durcissement ne change pas.
+de son environnement. `fabsuite_beta.sh` fait de même dans `repair-env` et dans
+`install`, avec le même détecteur et la même clé. Si Docker vient du snap, les
+deux écrivent `FABSUITE_NO_NEW_PRIVILEGES=false` dans leur fichier
+d'environnement (`fabsuite-ubuntu.env` pour le stable, `~/fablab-suite-beta/.env`
+pour la bêta) et affichent une phrase claire. Sur Docker installé par apt, aucun
+des deux ne touche la valeur : le défaut `true` du Compose s'applique et le
+durcissement reste complet.
 
 **Recommandation** : installer Docker depuis le dépôt apt officiel, comme le fait
 `./fabsuite-ubuntu.sh prepare-host`, plutôt que depuis le snap. Le snap impose des

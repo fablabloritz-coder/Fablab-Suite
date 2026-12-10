@@ -2,10 +2,14 @@
 
 Un `.env` déjà écrit garde l'ancienne valeur `/24` : les valeurs par défaut
 élargies ne suffisent pas. Ces tests exécutent les migrations des deux scripts
-sur de vrais fichiers, y compris les commentaires et les CRLF.
+sur de vrais fichiers, y compris les commentaires et les CRLF. Ils couvrent
+aussi la clé `FABSUITE_NO_NEW_PRIVILEGES`, que Docker snap oblige à passer à
+`false` (profil AppArmor du snap).
 """
 
 import os
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +18,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ANCIEN = "10.83.0.0/24"
 JUSTE = "10.83.0.0/16"
+# Chemin absolu : sous Windows, `bash` seul tombe sur le relais WSL de
+# System32, qui echoue sans distribution installee.
+BASH = shutil.which("bash") or "bash"
 
 
 def fonction(script, nom):
@@ -246,6 +253,89 @@ class MigrationBetaTest(_Base):
                              resultat.stdout + resultat.stderr)
             self.assertIn("redemarrage pour appliquer", resultat.stdout)
             self.assertIn("up -d", journal.read_text(encoding="utf-8"))
+
+
+class ProfilSecuriteDockerTest(unittest.TestCase):
+    """Docker snap refuse `no-new-privileges` : les conteneurs bouclent alors
+    sur `exec /entrypoint.sh: operation not permitted` (AppArmor du snap).
+
+    Les deux scripts lisent le meme detecteur (`scripts/docker_snap_check.sh`)
+    et ecrivent la meme cle. Le detecteur est remplace par un faux dans un
+    dossier temporaire : aucun test ne depend de l'hote qui execute la suite.
+    """
+
+    ENTETE = (
+        'log() { echo "[beta] $*"; }\n'
+        'echec() { echo "[beta] ECHEC: $*"; return 1; }\n'
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        cls.stable = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+
+    def _jouer(self, contenu, genre):
+        """Rejoue `profil_securite_docker` avec un detecteur qui repond `genre`."""
+        corps = "\n".join(
+            fonction(self.script, nom) for nom in ("env_value", "profil_securite_docker")
+        )
+        with tempfile.TemporaryDirectory() as base:
+            beta = Path(base) / "fablab-suite-beta"
+            (beta / "scripts").mkdir(parents=True)
+            env = beta / ".env"
+            env.write_text(contenu, encoding="utf-8")
+            detecteur = beta / "scripts" / "docker_snap_check.sh"
+            detecteur.write_text("#!/bin/sh\necho %s\n" % genre, encoding="utf-8")
+            commande = "%sBETA_ENV=%s\nSCRIPT_DIR=%s\n%s\nprofil_securite_docker\n" % (
+                self.ENTETE,
+                shlex.quote(env.as_posix()),
+                shlex.quote(beta.as_posix()),
+                corps,
+            )
+            resultat = subprocess.run(
+                [BASH, "-c", commande], capture_output=True, text=True, timeout=30
+            )
+            return resultat, env.read_text(encoding="utf-8")
+
+    def test_docker_snap_ajoute_la_cle_absente(self):
+        resultat, texte = self._jouer("INSTALL_DIR=/srv/beta\n", "snap")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("Docker snap detecte", resultat.stdout)
+        self.assertIn("FABSUITE_NO_NEW_PRIVILEGES=false", texte)
+        self.assertIn("INSTALL_DIR=/srv/beta", texte)
+
+    def test_docker_snap_remplace_true_sans_dupliquer(self):
+        resultat, texte = self._jouer("FABSUITE_NO_NEW_PRIVILEGES=true\n", "snap")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(texte.count("FABSUITE_NO_NEW_PRIVILEGES="), 1)
+        self.assertIn("FABSUITE_NO_NEW_PRIVILEGES=false", texte)
+
+    def test_docker_snap_deja_false_ne_reecrit_pas(self):
+        resultat, texte = self._jouer("FABSUITE_NO_NEW_PRIVILEGES=false\n", "snap")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("deja false", resultat.stdout)
+        self.assertEqual(texte, "FABSUITE_NO_NEW_PRIVILEGES=false\n")
+
+    def test_docker_apt_laisse_la_cle_tranquille(self):
+        for contenu in ("INSTALL_DIR=/srv/beta\n",
+                        "FABSUITE_NO_NEW_PRIVILEGES=true\n"):
+            resultat, texte = self._jouer(contenu, "apt")
+            self.assertEqual(resultat.returncode, 0, resultat.stderr)
+            self.assertEqual(texte, contenu)
+            self.assertNotIn("Docker snap", resultat.stdout)
+
+    def test_espaces_autour_du_egal(self):
+        resultat, texte = self._jouer("  FABSUITE_NO_NEW_PRIVILEGES = true\n", "snap")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("  FABSUITE_NO_NEW_PRIVILEGES=false", texte)
+
+    def test_les_deux_scripts_partagent_detecteur_et_cle(self):
+        for texte in (self.script, self.stable):
+            self.assertIn("scripts/docker_snap_check.sh", texte)
+            self.assertIn("FABSUITE_NO_NEW_PRIVILEGES", texte)
+        self.assertIn("profil_securite_docker", fonction(self.script, "cmd_repair_env"))
+        self.assertIn("profil_securite_docker", fonction(self.script, "cmd_install"))
+        self.assertIn("ensure_docker_security_profile", self.stable)
 
 
 class CentreControleTest(unittest.TestCase):
