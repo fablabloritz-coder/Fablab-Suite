@@ -15,6 +15,12 @@
             {% endfor %}
         </select>
         {% endif %}
+        {# « Longue durée » n'est plus un onglet de l'en-tete : la liste reste
+           joignable depuis une page publique, comme avant. #}
+        <a href="{{ url_for('core.prets_longue_duree') }}" class="btn btn-outline-primary"
+           title="Prêts attribués sans date de fin">
+            <i class="bi bi-infinity"></i> Prêts longue durée
+        </a>
         <a href="{{ url_for('export.export_page') }}" class="btn btn-outline-primary">
             <i class="bi bi-download"></i> Exporter en CSV
         </a>

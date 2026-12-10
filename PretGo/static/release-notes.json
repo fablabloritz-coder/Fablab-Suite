@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.33.3",
+      "date": "2026-12-10",
+      "title": "Un nouvel en-tête : onglets de section et actions pleines",
+      "notes": [
+        "L'en-tête suit la maquette validée : filet plein de 5 px `#0369a1` en haut de la barre, logo, onglets de section juste à droite du logo, actions pleines à droite, compte tout à droite. Plus aucun libellé nu au milieu de la barre.",
+        "Six onglets : Accueil, Réservations, Étiquettes, Recherche, Historique, Tournée. L'onglet de la page en cours prend un fond blanc translucide à 10 % et un texte blanc en gras, sans soulignement ni bordure ; le fond glisse d'un onglet à l'autre en 140 ms.",
+        "Quatre actions à fond plein, icône et texte blanc en gras, rayon de 8 px, hauteur de 32 px : Nouveau Prêt (`#0369a1`), Retour (`#1c7a4b`), Alertes (`#b23b3b`, avec sa pastille de comptage) et Admin (`#4a4f55`). Les outils de scan gardent leur icône seule, dans le gris neutre.",
+        "Toutes les entrées restent accessibles : « Longue durée » se rattache à la page Tournée par le bouton « Prêts longue durée » ; « Personnes », « Matériel » et les réglages restent dans le menu Admin ; le menu de profil devient « Connexion » sans session.",
+        "Plus de débordement : à 1440 px, la barre dépassait de 119 px et le compte sortait de l'écran. Sous 1440 px, le hamburger ouvre un tiroir vertical (onglets empilés, puis actions, puis compte) au lieu d'une bande horizontale qui débordait.",
+        "Aucune fonction retirée et aucun contenu de page modifié : seuls `PretGo/templates/base.html`, `PretGo/static/css/style.css` et le bouton de la page Tournée changent."
+      ]
+    },
+    {
       "version": "1.33.2",
       "date": "2026-12-10",
       "title": "Le menu Admin reste au-dessus du contenu",

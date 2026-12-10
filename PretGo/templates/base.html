@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
-    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.2-menu12" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.3-entete13" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='PretGo.png') }}">
@@ -59,14 +59,17 @@
         }
     </style>
     {% if theme.mode_sombre %}
-    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.2-menu12" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.3-entete13" rel="stylesheet">
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% include "fabsuite_sso/bandeau.html" %}
-    <!-- Barre de navigation principale -->
-    <nav class="navbar navbar-expand-xxl navbar-dark bg-primary pg-entete" aria-label="Navigation principale">
+    <!-- Barre de navigation principale : coquille « encre » validee par Steven.
+         Filet bleu en haut, onglets de section a droite du logo, actions pleines
+         a droite, compte tout a droite. Aucun libelle nu dans la barre : chaque
+         entree est soit un onglet (une section), soit une action (une tache). -->
+    <nav class="navbar navbar-expand-xxl navbar-dark pg-entete" aria-label="Navigation principale">
         <div class="container-fluid pg-entete-boite">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('core.index') }}" aria-label="PretGo, accueil">
                 {% if request.endpoint and request.endpoint.startswith('admin.') %}
@@ -81,87 +84,68 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto gap-1 fs-onglets"
+                {# Onglets : une section de l'app par onglet. Le fond glissant
+                   (fabsuite-anim.js) prend sa teinte ici : blanc a 10 %. #}
+                <ul class="navbar-nav fs-onglets pg-onglets"
                     data-fs-onglets="pretgo"
-                    style="--fs-onglet-couleur: #75c4ed;">
+                    style="--fs-onglet-couleur: rgba(255, 255, 255, 0.1);">
                     <li class="fs-onglets-fond" aria-hidden="true"></li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('core.index') }}">
-                            <i class="bi bi-house-fill"></i> Accueil
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.index') }}">Accueil</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav btn-nav-highlight-new" href="{{ url_for('prets.nouveau_pret') }}">
-                            <i class="bi bi-plus-circle-fill"></i> Nouveau Prêt
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('reservations.reservations') }}">Réservations</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('reservations.reservations') }}">
-                            <i class="bi bi-bookmark-check-fill"></i> Réservations
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('inventaire.etiquettes') }}">Étiquettes</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav btn-nav-highlight-return" href="{{ url_for('prets.retour') }}">
-                            <i class="bi bi-arrow-return-left"></i> Retour
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.recherche') }}">Recherche</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav btn-nav-highlight-alert" href="{{ url_for('core.alertes') }}">
-                            <i class="bi bi-exclamation-triangle-fill"></i> Alertes
-                            {% if nb_alertes > 0 %}
-                            <span class="badge-alerte-nav">{{ nb_alertes }}{% if nb_alertes_plafonne %}+{% endif %}</span>
-                            {% endif %}
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.historique') }}">Historique</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('tournee.index') }}" title="Tournée du jour (connexion requise)">
-                            <i class="bi bi-signpost-split-fill"></i> Tournée
-                        </a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('tournee.index') }}" title="Tournée du jour (connexion requise)">Tournée</a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('core.prets_longue_duree') }}">
-                            <i class="bi bi-infinity"></i> Longue durée
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('core.recherche') }}">
-                            <i class="bi bi-search"></i> Recherche
-                        </a>
-                    </li>
-                    <li class="nav-item dropdown">
-                        {% if mode_scanner == 'les_deux' %}
-                        <div class="nav-item d-flex align-items-center gap-1">
-                            <a class="nav-link btn-nav" href="#" id="btn-scan-webcam" title="Scanner avec la webcam">
-                                <i class="bi bi-camera-video"></i> <span class="d-lg-none">Webcam</span>
-                            </a>
-                            <a class="nav-link btn-nav" href="#" id="btn-scan-douchette" title="Scanner avec la douchette">
-                                <i class="bi bi-upc-scan"></i> <span class="d-lg-none">Douchette</span>
-                            </a>
-                        </div>
-                        {% elif mode_scanner == 'webcam' %}
-                        <a class="nav-link btn-nav" href="#" id="btn-scan-global" title="Scanner avec la webcam">
-                            <i class="bi bi-camera-video"></i> <span class="d-lg-none">Webcam</span>
-                        </a>
-                        {% elif mode_scanner == 'douchette' %}
-                        <a class="nav-link btn-nav" href="#" id="btn-scan-global" title="Scanner avec la douchette">
-                            <i class="bi bi-upc-scan"></i> <span class="d-lg-none">Douchette</span>
-                        </a>
+                </ul>
+
+                {# Actions : fond plein, icone + libelle, 32 px, rayon 8 px. #}
+                <div class="pg-actions">
+                    <a class="pg-action pg-action--pret" href="{{ url_for('prets.nouveau_pret') }}">
+                        <i class="bi bi-plus-circle-fill"></i> Nouveau Prêt
+                    </a>
+                    <a class="pg-action pg-action--retour" href="{{ url_for('prets.retour') }}">
+                        <i class="bi bi-arrow-return-left"></i> Retour
+                    </a>
+                    <a class="pg-action pg-action--alerte" href="{{ url_for('core.alertes') }}">
+                        <i class="bi bi-exclamation-triangle-fill"></i> Alertes
+                        {% if nb_alertes > 0 %}
+                        <span class="badge-alerte-nav">{{ nb_alertes }}{% if nb_alertes_plafonne %}+{% endif %}</span>
                         {% endif %}
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('core.historique') }}">
-                            <i class="bi bi-clock-history"></i> Historique
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link btn-nav" href="{{ url_for('inventaire.etiquettes') }}">
-                            <i class="bi bi-printer"></i> Étiquettes
-                        </a>
-                    </li>
+                    </a>
+                    {# Outils de scan : icone seule dans la barre large. Les ids
+                       restent ceux attendus par static/js/scanner.js. #}
+                    {% if mode_scanner == 'les_deux' %}
+                    <a class="pg-action pg-action--neutre pg-action--icone" href="#" id="btn-scan-webcam" title="Scanner avec la webcam">
+                        <i class="bi bi-camera-video"></i><span class="pg-action-libelle">Webcam</span>
+                    </a>
+                    <a class="pg-action pg-action--neutre pg-action--icone" href="#" id="btn-scan-douchette" title="Scanner avec la douchette">
+                        <i class="bi bi-upc-scan"></i><span class="pg-action-libelle">Douchette</span>
+                    </a>
+                    {% elif mode_scanner == 'webcam' %}
+                    <a class="pg-action pg-action--neutre pg-action--icone" href="#" id="btn-scan-global" title="Scanner avec la webcam">
+                        <i class="bi bi-camera-video"></i><span class="pg-action-libelle">Webcam</span>
+                    </a>
+                    {% elif mode_scanner == 'douchette' %}
+                    <a class="pg-action pg-action--neutre pg-action--icone" href="#" id="btn-scan-global" title="Scanner avec la douchette">
+                        <i class="bi bi-upc-scan"></i><span class="pg-action-libelle">Douchette</span>
+                    </a>
+                    {% endif %}
                     {% if is_admin %}
-                    <li class="nav-item dropdown">
-                        <a class="nav-link btn-nav btn-nav-admin dropdown-toggle" href="#"
-                           role="button" data-bs-toggle="dropdown">
+                    <div class="dropdown">
+                        <a class="pg-action pg-action--admin dropdown-toggle" href="#"
+                           role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-shield-lock-fill"></i> Admin
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
@@ -195,9 +179,9 @@
                             <li><a class="dropdown-item" href="{{ url_for('admin.admin_rentree') }}">
                                 <i class="bi bi-calendar2-event"></i> Rentrée scolaire</a></li>
                         </ul>
-                    </li>
+                    </div>
                     {% endif %}
-                </ul>
+                </div>
 
                 <!-- Compte : une seule fois, à droite. Le sélecteur de profil
                      de la suite devient « Connexion » une fois déconnecté. -->

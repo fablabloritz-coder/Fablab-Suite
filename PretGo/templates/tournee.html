@@ -75,6 +75,12 @@
         </div>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+        {# « Longue durée » n'est plus un onglet : la liste des prets sans date
+           de fin se rattache a la Tournee, qui la traite en priorite. #}
+        <a class="btn btn-outline-dark" href="{{ url_for('core.prets_longue_duree') }}"
+           title="Prêts attribués sans date de fin">
+            <i class="bi bi-infinity"></i> Prêts longue durée
+        </a>
         <a class="btn btn-outline-dark"
            href="{{ url_for('tournee.imprimer', date=day.isoformat(), time=at.strftime('%H:%M'), tri=tri) }}"
            target="_blank" rel="noopener"

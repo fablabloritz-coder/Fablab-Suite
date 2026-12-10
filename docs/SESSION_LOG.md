@@ -6,6 +6,47 @@ action imperative.
 
 ---
 
+## 2026-12-10 — PretGo 1.33.3 : l'en-tête de la maquette validée
+
+**Objectif** : refaire la coquille de l'en-tête PretGo selon la maquette que
+Steven a validée (« GO »). Changement de coquille seulement : aucune fonction
+retirée, aucun contenu de page modifié.
+
+**Fait**
+- `PretGo/templates/base.html` : deux zones. Onglets de section à droite du logo
+  (`Accueil`, `Réservations`, `Étiquettes`, `Recherche`, `Historique`,
+  `Tournée`), puis actions pleines à droite (`Nouveau Prêt` `#0369a1`,
+  `Retour` `#1c7a4b`, `Alertes` `#b23b3b` avec sa pastille, outils de scan en
+  icône seule, `Admin` `#4a4f55`), puis le compte. Plus aucun libellé nu.
+- `PretGo/static/css/style.css` : filet de 5 px `#0369a1` remonté en haut de la
+  barre ; onglet actif = fond blanc à 10 % (teinte du fond glissant) et texte
+  blanc en gras ; actions de 32 px, rayon 8 px. Sous 1440 px, tiroir vertical
+  (onglets empilés, puis actions, puis compte).
+- `PretGo/static/js/app.js` : l'onglet actif est marqué sur `.pg-onglet` au lieu
+  de `.btn-nav`. Tous les ids du scanner sont conservés.
+- `PretGo/templates/tournee.html` : bouton « Prêts longue durée » : l'entrée
+  « Longue durée » n'est plus un onglet.
+- `tests/e2e/test_pretgo_entete.py` : filet en haut, zéro débordement à 1440,
+  1400 et 1280, logo/Admin/compte dans la fenêtre, ordre et couleurs des onglets
+  et des actions, fond de l'onglet actif, tiroir vertical à 900 px.
+- Version 1.33.3, note de version, changelog README, README racine, règles 1.3,
+  1.9 et 1.10 de `docs/STYLE-FABSUITE.md`.
+
+**Vérifié**
+- Avant : à 1440 × 900 la barre débordait de 119 px et le compte sortait de
+  l'écran. Après : 0 px de débordement à 1440, 1400 et 1280, 0 entrée hors
+  fenêtre.
+- `test_pretgo_entete.py` échoue sur l'en-tête 1.33.2 (filet en bas) et passe
+  sur 1.33.3. `test_pretgo_menu.py` reste vert : menu Admin au-dessus des cartes,
+  0 entrée recouverte.
+- Captures avant/après dans `artifacts/header-refonte/` (non versionné).
+
+**Non vérifié**
+- Rendu sur un vrai écran tactile du FabLab, sur Firefox et sur Safari : mesuré
+  et capturé avec Chromium seulement.
+- Mode sombre : l'en-tête reste encre dans les deux thèmes, mais seules les
+  pages claires ont été capturées.
+
 ## 2026-12-10 — PretGo 1.33.2 : le menu Admin repasse au-dessus du contenu
 
 **Objectif** : sur `/etiquettes`, le menu déroulant « Admin » passait derrière la première carte de la page ; Steven signalait le même défaut sur d'autres onglets. Corriger à la source, une seule règle, et le couvrir par un test navigateur.

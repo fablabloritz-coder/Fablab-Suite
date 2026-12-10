@@ -7,7 +7,9 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 
 1.1. L'en-tête est une barre encre `#292d30`, de **64 px de haut**, filet d'accent compris.
 1.2. La marge latérale est de 20 à 24 px.
-1.3. Le filet d'accent fait **5 px** de haut, sur toute la largeur, sous la barre.
+1.3. Le filet d'accent fait **5 px** de haut, sur toute la largeur. PretGo le
+place **en haut** de la barre (maquette validée, 1.33.3) ; les autres
+applications le gardent sous la barre.
 1.4. Le logo a **40 px de haut** et une largeur automatique. Il est centré verticalement.
 1.5. Sous 700 px de large, le logo fait **34 px** de haut.
 1.6. Le logo est **une seule image** : l'icône et le nom sont dans l'image. On n'ajoute jamais le nom en texte à côté.
@@ -18,6 +20,15 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 sur l'en-tête, le `z-index` d'un menu déroulant reste enfermé dans la barre et
 les cartes, peintes après elle, recouvrent la fin du menu. La valeur 3 reste
 sous les modales Bootstrap (1050) et sous le menu de profil (1080).
+1.9. Une barre peut séparer deux zones : les **onglets** de section à droite du
+logo, puis les **actions** à droite, puis le compte. Un onglet est du texte seul,
+en `#c9ccd1` ; l'onglet de la page en cours prend un fond blanc à 10 % et un
+texte blanc en gras, sans soulignement ni bordure. Une action a un fond plein,
+une icône, un texte blanc en gras, un rayon de 8 px et une hauteur de 32 px.
+Aucun libellé nu ne reste entre les deux zones : une entrée est un onglet ou une
+action. Référence : `PretGo/templates/base.html`, 1.33.3.
+1.10. Sous 1440 px, le menu replié est un **tiroir vertical** : une entrée par
+ligne, pleine largeur. Jamais une bande horizontale qui déborde.
 
 ## 2. Contenu
 
