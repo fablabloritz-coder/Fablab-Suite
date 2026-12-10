@@ -70,7 +70,7 @@ retirée, aucun contenu de page modifié.
 
 **Non vérifié**
 - Les icônes des widgets sont des emojis (📊, 📋) : dans le navigateur de test, sans police emoji, elles s'affichent en carrés vides. Rendu normal attendu sur un poste Windows, non observable ici.
-- Le glisser-déposer de l'ordre des slides dépend de SortableJS chargé depuis un CDN : non exercé.
+- Le glisser-déposer de l'ordre des slides dépend de SortableJS chargé depuis un CDN. CDN bloqué (mesuré) : la liste et la modale des gabarits fonctionnent, mais le glisser-déposer reste inactif sans message.
 - Suppression d'un média : le message d'erreur en cas d'échec serveur n'est pas affiché, défaut non corrigé (comportement à décider).
 - `/api/medias` reste lisible sans connexion ; les écritures sont protégées. Non modifié (décision d'accès).
 

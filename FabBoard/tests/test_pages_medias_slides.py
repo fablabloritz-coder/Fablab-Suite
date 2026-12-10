@@ -169,9 +169,12 @@ class PagesMediasSlidesTests(unittest.TestCase):
         debut = source.index('function resetPreviewInfo()')
         self.assertIn("textContent = 'Aucune slide'", source[debut:debut + 400])
 
-        bloc = source[source.index('async function deleteAllSlides'):]
-        bloc = bloc[:bloc.index('\n// ==========')]
-        self.assertIn('resetPreviewInfo()', bloc)
+        # Deux chemins suppriment une slide : "supprimer celle-ci" et
+        # "supprimer toutes". Les deux doivent vider le pied d'aperçu.
+        self.assertEqual(
+            source.count('resetPreviewInfo();'), 2,
+            'les deux suppressions doivent appeler resetPreviewInfo()',
+        )
 
 
 if __name__ == '__main__':
