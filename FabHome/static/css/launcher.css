@@ -2105,18 +2105,12 @@ body.lz-theme-dark .lz-foot-lien:focus {
     --badge-tone: #3f4448;
 }
 
+/* Fond plein de l'accent clair de l'app, texte de son accent fort :
+   chaque pastille porte la couleur de son application. */
 .launchpad-app-update.is-update_available {
     --badge-tone: var(--launchpad-app-accent-fort, #a16207);
-    border-color: color-mix(
-        in srgb,
-        var(--launchpad-app-color) 45%,
-        transparent
-    );
-    background: color-mix(
-        in srgb,
-        var(--launchpad-app-color) 22%,
-        #ffffff
-    );
+    border-color: transparent;
+    background: var(--launchpad-app-badge-bg, var(--launchpad-app-color));
     color: var(--badge-tone);
 }
 

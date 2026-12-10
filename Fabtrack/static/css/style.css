@@ -303,14 +303,32 @@ main.ft-contenu {
     padding: 0.65rem 1.75rem;
 }
 
-.btn-primary {
-    background-color: var(--ft-primary) !important;
-    border-color: var(--ft-primary) !important;
+/* Boutons d'action verts (Enregistrer, Enregistrer & Nouveau, Ajouter…) :
+   accent clair #99e38a en fond, encre #3f6212 en texte (4,62:1).
+   Remplace le vert olive terne sur tous les boutons verts de l'app. */
+.btn-primary,
+.btn-success {
+    background-color: var(--ft-accent, #99e38a) !important;
+    border-color: var(--ft-accent-fort, #3f6212) !important;
+    color: var(--ft-accent-fort, #3f6212) !important;
 }
 
-.btn-primary:hover, .btn-primary:focus {
-    background-color: var(--ft-primary-dark) !important;
-    border-color: var(--ft-primary-dark) !important;
+.btn-primary:hover,
+.btn-primary:focus-visible,
+.btn-success:hover,
+.btn-success:focus-visible {
+    background-color: #b0eda2 !important;
+    border-color: var(--ft-accent-fort, #3f6212) !important;
+    color: var(--ft-accent-fort, #3f6212) !important;
+}
+
+.btn-primary:active,
+.btn-primary.active,
+.btn-success:active,
+.btn-success.active {
+    background-color: #a7e898 !important;
+    border-color: var(--ft-accent-fort, #3f6212) !important;
+    color: var(--ft-accent-fort, #3f6212) !important;
 }
 
 .btn-outline-primary {
@@ -320,6 +338,19 @@ main.ft-contenu {
 
 .btn-outline-primary:hover {
     background-color: var(--ft-primary) !important;
+    color: #fff !important;
+}
+
+.btn-outline-success {
+    color: var(--ft-accent-fort, #3f6212) !important;
+    border-color: var(--ft-accent-fort, #3f6212) !important;
+}
+
+.btn-outline-success:hover,
+.btn-outline-success:focus-visible,
+.btn-outline-success:active {
+    background-color: var(--ft-accent-fort, #3f6212) !important;
+    border-color: var(--ft-accent-fort, #3f6212) !important;
     color: #fff !important;
 }
 

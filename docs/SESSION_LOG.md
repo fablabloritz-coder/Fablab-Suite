@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Icones carrees de la Suite et couleurs de charte (3 sur 3)
+
+**Objectif** : sur `beta`, brancher les cinq carres 256 px fournis par Steven sur les boutons de la Suite dans FabHome, exposer l'icone FabHome, rafraichir le cache des favicons, et reprendre les couleurs de charte sur les boutons FabTrack, l'en-tete PretGo et les pastilles de mise a jour. Aucun tag, aucun merge sur `main`. Versions inchangees.
+
+- **Favicons** : les quatre apps declarent deja leur carre dans `<link rel="icon">` (`Fabtrack (clair).png`, `PretGo.png`, `img/favicon.png`, `icon-inventory.png`). FabHome declare `icon-256.png` dans ses cinq gabarits et sert `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` et `/favicon.ico` avec ce fichier.
+- **Cache** : la memoire des favicons passe de 3600 a **300 s** et se vide au demarrage ; l'en-tete HTTP de `/api/suite/apps/<id>/favicon` passe a `private, max-age=300`.
+- **Pastilles** : fond plein de l'accent clair de l'app, texte de son accent fort. FabHome `#f9dd70`/`#a16207`, FabTrack `#99e38a`/`#3f6212`, FabBoard `#caade5`/`#6b21a8`, PretGo `#75c4ed`/`#0369a1`, FabInventory `#fea087`/`#9a3412`. Les accents de carte passent de `#4f9cf9`/`#3ecf8e`/`#a78bfa` a la charte.
+- **FabTrack** : `.btn-primary` et `.btn-success` prennent `#99e38a` en fond et `#3f6212` en texte (**4,62:1**), survol et appui plus clairs ; `.btn-outline-success` prend l'encre en texte et en bordure.
+- **PretGo** : onglet actif `#75c4ed` avec encre `#16232b` (**8,3:1**) ; Nouveau Pret `#0369a1` ; Retour vert doux `#d8f6cf` ; Alertes rouge doux `#ffd7d5` ; pastille d'alerte `#d92d20` (blanc **4,83:1**) ; Admin bleu doux.
+
+**Verifie**
+- Captures avant/apres 1440 : FabHome accueil, FabTrack Nouvelle saisie, PretGo en-tete ; plus FabTrack a 390. Dossier `artifacts/couleurs-icones-2026-12-10/` (non versionne).
+- Les cinq icones sont servies en PNG 256x256 : FabHome 6192 o, PretGo 6663 o, FabTrack 4531 o, FabBoard 7609 o, FabInventory 8985 o. Les quatre cartes affichent un favicon de 256 px.
+- Tests : FabHome **312 OK**, FabTrack **163 OK**, PretGo **422 OK** ; racine **792 OK** (5 ignores, 2 echecs de tags preexistants) ; contrat **25 OK** ; `ruff` et `py_compile` propres.
+
+**Reste ouvert** : le contraste des pastilles FabInventory (**3,69:1**) et PretGo (**3,07:1**) est sous 4,5:1, avec les couleurs demandees.
+
+---
+
 ## 2026-12-10 — Logos de connexion et largeur pleine page (1 et 2 sur 3)
 
 **Objectif** : sur `beta`, mettre le logo combine sur les pages de connexion des cinq apps et faire occuper toute la largeur au contenu, comme FabInventory. Les boutons d'apps FabHome restent ouverts : les nouveaux fichiers carres 512 ne sont pas dans le depot. Aucun tag, aucun merge sur `main`. Versions inchangees.

@@ -77,12 +77,9 @@ TOOL_FALLBACK_COLORS = {
     'fabboard': '#3b5bdb',
     'fabinventory': '#0e7490',
 }
-TOOL_ACCENTS = {
-    'pretgo': '#4f9cf9',
-    'fabtrack': '#3ecf8e',
-    'fabboard': '#a78bfa',
-    'fabinventory': '#4f9cf9',
-}
+# Accent clair de la charte (docs/STYLE-FABSUITE.md) : fond des pastilles
+# et teinte de la carte. Accent fort : texte lisible sur ce fond.
+TOOL_ACCENTS = models.LAUNCHPAD_ACCENTS
 # Couleur forte de l'app : texte lisible sur fond blanc (4,5:1).
 TOOL_ACCENT_STRONG = {
     'pretgo': '#0369a1',

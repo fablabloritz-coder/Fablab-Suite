@@ -1302,6 +1302,24 @@ def clamp_suite_tint(value):
     return max(0, min(SUITE_TINT_MAX, tint))
 
 
+# Accents de la charte par application (docs/STYLE-FABSUITE.md, 5.3).
+# L'accent clair est le fond des pastilles, l'accent fort leur texte.
+LAUNCHPAD_ACCENTS = {
+    'fabhome': '#f9dd70',
+    'fabtrack': '#99e38a',
+    'fabboard': '#caade5',
+    'pretgo': '#75c4ed',
+    'fabinventory': '#fea087',
+}
+LAUNCHPAD_STRONG_COLORS = {
+    'fabhome': '#a16207',
+    'fabtrack': '#3f6212',
+    'fabboard': '#6b21a8',
+    'pretgo': '#0369a1',
+    'fabinventory': '#9a3412',
+}
+
+
 def _launchpad_app_view(app):
     """Champs d’affichage, avec repli si le manifeste est incomplet."""
     app_id = (app.get('app_id') or '').strip()
@@ -1328,6 +1346,8 @@ def _launchpad_app_view(app):
         'description': (app.get('description') or '').strip(),
         'icon': (app.get('icon') or '').strip() or 'bi-app',
         'color': (app.get('color') or '').strip() or '#6c757d',
+        'accent_clair': LAUNCHPAD_ACCENTS.get(app_id, '#eef0f3'),
+        'accent_fort': LAUNCHPAD_STRONG_COLORS.get(app_id, '#292d30'),
         'browser_url': browser_url,
         'settings_url': settings_url,
         'status': status,

@@ -44,7 +44,8 @@ APP_RELEASE_PREFIXES = {
     'fabinventory': 'fabinventory-v',
 }
 
-FAVICON_CACHE_SECONDS = 3600
+# Cache court : quand une app change d'icône, la nouvelle arrive vite.
+FAVICON_CACHE_SECONDS = 300
 FAVICON_FAILURE_SECONDS = 300
 _favicon_cache = {}
 _favicon_cache_lock = threading.Lock()
@@ -468,7 +469,7 @@ def api_suite_app_favicon(app_id):
         return Response(status=404, headers={'Cache-Control': 'private, max-age=300'})
     data, content_type = image
     response = Response(data, content_type=content_type)
-    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['Cache-Control'] = 'private, max-age=300'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 

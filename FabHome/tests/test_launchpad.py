@@ -732,7 +732,7 @@ class FabHomeLaunchpadTests(unittest.TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.mimetype, 'image/png')
         self.assertEqual(first.data, image[0])
-        self.assertEqual(first.headers['Cache-Control'], 'private, max-age=3600')
+        self.assertEqual(first.headers['Cache-Control'], 'private, max-age=300')
         self.assertEqual(second.status_code, 200)
         self.assertEqual(load.call_count, 1)
 

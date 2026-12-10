@@ -80,7 +80,7 @@
                  data-suite-app-id="{{ app.id }}"
                  data-suite-app-key="{{ app.app_id }}"
                  data-suite-app-custom="{{ '1' if app.background_custom else '0' }}"
-                 style="--launchpad-app-color: {{ app.color }}; --launchpad-app-bg: url('{{ app.background_url }}'); --launchpad-app-bg-opacity: {{ app.background_opacity / 100 }};">
+                 style="--launchpad-app-color: {{ app.color }}; --launchpad-app-badge-bg: {{ app.accent_clair }}; --launchpad-app-accent-fort: {{ app.accent_fort }}; --launchpad-app-bg: url('{{ app.background_url }}'); --launchpad-app-bg-opacity: {{ app.background_opacity / 100 }};">
                 <a class="launchpad-app-link" href="{{ app.browser_url }}"
                    target="fabsuite-{{ app.app_id }}"
                    data-suite-tab="{{ app.app_id }}"

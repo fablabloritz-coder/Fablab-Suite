@@ -6,7 +6,8 @@ import hashlib
 import logging
 import mimetypes
 
-from flask import Flask, request, jsonify, redirect, url_for, session
+from flask import (
+    Flask, request, jsonify, redirect, send_from_directory, url_for, session)
 
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
@@ -98,6 +99,38 @@ finally:
 # ============================================================
 
 register_blueprints(app)
+
+# ============================================================
+#  ICÔNE CARRÉE DE FABHOME
+#  Les boutons de la Suite lisent le favicon de chaque app : FabHome
+#  expose le même carré 256 px que son onglet, y compris pour iOS.
+# ============================================================
+
+_ICON_DIR = os.path.join(app.static_folder, 'img')
+
+
+def _square_icon():
+    return send_from_directory(
+        _ICON_DIR, 'icon-256.png', mimetype='image/png', max_age=300)
+
+
+@app.route('/apple-touch-icon.png')
+@app.route('/apple-touch-icon-precomposed.png')
+def apple_touch_icon():
+    return _square_icon()
+
+
+@app.route('/favicon.ico')
+def favicon_ico():
+    """Même carré pour les clients qui ne lisent que /favicon.ico."""
+    return _square_icon()
+
+
+# Le cache des favicons (mémoire du processus) est vidé au démarrage : après
+# une mise à jour, personne ne doit voir les anciens logos des apps.
+from routes.api_suite import _reset_favicon_cache  # noqa: E402
+
+_reset_favicon_cache()
 
 # ============================================================
 #  ADMINISTRATION

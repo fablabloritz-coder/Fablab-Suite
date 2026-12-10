@@ -58,7 +58,7 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 6.1. Une pastille est arrondie (rayon **999 px**), fait **22 à 24 px** de haut, avec un texte de **11 à 12 px** en graisse **700**.
 6.2. « En ligne » a un point vert et un fond vert doux.
 6.3. « À jour » a un fond neutre doux et un texte gris foncé.
-6.4. « Mise à jour disponible » a un fond doux de la couleur de l'application et le texte de la couleur forte.
+6.4. « Mise à jour disponible » a un fond plein de l'accent clair de l'application et le texte de son accent fort.
 6.5. « En ligne » se place dans l'en-tête, à côté du compte. La pastille de mise à jour se place à côté de « Installer l'application ».
 6.6. Les pastilles restent lisibles sur la barre encre et en thème sombre. Elles ne débordent pas entre 900 et 1100 px de large.
 

@@ -1097,8 +1097,11 @@ class FabHomeLauncherTests(unittest.TestCase):
             fabboard['id'], 'https://images.test/fabboard.jpg')
         self._register_tool('fabtrack', version='2.17.0', color='#123456')
         body = self._home()
-        self.assertIn('--launchpad-app-color: #a78bfa', body)
-        self.assertIn('--launchpad-app-color: #3ecf8e', body)
+        # Accent clair de la charte, propre a chaque app.
+        self.assertIn('--launchpad-app-color: #caade5', body)
+        self.assertIn('--launchpad-app-color: #99e38a', body)
+        self.assertIn('--launchpad-app-color: #fea087', body)
+        self.assertIn('--launchpad-app-accent-fort: #9a3412', body)
         self.assertNotIn('--launchpad-app-color: #123456', body)
         self.assertIn('https://fabboard.tools.test/parametres', body)
         settings = re.search(
@@ -1107,6 +1110,15 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('fabboard.tools.test/parametres', settings.group(1))
         self.assertIn('launchpad-app-link', body)
         self.assertIn('aria-label="Ouvrir FabBoard"', body)
+
+    def test_icone_carree_de_fabhome_pour_l_onglet_et_ios(self):
+        body = self._home()
+        self.assertIn('img/icon-256.png', body)
+        self.assertIn('rel="apple-touch-icon"', body)
+        image = self.client.get('/apple-touch-icon.png')
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(image.mimetype, 'image/png')
+        self.assertTrue(image.data.startswith(b'\x89PNG'))
 
     def test_une_carte_outil_suit_les_reglages_de_son_app(self):
         app = self._register_tool('pretgo', version='2.17.0', color='#123456')
