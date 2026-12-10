@@ -17,7 +17,7 @@ services:
     # Image en lecture seule : seuls les volumes (data, icons) s'écrivent.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Capacités minimales du point d'entrée : chown des volumes, puis gosu.
     cap_drop:
       - ALL
@@ -59,7 +59,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 640 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${FABHOME_MEM_LIMIT:-640m}"
 
 networks:
   # Sous-réseau fixe de cette application lancée seule : le pair vu derrière

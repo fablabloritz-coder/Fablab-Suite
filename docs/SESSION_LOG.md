@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Mémoire par application et dossier de sauvegarde réel
+
+**Objectif** : huitième mission sur `beta` — le durcissement de la mission 4 étouffait PretGo (497,6 Mo sur 512, tué par le noyau le 10/12), et la bêta n'avait aucune sauvegarde parce que son dossier annoncé n'existait pas. Aucun tag, aucune version, `main` intacte.
+
+- **Limites mémoire par application** : l'ancien plafond uniforme de 512 Mo est remplacé dans les sept Compose. PretGo passe à 768 Mo (497,6 Mo mesurés sur `servlefchr` + 54 % de marge). Quatre processus `waitress-serve` ont été tués en 8 jours, seul PretGo est identifié : Fabtrack, FabBoard et FabInventory reçoivent le même plafond de 768 Mo par prudence, sans être nommées dans le journal. FabHome garde 640 Mo (43 Mo au repos et 73 Mo au pic local ; son point d'entrée n'est pas `waitress-serve`). Chaque limite se règle par variable : `FABHOME_MEM_LIMIT`, `FABTRACK_MEM_LIMIT`, `PRETGO_MEM_LIMIT`, `FABBOARD_MEM_LIMIT`, `FABINVENTORY_MEM_LIMIT`. Le calcul est dans un commentaire de `docker-compose.yml`, dans `README.md` (« Mémoire des conteneurs ») et dans les deux exemples d'environnement. Caddy garde 512 Mo : il ne charge ni base ni modèle. `/tmp` est un `tmpfs` limité à 128 Mo dans les sept Compose d'application : il compte dans la limite mémoire et ne peut plus grossir sans borne.
+- **Mesures locales** (waitress, 4 fils, au repos puis 40 requêtes) : FabHome 43-44 Mo, Fabtrack 44-46, PretGo 50-52, FabBoard 46, FabInventory 63-65 Mo de RSS. Elles servent de plancher : la mesure serveur de PretGo est dix fois plus haute, car la limite du conteneur compte aussi le cache de fichiers.
+- **Autres limites** : `cpus: 1.0` ralentit mais ne tue pas ; `pids_limit: 256` reste très au-dessus des 5 ou 6 fils observés. Seule la mémoire peut produire le code 137. Le centre de contrôle reconnaît désormais `Exited (137)` et `Restarting` : message en français, cause « manque de mémoire », variable à augmenter nommée.
+- **Dossier de sauvegarde** : `fabsuite-ubuntu.sh` gagne `ensure_backup_dir`, appelé par `install`, `backup` et `install-backup-timer`. Il crée le dossier annoncé, dit qu'il est prêt, ou échoue avec `destination non inscriptible` et le dossier parent à vérifier. `fabsuite_beta.sh` crée le `FABSUITE_BACKUP_DIR` de la bêta au moment de l'installation (avec `$HOME` et `~` développés) et refuse clairement si le dossier ne peut pas être créé. La bêta n'installe aucun timer : `docs/CANAL_BETA.md` donne la commande manuelle avec l'environnement beta.
+
+**Vérifié**
+- `ensure_backup_dir` exécuté pour de vrai : dossier créé (code 0), échec sur un parent qui est un fichier (code 2, message avec `FABSUITE_BACKUP_DIR`).
+- `tests/test_memoire_et_sauvegarde.py` : 9 tests (limites par application, ancienne limite disparue, calcul documenté, variables documentées, dossier de sauvegarde, code 137, redémarrage en boucle).
+- `bash -n fabsuite-ubuntu.sh` et `bash -n fabsuite_beta.sh` : code 0. Compose relus par PyYAML.
+- Suites racine, apps, contrat et `ruff` : codes de sortie consignés dans le compte rendu de mission.
+
+**Non vérifié**
+- Aucun Docker ici : les chiffres de `servlefchr` (PretGo 497,6 Mo, quatre tués) sont la seule référence réelle. Les 768 Mo et 640 Mo sont un calcul sur cette mesure, pas une observation après redémarrage.
+- Le code 137 réellement affiché par `docker ps` : simulé dans les tests, pas observé sur le serveur.
+- La création du dossier sur `servlefchr` : la fonction est testée localement, pas exécutée sur le serveur.
+
+---
+
 ## 2026-12-10 — Cookie `Secure` déterministe, ports vérifiés, Caddy propre
 
 **Objectif** : septième mission sur `beta` — corriger trois défauts du second test réel sur `servlefchr` : le cookie `Secure` ne sort que sur FabHome selon l'adressage Docker, `scripts/tls_ports_check.py` annonce libres des ports qu'il n'a pas pu tester, `caddy fmt` et l'avertissement QUIC. Aucun tag, aucune version, `main` intacte.

@@ -26,6 +26,19 @@
 #  Copier .env.example en .env et ajuster les ports si nécessaire.
 # ═══════════════════════════════════════════════════════════════
 
+# ── Limites mémoire ────────────────────────────────────────────
+# Le plafond uniforme de 512 Mo était trop bas, ce n'était pas un pic :
+# sur servlefchr, pretgo occupait 497,6 Mo sur 512 (97 %) et le noyau l'a
+# tué (code 137) le 10/12. Quatre processus waitress-serve ont été tués en
+# 8 jours ; seul PretGo est identifié dans le journal.
+# Calcul : PretGo 497,6 Mo mesurés + 54 % = 768 Mo. Les trois autres
+# applications servies par waitress-serve (Fabtrack, FabBoard, FabInventory)
+# ne sont pas identifiées une par une : même plafond par prudence. FabHome
+# garde 640 Mo (mesure locale 43 Mo au repos, 73 Mo au pic).
+# Mesures, tmpfs de /tmp et autres limites : README.md, « Mémoire des
+# conteneurs ». Réglable par FABHOME_MEM_LIMIT, FABTRACK_MEM_LIMIT,
+# PRETGO_MEM_LIMIT, FABBOARD_MEM_LIMIT et FABINVENTORY_MEM_LIMIT.
+
 services:
 
   # ──────────────────────────────────────────────────────────────
@@ -51,7 +64,7 @@ services:
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Tout est retiré ; le point d'entrée garde juste de quoi changer les
     # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
     # (SETUID, SETGID) avec gosu.
@@ -93,7 +106,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 640 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABHOME_MEM_LIMIT:-640m}"
 
   # ──────────────────────────────────────────────────────────────
   # Fabtrack — Machines & consommations  (défaut : port 5555)
@@ -118,7 +132,7 @@ services:
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Tout est retiré ; le point d'entrée garde juste de quoi changer les
     # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
     # (SETUID, SETGID) avec gosu.
@@ -156,7 +170,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABTRACK_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # PretGo — Emprunts équipements  (défaut : port 5000)
@@ -181,7 +196,7 @@ services:
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Tout est retiré ; le point d'entrée garde juste de quoi changer les
     # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
     # (SETUID, SETGID) avec gosu.
@@ -228,7 +243,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${PRETGO_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # FabBoard — Dashboard TV  (défaut : port 5580)
@@ -255,7 +271,7 @@ services:
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Tout est retiré ; le point d'entrée garde juste de quoi changer les
     # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
     # (SETUID, SETGID) avec gosu.
@@ -309,7 +325,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABBOARD_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # FabInventory — Inventaire masters informatique (défaut : port 5590)
@@ -333,7 +350,7 @@ services:
     # s'écrivent. /tmp reste inscriptible, en mémoire.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Tout est retiré ; le point d'entrée garde juste de quoi changer les
     # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
     # (SETUID, SETGID) avec gosu.
@@ -366,7 +383,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABINVENTORY_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # Caddy — accès HTTPS optionnel  (profil « tls », jamais par défaut)

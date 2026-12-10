@@ -26,7 +26,7 @@ services:
     # Image en lecture seule : la base et les uploads vivent dans le volume /data.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     # Capacités minimales du point d'entrée : chown du volume, puis gosu.
     cap_drop:
       - ALL
@@ -37,7 +37,8 @@ services:
       - SETUID
     pids_limit: 256
     cpus: 1.0
-    mem_limit: 512m
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${FABINVENTORY_MEM_LIMIT:-768m}"
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]
       interval: 30s

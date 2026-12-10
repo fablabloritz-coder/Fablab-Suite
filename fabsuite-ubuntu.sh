@@ -1504,11 +1504,37 @@ backup_marker_clear() {
   rm -f "${1}/backup-failed" 2>/dev/null || true
 }
 
+# Le dossier annonce par FABSUITE_BACKUP_DIR doit exister, sinon aucune
+# sauvegarde n'est possible. Il est cree ici et la reussite est dite ; un
+# echec donne la variable et le dossier parent a verifier.
+ensure_backup_dir() {
+  local root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  local erreur=""
+  if ! mkdir -p "$root" 2>/dev/null; then
+    erreur="$(mkdir -p "$root" 2>&1 | tail -n 1)"
+    [[ -n "$erreur" ]] || erreur="creation impossible"
+  elif [[ ! -w "$root" ]]; then
+    erreur="Permission denied"
+  fi
+  if [[ -n "$erreur" ]]; then
+    echo "[backup] ECHEC: destination non inscriptible: ${root} (${erreur})" >&2
+    echo "[backup] Verifie FABSUITE_BACKUP_DIR dans ${ENV_FILE:-fabsuite-ubuntu.env} et les droits du dossier parent." >&2
+    return 2
+  fi
+  echo "[backup] dossier pret: ${root}"
+  return 0
+}
+
 run_suite_backup() {
   require_cmd python3
 
   echo "===== Suite backup snapshot ====="
   local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+
+  if ! ensure_backup_dir; then
+    backup_marker_failed "$backup_root" 2 "dossier de sauvegarde"
+    return 2
+  fi
 
   # Meme garde-fou que install/update : on ne fige pas des chemins qui vont
   # changer au prochain deploiement.
@@ -2082,6 +2108,9 @@ run_install_backup_timer() {
   local marker="${backup_root}/backup-failed"
   local marker_dir
   marker_dir="$(dirname "$marker")"
+  # Le timer ecrit ses marqueurs dans ce dossier : le creer tout de suite
+  # evite un dossier annonce mais absent, donc une sauvegarde qui n'existe pas.
+  ensure_backup_dir || return 2
   local unit_dir
   unit_dir="$(systemd_unit_dir)" || return 2
   # Meme fichier que celui lu par le GUI et par cette installation : les
@@ -3279,6 +3308,10 @@ run_install() {
   echo "[suite] commit: $suite_head"
 
   run_suite_preflight || { echo "ERROR: preflight failed"; exit 1; }
+
+  # Une installation neuve doit deja avoir son dossier de sauvegarde : le
+  # fichier d'environnement peut annoncer un chemin qui n'existe pas encore.
+  ensure_backup_dir || echo "[suite] ATTENTION: sans dossier de sauvegarde, aucun snapshot ne sera possible."
 
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do

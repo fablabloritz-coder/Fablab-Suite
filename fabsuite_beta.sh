@@ -425,8 +425,25 @@ attendre_ports() {
   return 4
 }
 
+# Dossier de sauvegarde declare par l'environnement beta. Le GUI ecrit cette
+# ligne ; elle doit correspondre a un dossier reel, sinon la beta n'a aucune
+# sauvegarde sans que personne ne le voie.
+dossier_sauvegarde_beta() {
+  local dossier
+  dossier="$(sed -n 's/^FABSUITE_BACKUP_DIR=//p' "$BETA_ENV" 2>/dev/null | tail -n 1)"
+  dossier="${dossier%\"}"; dossier="${dossier#\"}"
+  dossier="${dossier%\'}"; dossier="${dossier#\'}"
+  # Le GUI ecrit un chemin absolu ; un .env edite a la main peut garder
+  # $HOME ou ~, que le shell du script ne developpe pas ici.
+  dossier="${dossier//\$HOME/$HOME}"
+  if [[ "$dossier" == "~"* ]]; then
+    dossier="$HOME${dossier#\~}"
+  fi
+  printf '%s' "$dossier"
+}
+
 cmd_install() {
-  local app bloque=""
+  local app bloque="" sauvegarde
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
     return 2
@@ -434,6 +451,18 @@ cmd_install() {
   if [[ ! -d "$BETA_DIR/.git" ]]; then
     echec "le code beta n'est pas encore present dans $BETA_DIR. Relance « Installer la beta » depuis le GUI."
     return 2
+  fi
+
+  sauvegarde="$(dossier_sauvegarde_beta)"
+  if [[ -n "$sauvegarde" ]]; then
+    if mkdir -p "$sauvegarde" 2>/dev/null && [[ -w "$sauvegarde" ]]; then
+      log "sauvegarde: dossier pret ($sauvegarde)"
+    else
+      echec "dossier de sauvegarde beta impossible a creer ou a ecrire: $sauvegarde. Corrige FABSUITE_BACKUP_DIR dans $BETA_ENV, puis relance « Installer la beta »."
+      return 2
+    fi
+  else
+    log "sauvegarde: aucun dossier declare (les snapshots beta restent manuels)"
   fi
 
   copier_donnees || return 2

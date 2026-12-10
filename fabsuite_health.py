@@ -665,9 +665,39 @@ def _check_notify(notify: dict[str, Any] | None, env_file: str) -> dict[str, Any
     )
 
 
+# Variable Compose qui règle la mémoire de chaque application.
+MEMORY_LIMIT_VARS = {
+    "fabhome": "FABHOME_MEM_LIMIT",
+    "fabtrack": "FABTRACK_MEM_LIMIT",
+    "pretgo": "PRETGO_MEM_LIMIT",
+    "fabboard": "FABBOARD_MEM_LIMIT",
+    "fabinventory": "FABINVENTORY_MEM_LIMIT",
+}
+
+
+def _restart_check(ident, label, nom, *, cause, action):
+    """Controle bloquant d'un conteneur arrete, avec le bouton Relancer."""
+    return _check(
+        ident,
+        f"Conteneur {label}",
+        "blocked",
+        cause=cause,
+        action=action,
+        buttons=[
+            _button(
+                "restart-container",
+                f"Relancer {label}",
+                confirm=f"Relancer le conteneur {nom} ?",
+                arg=nom,
+            )
+        ],
+    )
+
+
 def _check_containers(
     containers: list[dict[str, Any]], containers_error: str = ""
 ) -> list[dict[str, Any]]:
+    """Un conteneur tué (code 137) ou qui redémarre en boucle est expliqué."""
     if containers_error:
         return [
             _check(
@@ -713,6 +743,49 @@ def _check_containers(
         nom = str(conteneur.get("name") or label)
         etat = str(conteneur.get("state") or "").lower()
         statut = str(conteneur.get("status") or "")
+        if re.search(r"\(137\)", statut):
+            variable = MEMORY_LIMIT_VARS.get(app_id, "la limite mémoire")
+            checks.append(
+                _restart_check(
+                    ident,
+                    label,
+                    nom,
+                    cause=(
+                        f"Le conteneur {nom} a été arrêté avec le code 137 "
+                        f"({statut}). Ce code signifie un arrêt forcé, le plus "
+                        "souvent un manque de mémoire : la limite du conteneur "
+                        "peut être atteinte."
+                    ),
+                    action=(
+                        f"Relance {label}. Si le code 137 revient, augmente "
+                        f"{variable} dans fabsuite-ubuntu.env (par exemple "
+                        "1024m), puis clique sur « Mettre a jour » et « Relancer »."
+                    ),
+                )
+            )
+            continue
+
+        if etat in ("restarting", "dead") or "restarting" in statut.lower():
+            checks.append(
+                _restart_check(
+                    ident,
+                    label,
+                    nom,
+                    cause=(
+                        f"Le conteneur {nom} redémarre en boucle ({statut or etat}). "
+                        "Docker le relance, mais l'application ne reste pas "
+                        "démarrée."
+                    ),
+                    action=(
+                        "Ouvre « Espace & maintenance » pour lire ses journaux. "
+                        "Si la dernière sortie indique le code 137, augmente la "
+                        f"limite mémoire ({MEMORY_LIMIT_VARS.get(app_id, 'MEM_LIMIT')}) "
+                        "dans fabsuite-ubuntu.env, puis « Mettre a jour »."
+                    ),
+                )
+            )
+            continue
+
         if etat == "running" and "unhealthy" in statut.lower():
             checks.append(
                 _check(

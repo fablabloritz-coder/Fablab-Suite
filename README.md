@@ -663,12 +663,58 @@ pas une connexion ouverte. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue
 inactivité. Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne
 comptent pas comme une activité.
 
-Les fichiers Compose limitent chaque conteneur à 512 Mo et 1 processeur, déposent toutes les
-capacités (`cap_drop: [ALL]`) puis rendent au point d'entrée les quatre capacités minimales dont il a
-besoin (`CHOWN`, `DAC_OVERRIDE`, `SETGID`, `SETUID` pour le `chown` des volumes et `gosu`). L'image
-est montée en lecture seule ; seuls les volumes de données (`data`, `uploads`, `/data`) s'écrivent
-et `/tmp` est un `tmpfs`. `PretGo/docker-compose.dev.yml` reste sans ces limites : c'est un
-sur-couche de développement qui monte le code source.
+### Mémoire des conteneurs
+
+Les fichiers Compose fixent une limite mémoire **par application**. Le plafond
+uniforme de 512 Mo était trop bas : sur `servlefchr`, `pretgo` occupait 497,6 Mo
+sur 512 (97 %) et le noyau l'a tué (code 137) le 10/12. Quatre processus
+`waitress-serve` ont été tués en 8 jours.
+
+| Application | Limite | Calcul |
+|---|---|---|
+| FabHome | 640 Mo | 43 Mo mesurés au repos, 73 Mo au pic local |
+| Fabtrack | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 44-46 Mo |
+| PretGo | 768 Mo | 497,6 Mo mesurés sur `servlefchr` + 54 % de marge |
+| FabBoard | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 46 Mo |
+| FabInventory | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 63-65 Mo (93 Mo au pic) |
+
+Les quatre processus tués sont des `waitress-serve` : seuls quatre des cinq
+services utilisent ce point d'entrée, mais le journal consulté ne dit pas
+lesquels. FabHome ne peut donc pas être déclarée indemne ; elle garde une limite
+plus basse parce que sa mesure locale est la plus basse.
+
+Les mesures locales viennent de `waitress` à 4 fils, au repos puis sous 40
+requêtes `GET /`, RSS lu dans `/proc/<pid>/status` (`VmRSS`, `VmHWM`). Elles
+servent de plancher : la mesure serveur de PretGo est dix fois plus haute, parce
+que la limite du conteneur compte aussi le cache de fichiers de la base et des
+modèles.
+
+`/tmp` est un `tmpfs` limité à **128 Mo**, qui compte dans cette limite : un
+export temporaire ne peut plus faire grossir le conteneur sans borne.
+
+Chaque limite est réglable sans éditer les fichiers Compose :
+
+```bash
+FABHOME_MEM_LIMIT=640m
+FABTRACK_MEM_LIMIT=768m
+PRETGO_MEM_LIMIT=768m
+FABBOARD_MEM_LIMIT=768m
+FABINVENTORY_MEM_LIMIT=768m
+```
+
+Les autres limites ne peuvent pas produire le code 137 : `cpus: 1.0` ralentit
+un conteneur sans le tuer, et `pids_limit: 256` reste très au-dessus des 5 ou 6
+fils d'un serveur `waitress` à 4 fils. Le noyau ne tue que sur la mémoire. Quand
+un conteneur sort avec le code 137 ou redémarre en boucle, le centre de
+contrôle l'écrit en français et nomme la variable à augmenter.
+
+Les Compose déposent aussi toutes les capacités (`cap_drop: [ALL]`) puis rendent
+au point d'entrée les quatre capacités minimales dont il a besoin (`CHOWN`,
+`DAC_OVERRIDE`, `SETGID`, `SETUID` pour le `chown` des volumes et `gosu`).
+L'image est montée en lecture seule ; seuls les volumes de données (`data`,
+`uploads`, `/data`) s'écrivent et `/tmp` est un `tmpfs`.
+`PretGo/docker-compose.dev.yml` reste sans ces limites : c'est un sur-couche de
+développement qui monte le code source.
 
 En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (variables du `.env`) :
 

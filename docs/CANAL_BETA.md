@@ -68,6 +68,13 @@ au chemin stable.
   ne copie jamais un `-wal` / `-shm` seul a cote d'une base sauvegardee.
 - **Sauvegardes** : `FABSUITE_BACKUP_DIR` et `FABSUITE_RESTORE_DIR` pointent
   vers `~/backup-fabsuite-beta` et `~/restore-fabsuite-beta`.
+  `fabsuite_beta.sh` crée le dossier de sauvegarde à l'installation et refuse
+  clairement l'installation s'il ne peut pas le créer.
+- **Pas de timer beta** : la bêta n'installe aucune sauvegarde automatique.
+  Un snapshot se lance à la main, avec le code stable et l'environnement beta :
+  `./fabsuite-ubuntu.sh backup --env-file ~/fablab-suite-beta/.env`.
+  Cette commande n'est pas testée ici (pas de Docker) ; vérifier le rapport
+  avant de compter sur ces snapshots.
 - Le SSO (OIDC) n'est pas repris : ses URLs de retour renverraient sur le
   stable.
 
