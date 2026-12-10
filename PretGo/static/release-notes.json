@@ -11,7 +11,8 @@
         "Toutes les entrées restent accessibles : « Longue durée » se rattache à la page Tournée par le bouton « Prêts longue durée » ; « Personnes », « Matériel » et les réglages restent dans le menu Admin ; le menu de profil devient « Connexion » sans session.",
         "Plus de débordement : à 1440 px, la barre dépassait de 119 px et le compte sortait de l'écran. Sous 1440 px, le hamburger ouvre un tiroir vertical (onglets empilés, puis actions, puis compte) au lieu d'une bande horizontale qui débordait.",
         "Aucune fonction retirée et aucun contenu de page modifié : seuls `PretGo/templates/base.html`, `PretGo/static/css/style.css` et le bouton de la page Tournée changent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.3"
     },
     {
       "version": "1.33.2",
