@@ -117,6 +117,12 @@ class EnvironnementBetaTest(unittest.TestCase):
         self.assertNotIn("FABSUITE_OIDC_", self.texte)
         self.assertNotIn("FABHOME_OIDC_", self.texte)
 
+    def test_environnement_suit_la_branche_installee(self):
+        valeurs = beta.parse_env(beta.beta_env(ENV_STABLE, BETA_DIR, "main"))
+        self.assertEqual(valeurs["GIT_BRANCH"], "main")
+        # Le canal reste beta : bandeau et conteneurs separes.
+        self.assertEqual(valeurs["FABSUITE_CHANNEL"], "beta")
+
     def test_secret_genere_si_absent(self):
         texte = beta.beta_env("TZ=Europe/Paris\n", BETA_DIR)
         secret = beta.parse_env(texte)["FLASK_SECRET_KEY"]
@@ -203,10 +209,21 @@ class RefusBetaTest(unittest.TestCase):
         self.assertIn("réseau", titre)
         self.assertIn("ACTION", message)
 
-    def test_refus_branche_absente(self):
-        titre, message = beta.refus(dict(self.PRET, beta_branche="absente"))
-        self.assertIn("branche", titre)
-        self.assertIn("ACTION", message)
+    def test_branche_absente_ne_bloque_plus(self):
+        # GitHub supprime `beta` a chaque fusion de PR : l'absence n'est plus
+        # un refus, elle propose main (accord demande par le GUI).
+        faits = dict(self.PRET, beta_branche="absente")
+        self.assertIsNone(beta.refus(faits))
+        self.assertTrue(beta.branche_beta_absente(faits))
+        self.assertEqual(beta.branche_a_installer(faits), "main")
+        message = beta.message_branche_absente()
+        self.assertIn("n'existe pas", message)
+        self.assertIn("main", message)
+        self.assertIn("stable", message)
+
+    def test_branche_presente_installe_beta(self):
+        self.assertFalse(beta.branche_beta_absente(dict(self.PRET)))
+        self.assertEqual(beta.branche_a_installer(dict(self.PRET)), "beta")
 
     def test_refus_dossier_occupe_nomme_le_chemin(self):
         titre, message = beta.refus(dict(self.PRET, beta_dossier="occupe"))
@@ -507,9 +524,9 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn("Revenir au stable", self.html)
 
     def test_les_actions_sont_exposees(self):
-        self.assertIn("def action_install_beta(self):", self.gui)
+        self.assertIn("def action_install_beta(self, depuis_main=False):", self.gui)
         self.assertIn("def action_back_to_stable(self):", self.gui)
-        self.assertIn("self.action_install_beta()", self.gui)
+        self.assertIn("self.action_install_beta(bool(depuis_main))", self.gui)
         self.assertIn("self.action_back_to_stable()", self.gui)
 
     def test_confirmation_avant_action(self):
@@ -519,7 +536,15 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.16<", self.html)
+        self.assertIn(">v2.17<", self.html)
+
+    def test_branche_absente_propose_main(self):
+        self.assertIn("beta_confirm_main", self.js)
+        self.assertIn("eel.action_install_beta(true)", self.js)
+        self.assertIn("beta_main_refusee", self.js)
+        self.assertIn("branche_a_installer", self.gui)
+        self.assertIn("def action_install_beta(depuis_main=False):", self.gui)
+        self.assertIn("prepare {branche}", self.gui)
 
 
 class LanceurBetaTest(unittest.TestCase):
@@ -533,7 +558,105 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 18)
+        self.assertEqual(int(schema.group(1)), 19)
+
+
+class PrepareBrancheTest(unittest.TestCase):
+    """`prepare` accepte main quand la branche beta n'existe plus.
+
+    git est remplace par un faux executable : aucun reseau, aucun depot.
+    """
+
+    FAUX_GIT = """#!/bin/sh
+printf '%s\\n' "$*" >> "$GIT_LOG"
+case "$*" in
+  *clone*)
+    for a in "$@"; do dernier="$a"; done
+    mkdir -p "$dernier/.git"
+    exit "${FAUX_CLONE_CODE:-0}"
+    ;;
+  *ls-remote*)
+    [ -n "${FAUX_LS_VIDE:-}" ] || printf '%s\\n' "${FAUX_LS_REMOTE:-refs/heads/main}"
+    exit "${FAUX_LS_CODE:-0}"
+    ;;
+  *fetch*) exit "${FAUX_FETCH_CODE:-0}" ;;
+  *"rev-parse --abbrev-ref HEAD"*) echo "${FAUX_BRANCHE:-beta}" ;;
+  *checkout*) exit "${FAUX_CHECKOUT_CODE:-0}" ;;
+  *) exit 0 ;;
+esac
+"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        self.log = self.home / "git.log"
+        git = self.bin / "git"
+        git.write_text(self.FAUX_GIT, encoding="utf-8")
+        git.chmod(0o755)
+        self.beta_dir = self.home / "fablab-suite-beta"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _lancer(self, *args, **extra):
+        environ = dict(os.environ)
+        environ["HOME"] = str(self.home)
+        environ["PATH"] = f"{self.bin}:{environ.get('PATH', '')}"
+        environ["GIT_LOG"] = str(self.log)
+        for cle in ("FABSUITE_BETA_DIR", "FABSUITE_STABLE_DIR",
+                    "FABSUITE_STABLE_ENV"):
+            environ.pop(cle, None)
+        environ.update(extra)
+        return subprocess.run(
+            ["bash", str(ROOT / "fabsuite_beta.sh"), "prepare", *args],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=120,
+        )
+
+    def _journal(self):
+        if not self.log.exists():
+            return ""
+        return self.log.read_text(encoding="utf-8")
+
+    def test_prepare_main_clone_la_branche_main(self):
+        resultat = self._lancer("main")
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        journal = self._journal()
+        self.assertIn("clone --quiet --branch main --single-branch", journal)
+        self.assertNotIn("--branch beta", journal)
+
+    def test_prepare_bascule_un_dossier_beta_sur_main(self):
+        (self.beta_dir / ".git").mkdir(parents=True)
+        resultat = self._lancer("main", FAUX_BRANCHE="beta")
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("checkout --quiet -B main FETCH_HEAD", self._journal())
+
+    def test_branche_absente_dit_la_branche_pas_le_reseau(self):
+        (self.beta_dir / ".git").mkdir(parents=True)
+        # ls-remote ne renvoie rien pour `beta` : la branche est absente.
+        resultat = self._lancer(
+            FAUX_FETCH_CODE="1", FAUX_LS_CODE="0", FAUX_LS_VIDE="1",
+        )
+        self.assertEqual(resultat.returncode, 4)
+        self.assertIn("la branche beta n'existe pas", resultat.stdout)
+        self.assertNotIn("ne joint pas le depot", resultat.stdout)
+        self.assertIn("proposera main", resultat.stdout)
+
+    def test_reseau_coupe_dit_le_reseau(self):
+        (self.beta_dir / ".git").mkdir(parents=True)
+        resultat = self._lancer(FAUX_FETCH_CODE="1", FAUX_LS_CODE="128")
+        self.assertEqual(resultat.returncode, 4)
+        self.assertIn("ne joint pas le depot", resultat.stdout)
+
+    def test_branche_inconnue_refusee(self):
+        resultat = self._lancer("feature")
+        self.assertEqual(resultat.returncode, 2)
+        self.assertIn("branche inconnue", resultat.stdout)
+        self.assertEqual(self._journal(), "")
 
 
 if __name__ == "__main__":

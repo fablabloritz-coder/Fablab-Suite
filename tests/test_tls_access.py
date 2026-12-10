@@ -224,6 +224,9 @@ class CaddyFilesTests(unittest.TestCase):
 class TlsPortsScriptTests(unittest.TestCase):
     def test_un_port_occupe_est_signale(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as taken:
+            # Port ephemere tenu pour le test, sur le modele de Docker
+            # (0.0.0.0). Sonde seule, aucun service ni donnee.
+            # codeql[py/bind-socket-all-network-interfaces]
             taken.bind(("", 0))
             taken.listen(1)
             port = taken.getsockname()[1]
@@ -237,6 +240,8 @@ class TlsPortsScriptTests(unittest.TestCase):
 
     def test_un_port_libre_passe(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            # Port ephemere libre, sur le modele de Docker (0.0.0.0).
+            # codeql[py/bind-socket-all-network-interfaces]
             probe.bind(("", 0))
             port = probe.getsockname()[1]
         result = subprocess.run(
