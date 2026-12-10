@@ -12,9 +12,8 @@ Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Do
 | FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.1 |
 | FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.1 |
 
-Ces versions sont celles du code (`APP_VERSION`) sur `beta`, au 10/12/2026. Les derniers tags
-publiés sur GitHub datent du 08/12/2026 : les cinq applications sont en avance sur leur tag et
-seront taguées à la publication sur `main`.
+Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 10/12/2026. Les tags et les
+releases correspondants ont été publiés le même jour.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
 
