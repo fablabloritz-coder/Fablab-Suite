@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Mission 18 : l'onglet Installation lit comme une procedure (GUI 2.16)
+
+**Objectif** : rendre l'onglet Installation lisible comme une procedure. La frise guide, elle ne remplace aucun bouton.
+
+**Modifie**
+- `web/index.html` : frise de huit etapes numerotees en tete de la vue Serveur SSH — 1 Envoi des fichiers, 2 Audit serveur, 3 Nettoyage Docker, 4 Preparation de l'hote, 5 Reparation de l'environnement, 6 Securite des donnees, 7 Installation, 8 Mise a jour. Les etapes 1, 3 et 5 portent « si besoin » ; 7 et 8 sont au choix, selon que le serveur est neuf ou deja installe.
+- Chaque etape est un bouton `action-btn ssh-btn` avec le `data-action` du bouton d'origine : le clic passe par `dispatchAction`, sans second chemin ni appel EEL direct. Les confirmations existantes (Nettoyage Docker) sont conservees a l'identique.
+- Sous chaque bouton, une phrase courte et visible. Une infobulle donne le detail (ce qu'elle touche, ne touche pas, en cas d'echec), s'ouvre au survol et au focus clavier, et est reliee au bouton par `aria-describedby`.
+- L'etape obligatoire suivante ressort (`is-next`), les etapes terminees sont cochees (`is-done`), une etape dont le journal contient une erreur passe en « a revoir ». Cet etat vaut pour la session en cours ; rien n'est ecrit sur le serveur.
+- La frise dit ce qui change selon le canal : preparation commune, etapes 7 et 8 pour le stable, boutons de la vue « Canal beta » pour la beta. Aucune nouvelle notion de canal.
+- Version : GUI 2.15 → **2.16** ; cache du lanceur 17 → **18**. Aucune des cinq applications ne change de version. Aucune dependance ajoutee.
+- `tests/test_installation_flow.py` : ordre, libelles, actions, phrases courtes, infobulles et etats de la frise. Le pilote `tests/js/installation_flow_check.js` rejoue succes, echec apres succes, reprise et annulation, et verifie que seul le tag `log_err` marque une erreur. `tests/test_ssh_gui_backup.py` lit la confirmation sur la ligne qui porte `data-confirm`.
+
+**Verifie**
+- Suite racine : OK (5 ignores).
+- Captures Playwright avant/apres a 1440x900, a 880 px menu replie, et infobulles au survol et au clavier : `captures/gui-installation/` (non versionne). Aucun debordement horizontal, aucune erreur JavaScript.
+- Le clic sur l'etape 2 appelle bien `action_audit` ; l'infobulle s'ouvre aussi au clavier (`display: block` apres Tab).
+- Non verifie : rendu sur le poste Windows de Steven, connexion SSH reelle et action reellement executee.
+
+**Prochaine action** : lancer `run_fabsuite_ssh.ps1 -Update` sur le poste de Steven, puis suivre la frise dans l'onglet Installation.
+
 ## 2026-12-10 — Bêta arrêtée : Docker snap refuse `no-new-privileges`, garde-fou dans les deux scripts
 
 **Objectif** : la bêta ne démarrait plus sur `servlefchr` après la fusion de `beta` dans `main` (PR #262). Trouver la cause, la corriger et l'inscrire dans le dépôt pour qu'elle ne revienne pas.

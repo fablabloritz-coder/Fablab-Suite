@@ -21,6 +21,9 @@ function log_append(text, tag) {
   terminal.scrollTop = terminal.scrollHeight;
   logLines.push({ text: String(text), tag: tag || "log-normal" });
   while (logLines.length > LOG_LINE_LIMIT) logLines.shift();
+  // Frise Installation : l'erreur est retenue a son arrivee, avant que le
+  // journal ne soit tronque (une installation depasse 300 lignes).
+  noteInstallStepLog(tag || "log-normal");
   renderJournalPreview();
 }
 
@@ -57,6 +60,11 @@ let sshConnected = false;
 let actionLabel = "";
 let actionStartedAt = 0;
 let actionTimer = null;
+// Frise de la procedure d'installation : etapes faites ou a revoir pendant
+// cette session, et action en cours lancee depuis une etape.
+let installStepPending = null;
+const installStepsDone = new Set();
+const installStepsFailed = new Set();
 
 function formatElapsed(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -77,6 +85,16 @@ function renderActionState() {
 
 eel.expose(set_action_running);
 function set_action_running(label) {
+  // Frise Installation : le debut puis la fin du worker donnent le resultat
+  // de l'etape, lu dans le journal (aucune ligne d'erreur = etape faite).
+  if (installStepPending) {
+    if (label) {
+      installStepPending.started = true;
+    } else {
+      finishInstallStep(installStepPending);
+      installStepPending = null;
+    }
+  }
   // Un seul intervalle a la fois : un nouveau libelle repart de zero sans
   // laisser tourner celui de l'action precedente.
   clearInterval(actionTimer);
@@ -308,6 +326,88 @@ function refreshModeUI() {
   if (isLocal || !sshConnected) {
     resetMaintenanceDisplay();
     resetCleanupDisplay();
+  }
+}
+
+/* ─── Installation : frise de la procedure ─── */
+
+// Une etape correspond a une action existante : la frise ne duplique ni le
+// bouton ni l'appel backend.
+function installStepForButton(btn) {
+  if (!btn || !btn.closest("#sshPane")) return null;
+  const action = btn.dataset.action;
+  if (!action) return null;
+  return document.querySelector(
+    `#installFlowPrep .install-step[data-action="${action}"], ` +
+    `#installFlowCanal .install-step[data-action="${action}"]`
+  );
+}
+
+function beginInstallStep(step) {
+  installStepPending = {
+    key: step.dataset.step,
+    started: false,
+    sawError: false,
+  };
+}
+
+// Le backend journalise les erreurs avec le tag `log_err` (underscore).
+function noteInstallStepLog(tag) {
+  if (installStepPending && installStepPending.started && tag === "log_err") {
+    installStepPending.sawError = true;
+  }
+}
+
+function finishInstallStep(pending) {
+  if (!pending.started) return; // action annulee avant de demarrer
+  installStepsDone.delete(pending.key);
+  installStepsFailed.delete(pending.key);
+  if (pending.sawError) {
+    installStepsFailed.add(pending.key);
+  } else {
+    installStepsDone.add(pending.key);
+  }
+  refreshInstallFlow();
+}
+
+function refreshInstallFlow() {
+  const etapes = Array.from(document.querySelectorAll("#installFlow .install-step"));
+  if (!etapes.length) return;
+  etapes.forEach(etape => {
+    const fait = installStepsDone.has(etape.dataset.step);
+    const rate = installStepsFailed.has(etape.dataset.step);
+    etape.classList.toggle("is-done", fait);
+    etape.classList.toggle("is-failed", rate);
+    const etat = etape.querySelector(".install-step-state");
+    if (etat) etat.textContent = fait ? "Etape faite." : rate ? "A revoir." : "A faire.";
+  });
+
+  const canal = document.getElementById("installFlowCanal");
+  const canalFait = installStepsDone.has("install") || installStepsDone.has("update");
+  const prochaine = canalFait
+    ? null
+    : etapes.find(e => e.dataset.required === "true" && !installStepsDone.has(e.dataset.step));
+
+  etapes.forEach(e => e.classList.remove("is-next"));
+  if (prochaine) {
+    prochaine.classList.add("is-next");
+  } else if (canal && !canalFait) {
+    canal.querySelectorAll(".install-step").forEach(e => e.classList.add("is-next"));
+  }
+
+  const info = document.getElementById("installFlowNext");
+  if (!info) return;
+  if (canalFait) {
+    info.textContent =
+      "Procedure terminee pour cette session. « Mettre a jour » reste " +
+      "disponible pour les prochaines versions.";
+  } else if (prochaine) {
+    const numero = prochaine.querySelector(".install-step-num");
+    const libelle = prochaine.querySelector(".install-step-label");
+    info.textContent = `Prochaine etape : ${numero ? numero.textContent : "?"}. ${libelle ? libelle.textContent : ""}`;
+  } else {
+    info.textContent =
+      "Prochaine etape : installe (7) ou mets a jour (8), selon l'etat du serveur.";
   }
 }
 
@@ -3258,12 +3358,35 @@ document.addEventListener("DOMContentLoaded", () => {
     const action = btn.dataset.action;
     if (!action) return;
     btn.addEventListener("click", () => {
+      // Frise Installation : la meme action peut partir de l'etape ou du
+      // bouton d'origine ; dans les deux cas l'etape suit son etat.
+      const etape = installStepForButton(btn);
+      if (etape) beginInstallStep(etape);
       // Une exception du front ne doit pas laisser le clic sans effet visible.
       dispatchAction(action, btn).catch((e) =>
         show_alert("Erreur", "Action interrompue: " + e)
       );
     });
   });
+
+  // La barre d'aide reprend le detail des infobulles de la frise, sans
+  // seconde copie du texte dans le HTML.
+  document.querySelectorAll(".install-step-btn[aria-describedby]").forEach(btn => {
+    const tip = document.getElementById(btn.getAttribute("aria-describedby"));
+    if (tip && !btn.dataset.help) btn.dataset.help = tip.textContent.trim();
+  });
+  // La confirmation (Nettoyage Docker) reste ecrite une seule fois, sur le
+  // bouton d'origine ; l'etape de la frise la reprend.
+  document.querySelectorAll("#installFlow .install-step").forEach(etape => {
+    const source = document.querySelector(
+      `#sshPane .action-btn[data-action="${etape.dataset.action}"]:not(.install-step-btn)`
+    );
+    const cible = etape.querySelector(".install-step-btn");
+    if (source && cible && source.dataset.confirm) {
+      cible.dataset.confirm = source.dataset.confirm;
+    }
+  });
+  refreshInstallFlow();
 
   // Button hover help
   document.querySelectorAll("[data-help]").forEach(btn => {

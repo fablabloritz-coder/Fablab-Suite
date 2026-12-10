@@ -1070,3 +1070,188 @@ html, body {
   .view { padding: 12px 12px 20px; }
   .view-journal { padding: 0; }
 }
+
+/* ═══ INSTALLATION : FRISE DE LA PROCEDURE ═══ */
+.install-flow {
+  margin-bottom: 10px;
+  padding: 12px 14px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.install-flow-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.install-flow-sub {
+  max-width: 82ch;
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+.install-flow-next {
+  margin: 8px 0 0;
+  color: var(--tab-active);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.install-flow-group-head {
+  margin: 14px 0 1px;
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.install-flow-group-sub {
+  margin: 0 0 7px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.install-flow-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.install-flow-group--canal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.install-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 9px;
+  background: #f8f9fa;
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+}
+.install-step-btn.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+}
+.install-step-btn.action-btn:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  text-decoration: underline;
+}
+.install-step-btn:focus-visible {
+  outline: 2px solid var(--tab-active);
+  outline-offset: 2px;
+}
+.install-step-num {
+  display: inline-flex;
+  flex: 0 0 22px;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: #e4e9f0;
+  border-radius: 50%;
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.install-step-label { line-height: 1.25; }
+.install-step-badge {
+  padding: 0 5px;
+  background: #ebecf0;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  font-size: 0.62rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.install-step-check,
+.install-step-flag { display: none; margin-left: auto; white-space: nowrap; }
+.install-step-check { color: #1e6b3a; font-size: 0.9rem; font-weight: 700; }
+.install-step-now { color: var(--tab-active); font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.install-step-ko { color: #a02c20; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.install-step-short {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.install-step.is-next {
+  background: #f3f7fc;
+  border-color: var(--tab-active);
+  box-shadow: 0 0 0 2px rgba(59, 107, 154, 0.16);
+}
+.install-step.is-next .install-step-num { background: var(--tab-active); color: #fff; }
+.install-step.is-next .install-step-now { display: inline; }
+
+.install-step.is-done { background: #eef7f1; border-color: #2f7d4f; }
+.install-step.is-done .install-step-num { background: #2f7d4f; color: #fff; }
+.install-step.is-done .install-step-check { display: inline; }
+
+.install-step.is-failed { background: #fdf1ef; border-color: #b23b2e; }
+.install-step.is-failed .install-step-num { background: #b23b2e; color: #fff; }
+.install-step.is-failed .install-step-ko { display: inline; }
+
+/* Infobulle : ouverte au survol et au focus clavier, contraste eleve. */
+.install-tip {
+  display: none;
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(340px, calc(100vw - 40px));
+  padding: 9px 11px;
+  background: #1f2733;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  color: #f2f5f9;
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+}
+.install-tip::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 18px;
+  border: 6px solid transparent;
+  border-bottom-color: #1f2733;
+}
+.install-step:hover .install-tip,
+.install-step:focus-within .install-tip { display: block; }
+
+@media (min-width: 1101px) {
+  .install-flow-group--prep .install-step:nth-child(3n) .install-tip { left: auto; right: 0; }
+  .install-flow-group--prep .install-step:nth-child(3n) .install-tip::before { left: auto; right: 18px; }
+  .install-flow-group--canal .install-step:nth-child(2n) .install-tip { left: auto; right: 0; }
+  .install-flow-group--canal .install-step:nth-child(2n) .install-tip::before { left: auto; right: 18px; }
+}
+@media (max-width: 1100px) {
+  .install-flow-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .install-step:nth-child(even) .install-tip { left: auto; right: 0; }
+  .install-step:nth-child(even) .install-tip::before { left: auto; right: 18px; }
+}
+@media (max-width: 700px) {
+  .install-flow-group,
+  .install-flow-group--canal { grid-template-columns: 1fr; }
+  .install-tip,
+  .install-step:nth-child(even) .install-tip { left: 0; right: auto; }
+  .install-tip::before,
+  .install-step:nth-child(even) .install-tip::before { left: 18px; right: auto; }
+}
