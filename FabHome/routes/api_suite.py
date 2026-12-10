@@ -255,12 +255,19 @@ def _reset_updates_cache():
         _updates_cache['expires_at'] = 0.0
 
 
+# Commande du GUI, telle que documentee dans le README (section « Installation
+# recommandee »). Une seule source : le panneau « Installer l'application » et
+# le script de telechargement du GUI affichent la meme commande.
+_GUI_COMMAND_PREFIX = (
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+    f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\')))'
+)
+GUI_LAUNCHER_COMMAND = _GUI_COMMAND_PREFIX + '"'
+
+
 def gui_launcher_command():
-    """Commande PowerShell copiable dans un CMD."""
-    return (
-        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
-    )
+    """Commande PowerShell copiable dans un CMD, forcee sur la derniere version."""
+    return _GUI_COMMAND_PREFIX + ' -Update"'
 
 
 def _load_app_favicon(base_url):

@@ -142,14 +142,17 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('height: 34px', logo_mobile.group(1))
 
     def test_page_animations_publique_et_noindex(self):
-        """Page temporaire : sept essais, aucune connexion, aucun indexage."""
+        """Page temporaire : huit essais, aucune connexion, aucun indexage."""
         response = self.client.get('/animations')
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn('noindex, nofollow', body)
         self.assertIn('fabsuite-tokens.css', body)
         self.assertIn('fabsuite-anim.css', body)
-        self.assertEqual(body.count('<section class="fs-bloc"'), 7)
+        self.assertEqual(body.count('<section class="fs-bloc"'), 8)
+        # Huitieme essai : le fond de l'onglet actif glisse.
+        self.assertIn('fs-onglets', body)
+        self.assertIn('fabsuite-anim.js', body)
         for classe in (
                 'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
                 'fs-anim-pastille', 'fs-anim-notif', 'fs-anim-page'):
@@ -169,8 +172,31 @@ class FabHomeLauncherTests(unittest.TestCase):
         for classe in (
                 'fs-anim-bouton', 'fs-anim-carte', 'fs-anim-menu',
                 'fs-anim-chevron', 'fs-anim-pastille', 'fs-anim-onde',
-                'fs-anim-notif', 'fs-anim-page'):
+                'fs-anim-notif', 'fs-anim-page',
+                'fs-onglets', 'fs-onglets-fond'):
             self.assertIn(f'.{classe}', css)
+        onglets = css.split('.fs-onglets-fond {', 1)[1].split('}', 1)[0]
+        self.assertIn('var(--fs-motion, 140ms)', onglets)
+        self.assertIn('transform', onglets)
+
+    def test_panneau_installer_donne_la_commande_du_gui(self):
+        """H3 : la commande du GUI est sur la page, identique au README."""
+        from html import unescape
+
+        body = self.client.get('/installer').get_data(as_text=True)
+        self.assertIn('data-copy-gui', body)
+        self.assertIn('data-gui-command', body)
+        commande = unescape(
+            body.split('data-gui-command>', 1)[1].split('</code>', 1)[0])
+        self.assertTrue(commande.startswith(
+            'powershell -NoProfile -ExecutionPolicy Bypass -Command'))
+        self.assertIn('run_fabsuite_ssh.ps1', commande)
+        readme = os.path.join(
+            os.path.dirname(_APP_DIR), 'README.md')
+        with open(readme, encoding='utf-8') as stream:
+            texte = stream.read()
+        # La commande affichee est celle du depot, recopiee telle quelle.
+        self.assertIn(commande, texte)
 
     def _delete_by_name(self, name):
         for shortcut in self.models.get_shortcuts():

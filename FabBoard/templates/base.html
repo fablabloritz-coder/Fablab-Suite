@@ -18,6 +18,7 @@
     <!-- Jetons et mouvements communs FabLab Suite -->
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ app_version }}">
@@ -49,7 +50,10 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
+                <ul class="navbar-nav me-auto fs-onglets"
+                    data-fs-onglets="fabboard"
+                    style="--fs-onglet-couleur: rgba(255, 255, 255, 0.14);">
+                    <li class="fs-onglets-fond" aria-hidden="true"></li>
                     <li class="nav-item">
                         <a class="nav-link {% if page == 'dashboard' %}active{% endif %}" href="{{ url_for('pages.dashboard') }}">
                             <i class="bi bi-tv"></i> Dashboard

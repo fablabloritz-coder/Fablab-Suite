@@ -1001,22 +1001,6 @@ html {
     }
 }
 
-/* Sélecteur de profil de la suite (P55) : posé au-dessus de la TV, il ne
-   participe pas au flux des slides et n'apparaît que si un compte est ouvert.
-   Réduit à la seule pastille pour ne pas masquer les widgets. */
-.fs-profil-flottant {
-    position: fixed;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 1080;
-    margin: 0;
-}
-
-.fs-profil-flottant .fs-profil-nom,
-.fs-profil-flottant .fs-profil-chevron {
-    display: none;
-}
-
-.fs-profil-flottant .fs-profil-bouton {
-    padding: 0.15rem;
-}
+/* L'écran TV ne porte plus de sélecteur de profil flottant : la pastille
+   d'initiales restait collée sous le bandeau beta. Le compte reste dans la
+   barre des pages d'administration. */

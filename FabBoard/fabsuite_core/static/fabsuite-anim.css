@@ -1,5 +1,5 @@
 /* Mouvements communs FabLab Suite.
-   Sept mouvements reutilisables, 120 a 160 ms. Aucune boucle.
+   Huit mouvements reutilisables, 120 a 160 ms. Aucune boucle.
    Tout se coupe si le systeme demande moins d'animations.
    Les couleurs et les tailles restent dans fabsuite-tokens.css. */
 
@@ -160,6 +160,40 @@
     animation: fs-anim-monte var(--fs-motion-slow, 160ms) ease-out forwards;
 }
 
+/* 8. Onglets d'en-tete : le fond de l'onglet actif glisse vers le nouveau.
+   Le conteneur porte la classe `.fs-onglets`, le fond mobile est un enfant
+   `.fs-onglets-fond`. `fabsuite-anim.js` le place ; sans lui, l'onglet actif
+   garde son propre fond et rien ne change. */
+.fs-onglets {
+    position: relative;
+    isolation: isolate;
+}
+
+.fs-onglets-fond {
+    position: absolute;
+    left: 0;
+    top: var(--fs-onglet-y, 0px);
+    z-index: -1;
+    width: var(--fs-onglet-l, 0px);
+    height: var(--fs-onglet-h, 0px);
+    border-radius: var(--fs-onglet-rayon, 8px);
+    background: var(--fs-onglet-couleur, rgba(255, 255, 255, 0.18));
+    transform: translateX(var(--fs-onglet-x, 0px));
+    opacity: var(--fs-onglet-visible, 0);
+    pointer-events: none;
+    transition:
+        transform var(--fs-motion, 140ms) ease,
+        width var(--fs-motion, 140ms) ease,
+        height var(--fs-motion, 140ms) ease,
+        opacity var(--fs-motion, 140ms) linear;
+}
+
+/* Le fond mobile est pose : l'onglet actif ne peint plus le sien. */
+.fs-onglets[data-fs-onglets-pret="1"] .active {
+    background-color: transparent !important;
+    border-color: transparent !important;
+}
+
 /* Rien ne bouge si le systeme demande moins d'animations. */
 @media (prefers-reduced-motion: reduce) {
     .fs-anim-bouton,
@@ -170,7 +204,8 @@
     .fs-anim-page,
     .fs-anim-pastille,
     .fs-anim-onde,
-    .fs-anim-onde::after {
+    .fs-anim-onde::after,
+    .fs-onglets-fond {
         animation: none !important;
         transition: none !important;
     }

@@ -10,6 +10,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet" integrity="sha384-DeN988K4Vg0cDrUgVHjrVM0+ogMrXsv0AZYIH40/9VGpjC7zi8TFGdnPwL1EkU/T" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
     <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.0-coquille11" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
@@ -80,7 +81,10 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto gap-1">
+                <ul class="navbar-nav ms-auto gap-1 fs-onglets"
+                    data-fs-onglets="pretgo"
+                    style="--fs-onglet-couleur: #75c4ed;">
+                    <li class="fs-onglets-fond" aria-hidden="true"></li>
                     <li class="nav-item">
                         <a class="nav-link btn-nav" href="{{ url_for('core.index') }}">
                             <i class="bi bi-house-fill"></i> Accueil

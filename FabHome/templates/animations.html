@@ -11,6 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
 <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+<script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
 <style>
     /* Page de demonstration temporaire : les mouvements viennent de
        fabsuite-anim.css, les couleurs et les tailles de fabsuite-tokens.css. */
@@ -388,6 +389,33 @@
             grid-template-columns: minmax(0, 1fr);
         }
     }
+
+    /* 8. Demonstration des onglets (barre encre, comme les en-tetes). */
+    .fs-onglets-demo {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        padding: 6px;
+        border-radius: 10px;
+        background: #292d30;
+    }
+
+    .fs-onglets-demo a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 12px;
+        border-radius: 8px;
+        color: rgba(255, 255, 255, 0.86);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .fs-onglets-demo a:hover,
+    .fs-onglets-demo a:focus-visible {
+        color: #fff;
+    }
 </style>
 </head>
 <body>
@@ -412,7 +440,7 @@
 
 <main id="essais">
     <h1>Essais d'animation</h1>
-    <p class="fs-sous">Sept propositions, 120 à 160 ms chacune, rien qui bouge en boucle. Clique sur « Rejouer » pour revoir une animation. Page temporaire, retirée après le choix.</p>
+    <p class="fs-sous">Huit propositions, 120 à 160 ms chacune, rien qui bouge en boucle. Clique sur « Rejouer » pour revoir une animation. Page temporaire, retirée après le choix.</p>
 
     <section class="fs-bloc" aria-labelledby="a1">
         <h2 id="a1">1. Boutons — survol qui soulève, appui qui s'enfonce</h2>
@@ -511,6 +539,19 @@
             <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Inventaire du parc</div>
             <div class="fs-raccourci fs-anim-carte"><span class="fs-ico"></span>Réserver du matériel</div>
         </div>
+    </section>
+
+    <section class="fs-bloc" aria-labelledby="a8">
+        <h2 id="a8">8. Onglets — le fond glisse vers l'onglet choisi</h2>
+        <p class="fs-note">Le fond de l'onglet actif glisse horizontalement vers le nouveau, en <code>140 ms</code>. Cliquez un onglet : le fond le suit. <code>une seule fois, jamais en boucle</code></p>
+        <nav class="fs-onglets-demo fs-onglets" data-fs-onglets="animations-essai"
+             aria-label="Démonstration des onglets">
+            <span class="fs-onglets-fond" aria-hidden="true"></span>
+            <a href="#a8" class="active">Saisie</a>
+            <a href="#a8">Historique</a>
+            <a href="#a8">Stock</a>
+            <a href="#a8">Missions</a>
+        </nav>
     </section>
 
     <p class="fs-note">Tout se coupe si le système est réglé sur « réduire les animations ». Les durées restent entre 120 et 160 ms, sauf l'onde unique de la pastille d'alerte.</p>

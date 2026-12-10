@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Coquille : le fond d'onglet glisse, la commande du GUI, le « A » en trop
+
+**Objectif** : trois corrections de la revue de Steven sur `beta` — la transition d'onglet dans l'en-tete commun, la commande du GUI dans « Installer l'application », et la pastille « A » collee sous le bandeau beta du Dashboard FabBoard. Aucun tag, aucun merge sur `main`, versions inchangees.
+
+- **Onglets** : `fabsuite-anim.css` gagne `.fs-onglets` / `.fs-onglets-fond` (mouvement 8) et un `fabsuite-anim.js` partage (5 copies identiques) pose un fond mobile sur l'onglet actif, memorise l'onglet quitte dans `sessionStorage` et le fait glisser a l'arrivee en 140 ms (`--fs-motion`), une seule fois. Sans JS, sans feuille ou barre repliee, l'onglet actif garde son fond d'origine ; `prefers-reduced-motion` coupe tout. Couleur par app via `--fs-onglet-couleur` : FabTrack `rgba(153,227,138,.16)`, PretGo `#75c4ed`, FabBoard `rgba(255,255,255,.14)`, FabInventory `#fea087`.
+- **Branchement** : les quatre gabarits `base.html` (FabTrack, PretGo, FabBoard, FabInventory) portent `fs-onglets`, le `li.fs-onglets-fond` et le script ; FabInventory recoit aussi la feuille commune.
+- **/animations** : huitieme essai `#a8` avec un menu cliquable ; les sept existants ne bougent pas.
+- **Commande du GUI** : `GUI_LAUNCHER_COMMAND` dans `routes/api_suite.py`, source unique avec `gui_launcher_command()` (`-Update`) ; le panneau `#gui` de `/installer` affiche la commande du README en monospace, avec un bouton « Copier » (repli `execCommand`) et son etat annonce.
+- **« A »** : c'etait la pastille d'initiales du selecteur de profil flottant de l'ecran TV (`FabBoard/templates/dashboard.html`). Bloc et regles `.fs-profil-flottant` supprimes ; le compte reste sur Slides, Parametres et Medias. Test `test_la_tv_ne_montre_aucun_compte_meme_connecte`.
+
+**Verifie**
+- Captures avant/apres 1440 et 390 (`artifacts/coquille-onglets-gui-2026-12-10/`) : encart GUI et sa copie (« Commande copiee. »), huitieme essai, glissement mesure image par image sur FabTrack (237→245→250→253→254→255 px) et sur la demo (170→189→…→325 px), Dashboard FabBoard admin connecte sans pastille et bandeau beta intact.
+- FabHome 313 OK, FabBoard 258 OK, FabTrack 163 OK, PretGo 422 OK, FabInventory 50 modules OK, contrat 25 OK, CI racine OK (5 ignores), `ruff` propre.
+- `test_release_versions` reste hors perimetre (tags `fabhome` 1.41.0 et `fabinventory` 2.18.0 non pousses).
+
+**Non verifie**
+- Le rendu sur le serveur de Steven ; l'animation avec un vrai pointeur humain et un lecteur d'ecran.
+- La copie presse-papiers dans un vrai navigateur Windows (testee ici en Chromium headless).
+
+---
+
 ## 2026-12-10 — Icones carrees de la Suite et couleurs de charte (3 sur 3)
 
 **Objectif** : sur `beta`, brancher les cinq carres 256 px fournis par Steven sur les boutons de la Suite dans FabHome, exposer l'icone FabHome, rafraichir le cache des favicons, et reprendre les couleurs de charte sur les boutons FabTrack, l'en-tete PretGo et les pastilles de mise a jour. Aucun tag, aucun merge sur `main`. Versions inchangees.

@@ -19,6 +19,33 @@
         ci-dessous fonctionne quand même.
     </div>
 
+    <section class="mb-5" id="gui" aria-labelledby="titre-gui">
+        <h2 class="h5" id="titre-gui">Installer la suite depuis Windows (GUI)</h2>
+        <p class="mb-3">
+            Le GUI FabSuite installe et met à jour les cinq applications.
+            Ouvrez <strong>PowerShell</strong>, collez la commande ci-dessous,
+            puis validez par <strong>Entrée</strong>.
+        </p>
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+                    <p class="mb-0 fw-semibold">Commande du GUI (Windows PowerShell)</p>
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                            data-copy-gui>
+                        <i class="bi bi-clipboard" aria-hidden="true"></i> Copier
+                    </button>
+                </div>
+                <pre class="bg-body-tertiary border rounded p-2 mb-0"
+                     style="white-space: pre-wrap; word-break: break-word;"><code data-gui-command>{{ gui_command }}</code></pre>
+                <p class="small text-muted mb-0 mt-2">
+                    Pour forcer la dernière version, ajoutez <code>-Update</code>
+                    avant le guillemet final.
+                    <span data-copy-gui-status role="status" aria-live="polite"></span>
+                </p>
+            </div>
+        </div>
+    </section>
+
     <section class="mb-5" aria-labelledby="installation-directe">
         <h2 class="h5" id="installation-directe">Installation directe</h2>
         <p>
@@ -113,4 +140,42 @@ chrome --app={{ app.url }}</code></pre>
     </p>
 </main>
 <script src="{{ static_asset('js/install.js') }}"></script>
+<script>
+(function () {
+    var bouton = document.querySelector('[data-copy-gui]');
+    var code = document.querySelector('[data-gui-command]');
+    var etat = document.querySelector('[data-copy-gui-status]');
+    if (!bouton || !code) return;
+
+    function annoncer(message) {
+        if (etat) etat.textContent = ' ' + message;
+    }
+
+    bouton.addEventListener('click', function () {
+        var texte = code.textContent;
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texte).then(function () {
+                annoncer('Commande copiée.');
+            }, function () {
+                annoncer('Copie impossible : sélectionnez la commande et copiez-la.');
+            });
+            return;
+        }
+        var zone = document.createElement('textarea');
+        zone.value = texte;
+        zone.setAttribute('readonly', '');
+        zone.style.position = 'fixed';
+        zone.style.opacity = '0';
+        document.body.appendChild(zone);
+        zone.select();
+        try {
+            document.execCommand('copy');
+            annoncer('Commande copiée.');
+        } catch (erreur) {
+            annoncer('Copie impossible : sélectionnez la commande et copiez-la.');
+        }
+        document.body.removeChild(zone);
+    });
+})();
+</script>
 {% endblock %}

@@ -45,6 +45,7 @@
     <!-- Jetons et mouvements communs FabLab Suite -->
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
 
     <!-- FabTrack CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -74,7 +75,10 @@
 
         <!-- Nav content -->
         <div class="collapse navbar-collapse" id="navContent">
-            <ul class="navbar-nav me-auto mb-2 mb-xl-0 ft-nav">
+            <ul class="navbar-nav me-auto mb-2 mb-xl-0 ft-nav fs-onglets"
+                data-fs-onglets="fabtrack"
+                style="--fs-onglet-couleur: rgba(153, 227, 138, 0.16);">
+                <li class="fs-onglets-fond" aria-hidden="true"></li>
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'saisie' %}active{% endif %}" href="/">
                         <i class="bi bi-pencil-square"></i> Saisie

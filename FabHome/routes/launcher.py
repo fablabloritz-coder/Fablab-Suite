@@ -31,8 +31,9 @@ from fabsuite_core import oidc
 from fabsuite_core.auth import admin_required
 from fabsuite_core.pretgo_client import PretGoClient
 from routes import APP_VERSION, get_current_profile_id
-from routes.api_suite import (GITHUB_REPOSITORY, delete_suite_background_file,
-                              store_suite_background)
+from routes.api_suite import (
+    GITHUB_REPOSITORY, GUI_LAUNCHER_COMMAND, delete_suite_background_file,
+    store_suite_background)
 
 bp = Blueprint('launcher', __name__)
 
@@ -507,6 +508,7 @@ def install_page():
         theme_preference=_theme_preference(settings),
         settings=settings,
         install_apps=install_apps,
+        gui_command=GUI_LAUNCHER_COMMAND,
     )
 
 
