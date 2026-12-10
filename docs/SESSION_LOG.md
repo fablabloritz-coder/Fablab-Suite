@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Sécurité : session inactive, conteneurs durcis, dépendances surveillées
+
+**Objectif** : quatrième mission sur `beta`, sur l'hygiène et la sécurité de la suite — expiration de session par inactivité, durcissement des fichiers Compose, contrôle hebdomadaire des dépendances, et deux défauts visibles (titre d'onglet, icône de raccourci). Aucun tag, aucune version, `main` intacte.
+
+- **Session inactive** : `fabsuite_core/auth.py` (5 copies identiques) gagne `_expire_idle_session`, enregistré en tête des `before_request`. L'heure `last_activity` est avancée à chaque requête authentifiée, hors fichiers statiques. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (30 par défaut, `0` désactive, lue à chaque requête). À l'expiration : session vidée, audit `session_expired_idle`, retour à `/admin/login?session=expired&next=…` avec le message « Session expirée après inactivité. Reconnectez-vous. » ; une API répond 401 JSON. `_safe_next` refuse toujours une URL externe et la cible n'est jamais la connexion elle-même (pas de boucle).
+- **Compose** : sept fichiers (racine, cinq apps, copie imbriquée FabInventory) — `mem_limit: 512m`, `cpus: 1.0`, `pids_limit: 256`, `cap_drop: [ALL]` puis quatre capacités minimales (`CHOWN`, `DAC_OVERRIDE`, `SETGID`, `SETUID`) pour le `chown` des volumes et `gosu`, `no-new-privileges`, `read_only: true`, `tmpfs: /tmp`. Les chemins d'écriture relevés dans le code restent tous dans des volumes : `data`, `static/uploads`, `/data`. FabBoard reçoit le volume `uploads` dans le Compose racine (sinon `read_only` cassait ses médias). `PretGo/docker-compose.dev.yml` reste inchangé : c'est un sur-couche de développement qui monte le code source.
+- **Dépendances** : `.github/workflows/dependency-audit.yml` lance `pip-audit` sur les cinq `requirements.txt` avec `constraints.txt`, le lundi à 6h UTC et à la demande. Aucun déclencheur `pull_request` : une PR n'est jamais bloquée par une faille tierce.
+- **Titres d'onglet** : « nom de la page · nom de l'app » partout. FabHome ne prend plus le titre du site comme titre d'onglet (`/installer` affiche « Installer les applications · FabHome », l'accueil « Accueil · FabHome ») ; FabTrack, PretGo, FabBoard et FabInventory suivent le même ordre, 65 gabarits de page nettoyés de leur suffixe d'app.
+- **Icône du raccourci** : le modèle de données ne contient qu'une classe Bootstrap (`bi-globe`) pour « Mon Bureau Numérique » ; l'image cassée vient d'une icône image (`/uploads/icons/…` ou URL distante) dont le fichier manque. Aucun repli n'existait : l'image cassée restait. Le serveur remplace maintenant un fichier local absent par l'icône générique (`_shortcut_views`), et `launcher.js` fait de même pour une URL distante en échec.
+
+**Verifié**
+- FabHome 314 OK, FabBoard 258 OK, FabTrack 163 OK, PretGo 422 OK, FabInventory 50 modules OK, contrat 25 OK, CI racine 820 OK (5 ignores), `ruff` propre, 0 template KO sur les cinq apps, `node --check launcher.js` OK.
+- Captures avant/apres 1440 et 390 (`artifacts/securite-2026-12-10/`) : image cassée du raccourci (avant, `naturalWidth = 0`) puis icône generique et titre « Accueil · FabHome » (apres) ; page de connexion avec « Session expirée après inactivité. Reconnectez-vous. » et `next=/raccourcis` (expiration obtenue avec `FABSUITE_SESSION_IDLE_MINUTES=1`).
+- Compose relu par `yaml.safe_load` : chaque service porte `read_only`, `cap_drop`, `tmpfs`, `cpus`, et recoit `FABSUITE_SESSION_IDLE_MINUTES`.
+
+**Non verifie**
+- Le demarrage reel des cinq conteneurs : Docker n'est pas disponible dans cet environnement (aucun binaire `docker`). Le durcissement est valide par lecture du code et par le YAML, pas par un `docker compose up`.
+- Le serveur de Steven ; le rendu des titres d'onglet dans un vrai navigateur n'a ete vu qu'en Chromium headless.
+
+---
+
 ## 2026-12-10 — Coquille : le fond d'onglet glisse, la commande du GUI, le « A » en trop
 
 **Objectif** : trois corrections de la revue de Steven sur `beta` — la transition d'onglet dans l'en-tete commun, la commande du GUI dans « Installer l'application », et la pastille « A » collee sous le bandeau beta du Dashboard FabBoard. Aucun tag, aucun merge sur `main`, versions inchangees.

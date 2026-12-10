@@ -742,6 +742,32 @@
     if (libraryGrid) loadLibrary();
 })();
 
+/* Icône de raccourci cassée : une image (/uploads/icons/… ou URL distante)
+ * qui ne charge pas laisse le pictogramme « image cassée » du navigateur.
+ * On la remplace par l'icône générique, comme le fait déjà le serveur pour
+ * un fichier local absent.
+ */
+(function () {
+    'use strict';
+    function replaceWithIcon(image) {
+        var icon = document.createElement('i');
+        icon.className = 'bi bi-link-45deg' +
+            (image.classList.contains('lz-shortcut-icon')
+                ? ' lz-shortcut-icon' : '');
+        icon.setAttribute('aria-hidden', 'true');
+        image.replaceWith(icon);
+    }
+    document.querySelectorAll('img.lz-shortcut-image, .lz-shortcut img')
+        .forEach(function (image) {
+            image.addEventListener('error', function () {
+                replaceWithIcon(image);
+            });
+            if (image.complete && image.naturalWidth === 0) {
+                replaceWithIcon(image);
+            }
+        });
+})();
+
 /* Recherche web de l'en-tête commun : même fournisseur que le tableau de bord. */
 (function () {
     'use strict';

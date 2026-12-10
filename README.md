@@ -619,6 +619,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
 | `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; avec `AUTO_RELEASE_TOKEN`, les workflows `pull_request` se déclenchent et la PR s'auto-merge, sinon les trois checks sont lancés en diagnostic |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
+| `dependency-audit.yml` | lundi 6h UTC (`schedule`) et manuel | `pip-audit` sur les cinq `requirements.txt` avec `constraints.txt` ; aucun déclencheur `pull_request`, donc une PR n'est jamais bloquée par une faille tierce |
 
 Les workflows sont **enchaînés** : `auto-release` crée les tags, puis `version-consistency`
 contrôle que chaque version publiée a bien le sien. Le contrôle n'est donc plus lancé sur le push
@@ -654,6 +655,19 @@ Les cinq applications lisent aussi `FRAME_ANCESTORS` (origines séparées par de
 virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
 `FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
 uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
+
+Une session administrateur se ferme après **30 minutes sans activité** : un poste partagé ne garde
+pas une connexion ouverte. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête,
+`0` pour désactiver). À l'expiration, la connexion revient avec le message « Session expirée après
+inactivité. Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne
+comptent pas comme une activité.
+
+Les fichiers Compose limitent chaque conteneur à 512 Mo et 1 processeur, déposent toutes les
+capacités (`cap_drop: [ALL]`) puis rendent au point d'entrée les quatre capacités minimales dont il a
+besoin (`CHOWN`, `DAC_OVERRIDE`, `SETGID`, `SETUID` pour le `chown` des volumes et `gosu`). L'image
+est montée en lecture seule ; seuls les volumes de données (`data`, `uploads`, `/data`) s'écrivent
+et `/tmp` est un `tmpfs`. `PretGo/docker-compose.dev.yml` reste sans ces limites : c'est un
+sur-couche de développement qui monte le code source.
 
 En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (variables du `.env`) :
 

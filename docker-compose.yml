@@ -47,9 +47,26 @@ services:
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
@@ -75,7 +92,7 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 256m
+    mem_limit: 512m
 
   # ──────────────────────────────────────────────────────────────
   # Fabtrack — Machines & consommations  (défaut : port 5555)
@@ -96,10 +113,27 @@ services:
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
       TZ: ${TZ:-Europe/Paris}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
@@ -141,10 +175,27 @@ services:
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
       TZ: ${TZ:-Europe/Paris}
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
@@ -189,15 +240,35 @@ services:
       - "${FABBOARD_PORT:-5580}:5580"
     volumes:
       - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/app/data
+      # Les médias de la TV s'écrivent dans l'image : ce dossier doit rester
+      # un volume inscriptible pour que read_only: true soit sans risque.
+      - ${FABBOARD_UPLOADS_PATH:-./FabBoard/docker-data/uploads}:/app/static/uploads
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
@@ -254,10 +325,27 @@ services:
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-30}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590

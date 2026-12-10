@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{ csrf_script }}
-    <title>{% block title %}FabBoard — Dashboard Fablab{% endblock %}</title>
+    <title>{% block title %}Dashboard{% endblock %} · FabBoard</title>
     
     <!-- Bootstrap 5.3 (local — pas de dépendance CDN) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}?v={{ app_version }}">

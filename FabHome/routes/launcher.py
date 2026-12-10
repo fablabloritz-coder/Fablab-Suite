@@ -665,6 +665,12 @@ def _shortcut_views(shortcuts=None):
     shortcuts = models.get_shortcuts() if shortcuts is None else shortcuts
     for shortcut in shortcuts:
         shortcut['tint_style'] = _shortcut_tint_style(shortcut.get('color'))
+        # Une icône de la bibliothèque dont le fichier a disparu ne doit pas
+        # laisser une image cassée sur le lanceur : on retombe sur l'icône
+        # générique. Une URL distante reste vérifiée par le navigateur.
+        icon = (shortcut.get('icon') or '').strip()
+        if icon.startswith('/') and not _tool_image_available(icon):
+            shortcut['icon'] = SHORTCUT_ICON_DEFAULT
     return shortcuts
 
 

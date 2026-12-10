@@ -1,15 +1,20 @@
-"""Tests de révocation des sessions du socle d'authentification commun.
+"""Tests de révocation et d'expiration des sessions communes.
 
 `session_version` est additif : un fichier historique sans champ vaut 0. Un
 reset CLI (ou un changement de mot de passe) incrémente la version et les
 cookies plus anciens sont détruits au premier appel.
+
+L'expiration par inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 30 minutes par
+defaut, 0 pour désactiver) ferme la session d'un poste resté sans activité.
 """
 
 import json
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FABHOME = os.path.join(ROOT, "FabHome")
@@ -157,6 +162,142 @@ class SessionVersionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login", response.headers["Location"])
         self.assertIn("session_revoked", self._audit_events())
+
+
+class SessionIdleTests(unittest.TestCase):
+    """Expiration après inactivité : refus, acceptation, désactivation."""
+
+    ENV = "FABSUITE_SESSION_IDLE_MINUTES"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.app = Flask(__name__)
+        self.app.secret_key = "session-idle-test-secret-0123456789"
+        self.app.config["TESTING"] = True
+
+        @self.app.route("/secret")
+        @admin_required
+        def secret():
+            return "ok"
+
+        @self.app.route("/api/secret")
+        @admin_required
+        def api_secret():
+            return "ok"
+
+        init_admin_auth(self.app, data_dir=self._tmp.name, app_name="idletest")
+        data_path = os.path.join(self._tmp.name, "admin_auth.json")
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["must_change_password"] = False
+        with open(data_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+
+    def _login(self, client):
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+        self.assertEqual(response.status_code, 302)
+        return response
+
+    def _age_session(self, client, seconds):
+        """Recule l'heure de dernière activité du cookie de test."""
+        with client.session_transaction() as session:
+            session["last_activity"] = time.time() - seconds
+
+    def _audit_events(self):
+        path = os.path.join(self._tmp.name, "audit.log")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            return [json.loads(line)["event"] for line in handle if line.strip()]
+
+    def test_session_inactive_est_refusee(self):
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 31 * 60)
+
+            response = client.get("/secret")
+
+        self.assertEqual(response.status_code, 302)
+        location = response.headers["Location"]
+        self.assertIn("/admin/login", location)
+        self.assertIn("session=expired", location)
+        self.assertIn("next=/secret", location)
+        with client.session_transaction() as session:
+            self.assertFalse(session.get("admin_logged_in"))
+        self.assertIn("session_expired_idle", self._audit_events())
+
+        page = client.get(location)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(
+            "Session expirée après inactivité. Reconnectez-vous.",
+            page.get_data(as_text=True),
+        )
+
+    def test_session_active_est_acceptee_et_ravivee(self):
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 10 * 60)
+
+            response = client.get("/secret")
+            self.assertEqual(response.status_code, 200)
+            with client.session_transaction() as session:
+                self.assertGreater(session["last_activity"], time.time() - 60)
+
+    def test_valeur_zero_desactive_l_expiration(self):
+        with patch.dict(os.environ, {self.ENV: "0"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 12 * 3600)
+
+            self.assertEqual(client.get("/secret").status_code, 200)
+
+    def test_fichier_statique_ne_ravive_pas_la_session(self):
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 31 * 60)
+            self.assertIn(client.get("/static/absent.css").status_code, (404,))
+            response = client.get("/secret")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("session=expired", response.headers["Location"])
+
+    def test_api_expiree_repond_401_json(self):
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 31 * 60)
+            response = client.get("/api/secret")
+
+        self.assertEqual(response.status_code, 401)
+        payload = response.get_json()
+        self.assertEqual(
+            payload["error"], "Session expirée après inactivité. Reconnectez-vous."
+        )
+        self.assertIn("/admin/login", payload["login_url"])
+
+    def test_next_externe_jamais_suivi(self):
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self._age_session(client, 31 * 60)
+            client.get("/secret")
+            response = client.post(
+                "/admin/login",
+                data={
+                    "username": "admin",
+                    "password": "1234",
+                    "next": "https://exemple.test/piege",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/")
 
 
 if __name__ == "__main__":

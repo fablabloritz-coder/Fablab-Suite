@@ -57,6 +57,14 @@ AUDIT_MAX_BYTES = 2 * 1024 * 1024
 LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 60
 
+# Expiration de session par inactivité. Un poste partagé (salle informatique)
+# ne doit pas laisser une session administrateur ouverte indéfiniment.
+# La valeur est lue à chaque requête : 0 désactive l'expiration.
+SESSION_IDLE_ENV = "FABSUITE_SESSION_IDLE_MINUTES"
+SESSION_IDLE_DEFAULT_MINUTES = 30
+SESSION_IDLE_MESSAGE = "Session expirée après inactivité. Reconnectez-vous."
+_LAST_ACTIVITY_KEY = "last_activity"
+
 _STORE_LOCK = threading.RLock()
 _FAILED_LOGINS = {}
 _FAILED_LOCK = threading.Lock()
@@ -498,6 +506,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
   <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if notice %}<div class="alert info">{{ notice }}</div>{% endif %}
   {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
     et mot de passe <strong>{{ default_password }}</strong>. Le changement de mot de passe
     sera demandé juste après.</div>{% endif %}
@@ -631,7 +640,15 @@ def _csrf_value():
     return token
 
 
-def _render_login(brand, back_url, next_url, error=None, forgot_url=None, logo_url=None):
+def _render_login(
+    brand,
+    back_url,
+    next_url,
+    error=None,
+    forgot_url=None,
+    logo_url=None,
+    notice=None,
+):
     return render_template_string(
         _LOGIN_TEMPLATE,
         style=_BASE_STYLE,
@@ -640,6 +657,7 @@ def _render_login(brand, back_url, next_url, error=None, forgot_url=None, logo_u
         back_url=back_url,
         next=next_url,
         error=error,
+        notice=notice,
         hint=_store().must_change_password(),
         default_user=DEFAULT_ADMIN_USERNAME,
         default_password=DEFAULT_ADMIN_PASSWORD,
@@ -690,6 +708,12 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
     @bp.route("/login", methods=["GET", "POST"])
     def login():
         next_url = _safe_next(request.values.get("next")) or login_redirect
+        # Message posé par l'expiration d'inactivité (voir _expire_idle_session).
+        notice = (
+            SESSION_IDLE_MESSAGE
+            if request.args.get("session") == "expired"
+            else None
+        )
 
         if _is_logged_in():
             if session.get("must_change_password"):
@@ -711,6 +735,7 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
                     _clear_login_failures(ip)
                     session.clear()
                     session["admin_logged_in"] = True
+                    session[_LAST_ACTIVITY_KEY] = time.time()
                     session["session_version"] = _store().session_version()
                     session["must_change_password"] = (
                         _store().must_change_password()
@@ -731,6 +756,7 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
             error,
             _resolve_forgot_url(forgot_password_url),
             logo_url=logo_url,
+            notice=notice,
         )
 
     @bp.route("/logout")
@@ -793,6 +819,70 @@ def _enforce_password_change():
     return redirect(
         url_for("fabsuite_admin.password", next=_requested_next())
     )
+
+
+def _idle_limit_seconds():
+    """Inactivité autorisée en secondes ; 0 désactive l'expiration.
+
+    ``FABSUITE_SESSION_IDLE_MINUTES`` est lue à chaque requête : la valeur
+    peut être changée sans redémarrer et les tests n'ont pas à recréer l'app.
+    Une valeur illisible retombe sur le défaut de 30 minutes.
+    """
+    raw = (os.environ.get(SESSION_IDLE_ENV) or "").strip()
+    if not raw:
+        minutes = SESSION_IDLE_DEFAULT_MINUTES
+    else:
+        try:
+            minutes = int(float(raw))
+        except (TypeError, ValueError):
+            minutes = SESSION_IDLE_DEFAULT_MINUTES
+    return max(0, minutes) * 60
+
+
+def _is_static_request():
+    """Un fichier statique ne compte pas comme une activité utilisateur."""
+    return request.endpoint == "static" or request.path.startswith("/static/")
+
+
+def _expire_idle_session():
+    """Ferme une session authentifiée restée inactive trop longtemps.
+
+    L'heure de dernière activité est avancée à chaque requête authentifiée
+    (hors fichiers statiques). À l'expiration, la session est vidée et
+    l'utilisateur revient à la connexion avec un message et un ``next``
+    interne uniquement : jamais une URL externe.
+    """
+    limit = _idle_limit_seconds()
+    if not limit or not _is_logged_in() or _is_static_request():
+        return None
+
+    now = time.time()
+    try:
+        last = float(session.get(_LAST_ACTIVITY_KEY) or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+
+    if last <= 0:
+        # Cookie antérieur à ce contrôle : la première requête amorce l'horloge.
+        session[_LAST_ACTIVITY_KEY] = now
+        return None
+
+    if now - last <= limit:
+        session[_LAST_ACTIVITY_KEY] = now
+        return None
+
+    # Ne renvoyer ni vers la connexion ni vers la déconnexion : cela boucle.
+    target = ""
+    if request.endpoint not in ("fabsuite_admin.login", "fabsuite_admin.logout"):
+        target = _safe_next(_requested_next()) or ""
+    login_url = url_for(
+        "fabsuite_admin.login", session="expired", next=target or None
+    )
+    _audit("session_expired_idle")
+    session.clear()
+    if _wants_json():
+        return jsonify(error=SESSION_IDLE_MESSAGE, login_url=login_url), 401
+    return redirect(login_url)
 
 
 def _revoke_stale_session():
@@ -938,6 +1028,7 @@ def init_admin_auth(
             "User-agent: *\nDisallow: /\n", mimetype="text/plain"
         )
 
+    app.before_request(_expire_idle_session)
     app.before_request(_revoke_stale_session)
     app.before_request(_protect_csrf)
     app.before_request(_enforce_password_change)

@@ -670,9 +670,19 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('lz-theme-dark', body)
         self.assertIn('data-bs-theme="dark"', body)
 
+    def _write_library_icon(self, name):
+        """Crée un fichier dans la bibliothèque d'icônes du dossier de test."""
+        folder = os.path.join(self._tmpdir, 'uploads', 'icons')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, 'wb') as handle:
+            handle.write(b'\x89PNG\r\n\x1a\n')
+        self.addCleanup(lambda: os.remove(path) if os.path.exists(path) else None)
+
     def test_raccourci_avec_icone_de_la_bibliotheque(self):
         nom = 'Serveur atelier'
         self._delete_by_name(nom)
+        self._write_library_icon('atelier.png')
         try:
             self.admin.post(
                 '/raccourcis/ajouter',
@@ -681,6 +691,21 @@ class FabHomeLauncherTests(unittest.TestCase):
             body = self._home()
             self.assertIn('class="lz-shortcut-icon lz-shortcut-image"', body)
             self.assertIn('src="/uploads/icons/atelier.png"', body)
+        finally:
+            self._delete_by_name(nom)
+
+    def test_icone_de_bibliotheque_absente_ne_casse_pas_l_image(self):
+        """Fichier d'icône perdu : l'icône générique remplace l'image cassée."""
+        nom = 'Icône disparue'
+        self._delete_by_name(nom)
+        try:
+            self.admin.post(
+                '/raccourcis/ajouter',
+                data={'name': nom, 'url': 'https://atelier.test',
+                      'icon': '/uploads/icons/disparue.png'})
+            body = self._home()
+            self.assertNotIn('/uploads/icons/disparue.png', body)
+            self.assertIn('bi-link-45deg lz-shortcut-icon', body)
         finally:
             self._delete_by_name(nom)
 
@@ -742,6 +767,7 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_couleur_sur_icone_image(self):
         nom = 'Raccourci image vert'
         self._delete_by_name(nom)
+        self._write_library_icon('atelier.png')
         try:
             self.admin.post(
                 '/raccourcis/ajouter',
