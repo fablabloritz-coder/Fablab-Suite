@@ -12,6 +12,12 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 1.5. Sous 700 px de large, le logo fait **34 px** de haut.
 1.6. Le logo est **une seule image** : l'icône et le nom sont dans l'image. On n'ajoute jamais le nom en texte à côté.
 1.7. Les liens de la barre encre sont en `#c9ccd1`.
+1.8. L'en-tête porte son propre contexte d'empilement (`position: relative`,
+`z-index: 3`) et passe donc toujours au-dessus du contenu. `.fs-onglets` pose
+`isolation: isolate` pour le fond glissant de l'onglet actif : sans ce contexte
+sur l'en-tête, le `z-index` d'un menu déroulant reste enfermé dans la barre et
+les cartes, peintes après elle, recouvrent la fin du menu. La valeur 3 reste
+sous les modales Bootstrap (1050) et sous le menu de profil (1080).
 
 ## 2. Contenu
 

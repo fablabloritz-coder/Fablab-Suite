@@ -52,6 +52,14 @@ capturée (`pageerror`), même lorsque le parcours visible réussit. Le parcours
 PretGo vérifie en plus que les deux sélecteurs de couleur mettent à jour
 l'aperçu du thème et les codes hexadécimaux.
 
+Le scénario `test_pretgo_menu.py` couvre l'empilement de l'en-tête PretGo. Il
+se connecte en administrateur, ouvre le menu « Admin » sur `/etiquettes` puis
+sur l'accueil en 1600 × 900, et vérifie pour chaque entrée que le point central
+de son rectangle appartient au menu et non à un élément de la page ; il clique
+ensuite la dernière entrée et contrôle l'arrivée sur `/admin/rentree`. Une carte
+Bootstrap (`position: relative` sans `z-index`) peinte après l'en-tête recouvrait
+la fin du menu tant que l'en-tête n'avait pas son propre contexte d'empilement.
+
 Le scénario `test_visual_regression.py` couvre les réglages d'illustration du
 launchpad côté administration et leur rendu. Il bascule l'accueil en launchpad,
 déplace les trois curseurs (vignettage, flou, voile) en vérifiant l'aperçu live,
