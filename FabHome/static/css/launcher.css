@@ -602,24 +602,32 @@ body.lz-page {
     border-radius: 3px;
 }
 
+/* Couleur du raccourci et son ton fort, pour l'icone posee sur la teinte
+   de la tuile : 3:1 au minimum sur cette teinte (WCAG AA, element
+   graphique). Le point du selecteur garde le meme ton fort. */
 .lz-sc-bleu {
     --sc-color: #2f5fe0;
+    --sc-color-fort: #2b57d2;
 }
 
 .lz-sc-vert {
     --sc-color: #1f9d55;
+    --sc-color-fort: #17753f;
 }
 
 .lz-sc-violet {
     --sc-color: #7c5cd6;
+    --sc-color-fort: #6b4cc4;
 }
 
 .lz-sc-orange {
     --sc-color: #e07a1f;
+    --sc-color-fort: #9f4d0a;
 }
 
 .lz-sc-cyan {
     --sc-color: #0e9aa7;
+    --sc-color-fort: #0b6f78;
 }
 
 .lz-shortcut-pill {
@@ -631,7 +639,7 @@ body.lz-page {
     flex: none;
     border-radius: 10px;
     background: var(--sc-tint, var(--lz-tint));
-    color: var(--sc-color);
+    color: var(--sc-color-fort, var(--sc-color));
 }
 
 body.lz-theme-dark .lz-shortcut-pill {
@@ -800,7 +808,7 @@ body.lz-theme-dark .lz-shortcut-pill {
     height: 24px;
     border: 0;
     border-radius: 50%;
-    background: var(--sc-color);
+    background: var(--sc-color-fort, var(--sc-color));
     cursor: pointer;
 }
 
@@ -2112,6 +2120,34 @@ body.lz-theme-dark .lz-foot-lien:focus {
     border-color: transparent;
     background: var(--launchpad-app-badge-bg, var(--launchpad-app-color));
     color: var(--badge-tone);
+}
+
+/* Une app de la charte prend le fond et le texte de pastille communs
+   (fabsuite-tokens.css), verifies a 4,5:1. Une app inconnue garde les
+   accents de son manifeste. */
+.launchpad-app[data-suite-app-key="fabhome"] .launchpad-app-update.is-update_available {
+    --badge-tone: var(--fs-app-home-pastille);
+    background: var(--fs-app-home);
+}
+
+.launchpad-app[data-suite-app-key="fabtrack"] .launchpad-app-update.is-update_available {
+    --badge-tone: var(--fs-app-track-pastille);
+    background: var(--fs-app-track);
+}
+
+.launchpad-app[data-suite-app-key="fabboard"] .launchpad-app-update.is-update_available {
+    --badge-tone: var(--fs-app-board-pastille);
+    background: var(--fs-app-board);
+}
+
+.launchpad-app[data-suite-app-key="pretgo"] .launchpad-app-update.is-update_available {
+    --badge-tone: var(--fs-app-pretgo-pastille);
+    background: var(--fs-app-pretgo);
+}
+
+.launchpad-app[data-suite-app-key="fabinventory"] .launchpad-app-update.is-update_available {
+    --badge-tone: var(--fs-app-inventory-pastille);
+    background: var(--fs-app-inventory);
 }
 
 .launchpad-app-update.is-update_available::before {

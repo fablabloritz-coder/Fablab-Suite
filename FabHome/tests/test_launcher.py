@@ -865,7 +865,8 @@ class FabHomeLauncherTests(unittest.TestCase):
             css = stream.read()
         self.assertEqual(
             re.findall(
-                r'\.lz-sc-([a-z]+)\s*\{\s*--sc-color:\s*(#[0-9a-f]{6});\s*\}',
+                r'\.lz-sc-([a-z]+)\s*\{\s*--sc-color:\s*(#[0-9a-f]{6});'
+                r'(?:\s*--sc-color-fort:\s*#[0-9a-f]{6};)?\s*\}',
                 css),
             expected,
             'la palette CSS a divergé de models.SHORTCUT_PALETTE')

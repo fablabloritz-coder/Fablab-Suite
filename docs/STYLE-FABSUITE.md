@@ -43,22 +43,25 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 5.2. Texte : `#292d30`. Texte secondaire : `#565d6b`.
 5.3. Accents par application :
 
-| Application | Accent clair | Accent fort |
-|---|---|---|
-| FabHome | `#f9dd70` | `#a16207` |
-| FabTrack | `#99e38a` | `#3f6212` |
-| FabBoard | `#caade5` | `#6b21a8` |
-| PretGo | `#75c4ed` | `#0369a1` |
-| FabInventory | `#fea087` | `#9a3412` |
+| Application | Accent clair | Accent fort | Texte de pastille |
+|---|---|---|---|
+| FabHome | `#f9dd70` | `#a16207` | `#8a5205` |
+| FabTrack | `#99e38a` | `#3f6212` | `#3f6212` |
+| FabBoard | `#caade5` | `#6b21a8` | `#5b1a8f` |
+| PretGo | `#75c4ed` | `#0369a1` | `#0b3d55` |
+| FabInventory | `#fea087` | `#9a3412` | `#7a2a0e` |
 
 5.4. L'accent clair sert aux fonds doux. L'accent fort sert au texte et aux liens.
+5.5. Le **texte de pastille** est un ton foncé du même accent, réservé aux pastilles :
+posé sur l'accent clair de la même application, il atteint au moins **4,5:1**.
+Les cinq valeurs sont dans `fabsuite-tokens.css` (`--fs-app-*-pastille`).
 
 ## 6. Pastilles d'état
 
 6.1. Une pastille est arrondie (rayon **999 px**), fait **22 à 24 px** de haut, avec un texte de **11 à 12 px** en graisse **700**.
 6.2. « En ligne » a un point vert et un fond vert doux.
 6.3. « À jour » a un fond neutre doux et un texte gris foncé.
-6.4. « Mise à jour disponible » a un fond plein de l'accent clair de l'application et le texte de son accent fort.
+6.4. « Mise à jour disponible » a un fond plein de l'accent clair de l'application et le texte de son **texte de pastille** (règle 5.5). Le point et la flèche de la pastille reprennent ce texte.
 6.5. « En ligne » se place dans l'en-tête, à côté du compte. La pastille de mise à jour se place à côté de « Installer l'application ».
 6.6. Les pastilles restent lisibles sur la barre encre et en thème sombre. Elles ne débordent pas entre 900 et 1100 px de large.
 
@@ -82,6 +85,21 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 
 8.1. Tout texte atteint **4,5:1** de contraste au minimum.
 8.2. Le focus clavier reste visible sur la barre encre.
+8.3. Un élément graphique qui porte une information (point d'état, flèche de pastille,
+icône de raccourci) atteint **3:1** sur le fond qui l'entoure.
+8.4. Ratios mesurés des pastilles, texte sur l'accent clair de l'app :
+
+| Application | Avant | Après |
+|---|---|---|
+| FabHome | 3,66:1 | 4,74:1 |
+| FabTrack | 4,62:1 | 4,62:1 |
+| FabBoard | 4,41:1 | 5,34:1 |
+| PretGo | 3,07:1 | 6,00:1 |
+| FabInventory | 3,69:1 | 4,89:1 |
+
+8.5. Points de couleur des raccourcis : le point du sélecteur et l'icône de la tuile
+utilisent le ton fort de la couleur de l'utilisateur. Sur la teinte de la tuile, l'icône
+atteint au moins 3:1 : bleu 4,64:1, vert 4,56:1, violet 4,67:1, orange 4,82:1, cyan 4,71:1.
 
 ## 9. Logos et pages de connexion
 

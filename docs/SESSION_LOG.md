@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-10 — Contraste des pastilles d'état
+
+**Objectif** : onzième mission sur `beta` — le bilan accessibilité relève 3,69:1 sur la pastille de FabInventory et 3,07:1 sur celle de PretGo pour un texte à 11 px. Cible WCAG AA : 4,5:1 pour le texte, 3:1 pour les éléments graphiques. Aucun tag, aucune version, `main` intacte.
+
+**Corrigé**
+- **Texte de pastille par application** : nouvel ensemble de jetons `--fs-app-*-pastille` dans les cinq copies de `fabsuite_core/static/fabsuite-tokens.css` : FabHome `#8a5205`, FabTrack `#3f6212` (inchangé), FabBoard `#5b1a8f`, PretGo `#0b3d55`, FabInventory `#7a2a0e`. Le fond reste l'accent clair de l'app.
+- **Lanceur FabHome** : `launcher.css` applique chaque paire par `data-suite-app-key`, donc sur le lanceur et sur la page des outils. Le point et la flèche de la pastille reprennent le texte. Une app inconnue garde les accents de son manifeste.
+- **Raccourcis** : chaque couleur reçoit `--sc-color-fort`, ton plus foncé de la même teinte. L'icône de la tuile et le point du sélecteur l'utilisent ; le point garde son rôle de choix de couleur.
+- **Docs** : `docs/STYLE-FABSUITE.md` gagne le texte de pastille dans le tableau des accents (règle 5.5), la règle 6.4 mise à jour, et les ratios avant/après (règle 8.4).
+
+**Ratios mesurés** (texte sur le fond de la pastille) : FabHome 3,66 → 4,74 ; FabTrack 4,62 → 4,62 ; FabBoard 4,41 → 5,34 ; PretGo 3,07 → 6,00 ; FabInventory 3,69 → 4,89.
+
+**Vérifié**
+- `FabHome/tests/test_contraste_pastilles.py` : 5 tests (4,5:1 sur les cinq paires, copies identiques, règles du lanceur, 3:1 sur les cinq tuiles, ton fort utilisé). Suite FabHome : 340 OK.
+- CI racine : OK (5 ignorés), contrat inclus. `ruff` : code 0.
+- Captures Playwright réelles du lanceur, avant (CSS de `HEAD`) et après, sur PretGo, Fabtrack, FabBoard et FabInventory : le navigateur rend 3,07 / 4,62 / 4,41 / 3,69 avant, 6,00 / 4,62 / 5,34 / 4,89 après. Tuiles de raccourci : pire cas 2,45 avant, 4,58 après. En-tête FabHome : 6,75, inchangé.
+
+**Non vérifié**
+- Pas de Docker ici : rendu sur le serveur de développement, pas sur `servlefchr`.
+- Les pastilles de FabHome ne figurent pas sur sa propre carte : mesurées dans la barre encre (6,75:1) et dans les jetons partagés.
+
+**Prochaine action** : vérifier les cinq pastilles dans le navigateur sur la bêta déployée.
+
 ## 2026-12-10 — Migration des .env existants et scripts exécutables
 
 **Objectif** : dixième mission sur `beta` — corriger deux défauts d'outillage laissés par le test réel : un `.env` existant garde `TRUSTED_PROXIES=10.83.0.0/24`, et les deux scripts n'ont pas le bit exécutable. Aucun tag, aucune version, `main` intacte.

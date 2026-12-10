@@ -64,4 +64,14 @@
     --fs-app-pretgo-strong: #0369a1;
     --fs-app-inventory: #fea087;
     --fs-app-inventory-strong: #9a3412;
+
+    /* Pastilles d'etat : ton fonce du texte de la pastille, verifie a
+       4,5:1 ou plus sur l'accent clair de la meme application (WCAG AA,
+       texte normal). Le point et la fleche reprennent cette couleur.
+       Ratio entre parentheses : texte sur le fond de la pastille. */
+    --fs-app-home-pastille: #8a5205;      /* 4,74:1 sur #f9dd70 */
+    --fs-app-track-pastille: #3f6212;     /* 4,62:1 sur #99e38a */
+    --fs-app-board-pastille: #5b1a8f;     /* 5,34:1 sur #caade5 */
+    --fs-app-pretgo-pastille: #0b3d55;    /* 6,00:1 sur #75c4ed */
+    --fs-app-inventory-pastille: #7a2a0e; /* 4,89:1 sur #fea087 */
 }
