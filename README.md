@@ -381,6 +381,30 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.23 (2026-12-11)
+
+La fenetre de configuration du centre de controle pose les deux questions de
+l'installation, sur deux lignes separees. **Connexion** est une liste
+deroulante : « Compte local » ou « SSO (OIDC) » ; la connexion reste lue dans
+`FABSUITE_OIDC_ENABLED`, sans nouvelle cle. **Exposition** est une bande de
+trois boutons, un seul actif : « Reseau local (HTTP) », « HTTPS local
+(certificat maison) » et « Nom de domaine ».
+
+Le mode choisi decide des champs visibles : les champs OIDC n'apparaissent
+qu'avec le SSO, le champ « Domaine public des applications » et l'apercu des
+cinq adresses qu'avec « Nom de domaine ». Masquer ne supprime rien : les
+valeurs saisies restent dans la fenetre et reviennent intactes au retour sur
+l'autre mode. Le bouton **Domaine public** de l'onglet Sante ouvre la meme
+fenetre sur le mode « Nom de domaine », curseur dans le champ.
+
+Le mode est enregistre dans `FABSUITE_EXPOSITION` (`local`, `https-local`,
+`domaine`) et n'est ecrit que si l'operateur clique un mode. Une installation
+qui n'a pas la cle reste lisible : domaine renseigne = mode domaine, sinon
+local.
+
+Le cache du lanceur passe en schema 25 : le GUI change est rettelecharge par
+`run_fabsuite_ssh.ps1 -Update`.
+
 ### Interface du GUI — v2.22 (2026-12-11)
 
 Le journal du GUI ne parle plus a `/var/run/docker.sock`. Chaque lecture
@@ -864,6 +888,7 @@ Une seule variable règle l'adresse publique des cinq applications :
 | Variable | Rôle | Défaut | Si absente |
 |---|---|---|---|
 | `FABSUITE_DOMAINE` | Nom de domaine public, par exemple `mawheart.fr` | Vide | Les adresses locales `IP:port` restent utilisées |
+| `FABSUITE_EXPOSITION` | Mode d'exposition choisi dans le centre de contrôle : `local`, `https-local` ou `domaine` | Déduit de `FABSUITE_DOMAINE` | Le mode est déduit (domaine renseigné = `domaine`, sinon `local`), rien n'est écrit |
 
 Renseignée, chaque application déduit son adresse : `https://fabhome.<domaine>`
 pour FabHome, puis `https://fabtrack.<domaine>`, `https://pretgo.<domaine>`,

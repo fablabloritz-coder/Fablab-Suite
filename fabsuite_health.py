@@ -61,6 +61,17 @@ NOTIFY_FORMAT_LABELS = {
 }
 NOTIFY_LIMIT = 200
 
+# Mode d'exposition choisi dans le centre de controle. Une installation
+# anterieure n'a pas cette cle : le mode est alors deduit de FABSUITE_DOMAINE,
+# sans erreur et sans ecriture.
+EXPOSITION_KEY = "FABSUITE_EXPOSITION"
+EXPOSITION_MODES = ("local", "https-local", "domaine")
+EXPOSITION_LABELS = {
+    "local": "Réseau local (HTTP)",
+    "https-local": "HTTPS local (certificat maison)",
+    "domaine": "Nom de domaine",
+}
+
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
 # d'environnement libre.
@@ -70,7 +81,7 @@ EDITABLE_ENV_KEYS = (
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
-    + (adresses.ENV_DOMAINE,)
+    + (adresses.ENV_DOMAINE, EXPOSITION_KEY)
 )
 
 
@@ -81,6 +92,36 @@ def validate_domain_setting(valeur: str) -> str:
     exactement la meme chose.
     """
     return adresses.erreur_domaine(valeur)
+
+
+def validate_exposition_setting(valeur: str) -> str:
+    """Message de refus du mode d'exposition, ou chaine vide s'il convient.
+
+    Une valeur hors liste est refusee, pas remplacee en silence : le fichier
+    d'environnement doit dire exactement le mode choisi.
+    """
+    if (valeur or "").strip().lower() in EXPOSITION_MODES:
+        return ""
+    return (
+        "Mode d'exposition inconnu : choisis « Réseau local (HTTP) », "
+        "« HTTPS local (certificat maison) » ou « Nom de domaine »."
+    )
+
+
+def deduce_exposition(env: dict[str, str]) -> tuple[str, bool]:
+    """Mode d'exposition d'un fichier lu, et presence de la cle explicite.
+
+    Sans cle, une installation existante reste lisible : un domaine
+    renseigne vaut le mode « domaine », sinon le mode local. Le second
+    booleen dit si la valeur vient du fichier ou de la deduction.
+    """
+    valeur = (env.get(EXPOSITION_KEY) or "").strip().lower()
+    if valeur in EXPOSITION_MODES:
+        return valeur, True
+    if (env.get(adresses.ENV_DOMAINE) or "").strip():
+        return "domaine", False
+    return "local", False
+
 
 BACKUP_STALE_DAYS = 7
 
@@ -1375,6 +1416,7 @@ def build_health_report(
     """
     env = parse_env(env_text)
     containers = containers or []
+    exposition, exposition_explicite = deduce_exposition(env)
 
     checks: list[dict[str, Any]] = [_check_backup(backup)]
     # `offsite=None` : appelant ancien (tests, usages sans poste Windows). Le
@@ -1447,5 +1489,11 @@ def build_health_report(
         # rendue telle quelle, meme invalide : l'operateur doit pouvoir la
         # corriger au lieu de la voir disparaitre.
         "domaine": env.get(adresses.ENV_DOMAINE, "").strip(),
+        # Mode d'exposition du formulaire : la cle quand elle existe, sinon la
+        # deduction. `exposition_explicite` evite d'ecrire une cle que
+        # l'operateur n'a pas choisie lui-meme.
+        "exposition": exposition,
+        "exposition_explicite": exposition_explicite,
+        "oidc_enabled": _env_enabled(env.get("FABSUITE_OIDC_ENABLED", "")),
         "env_error": env_error,
     }

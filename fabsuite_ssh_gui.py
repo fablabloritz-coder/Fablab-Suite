@@ -31,12 +31,14 @@ from fabsuite_health import (
     time_from_calendar,
     APP_CONTAINERS,
     EDITABLE_ENV_KEYS,
+    EXPOSITION_KEY,
     NOTIFY_FORMATS,
     NOTIFY_MENTIONS,
     build_health_report,
     container_pattern,
     parse_env,
     validate_domain_setting,
+    validate_exposition_setting,
 )
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
@@ -7175,6 +7177,11 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = adresses.normaliser_domaine(texte)
+            elif cle == EXPOSITION_KEY:
+                erreur = validate_exposition_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = texte.lower()
             propres[cle] = texte
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
