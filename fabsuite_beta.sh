@@ -242,6 +242,35 @@ compose_app() {
 
 # ─── preflight ────────────────────────────────────────────────────────────
 
+# Etat d'un dossier beta deja present, sans rien modifier.
+# libre : rien ; present : beta FabLab Suite sur beta ou main ;
+# branche_autre : beta FabLab Suite sur une autre branche ;
+# autre_canal : installation FabLab Suite d'un autre canal ;
+# etranger : dossier qui n'est pas une installation FabLab Suite.
+classer_dossier_beta() {
+  local dossier="$1" branche="" canal=""
+  [[ -e "$dossier" ]] || { echo libre; return 0; }
+  if [[ ! -d "$dossier/.git" ]] || [[ ! -f "$dossier/docker-compose.yml" ]]; then
+    echo etranger
+    return 0
+  fi
+  if [[ ! -f "$dossier/FabHome/docker-compose.beta.yml" ]]; then
+    echo autre_canal
+    return 0
+  fi
+  canal="$(env_value "$dossier/.env" FABSUITE_CHANNEL)"
+  [[ -n "$canal" ]] || canal="$(env_value "$dossier/fabsuite-ubuntu.env" FABSUITE_CHANNEL)"
+  if [[ "$canal" != "beta" ]]; then
+    echo autre_canal
+    return 0
+  fi
+  branche="$(git -C "$dossier" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  case "$branche" in
+    "$BETA_BRANCH"|main) echo present ;;
+    *) echo branche_autre ;;
+  esac
+}
+
 cmd_preflight() {
   charger_stable
   choisir_demon_suite
@@ -273,14 +302,14 @@ cmd_preflight() {
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
   echo "beta_repo=$repo"
 
-  if [[ ! -e "$BETA_DIR" ]]; then
-    echo "beta_dossier=libre"
-  elif [[ -d "$BETA_DIR/.git" ]] && \
-       [[ "$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" == "$BETA_BRANCH" ]]; then
-    echo "beta_dossier=present"
+  if [[ -d "$BETA_DIR/.git" ]]; then
+    echo "beta_branche_actuelle=$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo inconnue)"
+    echo "beta_commit=$(git -C "$BETA_DIR" rev-parse --short HEAD 2>/dev/null || echo inconnu)"
   else
-    echo "beta_dossier=occupe"
+    echo "beta_branche_actuelle=inconnue"
+    echo "beta_commit=inconnu"
   fi
+  echo "beta_dossier=$(classer_dossier_beta "$BETA_DIR")"
 
   if command -v git >/dev/null 2>&1; then
     sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "$BETA_BRANCH" 2>/dev/null)"
@@ -295,9 +324,25 @@ cmd_preflight() {
       echo "beta_reseau=ok"
       echo "beta_branche=ok"
     fi
+    local branche_cible="$BETA_BRANCH"
+    [[ -n "$sortie" ]] || branche_cible="main"
+    echo "beta_branche_cible=$branche_cible"
+    echo "beta_distant_commit=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote --heads "$repo" "refs/heads/$branche_cible" 2>/dev/null | awk '{print $1; exit}')"
   else
     echo "beta_reseau=absent"
     echo "beta_branche=inconnue"
+    echo "beta_branche_cible=$BETA_BRANCH"
+    echo "beta_distant_commit="
+  fi
+
+  local actifs=0
+  for app in "${APPS[@]}"; do
+    beta_tourne_app "$app" && actifs=$((actifs + 1))
+  done
+  if [[ $actifs -eq ${#APPS[@]} ]]; then
+    echo "beta_etat=actif"
+  else
+    echo "beta_etat=arrete"
   fi
 
   for app in "${APPS[@]}"; do
@@ -371,22 +416,16 @@ cmd_prepare() {
     fi
     if [[ "$actuelle" == "$branche" ]]; then
       if ! git -C "$BETA_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
-        echec "des fichiers locaux de la beta empechent la mise a jour. Renomme $BETA_DIR puis relance."
+        echec "des fichiers locaux de la beta bloquent la mise a jour. La beta et ses donnees sont conservees : corrige ces fichiers (git status dans $BETA_DIR) puis relance « Installer la beta »."
         return 5
       fi
     else
-      # Seul le passage beta <-> main est autorise : une autre branche garde
-      # le refus explicite de l'ancien comportement.
-      case "${actuelle:-inconnue}:$branche" in
-        "$BETA_BRANCH:main"|"main:$BETA_BRANCH") ;;
-        *)
-          echec "le dossier $BETA_DIR suit la branche '${actuelle:-inconnue}' au lieu de '$branche'. Renomme ce dossier puis relance."
-          return 3
-          ;;
-      esac
+      # Une beta existante peut suivre beta, main, ou une ancienne branche de
+      # travail : elle est mise a jour vers la branche demandee, sans etre
+      # supprimee ni recreee. Les fichiers locaux modifies, eux, bloquent.
       log "code: $BETA_DIR passe de ${actuelle:-inconnue} a $branche"
       if ! git -C "$BETA_DIR" checkout --quiet -B "$branche" FETCH_HEAD; then
-        echec "impossible de passer $BETA_DIR sur la branche $branche (fichiers locaux modifies). Renomme ce dossier puis relance."
+        echec "impossible de passer $BETA_DIR sur la branche $branche (fichiers locaux modifies). La beta et ses donnees sont conservees : corrige ces fichiers puis relance « Installer la beta »."
         return 5
       fi
     fi
@@ -395,7 +434,14 @@ cmd_prepare() {
   fi
 
   if [[ -e "$BETA_DIR" ]] && [[ -n "$(find "$BETA_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
-    echec "le dossier $BETA_DIR existe et n'est pas une copie de la branche beta. Renomme ou deplace ce dossier puis relance."
+    case "$(classer_dossier_beta "$BETA_DIR")" in
+      present|branche_autre)
+        echec "le dossier $BETA_DIR est une beta FabLab Suite (branche $(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)), mais il n'a pas de depot git utilisable. Rien n'est supprime : reinstalle la beta par le centre de controle."
+        ;;
+      *)
+        echec "le dossier $BETA_DIR n'est pas une installation FabLab Suite. Choisis un autre dossier dans « Dossiers », ou renomme celui-ci toi-meme."
+        ;;
+    esac
     return 3
   fi
 

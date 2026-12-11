@@ -292,14 +292,25 @@ def refus(faits):
             "ACTION : vérifie la connexion Internet du serveur, puis relance "
             "« Installer la bêta ». Rien n'a été modifié.",
         )
-    if faits.get("beta_dossier") == "occupe":
+    dossier = faits.get("beta_dossier", "")
+    if dossier == "autre_canal":
         chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
         return (
-            "Bêta impossible : dossier déjà occupé",
-            f"CAUSE : {chemin} existe et n'est pas une copie de la branche "
-            "beta.\n\n"
-            "ACTION : ouvre « Dossiers », renomme ou déplace ce dossier, puis "
-            "relance « Installer la bêta ». Le stable n'est pas touché.",
+            "Bêta impossible : ce dossier est le stable",
+            f"CAUSE : {chemin} est une installation FabLab Suite du canal "
+            "stable, pas une bêta.\n\n"
+            "ACTION : choisis un autre dossier dans « Dossiers » pour la bêta, "
+            "ou garde celui-ci pour le stable. Ne le renomme pas : le stable "
+            "et ses données sont là.",
+        )
+    if dossier in ("etranger", "occupe"):
+        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        return (
+            "Bêta impossible : dossier non reconnu",
+            f"CAUSE : {chemin} n'est pas une installation FabLab Suite : pas de "
+            "dépôt git ni de docker-compose.yml reconnu.\n\n"
+            "ACTION : choisis un autre dossier dans « Dossiers ». Ce dossier "
+            "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
         )
     ports = faits.get("beta_ports", "ok")
     if ports not in ("ok", ""):
@@ -313,6 +324,36 @@ def refus(faits):
             "bêta ». Le stable n'est pas touché.",
         )
     return None
+
+
+def beta_deja_a_jour(faits, branche):
+    """Vrai quand la bêta est déjà sur la branche demandée, au bon commit."""
+    if faits.get("beta_dossier") not in ("present", "branche_autre"):
+        return False
+    if faits.get("beta_etat") != "actif":
+        return False
+    if faits.get("beta_branche_actuelle") != branche:
+        return False
+    local = (faits.get("beta_commit") or "").strip()
+    distant = (faits.get("beta_distant_commit") or "").strip()
+    if not local or not distant:
+        return False
+    return distant.startswith(local) or local.startswith(distant)
+
+
+def message_beta_a_jour(faits):
+    """Texte quand la bêta est déjà à jour : rien à faire, rien n'est modifié."""
+    chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+    branche = faits.get("beta_branche_actuelle") or "inconnue"
+    commit = faits.get("beta_commit") or "inconnu"
+    return (
+        f"La bêta est déjà à jour.\n\n"
+        f"Dossier : {chemin}\n"
+        f"Branche : {branche}\n"
+        f"Commit : {commit}\n"
+        "Les cinq conteneurs bêta sont actifs.\n\n"
+        "Rien n'a été modifié."
+    )
 
 
 def cause_echec(sortie):

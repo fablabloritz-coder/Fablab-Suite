@@ -6,6 +6,42 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Une bêta installée depuis `main` est reconnue, pas refusée
+
+**Objectif** : Steven a cliqué « Installer la bêta » et le GUI a répondu
+« dossier déjà occupé : renomme ou déplace `~/fablab-suite-beta` ». Ce dossier
+était sa bêta légitime, installée depuis `main` (branche `beta` supprimée),
+avec cinq conteneurs sains. Suivre le message aurait détruit la bêta.
+
+**Fait**
+- `fabsuite_beta.sh` : `classer_dossier_beta` distingue `libre`, `present`
+  (beta sur `beta` ou `main`), `branche_autre`, `autre_canal` et `etranger`.
+  Le preflight publie `beta_branche_actuelle`, `beta_commit`,
+  `beta_branche_cible`, `beta_distant_commit` et `beta_etat`.
+- Une bêta sur une autre branche n'est plus refusée : `prepare` la bascule sur
+  la branche demandée, sans supprimer le dossier ni les données. Seuls des
+  fichiers locaux modifiés bloquent, avec un message qui ne parle plus de
+  renommer.
+- `fabsuite_beta.py` : `beta_deja_a_jour` et `message_beta_a_jour`. Le GUI
+  affiche « Bêta déjà à jour » (dossier, branche, commit) et ne reconstruit
+  rien quand tout est déjà bon. Les refus nomment ce qui a été trouvé ; le
+  dossier étranger ne conseille plus de renommer, le dossier du stable est
+  nommé comme tel.
+- Tests : `ClassementDossierBetaTest` (bash réel, dépôts git temporaires),
+  cas bêta sur `main`, sur `beta`, autre branche, canal stable, dossier
+  étranger, dossier absent, et cas « déjà à jour » côté GUI.
+- Version : GUI 2.18 -> **2.19** ; cache du lanceur 20 -> **21**.
+  `docs/CANAL_BETA.md` décrit les cinq cas et l'action de chacun.
+
+**Vérifié**
+- Tests racine complets hors `test_release_versions.py` ; `ruff` propre.
+- Sur `servlefchr`, `preflight` en lecture seule reconnaît le dossier bêta
+  comme `present` sur `main` au commit `d72fc30`, sans rien modifier.
+
+**Non vérifié**
+- Un clic réel sur « Installer la bêta » dans le GUI 2.19 avec mise à jour
+  effective : la bêta tourne et n'a pas été recréée pour ce test.
+
 ## 2026-12-11 — Le domaine se règle depuis le centre de contrôle
 
 **Objectif** : ne plus demander l'édition de `fabsuite-ubuntu.env` à la main.
