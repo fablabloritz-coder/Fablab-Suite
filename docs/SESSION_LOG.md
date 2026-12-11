@@ -6,6 +6,42 @@ action imperative.
 
 ---
 
+## 2026-12-11 — FabHome s'appelle fabhome, fabsuite reste en secours
+
+**Objectif** : FabHome est le portail d'entree de la suite, pas la suite
+entiere. Son adresse publique devient `https://fabhome.<domaine>` ; les liens
+`https://fabsuite.<domaine>` deja partages continuent de fonctionner.
+
+**Fait**
+- `fabsuite_adresses.py` et les cinq copies `fabsuite_core/adresses.py` :
+  FabHome deduit `fabhome.<domaine>` ; les quatre autres applications ne
+  changent pas. `ANCIENS_SOUS_DOMAINES` garde `fabsuite` comme ancien nom :
+  `ancienne_url_app("fabhome", ...)` le rend, et une valeur
+  `FABSUITE_DOMAINE=fabsuite.<domaine>` donne `fabhome.<domaine>` sans double
+  prefixe. Aucune suppression : l'ancien nom repond toujours.
+- Le lanceur FabHome, les liens internes et l'URL de retour SSO suivent la
+  valeur deduite, donc `fabhome.<domaine>`.
+- Centre de controle : l'apercu montre les cinq adresses, `fabhome` en tete,
+  et rappelle l'ancienne adresse `fabsuite.<domaine>`.
+- Version : GUI 2.19 -> **2.20** ; cache du lanceur 21 -> **22**. Aucune des
+  cinq applications ne change de version.
+- Docs : README (adresses publiques, GUI), `docs/MODES-INSTALLATION.md`,
+  `docs/CANAL_BETA.md`, `.env.example`, `fabsuite-ubuntu.env.example`.
+
+**Vérifié**
+- `tests/test_adresses.py` : `fabhome` deduit, les quatre autres inchanges,
+  ancien nom `fabsuite` reconnu comme alias, valeur deja prefixee sans double,
+  repli local inchange, URL de retour SSO et ligne du centre de controle.
+- `FabHome/tests/test_adresses.py` : le lanceur affiche `fabhome.<domaine>`.
+
+**Pas vérifié**
+- Aucune action sur le serveur : le certificat et l'hote proxy de `fabhome`
+  restent a faire. L'ancien nom `fabsuite` doit rester route par le proxy.
+
+**Prochaine action** : creer le nom DNS et le certificat `fabhome.mawheart.fr`,
+garder `fabsuite.mawheart.fr` dans le proxy, puis lancer l'apercu dans le
+centre de controle avant de redemarrer la suite.
+
 ## 2026-12-11 — « Mettre à jour » : moteur Docker injoignable, pas ports occupés
 
 **Objectif** : Steven a cliqué « Mettre à jour » sur le stable (GUI 2.18). Les

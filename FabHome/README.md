@@ -182,7 +182,7 @@ renvoie d'abord vers FabDesk pour fermer sa session.
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
 | `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
-| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://fabsuite.<domaine>/oidc/callback`) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://fabhome.<domaine>/oidc/callback`) |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
 
 Exemple pour un lancement direct (sans Docker) :

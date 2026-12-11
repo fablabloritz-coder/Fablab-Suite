@@ -96,6 +96,17 @@ class AdressesLanceurTest(unittest.TestCase):
         self.assertIn("https://fabtrack.mawheart.fr", html)
         self.assertNotIn("http://localhost:5000", html)
 
+    def test_fabhome_affiche_son_adresse_fabhome(self):
+        os.environ["FABSUITE_DOMAINE"] = "mawheart.fr"
+        identifiant = self.models.create_suite_app(
+            URL_INTERNE, {**MANIFESTE, "app": "fabhome", "name": "FabHome"}
+        )
+        app = next(
+            app for app in self.models.get_suite_apps()
+            if app["id"] == identifiant
+        )
+        self.assertEqual(app["browser_url"], "https://fabhome.mawheart.fr")
+
     def test_lanceur_sans_domaine_garde_le_repli_local(self):
         self._vider()
         html = self.client.get("/").get_data(as_text=True)

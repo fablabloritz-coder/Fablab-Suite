@@ -48,7 +48,7 @@ COMPOSES = (
 )
 
 URLS = {
-    "fabhome": "https://fabsuite.mawheart.fr",
+    "fabhome": "https://fabhome.mawheart.fr",
     "fabtrack": "https://fabtrack.mawheart.fr",
     "pretgo": "https://pretgo.mawheart.fr",
     "fabboard": "https://fabboard.mawheart.fr",
@@ -107,8 +107,8 @@ class DerivationTest(unittest.TestCase):
 
     def test_sous_domaine_deja_present_n_est_pas_double(self):
         self.assertEqual(
-            adresses.url_app("fabhome", "fabsuite.mawheart.fr"),
-            "https://fabsuite.mawheart.fr",
+            adresses.url_app("fabhome", "fabhome.mawheart.fr"),
+            "https://fabhome.mawheart.fr",
         )
         self.assertEqual(
             adresses.url_app("fabtrack", "fabtrack.mawheart.fr"),
@@ -118,6 +118,28 @@ class DerivationTest(unittest.TestCase):
         self.assertEqual(
             adresses.url_app("pretgo", "fabsuite.mawheart.fr"),
             "https://pretgo.fabsuite.mawheart.fr",
+        )
+
+    def test_fabhome_prend_fabhome_et_garde_l_ancien_nom(self):
+        # Nouvelle adresse deduite pour FabHome ; les quatre autres ne changent pas.
+        self.assertEqual(
+            adresses.url_app("fabhome", "mawheart.fr"),
+            "https://fabhome.mawheart.fr",
+        )
+        # Ancien nom encore valable, pour les liens deja partages.
+        self.assertEqual(
+            adresses.ancienne_url_app("fabhome", "mawheart.fr"),
+            "https://fabsuite.mawheart.fr",
+        )
+        self.assertEqual(adresses.ancienne_url_app("fabtrack", "mawheart.fr"), "")
+        # Une valeur deja prefixee par l'ancien nom ne produit pas de double prefixe.
+        self.assertEqual(
+            adresses.url_app("fabhome", "fabsuite.mawheart.fr"),
+            "https://fabhome.mawheart.fr",
+        )
+        self.assertEqual(
+            adresses.ancienne_url_app("fabhome", "fabsuite.mawheart.fr"),
+            "https://fabsuite.mawheart.fr",
         )
 
     def test_valeur_invalide_refusee(self):
@@ -138,7 +160,7 @@ class DerivationTest(unittest.TestCase):
     def test_url_de_retour_oidc(self):
         self.assertEqual(
             adresses.url_retour_oidc("fabhome", "mawheart.fr"),
-            "https://fabsuite.mawheart.fr/oidc/callback",
+            "https://fabhome.mawheart.fr/oidc/callback",
         )
         self.assertEqual(
             adresses.url_retour_oidc("pretgo", "mawheart.fr", "retour"),
@@ -175,7 +197,7 @@ class DerivationTest(unittest.TestCase):
         }
         config = oidc.configuration_depuis_env(env)
         self.assertIsNotNone(config)
-        self.assertEqual(config.redirect_url, "https://fabsuite.mawheart.fr/oidc/callback")
+        self.assertEqual(config.redirect_url, "https://fabhome.mawheart.fr/oidc/callback")
 
     def test_oidc_url_ecrite_a_la_main_garde_la_priorite(self):
         oidc = _charger_oidc()
