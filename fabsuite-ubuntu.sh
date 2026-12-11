@@ -36,7 +36,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-11-reseaux-par-canal-v33"
+HELPER_VERSION="2026-12-11-moteur-ecrit-v34"
 
 usage() {
   cat <<'EOF'
@@ -885,6 +885,17 @@ set_env_var() {
   fi
 }
 
+# Valeur d'une cle du fichier d'environnement, avec espaces autour du `=` et
+# commentaire de fin de ligne. Vide si la cle est absente.
+valeur_env_fichier() {
+  local cle="$1" fichier="${2:-${ENV_FILE:-}}" brut=""
+  [[ -n "$fichier" && -f "$fichier" ]] || return 0
+  brut="$(sed -n -E "s/^[[:space:]]*${cle}[[:space:]]*=[[:space:]]*//p" "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
+
 ensure_docker_security_profile() {
   # Docker snap : le profil AppArmor du snap refuse no-new-privileges et les
   # conteneurs bouclent (snapd LP#1908448). On desactive l'option pour ce cas
@@ -904,13 +915,12 @@ ensure_docker_security_profile() {
 
   FABSUITE_NO_NEW_PRIVILEGES="false"
   export FABSUITE_NO_NEW_PRIVILEGES
-  set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"
-  if [[ "${FABSUITE_SNAP_NOTICE_SHOWN:-0}" != "1" ]]; then
-    echo "[suite] Docker snap detecte : le profil AppArmor du snap refuse no-new-privileges."
-    echo "[suite] FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $ENV_FILE (les conteneurs demarrent)."
-    echo "[suite] Recommande : installer Docker depuis le depot apt (voir docs/ACCES_TLS.md)."
-    FABSUITE_SNAP_NOTICE_SHOWN=1
+  # Valeur deja correcte dans le fichier : aucune ecriture, aucun message.
+  if [[ "$(valeur_env_fichier FABSUITE_NO_NEW_PRIVILEGES)" == "false" ]]; then
+    return 0
   fi
+  set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"
+  echo "[suite] Docker snap detecte : no-new-privileges desactive pour que les conteneurs demarrent (FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $ENV_FILE)."
 }
 
 # Le cookie de session n'est Secure que si TRUSTED_PROXIES couvre la passerelle
@@ -1297,20 +1307,38 @@ choisir_demon_suite_sans_script() {
 }
 
 choisir_demon_suite() {
-  local hote=""
+  local hote="" selecteur="${SCRIPT_DIR}/scripts/docker_suite_host.sh"
   if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
     export DOCKER_HOST="$FABSUITE_DOCKER_HOST"
     return 0
   fi
-  if [[ -f "${SCRIPT_DIR}/scripts/docker_suite_host.sh" ]]; then
-    hote="$(sh "${SCRIPT_DIR}/scripts/docker_suite_host.sh" 2>/dev/null || true)"
+  if [[ -f "$selecteur" ]]; then
+    hote="$(sh "$selecteur" 2>/dev/null || true)"
   fi
   if [[ -z "$hote" ]]; then
     hote="$(choisir_demon_suite_sans_script || true)"
+    # Le GUI copie le helper seul : le dossier scripts/ manque alors. On le dit
+    # une seule fois par commande, avec le moteur trouve, sans le repeter.
+    if [[ -n "$hote" && ! -f "$selecteur" && "${FABSUITE_SCRIPTS_SIGNALES:-0}" != "1" ]]; then
+      echo "[suite] dossier scripts/ absent : moteur Docker deduit de la suite (${hote})."
+      FABSUITE_SCRIPTS_SIGNALES=1
+    fi
   fi
   if [[ -n "$hote" && "$hote" != "${DOCKER_HOST:-}" ]]; then
     export DOCKER_HOST="$hote"
   fi
+}
+
+# Le moteur retenu va dans le fichier d'environnement : le GUI, les timers et
+# les commandes suivantes visent le meme demon sans dependre de
+# /var/run/docker.sock. Valeur deja correcte : aucune ecriture, aucun message.
+retenir_moteur_docker() {
+  local hote="${DOCKER_HOST:-}"
+  [[ -n "$hote" ]] || return 0
+  [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]] || return 0
+  [[ "$(valeur_env_fichier DOCKER_HOST)" == "$hote" ]] && return 0
+  set_env_var DOCKER_HOST "$hote"
+  echo "[suite] moteur Docker retenu : $hote (ecrit dans $ENV_FILE)."
 }
 
 # Socket que le CLI Docker vise vraiment. Sans DOCKER_HOST, c'est celui des
@@ -1330,12 +1358,8 @@ verifier_moteur_docker() {
   moteur_docker_repond && return 0
   local socket
   socket="$(socket_docker_vise)"
-  echo "ERROR: moteur Docker injoignable (socket ${socket})."
-  echo "  Aucun conteneur de la suite n'est visible par ce moteur : les ports ne sont pas la cause."
-  echo "  Deux moteurs peuvent coexister sur ce serveur : celui du snap et celui des paquets apt."
-  echo "  Fix: nommer le moteur qui sert la suite, puis relancer :"
-  echo "    FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
-  echo "  Fix: verifier les demons : snap services docker ; systemctl status docker"
+  # Une seule ligne : le socket essaye, la cause probable et la marche a suivre.
+  echo "ERROR: moteur Docker injoignable (socket ${socket}) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install (verifier : snap services docker)"
   return 1
 }
 
@@ -1387,6 +1411,7 @@ load_env() {
 
   # Choix du demon Docker qui fait deja tourner la suite.
   choisir_demon_suite
+  retenir_moteur_docker
 
   # Docker snap ou apt : ajuste no-new-privileges avant tout demarrage.
   ensure_docker_security_profile
@@ -3212,9 +3237,7 @@ check_port_free() {
   # Un moteur injoignable rend `docker ps` muet : chaque port passerait pour un
   # occupant inconnu. Nommer la cause avant de parler des ports.
   if ! moteur_docker_repond; then
-    echo "ERROR: [$app] moteur Docker injoignable ($(socket_docker_vise))."
-    echo "  Les ports ne sont pas en cause : la suite n'est pas visible par ce moteur."
-    echo "  Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
+    echo "ERROR: [$app] moteur Docker injoignable ($(socket_docker_vise)) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
     return 1
   fi
 
