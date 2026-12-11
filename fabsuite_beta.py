@@ -306,7 +306,8 @@ def refus(faits):
         occupes = ports.split(":", 1)[1] if ":" in ports else ports
         return (
             "Bêta impossible : ports déjà utilisés",
-            f"CAUSE : les ports {occupes} sont déjà occupés sur le serveur.\n\n"
+            f"CAUSE : les ports {occupes} sont déjà utilisés par un autre "
+            "service du serveur.\n\n"
             "ACTION : clique sur « Revenir au stable » pour arrêter une bêta "
             "déjà lancée, ou libère ces ports, puis relance « Installer la "
             "bêta ». Le stable n'est pas touché.",

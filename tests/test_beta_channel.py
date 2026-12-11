@@ -303,6 +303,101 @@ class ScriptBetaTest(unittest.TestCase):
             self.assertIn(nom, self.script)
 
 
+class DemonDockerTest(unittest.TestCase):
+    """Deux demons Docker peuvent coexister : choisir celui qui sert la suite.
+
+    Cas de `servlefchr` le 11 decembre 2026 : apt prend /var/run/docker.sock, la
+    suite reste dans le demon du snap. Le controle des ports prenait alors les
+    conteneurs beta pour un occupant inconnu.
+    """
+
+    def setUp(self):
+        import socket
+
+        if not hasattr(socket, "AF_UNIX"):
+            self.skipTest("socket UNIX indisponible sous Windows")
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dossier = Path(self._tmp.name)
+        self.bin = self.dossier / "bin"
+        self.bin.mkdir()
+        self.socket_snap = self.dossier / "snap.docker.sock"
+        self.socket_apt = self.dossier / "docker.sock"
+        self.socket_autre = self.dossier / "aucun.sock"
+        for chemin in (self.socket_snap, self.socket_apt, self.socket_autre):
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.bind(str(chemin))
+            sock.close()
+        faux = self.bin / "docker"
+        faux.write_text(
+            "#!/bin/sh\n"
+            'case "$DOCKER_HOST" in\n'
+            "  *aucun*) exit 0 ;;\n"
+            "  *) echo fabhome-beta ;;\n"
+            "esac\n",
+            encoding="utf-8",
+        )
+        faux.chmod(0o755)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _lancer(self, **extra):
+        environ = dict(os.environ)
+        environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
+        environ.pop("DOCKER_HOST", None)
+        environ.pop("FABSUITE_DOCKER_HOST", None)
+        environ.update(extra)
+        return subprocess.run(
+            ["sh", str(ROOT / "scripts" / "docker_suite_host.sh")],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=30,
+        )
+
+    def test_demon_nomme_par_l_operateur_est_retenu(self):
+        hote = f"unix://{self.socket_snap}"
+        resultat = self._lancer(FABSUITE_DOCKER_HOST=hote)
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), hote)
+
+    def test_docker_host_deja_defini_est_retenu(self):
+        hote = f"unix://{self.socket_apt}"
+        resultat = self._lancer(DOCKER_HOST=hote)
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), hote)
+
+    def test_socket_absent_est_ignore(self):
+        resultat = self._lancer(FABSUITE_DOCKER_HOST="unix:///tmp/absent.sock")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertEqual(resultat.stdout.strip(), "")
+
+    def test_aucun_conteneur_de_la_suite(self):
+        resultat = self._lancer(
+            FABSUITE_DOCKER_HOST=f"unix://{self.socket_autre}"
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertEqual(resultat.stdout.strip(), "")
+
+    def test_les_deux_scripts_choisissent_le_demon(self):
+        for nom in ("fabsuite_beta.sh", "fabsuite-ubuntu.sh"):
+            texte = (ROOT / nom).read_text(encoding="utf-8")
+            self.assertIn("docker_suite_host.sh", texte)
+            self.assertIn("choisir_demon_suite", texte)
+
+    def test_beta_choisit_avant_le_controle_des_ports(self):
+        texte = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        preflight = texte.split("cmd_preflight()", 1)[1].split(
+            "cmd_prepare()", 1
+        )[0]
+        self.assertIn("choisir_demon_suite", preflight)
+        self.assertLess(
+            preflight.index("choisir_demon_suite"),
+            preflight.index("port_occupe"),
+        )
+
+
 class DecouverteStableTest(unittest.TestCase):
     """Le fichier d'environnement stable peut vivre hors du dossier de code.
 

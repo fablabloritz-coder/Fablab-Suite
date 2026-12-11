@@ -6,6 +6,48 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Bêta bloquée : deux démons Docker, choisir celui de la suite
+
+**Objectif** : débloquer « Installer la bêta » sur `servlefchr`. Le contrôle
+annonçait les ports 3101, 5655, 5100, 5680 et 5690 occupés, alors que c'était la
+bêta elle-même qui les tenait.
+
+**Cause**
+- Le 11 décembre à 07:21, `docker.socket` d'apt a pris `/var/run/docker.sock`
+  (mise à jour de Docker). La suite, stable compris, tourne dans le démon du
+  snap, qui a perdu son socket.
+- Le GUI et le script parlaient donc au démon d'apt. `beta_tourne_app` ne
+  voyait pas `fabhome-beta`, et `port_occupe` désignait la bêta comme un
+  occupant inconnu.
+
+**Fait**
+- `scripts/docker_suite_host.sh` : rend le `DOCKER_HOST` du premier démon local
+  qui fait tourner un conteneur de la suite (`FABSUITE_DOCKER_HOST`,
+  `DOCKER_HOST`, socket du snap, socket par défaut). Sans suite visible, rien
+  ne change : une première installation garde le démon par défaut.
+- `fabsuite_beta.sh` : `choisir_demon_suite` avant `preflight`, `install`,
+  `stop` et `repair-env`.
+- `fabsuite-ubuntu.sh` : même choix dans `load_env` et `load_env_readonly`,
+  pour que le stable et ses timers visent le même démon.
+- `fabsuite_beta.py` : le refus « ports occupés » parle d'« un autre service du
+  serveur », plus d'un occupant inconnu.
+- Tests : `DemonDockerTest` (6 cas : démon nommé, `DOCKER_HOST`, socket absent,
+  aucun conteneur, choix dans les deux scripts, ordre avant le contrôle des
+  ports).
+- Docs : `docs/CANAL_BETA.md` (section « Deux démons Docker (snap et apt) ») et
+  `docs/ACCES_TLS.md`.
+
+**Vérifié**
+- `bash -n` sur les deux scripts, `ruff check`, `python -m unittest
+  tests.test_beta_channel`.
+- Sur `servlefchr` : socket du démon snap `unix:///run/snap.docker/docker.sock`,
+  cinq ports bêta en 200 après réinstallation depuis `main`.
+
+**Prochaine action** : ouvrir `http://servlefchr:5100` et vérifier l'en-tête
+PretGo 1.33.3 (filet bleu en haut, onglets à droite du logo).
+
+---
+
 ## 2026-12-10 — PretGo 1.33.3 : l'en-tête de la maquette validée
 
 **Objectif** : refaire la coquille de l'en-tête PretGo selon la maquette que
