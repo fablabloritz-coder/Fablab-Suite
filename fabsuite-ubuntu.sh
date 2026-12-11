@@ -890,10 +890,14 @@ ensure_docker_security_profile() {
   # conteneurs bouclent (snapd LP#1908448). On desactive l'option pour ce cas
   # seulement ; une installation apt garde le durcissement complet.
   local detector="${SCRIPT_DIR}/scripts/docker_snap_check.sh"
-  [[ -f "$detector" ]] || return 0
-
-  local kind
-  kind="$(sh "$detector" 2>/dev/null || echo apt)"
+  local kind="apt"
+  if [[ -f "$detector" ]]; then
+    kind="$(sh "$detector" 2>/dev/null || echo apt)"
+  elif [[ -d /snap/docker || -d /var/snap/docker ]]; then
+    # Le GUI copie le helper seul dans ~/fabsuite-installer : le detecteur
+    # manque alors. Le dossier du snap nomme le moteur sans lui.
+    kind="snap"
+  fi
   if [[ "$kind" != "snap" ]]; then
     return 0
   fi
@@ -1259,11 +1263,39 @@ ensure_pretgo_token() {
   echo "[env] Generated shared PRETGO_API_TOKEN in $ENV_FILE (PretGo + FabBoard)"
 }
 
+# Un seul moteur Docker pour la suite, nomme explicitement.
+#
 # Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
 # decembre 2026, apt a pris /var/run/docker.sock ; la suite, servie par le snap,
 # est devenue invisible et un demarrage a echoue sur des ports occupes par ses
 # propres conteneurs. On utilise le demon qui fait deja tourner la suite ; sans
 # suite visible, on garde le demon par defaut.
+#
+# Le GUI copie le helper seul dans ~/fabsuite-installer : le dossier scripts/
+# manque alors. Le choix se fait donc aussi sans ce script, avec la meme liste
+# de sockets (FABSUITE_DOCKER_SOCKETS pour la remplacer).
+SOQUETS_SUITE_PAR_DEFAUT="unix:///run/snap.docker/docker.sock unix:///var/snap/docker/current/run/docker.sock unix:///var/run/docker.sock unix:///run/docker.sock"
+
+demon_montre_suite() {
+  local hote="$1"
+  case "$hote" in
+    unix://*) [[ -S "${hote#unix://}" ]] || return 1 ;;
+  esac
+  docker -H "$hote" ps --format '{{.Names}}' 2>/dev/null \
+    | grep -qE '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'
+}
+
+choisir_demon_suite_sans_script() {
+  local hote
+  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+    if demon_montre_suite "$hote"; then
+      printf '%s\n' "$hote"
+      return 0
+    fi
+  done
+  return 1
+}
+
 choisir_demon_suite() {
   local hote=""
   if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
@@ -1273,9 +1305,38 @@ choisir_demon_suite() {
   if [[ -f "${SCRIPT_DIR}/scripts/docker_suite_host.sh" ]]; then
     hote="$(sh "${SCRIPT_DIR}/scripts/docker_suite_host.sh" 2>/dev/null || true)"
   fi
+  if [[ -z "$hote" ]]; then
+    hote="$(choisir_demon_suite_sans_script || true)"
+  fi
   if [[ -n "$hote" && "$hote" != "${DOCKER_HOST:-}" ]]; then
     export DOCKER_HOST="$hote"
   fi
+}
+
+# Socket que le CLI Docker vise vraiment. Sans DOCKER_HOST, c'est celui des
+# paquets apt ; le demon du snap ecoute /run/snap.docker/docker.sock.
+socket_docker_vise() {
+  printf '%s\n' "${DOCKER_HOST:-unix:///var/run/docker.sock}"
+}
+
+moteur_docker_repond() {
+  docker info --format '{{.ServerVersion}}' >/dev/null 2>&1
+}
+
+# Un moteur injoignable ne veut pas dire « ports occupes » : la suite n'est
+# simplement pas visible. Nommer la cause, le socket essaye et la marche a
+# suivre, au lieu d'accuser les ports.
+verifier_moteur_docker() {
+  moteur_docker_repond && return 0
+  local socket
+  socket="$(socket_docker_vise)"
+  echo "ERROR: moteur Docker injoignable (socket ${socket})."
+  echo "  Aucun conteneur de la suite n'est visible par ce moteur : les ports ne sont pas la cause."
+  echo "  Deux moteurs peuvent coexister sur ce serveur : celui du snap et celui des paquets apt."
+  echo "  Fix: nommer le moteur qui sert la suite, puis relancer :"
+  echo "    FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
+  echo "  Fix: verifier les demons : snap services docker ; systemctl status docker"
+  return 1
 }
 
 load_env() {
@@ -3148,6 +3209,15 @@ check_port_free() {
   port="$(port_for_app "$app")"
   [[ -z "$port" ]] && return 0
 
+  # Un moteur injoignable rend `docker ps` muet : chaque port passerait pour un
+  # occupant inconnu. Nommer la cause avant de parler des ports.
+  if ! moteur_docker_repond; then
+    echo "ERROR: [$app] moteur Docker injoignable ($(socket_docker_vise))."
+    echo "  Les ports ne sont pas en cause : la suite n'est pas visible par ce moteur."
+    echo "  Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
+    return 1
+  fi
+
   # Check if the port is already in use by something other than this app's container.
   local service
   service="$(service_name_for_app "$app")"
@@ -3506,6 +3576,8 @@ run_reset_password() {
 run_install() {
   require_cmd git
   require_docker_compose
+  # Un moteur injoignable ne doit pas produire cinq erreurs de ports.
+  verifier_moteur_docker || exit 1
   mkdir -p "$INSTALL_DIR"
 
   local failed=""

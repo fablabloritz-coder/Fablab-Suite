@@ -193,12 +193,43 @@ port_occupe() {
   fi
 }
 
+# Un seul moteur Docker pour la suite, nomme explicitement.
+#
 # Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
 # decembre 2026, apt a pris /var/run/docker.sock et la beta, servie par le snap,
 # est devenue invisible.
 # Le controle des ports la prenait alors pour un occupant inconnu, et le GUI
 # proposait d'arreter une beta introuvable. On utilise le demon qui fait deja
 # tourner la suite ; sans suite visible, on garde le demon par defaut.
+#
+# Le GUI copie ce script seul dans ~/fabsuite-installer : le dossier scripts/
+# manque alors. Le choix se fait donc aussi sans lui
+# (FABSUITE_DOCKER_SOCKETS pour nommer d'autres sockets).
+SOQUETS_SUITE_PAR_DEFAUT="unix:///run/snap.docker/docker.sock unix:///var/snap/docker/current/run/docker.sock unix:///var/run/docker.sock unix:///run/docker.sock"
+
+demon_montre() {
+  local hote="$1"
+  local motif="$2"
+  case "$hote" in
+    unix://*) [[ -S "${hote#unix://}" ]] || return 1 ;;
+  esac
+  docker -H "$hote" ps --format '{{.Names}}' 2>/dev/null | grep -qE "$motif"
+}
+
+choisir_demon_suite_sans_script() {
+  local hote motif
+  for motif in '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)-beta$' \
+               '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'; do
+    for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+      if demon_montre "$hote" "$motif"; then
+        printf '%s\n' "$hote"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
 choisir_demon_suite() {
   local hote=""
   if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
@@ -209,12 +240,33 @@ choisir_demon_suite() {
     hote="$(sh "$SCRIPT_DIR/scripts/docker_suite_host.sh" --beta 2>/dev/null || true)"
   fi
   if [[ -z "$hote" ]]; then
+    hote="$(choisir_demon_suite_sans_script || true)"
+  fi
+  if [[ -z "$hote" ]]; then
     return 0
   fi
   if [[ "$hote" != "${DOCKER_HOST:-}" ]]; then
     export DOCKER_HOST="$hote"
     log "docker: conteneurs de la suite trouves sur $hote"
   fi
+}
+
+# Socket que le CLI Docker vise vraiment (voir INSTALL_UBUNTU.md).
+socket_docker_vise() {
+  printf '%s\n' "${DOCKER_HOST:-unix:///var/run/docker.sock}"
+}
+
+moteur_docker_repond() {
+  docker info --format '{{.ServerVersion}}' >/dev/null 2>&1
+}
+
+# Un moteur injoignable ne veut pas dire « ports occupes ».
+verifier_moteur_docker() {
+  moteur_docker_repond && return 0
+  local socket
+  socket="$(socket_docker_vise)"
+  echec "moteur Docker injoignable (socket ${socket}). Les ports ne sont pas en cause : aucun conteneur de la suite n'est visible par ce moteur. Nomme le moteur avec FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock, puis relance « Installer la beta »."
+  return 1
 }
 
 compose_app() {
@@ -354,6 +406,13 @@ cmd_preflight() {
       ports_occupes+=("$port")
     fi
   done
+  # Sans moteur joignable, tout port parait tenu par un inconnu : dire que le
+  # moteur est injoignable plutot que d'accuser les ports.
+  if ! moteur_docker_repond; then
+    echo "beta_engine=injoignable:$(socket_docker_vise)"
+    echo "beta_ports=injoignable:$(socket_docker_vise)"
+    return 0
+  fi
   if [[ ${#ports_occupes[@]} -eq 0 ]]; then
     echo "beta_ports=ok"
   else
@@ -732,6 +791,7 @@ cmd_install() {
   local app bloque="" sauvegarde
   charger_stable
   choisir_demon_suite
+  verifier_moteur_docker || return 2
   refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."

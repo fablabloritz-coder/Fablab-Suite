@@ -99,6 +99,42 @@ l'environnement de l'autre.
 sans ce refus, il recréerait les conteneurs stables avec les réglages de la
 bêta. `fabsuite_beta.sh` refuse l'inverse (dossier ou environnement stable).
 
+### Un seul moteur Docker, nommé
+
+Un serveur Ubuntu peut avoir deux moteurs Docker : celui du paquet `snap` et
+celui des paquets `apt`. Chacun écoute son socket :
+
+| Moteur | Socket | Rôle sur `servlefchr` |
+|---|---|---|
+| snap | `/run/snap.docker/docker.sock` | la suite FabLab (stable et bêta) |
+| apt | `/var/run/docker.sock` | Nginx Proxy Manager, frigoscan |
+
+La suite utilise **un seul** de ces moteurs : celui qui fait déjà tourner ses
+conteneurs. Les scripts le choisissent seuls et l'annoncent. Pour le nommer à
+la main, utilisez `FABSUITE_DOCKER_HOST` :
+
+```bash
+FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh status
+```
+
+Un `docker ps` vide alors que les applications répondent veut dire « mauvais
+moteur », pas « rien ne tourne ». Un `install` dans cet état s'arrête sur :
+
+```
+ERROR: moteur Docker injoignable (socket unix:///var/run/docker.sock).
+```
+
+Ce message nomme le socket essayé. Il ne parle pas des ports : dans ce cas,
+les ports sont tenus par les conteneurs de la suite, pas par un intrus.
+
+Pour retrouver le bon moteur :
+
+```bash
+snap services docker         # le moteur du snap
+systemctl status docker      # le moteur des paquets apt
+ls -l /run/snap.docker/docker.sock /var/run/docker.sock
+```
+
 ### Sous-réseaux Docker : une plage par canal
 
 Les deux canaux peuvent tourner sur le **même moteur Docker**. Pour cela,

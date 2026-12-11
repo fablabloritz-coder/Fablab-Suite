@@ -6,6 +6,61 @@ action imperative.
 
 ---
 
+## 2026-12-11 — « Mettre à jour » : moteur Docker injoignable, pas ports occupés
+
+**Objectif** : Steven a cliqué « Mettre à jour » sur le stable (GUI 2.18). Les
+cinq applications ont été refusées sur leurs ports, alors que c'étaient leurs
+propres conteneurs qui les tenaient, et rien n'a redémarré.
+
+**Cause** : deux défauts, une même origine. Le GUI copie le helper seul dans
+`~/fabsuite-installer`, où le dossier `scripts/` n'existe pas.
+- `choisir_demon_suite` ne trouvait pas `scripts/docker_suite_host.sh` et
+  laissait `DOCKER_HOST` vide : le CLI visait `/var/run/docker.sock`, absent.
+  Le moteur qui sert la suite est celui du snap,
+  `/run/snap.docker/docker.sock`. `docker ps` muet, donc chaque port a paru
+  tenu par un inconnu (`check_port_free`), puis `print_status` a affiché
+  l'erreur d'API en fin de log.
+- `ensure_docker_security_profile` ne trouvait pas
+  `scripts/docker_snap_check.sh` et gardait `no-new-privileges:true` : sur le
+  Docker du snap, cette option fait échouer tout `exec` (« exec
+  /entrypoint.sh: operation not permitted ») et les cinq conteneurs bouclaient.
+
+**Fait**
+- `fabsuite-ubuntu.sh` : `choisir_demon_suite_sans_script` (même liste de
+  sockets, `FABSUITE_DOCKER_SOCKETS` pour la remplacer) ; le profil snap est
+  reconnu par `/snap/docker` quand le détecteur manque.
+- `verifier_moteur_docker` : « ERROR: moteur Docker injoignable (socket …) »,
+  le socket essayé, la marche à suivre. Appelé au début de `install` et dans
+  `check_port_free`, avant toute accusation de port.
+- `fabsuite_beta.sh` : même choix sans `scripts/`, même vérification dans
+  `cmd_install`, `beta_ports=injoignable:<socket>` au lieu de `occupe`.
+- `fabsuite_beta.py` : ce cas devient un refus qui nomme le moteur.
+- Docs : `INSTALL_UBUNTU.md`, section « Un seul moteur Docker, nommé ».
+- Tests : `MessageMoteurDockerTest` (7 cas : message qui nomme le socket sans
+  accuser les ports, ordre avant `ss`, avant `start_app`, moteur choisi sans
+  `scripts/`, profil snap reconnu sans détecteur).
+
+**Vérifié sur `servlefchr`**
+- Diagnostic en lecture seule : le `dockerd` du snap (pid 280371) tient les dix
+  conteneurs de la suite ; celui d'apt tient Nginx Proxy Manager et frigoscan ;
+  `/run/docker.sock` absent, `/run/snap.docker/docker.sock` vivant.
+- Réparation : `scripts/` copié dans `~/fabsuite-installer`, puis `stop`,
+  `install`, `update`. `install` et `update` rendent 0 ; cinq conteneurs sains ;
+  cinq ports en 200 ; bases de mêmes tailles qu'avant (FabHome 126 976 o,
+  Fabtrack 446 464 o, PretGo 897 024 o, FabBoard 110 592 o, FabInventory
+  1 658 880 o).
+- Stable recréé sur `10.83.1.0/24` à `10.83.5.0/24` ; bêta intacte sur
+  `10.83.21.0/24` à `10.83.25.0/24`.
+- Snapshots : `suite-2026-12-11-200008` (avant tout arrêt) et
+  `suite-2026-12-11-200908` (pré-mise à jour), tous deux `statut: ok`.
+
+**Reste** : `/run/docker.sock` (moteur apt) n'est toujours pas recréé. Nginx
+Proxy Manager fonctionne, mais son API n'a pas de chemin. Un
+`systemctl restart docker.service docker.socket` la rétablit, au prix d'un bref
+redémarrage de NPM et frigoscan : à faire à un moment calme.
+
+---
+
 ## 2026-12-11 — Une bêta installée depuis `main` est reconnue, pas refusée
 
 **Objectif** : Steven a cliqué « Installer la bêta » et le GUI a répondu
