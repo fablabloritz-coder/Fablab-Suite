@@ -16,6 +16,8 @@ import re
 from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 
+from fabsuite_core import adresses
+
 from flask import (
     Blueprint,
     current_app,
@@ -258,6 +260,10 @@ def _registered_link(app):
 
 
 def _pretgo_browser_url(apps):
+    # Domaine public d'abord : c'est le seul produit par FABSUITE_DOMAINE.
+    url = adresses.url_app('pretgo')
+    if url:
+        return url
     for app in apps:
         if (app.get('app_id') or '').strip() == 'pretgo':
             url = _registered_link(app)
@@ -395,7 +401,7 @@ def _tools(settings, apps):
     tiles = []
     for tool in TOOLS:
         app = registered.get(tool['app_id']) or {}
-        url = _registered_link(app) or _browser_url(
+        url = adresses.url_app(tool['app_id']) or _registered_link(app) or _browser_url(
             _setting('PRETGO_URL') if tool['app_id'] == 'pretgo' else ''
         ) or tool['fallback_url']
         style = _tool_background(settings, tool['app_id'], app)

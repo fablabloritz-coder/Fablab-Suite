@@ -18,6 +18,8 @@ import unicodedata
 from datetime import datetime
 from typing import Any, Iterable
 
+import fabsuite_adresses as adresses
+
 # Conteneurs attendus, dans l'ordre d'affichage. Le nom Docker peut etre
 # prefixe par le projet compose (`fabsuite-fabhome-1`) : on cherche le motif.
 APP_CONTAINERS = (
@@ -747,6 +749,15 @@ def _check_trusted_proxies(
     )
 
 
+# Port local de chaque application quand aucun domaine n'est renseigne.
+PORTS_APP = {
+    "fabhome": ("FABHOME_PORT", 3001),
+    "fabtrack": ("FABTRACK_PORT", 5555),
+    "pretgo": ("PRETGO_PORT", 5000),
+    "fabboard": ("FABBOARD_PORT", 5580),
+    "fabinventory": ("FABINVENTORY_PORT", 5590),
+}
+
 # Variable Compose qui règle la mémoire de chaque application.
 MEMORY_LIMIT_VARS = {
     "fabhome": "FABHOME_MEM_LIMIT",
@@ -921,6 +932,84 @@ def _check_containers(
             )
         )
     return checks
+
+
+def _adresse_locale(env: dict[str, str], app_id: str, hote: str) -> str:
+    """Adresse de repli d'une application : hôte:port, sans domaine."""
+    cle, defaut = PORTS_APP[app_id]
+    port = str(env.get(cle) or "").strip()
+    if not port.isdigit():
+        port = str(defaut)
+    return f"http://{hote or 'localhost'}:{port}"
+
+
+def _check_adresses(
+    env: dict[str, str], hote: str = "", env_error: str = ""
+) -> dict[str, Any]:
+    """Adresses des cinq applications, deduites de FABSUITE_DOMAINE.
+
+    Domaine renseigne : une ligne verte liste les cinq adresses publiques.
+    Domaine vide : une information liste les adresses locales (repli). Un
+    domaine invalide demande une correction, sans rien bloquer. Fichier
+    d'environnement illisible : les adresses ne sont pas connues, donc
+    attention au lieu d'une fausse information.
+    """
+    noms = dict(APP_CONTAINERS)
+    if env_error:
+        return _check(
+            "adresses",
+            "Adresses des applications",
+            "attention",
+            cause=(
+                "Le fichier d'environnement n'a pas pu être lu "
+                f"({env_error}) : les adresses publiques ne sont pas connues."
+            ),
+            action=(
+                "Clique sur « Rafraîchir l'état ». Si le message persiste, "
+                "vérifie le fichier fabsuite-ubuntu.env sur le serveur."
+            ),
+        )
+    valeur = str(env.get(adresses.ENV_DOMAINE) or "").strip()
+    domaine = adresses.normaliser_domaine(valeur)
+    if domaine:
+        liste = ", ".join(
+            f"{noms[app_id]} {url}"
+            for app_id, url in adresses.urls_suite(domaine).items()
+        )
+        return _check(
+            "adresses",
+            "Adresses des applications",
+            "ok",
+            detail=f"Domaine {domaine} : {liste}.",
+        )
+    if valeur:
+        return _check(
+            "adresses",
+            "Adresses des applications",
+            "attention",
+            cause=(
+                f"FABSUITE_DOMAINE={valeur} n'est pas un nom de domaine "
+                "valide : les adresses locales restent utilisees."
+            ),
+            action=(
+                "Corrige FABSUITE_DOMAINE dans le fichier d'environnement "
+                "(par exemple mawheart.fr), puis redemarre la suite."
+            ),
+        )
+    locales = ", ".join(
+        f"{noms[app_id]} {_adresse_locale(env, app_id, hote)}"
+        for app_id in adresses.APP_IDS
+    )
+    return _check(
+        "adresses",
+        "Adresses des applications",
+        "info",
+        detail=(
+            "FABSUITE_DOMAINE est vide : adresses locales " + locales + ". "
+            "Renseigne FABSUITE_DOMAINE (par exemple mawheart.fr), puis "
+            "redemarre la suite pour passer en https."
+        ),
+    )
 
 
 def _check_oidc(env: dict[str, str], env_file: str, env_error: str = "") -> dict[str, Any]:
@@ -1262,6 +1351,7 @@ def build_health_report(
     pretgo_logs: str = "",
     icons_count: int | None = None,
     icon_error: str = "",
+    hote: str = "",
     generated_at: str = "",
 ) -> dict[str, Any]:
     """Assemble le journal de sante complet.
@@ -1307,6 +1397,7 @@ def build_health_report(
         pretgo and str(pretgo.get("state", "")).lower() == "running"
     )
     checks.append(_check_oidc(env, env_file, env_error))
+    checks.append(_check_adresses(env, hote, env_error))
     controle_proxies = _check_trusted_proxies(env, env_file)
     if controle_proxies is not None:
         checks.append(controle_proxies)

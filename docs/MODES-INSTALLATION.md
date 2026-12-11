@@ -66,6 +66,47 @@ un vrai nom public : une IP ou un nom en `.local`, `.lan` ou `.internal` est
 refusé par FabHome, parce qu'aucune autorité publique ne délivre de certificat
 pour ces noms (`FabHome/routes/tls_access.py`).
 
+### Une variable pour les adresses publiques
+
+Une seule variable, `FABSUITE_DOMAINE`, règle l'adresse publique des cinq
+applications. Chacune la déduit seule, sans adresse écrite à la main :
+
+| `FABSUITE_DOMAINE` | Adresses déduites |
+|---|---|
+| vide | Adresses locales `http://<serveur>:<port>`, comportement d'avant |
+| `mawheart.fr` | `https://fabsuite.mawheart.fr` (FabHome), `https://fabtrack.mawheart.fr`, `https://pretgo.mawheart.fr`, `https://fabboard.mawheart.fr`, `https://fabinventory.mawheart.fr` |
+
+Ce que la variable change :
+
+- les liens du lanceur FabHome pointent vers le domaine ;
+- l'URL de retour SSO est déduite (`https://<nom>.<domaine>/oidc/callback`)
+  quand `FABHOME_OIDC_REDIRECT_URL` ou l'équivalent n'est pas renseignée ;
+- le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne
+  « Adresses des applications ». Domaine vide, la même ligne montre les
+  adresses locales.
+
+Ce qu'elle ne fait pas : elle ne crée ni les noms DNS, ni le certificat, ni la
+route du proxy. Caddy (niveau 3) ou Nginx Proxy Manager doivent déjà répondre
+sur ces cinq noms.
+
+Priorités, pour éviter les surprises :
+
+- **avec un domaine**, les liens publics suivent le domaine, y compris quand
+  une application n'est pas encore enregistrée dans FabHome ;
+- **sans domaine**, rien ne change : `IP:port`, `FABHOME_REGISTER_HOST` et
+  `*_URL` gardent leur rôle actuel ;
+- **seule l'URL de retour SSO** écrite à la main (`*_OIDC_REDIRECT_URL`) garde
+  la priorité sur la déduction : c'est un contrat avec le fournisseur
+  d'identité ;
+- l'URL stockée dans `suite_apps.url` reste l'adresse interne que FabHome
+  interroge (elle est écrite par le helper d'installation, jamais saisie à la
+  main). Elle ne sert plus de lien quand le domaine est renseigné.
+
+Changer de domaine = changer cette ligne dans `fabsuite-ubuntu.env`, puis
+redémarrer la suite ; aucune réinstallation. Le bouton « Redemarrer » du GUI
+SSH et `./fabsuite-ubuntu.sh restart` recréent les conteneurs avec le fichier
+courant (`docker compose up -d`), donc la nouvelle valeur s'applique.
+
 ## 3. Les six combinaisons
 
 L'identification et l'exposition sont indépendantes : chaque ligne du tableau
@@ -87,7 +128,9 @@ conditions pour la colonne SSO :
   est en `https://` et la question ne se pose pas ;
 - le fournisseur doit être joignable depuis les conteneurs (découverte
   `.well-known/openid-configuration` et échange du code), pas seulement depuis
-  le navigateur.
+  le navigateur ;
+- sans `FABSUITE_DOMAINE` ni URL de retour écrite à la main, le SSO reste
+  inactif : l'URL de retour ne peut pas être déduite.
 
 En HTTP, les mots de passe et les jetons circulent en clair sur le réseau : le
 profil « Local + SSO » fonctionne, mais il n'est pas recommandé au-delà d'un
@@ -123,7 +166,8 @@ réseau fermé et de confiance.
 
 - **Pour qui** : accès depuis l'extérieur du lycée, avec peu d'administrateurs.
 - **Ce qu'il faut** : cinq noms DNS, les ports 80 et 443 joignables depuis
-  Internet, `TLS_DOMAIN` et `TLS_EMAIL`.
+  Internet, `TLS_DOMAIN` et `TLS_EMAIL`, et `FABSUITE_DOMAINE` pour que les
+  liens et le retour SSO suivent le domaine.
 - **Ce qui change** : une adresse par application en `https://` avec un
   certificat public ; le cookie de session passe en `Secure`.
 - **À faire à la main** : les enregistrements DNS, la redirection des ports sur
@@ -200,6 +244,11 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 - Installation : `INSTALL_UBUNTU.md`, `fabsuite-ubuntu.env.example`, et le
   formulaire SSO du centre de contrôle (`fabsuite_health.py`, `web/js/app.js`,
   `health_save_env`).
+- Adresses publiques : `fabsuite_adresses.py`, copie identique dans les cinq
+  `fabsuite_core/adresses.py`, transmise par `docker-compose.yml`
+  (`FABSUITE_DOMAINE`, `FABSUITE_APP_ID`) ; dérivation testée dans
+  `tests/test_adresses.py`. La ligne « Adresses des applications » du centre de
+  contrôle est vérifiée par `tests/test_adresses.py`.
 
 ## 7. Ce qui n'a pas été vérifié
 
@@ -212,3 +261,8 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 - L'import du certificat local sur Windows, macOS, iOS et Android.
 - Le démarrage réel de Caddy en Docker : aucun binaire `docker` dans
   l'environnement de développement.
+- `FABSUITE_DOMAINE` derrière un vrai Nginx Proxy Manager et un vrai certificat :
+  la dérivation est testée, mais aucun nom public n'a été basculé dans cette
+  session. La bascule d'un vrai domaine n'a pas été mesurée.
+- La page santé a été rendue en local par Playwright (domaine renseigné et
+  variable vide), pas branchée à un serveur SSH réel.

@@ -6,6 +6,66 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Une seule source de vérité pour les adresses des cinq apps
+
+**Objectif** : remplacer les adresses `IP:port` écrites à la main par une
+variable d'exposition unique, `FABSUITE_DOMAINE`, pour que les apps trouvent
+leurs adresses publiques et que changer de domaine demande une ligne et un
+redémarrage, sans réinstallation.
+
+**Fait**
+- `fabsuite_adresses.py` : dérivation pure. Domaine renseigné, chaque app
+  obtient `https://<nom>.<domaine>` (`fabsuite` pour FabHome) ; vide, aucune
+  adresse n'est déduite et le repli local `IP:port` reste utilisé. Une valeur
+  déjà préfixée n'est pas doublée ; une IP, un nom sans point ou un libellé
+  invalide est refusé.
+- Cinq copies `fabsuite_core/adresses.py`, identiques octet pour octet ;
+  `tests/test_adresses.py` le vérifie.
+- `fabsuite_core/oidc.py` : quand `FABSUITE_OIDC_REDIRECT_URL` est vide,
+  l'URL de retour est déduite du domaine et de `FABSUITE_APP_ID`. Une URL
+  écrite à la main garde la priorité, et sans domaine le SSO reste inactif
+  comme avant.
+- `FabHome/models.py` : le lien du lanceur (`browser_url`) prend le domaine ;
+  l'URL stockée reste l'adresse interne que FabHome interroge.
+- `fabsuite_health.py` : ligne « Adresses des applications » dans le centre de
+  contrôle, cinq adresses résolues (domaine) ou locales (variable vide).
+- Compose racine et composes par application : `FABSUITE_DOMAINE` et
+  `FABSUITE_APP_ID` transmis aux cinq services. `.env.example` et
+  `fabsuite-ubuntu.env.example` documentent la variable.
+- `docs/MODES-INSTALLATION.md` §2 (variable, priorités, ce qu'elle ne fait
+  pas), README (tableau et retour SSO) et cette entrée.
+- `fabsuite-ubuntu.sh` : `restart` passe de `docker compose restart` à
+  `docker compose up -d`. Un `restart` gardait l'environnement du premier
+  démarrage : la nouvelle valeur de `FABSUITE_DOMAINE` (et des variables SSO
+  enregistrées par le GUI) ne s'appliquait pas. Le bouton « Redemarrer » du
+  GUI appelle cette action.
+- FabHome 1.42.0, notes et changelog générés ; aucune autre version changée.
+
+**Vérifié**
+- `tests/test_adresses.py` : 17 tests OK (dérivation, OIDC, centre de
+  contrôle, copies identiques, refus d'une IP en dur dans les fichiers de
+  configuration, présence de `FABSUITE_DOMAINE` et `FABSUITE_APP_ID`).
+- Suite racine identique à la CI (932 tests, `test_release_versions.py`
+  exclu) : OK, 5 ignorés. Suite FabHome complète : 342 tests OK.
+- Captures Playwright du centre de contrôle, domaine `mawheart.fr` puis
+  variable vide : `captures/sante-adresses-domaine.png` et
+  `captures/sante-adresses-locales.png`. Le rendu utilise le vrai `app.js` et
+  le vrai `build_health_report` ; le pont eel est simulé.
+- `changelog_gen.py --app ./FabHome --check` : à jour.
+
+**Non vérifié**
+- Aucun vrai domaine basculé, ni certificat, ni Nginx Proxy Manager : la
+  dérivation est testée, pas le HTTPS réel.
+- Le centre de contrôle n'a pas été branché à un serveur SSH réel : les deux
+  captures viennent d'un pont local simulé.
+- `./fabsuite-ubuntu.sh restart` n'a pas été exécuté : le script est vérifié
+  par `bash -n` et les tests racine, sans Docker.
+- Aucun `docker compose` exécuté (pas de binaire Docker ici).
+
+**Prochaine action** : après fusion, renseigner `FABSUITE_DOMAINE` sur le
+serveur, puis vérifier la ligne « Adresses des applications » et les cinq
+liens du lanceur.
+
 ## 2026-12-11 — Documentation : deux choix d'installation, pas trois
 
 **Objectif** : documenter les modes d'installation avec le schéma de Steven,

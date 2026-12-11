@@ -3568,8 +3568,11 @@ run_restart() {
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
     if repo_exists "$app"; then
-      echo "[$app] docker compose restart"
-      with_repo "$app" restart || { echo "WARNING: [$app] restart failed"; failed="$failed $app"; }
+      # `up -d` recreates a container whose environment changed ; `restart`
+      # would keep the values of the first creation. C'est ce qui applique
+      # FABSUITE_DOMAINE et les variables SSO apres une modification du fichier.
+      echo "[$app] docker compose up -d (reprend la configuration)"
+      with_repo "$app" up -d || { echo "WARNING: [$app] restart failed"; failed="$failed $app"; }
     else
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi

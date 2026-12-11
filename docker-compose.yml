@@ -78,6 +78,9 @@ services:
     pids_limit: 256
     cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabhome
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
@@ -147,6 +150,9 @@ services:
     pids_limit: 256
     cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabtrack
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
@@ -212,6 +218,9 @@ services:
     pids_limit: 256
     cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: pretgo
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
@@ -288,6 +297,9 @@ services:
     pids_limit: 256
     cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabboard
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
@@ -368,6 +380,9 @@ services:
     pids_limit: 256
     cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabinventory
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}

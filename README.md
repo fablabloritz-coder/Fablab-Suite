@@ -839,6 +839,31 @@ En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (va
 | fabboard | 5580 → 5580 | `FABBOARD_PORT` |
 | fabinventory | 5590 → 5590 | `FABINVENTORY_PORT` |
 
+### Adresses publiques et domaine
+
+Une seule variable règle l'adresse publique des cinq applications :
+
+| Variable | Rôle | Défaut | Si absente |
+|---|---|---|---|
+| `FABSUITE_DOMAINE` | Nom de domaine public, par exemple `mawheart.fr` | Vide | Les adresses locales `IP:port` restent utilisées |
+
+Renseignée, chaque application déduit son adresse : `https://fabsuite.<domaine>`
+pour FabHome, puis `https://fabtrack.<domaine>`, `https://pretgo.<domaine>`,
+`https://fabboard.<domaine>` et `https://fabinventory.<domaine>`. Le lanceur
+FabHome affiche ces liens, et l'URL de retour SSO est déduite quand
+`*_OIDC_REDIRECT_URL` est vide. Le centre de contrôle du GUI SSH montre les cinq
+adresses résolues (ligne « Adresses des applications »).
+
+Avec un domaine, les liens publics suivent le domaine. Sans domaine,
+`FABHOME_REGISTER_HOST` et les adresses `IP:port` continuent de faire comme
+avant. Seule l'URL de retour SSO écrite à la main (`*_OIDC_REDIRECT_URL`)
+garde la priorité : c'est un contrat avec le fournisseur d'identité. L'URL
+stockée dans `suite_apps.url` reste l'adresse interne que FabHome interroge ;
+elle est écrite par le helper d'installation, jamais saisie à la main.
+Changer d'exposition demande une ligne et un redémarrage, sans réinstallation.
+Détail :
+[`docs/MODES-INSTALLATION.md`](docs/MODES-INSTALLATION.md) §2.
+
 ### Authentification unique FabDesk (OIDC, optionnel)
 
 Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par les cinq applications.
@@ -853,7 +878,7 @@ locale et déconnexion inchangées.
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC, lue via `.well-known/openid-configuration` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
 | `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client OIDC de l'application | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret d'un client confidentiel ; vide pour un client public en PKCE seul | Non | Vide | Aucun secret n'est envoyé : le flux PKCE reste utilisé |
-| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://`. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://<nom>.<domaine>/oidc/callback`) | Oui, si le SSO est activé et sans domaine | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvre la session d'administration | Non, mais sans lui aucun compte SSO n'administre | Vide | Le compte est authentifié puis refusé avec un message ; la connexion locale reste disponible |
 
 Exemple pour un lancement direct (sans Docker), avec un client par application :
