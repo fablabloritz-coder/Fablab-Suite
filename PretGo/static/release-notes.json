@@ -9,7 +9,8 @@
         "Rien d'autre ne change : mêmes libellés, même ordre, mêmes icônes de 20 px, mêmes couleurs, même hauteur de 32 px, mêmes pastilles. Le logo, les onglets et le bloc Connexion ne bougent pas.",
         "6 px est le maximum tenable à 1440 px avec les six actions et une pastille d'alertes « 99+ » : au-delà, la barre déborde. Sans pastille, 12 px tiendraient.",
         "La barre ne déborde pas et ne revient pas à la ligne à 1920, 1440 et 1366 px. Sous 1440 px, le tiroir vertical garde son écart de 6 px : rien ne change là."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.7"
     },
     {
       "version": "1.33.6",
