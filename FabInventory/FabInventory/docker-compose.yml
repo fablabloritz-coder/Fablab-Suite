@@ -12,6 +12,9 @@ services:
     volumes:
       - fabinventory-data:/data
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      - FABSUITE_APP_ID=fabinventory
+      - FABSUITE_DOMAINE=${FABSUITE_DOMAINE:-}
       - SECRET_KEY=${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - FABSUITE_SESSION_IDLE_MINUTES=${FABSUITE_SESSION_IDLE_MINUTES:-120}

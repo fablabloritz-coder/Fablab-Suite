@@ -5,6 +5,7 @@ import os
 import json
 import logging
 import re
+from fabsuite_core import adresses
 from fabsuite_core.schema import (
     assert_min_schema_version,
     get_schema_version,
@@ -1252,7 +1253,10 @@ def get_suite_apps():
     for r in rows:
         r['capabilities'] = json.loads(r['capabilities'])
         r['widgets_json'] = json.loads(r['widgets_json'])
-        r['browser_url'] = _browser_url(r['url'])
+        # Lien du lanceur : domaine public quand FABSUITE_DOMAINE est
+        # renseigne. L'URL stockee reste l'adresse interne que FabHome
+        # interroge (IP:port) : c'est le repli quand le domaine est vide.
+        r['browser_url'] = adresses.url_app(r.get('app_id')) or _browser_url(r['url'])
     return rows
 
 

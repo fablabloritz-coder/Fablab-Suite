@@ -12,7 +12,9 @@ Variables d'environnement lues par :func:`configuration_depuis_env` :
 - ``FABSUITE_OIDC_CLIENT_ID``    : identifiant du client OIDC ;
 - ``FABSUITE_OIDC_CLIENT_SECRET``: secret du client (facultatif : un client
   public utilise PKCE seul) ;
-- ``FABSUITE_OIDC_REDIRECT_URL`` : URL de retour enregistrée chez le fournisseur ;
+- ``FABSUITE_OIDC_REDIRECT_URL`` : URL de retour enregistrée chez le fournisseur.
+  Vide, elle est déduite de ``FABSUITE_DOMAINE`` et de ``FABSUITE_APP_ID``
+  (``https://<nom>.<domaine>/oidc/callback``) ;
 - ``FABSUITE_OIDC_ADMIN_GROUP``  : groupe dont l'appartenance donne le rôle admin.
 
 Le module ne lit aucun secret en dur et n'ouvre aucune connexion à l'import.
@@ -40,6 +42,35 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlencode
+
+
+def _module_adresses():
+    """Importe `adresses` avec ou sans paquet.
+
+    Les tests de contrat chargent ce fichier seul, sans paquet : l'import
+    relatif échouerait alors, donc on charge la copie voisine par son chemin.
+    """
+    try:
+        from . import adresses as module
+        return module
+    except ImportError:
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        nom = "fabsuite_core_adresses_oidc"
+        module = sys.modules.get(nom)
+        if module is None:
+            spec = importlib.util.spec_from_file_location(
+                nom, Path(__file__).with_name("adresses.py")
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            sys.modules[nom] = module
+        return module
+
+
+ADRESSES = _module_adresses()
 
 logger = logging.getLogger("fabsuite_core.oidc")
 
@@ -241,6 +272,12 @@ def configuration_depuis_env(environ=None) -> OidcConfig | None:
     issuer = _normaliser_issuer(lire(ENV_ISSUER))
     client_id = lire(ENV_CLIENT_ID)
     redirect_url = lire(ENV_REDIRECT_URL)
+    if not redirect_url:
+        # Aucune URL écrite à la main : on la déduit du domaine public. Changer
+        # d'exposition ne demande alors qu'un redémarrage, sans réinstaller.
+        redirect_url = ADRESSES.url_retour_oidc(
+            lire(ADRESSES.ENV_APP_ID), lire(ADRESSES.ENV_DOMAINE)
+        )
     if not issuer or not client_id or not redirect_url:
         logger.warning("OIDC : configuration incomplète (émetteur, client ou retour manquant)")
         return None

@@ -6907,6 +6907,7 @@ exit 0
             pretgo_logs=pretgo_logs,
             icons_count=icons,
             icon_error=icon_error,
+            hote=str(self.state.get("host") or ""),
             offsite=self.offsite_status(),
         )
         rapport["remote_dir"] = remote_dir

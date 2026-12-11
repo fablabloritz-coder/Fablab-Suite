@@ -182,7 +182,7 @@ renvoie d'abord vers FabDesk pour fermer sa session.
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
 | `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
-| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://fabsuite.<domaine>/oidc/callback`) |
 | `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
 
 Exemple pour un lancement direct (sans Docker) :
@@ -287,6 +287,18 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.42.0 — 2026-12-11
+
+#### Adresses publiques déduites d'un seul domaine
+
+- Une seule variable, FABSUITE_DOMAINE, donne l'adresse publique des cinq applications : https://fabsuite.<domaine> pour FabHome, puis https://fabtrack.<domaine>, https://pretgo.<domaine>, https://fabboard.<domaine> et https://fabinventory.<domaine>. Vide, les adresses locales IP:port restent utilisées.
+- Les liens du lanceur suivent le domaine, y compris pour une application pas encore enregistrée dans FabHome. L'URL de retour SSO est déduite quand *_OIDC_REDIRECT_URL est vide ; une URL écrite à la main garde la priorité.
+- Le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne « Adresses des applications » ; domaine vide, il montre les adresses locales et demande une vérification si le fichier d'environnement est illisible. Changer de domaine = changer une ligne et redémarrer, sans réinstaller.
+- Tests : variable vide, domaine simple, point final, sous-domaine déjà présent, valeur invalide, port ignoré, copie identique dans les cinq fabsuite_core, refus d'une IP en dur dans les fichiers de configuration, liens du lanceur avec et sans domaine.
+- Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement (import et URL de retour SSO) ; leurs versions ne changent pas dans cette livraison.
+
+---
 
 ### v1.41.1 — 2026-12-10
 
