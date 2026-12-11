@@ -9,11 +9,11 @@ Une seule variable d'exposition, ``FABSUITE_DOMAINE`` (par exemple
 - ``https://fabboard.<domaine>`` ;
 - ``https://fabinventory.<domaine>``.
 
-FabHome garde son ancienne adresse ``https://fabsuite.<domaine>`` : les deux
-adresses pointent vers FabHome, ``fabhome`` est la nouvelle, ``fabsuite`` reste
-pour les liens deja partages. L'ancien nom n'est plus deduit, seulement reconnu ;
-une valeur ``FABSUITE_DOMAINE`` deja prefixee par ``fabsuite.`` donne bien
-``fabhome``.
+FabHome est le portail d'entree : son adresse porte son nom, pas celui de la
+suite. L'ancien nom ``fabsuite.<domaine>`` a ete supprime le 11 decembre 2026
+(hote proxy et DNS) : il n'est plus une adresse valable et n'est jamais affiche.
+Une valeur ``FABSUITE_DOMAINE`` qui contient encore ``fabsuite.<domaine>`` est
+normalisee vers ``fabhome.<domaine>``, sans double prefixe.
 
 Vide, aucune adresse n'est deduite : les appelants gardent leur adresse locale
 (``IP:port``) et la suite se comporte comme avant. Une valeur deja prefixee par
@@ -44,9 +44,9 @@ SOUS_DOMAINES = (
 )
 APP_IDS = tuple(app_id for app_id, _sous_domaine in SOUS_DOMAINES)
 
-# Anciens noms publics, gardes pour les liens deja partages. Ils ne sont
-# jamais deduits par ``domaine_app`` ; ``ancienne_url_app`` les rend.
-ANCIENS_SOUS_DOMAINES = {"fabhome": ("fabsuite",)}
+# Prefixe deja present dans une valeur enregistree, retire avant la
+# deduction. Il ne produit jamais d'adresse affichee : l'ancien nom est mort.
+PREFIXES_RETIRES = ("fabsuite",)
 
 SCHEMA = "https"
 CHEMIN_RETOUR_OIDC = "/oidc/callback"
@@ -115,8 +115,8 @@ def domaine_app(app_id, domaine=None) -> str:
 
     ``domaine=None`` lit ``FABSUITE_DOMAINE`` ; une chaine vide explicite
     desactive la deduction. Un domaine deja prefixe par le sous-domaine de
-    l'application est garde tel quel, jamais double. Une valeur prefixee par
-    ``fabsuite.`` (ancien nom de FabHome) donne ``fabhome``.
+    l'application est garde tel quel, jamais double. Une valeur qui contient
+    encore l'ancien prefixe ``fabsuite.`` donne ``fabhome``.
     """
     if domaine is None:
         domaine = os.environ.get(ENV_DOMAINE, "")
@@ -125,11 +125,13 @@ def domaine_app(app_id, domaine=None) -> str:
     sous_domaine = dict(SOUS_DOMAINES).get(cle, "")
     if not base or not sous_domaine:
         return ""
-    for ancien in ANCIENS_SOUS_DOMAINES.get(cle, ()):
+    for ancien in PREFIXES_RETIRES:
         if base == ancien or base.startswith(ancien + "."):
-            # fabsuite.mawheart.fr -> fabhome.mawheart.fr
-            base = sous_domaine + base[len(ancien):]
+            # fabsuite.mawheart.fr -> mawheart.fr, puis fabhome.mawheart.fr
+            base = base[len(ancien):].lstrip(".")
             break
+    if not base:
+        return ""
     if base == sous_domaine or base.startswith(sous_domaine + "."):
         return base
     return f"{sous_domaine}.{base}"
@@ -139,25 +141,6 @@ def url_app(app_id, domaine=None) -> str:
     """Adresse publique d'une application, ou chaine vide sans domaine."""
     nom = domaine_app(app_id, domaine)
     return f"{SCHEMA}://{nom}" if nom else ""
-
-
-def ancienne_url_app(app_id, domaine=None) -> str:
-    """Ancienne adresse publique encore acceptee, ou chaine vide.
-
-    FabHome repond toujours sur ``https://fabsuite.<domaine>`` : les liens
-    deja partages ne cassent pas. Les quatre autres applications n'ont pas
-    d'ancien nom.
-    """
-    if domaine is None:
-        domaine = os.environ.get(ENV_DOMAINE, "")
-    base = normaliser_domaine(domaine)
-    cle = str(app_id or "").strip().lower()
-    anciens = ANCIENS_SOUS_DOMAINES.get(cle, ())
-    if not base or not anciens:
-        return ""
-    ancien = anciens[0]
-    hote = base if base == ancien or base.startswith(ancien + ".") else f"{ancien}.{base}"
-    return f"{SCHEMA}://{hote}"
 
 
 def urls_suite(domaine=None) -> dict[str, str]:

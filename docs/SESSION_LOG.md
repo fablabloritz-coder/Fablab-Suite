@@ -6,41 +6,65 @@ action imperative.
 
 ---
 
-## 2026-12-11 — FabHome s'appelle fabhome, fabsuite reste en secours
+## 2026-12-11 — L'ancien nom fabsuite est retire
 
-**Objectif** : FabHome est le portail d'entree de la suite, pas la suite
-entiere. Son adresse publique devient `https://fabhome.<domaine>` ; les liens
-`https://fabsuite.<domaine>` deja partages continuent de fonctionner.
+**Objectif** : Steven a tranche : `fabsuite` n'a jamais ete partage, la suite
+est encore en periode de test. L'ancien nom a ete supprime cote serveur (hote
+proxy et zone DNS) le 11 decembre 2026. Une adresse « toujours valable » qui ne
+repond plus est pire que rien.
 
 **Fait**
-- `fabsuite_adresses.py` et les cinq copies `fabsuite_core/adresses.py` :
-  FabHome deduit `fabhome.<domaine>` ; les quatre autres applications ne
-  changent pas. `ANCIENS_SOUS_DOMAINES` garde `fabsuite` comme ancien nom :
-  `ancienne_url_app("fabhome", ...)` le rend, et une valeur
-  `FABSUITE_DOMAINE=fabsuite.<domaine>` donne `fabhome.<domaine>` sans double
-  prefixe. Aucune suppression : l'ancien nom repond toujours.
-- Le lanceur FabHome, les liens internes et l'URL de retour SSO suivent la
-  valeur deduite, donc `fabhome.<domaine>`.
-- Centre de controle : l'apercu montre les cinq adresses, `fabhome` en tete,
-  et rappelle l'ancienne adresse `fabsuite.<domaine>`.
-- Version : GUI 2.19 -> **2.20** ; cache du lanceur 21 -> **22**. Aucune des
-  cinq applications ne change de version.
-- Docs : README (adresses publiques, GUI), `docs/MODES-INSTALLATION.md`,
-  `docs/CANAL_BETA.md`, `.env.example`, `fabsuite-ubuntu.env.example`.
+- `fabsuite_adresses.py` et les cinq copies : `ANCIENS_SOUS_DOMAINES` et
+  `ancienne_url_app` retires. Seule reste `PREFIXES_RETIRES` : une valeur
+  `FABSUITE_DOMAINE` qui contient encore `fabsuite.<domaine>` est ramenee au
+  domaine nu, puis chaque application deduit son nom (`fabhome.<domaine>` pour
+  FabHome), sans que l'ancien nom soit affiche.
+- Aperçu du centre de controle : les cinq adresses seulement, `fabhome` en tete.
+  La ligne « Ancienne adresse de FabHome, toujours valable » est retiree.
+- Docs : README, `docs/MODES-INSTALLATION.md`, exemples d'environnement : plus
+  aucune mention de `fabsuite.<domaine>` comme adresse. Ce journal garde la
+  trace datee de la suppression.
+- Version : GUI 2.20 -> **2.21** ; cache du lanceur 22 -> **23**. Aucune version
+  d'application ne change.
 
 **Vérifié**
 - `tests/test_adresses.py` : `fabhome` deduit, les quatre autres inchanges,
-  ancien nom `fabsuite` reconnu comme alias, valeur deja prefixee sans double,
-  repli local inchange, URL de retour SSO et ligne du centre de controle.
-- `FabHome/tests/test_adresses.py` : le lanceur affiche `fabhome.<domaine>`.
+  domaine vide en repli local, `fabsuite.mawheart.fr` -> `fabhome.mawheart.fr`,
+  aucune assertion sur une ancienne adresse.
+- Aperçu ouvert dans le navigateur : cinq lignes, aucune sixieme.
 
 **Pas vérifié**
-- Aucune action sur le serveur : le certificat et l'hote proxy de `fabhome`
-  restent a faire. L'ancien nom `fabsuite` doit rester route par le proxy.
+- Rien sur le serveur : `fabsuite.mawheart.fr` est deja supprime cote proxy et
+  DNS ; la correction ne touche a aucune machine.
 
 **Prochaine action** : creer le nom DNS et le certificat `fabhome.mawheart.fr`,
-garder `fabsuite.mawheart.fr` dans le proxy, puis lancer l'apercu dans le
-centre de controle avant de redemarrer la suite.
+puis regler le domaine dans le centre de controle et redemarrer la suite.
+
+## 2026-12-11 — FabHome s'appelle fabhome
+
+**Objectif** : FabHome est le portail d'entree de la suite, pas la suite
+entiere. Son adresse publique devient `https://fabhome.<domaine>` ; les quatre
+autres applications gardent leur nom.
+
+**Fait**
+- `fabsuite_adresses.py` et les cinq copies : FabHome deduit
+  `fabhome.<domaine>`. Une valeur `FABSUITE_DOMAINE` deja prefixee par
+  `fabsuite.` donne `fabhome.<domaine>` sans double prefixe.
+- Le lanceur FabHome, les liens internes et l'URL de retour SSO suivent la
+  valeur deduite.
+- Centre de controle : l'apercu montre les cinq adresses, `fabhome` en tete.
+- Version : GUI 2.19 -> **2.20** ; cache du lanceur 21 -> **22**. Aucune des
+  cinq applications ne change de version.
+- Docs : README, `docs/MODES-INSTALLATION.md`, `docs/CANAL_BETA.md`,
+  `.env.example`, `fabsuite-ubuntu.env.example`.
+
+**Vérifié**
+- `tests/test_adresses.py`, `FabHome/tests/test_adresses.py`, apercu navigateur.
+
+**Pas vérifié**
+- Aucune action sur le serveur.
+
+**Prochaine action** : voir l'entree precedente, qui retire l'ancien nom.
 
 ## 2026-12-11 — « Mettre à jour » : moteur Docker injoignable, pas ports occupés
 

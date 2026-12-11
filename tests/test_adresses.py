@@ -116,30 +116,25 @@ class DerivationTest(unittest.TestCase):
         )
         # Un autre prefixe reste un prefixe du domaine de base.
         self.assertEqual(
-            adresses.url_app("pretgo", "fabsuite.mawheart.fr"),
-            "https://pretgo.fabsuite.mawheart.fr",
+            adresses.url_app("pretgo", "fablab.mawheart.fr"),
+            "https://pretgo.fablab.mawheart.fr",
         )
 
-    def test_fabhome_prend_fabhome_et_garde_l_ancien_nom(self):
+    def test_fabhome_prend_fabhome_et_normalise_l_ancien_prefixe(self):
         # Nouvelle adresse deduite pour FabHome ; les quatre autres ne changent pas.
         self.assertEqual(
             adresses.url_app("fabhome", "mawheart.fr"),
             "https://fabhome.mawheart.fr",
         )
-        # Ancien nom encore valable, pour les liens deja partages.
-        self.assertEqual(
-            adresses.ancienne_url_app("fabhome", "mawheart.fr"),
-            "https://fabsuite.mawheart.fr",
-        )
-        self.assertEqual(adresses.ancienne_url_app("fabtrack", "mawheart.fr"), "")
-        # Une valeur deja prefixee par l'ancien nom ne produit pas de double prefixe.
+        # Une valeur deja enregistree avec l'ancien prefixe est normalisee,
+        # sans double prefixe.
         self.assertEqual(
             adresses.url_app("fabhome", "fabsuite.mawheart.fr"),
             "https://fabhome.mawheart.fr",
         )
         self.assertEqual(
-            adresses.ancienne_url_app("fabhome", "fabsuite.mawheart.fr"),
-            "https://fabsuite.mawheart.fr",
+            adresses.url_app("pretgo", "fabsuite.mawheart.fr"),
+            "https://pretgo.mawheart.fr",
         )
 
     def test_valeur_invalide_refusee(self):

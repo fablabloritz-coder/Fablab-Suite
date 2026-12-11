@@ -292,7 +292,7 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 #### Adresses publiques déduites d'un seul domaine
 
-- Une seule variable, FABSUITE_DOMAINE, donne l'adresse publique des cinq applications : https://fabsuite.<domaine> pour FabHome, puis https://fabtrack.<domaine>, https://pretgo.<domaine>, https://fabboard.<domaine> et https://fabinventory.<domaine>. Vide, les adresses locales IP:port restent utilisées.
+- Une seule variable, FABSUITE_DOMAINE, donne l'adresse publique des cinq applications : https://fabhome.<domaine> pour FabHome, puis https://fabtrack.<domaine>, https://pretgo.<domaine>, https://fabboard.<domaine> et https://fabinventory.<domaine>. Vide, les adresses locales IP:port restent utilisées.
 - Les liens du lanceur suivent le domaine, y compris pour une application pas encore enregistrée dans FabHome. L'URL de retour SSO est déduite quand *_OIDC_REDIRECT_URL est vide ; une URL écrite à la main garde la priorité.
 - Le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne « Adresses des applications » ; domaine vide, il montre les adresses locales et demande une vérification si le fichier d'environnement est illisible. Changer de domaine = changer une ligne et redémarrer, sans réinstaller.
 - Tests : variable vide, domaine simple, point final, sous-domaine déjà présent, valeur invalide, port ignoré, copie identique dans les cinq fabsuite_core, refus d'une IP en dur dans les fichiers de configuration, liens du lanceur avec et sans domaine.
