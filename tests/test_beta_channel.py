@@ -8,6 +8,7 @@ des deux boutons dans l'interface.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -231,6 +232,76 @@ class RefusBetaTest(unittest.TestCase):
         self.assertIn(BETA_DIR, message)
         self.assertIn("Dossiers", message)
 
+    def test_beta_sur_main_est_acceptee(self):
+        # Cas reel du 11/12 : la branche beta n'existait plus, la beta a ete
+        # installee depuis main. Le GUI la refusait comme « dossier occupe ».
+        faits = dict(
+            self.PRET,
+            beta_dossier="present",
+            beta_branche_actuelle="main",
+            beta_commit="d72fc30",
+            beta_distant_commit="d72fc303d47ae0e699ac1d5131aa9e0d49282d83",
+            beta_etat="actif",
+        )
+        self.assertIsNone(beta.refus(faits))
+        self.assertTrue(beta.beta_deja_a_jour(faits, "main"))
+        self.assertFalse(beta.beta_deja_a_jour(faits, "beta"))
+
+    def test_beta_en_retard_n_est_pas_refusee(self):
+        faits = dict(
+            self.PRET,
+            beta_dossier="present",
+            beta_branche_actuelle="main",
+            beta_commit="abc1234",
+            beta_distant_commit="def5678",
+            beta_etat="actif",
+        )
+        self.assertIsNone(beta.refus(faits))
+        self.assertFalse(beta.beta_deja_a_jour(faits, "main"))
+
+    def test_beta_arretee_n_est_pas_deja_a_jour(self):
+        faits = dict(
+            self.PRET,
+            beta_dossier="present",
+            beta_branche_actuelle="main",
+            beta_commit="d72fc30",
+            beta_distant_commit="d72fc30",
+            beta_etat="arrete",
+        )
+        self.assertFalse(beta.beta_deja_a_jour(faits, "main"))
+
+    def test_branche_autre_est_mise_a_jour_sans_refus(self):
+        faits = dict(
+            self.PRET,
+            beta_dossier="branche_autre",
+            beta_branche_actuelle="fix/essai",
+            beta_commit="abc1234",
+        )
+        self.assertIsNone(beta.refus(faits))
+        self.assertFalse(beta.beta_deja_a_jour(faits, "main"))
+
+    def test_dossier_etranger_ne_conseille_pas_de_renommer(self):
+        titre, message = beta.refus(dict(self.PRET, beta_dossier="etranger"))
+        self.assertIn("pas une installation FabLab Suite", message)
+        self.assertIn("Dossiers", message)
+        self.assertNotIn("renomme", message.lower())
+
+    def test_dossier_du_stable_est_nomme(self):
+        titre, message = beta.refus(dict(self.PRET, beta_dossier="autre_canal"))
+        self.assertIn("canal stable", message)
+        self.assertIn("Ne le renomme pas", message)
+
+    def test_message_beta_a_jour_donne_branche_et_commit(self):
+        faits = dict(
+            self.PRET,
+            beta_branche_actuelle="main",
+            beta_commit="d72fc30",
+        )
+        message = beta.message_beta_a_jour(faits)
+        self.assertIn("main", message)
+        self.assertIn("d72fc30", message)
+        self.assertIn("Rien n'a été modifié", message)
+
     def test_refus_ports_occupes_nomme_les_ports(self):
         titre, message = beta.refus(
             dict(self.PRET, beta_ports="occupe:3101,5655")
@@ -274,7 +345,8 @@ class ScriptBetaTest(unittest.TestCase):
             self.assertIn(f"  {action})", self.script)
 
     def test_refuse_un_dossier_occupe(self):
-        self.assertIn("beta_dossier=occupe", self.script)
+        self.assertIn("classer_dossier_beta", self.script)
+        self.assertIn("beta_dossier=$(classer_dossier_beta", self.script)
 
     def test_copie_les_donnees_sans_ecraser(self):
         self.assertIn("donnees: conservees", self.script)
@@ -601,6 +673,106 @@ class DecouverteStableTest(unittest.TestCase):
         )
 
 
+def _corps_fonction(script, nom):
+    debut = script.index("%s() {" % nom)
+    fin = script.index("\n}\n", debut) + 2
+    return script[debut:fin]
+
+
+class ClassementDossierBetaTest(unittest.TestCase):
+    """La garde reconnait une beta installee par fabsuite_beta.sh."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+
+    def _classer(self, dossier):
+        corps = "\n".join(
+            _corps_fonction(self.script, nom)
+            for nom in ("env_value", "classer_dossier_beta")
+        )
+        commande = 'BETA_BRANCH=beta\n%s\nclasser_dossier_beta "$1"\n' % corps
+        return subprocess.run(
+            ["bash", "-c", commande, "bash", str(dossier)],
+            capture_output=True, text=True, timeout=20,
+        )
+
+    def _beta(self, base, branche="main", canal="beta", surcouche=True):
+        dossier = Path(base) / "fablab-suite-beta"
+        (dossier / "FabHome").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", "-b", branche, str(dossier)],
+                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(dossier), "-c", "user.name=test",
+             "-c", "user.email=test@example.invalid",
+             "commit", "-q", "--allow-empty", "-m", "init"],
+            check=True, capture_output=True,
+        )
+        (dossier / "docker-compose.yml").write_text("services: {}\n",
+                                                     encoding="utf-8")
+        if surcouche:
+            (dossier / "FabHome" / "docker-compose.beta.yml").write_text(
+                "services: {}\n", encoding="utf-8"
+            )
+        (dossier / ".env").write_text(
+            "FABSUITE_CHANNEL=%s\n" % canal, encoding="utf-8"
+        )
+        return dossier
+
+    def test_beta_sur_main_est_presente(self):
+        if not shutil.which("bash") or not shutil.which("git"):
+            self.skipTest("bash ou git absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = self._beta(base)
+            resultat = self._classer(dossier)
+            self.assertEqual(resultat.stdout.strip(), "present", resultat.stderr)
+
+    def test_beta_sur_beta_est_presente(self):
+        if not shutil.which("bash") or not shutil.which("git"):
+            self.skipTest("bash ou git absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = self._beta(base, branche="beta")
+            self.assertEqual(self._classer(dossier).stdout.strip(), "present")
+
+    def test_autre_branche_est_signalee(self):
+        if not shutil.which("bash") or not shutil.which("git"):
+            self.skipTest("bash ou git absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = self._beta(base, branche="fix/essai")
+            self.assertEqual(self._classer(dossier).stdout.strip(), "branche_autre")
+
+    def test_canal_stable_dans_le_dossier_beta_est_signale(self):
+        if not shutil.which("bash") or not shutil.which("git"):
+            self.skipTest("bash ou git absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = self._beta(base, canal="stable")
+            self.assertEqual(self._classer(dossier).stdout.strip(), "autre_canal")
+
+    def test_dossier_sans_surcouche_beta_est_signale(self):
+        if not shutil.which("bash") or not shutil.which("git"):
+            self.skipTest("bash ou git absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = self._beta(base, surcouche=False)
+            self.assertEqual(self._classer(dossier).stdout.strip(), "autre_canal")
+
+    def test_dossier_etranger_est_signale(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        with tempfile.TemporaryDirectory() as base:
+            dossier = Path(base) / "beta"
+            dossier.mkdir()
+            (dossier / "notes.txt").write_text("x", encoding="utf-8")
+            self.assertEqual(self._classer(dossier).stdout.strip(), "etranger")
+
+    def test_dossier_absent_est_libre(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        with tempfile.TemporaryDirectory() as base:
+            self.assertEqual(
+                self._classer(Path(base) / "absent").stdout.strip(), "libre"
+            )
+
+
 class ComposeBetaTest(unittest.TestCase):
     def test_chaque_app_a_sa_surcouche(self):
         for app, service in (
@@ -652,11 +824,15 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.18<", self.html)
+        self.assertIn(">v2.19<", self.html)
 
     def test_branche_absente_propose_main(self):
         self.assertIn("beta_confirm_main", self.js)
         self.assertIn("eel.action_install_beta(true)", self.js)
+
+    def test_beta_deja_a_jour_ne_reconstruit_rien(self):
+        self.assertIn("beta_deja_a_jour", self.gui)
+        self.assertIn("Bêta déjà à jour", self.gui)
         self.assertIn("beta_main_refusee", self.js)
         self.assertIn("branche_a_installer", self.gui)
         self.assertIn("def action_install_beta(depuis_main=False):", self.gui)
@@ -674,7 +850,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 20)
+        self.assertEqual(int(schema.group(1)), 21)
 
 
 class PrepareBrancheTest(unittest.TestCase):

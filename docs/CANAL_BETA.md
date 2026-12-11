@@ -89,6 +89,25 @@ prendre sa nouvelle plage : `./fabsuite_beta.sh stop` puis
 `./fabsuite_beta.sh install`. Ses donnees sont conservees ; le stable n'est
 pas touche.
 
+## Un dossier beta existant est reconnu
+
+Un dossier `~/fablab-suite-beta` n'est plus traite comme un occupant des
+qu'il contient une beta FabLab Suite. `fabsuite_beta.sh preflight` classe le
+dossier et le GUI agit selon le cas :
+
+| Dossier trouve | Cause | Action du bouton |
+|---|---|---|
+| absent | aucune beta installee | clone et installe |
+| beta FabLab Suite sur `beta` ou `main` | beta legitime | met a jour si besoin ; si le commit est deja le bon, affiche « Bêta deja a jour » et ne touche a rien |
+| beta FabLab Suite sur une autre branche | ancienne branche de travail | met a jour vers la branche attendue, sans supprimer le dossier |
+| installation du canal stable | vrai conflit de canal | refuse et propose un autre dossier ; ne demande pas de renommer |
+| dossier sans depot git ni `docker-compose.yml` | pas une installation FabLab Suite | refuse et propose un autre dossier |
+
+Le GUI affiche ce qu'il a trouve : dossier, branche et commit. Il ne demande
+plus de renommer un dossier identifie comme une beta de la suite. La mise a
+jour ne touche ni aux donnees ni aux volumes ; seuls les fichiers de code du
+dossier beta changent, et les conteneurs beta sont recrees si necessaire.
+
 ## Fichier d'environnement du stable
 
 Le fichier `fabsuite-ubuntu.env` du stable n'est pas exige dans le dossier de
@@ -156,7 +175,8 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
 |---|---|---|
 | Pas de reseau | le serveur ne joint pas le depot | verifier Internet puis relancer |
 | Branche `beta` absente | la branche est supprimee apres chaque fusion | installer depuis `main` (confirmation, rien n'est modifie avant la reponse) |
-| Dossier occupe | `~/fablab-suite-beta` n'est pas une copie de `beta` | renommer/deplacer via « Dossiers » |
+| Dossier du stable dans le dossier beta | c'est une installation du canal stable | choisir un autre dossier ; ne pas renommer |
+| Dossier non reconnu | pas de depot git ni de `docker-compose.yml` | choisir un autre dossier |
 | Ports occupes par un autre service | ports 3101… pris par une application hors suite | liberer les ports, puis relancer |
 | Docker absent | `docker compose` ne repond pas | « Preparer hote » |
 | Service qui ne demarre pas | nom de l'application et etape | lire les lignes `[beta]` du journal, puis « Revenir au stable » |

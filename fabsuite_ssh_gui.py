@@ -3010,6 +3010,14 @@ exit 0
             if depuis_main
             else fabsuite_beta.branche_a_installer(faits)
         )
+        if fabsuite_beta.beta_deja_a_jour(faits, branche):
+            # La beta existe deja, sur la bonne branche et au bon commit :
+            # ne rien reconstruire, le dire, et laisser les donnees en place.
+            self._show_alert(
+                "Bêta déjà à jour", fabsuite_beta.message_beta_a_jour(faits)
+            )
+            self._log("Bêta déjà à jour : aucune action.")
+            return
         if fabsuite_beta.branche_beta_absente(faits) and not depuis_main:
             # Pas de refus : on propose main, et on ne continue qu'apres la
             # reponse de l'operateur (JS beta_confirm_main, qui rappelle

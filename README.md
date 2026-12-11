@@ -381,7 +381,7 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
-### Interface du GUI — v2.18 (2026-12-11)
+### Interface du GUI — v2.19 (2026-12-11)
 
 Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
 serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
