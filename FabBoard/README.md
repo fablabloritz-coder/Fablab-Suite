@@ -628,6 +628,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.20.2 — 2026-12-10
+
+#### Médias et Slides verifies sur une base vide
+
+- Les pages Medias et Slides sont maintenant testees sur une base vide : elles s'affichent sans erreur et leurs boutons repondent.
+- Le pied de l'apercu des slides ne garde plus le nom et la duree de la slide supprimee.
+- La page Medias et la page Slides restent protegees par la connexion administrateur.
+
+---
+
 ### v3.20.1 — 2026-12-10
 
 #### Mode debug coupé et limite de connexion unique

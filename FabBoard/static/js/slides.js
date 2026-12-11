@@ -518,6 +518,15 @@ function selectSlide(slideId) {
 }
 
 // ========== APERÇU ==========
+function resetPreviewInfo() {
+    // Le pied d'aperçu garde le nom du dernier gabarit et sa durée : il doit
+    // revenir à l'état vide dès qu'aucune slide n'est sélectionnée.
+    const nom = document.getElementById('previewLayoutName');
+    const duree = document.getElementById('previewDuration');
+    if (nom) nom.textContent = 'Aucune slide';
+    if (duree) duree.textContent = '';
+}
+
 function renderPreview() {
     const slide = currentSlides.find(s => s.id === selectedSlideId);
     if (!slide) return;
@@ -1171,6 +1180,7 @@ async function deleteCurrentSlide() {
             </div>
         `;
         document.getElementById('btnDeleteSlide').style.display = 'none';
+        resetPreviewInfo();
         
         showToast('Slide supprimée', 'success');
         
@@ -1215,6 +1225,7 @@ async function deleteAllSlides() {
             </div>
         `;
         document.getElementById('btnDeleteSlide').style.display = 'none';
+        resetPreviewInfo();
 
         showToast('Toutes les slides ont été supprimées', 'success');
     } catch (error) {

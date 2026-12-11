@@ -42,6 +42,58 @@ espacements resserrés pour absorber les 168 px ajoutés par les six icônes :
 
 ---
 
+## 2026-12-11 — Bêta bloquée : deux démons Docker, choisir celui de la suite
+
+**Objectif** : débloquer « Installer la bêta » sur `servlefchr`. Le contrôle
+annonçait les ports 3101, 5655, 5100, 5680 et 5690 occupés, alors que c'était la
+bêta elle-même qui les tenait.
+
+**Cause**
+- Le 11 décembre à 07:21, `docker.socket` d'apt a pris `/var/run/docker.sock`
+  (mise à jour de Docker). La suite, stable compris, tourne dans le démon du
+  snap, qui a perdu son socket.
+- Le GUI et le script parlaient donc au démon d'apt. `beta_tourne_app` ne
+  voyait pas `fabhome-beta`, et `port_occupe` désignait la bêta comme un
+  occupant inconnu.
+
+**Fait**
+- `scripts/docker_suite_host.sh` : rend le `DOCKER_HOST` du premier démon local
+  qui fait tourner un conteneur de la suite (`FABSUITE_DOCKER_HOST`,
+  `DOCKER_HOST`, socket du snap, socket par défaut). Sans suite visible, rien
+  ne change : une première installation garde le démon par défaut.
+- `fabsuite_beta.sh` : `choisir_demon_suite` avant `preflight`, `install`,
+  `stop` et `repair-env`.
+- `fabsuite-ubuntu.sh` : même choix dans `load_env` et `load_env_readonly`,
+  pour que le stable et ses timers visent le même démon.
+- `fabsuite_beta.py` : le refus « ports occupés » parle d'« un autre service du
+  serveur », plus d'un occupant inconnu.
+- Tests : `DemonDockerTest` (8 cas : démon nommé, `DOCKER_HOST`, mode `--beta`,
+  repli sans bêta, socket absent, aucun conteneur, choix dans les deux scripts,
+  ordre avant le contrôle des ports).
+- Docs : `docs/CANAL_BETA.md` (section « Deux démons Docker (snap et apt) ») et
+  `docs/ACCES_TLS.md`.
+
+**Vérifié**
+- `bash -n` sur les deux scripts et `ruff check` : OK.
+- Helper sur `servlefchr`, avec un faux docker : socket snap en mode `--beta`,
+  repli sur le démon apt quand aucun conteneur `-beta`, socket absent → code 1.
+- Bêta réinstallée depuis `main` (`40dfe83`) : cinq conteneurs sains, cinq ports
+  en 200, PretGo **1.33.3**, FabBoard **3.20.2**, GUI **2.17**.
+- Capture Playwright de `http://192.168.1.65:5100` : filet bleu en haut, onglets
+  à droite du logo, actions pleines à droite, « Connexion » à l'extrême droite.
+- Stable : cinq conteneurs sains, cinq ports en 200, mêmes volumes.
+
+**Effet de bord à traiter** : l'arrêt du démon snap a supprimé
+`/run/docker.sock`. Le démon apt (Nginx Proxy Manager, frigoscan) tourne
+encore, mais son socket systemd ne le recrée pas : son API n'a plus de chemin.
+Un `systemctl restart docker.service docker.socket` la rétablit, au prix d'un
+bref redémarrage de NPM et frigoscan. À faire à un moment calme.
+
+**Prochaine action** : ouvrir `http://servlefchr:5100` et vérifier l'en-tête
+PretGo 1.33.3 (filet bleu en haut, onglets à droite du logo).
+
+---
+
 ## 2026-12-10 — PretGo 1.33.3 : l'en-tête de la maquette validée
 
 **Objectif** : refaire la coquille de l'en-tête PretGo selon la maquette que
@@ -82,6 +134,35 @@ retirée, aucun contenu de page modifié.
   et capturé avec Chromium seulement.
 - Mode sombre : l'en-tête reste encre dans les deux thèmes, mais seules les
   pages claires ont été capturées.
+## 2026-12-10 — FabBoard 3.20.2 : Médias et Slides vérifiées sur une base vide
+
+**Objectif** : `/medias` et `/slides` n'avaient jamais été ouvertes depuis leur création. Vérifier qu'elles s'affichent, que leurs boutons répondent et qu'elles ne tombent pas en erreur sur une base neuve, puis figer cela par des tests.
+
+**Constaté, navigateur réel**
+- FabBoard lancé sur une copie avec base neuve (compte admin, mot de passe changé à la première connexion).
+- `/medias` : grille vide « Aucun média », filtres Tous / Images / Vidéos répondent, upload d'une image réelle puis suppression par la modale fonctionnent. Aucune erreur 500, aucune exception JavaScript.
+- `/slides` : la slide par défaut s'affiche, le bouton Ajouter ouvre la modale avec les 17 gabarits et les 2 écrans, la suppression de toutes les slides affiche « Aucune slide créée » et la page tient au rechargement.
+- Défaut trouvé : après « supprimer toutes les slides » (ou une seule), le pied de l'aperçu gardait « Grille (3×2) · Durée : 30s · Écran 1 » alors que rien n'est sélectionné.
+- La modale « Nouveautés » s'ouvre une fois par version et par navigateur : comportement voulu, fermé par « J'ai compris » avant les captures.
+
+**Corrigé**
+- `FabBoard/static/js/slides.js` : `resetPreviewInfo()` remet « Aucune slide » et vide la durée après suppression d'une slide ou de toutes.
+- `FabBoard/tests/test_pages_medias_slides.py` : 9 tests sur base vide (pages 200, `/api/medias` vide, upload puis suppression, `/api/slides` vide avec gabarits et widgets, suppression totale idempotente, redirection sans connexion, pied d'aperçu réinitialisé).
+- Version FabBoard 3.20.2 avec sa note ; changelog README régénéré.
+- Captures dans `artifacts/fabboard-medias-slides/`.
+
+**Vérifié**
+- Suite FabBoard : 267 tests OK. Nouveau module : 9 tests OK.
+- Navigateur : pied d'aperçu passé de « Petit (1×1) · Durée : 5s » à « Aucune slide » après la suppression, capture `slides-base-vide-corrige.png`.
+- `changelog_gen.py --check` et `release_notes_gen.py --check` verts.
+
+**Non vérifié**
+- Les icônes des widgets sont des emojis (📊, 📋) : dans le navigateur de test, sans police emoji, elles s'affichent en carrés vides. Rendu normal attendu sur un poste Windows, non observable ici.
+- Le glisser-déposer de l'ordre des slides dépend de SortableJS chargé depuis un CDN. CDN bloqué (mesuré) : la liste et la modale des gabarits fonctionnent, mais le glisser-déposer reste inactif sans message.
+- Suppression d'un média : le message d'erreur en cas d'échec serveur n'est pas affiché, défaut non corrigé (comportement à décider).
+- `/api/medias` reste lisible sans connexion ; les écritures sont protégées. Non modifié (décision d'accès).
+
+**Prochaine action** : fusionner la PR après CI verte ; décider si `/api/medias` doit demander la connexion et si les messages d'erreur d'upload et de suppression doivent être visibles.
 
 ## 2026-12-10 — PretGo 1.33.2 : le menu Admin repasse au-dessus du contenu
 

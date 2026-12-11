@@ -1259,6 +1259,25 @@ ensure_pretgo_token() {
   echo "[env] Generated shared PRETGO_API_TOKEN in $ENV_FILE (PretGo + FabBoard)"
 }
 
+# Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
+# decembre 2026, apt a pris /var/run/docker.sock ; la suite, servie par le snap,
+# est devenue invisible et un demarrage a echoue sur des ports occupes par ses
+# propres conteneurs. On utilise le demon qui fait deja tourner la suite ; sans
+# suite visible, on garde le demon par defaut.
+choisir_demon_suite() {
+  local hote=""
+  if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$FABSUITE_DOCKER_HOST"
+    return 0
+  fi
+  if [[ -f "${SCRIPT_DIR}/scripts/docker_suite_host.sh" ]]; then
+    hote="$(sh "${SCRIPT_DIR}/scripts/docker_suite_host.sh" 2>/dev/null || true)"
+  fi
+  if [[ -n "$hote" && "$hote" != "${DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$hote"
+  fi
+}
+
 load_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found: $ENV_FILE"
@@ -1304,6 +1323,9 @@ load_env() {
   PRETGO_PORT="${PRETGO_PORT:-5000}"
   FABBOARD_PORT="${FABBOARD_PORT:-5580}"
   FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
+
+  # Choix du demon Docker qui fait deja tourner la suite.
+  choisir_demon_suite
 
   # Docker snap ou apt : ajuste no-new-privileges avant tout demarrage.
   ensure_docker_security_profile
@@ -1403,6 +1425,8 @@ load_env_readonly() {
   PRETGO_PORT="${PRETGO_PORT:-5000}"
   FABBOARD_PORT="${FABBOARD_PORT:-5580}"
   FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
+
+  choisir_demon_suite
 }
 
 run_repair_env() {
@@ -3842,6 +3866,7 @@ case "$ACTION" in
     ;;
   status)
     require_docker_compose
+    choisir_demon_suite
     print_status
     ;;
   logs)
