@@ -580,6 +580,86 @@ class HealthBackendTest(unittest.TestCase):
         self.assertIn("n'a pas ete enregistre", resultat["error"])
         self.assertNotIn("ok", resultat)
 
+    def _backend_fichier_reel(self, dossier, contenu):
+        """Branche le backend sur un vrai fichier temporaire."""
+        chemin = Path(dossier) / "fabsuite-ubuntu.env"
+        chemin.write_text(contenu, encoding="utf-8")
+        self.backend._health_env_path = lambda remote_dir: str(chemin)
+        self.backend._read_remote_text = lambda path: Path(path).read_text(
+            encoding="utf-8"
+        )
+        self.backend._write_remote_env = lambda path, texte: Path(path).write_text(
+            texte, encoding="utf-8"
+        )
+        return chemin
+
+    def test_save_env_ecrit_le_domaine_et_preserve_les_autres_lignes(self):
+        contenu = (
+            "# Configuration FabSuite\n"
+            "FABSUITE_NOTIFY_EMAIL=ancien@exemple.org\n"
+            "\n"
+            "# Domaine laisse vide tant que les DNS n'existent pas\n"
+            "AUTRE_VALEUR=gardee\n"
+        )
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = self._backend_fichier_reel(dossier, contenu)
+
+            resultat = self.backend.health_save_env(
+                {"FABSUITE_DOMAINE": "mawheart.fr"}
+            )
+
+            self.assertTrue(resultat.get("ok"), resultat)
+            ecrit = chemin.read_text(encoding="utf-8")
+        self.assertIn("# Configuration FabSuite", ecrit)
+        self.assertIn("# Domaine laisse vide tant que les DNS n'existent pas", ecrit)
+        self.assertIn("FABSUITE_NOTIFY_EMAIL=ancien@exemple.org", ecrit)
+        self.assertIn("AUTRE_VALEUR=gardee", ecrit)
+        self.assertIn("FABSUITE_DOMAINE='mawheart.fr'", ecrit)
+        self.assertEqual(resultat["saved"]["FABSUITE_DOMAINE"], "mawheart.fr")
+
+    def test_save_env_vide_revient_aux_adresses_locales(self):
+        contenu = "FABSUITE_DOMAINE='mawheart.fr'\nAUTRE_VALEUR=gardee\n"
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = self._backend_fichier_reel(dossier, contenu)
+
+            resultat = self.backend.health_save_env({"FABSUITE_DOMAINE": ""})
+
+            self.assertTrue(resultat.get("ok"), resultat)
+            ecrit = chemin.read_text(encoding="utf-8")
+        self.assertEqual(resultat["saved"]["FABSUITE_DOMAINE"], "")
+        self.assertIn("FABSUITE_DOMAINE=''", ecrit)
+        self.assertIn("AUTRE_VALEUR=gardee", ecrit)
+        self.assertNotIn("mawheart.fr", ecrit)
+
+    def test_save_env_refuse_un_domaine_avec_schema_chemin_ou_espace(self):
+        for valeur in (
+            "https://mawheart.fr",
+            "http://mawheart.fr",
+            "mawheart.fr/accueil",
+            "maw heart.fr",
+            "mawheart.fr:3001",
+        ):
+            with self.subTest(valeur=valeur):
+                resultat = self.backend.health_save_env({"FABSUITE_DOMAINE": valeur})
+                self.assertIn("error", resultat, valeur)
+                self.assertFalse(resultat.get("ok"), valeur)
+
+    def test_le_domaine_enregistre_est_relu_pour_le_formulaire(self):
+        rapport = build_health_report(env_text="FABSUITE_DOMAINE=mawheart.fr\n")
+        self.assertEqual(rapport["domaine"], "mawheart.fr")
+        self.assertEqual(rapport["env_error"], "")
+
+        # Une valeur invalide reste visible : elle doit pouvoir etre corrigee.
+        rapport = build_health_report(env_text="FABSUITE_DOMAINE=192.168.1.10\n")
+        self.assertEqual(rapport["domaine"], "192.168.1.10")
+
+        # Fichier illisible : aucune valeur inventee.
+        rapport = build_health_report(
+            env_text="", env_error="fabsuite-ubuntu.env illisible"
+        )
+        self.assertEqual(rapport["domaine"], "")
+        self.assertEqual(rapport["env_error"], "fabsuite-ubuntu.env illisible")
+
     def test_health_apps_utilise_le_port_configure(self):
         self.backend._health_apps("FABHOME_PORT=3999\n")
         self.assertTrue(

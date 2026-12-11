@@ -70,7 +70,17 @@ EDITABLE_ENV_KEYS = (
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
+    + (adresses.ENV_DOMAINE,)
 )
+
+
+def validate_domain_setting(valeur: str) -> str:
+    """Message de refus du domaine public, ou chaine vide si le nom convient.
+
+    Partage avec le formulaire : l'apercu et l'ecriture doivent refuser
+    exactement la meme chose.
+    """
+    return adresses.erreur_domaine(valeur)
 
 BACKUP_STALE_DAYS = 7
 
@@ -992,9 +1002,12 @@ def _check_adresses(
                 "valide : les adresses locales restent utilisees."
             ),
             action=(
-                "Corrige FABSUITE_DOMAINE dans le fichier d'environnement "
-                "(par exemple mawheart.fr), puis redemarre la suite."
+                "Clique sur « Renseigner le SSO » et corrige le champ "
+                "« Domaine public des applications » (par exemple "
+                "mawheart.fr). Les adresses locales restent utilisees en "
+                "attendant."
             ),
+            buttons=[_button("configure-oidc", "Renseigner le SSO")],
         )
     locales = ", ".join(
         f"{noms[app_id]} {_adresse_locale(env, app_id, hote)}"
@@ -1006,8 +1019,9 @@ def _check_adresses(
         "info",
         detail=(
             "FABSUITE_DOMAINE est vide : adresses locales " + locales + ". "
-            "Renseigne FABSUITE_DOMAINE (par exemple mawheart.fr), puis "
-            "redemarre la suite pour passer en https."
+            "Renseigne le champ « Domaine public des applications » (par "
+            "exemple mawheart.fr) dans le centre de controle, puis redemarre "
+            "la suite pour passer en https."
         ),
     )
 
@@ -1429,4 +1443,9 @@ def build_health_report(
             "ok": sum(1 for c in checks if c["state"] in ("ok", "info")),
         },
         "generated_at": generated_at or datetime.now().astimezone().isoformat(timespec="seconds"),
+        # Valeur affichee dans le formulaire SSO. Une valeur enregistree est
+        # rendue telle quelle, meme invalide : l'operateur doit pouvoir la
+        # corriger au lieu de la voir disparaitre.
+        "domaine": env.get(adresses.ENV_DOMAINE, "").strip(),
+        "env_error": env_error,
     }

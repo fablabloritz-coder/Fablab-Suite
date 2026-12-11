@@ -71,6 +71,35 @@ def normaliser_domaine(valeur) -> str:
     return texte
 
 
+def erreur_domaine(valeur) -> str:
+    """Raison du refus d'une valeur saisie, ou chaine vide si elle est acceptable.
+
+    Le centre de controle accepte un nom nu, avec ou sans sous-domaines. Un
+    schema, un chemin ou un espace sont refuses avec la correction a faire :
+    la valeur est enregistree telle quelle dans l'environnement de la suite.
+    """
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    if "://" in texte:
+        return (
+            "Retire http:// ou https:// : écris seulement le nom de domaine, "
+            "par exemple mawheart.fr."
+        )
+    if any(caractere.isspace() for caractere in texte):
+        return "Retire les espaces : un nom de domaine n'en contient pas."
+    if "/" in texte:
+        return "Retire le / : écris seulement le nom de domaine, sans chemin."
+    if ":" in texte:
+        return "Retire le port : écris seulement le nom de domaine, sans « : »."
+    if normaliser_domaine(texte) == "":
+        return (
+            "Nom de domaine invalide. Utilise des lettres, des chiffres et des "
+            "traits d'union, avec au moins un point (par exemple mawheart.fr)."
+        )
+    return ""
+
+
 def domaine_app(app_id, domaine=None) -> str:
     """Domaine public d'une application, ou chaine vide.
 
