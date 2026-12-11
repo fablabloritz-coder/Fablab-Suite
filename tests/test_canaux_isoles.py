@@ -9,6 +9,7 @@ Trois defauts constates sur `servlefchr` :
 Ces tests lisent les fichiers du depot et executent les gardes en bash reel.
 """
 
+import ipaddress
 import os
 import re
 import shutil
@@ -370,6 +371,147 @@ class SondeCookieTest(unittest.TestCase):
     def test_sans_cookie_code_trois(self):
         resultat = self._sonde("/sans-cookie")
         self.assertEqual(resultat.returncode, 3, resultat.stdout + resultat.stderr)
+
+
+class SousReseauxCanauxTest(unittest.TestCase):
+    """Un seul moteur Docker : stable et beta ne partagent aucun sous-reseau.
+
+    Le 11/12/2026, les cinq conteneurs stables ont ete supprimes et n'ont pas
+    pu redemarrer : la beta occupait deja 10.83.1.0/24 a 10.83.5.0/24, les
+    memes plages que le compose stable. La beta a maintenant sa propre plage.
+    """
+
+    STABLE = {
+        "FabHome": "10.83.1.0/24",
+        "Fabtrack": "10.83.2.0/24",
+        "PretGo": "10.83.3.0/24",
+        "FabBoard": "10.83.4.0/24",
+        "FabInventory": "10.83.5.0/24",
+    }
+    BETA = {
+        "FabHome": "10.83.21.0/24",
+        "Fabtrack": "10.83.22.0/24",
+        "PretGo": "10.83.23.0/24",
+        "FabBoard": "10.83.24.0/24",
+        "FabInventory": "10.83.25.0/24",
+    }
+    PLAGE = ipaddress.ip_network("10.83.0.0/16")
+
+    def _sous_reseaux(self, chemin):
+        return re.findall(
+            r"subnet:\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+)",
+            chemin.read_text(encoding="utf-8"),
+        )
+
+    def test_le_stable_garde_sa_plage(self):
+        for app, attendu in self.STABLE.items():
+            with self.subTest(app=app):
+                self.assertEqual(
+                    self._sous_reseaux(ROOT / app / "docker-compose.yml"),
+                    [attendu],
+                )
+
+    def test_la_beta_a_sa_propre_plage(self):
+        for app, attendu in self.BETA.items():
+            with self.subTest(app=app):
+                self.assertEqual(
+                    self._sous_reseaux(ROOT / app / "docker-compose.beta.yml"),
+                    [attendu],
+                )
+
+    def test_les_deux_canaux_ne_partagent_aucun_sous_reseau(self):
+        stable = {ipaddress.ip_network(s) for s in self.STABLE.values()}
+        beta = {ipaddress.ip_network(s) for s in self.BETA.values()}
+        for reseau_stable in stable:
+            for reseau_beta in beta:
+                self.assertFalse(
+                    reseau_stable.overlaps(reseau_beta),
+                    "%s et %s se chevauchent" % (reseau_stable, reseau_beta),
+                )
+        self.assertEqual(len(stable | beta), 10)
+
+    def test_tout_reste_dans_la_plage_autorisee(self):
+        for canal in (self.STABLE, self.BETA):
+            for app, subnet in canal.items():
+                with self.subTest(app=app, subnet=subnet):
+                    reseau = ipaddress.ip_network(subnet)
+                    self.assertTrue(
+                        reseau.subnet_of(self.PLAGE),
+                        "%s sort de %s" % (reseau, self.PLAGE),
+                    )
+
+    def test_chaque_compose_nannexe_quun_sous_reseau(self):
+        for nom in ("docker-compose.yml", "docker-compose.beta.yml"):
+            for app in self.STABLE:
+                with self.subTest(fichier=nom, app=app):
+                    self.assertEqual(
+                        len(self._sous_reseaux(ROOT / app / nom)), 1
+                    )
+
+
+class InstallEchoueSiAppMalsaineTest(unittest.TestCase):
+    """install doit sortir en erreur et nommer l'app qui n'est pas saine."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+
+    def test_install_verifie_la_sante_et_sort_en_erreur(self):
+        corps = fonction(self.script, "run_install")
+        self.assertIn("attendre_sante_app", corps)
+        self.assertIn("ECHEC: installation incomplete", corps)
+        self.assertLess(
+            corps.index("attendre_sante_app"),
+            corps.index("ECHEC: installation incomplete"),
+        )
+        bloc_echec = corps[corps.index("ECHEC: installation incomplete"):]
+        self.assertIn("exit 1", bloc_echec)
+
+    def test_le_message_nomme_les_apps_fautives(self):
+        corps = fonction(self.script, "run_install")
+        self.assertIn("Applications non saines :${failed}", corps)
+
+    def _lancer_attente(self, etat, delai="2"):
+        corps = "\n".join(
+            fonction(self.script, nom)
+            for nom in ("service_name_for_app", "attendre_sante_app")
+        )
+        with tempfile.TemporaryDirectory() as base:
+            bin_dir = Path(base) / "bin"
+            bin_dir.mkdir()
+            faux = bin_dir / "docker"
+            faux.write_text("#!/bin/sh\necho %s\n" % etat, encoding="utf-8")
+            faux.chmod(0o755)
+            chemin = Path(base) / "attente.sh"
+            chemin.write_text(corps + "\nattendre_sante_app FabHome\n",
+                              encoding="utf-8")
+            env = {
+                **os.environ,
+                "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+                "FABSUITE_HEALTH_TIMEOUT": delai,
+            }
+            return subprocess.run(
+                ["bash", str(chemin)], env=env, capture_output=True,
+                text=True, timeout=40,
+            )
+
+    def test_sain_retourne_zero(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        for etat in ("healthy", "running"):
+            with self.subTest(etat=etat):
+                resultat = self._lancer_attente(etat)
+                self.assertEqual(resultat.returncode, 0,
+                                 resultat.stdout + resultat.stderr)
+
+    def test_malsain_retourne_erreur(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        for etat in ("unhealthy", "exited", "starting"):
+            with self.subTest(etat=etat):
+                resultat = self._lancer_attente(etat, delai="1")
+                self.assertEqual(resultat.returncode, 1,
+                                 resultat.stdout + resultat.stderr)
 
 
 if __name__ == "__main__":

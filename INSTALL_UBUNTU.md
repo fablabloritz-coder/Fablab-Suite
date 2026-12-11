@@ -99,6 +99,35 @@ l'environnement de l'autre.
 sans ce refus, il recréerait les conteneurs stables avec les réglages de la
 bêta. `fabsuite_beta.sh` refuse l'inverse (dossier ou environnement stable).
 
+### Sous-réseaux Docker : une plage par canal
+
+Les deux canaux peuvent tourner sur le **même moteur Docker**. Pour cela,
+chaque canal a sa propre plage de sous-réseaux, fixe et connue :
+
+| Application | Stable | Bêta |
+|---|---|---|
+| FabHome | `10.83.1.0/24` | `10.83.21.0/24` |
+| Fabtrack | `10.83.2.0/24` | `10.83.22.0/24` |
+| PretGo | `10.83.3.0/24` | `10.83.23.0/24` |
+| FabBoard | `10.83.4.0/24` | `10.83.24.0/24` |
+| FabInventory | `10.83.5.0/24` | `10.83.25.0/24` |
+
+Les valeurs sont écrites dans les fichiers Compose : `docker-compose.yml`
+pour le stable, `docker-compose.beta.yml` pour la bêta. Elles ne changent
+jamais d'une installation à l'autre et restent dans `10.83.0.0/16`, la valeur
+par défaut de `TRUSTED_PROXIES` : les cookies `Secure` et l'adresse du client
+vue par les applications restent corrects derrière un proxy.
+
+Ne donnez jamais la même plage aux deux canaux. Docker refuse alors la
+création du réseau : `invalid pool request: Pool overlaps with other one on
+this address space`. Le test `tests/test_canaux_isoles.py` vérifie que les
+deux plages ne se chevauchent pas et restent dans `10.83.0.0/16`.
+
+**Conséquence sur une installation existante** : une bêta créée avant ce
+correctif occupe encore `10.83.1.0/24` à `10.83.5.0/24`. Recréez-la une fois
+(`./fabsuite_beta.sh stop`, puis `install`) pour qu'elle prenne sa nouvelle
+plage. Le stable n'a rien à faire.
+
 ## 4) Commandes de maintenance
 
 ```bash

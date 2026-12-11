@@ -11,3 +11,13 @@ services:
     container_name: fabinventory-beta
     environment:
       FABSUITE_CHANNEL: beta
+
+networks:
+  # Plage propre au canal beta : 10.83.21.0/24 a 10.83.25.0/24.
+  # Le stable garde 10.83.1.0/24 a 10.83.5.0/24 : les deux canaux peuvent
+  # donc tourner sur le meme moteur Docker sans « Pool overlaps ».
+  # Tout reste dans 10.83.0.0/16, la valeur par defaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: 10.83.25.0/24
