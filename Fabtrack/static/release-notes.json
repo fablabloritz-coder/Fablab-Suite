@@ -7,7 +7,8 @@
       "notes": [
         "La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.",
         "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.24.2"
     },
     {
       "version": "2.24.1",

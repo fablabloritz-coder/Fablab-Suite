@@ -7,7 +7,8 @@
       "notes": [
         "La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.",
         "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.3"
     },
     {
       "version": "3.20.2",

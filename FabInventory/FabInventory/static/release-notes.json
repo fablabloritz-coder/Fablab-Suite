@@ -7,7 +7,8 @@
       "notes": [
         "L'application embarque le module de résolution d'adresses partagé (`fabsuite_core/adresses.py`) : la résolution suit `FABSUITE_DOMAINE` comme dans les quatre autres applications, sinon l'adresse locale reste utilisée.",
         "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.2"
     },
     {
       "version": "2.19.1",
