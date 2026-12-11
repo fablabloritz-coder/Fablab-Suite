@@ -381,7 +381,7 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
-### Interface du GUI — v2.19 (2026-12-11)
+### Interface du GUI — v2.20 (2026-12-11)
 
 Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
 serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
@@ -399,7 +399,11 @@ La preparation est commune au stable et a la beta. L'installation et la mise
 a jour portent sur le stable ; pour la beta, garder la preparation puis
 utiliser les boutons de la vue Canal beta.
 
-Le cache du lanceur passe en schema 20 : les fichiers beta et le GUI changes
+L'aperçu du champ « Domaine public des applications » montre les cinq adresses
+publiques, `fabhome` en tête. FabHome garde son ancienne adresse `fabsuite`,
+acceptée pour les liens déjà partagés.
+
+Le cache du lanceur passe en schema 22 : les fichiers beta et le GUI changes
 sont rettelecharges par `run_fabsuite_ssh.ps1 -Update`.
 
 ## Notes de version (popup « Nouveautés »)
@@ -850,12 +854,17 @@ Une seule variable règle l'adresse publique des cinq applications :
 |---|---|---|---|
 | `FABSUITE_DOMAINE` | Nom de domaine public, par exemple `mawheart.fr` | Vide | Les adresses locales `IP:port` restent utilisées |
 
-Renseignée, chaque application déduit son adresse : `https://fabsuite.<domaine>`
+Renseignée, chaque application déduit son adresse : `https://fabhome.<domaine>`
 pour FabHome, puis `https://fabtrack.<domaine>`, `https://pretgo.<domaine>`,
 `https://fabboard.<domaine>` et `https://fabinventory.<domaine>`. Le lanceur
 FabHome affiche ces liens, et l'URL de retour SSO est déduite quand
 `*_OIDC_REDIRECT_URL` est vide. Le centre de contrôle du GUI SSH montre les cinq
 adresses résolues (ligne « Adresses des applications »).
+
+FabHome garde son ancienne adresse `https://fabsuite.<domaine>` : les deux
+adresses pointent vers FabHome, `fabhome` est la nouvelle, `fabsuite` reste
+pour les liens déjà partagés. L'ancien nom n'est pas supprimé et n'est plus
+déduit.
 
 Avec un domaine, les liens publics suivent le domaine. Sans domaine,
 `FABHOME_REGISTER_HOST` et les adresses `IP:port` continuent de faire comme

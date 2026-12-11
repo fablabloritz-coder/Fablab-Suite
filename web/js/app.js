@@ -1637,13 +1637,18 @@ async function refreshBetaStatus() {
 
 /* ─── Domaine public : champ, apercu et validation ─── */
 
+// FabHome est le portail d'entree : son adresse porte son nom, pas celui de
+// la suite. Les quatre autres applications gardent le leur.
 const DOMAINE_APPS = [
-  ["fabsuite", "FabHome"],
+  ["fabhome", "FabHome"],
   ["fabtrack", "Fabtrack"],
   ["pretgo", "PretGo"],
   ["fabboard", "FabBoard"],
   ["fabinventory", "FabInventory"],
 ];
+
+// Ancien nom public encore valable, garde pour les liens deja partages.
+const DOMAINE_ANCIENS = { fabhome: ["fabsuite"] };
 
 function domaineNormalise(valeur) {
   let texte = String(valeur || "").trim().toLowerCase();
@@ -1685,10 +1690,26 @@ function domaineAdresses(valeur) {
   const base = domaineNormalise(valeur);
   return DOMAINE_APPS.map(([sous, nom]) => {
     if (!base) return [nom, "adresse locale (IP et port)"];
-    const hote =
-      base === sous || base.startsWith(sous + ".") ? base : `${sous}.${base}`;
+    let hote = base;
+    // Une valeur deja prefixee par l'ancien nom donne le nouveau, sans double.
+    (DOMAINE_ANCIENS[sous] || []).forEach(ancien => {
+      if (hote === ancien || hote.startsWith(ancien + ".")) {
+        hote = sous + hote.slice(ancien.length);
+      }
+    });
+    hote = hote === sous || hote.startsWith(sous + ".") ? hote : `${sous}.${hote}`;
     return [nom, `https://${hote}`];
   });
+}
+
+// Ancienne adresse de FabHome, toujours valable, ou chaine vide.
+function ancienneAdresseFabHome(valeur) {
+  const base = domaineNormalise(valeur);
+  if (!base) return "";
+  const ancien = DOMAINE_ANCIENS.fabhome[0];
+  const hote =
+    base === ancien || base.startsWith(ancien + ".") ? base : `${ancien}.${base}`;
+  return `https://${hote}`;
 }
 
 function updateDomainPreview(valeur) {
@@ -1712,6 +1733,14 @@ function updateDomainPreview(valeur) {
     ligne.textContent = `${nom} : ${url}`;
     apercu.appendChild(ligne);
   });
+  if (domaineNormalise(valeur)) {
+    const ancienne = document.createElement("div");
+    ancienne.className = "small text-muted mt-1";
+    ancienne.textContent =
+      "Ancienne adresse de FabHome, toujours valable : " +
+      ancienneAdresseFabHome(valeur);
+    apercu.appendChild(ancienne);
+  }
 }
 
 function appendDomainField(zone) {

@@ -3,15 +3,21 @@
 Une seule variable d'exposition, ``FABSUITE_DOMAINE`` (par exemple
 ``mawheart.fr``), donne l'adresse publique des cinq applications :
 
-- ``https://fabsuite.<domaine>``      (FabHome) ;
+- ``https://fabhome.<domaine>``       (FabHome, portail d'entree) ;
 - ``https://fabtrack.<domaine>`` ;
 - ``https://pretgo.<domaine>`` ;
 - ``https://fabboard.<domaine>`` ;
 - ``https://fabinventory.<domaine>``.
 
+FabHome garde son ancienne adresse ``https://fabsuite.<domaine>`` : les deux
+adresses pointent vers FabHome, ``fabhome`` est la nouvelle, ``fabsuite`` reste
+pour les liens deja partages. L'ancien nom n'est plus deduit, seulement reconnu ;
+une valeur ``FABSUITE_DOMAINE`` deja prefixee par ``fabsuite.`` donne bien
+``fabhome``.
+
 Vide, aucune adresse n'est deduite : les appelants gardent leur adresse locale
 (``IP:port``) et la suite se comporte comme avant. Une valeur deja prefixee par
-le nom de l'application (``fabsuite.mawheart.fr``) est gardee telle quelle.
+le sous-domaine de l'application est gardee telle quelle.
 
 Ce fichier est la source unique. Les cinq copies
 ``<app>/fabsuite_core/adresses.py`` doivent rester identiques octet pour octet
@@ -27,16 +33,20 @@ import re
 ENV_DOMAINE = "FABSUITE_DOMAINE"
 ENV_APP_ID = "FABSUITE_APP_ID"
 
-# Ordre d'affichage et nom public de chaque application. FabHome prend
-# `fabsuite` : son nom de dossier ne donne pas une adresse lisible.
+# Ordre d'affichage et nom public de chaque application. FabHome est le
+# portail d'entree : son adresse porte son nom, pas celui de la suite.
 SOUS_DOMAINES = (
-    ("fabhome", "fabsuite"),
+    ("fabhome", "fabhome"),
     ("fabtrack", "fabtrack"),
     ("pretgo", "pretgo"),
     ("fabboard", "fabboard"),
     ("fabinventory", "fabinventory"),
 )
 APP_IDS = tuple(app_id for app_id, _sous_domaine in SOUS_DOMAINES)
+
+# Anciens noms publics, gardes pour les liens deja partages. Ils ne sont
+# jamais deduits par ``domaine_app`` ; ``ancienne_url_app`` les rend.
+ANCIENS_SOUS_DOMAINES = {"fabhome": ("fabsuite",)}
 
 SCHEMA = "https"
 CHEMIN_RETOUR_OIDC = "/oidc/callback"
@@ -105,14 +115,21 @@ def domaine_app(app_id, domaine=None) -> str:
 
     ``domaine=None`` lit ``FABSUITE_DOMAINE`` ; une chaine vide explicite
     desactive la deduction. Un domaine deja prefixe par le sous-domaine de
-    l'application est garde tel quel, jamais double.
+    l'application est garde tel quel, jamais double. Une valeur prefixee par
+    ``fabsuite.`` (ancien nom de FabHome) donne ``fabhome``.
     """
     if domaine is None:
         domaine = os.environ.get(ENV_DOMAINE, "")
     base = normaliser_domaine(domaine)
-    sous_domaine = dict(SOUS_DOMAINES).get(str(app_id or "").strip().lower(), "")
+    cle = str(app_id or "").strip().lower()
+    sous_domaine = dict(SOUS_DOMAINES).get(cle, "")
     if not base or not sous_domaine:
         return ""
+    for ancien in ANCIENS_SOUS_DOMAINES.get(cle, ()):
+        if base == ancien or base.startswith(ancien + "."):
+            # fabsuite.mawheart.fr -> fabhome.mawheart.fr
+            base = sous_domaine + base[len(ancien):]
+            break
     if base == sous_domaine or base.startswith(sous_domaine + "."):
         return base
     return f"{sous_domaine}.{base}"
@@ -122,6 +139,25 @@ def url_app(app_id, domaine=None) -> str:
     """Adresse publique d'une application, ou chaine vide sans domaine."""
     nom = domaine_app(app_id, domaine)
     return f"{SCHEMA}://{nom}" if nom else ""
+
+
+def ancienne_url_app(app_id, domaine=None) -> str:
+    """Ancienne adresse publique encore acceptee, ou chaine vide.
+
+    FabHome repond toujours sur ``https://fabsuite.<domaine>`` : les liens
+    deja partages ne cassent pas. Les quatre autres applications n'ont pas
+    d'ancien nom.
+    """
+    if domaine is None:
+        domaine = os.environ.get(ENV_DOMAINE, "")
+    base = normaliser_domaine(domaine)
+    cle = str(app_id or "").strip().lower()
+    anciens = ANCIENS_SOUS_DOMAINES.get(cle, ())
+    if not base or not anciens:
+        return ""
+    ancien = anciens[0]
+    hote = base if base == ancien or base.startswith(ancien + ".") else f"{ancien}.{base}"
+    return f"{SCHEMA}://{hote}"
 
 
 def urls_suite(domaine=None) -> dict[str, str]:
