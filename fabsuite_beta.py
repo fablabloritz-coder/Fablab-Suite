@@ -1,6 +1,6 @@
 """Canal beta FabLab Suite — logique pure, testable hors serveur.
 
-Le canal beta installe la branche ``beta`` dans ``$HOME/fablab-suite-beta``.
+Le canal beta installe le code de ``main`` dans ``$HOME/fablab-suite-beta``.
 Le dossier stable ``$HOME/fablab-suite`` n'est jamais modifie : la beta a sa
 propre copie des donnees, ses ports (ceux du stable + 100) et ses conteneurs.
 ``fabsuite_beta.sh`` execute les operations Docker sur le serveur ; ce module
@@ -12,10 +12,10 @@ import secrets
 
 BETA_DIRNAME = "fablab-suite-beta"
 BETA_BRANCH = "beta"
-# Branche installee quand `beta` n'existe plus sur le depot. GitHub supprime
-# `beta` a chaque fusion de PR : sans ce repli, le canal beta refuse de
-# s'installer alors que `main` est utilisable.
-BRANCH_FALLBACK = "main"
+# Source unique du code beta : `main`, mise a jour par les fusions de PR. La
+# branche distante `beta` n'est plus lue : elle se figeait entre deux fusions,
+# et la beta installait du code plus ancien que le stable (panne du 11/12/2026).
+BRANCHE_SOURCE = "main"
 PORT_OFFSET = 100
 
 # Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
@@ -147,14 +147,14 @@ def urls_navigateur(hote, ports):
     }
 
 
-def beta_env(texte_env_stable, dossier_beta, branche=BETA_BRANCH):
+def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
     """Fichier d'environnement de la beta, derive de celui du stable.
 
     Les valeurs partagees (jeton PretGo, fuseau, secret Flask) sont reprises.
     Les ports, les chemins de donnees, les URLs inter-apps et le SSO sont
     remplaces : la beta ne doit jamais ecrire dans le stable ni s'y connecter.
-    ``branche`` est celle reellement installee (``beta``, ou ``main`` quand
-    GitHub a supprime la branche beta) : le GUI affiche ainsi la vraie source.
+    ``branche`` est celle reellement installee (``main``) : le GUI affiche
+    ainsi la vraie source.
     """
     ports = beta_ports(texte_env_stable)
     valeurs = parse_env(texte_env_stable)
@@ -208,42 +208,18 @@ def parse_preflight(sortie):
     return faits
 
 
-def branche_beta_absente(faits):
-    """Vrai quand la branche `beta` n'existe plus sur le depot GitHub."""
-    return faits.get("beta_branche") == "absente"
-
-
 def branche_a_installer(faits):
-    """Branche a installer dans le dossier beta.
+    """Branche dont part la beta : toujours ``main``, source unique du code.
 
-    GitHub supprime la branche `beta` a chaque fusion de PR. Le canal beta
-    installe alors `main`, apres accord de l'operateur : il garde une version
-    de test dans son propre dossier et sur ses propres ports, au lieu d'etre
-    bloque par une branche absente.
+    La branche distante `beta` n'est plus lue. Son retard ne peut donc plus
+    faire installer du code plus ancien que le stable, et son absence ne
+    change rien. ``faits`` reste dans la signature pour les appelants.
     """
-    if branche_beta_absente(faits):
-        return BRANCH_FALLBACK
-    return BETA_BRANCH
-
-
-def message_branche_absente():
-    """Texte de la confirmation quand la branche beta n'existe pas."""
-    return (
-        "La branche beta n'existe pas sur le depot GitHub : elle est "
-        "supprimee apres chaque fusion.\n\n"
-        "Installer la version de main dans le dossier beta ?\n\n"
-        "Tu obtiendras le meme code que le stable, mais dans un dossier "
-        "separe, sur les ports +100, avec sa propre copie des donnees. Le "
-        "stable et ses services ne sont pas touches."
-    )
+    return BRANCHE_SOURCE
 
 
 def refus(faits):
-    """Cause et action faisable pour un refus, ou None si tout est pret.
-
-    Une branche beta absente n'est plus un refus : ``branche_a_installer``
-    renvoie alors ``main``, apres confirmation de l'operateur.
-    """
+    """Cause et action faisable pour un refus, ou None si tout est pret."""
     if faits.get("beta_stable") != "ok":
         dossier = faits.get("beta_stable_dir") or "$HOME/fablab-suite"
         env = faits.get("beta_stable_env") or "$HOME/fablab-suite/fabsuite-ubuntu.env"
@@ -288,7 +264,7 @@ def refus(faits):
         return (
             "Bêta impossible : réseau ou branche inaccessible",
             "CAUSE : le serveur ne joint pas le dépôt GitHub, ou la branche "
-            "beta n'existe pas encore sur le dépôt.\n\n"
+            "main n'existe pas sur le dépôt.\n\n"
             "ACTION : vérifie la connexion Internet du serveur, puis relance "
             "« Installer la bêta ». Rien n'a été modifié.",
         )

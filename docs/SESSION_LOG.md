@@ -38,6 +38,61 @@ aux couleurs, à la hauteur, ni au logo, aux onglets et au bloc Connexion.
 
 ---
 
+## 2026-12-11 — La beta part toujours du `main` du moment (GUI 2.25)
+
+**Objectif** : la branche distante `beta` se figeait entre deux fusions.
+`prepare` faisait `fetch origin beta` puis `merge --ff-only` : la beta
+installait donc du code plus ancien que le stable, ce qui avait casse le
+reseau FabHome le 11/12/2026. Le depot disait aussi a tort que GitHub
+supprime `beta` a chaque fusion.
+
+**Fait**
+- `fabsuite_beta.sh` : `BRANCHE_SOURCE="main"`. `prepare` recupere `main`
+  (`fetch origin main`, puis `merge --ff-only` ou `checkout -B main
+  FETCH_HEAD`), et le journal affiche `code: beta sur main, commit <sha>`.
+  L'argument `beta` reste accepte pour une ancienne copie du GUI et designe
+  `main` ; toute autre valeur est refusee avant tout appel git.
+- `preflight` publie `beta_branche_cible=main` et le SHA de `main` dans
+  `beta_distant_commit` : « Bêta déjà à jour » compare donc la beta au `main`
+  du moment. La ligne `beta_branche`, `branche_beta_absente`,
+  `message_branche_absente` et la confirmation `beta_confirm_main`
+  disparaissent : une seule source, plus de branche a maintenir.
+- `docs/CANAL_BETA.md` : la phrase « GitHub supprime `beta` a chaque fusion »
+  est remplacee par la section « Source du code : `main` », qui decrit le
+  comportement reel et le SHA journalise. Le bandeau explique qu'il vient du
+  code de `main`, et le cache du lanceur passe a 27 dans la doc.
+- Version : GUI 2.24 -> **2.25** ; cache du lanceur 26 -> **27**. Aucune des
+  cinq applications ne change de version.
+
+**Tests**
+- `PrepareSourceMainTest` (git reel, depot local) : `beta` est en retard sur un
+  ancien commit et `main` a avance ; apres `prepare`, le dossier beta est sur
+  le commit de `main`, sur la branche `main`, et le journal donne ce SHA.
+  Installation neuve verifiee de la meme facon.
+- `PrepareBrancheTest` : `prepare` sans argument et `prepare beta` clonent
+  `main` ; branche `main` absente dite comme telle, pas comme un reseau coupe ;
+  branche inconnue refusee avant tout appel git.
+- `RefusBetaTest` : `branche_a_installer` rend `main` quel que soit l'etat de
+  `beta` ; le GUI n'envoie plus `beta_confirm_main`.
+- Garde beta (`refuser_si_pas_beta`) et plages 10.83.21 a 25 inchangees ;
+  `ReseauxBetaTest` passe toujours.
+
+**Verifie**
+- `tests/test_beta_channel.py` sur `servlefchr` (copie dans `/tmp`, python3
+  3.12, bash reel) : 100 tests OK.
+- `ruff check` sur les fichiers touches : OK ; `bash -n fabsuite_beta.sh` : OK.
+
+**Non verifie**
+- Un clic reel dans le GUI 2.25 : la prochaine installation sera suivie avec
+  les memes commandes que le bouton, sans redemarrer le stable ni la beta.
+- La suite racine complete hors CI : la copie de test n'a ni Flask ni le
+  module `support_env` du lanceur de tests.
+
+**Prochaine action** : relancer le lanceur Windows (cache 27), puis
+« Installer la bêta » doit afficher dans le journal
+`code: beta sur main, commit <sha>`.
+
+
 ## 2026-12-11 — La beta demarre meme sur une branche beta ancienne (GUI 2.24)
 
 **Objectif** : « Installer la bêta » a rendu « le service FabHome ne demarre

@@ -112,8 +112,8 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 26)
-        self.assertEqual(int(schema.group(1)), 26)
+        self.assertEqual(int(schema.group(1)), 27)
+        self.assertEqual(int(schema.group(1)), 27)
 
     def test_suite_backup_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avec le helper : il doit etre dans le cache.

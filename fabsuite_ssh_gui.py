@@ -521,14 +521,9 @@ class FabSuiteBackend:
 
         @eel.expose
         def action_install_beta(depuis_main=False):
+            # `depuis_main` reste accepte pour un ancien app.js en cache : la
+            # beta suit deja `main`, donc l'argument est sans effet.
             self.action_install_beta(bool(depuis_main))
-
-        @eel.expose
-        def beta_main_refusee():
-            """Reponse « Annuler » a la proposition d'installer main."""
-            self._log(
-                "Branche beta absente : installation depuis main annulee."
-            )
 
         @eel.expose
         def action_back_to_stable():
@@ -2898,10 +2893,9 @@ exit 0
     # ─── Canal beta (branche beta, dossier separe) ───
 
     def action_install_beta(self, depuis_main=False):
-        """Installe la branche beta a cote du stable, sans le modifier.
+        """Installe le code de `main` a cote du stable, sans le modifier.
 
-        `depuis_main` vient de la confirmation « branche beta absente » : le
-        canal beta installe alors `main`, apres accord explicite.
+        `depuis_main` est conserve pour un ancien app.js en cache ; sans effet.
         """
         if self._is_local_mode():
             self._show_ssh_only_info("Installer la beta")
@@ -3026,11 +3020,7 @@ exit 0
             self._log(f"Bêta refusée : {refus[0]}")
             return
 
-        branche = (
-            fabsuite_beta.BRANCH_FALLBACK
-            if depuis_main
-            else fabsuite_beta.branche_a_installer(faits)
-        )
+        branche = fabsuite_beta.branche_a_installer(faits)
         if fabsuite_beta.beta_deja_a_jour(faits, branche):
             # La beta existe deja, sur la bonne branche et au bon commit :
             # ne rien reconstruire, le dire, et laisser les donnees en place.
@@ -3039,27 +3029,6 @@ exit 0
             )
             self._log("Bêta déjà à jour : aucune action.")
             return
-        if fabsuite_beta.branche_beta_absente(faits) and not depuis_main:
-            # Pas de refus : on propose main, et on ne continue qu'apres la
-            # reponse de l'operateur (JS beta_confirm_main, qui rappelle
-            # action_install_beta(true) ou beta_main_refusee).
-            self._log("Branche beta absente : proposition d'installer main.")
-            try:
-                eel.beta_confirm_main(
-                    fabsuite_beta.message_branche_absente()
-                )()
-            except Exception:
-                # Pas de confirmation disponible (fenetre ou cache ancien) :
-                # ne rien installer sans accord, et dire quoi faire.
-                self._show_alert(
-                    "Branche beta absente",
-                    fabsuite_beta.message_branche_absente()
-                    + "\n\nACTION : ta fenetre n'a pas affiche la "
-                    "confirmation. Relance run_fabsuite_ssh.ps1 -Update, "
-                    "puis « Installer la beta ». Rien n'a ete modifie.",
-                )
-            return
-
         env_stable = self._beta_stable_env(faits)
         if not env_stable.strip():
             self._show_alert(
@@ -3109,16 +3078,10 @@ exit 0
             self.state.get("host", ""), ports
         )
         lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
-        origine = ""
-        if branche != fabsuite_beta.BETA_BRANCH:
-            origine = (
-                f"La branche beta n'existe pas sur le depot : la beta a ete "
-                f"installee depuis {branche}.\n\n"
-            )
         self._show_alert(
             "Bêta installée",
-            origine
-            + f"La beta tourne dans {dossier}, sur les ports du stable + 100.\n\n"
+            f"La beta tourne dans {dossier}, sur les ports du stable + 100,\n"
+            "avec le code de main.\n\n"
             f"{lignes}\n\n"
             "Les applications beta affichent un bandeau « version beta ». Le "
             "stable et ses données n'ont pas été modifiés.\n\n"

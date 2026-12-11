@@ -254,19 +254,6 @@ function show_alert(title, msg) {
   getModal("alertModal").show();
 }
 
-/* Branche bêta absente : proposer main, puis relancer avec l'accord.
-   La fonction rend la main tout de suite ; la reponse repart vers Python. */
-eel.expose(beta_confirm_main);
-function beta_confirm_main(msg) {
-  confirmDialog("Branche bêta absente", msg).then((ok) => {
-    if (ok) {
-      eel.action_install_beta(true);
-    } else {
-      eel.beta_main_refusee();
-    }
-  });
-}
-
 /* ─── Dir table ─── */
 
 function selectDirRow(tr, path) {
@@ -3336,7 +3323,7 @@ async function dispatchAction(action, btn) {
   if (action === "action_install_beta") {
     const ok = await confirmDialog(
       "Installer la bêta",
-      "Installer la branche beta dans $HOME/fablab-suite-beta ?\n\n" +
+      "Installer le code de main dans $HOME/fablab-suite-beta ?\n\n" +
         "La bêta a sa propre copie de la base (prise maintenant) et ses " +
         "propres ports (+100). Le stable, ses données et ses services ne " +
         "sont pas touchés.\n\nLes applications beta afficheront un bandeau " +
