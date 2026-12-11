@@ -131,15 +131,52 @@ beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
 | Pas de reseau | le serveur ne joint pas le depot | verifier Internet puis relancer |
 | Branche `beta` absente | la branche est supprimee apres chaque fusion | installer depuis `main` (confirmation, rien n'est modifie avant la reponse) |
 | Dossier occupe | `~/fablab-suite-beta` n'est pas une copie de `beta` | renommer/deplacer via « Dossiers » |
-| Ports occupes | ports 3101… deja pris | « Revenir au stable » ou liberer les ports |
+| Ports occupes par un autre service | ports 3101… pris par une application hors suite | liberer les ports, puis relancer |
 | Docker absent | `docker compose` ne repond pas | « Preparer hote » |
 | Service qui ne demarre pas | nom de l'application et etape | lire les lignes `[beta]` du journal, puis « Revenir au stable » |
 | Code beta absent | clone non fait ou interrompu | relancer « Installer la beta » |
 | Environnement stable illisible | `fabsuite-ubuntu.env` introuvable dans les cinq emplacements cherches | « Repair env » |
 
+## Deux demons Docker (snap et apt)
+
+Ubuntu peut faire tourner deux demons Docker a la fois : celui du snap et celui
+des paquets apt. Les deux veulent `/var/run/docker.sock`. Le 11 decembre 2026,
+`docker.socket` d'apt a pris ce chemin ; la suite, servie par le demon du snap,
+est devenue invisible. Le controle des ports prenait alors les conteneurs beta
+pour un occupant inconnu et refusait l'installation.
+
+Avant tout controle et avant tout demarrage, les deux scripts appellent
+`scripts/docker_suite_host.sh`. Il essaie, dans l'ordre :
+
+1. `FABSUITE_DOCKER_HOST`, s'il est defini ;
+2. `DOCKER_HOST`, s'il est defini ;
+3. `unix:///run/snap.docker/docker.sock` ;
+4. `unix:///var/snap/docker/current/run/docker.sock` ;
+5. `unix:///var/run/docker.sock` et `unix:///run/docker.sock`.
+
+Le premier demon qui fait tourner au moins un conteneur de la suite
+(`fabhome`, `fabhome-beta`, …) est retenu et exporte dans `DOCKER_HOST`. Si
+aucun ne montre la suite, le demon par defaut reste utilise : une premiere
+installation ne change donc rien.
+
+`fabsuite_beta.sh` appelle le helper avec `--beta` : il prefere un demon qui
+montre deja `fabhome-beta`, pour ne pas suivre le stable si les deux canaux
+vivent dans deux demons differents. Sans conteneur beta, il retombe sur un
+demon qui montre la suite.
+
+Les deux scripts passent par ce choix avant leurs commandes Docker, y compris
+`status` et `backup`. Les compteurs Docker du GUI lisent encore le demon par
+defaut : ils peuvent afficher 0 conteneur beta quand le socket a change.
+
+Sur `servlefchr`, le demon du snap ecoute sur
+`unix:///run/snap.docker/docker.sock` (cle `hosts` dans
+`/var/snap/docker/current/config/daemon.json`) ; apt garde
+`/var/run/docker.sock` pour Nginx Proxy Manager et frigoscan.
+
 ## Fichiers du mecanisme (sur `main`)
 
 - `fabsuite_beta.py` : logique pure (ports, environnement beta, refus, URLs).
+- `scripts/docker_suite_host.sh` : choix du demon Docker qui fait tourner la suite.
 - `fabsuite_beta.sh` : envoi au serveur, puis `preflight`, `prepare`, `install`, `stop`.
 - `<App>/docker-compose.beta.yml` : surcouche de chaque compose (nom de conteneur
   et `FABSUITE_CHANNEL`). Le stable ne charge jamais ce fichier.

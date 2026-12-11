@@ -6,6 +6,58 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Bêta bloquée : deux démons Docker, choisir celui de la suite
+
+**Objectif** : débloquer « Installer la bêta » sur `servlefchr`. Le contrôle
+annonçait les ports 3101, 5655, 5100, 5680 et 5690 occupés, alors que c'était la
+bêta elle-même qui les tenait.
+
+**Cause**
+- Le 11 décembre à 07:21, `docker.socket` d'apt a pris `/var/run/docker.sock`
+  (mise à jour de Docker). La suite, stable compris, tourne dans le démon du
+  snap, qui a perdu son socket.
+- Le GUI et le script parlaient donc au démon d'apt. `beta_tourne_app` ne
+  voyait pas `fabhome-beta`, et `port_occupe` désignait la bêta comme un
+  occupant inconnu.
+
+**Fait**
+- `scripts/docker_suite_host.sh` : rend le `DOCKER_HOST` du premier démon local
+  qui fait tourner un conteneur de la suite (`FABSUITE_DOCKER_HOST`,
+  `DOCKER_HOST`, socket du snap, socket par défaut). Sans suite visible, rien
+  ne change : une première installation garde le démon par défaut.
+- `fabsuite_beta.sh` : `choisir_demon_suite` avant `preflight`, `install`,
+  `stop` et `repair-env`.
+- `fabsuite-ubuntu.sh` : même choix dans `load_env` et `load_env_readonly`,
+  pour que le stable et ses timers visent le même démon.
+- `fabsuite_beta.py` : le refus « ports occupés » parle d'« un autre service du
+  serveur », plus d'un occupant inconnu.
+- Tests : `DemonDockerTest` (8 cas : démon nommé, `DOCKER_HOST`, mode `--beta`,
+  repli sans bêta, socket absent, aucun conteneur, choix dans les deux scripts,
+  ordre avant le contrôle des ports).
+- Docs : `docs/CANAL_BETA.md` (section « Deux démons Docker (snap et apt) ») et
+  `docs/ACCES_TLS.md`.
+
+**Vérifié**
+- `bash -n` sur les deux scripts et `ruff check` : OK.
+- Helper sur `servlefchr`, avec un faux docker : socket snap en mode `--beta`,
+  repli sur le démon apt quand aucun conteneur `-beta`, socket absent → code 1.
+- Bêta réinstallée depuis `main` (`40dfe83`) : cinq conteneurs sains, cinq ports
+  en 200, PretGo **1.33.3**, FabBoard **3.20.2**, GUI **2.17**.
+- Capture Playwright de `http://192.168.1.65:5100` : filet bleu en haut, onglets
+  à droite du logo, actions pleines à droite, « Connexion » à l'extrême droite.
+- Stable : cinq conteneurs sains, cinq ports en 200, mêmes volumes.
+
+**Effet de bord à traiter** : l'arrêt du démon snap a supprimé
+`/run/docker.sock`. Le démon apt (Nginx Proxy Manager, frigoscan) tourne
+encore, mais son socket systemd ne le recrée pas : son API n'a plus de chemin.
+Un `systemctl restart docker.service docker.socket` la rétablit, au prix d'un
+bref redémarrage de NPM et frigoscan. À faire à un moment calme.
+
+**Prochaine action** : ouvrir `http://servlefchr:5100` et vérifier l'en-tête
+PretGo 1.33.3 (filet bleu en haut, onglets à droite du logo).
+
+---
+
 ## 2026-12-10 — PretGo 1.33.3 : l'en-tête de la maquette validée
 
 **Objectif** : refaire la coquille de l'en-tête PretGo selon la maquette que

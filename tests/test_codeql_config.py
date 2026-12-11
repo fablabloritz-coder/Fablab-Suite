@@ -22,7 +22,9 @@ SONDES = (
     "tests/test_tls_access.py",
     "FabHome/tests/test_tls_access.py",
 )
-AUTRES_BINDS = ("tests/e2e/support.py",)
+# tests/test_beta_channel.py lie des sockets UNIX temporaires (pas d'ecoute
+# reseau) pour verifier le choix du demon Docker.
+AUTRES_BINDS = ("tests/e2e/support.py", "tests/test_beta_channel.py")
 
 DOSSIERS_IGNORES = {".git", ".venv", "node_modules", "__pycache__",
                     ".mission", "artifacts", "captures"}
