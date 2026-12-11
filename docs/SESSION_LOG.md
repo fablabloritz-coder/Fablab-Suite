@@ -47,6 +47,46 @@ et un champ vidé revient aux adresses locales.
 **Prochaine action** : ouvrir « Renseigner le SSO », écrire le domaine quand
 les cinq noms DNS existent, enregistrer, puis cliquer sur « Redemarrer ».
 
+## 2026-12-11 — Stable et bêta : une plage de sous-réseaux par canal
+
+**Objectif** : le déploiement de `main` sur `servlefchr` a supprimé les cinq
+conteneurs stables sans pouvoir les recréer. Docker refusait leurs réseaux :
+le stable et la bêta fixaient les mêmes plages `10.83.1.0/24` à
+`10.83.5.0/24` (`Pool overlaps with other one on this address space`).
+`install` affichait pourtant `0`.
+
+**Fait**
+- Les cinq `docker-compose.beta.yml` ont leur propre plage : FabHome
+  `10.83.21.0/24`, Fabtrack `10.83.22.0/24`, PretGo `10.83.23.0/24`,
+  FabBoard `10.83.24.0/24`, FabInventory `10.83.25.0/24`. Le stable garde
+  `10.83.1.0/24` à `10.83.5.0/24`. Les deux canaux peuvent donc tourner sur le
+  même moteur Docker, sans réglage ni intervention.
+- Tout reste dans `10.83.0.0/16` : `TRUSTED_PROXIES` couvre les passerelles des
+  deux canaux, donc les cookies `Secure` et l'adresse client restent corrects.
+- `tests/test_canaux_isoles.py` : deux plages disjointes, dix sous-réseaux
+  distincts, chacun dans `10.83.0.0/16`, une seule entrée par fichier Compose.
+- `fabsuite-ubuntu.sh` : `install` attend que chaque conteneur soit `healthy`
+  (`attendre_sante_app`, 120 s) ; si une app ne l'est pas, il écrit
+  `ECHEC: installation incomplete. Applications non saines : <App>` et sort en
+  code 1. Le message donne la commande de journaux à lire.
+- `INSTALL_UBUNTU.md` (§ « Deux canaux ») et `docs/CANAL_BETA.md` : tableau des
+  deux plages, cause du conflit, et marche à suivre pour une bêta créée avant
+  le correctif.
+- `HELPER_VERSION` : `2026-12-11-reseaux-par-canal-v33`.
+
+**Vérifié**
+- Tests racine complets hors `test_release_versions.py`.
+- Fusion Compose réelle (`docker compose config`) sur un projet jetable : un
+  seul sous-réseau par service, plage bêta appliquée.
+
+**Non vérifié**
+- Un redémarrage complet des cinq conteneurs stables et des cinq bêta sur
+  `servlefchr` : non lancé pour ne pas gêner les tests de Steven.
+
+**Prochaine action** : retirer les cinq `docker-compose.override.yml` du
+serveur (pansement du 11/12) et recréer le stable une fois pour qu'il reprenne
+`10.83.1.0/24` à `10.83.5.0/24`.
+
 ## 2026-12-11 — Une seule source de vérité pour les adresses des cinq apps
 
 **Objectif** : remplacer les adresses `IP:port` écrites à la main par une
