@@ -11,7 +11,8 @@
         "Toutes les icônes sont décoratives (`aria-hidden=\"true\"`) : le libellé reste le seul nom lu par les lecteurs d'écran, et aucune information ne dépend d'une image.",
         "Le tiroir sous 1440 px montre les mêmes icônes, alignées comme celles des actions.",
         "La barre reste dans la fenêtre à 1920, 1440, 1400 et 1280 px. Les six icônes ajoutent 168 px : les marges et les espacements internes de la barre sont resserrés (20 px au bord, 6 px dans un onglet, 9 px dans une action) pour tenir à 1440 px. Le test e2e mesure le débordement à ces quatre largeurs."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.4"
     },
     {
       "version": "1.33.3",
