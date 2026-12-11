@@ -83,9 +83,12 @@ le stable et la bêta fixaient les mêmes plages `10.83.1.0/24` à
 - Un redémarrage complet des cinq conteneurs stables et des cinq bêta sur
   `servlefchr` : non lancé pour ne pas gêner les tests de Steven.
 
-**Prochaine action** : retirer les cinq `docker-compose.override.yml` du
-serveur (pansement du 11/12) et recréer le stable une fois pour qu'il reprenne
-`10.83.1.0/24` à `10.83.5.0/24`.
+**Prochaine action** : recréer d'abord la bêta (`./fabsuite_beta.sh stop`,
+puis `install`) pour qu'elle passe sur `10.83.21.0/24` à `10.83.25.0/24`,
+puis retirer les cinq `docker-compose.override.yml` du serveur (pansement du
+11/12) et relancer `./fabsuite-ubuntu.sh install` : le stable reprend
+`10.83.1.0/24` à `10.83.5.0/24`. Dans l'autre ordre, le stable et la bêta se
+disputeraient encore les mêmes plages.
 
 ## 2026-12-11 — Une seule source de vérité pour les adresses des cinq apps
 
