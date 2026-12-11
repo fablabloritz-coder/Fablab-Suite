@@ -228,7 +228,7 @@ Sur `servlefchr`, le demon du snap ecoute sur
   et `FABSUITE_CHANNEL`). Le stable ne charge jamais ce fichier.
 - `fabsuite_ssh_gui.py`, `web/index.html`, `web/js/app.js` : les deux boutons.
 - `run_fabsuite_ssh.ps1` : les deux fichiers beta sont dans le cache du lanceur
-  (schema 22).
+  (schema 23).
 
 Sur la branche `beta` uniquement : le bandeau dans
 `fabsuite_core/templates/fabsuite_sso/bandeau.html` et l'etat `fabsuite_canal`

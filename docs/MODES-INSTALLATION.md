@@ -76,12 +76,6 @@ applications. Chacune la déduit seule, sans adresse écrite à la main :
 | vide | Adresses locales `http://<serveur>:<port>`, comportement d'avant |
 | `mawheart.fr` | `https://fabhome.mawheart.fr` (FabHome), `https://fabtrack.mawheart.fr`, `https://pretgo.mawheart.fr`, `https://fabboard.mawheart.fr`, `https://fabinventory.mawheart.fr` |
 
-FabHome garde son ancienne adresse `https://fabsuite.<domaine>` : les deux
-adresses pointent vers FabHome, `fabhome` est la nouvelle, `fabsuite` reste
-pour les liens déjà partagés. L'ancien nom n'est pas supprimé et n'est plus
-déduit ; une valeur `FABSUITE_DOMAINE` déjà écrite `fabsuite.<domaine>` donne
-bien `fabhome.<domaine>`.
-
 Le domaine se règle dans le centre de contrôle, fenêtre « Configuration SSO
 (OIDC) » : le champ « Domaine public des applications » écrit
 `FABSUITE_DOMAINE` dans le fichier d'environnement, sans toucher aux autres
