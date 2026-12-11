@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.33.4",
+      "date": "2026-12-11",
+      "title": "Une icône sur chaque onglet de l'en-tête",
+      "notes": [
+        "Chaque onglet de l'en-tête porte une icône à gauche de son libellé : accueil, réservations, étiquettes, recherche, historique, tournée. Les six onglets gardent leur ordre et leur libellé : aucune entrée ne bouge, aucune fonction ne change.",
+        "Les icônes reprennent le jeu Bootstrap Icons que PretGo charge déjà, et les mêmes symboles que les autres applications quand le sens est identique : `bi-house-door` et `bi-search` viennent de FabInventory, `bi-clock-history` de Fabtrack, `bi-signpost-split` du widget « Tournée du jour » de FabBoard ; `bi-calendar-check` et `bi-printer` servent déjà dans PretGo.",
+        "Trait fin de 20 px, alignée sur le texte, 8 px avant le libellé. L'icône prend la couleur du libellé (`currentColor`) : gris clair `#c9ccd1` au repos, blanche sur l'onglet actif. Les icônes des quatre actions gardent leur taille actuelle : elles ne changent pas.",
+        "Toutes les icônes sont décoratives (`aria-hidden=\"true\"`) : le libellé reste le seul nom lu par les lecteurs d'écran, et aucune information ne dépend d'une image.",
+        "Le tiroir sous 1440 px montre les mêmes icônes, alignées comme celles des actions.",
+        "La barre reste dans la fenêtre à 1920, 1440, 1400 et 1280 px. Les six icônes ajoutent 168 px : les marges et les espacements internes de la barre sont resserrés (20 px au bord, 6 px dans un onglet, 9 px dans une action) pour tenir à 1440 px. Le test e2e mesure le débordement à ces quatre largeurs."
+      ]
+    },
+    {
       "version": "1.33.3",
       "date": "2026-12-10",
       "title": "Un nouvel en-tête : onglets de section et actions pleines",
