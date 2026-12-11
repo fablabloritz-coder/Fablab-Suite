@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-11 — PretGo 1.33.5 : une seule taille d'icône dans la barre
+
+**Objectif** : Steven a tranché après la 1.33.4 — les icônes d'action passent à
+20 px, comme celles des onglets. Une seule taille d'icône dans la barre.
+
+**Fait**
+- `PretGo/static/css/style.css` : `.pg-action i` à 20 px (au lieu de 12,8 px
+  hérités du texte), écart de 8 px avec le libellé, même règle dans le tiroir.
+  Bouton à icône seule ramené à 32 × 32 px (6 px de marge + 20 px d'icône).
+  Espacements resserrés pour les 61 px ajoutés : bord 18 px, onglet 5 px,
+  action 7 px, gouttière 4 px.
+- `tests/e2e/test_pretgo_entete.py` : scénario `entete-icones-actions` (20 px
+  pour les six actions, écart de 8 px, Webcam/Douchette carrés et centrés,
+  pastille d'alertes centrée à droite du texte).
+- Version 1.33.5, note de version, changelog README, README racine, règle 1.12
+  de `docs/STYLE-FABSUITE.md`.
+
+**Vérifié**
+- Mesures Playwright : 0 px de débordement à 1920, 1440, 1400, 1280 et 390 px ;
+  icônes de 20 px et écart de 8 px sur les six onglets et les six actions ;
+  Webcam et Douchette à 32 × 32 px, icône centrée.
+- `test_pretgo_entete.py` et `test_pretgo_menu.py` verts.
+
+**Non vérifié**
+- Firefox, Safari et un vrai écran tactile : Chromium seulement.
+- La pastille d'alertes est mesurée avec une pastille posée par le test (le
+  compteur du serveur vaut 0 sur la base de test), pas avec un vrai compteur.
+
+---
+
 ## 2026-12-11 — PretGo 1.33.4 : une icône sur chaque onglet
 
 **Objectif** : Steven a validé l'en-tête 1.33.3 sur la bêta et demande une seule

@@ -764,13 +764,14 @@ body {
     z-index: 3;
 }
 
-/* Budget de largeur de la barre, mesure a 1440 px : 20 px de marge au bord,
-   6 px dans un onglet, 9 px dans une action, gouttiere de 5 px entre actions.
-   Les six icones d'onglet ajoutent 168 px : ces valeurs sont le maximum qui
-   laisse la barre dans la fenetre a 1440 px. */
+/* Budget de largeur de la barre, mesure a 1440 px : 14 px de marge au bord,
+   3 px dans un onglet, 6 px dans une action, gouttiere de 2 px entre actions.
+   Les douze icones de 20 px (six onglets, six actions) et la pastille
+   d'alertes la plus large (« 99+ », 38 px) tiennent grace a ces valeurs :
+   c'est le maximum qui laisse la barre dans la fenetre a 1440 px. */
 .pg-entete .pg-entete-boite {
     min-height: 64px;
-    padding: 0 20px;
+    padding: 0 14px;
     gap: 8px;
 }
 
@@ -823,7 +824,7 @@ body {
     align-items: center;
     gap: 8px;
     height: 34px;
-    padding: 0 6px !important;
+    padding: 0 3px !important;
     border: 0;
     border-radius: 8px;
     color: #c9ccd1 !important;
@@ -856,9 +857,17 @@ body {
 
 /* Icone decorative de l'onglet : trait fin de 20 px (demande de Steven),
    alignee sur le texte. Elle prend la couleur du libelle (`currentColor`) :
-   #c9ccd1 au repos, blanche sur l'onglet actif. Les icones des actions
-   gardent leur taille actuelle (0,8 rem) : elles ne changent pas. */
+   #c9ccd1 au repos, blanche sur l'onglet actif. */
 .pg-entete .pg-onglet i {
+    flex: 0 0 auto;
+    font-size: 20px;
+    line-height: 1;
+    color: inherit;
+}
+
+/* Une seule taille d'icone dans la barre (1.33.5) : les icones d'action
+   passent aussi a 20 px, avec le meme ecart de 8 px avant leur libelle. */
+.pg-entete .pg-action i {
     flex: 0 0 auto;
     font-size: 20px;
     line-height: 1;
@@ -869,16 +878,16 @@ body {
 .pg-entete .pg-actions {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 2px;
     margin-left: auto;
 }
 
 .pg-entete .pg-action {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 8px;
     height: 32px;
-    padding: 0 9px;
+    padding: 0 6px;
     border: 0;
     border-radius: 8px;
     color: #ffffff !important;
@@ -911,13 +920,14 @@ body {
 .pg-entete .pg-action--neutre,
 .pg-entete .pg-action--admin { background: #4a4f55; }
 
-/* Icone seule dans la barre large : le libelle revient dans le tiroir. */
-.pg-entete .pg-action--icone { padding: 0 8px; }
+/* Icone seule dans la barre large : le libelle revient dans le tiroir.
+   6 px de chaque cote + 20 px d'icone = 32 px : le bouton reste carre. */
+.pg-entete .pg-action--icone { padding: 0 6px; }
 .pg-entete .pg-action-libelle { display: none; }
 
-/* Chevron de Bootstrap : blanc, colle au mot. */
+/* Chevron de Bootstrap : blanc, colle au mot (l'ecart de 8 px suffit). */
 .pg-entete .pg-action.dropdown-toggle::after {
-    margin-left: 2px;
+    margin-left: 0;
     vertical-align: 0;
 }
 

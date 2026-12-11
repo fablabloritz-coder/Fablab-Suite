@@ -17,7 +17,10 @@ supprimer :
    sa propre ligne, pleine largeur, sans débordement ;
 6. chaque onglet porte une icône décorative de 20 px, à 8 px de son libellé,
    de la couleur du libellé (blanche sur l'onglet actif), et la police
-   d'icônes est réellement chargée.
+   d'icônes est réellement chargée ;
+7. les icônes des actions font aussi 20 px, à 8 px de leur libellé, le bouton
+   à icône seule reste carré (32 × 32) et la pastille d'alertes reste centrée
+   à droite du texte.
 """
 
 import unittest
@@ -132,6 +135,23 @@ MESURE = """
       hauteur: Math.round(a.getBoundingClientRect().height),
       couleur: style(a, 'color'),
       ...rect(a),
+      icone: (() => {
+        const i = a.querySelector('i');
+        if (!i) return null;
+        return {classes: i.className, taille: style(i, 'fontSize'), ...rect(i)};
+      })(),
+      libelle_gauche: (() => {
+        const texte = [...a.childNodes].find(
+          (n) => n.nodeType === 3 && n.textContent.trim());
+        if (!texte) return null;
+        const plage = document.createRange();
+        plage.selectNodeContents(texte);
+        return Math.round(plage.getBoundingClientRect().left);
+      })(),
+      badge: (() => {
+        const badge = a.querySelector('.badge-alerte-nav');
+        return badge ? rect(badge) : null;
+      })(),
     })),
     actif: actif ? actif.textContent.trim() : null,
     fond_onglets: fond ? {
@@ -177,6 +197,8 @@ class PretGoEnteteTests(unittest.TestCase):
                 self._onglet_actif(run)
             with run.step("entete-icones"):
                 self._icones_onglets(run)
+            with run.step("entete-icones-actions"):
+                self._icones_actions(run)
             with run.step("entete-1400"):
                 self._barre_repliee(run, 1400, 900)
             with run.step("entete-1280"):
@@ -333,12 +355,106 @@ class PretGoEnteteTests(unittest.TestCase):
             actif["icone"]["couleur"], "rgb(255, 255, 255)",
             "l'icone de l'onglet actif doit etre blanche",
         )
-        # Les icones des actions ne changent pas.
-        entrees = [a["texte"].split(" ")[0] for a in mesure["actions"]]
+
+    def _icones_actions(self, run: SmokeRun) -> None:
+        """Une seule taille d'icone dans la barre : 20 px des deux cotes."""
+        mesure = self._ouvrir(run, "/etiquettes", 1440, 900)
         self.assertEqual(
-            entrees, ["Nouveau", "Retour", "Alertes", "Webcam", "Douchette", "Admin"],
+            [a["texte"].split(" ")[0] for a in mesure["actions"]],
+            ["Nouveau", "Retour", "Alertes", "Webcam", "Douchette", "Admin"],
             "l'ordre des actions a change",
         )
+        for action in mesure["actions"]:
+            icone = action["icone"]
+            self.assertIsNotNone(
+                icone, f"« {action['texte']} » n'a pas d'icone",
+            )
+            self.assertEqual(
+                icone["taille"], "20px",
+                f"taille de l'icone de « {action['texte']} » : {icone['taille']}",
+            )
+            self.assertGreaterEqual(
+                icone["largeur"], 17,
+                f"l'icone de « {action['texte']} » ne se dessine pas",
+            )
+            if action["libelle_gauche"] is None:
+                # Icone seule (Webcam, Douchette) : bouton carre, icone centree.
+                self.assertEqual(
+                    (action["largeur"], action["hauteur"]), (32, 32),
+                    f"« {action['texte']} » n'est pas carre : "
+                    f"{action['largeur']} x {action['hauteur']} px",
+                )
+                centre_icone = (icone["gauche"] + icone["droite"]) / 2
+                centre_bouton = (action["gauche"] + action["droite"]) / 2
+                self.assertLessEqual(
+                    abs(centre_icone - centre_bouton), 1,
+                    f"l'icone de « {action['texte']} » n'est pas centree",
+                )
+                continue
+            ecart = action["libelle_gauche"] - icone["droite"]
+            self.assertLessEqual(
+                abs(ecart - 8), 1,
+                f"ecart icone-libelle de « {action['texte']} » : {ecart} px",
+            )
+
+        # Pastille d'alertes : le compteur du serveur est a 0 sur cette base.
+        # On pose la meme pastille que le gabarit, puis on verifie qu'elle ne
+        # fait pas deborder la barre, meme au plus large (« 99+ »).
+        for valeur in ("3", "99+"):
+            run.page.evaluate(
+                """
+                (valeur) => {
+                  const bouton = [...document.querySelectorAll('.pg-entete .pg-action')]
+                    .find((el) => el.textContent.trim().startsWith('Alertes'));
+                  let pastille = bouton.querySelector('.badge-alerte-nav');
+                  if (!pastille) {
+                    pastille = document.createElement('span');
+                    pastille.className = 'badge-alerte-nav';
+                    bouton.appendChild(pastille);
+                  }
+                  pastille.textContent = valeur;
+                }
+                """,
+                valeur,
+            )
+            run.page.wait_for_timeout(200)
+            mesure = run.page.evaluate(MESURE)
+            alerte = next(
+                a for a in mesure["actions"] if a["texte"].startswith("Alertes")
+            )
+            badge = alerte["badge"]
+            self.assertIsNotNone(badge, "pastille d'alertes introuvable")
+            self.assertGreaterEqual(
+                badge["gauche"], alerte["libelle_gauche"],
+                "la pastille d'alertes passe avant le libelle",
+            )
+            self.assertLessEqual(
+                badge["droite"], alerte["droite"],
+                "la pastille d'alertes sort du bouton",
+            )
+            centre_badge = (badge["haut"] + badge["bas"]) / 2
+            centre_bouton = (alerte["haut"] + alerte["bas"]) / 2
+            self.assertLessEqual(
+                abs(centre_badge - centre_bouton), 2,
+                f"la pastille « {valeur} » n'est pas centree dans le bouton "
+                f"({centre_badge} px au lieu de {centre_bouton} px)",
+            )
+            # Le defaut que la 1.33.3 avait supprime : la barre deborde et le
+            # compte sort de la fenetre des qu'une alerte existe.
+            self.assertEqual(
+                mesure["debordement_boite"], 0,
+                f"la barre deborde de {mesure['debordement_boite']} px "
+                f"avec la pastille « {valeur} »",
+            )
+            self.assertEqual(
+                mesure["debordement_page"], 0,
+                f"la page defile horizontalement avec la pastille « {valeur} »",
+            )
+            self.assertEqual(
+                mesure["hors_fenetre"], [],
+                f"elements hors fenetre avec la pastille « {valeur} » : "
+                f"{mesure['hors_fenetre']}",
+            )
 
     def _verifier_icone(self, onglet: dict, contexte: str = "") -> None:
         """Une icone decorative de 20 px, 8 px avant le libelle, a sa couleur."""
