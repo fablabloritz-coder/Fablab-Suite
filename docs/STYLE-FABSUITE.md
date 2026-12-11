@@ -21,14 +21,24 @@ sur l'en-tête, le `z-index` d'un menu déroulant reste enfermé dans la barre e
 les cartes, peintes après elle, recouvrent la fin du menu. La valeur 3 reste
 sous les modales Bootstrap (1050) et sous le menu de profil (1080).
 1.9. Une barre peut séparer deux zones : les **onglets** de section à droite du
-logo, puis les **actions** à droite, puis le compte. Un onglet est du texte seul,
-en `#c9ccd1` ; l'onglet de la page en cours prend un fond blanc à 10 % et un
-texte blanc en gras, sans soulignement ni bordure. Une action a un fond plein,
-une icône, un texte blanc en gras, un rayon de 8 px et une hauteur de 32 px.
-Aucun libellé nu ne reste entre les deux zones : une entrée est un onglet ou une
-action. Référence : `PretGo/templates/base.html`, 1.33.3.
+logo, puis les **actions** à droite, puis le compte. Un onglet a une **icône
+décorative** puis son texte, en `#c9ccd1` ; l'onglet de la page en cours prend un
+fond blanc à 10 % et un texte blanc en gras, sans soulignement ni bordure. Une
+action a un fond plein, une icône, un texte blanc en gras, un rayon de 8 px et
+une hauteur de 32 px. Aucun libellé nu ne reste entre les deux zones : une entrée
+est un onglet ou une action. Référence : `PretGo/templates/base.html`, 1.33.4.
 1.10. Sous 1440 px, le menu replié est un **tiroir vertical** : une entrée par
 ligne, pleine largeur. Jamais une bande horizontale qui déborde.
+1.11. Une icône d'onglet suit le style des icônes d'action : **20 px**, alignée
+sur le texte, **8 px** avant le libellé, et la couleur du libellé
+(`currentColor`) dans chaque état. Elle est **décorative** (`aria-hidden="true"`) :
+le libellé reste le seul nom lu. On reprend le jeu **Bootstrap Icons** déjà
+chargé par la suite, et le même symbole que les autres applications quand le sens
+est identique (`bi-house-door`, `bi-search`, `bi-clock-history`,
+`bi-signpost-split`). Pas de police d'icônes supplémentaire.
+1.12. Une barre n'a qu'**une seule taille d'icône** : 20 px pour les onglets
+comme pour les actions (PretGo 1.33.5). Un bouton à icône seule reste **carré**
+(32 × 32 px) et son icône est centrée. Référence : `PretGo/static/css/style.css`.
 
 ## 2. Contenu
 

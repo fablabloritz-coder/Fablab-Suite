@@ -193,6 +193,30 @@ port_occupe() {
   fi
 }
 
+# Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
+# decembre 2026, apt a pris /var/run/docker.sock et la beta, servie par le snap,
+# est devenue invisible.
+# Le controle des ports la prenait alors pour un occupant inconnu, et le GUI
+# proposait d'arreter une beta introuvable. On utilise le demon qui fait deja
+# tourner la suite ; sans suite visible, on garde le demon par defaut.
+choisir_demon_suite() {
+  local hote=""
+  if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$FABSUITE_DOCKER_HOST"
+    return 0
+  fi
+  if [[ -f "$SCRIPT_DIR/scripts/docker_suite_host.sh" ]]; then
+    hote="$(sh "$SCRIPT_DIR/scripts/docker_suite_host.sh" --beta 2>/dev/null || true)"
+  fi
+  if [[ -z "$hote" ]]; then
+    return 0
+  fi
+  if [[ "$hote" != "${DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$hote"
+    log "docker: conteneurs de la suite trouves sur $hote"
+  fi
+}
+
 compose_app() {
   local app="$1"
   shift
@@ -220,6 +244,7 @@ compose_app() {
 
 cmd_preflight() {
   charger_stable
+  choisir_demon_suite
   local repo sortie code ports_occupes=() app port code_ok=absent env_ok=absent
 
   echo "beta_dir=$BETA_DIR"
@@ -631,6 +656,7 @@ profil_securite_docker() {
 
 cmd_repair_env() {
   charger_stable
+  choisir_demon_suite
   refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
@@ -659,6 +685,7 @@ cmd_repair_env() {
 cmd_install() {
   local app bloque="" sauvegarde
   charger_stable
+  choisir_demon_suite
   refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
@@ -710,6 +737,7 @@ cmd_install() {
 cmd_stop() {
   local app dossier
   charger_stable
+  choisir_demon_suite
   refuser_si_pas_beta
   if [[ -d "$BETA_DIR" ]]; then
     for app in "${APPS[@]}"; do
@@ -726,6 +754,7 @@ cmd_stop() {
 # suite_backup.py, mêmes roles, conteneurs suffixes -beta.
 cmd_backup() {
   charger_stable
+  choisir_demon_suite
   refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."

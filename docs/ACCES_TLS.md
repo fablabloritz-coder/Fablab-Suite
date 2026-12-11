@@ -400,6 +400,15 @@ pour la bêta) et affichent une phrase claire. Sur Docker installé par apt, auc
 des deux ne touche la valeur : le défaut `true` du Compose s'applique et le
 durcissement reste complet.
 
+Un serveur Ubuntu peut aussi faire tourner le démon apt **et** celui du snap.
+Les deux veulent `/var/run/docker.sock`. Le 11 décembre 2026, le socket d'apt a
+pris ce chemin : la suite, servie par le démon du snap, est devenue invisible.
+Les deux scripts choisissent donc le démon qui fait déjà tourner la suite avec
+`scripts/docker_suite_host.sh` (`FABSUITE_DOCKER_HOST` force un choix). Sur
+`servlefchr`, le démon du snap écoute sur
+`unix:///run/snap.docker/docker.sock` ; apt garde `/var/run/docker.sock` pour
+Nginx Proxy Manager et frigoscan.
+
 **Recommandation** : installer Docker depuis le dépôt apt officiel, comme le fait
 `./fabsuite-ubuntu.sh prepare-host`, plutôt que depuis le snap. Le snap impose des
 contraintes AppArmor que le Compose ne peut pas contourner proprement.

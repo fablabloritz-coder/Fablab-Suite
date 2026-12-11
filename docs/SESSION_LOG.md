@@ -47,6 +47,124 @@ fonctionnalité ni comportement modifié.
 (côté GUI) devient un chantier, et brancher FabInventory dans le Compose pour le
 SSO.
 
+## 2026-12-11 — PretGo 1.33.5 : une seule taille d'icône dans la barre
+
+**Objectif** : Steven a tranché après la 1.33.4 — les icônes d'action passent à
+20 px, comme celles des onglets. Une seule taille d'icône dans la barre.
+
+**Fait**
+- `PretGo/static/css/style.css` : `.pg-action i` à 20 px (au lieu de 12,8 px
+  hérités du texte), écart de 8 px avec le libellé, même règle dans le tiroir.
+  Bouton à icône seule ramené à 32 × 32 px (6 px de marge + 20 px d'icône).
+  Espacements resserrés pour les 61 px ajoutés : bord 18 px, onglet 5 px,
+  action 7 px, gouttière 4 px.
+- `tests/e2e/test_pretgo_entete.py` : scénario `entete-icones-actions` (20 px
+  pour les six actions, écart de 8 px, Webcam/Douchette carrés et centrés,
+  pastille d'alertes centrée à droite du texte).
+- Version 1.33.5, note de version, changelog README, README racine, règle 1.12
+  de `docs/STYLE-FABSUITE.md`.
+
+**Vérifié**
+- Mesures Playwright : 0 px de débordement à 1920, 1440, 1400, 1280 et 390 px ;
+  icônes de 20 px et écart de 8 px sur les six onglets et les six actions ;
+  Webcam et Douchette à 32 × 32 px, icône centrée.
+- `test_pretgo_entete.py` et `test_pretgo_menu.py` verts.
+
+**Non vérifié**
+- Firefox, Safari et un vrai écran tactile : Chromium seulement.
+- La pastille d'alertes est mesurée avec une pastille posée par le test (le
+  compteur du serveur vaut 0 sur la base de test), pas avec un vrai compteur.
+
+---
+
+## 2026-12-11 — PretGo 1.33.4 : une icône sur chaque onglet
+
+**Objectif** : Steven a validé l'en-tête 1.33.3 sur la bêta et demande une seule
+chose de plus : remettre une icône devant chaque libellé d'onglet, comme dans la
+maquette d'origine, pour une lecture plus rapide. Rien d'autre ne change.
+
+**Fait**
+- `PretGo/templates/base.html` : une icône décorative (`aria-hidden="true"`)
+  devant chacun des six onglets, dans le même ordre. `bi-house-door`
+  (Accueil, FabInventory), `bi-calendar-check` (Réservations, déjà dans PretGo),
+  `bi-printer` (Étiquettes, déjà dans les Réglages), `bi-search` (Recherche,
+  FabInventory et FabHome), `bi-clock-history` (Historique, Fabtrack),
+  `bi-signpost-split` (Tournée, widget FabBoard « Tournée du jour »).
+- `PretGo/static/css/style.css` : icône d'onglet de 20 px, 8 px avant le libellé,
+  couleur du libellé via `currentColor`, même règle dans le tiroir. Marges et
+espacements resserrés pour absorber les 168 px ajoutés par les six icônes :
+  bord à 20 px, onglet à 6 px, action à 9 px, gouttières à 5 px.
+- `tests/e2e/test_pretgo_entete.py` : scénario d'icônes (six onglets, une icône
+  chacun, `aria-hidden`, largeur 20 px, écart de 8 px avec le libellé, couleur
+  du libellé, icône blanche sur l'onglet actif, police d'icônes chargée, icônes
+  alignées dans le tiroir, aucune image cassée dans la barre) ; la barre est
+  aussi mesurée à 1920 px.
+- Version 1.33.4, note de version, changelog README, README racine, règle 1.9
+  amendée et règle 1.11 de `docs/STYLE-FABSUITE.md`.
+
+**Vérifié**
+- Mesures Playwright avant/après à 1920, 1440, 1400 et 1280 px : 0 px de
+  débordement dans les quatre cas, compte et Admin dans la fenêtre.
+- `test_pretgo_entete.py` et `test_pretgo_menu.py` verts ; captures dans
+  `artifacts/header-icones/` (non versionné).
+
+**Non vérifié**
+- Firefox, Safari et un vrai écran tactile : Chromium seulement.
+
+---
+
+## 2026-12-11 — Bêta bloquée : deux démons Docker, choisir celui de la suite
+
+**Objectif** : débloquer « Installer la bêta » sur `servlefchr`. Le contrôle
+annonçait les ports 3101, 5655, 5100, 5680 et 5690 occupés, alors que c'était la
+bêta elle-même qui les tenait.
+
+**Cause**
+- Le 11 décembre à 07:21, `docker.socket` d'apt a pris `/var/run/docker.sock`
+  (mise à jour de Docker). La suite, stable compris, tourne dans le démon du
+  snap, qui a perdu son socket.
+- Le GUI et le script parlaient donc au démon d'apt. `beta_tourne_app` ne
+  voyait pas `fabhome-beta`, et `port_occupe` désignait la bêta comme un
+  occupant inconnu.
+
+**Fait**
+- `scripts/docker_suite_host.sh` : rend le `DOCKER_HOST` du premier démon local
+  qui fait tourner un conteneur de la suite (`FABSUITE_DOCKER_HOST`,
+  `DOCKER_HOST`, socket du snap, socket par défaut). Sans suite visible, rien
+  ne change : une première installation garde le démon par défaut.
+- `fabsuite_beta.sh` : `choisir_demon_suite` avant `preflight`, `install`,
+  `stop` et `repair-env`.
+- `fabsuite-ubuntu.sh` : même choix dans `load_env` et `load_env_readonly`,
+  pour que le stable et ses timers visent le même démon.
+- `fabsuite_beta.py` : le refus « ports occupés » parle d'« un autre service du
+  serveur », plus d'un occupant inconnu.
+- Tests : `DemonDockerTest` (8 cas : démon nommé, `DOCKER_HOST`, mode `--beta`,
+  repli sans bêta, socket absent, aucun conteneur, choix dans les deux scripts,
+  ordre avant le contrôle des ports).
+- Docs : `docs/CANAL_BETA.md` (section « Deux démons Docker (snap et apt) ») et
+  `docs/ACCES_TLS.md`.
+
+**Vérifié**
+- `bash -n` sur les deux scripts et `ruff check` : OK.
+- Helper sur `servlefchr`, avec un faux docker : socket snap en mode `--beta`,
+  repli sur le démon apt quand aucun conteneur `-beta`, socket absent → code 1.
+- Bêta réinstallée depuis `main` (`40dfe83`) : cinq conteneurs sains, cinq ports
+  en 200, PretGo **1.33.3**, FabBoard **3.20.2**, GUI **2.17**.
+- Capture Playwright de `http://192.168.1.65:5100` : filet bleu en haut, onglets
+  à droite du logo, actions pleines à droite, « Connexion » à l'extrême droite.
+- Stable : cinq conteneurs sains, cinq ports en 200, mêmes volumes.
+
+**Effet de bord à traiter** : l'arrêt du démon snap a supprimé
+`/run/docker.sock`. Le démon apt (Nginx Proxy Manager, frigoscan) tourne
+encore, mais son socket systemd ne le recrée pas : son API n'a plus de chemin.
+Un `systemctl restart docker.service docker.socket` la rétablit, au prix d'un
+bref redémarrage de NPM et frigoscan. À faire à un moment calme.
+
+**Prochaine action** : ouvrir `http://servlefchr:5100` et vérifier l'en-tête
+PretGo 1.33.3 (filet bleu en haut, onglets à droite du logo).
+
+---
+
 ## 2026-12-10 — PretGo 1.33.3 : l'en-tête de la maquette validée
 
 **Objectif** : refaire la coquille de l'en-tête PretGo selon la maquette que

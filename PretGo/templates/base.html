@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
-    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.3-entete13" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}?v=1.33.5-icones15" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='PretGo.png') }}">
@@ -59,7 +59,7 @@
         }
     </style>
     {% if theme.mode_sombre %}
-    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.3-entete13" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/dark-mode.css') }}?v=1.33.5-icones15" rel="stylesheet">
     {% endif %}
 </head>
 <body data-mode-scanner="{{ mode_scanner }}" data-scan-url="{{ url_for('api.api_scan') }}">
@@ -90,23 +90,27 @@
                     data-fs-onglets="pretgo"
                     style="--fs-onglet-couleur: rgba(255, 255, 255, 0.1);">
                     <li class="fs-onglets-fond" aria-hidden="true"></li>
+                    {# Icones decoratives (Bootstrap Icons, deja charge), meme jeu
+                       que les autres apps de la suite : accueil, recherche et
+                       historique portent les icones de FabInventory et Fabtrack.
+                       Le libelle reste le seul nom lu par les lecteurs d'ecran. #}
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('core.index') }}">Accueil</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.index') }}"><i class="bi bi-house-door" aria-hidden="true"></i>Accueil</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('reservations.reservations') }}">Réservations</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('reservations.reservations') }}"><i class="bi bi-calendar-check" aria-hidden="true"></i>Réservations</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('inventaire.etiquettes') }}">Étiquettes</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('inventaire.etiquettes') }}"><i class="bi bi-printer" aria-hidden="true"></i>Étiquettes</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('core.recherche') }}">Recherche</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.recherche') }}"><i class="bi bi-search" aria-hidden="true"></i>Recherche</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('core.historique') }}">Historique</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('core.historique') }}"><i class="bi bi-clock-history" aria-hidden="true"></i>Historique</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link pg-onglet" href="{{ url_for('tournee.index') }}" title="Tournée du jour (connexion requise)">Tournée</a>
+                        <a class="nav-link pg-onglet" href="{{ url_for('tournee.index') }}" title="Tournée du jour (connexion requise)"><i class="bi bi-signpost-split" aria-hidden="true"></i>Tournée</a>
                     </li>
                 </ul>
 
