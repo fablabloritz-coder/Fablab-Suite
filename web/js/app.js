@@ -1174,6 +1174,11 @@ const HEALTH_STATE_LABELS = {
 let healthRequest = 0;
 let lastHealthReport = null;
 let healthConfigMode = "notify";
+// Le domaine n'est enregistre que si sa valeur actuelle a pu etre lue :
+// un champ vide par accident ne doit pas effacer un domaine existant.
+let domainLoaded = false;
+// Valeur lue a l'ouverture : une valeur inchangee ne repart pas au serveur.
+let domainOriginal = "";
 // Un format choisi a la main n'est jamais remplace par la detection d'URL.
 let notifyFormatTouched = false;
 // La modale s'ouvre avant la lecture serveur (un aller-retour SSH). Tant que
@@ -1280,6 +1285,7 @@ const HEALTH_CONFIG = {
     hint:
       "Renseigne les valeurs manquantes. Laisse vide un champ deja correct : il ne sera pas reecrit.",
     enabledToggle: true,
+    domainField: true,
     fields: [
       { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "https://auth.exemple.org/realms/fablab" },
       { key: "FABSUITE_OIDC_CLIENT_SECRET", label: "Secret client OIDC", type: "password" },
@@ -1629,6 +1635,147 @@ async function refreshBetaStatus() {
   renderBetaApps(lastHealthReport);
 }
 
+/* ─── Domaine public : champ, apercu et validation ─── */
+
+const DOMAINE_APPS = [
+  ["fabsuite", "FabHome"],
+  ["fabtrack", "Fabtrack"],
+  ["pretgo", "PretGo"],
+  ["fabboard", "FabBoard"],
+  ["fabinventory", "FabInventory"],
+];
+
+function domaineNormalise(valeur) {
+  let texte = String(valeur || "").trim().toLowerCase();
+  if (texte.includes("://")) texte = texte.split("://")[1];
+  texte = texte.split(/[/?#]/)[0];
+  return texte.replace(/\.$/, "");
+}
+
+function domaineErreur(valeur) {
+  const texte = String(valeur || "").trim();
+  if (!texte) return "";
+  if (texte.includes("://")) {
+    return "Retire http:// ou https:// : écris seulement le nom de domaine, par exemple mawheart.fr.";
+  }
+  if (/\s/.test(texte)) return "Retire les espaces : un nom de domaine n'en contient pas.";
+  if (texte.includes("/")) {
+    return "Retire le / : écris seulement le nom de domaine, sans chemin.";
+  }
+  if (texte.includes(":")) {
+    return "Retire le port : écris seulement le nom de domaine, sans « : ».";
+  }
+  const normalise = domaineNormalise(texte);
+  const libelles = normalise.split(".");
+  const valide =
+    normalise.length <= 253 &&
+    libelles.length >= 2 &&
+    !libelles.every(libelle => /^[0-9]+$/.test(libelle)) &&
+    libelles.every(libelle => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(libelle));
+  if (!valide) {
+    return (
+      "Nom de domaine invalide. Utilise des lettres, des chiffres et des " +
+      "traits d'union, avec au moins un point (par exemple mawheart.fr)."
+    );
+  }
+  return "";
+}
+
+function domaineAdresses(valeur) {
+  const base = domaineNormalise(valeur);
+  return DOMAINE_APPS.map(([sous, nom]) => {
+    if (!base) return [nom, "adresse locale (IP et port)"];
+    const hote =
+      base === sous || base.startsWith(sous + ".") ? base : `${sous}.${base}`;
+    return [nom, `https://${hote}`];
+  });
+}
+
+function updateDomainPreview(valeur) {
+  const erreur = document.getElementById("healthConfigDomaineErreur");
+  if (erreur) {
+    const message = domaineErreur(valeur);
+    erreur.textContent = message ? "Erreur : " + message : "";
+  }
+  const apercu = document.getElementById("healthConfigDomaineApercu");
+  if (!apercu) return;
+  apercu.innerHTML = "";
+  if (!domaineNormalise(valeur)) {
+    const note = document.createElement("div");
+    note.textContent =
+      "Domaine vide : les cinq applications gardent leurs adresses locales " +
+      "(IP et port). C'est un cas normal.";
+    apercu.appendChild(note);
+  }
+  domaineAdresses(valeur).forEach(([nom, url]) => {
+    const ligne = document.createElement("div");
+    ligne.textContent = `${nom} : ${url}`;
+    apercu.appendChild(ligne);
+  });
+}
+
+function appendDomainField(zone) {
+  const groupe = document.createElement("div");
+  groupe.className = "health-config-field";
+  const etiquette = document.createElement("label");
+  etiquette.textContent = "Domaine public des applications";
+  etiquette.htmlFor = "healthConfig-FABSUITE_DOMAINE";
+  const entree = document.createElement("input");
+  entree.className = "form-control form-control-sm";
+  entree.id = "healthConfig-FABSUITE_DOMAINE";
+  entree.type = "text";
+  entree.placeholder = "mawheart.fr";
+  entree.autocomplete = "off";
+  entree.dataset.healthKey = "FABSUITE_DOMAINE";
+
+  // Jamais de valeur inventee : sans lecture, le champ reste vide et desactive.
+  domainLoaded = Boolean(lastHealthReport) && !lastHealthReport.env_error;
+  if (domainLoaded) entree.value = lastHealthReport.domaine || "";
+  else entree.disabled = true;
+  domainOriginal = domainLoaded ? entree.value : "";
+
+  const code = document.createElement("div");
+  code.className = "health-config-key";
+  code.textContent = "FABSUITE_DOMAINE";
+
+  const aide = document.createElement("div");
+  aide.className = "health-config-key";
+  aide.textContent = domainLoaded
+    ? "Écris seulement le nom, sans http:// ni /. Laisse vide pour revenir aux adresses locales."
+    : "Le fichier d'environnement n'a pas pu être lu : le domaine actuel n'est pas connu. " +
+      "Ferme cette fenêtre et clique sur « Reparer l'environnement ».";
+
+  const erreur = document.createElement("div");
+  erreur.className = "small mt-1 text-danger";
+  erreur.id = "healthConfigDomaineErreur";
+  erreur.setAttribute("role", "alert");
+
+  const titreApercu = document.createElement("div");
+  titreApercu.className = "health-config-key mt-2";
+  titreApercu.textContent = "Adresses qui seront utilisées :";
+  const apercu = document.createElement("div");
+  apercu.className = "health-config-key";
+  apercu.id = "healthConfigDomaineApercu";
+
+  groupe.append(etiquette, entree, code, aide, erreur, titreApercu, apercu);
+  // Dans le document avant le premier rendu : sinon getElementById rend null
+  // et l'apercu reste vide a l'ouverture.
+  zone.appendChild(groupe);
+
+  if (!domainLoaded) {
+    const reparer = document.createElement("button");
+    reparer.type = "button";
+    reparer.className = "btn btn-outline-secondary btn-sm mt-2";
+    reparer.dataset.healthAction = "repair-env";
+    reparer.textContent = "Reparer l'environnement";
+    groupe.appendChild(reparer);
+    updateDomainPreview("");
+  } else {
+    entree.addEventListener("input", () => updateDomainPreview(entree.value));
+    updateDomainPreview(entree.value);
+  }
+}
+
 function openHealthConfig(mode) {
   const config = HEALTH_CONFIG[mode];
   if (!config) return;
@@ -1681,6 +1828,8 @@ function openHealthConfig(mode) {
     groupe.append(etiquette, entree, code);
     zone.appendChild(groupe);
   });
+
+  if (config.domainField) appendDomainField(zone);
 
   if (config.extras) appendNotifySettings(zone);
 
@@ -2044,12 +2193,33 @@ async function saveHealthConfig() {
   if (!config) return;
   const valeurs = {};
   document.querySelectorAll("#healthConfigFields [data-health-key]").forEach(entree => {
+    // Le domaine a sa propre regle : envoye seulement s'il a change.
+    if (entree.dataset.healthKey === "FABSUITE_DOMAINE") return;
     const valeur = (entree.value || "").trim();
     if (valeur) valeurs[entree.dataset.healthKey] = valeur;
   });
   if (config.enabledToggle) {
     const casee = document.getElementById("healthOidcEnabled");
     valeurs["FABSUITE_OIDC_ENABLED"] = casee && casee.checked ? "1" : "0";
+  }
+  if (config.domainField && domainLoaded) {
+    const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
+    if (entree) {
+      const texte = (entree.value || "").trim();
+      // Valeur inchangee : ne pas la reecrire ni bloquer les autres champs
+      // SSO, meme si le fichier contient deja une valeur invalide.
+      if (texte !== domainOriginal) {
+        const erreur = domaineErreur(texte);
+        if (erreur) {
+          // Rien ne part au serveur : l'operateur corrige devant le champ.
+          updateDomainPreview(texte);
+          entree.focus();
+          return;
+        }
+        // Une valeur vide est un choix : elle revient aux adresses locales.
+        valeurs["FABSUITE_DOMAINE"] = texte ? domaineNormalise(texte) : "";
+      }
+    }
   }
   if (config.extras) {
     // Ecrire les valeurs par defaut d'un ecran qui n'a pas pu lire le serveur
@@ -2118,6 +2288,10 @@ async function saveHealthConfig() {
       healthConfigMode === "notify"
         ? "Les prochaines alertes liront ce fichier sans redémarrage. " +
           "Envoie une alerte de test pour vérifier le canal tout de suite."
+        : healthConfigMode === "oidc" &&
+          ((resultat && resultat.changed) || []).includes("FABSUITE_DOMAINE")
+        ? "Domaine enregistré. Clique sur « Redemarrer » pour appliquer, " +
+          "puis sur « Vérifier maintenant »."
         : "Clique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».";
     const enregistre = (resultat && resultat.saved) || {};
     const formatEnregistre = enregistre["FABSUITE_NOTIFY_FORMAT"];

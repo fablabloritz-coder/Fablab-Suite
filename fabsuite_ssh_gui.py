@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 import fabsuite_beta
+import fabsuite_adresses as adresses
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
@@ -35,6 +36,7 @@ from fabsuite_health import (
     build_health_report,
     container_pattern,
     parse_env,
+    validate_domain_setting,
 )
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
@@ -7128,6 +7130,13 @@ exit 0
             erreur = validate_notify_setting(cle, texte)
             if erreur:
                 return {"error": erreur}
+            if cle == adresses.ENV_DOMAINE:
+                # Une valeur vide est un choix : elle revient au repli local.
+                # Un schema ou un chemin est refuse, pas nettoye en silence.
+                erreur = validate_domain_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = adresses.normaliser_domaine(texte)
             propres[cle] = texte
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
