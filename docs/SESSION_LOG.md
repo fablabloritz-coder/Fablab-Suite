@@ -6,6 +6,47 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Le domaine se règle depuis le centre de contrôle
+
+**Objectif** : ne plus demander l'édition de `fabsuite-ubuntu.env` à la main.
+Le domaine public se règle dans l'interface, avec un aperçu des cinq adresses,
+et un champ vidé revient aux adresses locales.
+
+**Fait**
+- `web/js/app.js` : champ « Domaine public des applications » dans la fenêtre
+  SSO, prérempli avec la valeur lue sur le serveur. Aperçu des cinq adresses
+  pendant la saisie et message d'erreur français sous le champ (schéma, `/`,
+  espace, nom invalide). Un champ vidé est accepté : repli local, sans erreur.
+  Une valeur absente ou illisible n'est jamais inventée : le champ reste vide
+  et désactivé, et propose « Reparer l'environnement ».
+- `fabsuite_adresses.py` : `erreur_domaine`, règle partagée par le formulaire
+  et l'écriture ; copie identique dans les cinq `fabsuite_core/adresses.py`.
+- `fabsuite_health.py` : `FABSUITE_DOMAINE` parmi les clés modifiables,
+  `validate_domain_setting`, et `domaine` / `env_error` dans le rapport pour
+  que le formulaire affiche la valeur actuelle.
+- `health_save_env` : refuse un schéma, un chemin ou un espace avec le message
+  exact ; enregistre la valeur normalisée ; une valeur vide efface la clé et
+  revient au repli. Les autres lignes et commentaires restent intacts.
+- Version : GUI 2.17 -> **2.18** ; cache du lanceur 19 -> **20**. Aucune des
+  cinq applications ne change de version.
+- `docs/MODES-INSTALLATION.md` §2, §6 et §7 ; cette entrée.
+
+**Vérifié**
+- `tests/test_adresses.py` : validation vide, simple, sous-domaines, schéma,
+  chemin, espace, IP et nom sans point ; identité des cinq copies.
+- `tests/test_health_center.py` : écriture réelle dans un fichier temporaire
+  qui garde ses autres lignes et commentaires, valeur vide, valeurs invalides
+  refusées, valeur existante relue.
+- Page rendue en local par Playwright : champ et aperçu avec un domaine, puis
+  champ vide. Pas de serveur SSH réel.
+
+**Pas vérifié**
+- L'écriture réelle dans le fichier du serveur et le redémarrage réel : aucun
+  serveur dans la session. La capture utilise un rapport simulé.
+
+**Prochaine action** : ouvrir « Renseigner le SSO », écrire le domaine quand
+les cinq noms DNS existent, enregistrer, puis cliquer sur « Redemarrer ».
+
 ## 2026-12-11 — Stable et bêta : une plage de sous-réseaux par canal
 
 **Objectif** : le déploiement de `main` sur `servlefchr` a supprimé les cinq

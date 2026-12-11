@@ -76,6 +76,15 @@ applications. Chacune la déduit seule, sans adresse écrite à la main :
 | vide | Adresses locales `http://<serveur>:<port>`, comportement d'avant |
 | `mawheart.fr` | `https://fabsuite.mawheart.fr` (FabHome), `https://fabtrack.mawheart.fr`, `https://pretgo.mawheart.fr`, `https://fabboard.mawheart.fr`, `https://fabinventory.mawheart.fr` |
 
+Le domaine se règle dans le centre de contrôle, fenêtre « Configuration SSO
+(OIDC) » : le champ « Domaine public des applications » écrit
+`FABSUITE_DOMAINE` dans le fichier d'environnement, sans toucher aux autres
+lignes ni aux commentaires. Il affiche la valeur actuelle quand elle a pu être
+lue. Pendant la saisie, l'aperçu montre les cinq adresses ; un `http://`, un
+`https://`, un `/` ou un espace est refusé avec la correction à faire. Un champ
+vidé puis enregistré revient aux adresses locales : c'est un cas normal, pas
+une erreur. Le bouton « Redemarrer » applique la valeur.
+
 Ce que la variable change :
 
 - les liens du lanceur FabHome pointent vers le domaine ;
@@ -243,7 +252,8 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
   `docker-compose.tls-acme.yml`, `FabHome/routes/tls_access.py`.
 - Installation : `INSTALL_UBUNTU.md`, `fabsuite-ubuntu.env.example`, et le
   formulaire SSO du centre de contrôle (`fabsuite_health.py`, `web/js/app.js`,
-  `health_save_env`).
+  `health_save_env`) : champ « Domaine public des applications », aperçu des
+  cinq adresses et validation avant envoi.
 - Adresses publiques : `fabsuite_adresses.py`, copie identique dans les cinq
   `fabsuite_core/adresses.py`, transmise par `docker-compose.yml`
   (`FABSUITE_DOMAINE`, `FABSUITE_APP_ID`) ; dérivation testée dans
@@ -264,5 +274,8 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 - `FABSUITE_DOMAINE` derrière un vrai Nginx Proxy Manager et un vrai certificat :
   la dérivation est testée, mais aucun nom public n'a été basculé dans cette
   session. La bascule d'un vrai domaine n'a pas été mesurée.
-- La page santé a été rendue en local par Playwright (domaine renseigné et
-  variable vide), pas branchée à un serveur SSH réel.
+- La page santé et le champ domaine ont été rendus en local par Playwright
+  (domaine renseigné et champ vide), pas branchés à un serveur SSH réel.
+- Aucune écriture réelle dans le fichier d'environnement d'un serveur et aucun
+  redémarrage réel : la capture utilise un rapport simulé, l'écriture est
+  testée sur un fichier temporaire.

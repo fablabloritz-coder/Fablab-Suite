@@ -145,6 +145,25 @@ class DerivationTest(unittest.TestCase):
             "https://pretgo.mawheart.fr/retour",
         )
 
+    def test_validation_accepte_un_nom_simple_ou_des_sous_domaines(self):
+        for valeur in ("", "   ", None, "mawheart.fr", "fablab.mawheart.fr", "MawHeart.fr."):
+            with self.subTest(valeur=valeur):
+                self.assertEqual(adresses.erreur_domaine(valeur), "")
+
+    def test_validation_refuse_schema_chemin_et_espace(self):
+        for valeur in ("https://mawheart.fr", "http://mawheart.fr", "mawheart.fr/", "mawheart.fr/accueil", "maw heart.fr", "mawheart.fr:3001"):
+            with self.subTest(valeur=valeur):
+                message = adresses.erreur_domaine(valeur)
+                self.assertTrue(message, valeur)
+        self.assertIn("http://", adresses.erreur_domaine("https://mawheart.fr"))
+        self.assertIn("/", adresses.erreur_domaine("mawheart.fr/accueil"))
+        self.assertIn("espace", adresses.erreur_domaine("maw heart.fr"))
+
+    def test_validation_refuse_une_ip_et_un_nom_sans_point(self):
+        for valeur in ("192.168.1.10", "localhost", "mawheart..fr"):
+            with self.subTest(valeur=valeur):
+                self.assertTrue(adresses.erreur_domaine(valeur))
+
     def test_oidc_deduit_l_url_de_retour(self):
         oidc = _charger_oidc()
         env = {

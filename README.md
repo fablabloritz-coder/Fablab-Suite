@@ -381,7 +381,7 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
-### Interface du GUI — v2.17 (2026-12-10)
+### Interface du GUI — v2.18 (2026-12-11)
 
 Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
 serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
@@ -399,7 +399,7 @@ La preparation est commune au stable et a la beta. L'installation et la mise
 a jour portent sur le stable ; pour la beta, garder la preparation puis
 utiliser les boutons de la vue Canal beta.
 
-Le cache du lanceur passe en schema 19 : les fichiers beta et le GUI changes
+Le cache du lanceur passe en schema 20 : les fichiers beta et le GUI changes
 sont rettelecharges par `run_fabsuite_ssh.ps1 -Update`.
 
 ## Notes de version (popup « Nouveautés »)
