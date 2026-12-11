@@ -128,6 +128,15 @@ correctif occupe encore `10.83.1.0/24` à `10.83.5.0/24`. Recréez-la une fois
 (`./fabsuite_beta.sh stop`, puis `install`) pour qu'elle prenne sa nouvelle
 plage. Le stable n'a rien à faire.
 
+### Ce que veut dire le résultat d'une installation
+
+`install` attend que chaque conteneur soit `healthy` pendant 120 secondes
+avant de conclure. Le code de sortie `0` veut dire que les cinq conteneurs
+sont sains. Le code `1` veut dire que l'installation est incomplète : la ligne
+`ECHEC: installation incomplete. Applications non saines : <App>` nomme
+l'application fautive. Dans ce cas, lisez `./fabsuite-ubuntu.sh logs <App>`,
+corrigez la cause, puis relancez `install`.
+
 ## 4) Commandes de maintenance
 
 ```bash
