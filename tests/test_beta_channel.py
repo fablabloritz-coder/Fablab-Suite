@@ -953,3 +953,143 @@ esac
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MessageMoteurDockerTest(unittest.TestCase):
+    """Moteur Docker injoignable : le message nomme le socket, pas les ports.
+
+    Cas de `servlefchr` le 11 decembre 2026 : `install` a refuse les cinq
+    applications sur leurs propres ports, puis a affiche l'erreur d'API du
+    socket absent.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dossier = Path(self._tmp.name)
+        self.bin = self.dossier / "bin"
+        self.bin.mkdir()
+        self.faux = self.bin / "docker"
+        self.faux.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        self.faux.chmod(0o755)
+        self.bash = shutil.which("bash") or shutil.which("sh")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _texte(self, nom_script="fabsuite-ubuntu.sh"):
+        return (ROOT / nom_script).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    def _fonction(self, nom, nom_script="fabsuite-ubuntu.sh"):
+        motif = re.compile(
+            "^" + re.escape(nom) + r"\(\) \{\n.*?^\}\n", re.MULTILINE | re.DOTALL
+        )
+        trouve = motif.search(self._texte(nom_script))
+        self.assertIsNotNone(trouve, f"fonction {nom} absente de {nom_script}")
+        return trouve.group(0)
+
+    def _lancer(self, fonctions, appel, **extra):
+        script = self.dossier / "verif.sh"
+        script.write_text(
+            "#!/bin/sh\n" + "".join(fonctions) + appel + "\n", encoding="utf-8"
+        )
+        environ = dict(os.environ)
+        environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
+        environ.pop("FABSUITE_DOCKER_HOST", None)
+        environ.pop("DOCKER_HOST", None)
+        environ.update(extra)
+        return subprocess.run(
+            [self.bash, str(script)],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=30,
+        )
+
+    def test_message_nomme_le_socket_et_non_les_ports(self):
+        resultat = self._lancer(
+            [
+                self._fonction("socket_docker_vise"),
+                self._fonction("moteur_docker_repond"),
+                self._fonction("verifier_moteur_docker"),
+            ],
+            "verifier_moteur_docker",
+            DOCKER_HOST="unix:///run/snap.docker/docker.sock",
+        )
+        self.assertEqual(resultat.returncode, 1, resultat.stderr)
+        self.assertIn("moteur Docker injoignable", resultat.stdout)
+        self.assertIn("unix:///run/snap.docker/docker.sock", resultat.stdout)
+        self.assertIn("FABSUITE_DOCKER_HOST", resultat.stdout)
+        self.assertNotIn("is already in use", resultat.stdout)
+        self.assertNotIn("occupes par", resultat.stdout)
+
+    def test_le_controle_des_ports_nomme_le_moteur_avant_ss(self):
+        texte = self._texte()
+        debut = texte.index("check_port_free()")
+        corps = texte[debut : texte.index("start_app()", debut)]
+        self.assertIn("moteur_docker_repond", corps)
+        self.assertIn("moteur Docker injoignable", corps)
+        self.assertLess(corps.index("moteur_docker_repond"), corps.index("ss -ltn"))
+
+    def test_install_verifie_le_moteur_avant_de_demarrer(self):
+        texte = self._texte()
+        debut = texte.index("run_install()")
+        corps = texte[debut : texte.index("run_bootstrap()", debut)]
+        self.assertIn("verifier_moteur_docker", corps)
+        self.assertLess(corps.index("verifier_moteur_docker"), corps.index("start_app"))
+
+    def test_la_beta_verifie_le_moteur_avant_ses_ports(self):
+        texte = self._texte("fabsuite_beta.sh")
+        self.assertIn("moteur_docker_repond", texte)
+        self.assertIn("beta_ports=injoignable", texte)
+        install = texte.index("cmd_install()")
+        self.assertLess(
+            texte.index("verifier_moteur_docker", install),
+            texte.index("compose_app", install),
+        )
+
+    def test_choix_du_moteur_sans_le_dossier_scripts(self):
+        """Le helper du GUI est copie seul : le choix doit tenir sans scripts/."""
+        import socket as module_socket
+
+        if not hasattr(module_socket, "AF_UNIX"):
+            self.skipTest("socket UNIX indisponible sous Windows")
+
+        chemin = self.dossier / "snap.docker.sock"
+        prise = module_socket.socket(module_socket.AF_UNIX, module_socket.SOCK_STREAM)
+        prise.bind(str(chemin))
+        prise.close()
+        self.faux.write_text(
+            "#!/bin/sh\n"
+            'case "$2" in\n'
+            '  "unix://$FAUX_SNAP") echo fabhome ;;\n'
+            "  *) exit 1 ;;\n"
+            "esac\n",
+            encoding="utf-8",
+        )
+        self.faux.chmod(0o755)
+        hote = f"unix://{chemin}"
+        resultat = self._lancer(
+            [
+                self._fonction("demon_montre_suite"),
+                self._fonction("choisir_demon_suite_sans_script"),
+            ],
+            "choisir_demon_suite_sans_script",
+            FAUX_SNAP=str(chemin),
+            FABSUITE_DOCKER_SOCKETS=hote,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), hote)
+
+    def test_les_deux_scripts_choisissent_sans_le_dossier_scripts(self):
+        for nom in ("fabsuite-ubuntu.sh", "fabsuite_beta.sh"):
+            texte = self._texte(nom)
+            self.assertIn("choisir_demon_suite_sans_script", texte)
+            self.assertIn("FABSUITE_DOCKER_SOCKETS", texte)
+
+    def test_le_profil_snap_est_detecte_sans_le_dossier_scripts(self):
+        texte = self._texte()
+        debut = texte.index("ensure_docker_security_profile()")
+        corps = texte[debut : texte.index("valeur_trusted_proxies_fichier()", debut)]
+        self.assertIn("docker_snap_check.sh", corps)
+        self.assertIn("/snap/docker", corps)
+        self.assertIn('FABSUITE_NO_NEW_PRIVILEGES="false"', corps)

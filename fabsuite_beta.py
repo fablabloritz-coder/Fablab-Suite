@@ -313,6 +313,17 @@ def refus(faits):
             "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
         )
     ports = faits.get("beta_ports", "ok")
+    if str(ports).startswith("injoignable"):
+        socket = str(ports).split(":", 1)[1] if ":" in str(ports) else "inconnu"
+        return (
+            "Bêta impossible : moteur Docker injoignable",
+            f"CAUSE : le moteur Docker ne répond pas sur {socket}. Aucun "
+            "conteneur de la suite n'est visible, donc les ports ne sont pas "
+            "en cause.\n\n"
+            "ACTION : nomme le moteur qui sert la suite, par exemple "
+            "FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock, puis "
+            "relance « Installer la bêta ». Le stable n'est pas touché.",
+        )
     if ports not in ("ok", ""):
         occupes = ports.split(":", 1)[1] if ":" in ports else ports
         return (
