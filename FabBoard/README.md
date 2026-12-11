@@ -628,6 +628,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.20.3 — 2026-12-11
+
+#### Résolution d'adresses partagée
+
+- La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.
+- Aucun écran, aucune couleur et aucune fonctionnalité ne changent.
+
+---
+
 ### v3.20.2 — 2026-12-10
 
 #### Médias et Slides verifies sur une base vide

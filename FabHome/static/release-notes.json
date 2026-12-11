@@ -9,7 +9,7 @@
         "Les liens du lanceur suivent le domaine, y compris pour une application pas encore enregistrée dans FabHome. L'URL de retour SSO est déduite quand *_OIDC_REDIRECT_URL est vide ; une URL écrite à la main garde la priorité.",
         "Le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne « Adresses des applications » ; domaine vide, il montre les adresses locales et demande une vérification si le fichier d'environnement est illisible. Changer de domaine = changer une ligne et redémarrer, sans réinstaller.",
         "Tests : variable vide, domaine simple, point final, sous-domaine déjà présent, valeur invalide, port ignoré, copie identique dans les cinq fabsuite_core, refus d'une IP en dur dans les fichiers de configuration, liens du lanceur avec et sans domaine.",
-        "Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement (import et URL de retour SSO) ; leurs versions ne changent pas dans cette livraison."
+        "Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement ; leurs versions le décrivent (Fabtrack 2.24.2, PretGo 1.33.6, FabBoard 3.20.3, FabInventory 2.19.2)."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.42.0"
     },
