@@ -52,8 +52,8 @@
 
 <form id="form-retour-masse" method="POST" action="{{ url_for('prets.retour_masse') }}">
 {% for pret in prets %}
-{% set jours = pret.date_emprunt | jours_ecoules %}
-<div class="pret-card {% if jours > 14 %}border-danger{% elif jours > 7 %}border-warning{% endif %}">
+{% set en_retard, retard_h = retard_pret(pret) %}
+<div class="pret-card {% if en_retard and retard_h >= 24 %}border-danger{% elif en_retard %}border-warning{% endif %}">
     <div class="pret-header">
         <div class="d-flex align-items-center gap-2">
             <input class="form-check-input cb-retour-masse" type="checkbox" name="pret_ids" value="{{ pret.id }}"
@@ -67,7 +67,7 @@
             </div>
         </div>
         <div>
-            {% set depasse, _ = calcul_depassement_heures(pret.date_emprunt, pret.duree_pret_heures, pret.duree_pret_jours, date_retour_prevue=pret.date_retour_prevue) %}
+            {% set depasse, _ = retard_pret(pret) %}
             {% if depasse %}
                 <span class="badge-urgent"><i class="bi bi-exclamation-triangle"></i> En retard</span>
             {% else %}

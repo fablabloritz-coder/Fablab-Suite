@@ -401,6 +401,55 @@ def _format_depassement_texte(heures_dep):
     return f'{int(jours)} jour(s)'
 
 
+def format_retard(heures_dep):
+    """Libellé court d'un retard : « 45min », « 6h », « 3j ».
+
+    Sert aux pastilles de retard : la valeur affichée est le retard réel, jamais
+    l'ancienneté du prêt.
+    """
+    try:
+        heures = float(heures_dep)
+    except (TypeError, ValueError):
+        return ''
+    if heures <= 0:
+        return ''
+    if heures < 1:
+        return f'{max(1, int(round(heures * 60)))}min'
+    if heures < 24:
+        return f'{int(heures)}h'
+    return f'{int(heures // 24)}j'
+
+
+def retard_pret(pret):
+    """Retard réel d'un prêt : (est_en_retard, heures_de_retard).
+
+    Le retard se calcule sur l'échéance (date de retour prévue, durée en heures
+    ou en jours), jamais sur l'ancienneté du prêt : un prêt ancien mais non échu
+    n'est pas en retard. Les prêts sans échéance — longue durée et type
+    « aucune » — ne sont jamais en retard, et une ligne incomplète non plus.
+    """
+    if pret is None:
+        return False, 0.0
+    try:
+        type_duree = pret['type_duree']
+    except (KeyError, IndexError, TypeError):
+        type_duree = None
+    if type_duree in ('aucune', TYPE_LONGUE_DUREE):
+        return False, 0.0
+    try:
+        date_emprunt = pret['date_emprunt']
+        duree_heures = pret['duree_pret_heures']
+        duree_jours = pret['duree_pret_jours']
+        date_retour_prevue = pret['date_retour_prevue']
+    except (KeyError, IndexError, TypeError):
+        return False, 0.0
+    if not date_emprunt:
+        return False, 0.0
+    return calcul_depassement_heures(
+        date_emprunt, duree_heures, duree_jours,
+        date_retour_prevue=date_retour_prevue)
+
+
 def valider_email(email):
     """Valide un format d'email basique (regex simple).
     
@@ -1887,6 +1936,11 @@ def register_filters(app):
             return f"background-color:{cat['couleur_bg']};color:{cat['couleur_text']}"
         return 'background-color:#f1f3f4;color:#5f6368'
 
+    @app.template_filter('format_retard')
+    def format_retard_filter(heures_dep):
+        """Libellé court d'un retard : « 45min », « 6h », « 3j »."""
+        return format_retard(heures_dep)
+
     @app.template_filter('format_duree')
     def format_duree(pret):
         """Formate la durée d'un prêt en texte lisible."""
@@ -2105,6 +2159,7 @@ def register_context_processors(app):
             'cats_personnes': cats_personnes,
             'mode_scanner': _parametre('mode_scanner', 'les_deux'),
             'calcul_depassement_heures': calcul_depassement_heures,
+            'retard_pret': retard_pret,
             'theme': theme,
             'backup_alerte': _check_backup_alerte(conn),
         }

@@ -966,6 +966,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.8 — 2026-12-11
+
+#### Le retard affiché est le vrai retard
+
+- La pastille de la colonne « Durée » de l'accueil affiche le retard réel, calculé sur la date de retour prévue : « 6h » pour un prêt dépassé de quelques heures, « 3j » au-delà. Elle n'affiche plus le nombre de jours depuis l'emprunt.
+- Le rouge ne s'allume que si le prêt est réellement dépassé. Un prêt ancien mais non échu garde son ancienneté en gris, sans pastille rouge ni orange.
+- Sur la page des retours, la bordure de la carte suit le même calcul : rouge au-delà de 24 h de retard, orange en deçà, aucune bordure sinon. Elle ne dépend plus de l'ancienneté.
+- Sur l'accueil et la page des retours, les prêts sans échéance — longue durée et type « aucune » — ne sont jamais affichés en retard.
+- Nouveau test PretGo/tests/test_retard_affichage.py : retard de quelques heures, retard de plusieurs jours, prêt ancien non échu (cas #423), longue durée, type « aucune », durée en heures et en jours, ligne incomplète, et rendu réel de l'accueil et de la page des retours.
+
+---
+
 ### v1.33.7 — 2026-12-11
 
 #### Les actions de l'en-tête respirent

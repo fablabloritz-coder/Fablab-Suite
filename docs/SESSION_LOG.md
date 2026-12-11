@@ -6,6 +6,41 @@ action imperative.
 
 ---
 
+## 2026-12-11 — PretGo 1.33.8 : le retard affiché est le vrai retard
+
+**Objectif** : l'accueil affichait « 17j » en rouge pour le prêt #423, en retard
+de quelques heures seulement. 17 était le nombre de jours depuis l'emprunt, pas
+le retard. La pastille doit dire le retard réel, et l'ancienneté ne doit plus
+jamais être rouge.
+
+**Fait**
+- `PretGo/utils.py` : `retard_pret(pret)` calcule le retard sur l'échéance
+  (date de retour prévue, durée en heures ou en jours) et renvoie `(False, 0)`
+  pour la longue durée, le type « aucune » et les lignes incomplètes.
+  `format_retard()` produit le libellé court « 45min », « 6h », « 3j ».
+- `PretGo/templates/index.html` : la colonne « Durée » affiche le retard réel en
+  rouge (`badge-urgent`) quand le prêt est dépassé, l'ancienneté en gris sinon.
+- `PretGo/templates/retour.html` : la bordure de la carte suit le même calcul —
+  rouge au-delà de 24 h de retard, orange en deçà, aucune bordure sinon. La
+  pastille de la carte utilise le même helper.
+- `PretGo/tests/test_retard_affichage.py` : 13 tests (calcul, cas limites,
+  rendu de l'accueil et de la page des retours).
+- Version 1.33.8, note de version, changelog README, README racine.
+
+**Vérifié**
+- Suite PretGo complète : 435 tests OK. `ruff` OK. Changelog et notes à jour.
+- Rendu réel (Playwright, Chromium) de l'accueil et de la page des retours avec
+  un prêt ancien non échu, un prêt en retard de quelques heures et un prêt
+  longue durée.
+
+**Non vérifié**
+- Firefox, Safari et un vrai écran tactile : Chromium seulement.
+- Le type « aucune » reste compté dans le badge d'alertes (durée d'alerte
+  admin, comme l'annonce le formulaire) : seule la couleur de l'accueil et de
+  la page des retours change.
+
+---
+
 ## 2026-12-11 — PretGo 1.33.7 : les actions de l'en-tête respirent
 
 **Objectif** : Steven trouve les boutons d'action trop collés — « Nouveau pret,
