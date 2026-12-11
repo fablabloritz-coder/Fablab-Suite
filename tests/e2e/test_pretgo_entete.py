@@ -20,7 +20,9 @@ supprimer :
    d'icônes est réellement chargée ;
 7. les icônes des actions font aussi 20 px, à 8 px de leur libellé, le bouton
    à icône seule reste carré (32 × 32) et la pastille d'alertes reste centrée
-   à droite du texte.
+   à droite du texte ;
+8. les actions sont écartées régulièrement : 6 px entre deux boutons, à 1920
+   comme à 1440 px, sans chevauchement.
 """
 
 import unittest
@@ -199,6 +201,8 @@ class PretGoEnteteTests(unittest.TestCase):
                 self._icones_onglets(run)
             with run.step("entete-icones-actions"):
                 self._icones_actions(run)
+            with run.step("entete-ecart-actions"):
+                self._ecart_actions(run)
             with run.step("entete-1400"):
                 self._barre_repliee(run, 1400, 900)
             with run.step("entete-1280"):
@@ -454,6 +458,34 @@ class PretGoEnteteTests(unittest.TestCase):
                 mesure["hors_fenetre"], [],
                 f"elements hors fenetre avec la pastille « {valeur} » : "
                 f"{mesure['hors_fenetre']}",
+            )
+
+    def _ecart_actions(self, run: SmokeRun) -> None:
+        """Meme ecart horizontal entre chaque action, sans chevauchement."""
+        for largeur, hauteur in ((1920, 1080), (1440, 900)):
+            mesure = self._ouvrir(run, "/etiquettes", largeur, hauteur)
+            actions = mesure["actions"]
+            self.assertEqual(
+                [a["texte"].split(" ")[0] for a in actions],
+                ["Nouveau", "Retour", "Alertes", "Webcam", "Douchette", "Admin"],
+                "l'ordre des actions a change",
+            )
+            ecarts = [
+                suivant["gauche"] - precedent["droite"]
+                for precedent, suivant in zip(actions, actions[1:])
+            ]
+            self.assertEqual(
+                set(ecarts), {6},
+                f"ecarts entre actions a {largeur} px : {ecarts}",
+            )
+            self.assertEqual(
+                {a["hauteur"] for a in actions}, {32},
+                f"hauteur des actions a {largeur} px : "
+                f"{sorted({a['hauteur'] for a in actions})}",
+            )
+            self.assertEqual(
+                len({a["haut"] for a in actions}), 1,
+                f"les actions ne sont plus sur une seule ligne a {largeur} px",
             )
 
     def _verifier_icone(self, onglet: dict, contexte: str = "") -> None:

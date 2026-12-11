@@ -39,6 +39,10 @@ est identique (`bi-house-door`, `bi-search`, `bi-clock-history`,
 1.12. Une barre n'a qu'**une seule taille d'icône** : 20 px pour les onglets
 comme pour les actions (PretGo 1.33.5). Un bouton à icône seule reste **carré**
 (32 × 32 px) et son icône est centrée. Référence : `PretGo/static/css/style.css`.
+1.13. Les actions d'une barre sont **écartées régulièrement** : même écart entre
+chaque bouton, jamais deux boutons collés (PretGo 1.33.7 : 6 px). L'écart ne
+force ni débordement ni retour à la ligne à 1440 px ; si la place manque, on
+réduit l'écart plutôt qu'une autre marge.
 
 ## 2. Contenu
 

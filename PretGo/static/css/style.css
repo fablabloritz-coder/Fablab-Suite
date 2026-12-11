@@ -874,11 +874,15 @@ body {
     color: inherit;
 }
 
-/* ── Actions : fond plein, texte blanc en gras, 32 px ───────── */
+/* ── Actions : fond plein, texte blanc en gras, 32 px ─────────
+   Ecart de 6 px entre deux actions (1.33.7) : les boutons ne se touchent
+   plus. C'est le maximum tenable a 1440 px avec les six actions et une
+   pastille « 99+ » ; au-dela, la barre deborde. Sans pastille, 12 px
+   tiendraient. */
 .pg-entete .pg-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
     margin-left: auto;
 }
 
