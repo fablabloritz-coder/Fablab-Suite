@@ -28,10 +28,11 @@ Il existe deux portes d'entrée, et une seule notion à l'arrivée :
 
 - **Porte 1 — le compte local** (ce qui fonctionne aujourd'hui) : un compte
   `admin` / `1234` créé au premier démarrage, mot de passe à changer à la
-  première connexion. Le mot de passe est stocké haché dans
-  `admin_auth.json`.
-- **Porte 2 — le SSO Keycloak** (plus tard) : la personne se connecte chez le
-  fournisseur d'identité, qui confirme qui elle est.
+  première connexion. Le mot de passe est stocké haché dans `admin_auth.json`
+  (ou dans la table `admin_users` pour FabInventory).
+- **Porte 2 — le SSO Keycloak** (configurable) : la personne se connecte chez
+  le fournisseur d'identité, qui confirme qui elle est. Les trois états de
+  connexion sont décrits au §4.
 
 Les deux portes écrivent le même état dans la session, avec la clé historique
 `admin_logged_in` conservée : une session ouverte avant ce chantier reste

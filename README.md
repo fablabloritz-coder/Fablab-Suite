@@ -70,6 +70,7 @@ Structure principale :
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
+- `docs/MODES-INSTALLATION.md` (deux axes — identification et exposition —, six combinaisons, quatre profils, ce qui reste à faire)
 - `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
 - `docs/CANAL_BETA.md` (canal bêta : ports, installation et retour au stable)
 - `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro de l'annuaire Pronote : diff, droits, limites)
@@ -91,6 +92,27 @@ redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
 comme sa propre source). Aucune action ne demande de ligne de commande.
 
 La vue **Nettoyage** lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
+
+## Comment installer
+
+![Deux axes : comment on s'identifie, comment on expose](docs/IMAGES/installation-modes.png)
+
+Installer la suite pose deux questions séparées, pas trois installations :
+
+- **Comment on s'identifie** : un compte administrateur local par application,
+  ou le SSO (Keycloak ou autre fournisseur OIDC).
+- **Comment on expose** : HTTP sur le réseau local, HTTPS local avec un
+  certificat maison, ou HTTPS avec un nom de domaine et un certificat public.
+
+Cela donne six combinaisons. Quatre profils couvrent les besoins réels : local
+simple, local + SSO, domaine avec compte administrateur, domaine + SSO.
+
+Les commandes d'installation ne dépendent pas de ce choix :
+`./fabsuite-ubuntu.sh install` installe la suite, puis l'identification et
+l'exposition se règlent à la main. Le détail profil par profil, et la liste de
+ce qui n'existe pas encore (l'assistant tout-en-un à deux questions), sont dans
+**[docs/MODES-INSTALLATION.md](docs/MODES-INSTALLATION.md)**. La méthode
+d'installation elle-même ne change pas : voir la section suivante.
 
 ## Installation recommandée (méthode unique)
 

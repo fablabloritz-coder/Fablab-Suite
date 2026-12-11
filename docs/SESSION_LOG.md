@@ -6,6 +6,47 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Documentation : deux choix d'installation, pas trois
+
+**Objectif** : documenter les modes d'installation avec le schéma de Steven,
+et séparer deux questions que les lecteurs confondent : « comment on
+s'identifie » et « comment on expose ». Documentation seulement, aucune
+fonctionnalité ni comportement modifié.
+
+**Fait**
+- `docs/IMAGES/installation-modes.png` : le schéma, 1400 × 860. La pièce jointe
+  n'était pas dans l'espace de travail : il a été redessiné à l'identique, avec
+  deux corrections de fond (compte admin par application, bloc tout-en-un
+  marqué « direction, pas encore disponible »).
+- `docs/MODES-INSTALLATION.md` : les deux axes, le tableau des six combinaisons,
+  les quatre profils (pour qui / ce qu'il faut / ce qui change / à faire à la
+  main), l'état réel du SSO et du HTTPS, et une section « Ce qui n'existe pas
+  encore » qui nomme l'assistant tout-en-un et le cas FabInventory.
+- `README.md` : section « Comment installer » avec le schéma en haut et le lien
+  vers le document ; entrée ajoutée à la liste des documents.
+
+**Vérifié dans le code**
+- Compte local : un `admin_auth.json` et un cookie par application, pas
+  d'annuaire partagé ; FabInventory est la seule app à créer plusieurs comptes
+  locaux avec rôles.
+- SSO : code présent dans les cinq apps, mais le Compose ne transmet les
+  variables qu'à FabHome, Fabtrack, PretGo et FabBoard.
+- HTTPS : trois niveaux Caddy, `TLS_HOST` / `TLS_DOMAIN`, certificat interne ou
+  ACME. Le panneau `/acces-securise` enregistre le niveau et affiche les
+  commandes, il ne les applique pas.
+- Assistant tout-en-un : absent ; le mot « profil » ne désigne que les profils
+  d'affichage du lanceur FabHome.
+
+**Non vérifié**
+- Aucune connexion réelle à un Keycloak : le parcours est testé avec un
+  fournisseur simulé.
+- Pas de test de bout en bout du SSO en HTTP simple, ni du niveau 3 avec un vrai
+  domaine ; pas de binaire Docker dans cet environnement.
+
+**Prochaine action** : décider si un profil d'installation choisi en une fois
+(côté GUI) devient un chantier, et brancher FabInventory dans le Compose pour le
+SSO.
+
 ## 2026-12-11 — PretGo 1.33.5 : une seule taille d'icône dans la barre
 
 **Objectif** : Steven a tranché après la 1.33.4 — les icônes d'action passent à
