@@ -26,6 +26,14 @@ import fabsuite_ssh_gui
 from support_env import BASH, exiger_shell_posix
 
 
+def _sans_moteur(commande):
+    """Le GUI prefixe Docker du choix du moteur : le faux lit la commande nue."""
+    debut = commande.find("fi; ")
+    if commande.startswith("if [ -z ") and debut != -1:
+        return commande[debut + len("fi; "):]
+    return commande
+
+
 class MaintenanceBackendTest(unittest.TestCase):
     def setUp(self):
         self.backend = fabsuite_ssh_gui.FabSuiteBackend()
@@ -48,6 +56,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         )
 
     def _exec_capture(self, command, timeout_sec=180):
+        command = _sans_moteur(command)
         self.commands.append(command)
         if "docker system df --format" in command:
             sortie = "\n".join(
@@ -134,6 +143,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_etats_vides_et_erreurs_partielles_ne_bloquent_pas_le_statut(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "docker indisponible"
@@ -197,6 +207,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         appels = []
 
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             appels.append(command)
             if "docker system df --format" in command:
                 return 0, json.dumps(
@@ -222,6 +233,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_docker_df_tabulaire_utilise_le_fallback_compatibilite(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "template parsing error"
@@ -247,6 +259,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_docker_df_sortie_illisible_reste_affichable(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "template parsing error"

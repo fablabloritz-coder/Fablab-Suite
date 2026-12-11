@@ -167,6 +167,16 @@ MAINTENANCE_APPS = {
 MAINTENANCE_TIMER_ALIASES = {"timer", "timers", "timer(s)"}
 MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
+
+# Prefixe shell des commandes Docker distantes. Le moteur qui sert la suite
+# n'est pas toujours /var/run/docker.sock : Docker snap ecoute
+# /run/snap.docker/docker.sock. Sans ce prefixe, une simple lecture affiche
+# « failed to connect to the docker API at unix:///var/run/docker.sock ».
+DOCKER_DISTANT = (
+    'if [ -z "${DOCKER_HOST:-}" ] && [ -S /run/snap.docker/docker.sock ]; then '
+    "export DOCKER_HOST=unix:///run/snap.docker/docker.sock; "
+    "fi; "
+)
 PRETGO_APP_NAME = "PretGo"
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
 # Canal beta : script distant et delais (clone + construction des images).
@@ -1362,6 +1372,15 @@ class FabSuiteBackend:
         return code
 
     # ─── Deployment helpers ───
+
+    @staticmethod
+    def _docker_distant(commande):
+        """Commande Docker distante, prefixee par le choix du moteur de la suite.
+
+        Le helper ecrit DOCKER_HOST dans le fichier d'environnement ; le prefixe
+        couvre les lectures faites hors helper, avant toute autre commande.
+        """
+        return DOCKER_DISTANT + commande
 
     def _helper_command(self, action, app_name=None, extra_args=None):
         remote_dir = self._resolve_remote_dir()
@@ -3153,7 +3172,7 @@ exit 0
         """Lit le canal beta sans rien modifier : commits, ref et conteneurs."""
         if self._is_local_mode():
             return {"error": "Le canal beta se lit en mode Serveur SSH."}
-        commande = (
+        commande = DOCKER_DISTANT + (
             'beta="$HOME/fablab-suite-beta"; '
             'stable="$HOME/fablab-suite"; '
             'printf "beta_dir=%s\\n" "$beta"; '
@@ -5102,7 +5121,8 @@ exit 0
     def _maintenance_docker_df(self):
         """Occupation Docker via JSON, puis fallback texte si necessaire."""
         code, sortie = self._exec_remote_capture(
-            "docker system df --format '{{json .}}'", timeout_sec=MAINTENANCE_TIMEOUT
+            self._docker_distant("docker system df --format '{{json .}}'"),
+            timeout_sec=MAINTENANCE_TIMEOUT,
         )
         rows = []
         mode = ""
@@ -5131,7 +5151,8 @@ exit 0
 
         if not rows:
             code_plain, sortie_plain = self._exec_remote_capture(
-                "docker system df", timeout_sec=MAINTENANCE_TIMEOUT
+                self._docker_distant("docker system df"),
+                timeout_sec=MAINTENANCE_TIMEOUT,
             )
             if code_plain == 0:
                 rows = self._parse_docker_system_df_plain(sortie_plain)
@@ -5159,7 +5180,7 @@ exit 0
         def erreur(message):
             return {"error": message, "rows": [], "count": 0}
 
-        commande = (
+        commande = self._docker_distant(
             "docker ps -a --filter status=exited --filter status=dead "
             "--filter status=created --size --format '{{json .}}'"
         )
@@ -5420,7 +5441,7 @@ exit 0
 
         app_demande = (app or "").strip()
         conteneur = MAINTENANCE_APPS.get(app_demande, MAINTENANCE_APPS["Fabtrack"])
-        commande = (
+        commande = self._docker_distant(
             f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "
             + shlex.quote(conteneur)
         )
@@ -5464,6 +5485,9 @@ case "$INSTALL_DIR" in
   "~/"*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#\\~/}}" ;;
 esac
 BACKUP_DIR="$HOME_DIR/backup-fabsuite"
+if [ -z "${{DOCKER_HOST:-}}" ] && [ -S /run/snap.docker/docker.sock ]; then
+  export DOCKER_HOST=unix:///run/snap.docker/docker.sock
+fi
 
 emit_dir() {{
   p="$1"
@@ -5706,7 +5730,7 @@ exit 0
 
         suite_cleanup.append_cleanup_log(journal, "debut-suppression", element["id"], "docker rm sans -v")
         code, sortie = self._exec_remote_capture(
-            f"timeout 30 docker rm {shlex.quote(identifiant)}",
+            self._docker_distant(f"timeout 30 docker rm {shlex.quote(identifiant)}"),
             timeout_sec=60,
         )
         if code != 0:
@@ -6748,7 +6772,7 @@ exit 0
     def _health_containers(self):
         """Tous les conteneurs, pour distinguer arreter, unhealthy et absent."""
         code, sortie = self._exec_remote_capture(
-            "docker ps -a --format '{{json .}}'", timeout_sec=30
+            self._docker_distant("docker ps -a --format '{{json .}}'"), timeout_sec=30
         )
         if code != 0:
             return [], (sortie or "docker ps a echoue").strip()[:300]
@@ -6828,7 +6852,9 @@ exit 0
         # des mois plus tard, et les motifs ci-dessous restent specifiques a
         # Pronote (jamais un 403 generique d'une autre source).
         code, sortie = self._exec_remote_capture(
-            f"docker logs --since 24h --tail 300 {shlex.quote(str(conteneur['name']))}",
+            self._docker_distant(
+                f"docker logs --since 24h --tail 300 {shlex.quote(str(conteneur['name']))}"
+            ),
             timeout_sec=30,
             log_output=False,
         )
@@ -6839,8 +6865,10 @@ exit 0
         if not conteneur or str(conteneur.get("state", "")).lower() != "running":
             return None, ""
         code, sortie = self._exec_remote_capture(
-            f"docker exec {shlex.quote(str(conteneur['name']))} "
-            "sh -c 'ls -1 /app/static/icons 2>/dev/null | wc -l'",
+            self._docker_distant(
+                f"docker exec {shlex.quote(str(conteneur['name']))} "
+                "sh -c 'ls -1 /app/static/icons 2>/dev/null | wc -l'"
+            ),
             timeout_sec=20,
             log_output=False,
         )
@@ -6976,7 +7004,9 @@ exit 0
             if str(cible.get("state", "")).lower() == "running"
             else f"docker start {shlex.quote(nom)}"
         )
-        code, sortie = self._exec_remote_capture(commande, timeout_sec=120)
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant(commande), timeout_sec=120
+        )
         if code != 0:
             detail = (sortie or "docker a echoue").strip()[:300]
             self._show_alert(

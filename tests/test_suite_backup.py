@@ -5322,7 +5322,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-11-reseaux-par-canal-v33", script)
+        self.assertIn("2026-12-11-moteur-ecrit-v34", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

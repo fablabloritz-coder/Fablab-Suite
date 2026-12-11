@@ -6,6 +6,57 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Le journal ne crie plus Docker quand tout va bien (GUI 2.22)
+
+**Objectif** : Steven lit, pour `report`, `backup-timer-status`,
+`verify-timer-status` et `notify-status`, des lignes
+`failed to connect to the docker API at unix:///var/run/docker.sock`, en triple,
+alors que chaque commande rend 0. Il en a déduit que tout était en erreur.
+
+**Cause** : trois sources parlaient au mauvais moteur.
+- Les lectures Docker du GUI (`docker ps -a`, `docker system df`,
+  `docker logs`, `docker exec`, relance, nettoyage) ne passaient pas par le
+  helper : elles visaient `/var/run/docker.sock`, absent. La suite tourne sur
+  le moteur du snap.
+- Le helper ne retenait pas son choix : le GUI et les timers n'avaient aucun
+  moyen de lire le moteur retenu.
+- Le profil snap et le dossier `scripts/` manquant étaient annoncés à chaque
+  commande, même quand la valeur du fichier était déjà correcte.
+
+**Fait**
+- `fabsuite-ubuntu.sh` : `retenir_moteur_docker` écrit `DOCKER_HOST` dans
+  `fabsuite-ubuntu.env`, une seule fois, avec une seule ligne ; si la valeur
+  est déjà bonne, aucune écriture et aucun message. `valeur_env_fichier` lit
+  une clé du fichier. `choisir_demon_suite` signale le dossier `scripts/`
+  absent une seule fois par commande.
+- `ensure_docker_security_profile` : silence quand
+  `FABSUITE_NO_NEW_PRIVILEGES=false` est déjà écrit ; sinon une seule ligne
+  au lieu de trois.
+- `verifier_moteur_docker` et `check_port_free` : une ligne, avec le socket
+  essayé et l'ordre exact à relancer.
+- `fabsuite_ssh_gui.py` : `DOCKER_DISTANT` et `_docker_distant` exportent
+  `DOCKER_HOST=unix:///run/snap.docker/docker.sock` avant chaque lecture
+  Docker distante (conteneurs, occupation, journaux, icônes, relance,
+  nettoyage, bêta).
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : bouton **Domaine
+  public** dans l'onglet Santé, à côté de **Vérifier**. Il ouvre la fenêtre de
+  configuration, place le curseur sur le champ « Domaine public des
+  applications » et l'entoure deux secondes.
+- Version : GUI 2.21 -> **2.22** ; cache du lanceur 23 -> **24**.
+  `README.md` (interface du GUI) et `INSTALL_UBUNTU.md` (moteur nommé) à jour.
+- Tests : `MessageMoteurDockerTest` (+4 : une seule ligne, une seule écriture
+  de `DOCKER_HOST`, silence du profil snap, mention unique de `scripts/`),
+  `MoteurDockerGuiTest` (3) et `BoutonDomainePublicTest` (2).
+
+**Vérifié**
+- Sur `servlefchr`, connection SSH comme le GUI : `report`, `notify-status` et
+  `backup-timer-status` n'écrivent plus d'erreur Docker ; codes 0.
+
+**Non vérifié**
+- Un clic réel sur **Domaine public** dans le GUI 2.20 : le poste garde la
+  version 2.19 jusqu'au prochain lancement du cache.
+
+---
 ## 2026-12-11 — L'ancien nom fabsuite est retire
 
 **Objectif** : Steven a tranche : `fabsuite` n'a jamais ete partage, la suite
@@ -53,7 +104,7 @@ autres applications gardent leur nom.
 - Le lanceur FabHome, les liens internes et l'URL de retour SSO suivent la
   valeur deduite.
 - Centre de controle : l'apercu montre les cinq adresses, `fabhome` en tete.
-- Version : GUI 2.19 -> **2.20** ; cache du lanceur 21 -> **22**. Aucune des
+- Version : GUI 2.21 -> **2.22** ; cache du lanceur 23 -> **24**. Aucune des
   cinq applications ne change de version.
 - Docs : README, `docs/MODES-INSTALLATION.md`, `docs/CANAL_BETA.md`,
   `.env.example`, `fabsuite-ubuntu.env.example`.

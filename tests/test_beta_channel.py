@@ -8,6 +8,7 @@ des deux boutons dans l'interface.
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -824,7 +825,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.21<", self.html)
+        self.assertIn(">v2.22<", self.html)
 
     def test_branche_absente_propose_main(self):
         self.assertIn("beta_confirm_main", self.js)
@@ -850,7 +851,8 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 23)
+        self.assertEqual(int(schema.group(1)), 24)
+        self.assertEqual(int(schema.group(1)), 24)
 
 
 class PrepareBrancheTest(unittest.TestCase):
@@ -1093,3 +1095,93 @@ class MessageMoteurDockerTest(unittest.TestCase):
         self.assertIn("docker_snap_check.sh", corps)
         self.assertIn("/snap/docker", corps)
         self.assertIn('FABSUITE_NO_NEW_PRIVILEGES="false"', corps)
+
+    def test_message_du_moteur_tient_en_une_ligne(self):
+        resultat = self._lancer(
+            [
+                self._fonction("socket_docker_vise"),
+                self._fonction("moteur_docker_repond"),
+                self._fonction("verifier_moteur_docker"),
+            ],
+            "verifier_moteur_docker",
+            DOCKER_HOST="unix:///run/snap.docker/docker.sock",
+        )
+        lignes = [ligne for ligne in resultat.stdout.splitlines() if ligne.strip()]
+        self.assertEqual(len(lignes), 1, resultat.stdout)
+        self.assertIn("moteur Docker injoignable", lignes[0])
+        self.assertIn("FABSUITE_DOCKER_HOST", lignes[0])
+
+    def test_moteur_retenu_ecrit_une_fois_puis_se_tait(self):
+        """DOCKER_HOST va dans le fichier : une ecriture, un message, puis rien."""
+        env = self.dossier / "fabsuite.env"
+        env.write_text("INSTALL_DIR=/srv/suite\n", encoding="utf-8")
+        corps = "".join(
+            self._fonction(nom)
+            for nom in (
+                "set_env_var",
+                "valeur_env_fichier",
+                "retenir_moteur_docker",
+            )
+        )
+        script = self.dossier / "retenir.sh"
+        script.write_text(
+            "#!/bin/sh\n%sENV_FILE=%s\nretenir_moteur_docker\nretenir_moteur_docker\n"
+            % (corps, shlex.quote(env.as_posix())),
+            encoding="utf-8",
+        )
+        resultat = subprocess.run(
+            [self.bash, str(script)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            env={
+                **os.environ,
+                "DOCKER_HOST": "unix:///run/snap.docker/docker.sock",
+            },
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        texte = env.read_text(encoding="utf-8")
+        self.assertEqual(texte.count("DOCKER_HOST="), 1)
+        self.assertIn("DOCKER_HOST=unix:///run/snap.docker/docker.sock", texte)
+        self.assertEqual(resultat.stdout.count("moteur Docker retenu"), 1)
+
+    def test_profil_snap_ne_dit_rien_quand_la_valeur_est_bonne(self):
+        """Deja `false` dans le fichier : aucune ecriture, aucune ligne."""
+        env = self.dossier / "fabsuite.env"
+        env.write_text("FABSUITE_NO_NEW_PRIVILEGES=false\n", encoding="utf-8")
+        base = self.dossier / "installeur"
+        (base / "scripts").mkdir(parents=True)
+        detecteur = base / "scripts" / "docker_snap_check.sh"
+        detecteur.write_text("#!/bin/sh\necho snap\n", encoding="utf-8")
+        corps = "".join(
+            self._fonction(nom)
+            for nom in (
+                "set_env_var",
+                "valeur_env_fichier",
+                "ensure_docker_security_profile",
+            )
+        )
+        script = self.dossier / "profil.sh"
+        script.write_text(
+            "#!/bin/sh\n%sENV_FILE=%s\nSCRIPT_DIR=%s\nensure_docker_security_profile\n"
+            % (corps, shlex.quote(env.as_posix()), shlex.quote(base.as_posix())),
+            encoding="utf-8",
+        )
+        resultat = subprocess.run(
+            [self.bash, str(script)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), "")
+        self.assertEqual(
+            env.read_text(encoding="utf-8"), "FABSUITE_NO_NEW_PRIVILEGES=false\n"
+        )
+
+    def test_scripts_absents_signales_une_seule_fois(self):
+        corps = self._fonction("choisir_demon_suite")
+        self.assertIn("dossier scripts/ absent", corps)
+        self.assertIn("FABSUITE_SCRIPTS_SIGNALES", corps)

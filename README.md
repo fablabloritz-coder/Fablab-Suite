@@ -381,6 +381,18 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.22 (2026-12-11)
+
+Le journal du GUI ne parle plus a `/var/run/docker.sock`. Chaque lecture
+Docker distante (conteneurs, occupation, journaux, relance, nettoyage) vise le
+moteur qui sert la suite : `DOCKER_HOST` est ecrit une fois dans
+`fabsuite-ubuntu.env` par le helper, et les commandes du GUI l'exportent avant
+l'appel. Quand tout va bien, une commande n'ecrit rien.
+
+L'onglet Sante gagne un bouton **Domaine public**, a cote de **Verifier** : il
+ouvre la fenetre de configuration sur le champ « Domaine public des
+applications » et place le curseur dedans.
+
 ### Interface du GUI — v2.21 (2026-12-11)
 
 Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du

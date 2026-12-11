@@ -846,3 +846,71 @@ class HealthUiSourceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoteurDockerGuiTest(unittest.TestCase):
+    """Les lectures Docker du GUI nomment le moteur qui sert la suite.
+
+    Sans prefixe, chaque lecture ecrivait « failed to connect to the docker API
+    at unix:///var/run/docker.sock » alors que la commande rendait 0.
+    """
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.backend._require_connection = lambda: None
+        self.backend._resolve_remote_dir = lambda: "/opt/fabsuite"
+        self.commandes = []
+        self.backend._exec_remote_capture = self._exec
+
+    def _exec(self, command, timeout_sec=180, stdin_data=None, log_output=True):
+        self.commandes.append(command)
+        return 0, ""
+
+    def test_lecture_des_conteneurs_vise_le_moteur_de_la_suite(self):
+        self.backend._health_containers()
+
+        self.assertEqual(len(self.commandes), 1)
+        commande = self.commandes[0]
+        self.assertIn("export DOCKER_HOST=", commande)
+        self.assertIn("/run/snap.docker/docker.sock", commande)
+        self.assertIn("docker ps -a", commande)
+
+    def test_occupation_et_conteneurs_arretes_visent_le_meme_moteur(self):
+        self.backend._maintenance_docker_df()
+        self.backend._maintenance_stopped_containers()
+
+        self.assertTrue(self.commandes)
+        for commande in self.commandes:
+            self.assertIn("export DOCKER_HOST=", commande)
+
+    def test_relance_d_un_conteneur_vise_le_moteur_de_la_suite(self):
+        prefixe = self.backend._docker_distant("docker restart fabhome")
+
+        self.assertTrue(prefixe.endswith("docker restart fabhome"))
+        self.assertIn("/run/snap.docker/docker.sock", prefixe)
+
+
+class BoutonDomainePublicTest(unittest.TestCase):
+    """Le bouton « Domaine public » de l'onglet Sante ouvre le champ du domaine."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        cls.js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+
+    def test_bouton_dans_la_vue_sante(self):
+        debut = self.html.index('id="view-sante"')
+        corps = self.html[debut : self.html.index('id="view-installation"')]
+
+        self.assertIn('data-health-action="configure-domaine"', corps)
+        self.assertIn("Domaine public", corps)
+
+    def test_le_clic_ouvre_la_fenetre_sur_le_champ(self):
+        debut = self.js.index('case "configure-domaine":')
+        corps = self.js[debut : self.js.index("break;", debut)]
+
+        self.assertIn('openHealthConfig("oidc")', corps)
+        self.assertIn("focusDomainField", corps)
+        fonction = self.js[self.js.index("function focusDomainField") :]
+        self.assertIn("healthConfig-FABSUITE_DOMAINE", fonction)

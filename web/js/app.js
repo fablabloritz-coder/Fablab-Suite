@@ -1789,6 +1789,18 @@ function appendDomainField(zone) {
   }
 }
 
+/** Amene l'operateur sur le champ du domaine public, dans la fenetre ouverte. */
+function focusDomainField() {
+  const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
+  if (!entree) return;
+  if (typeof entree.scrollIntoView === "function") {
+    entree.scrollIntoView({ block: "center" });
+  }
+  if (typeof entree.focus === "function") entree.focus();
+  entree.classList.add("domaine-mis-en-avant");
+  setTimeout(() => entree.classList.remove("domaine-mis-en-avant"), 2000);
+}
+
 function openHealthConfig(mode) {
   const config = HEALTH_CONFIG[mode];
   if (!config) return;
@@ -2398,6 +2410,12 @@ async function runHealthAction(bouton) {
       break;
     case "configure-oidc":
       openHealthConfig("oidc");
+      break;
+    // Le champ du domaine vit dans la fenetre de configuration. Ce bouton
+    // ouvre la meme fenetre et amene le curseur sur le champ, sans chercher.
+    case "configure-domaine":
+      openHealthConfig("oidc");
+      focusDomainField();
       break;
     case "open-fabhome":
     case "open-pretgo":

@@ -131,7 +131,10 @@ class GuiNettoyageTest(unittest.TestCase):
 
         self.backend._cleanup_delete_worker(["container:fabstock"])
 
-        self.assertEqual(commandes, ["timeout 30 docker rm " + "a" * 64])
+        self.assertEqual(len(commandes), 1)
+        # Le GUI prefixe la commande du moteur qui sert la suite.
+        self.assertIn("export DOCKER_HOST=", commandes[0])
+        self.assertTrue(commandes[0].endswith("timeout 30 docker rm " + "a" * 64))
         self.assertNotIn("-v", commandes[0])
         self.assertEqual(self.alertes[-1][0], "Nettoyage terminé")
         self.assertIn("volumes conservés", self.alertes[-1][1])

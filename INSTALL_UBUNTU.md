@@ -117,15 +117,27 @@ la main, utilisez `FABSUITE_DOCKER_HOST` :
 FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh status
 ```
 
+Le helper retient le moteur choisi : il écrit `DOCKER_HOST` dans
+`fabsuite-ubuntu.env`, une seule fois, et le message le dit une fois
+(`[suite] moteur Docker retenu : unix:///run/snap.docker/docker.sock`). Les
+commandes suivantes, le GUI et les timers visent alors le même démon sans
+dépendre de `/var/run/docker.sock`. Si la valeur est déjà la bonne, le fichier
+n'est pas réécrit et rien ne s'affiche.
+
 Un `docker ps` vide alors que les applications répondent veut dire « mauvais
-moteur », pas « rien ne tourne ». Un `install` dans cet état s'arrête sur :
+moteur », pas « rien ne tourne ». Un `install` dans cet état s'arrête sur une
+seule ligne :
 
 ```
-ERROR: moteur Docker injoignable (socket unix:///var/run/docker.sock).
+ERROR: moteur Docker injoignable (socket unix:///var/run/docker.sock) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install
 ```
 
 Ce message nomme le socket essayé. Il ne parle pas des ports : dans ce cas,
 les ports sont tenus par les conteneurs de la suite, pas par un intrus.
+
+Une commande qui n'a rien à faire n'écrit rien : plus de `Docker snap detecte`
+répété, plus de `FABSUITE_NO_NEW_PRIVILEGES=false ecrit` quand la valeur est
+déjà là, et le dossier `scripts/` manquant est signalé une seule fois.
 
 Pour retrouver le bon moteur :
 

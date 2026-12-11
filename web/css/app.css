@@ -666,6 +666,11 @@ html, body {
 .health-config-toggle {
   margin-bottom: 4px;
 }
+/* Bouton « Domaine public » : le champ vise est montre deux secondes. */
+.health-config-field input.domaine-mis-en-avant {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .health-config-field label {
   display: block;
   margin-bottom: 1px;
