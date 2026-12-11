@@ -73,7 +73,7 @@ class EnvironnementBetaTest(unittest.TestCase):
 
     def test_channel_et_branche(self):
         self.assertEqual(self.valeurs["FABSUITE_CHANNEL"], "beta")
-        self.assertEqual(self.valeurs["GIT_BRANCH"], "beta")
+        self.assertEqual(self.valeurs["GIT_BRANCH"], "main")
         self.assertEqual(self.valeurs["INSTALL_DIR"], BETA_DIR)
 
     def test_les_donnees_vivent_dans_le_dossier_beta(self):
@@ -211,21 +211,13 @@ class RefusBetaTest(unittest.TestCase):
         self.assertIn("réseau", titre)
         self.assertIn("ACTION", message)
 
-    def test_branche_absente_ne_bloque_plus(self):
-        # GitHub supprime `beta` a chaque fusion de PR : l'absence n'est plus
-        # un refus, elle propose main (accord demande par le GUI).
-        faits = dict(self.PRET, beta_branche="absente")
-        self.assertIsNone(beta.refus(faits))
-        self.assertTrue(beta.branche_beta_absente(faits))
-        self.assertEqual(beta.branche_a_installer(faits), "main")
-        message = beta.message_branche_absente()
-        self.assertIn("n'existe pas", message)
-        self.assertIn("main", message)
-        self.assertIn("stable", message)
-
-    def test_branche_presente_installe_beta(self):
-        self.assertFalse(beta.branche_beta_absente(dict(self.PRET)))
-        self.assertEqual(beta.branche_a_installer(dict(self.PRET)), "beta")
+    def test_la_beta_part_toujours_de_main(self):
+        # La branche distante `beta` n'est plus lue : qu'elle existe ou non,
+        # le code beta vient de main, source unique mise a jour par les PR.
+        for valeur in ("ok", "absente", "inconnue"):
+            faits = dict(self.PRET, beta_branche=valeur)
+            self.assertIsNone(beta.refus(faits))
+            self.assertEqual(beta.branche_a_installer(faits), "main")
 
     def test_refus_dossier_occupe_nomme_le_chemin(self):
         titre, message = beta.refus(dict(self.PRET, beta_dossier="occupe"))
@@ -825,19 +817,21 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.24<", self.html)
-
-    def test_branche_absente_propose_main(self):
-        self.assertIn("beta_confirm_main", self.js)
-        self.assertIn("eel.action_install_beta(true)", self.js)
+        self.assertIn(">v2.25<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)
         self.assertIn("Bêta déjà à jour", self.gui)
-        self.assertIn("beta_main_refusee", self.js)
         self.assertIn("branche_a_installer", self.gui)
         self.assertIn("def action_install_beta(depuis_main=False):", self.gui)
         self.assertIn("prepare {branche}", self.gui)
+
+    def test_la_fenetre_ne_parle_plus_d_une_branche_beta(self):
+        # La source est main : plus de confirmation « branche beta absente ».
+        self.assertNotIn("beta_confirm_main", self.js)
+        self.assertNotIn("beta_main_refusee", self.js)
+        self.assertNotIn("Installer la branche beta", self.js)
+        self.assertNotIn("Installer la branche beta", self.html)
 
 
 class LanceurBetaTest(unittest.TestCase):
@@ -851,7 +845,13 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 26)
+        self.assertEqual(int(schema.group(1)), 27)
+
+    def test_le_script_beta_suit_main(self):
+        script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        self.assertIn('BRANCHE_SOURCE="main"', script)
+        self.assertIn('branche="$BRANCHE_SOURCE"', script)
+        self.assertIn("commit ${sha:-inconnu}", script)
 
 
 class PrepareBrancheTest(unittest.TestCase):
@@ -915,8 +915,16 @@ esac
             return ""
         return self.log.read_text(encoding="utf-8")
 
-    def test_prepare_main_clone_la_branche_main(self):
-        resultat = self._lancer("main")
+    def test_prepare_sans_argument_clone_la_branche_main(self):
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        journal = self._journal()
+        self.assertIn("clone --quiet --branch main --single-branch", journal)
+        self.assertNotIn("--branch beta", journal)
+
+    def test_prepare_beta_installe_aussi_main(self):
+        # Un ancien GUI passe encore `beta` : la source reste main.
+        resultat = self._lancer("beta")
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
         journal = self._journal()
         self.assertIn("clone --quiet --branch main --single-branch", journal)
@@ -928,16 +936,16 @@ esac
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
         self.assertIn("checkout --quiet -B main FETCH_HEAD", self._journal())
 
-    def test_branche_absente_dit_la_branche_pas_le_reseau(self):
+    def test_branche_main_absente_dit_la_branche_pas_le_reseau(self):
         (self.beta_dir / ".git").mkdir(parents=True)
-        # ls-remote ne renvoie rien pour `beta` : la branche est absente.
+        # ls-remote ne renvoie rien pour `main` : la branche est absente.
         resultat = self._lancer(
             FAUX_FETCH_CODE="1", FAUX_LS_CODE="0", FAUX_LS_VIDE="1",
         )
         self.assertEqual(resultat.returncode, 4)
-        self.assertIn("la branche beta n'existe pas", resultat.stdout)
+        self.assertIn("la branche main n'existe pas", resultat.stdout)
         self.assertNotIn("ne joint pas le depot", resultat.stdout)
-        self.assertIn("proposera main", resultat.stdout)
+        self.assertNotIn("proposera main", resultat.stdout)
 
     def test_reseau_coupe_dit_le_reseau(self):
         (self.beta_dir / ".git").mkdir(parents=True)
@@ -950,6 +958,85 @@ esac
         self.assertEqual(resultat.returncode, 2)
         self.assertIn("branche inconnue", resultat.stdout)
         self.assertEqual(self._journal(), "")
+
+
+class PrepareSourceMainTest(unittest.TestCase):
+    """`prepare` installe le `main` du moment, meme si `beta` est en retard.
+
+    Un vrai depot git local sert d'origine : `beta` reste sur un ancien
+    commit, `main` avance. La beta doit finir sur le commit de main, et le
+    journal doit afficher ce SHA.
+    """
+
+    def setUp(self):
+        if not shutil.which("git"):
+            self.skipTest("git indisponible")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.origine = self.home / "origine"
+        self._git("init", "-q", "-b", "main", str(self.origine))
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "base")
+        self.vieux = self._sha("HEAD")
+        self._git("-C", str(self.origine), "branch", "beta", self.vieux)
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "correctif main")
+        self.main = self._sha("HEAD")
+        self.beta_dir = self.home / "fablab-suite-beta"
+        self.stable_env = self.home / "fabsuite-ubuntu.env"
+        self.stable_env.write_text(
+            f"GIT_REPO_URL={self.origine}\n", encoding="utf-8"
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        subprocess.run(
+            ["git", "-c", "user.name=test",
+             "-c", "user.email=test@example.invalid", *args],
+            check=True, capture_output=True, text=True,
+        )
+
+    def _sha(self, ref):
+        return subprocess.run(
+            ["git", "-C", str(self.origine), "rev-parse", ref],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def _preparer(self):
+        environ = dict(os.environ)
+        environ["HOME"] = str(self.home)
+        environ["FABSUITE_STABLE_ENV"] = str(self.stable_env)
+        environ["FABSUITE_BETA_DIR"] = str(self.beta_dir)
+        return subprocess.run(
+            ["bash", str(ROOT / "fabsuite_beta.sh"), "prepare"],
+            capture_output=True, text=True, env=environ, timeout=120,
+        )
+
+    def _git_beta(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.beta_dir), *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def test_installation_neuve_part_du_main(self):
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertEqual(self._git_beta("rev-parse", "HEAD"), self.main)
+        self.assertIn("beta sur main", resultat.stdout)
+        self.assertIn(f"commit {self.main[:7]}", resultat.stdout)
+
+    def test_beta_en_retard_est_remise_sur_le_main(self):
+        # Etat reel du 12/12 : le dossier beta suivait `beta`, plus ancienne.
+        self._git(
+            "clone", "-q", "--branch", "beta", "--single-branch",
+            str(self.origine), str(self.beta_dir),
+        )
+        self.assertEqual(self._git_beta("rev-parse", "HEAD"), self.vieux)
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertEqual(self._git_beta("rev-parse", "HEAD"), self.main)
+        self.assertEqual(self._git_beta("rev-parse", "--abbrev-ref", "HEAD"), "main")
+        self.assertIn(f"commit {self.main[:7]}", resultat.stdout)
 
 
 if __name__ == "__main__":

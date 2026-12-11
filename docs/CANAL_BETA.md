@@ -26,26 +26,30 @@ stable. Aucune action Docker n'est lancee avant ce refus.
 
 | Bouton | Effet |
 |---|---|
-| **Installer la beta** | Clone (ou met a jour) la branche `beta` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. Si `beta` n'existe pas, propose `main` (voir ci-dessous). |
+| **Installer la beta** | Clone (ou met a jour) le code de `main` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. |
 | **Revenir au stable** | Arrete les conteneurs beta (`docker compose down`), garde leurs donnees, puis relance le stable avec son helper. |
 
 Le GUI affiche une confirmation avant chaque action. Chaque refus donne une
 **cause** et une **action** faisable depuis la fenetre (pas de ligne de shell).
 
-## Branche beta absente
+## Source du code : `main`
 
-GitHub supprime la branche `beta` a chaque fusion de PR. Le canal beta ne
-s'arrete plus pour autant : le GUI affiche « la branche beta n'existe pas sur
-le depot GitHub : elle est supprimee apres chaque fusion », puis propose
-d'installer **`main`** dans le dossier beta. L'operateur accepte ou annule ;
-rien n'est modifie avant sa reponse.
+La beta installe toujours le `main` du moment. `fabsuite_beta.sh prepare`
+fait `git fetch origin main`, puis place le dossier beta sur ce commit :
+`merge --ff-only` quand le dossier est deja sur `main`, sinon
+`checkout -B main FETCH_HEAD`. Le journal donne la source et le SHA de
+depart, par exemple : `code: beta sur main, commit 746964e`.
 
-S'il accepte, `fabsuite_beta.sh prepare main` clone (ou bascule) `main` dans
-`$HOME/fablab-suite-beta`, et `GIT_BRANCH=main` figure dans le `.env` beta.
-Le canal reste beta : conteneurs `-beta`, ports +100, bandeau « version beta »,
-donnees separees. Seule la source du code change, et le stable n'est pas
-touche. `prepare` n'accepte que `beta` ou `main` ; toute autre valeur est
-refusee avant toute action.
+La branche distante `beta` n'est plus lue. Elle n'a donc plus a etre
+maintenue a la main : son retard ne peut plus faire installer du code plus
+ancien que le stable, ce qui avait casse FabHome le 11/12/2026. Si GitHub
+supprime `beta`, rien ne change pour le canal beta.
+
+`prepare` accepte encore l'argument `beta` pour une ancienne copie du GUI :
+il designe la meme source. `main` est aussi accepte. Toute autre valeur est
+refusee avant tout appel git. `GIT_BRANCH=main` figure dans le `.env` beta ;
+le canal reste beta : conteneurs `-beta`, ports +100, bandeau « version
+beta », donnees separees.
 
 ## Dossier, ports et conteneurs
 
@@ -179,15 +183,15 @@ au chemin stable.
 
 Les cinq applications beta affichent un bandeau **« version beta »** en haut de
 page. Il est pilote par `FABSUITE_CHANNEL=beta`, present dans l'environnement
-beta uniquement. Le code du bandeau vit **sur la branche `beta` seulement** :
-`main` ne change pas le rendu des applications.
+beta uniquement. Le bandeau vient du code de `main`, comme le reste de la
+beta : le stable ne l'affiche pas, parce que son environnement n'a pas cette
+variable.
 
 ## Refus et actions
 
 | Situation | Cause affichee | Action proposee |
 |---|---|---|
-| Pas de reseau | le serveur ne joint pas le depot | verifier Internet puis relancer |
-| Branche `beta` absente | la branche est supprimee apres chaque fusion | installer depuis `main` (confirmation, rien n'est modifie avant la reponse) |
+| Pas de reseau, ou `main` absent | le serveur ne joint pas le depot, ou la branche `main` n'existe pas | verifier Internet puis relancer |
 | Dossier du stable dans le dossier beta | c'est une installation du canal stable | choisir un autre dossier ; ne pas renommer |
 | Dossier non reconnu | pas de depot git ni de `docker-compose.yml` | choisir un autre dossier |
 | Ports occupes par un autre service | ports 3101… pris par une application hors suite | liberer les ports, puis relancer |
@@ -241,7 +245,7 @@ Sur `servlefchr`, le demon du snap ecoute sur
   et `FABSUITE_CHANNEL`). Le stable ne charge jamais ce fichier.
 - `fabsuite_ssh_gui.py`, `web/index.html`, `web/js/app.js` : les deux boutons.
 - `run_fabsuite_ssh.ps1` : les deux fichiers beta sont dans le cache du lanceur
-  (schema 23).
+  (schema 27).
 
 Sur la branche `beta` uniquement : le bandeau dans
 `fabsuite_core/templates/fabsuite_sso/bandeau.html` et l'etat `fabsuite_canal`
@@ -249,7 +253,7 @@ dans `fabsuite_core/sso_mode.py`, copies a l'identique dans les cinq apps.
 
 ## Test sur le serveur perso (`servlefchr`, SSH `steven`)
 
-1. Relancer le lanceur Windows (cache 16) ou `python fabsuite_ssh_gui.py`.
+1. Relancer le lanceur Windows (cache 27) ou `python fabsuite_ssh_gui.py`.
 2. Onglet **Serveur SSH**, cible `steven@servlefchr`, **Connecter**.
 3. Vue **Canal beta** : **Installer la beta**, confirmer.
 4. Ouvrir FabHome beta : `http://servlefchr:3101` — le bandeau doit etre visible.

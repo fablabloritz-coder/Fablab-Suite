@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Canal beta FabLab Suite.
 #
-# Installe la branche `beta` dans $HOME/fablab-suite-beta, sur les ports du
+# Installe le code de `main` dans $HOME/fablab-suite-beta, sur les ports du
 # stable +100, avec une copie des donnees du stable. Le dossier stable, ses
 # donnees et ses services ne sont JAMAIS modifies par ce script.
 #
 # Actions :
 #   ./fabsuite_beta.sh preflight   etat du serveur (lignes beta_cle=valeur)
-#   ./fabsuite_beta.sh prepare     clone ou met a jour la branche beta
+#   ./fabsuite_beta.sh prepare     clone ou met a jour le code de main
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
 #   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
@@ -25,6 +25,11 @@ STABLE_DIR="${FABSUITE_STABLE_DIR:-$HOME_DIR/fablab-suite}"
 STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
 BETA_ENV="$BETA_DIR/.env"
 BETA_BRANCH="beta"
+# Source unique du code beta : `main`, mise a jour par les fusions de PR.
+# La branche distante `beta` n'est plus lue : elle se figeait entre deux
+# fusions, et la beta installait alors du code plus ancien que le stable
+# (panne de sous-reseau FabHome du 11/12/2026).
+BRANCHE_SOURCE="main"
 DEFAULT_REPO="https://github.com/fablabloritz-coder/FabLab-Suite.git"
 APPS=(FabHome Fabtrack PretGo FabBoard FabInventory)
 DATA_KEYS=(FABHOME_DATA_PATH FABHOME_ICONS_PATH FABTRACK_DATA_PATH FABTRACK_UPLOADS_PATH PRETGO_DATA_PATH PRETGO_UPLOADS_PATH FABBOARD_DATA_PATH FABBOARD_UPLOADS_PATH FABINVENTORY_DATA_PATH)
@@ -399,26 +404,22 @@ cmd_preflight() {
   echo "beta_dossier=$(classer_dossier_beta "$BETA_DIR")"
 
   if command -v git >/dev/null 2>&1; then
-    sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "$BETA_BRANCH" 2>/dev/null)"
+    # Source unique du code beta : la branche `main` du moment. La branche
+    # distante `beta` n'est plus lue, donc son retard ne peut plus faire
+    # installer du code plus ancien que le stable.
+    echo "beta_branche_cible=$BRANCHE_SOURCE"
+    sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
     code=$?
-    if [[ $code -ne 0 ]]; then
+    if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
       echo "beta_reseau=absent"
-      echo "beta_branche=inconnue"
-    elif [[ -z "$sortie" ]]; then
-      echo "beta_reseau=ok"
-      echo "beta_branche=absente"
+      echo "beta_distant_commit="
     else
       echo "beta_reseau=ok"
-      echo "beta_branche=ok"
+      echo "beta_distant_commit=$(printf '%s\n' "$sortie" | awk '{print $1; exit}')"
     fi
-    local branche_cible="$BETA_BRANCH"
-    [[ -n "$sortie" ]] || branche_cible="main"
-    echo "beta_branche_cible=$branche_cible"
-    echo "beta_distant_commit=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote --heads "$repo" "refs/heads/$branche_cible" 2>/dev/null | awk '{print $1; exit}')"
   else
+    echo "beta_branche_cible=$BRANCHE_SOURCE"
     echo "beta_reseau=absent"
-    echo "beta_branche=inconnue"
-    echo "beta_branche_cible=$BETA_BRANCH"
     echo "beta_distant_commit="
   fi
 
@@ -457,9 +458,8 @@ cmd_preflight() {
 
 # ─── prepare ──────────────────────────────────────────────────────────────
 
-# La branche existe-t-elle sur le depot ? Une branche absente (GitHub supprime
-# `beta` a chaque fusion de PR) n'est pas une panne reseau : le message doit
-# dire laquelle des deux causes s'applique.
+# La branche source existe-t-elle sur le depot ? Une branche absente n'est pas
+# une panne reseau : le message doit dire laquelle des deux causes s'applique.
 # Sortie : ok, absente ou reseau.
 etat_branche_distante() {
   local repo="$1" branche="$2" sortie code
@@ -477,27 +477,28 @@ etat_branche_distante() {
 cmd_prepare() {
   charger_stable
   refuser_si_pas_beta
-  local repo branche actuelle
+  local repo branche actuelle sha
   repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
-  # Premier argument de la fonction : le GUI passe `main` quand la branche
-  # beta n'existe plus, apres confirmation de l'operateur.
-  branche="${1:-$BETA_BRANCH}"
-  case "$branche" in
-    "$BETA_BRANCH"|main) ;;
+  # La beta part toujours de `main`, la source unique du code. L'argument
+  # `beta` reste accepte pour une ancienne copie du GUI : il designe la meme
+  # source. Toute autre valeur est refusee avant le moindre appel git.
+  case "${1:-}" in
+    ""|"$BETA_BRANCH"|"$BRANCHE_SOURCE") ;;
     *)
-      echec "branche inconnue : '$branche' (attendu : $BETA_BRANCH ou main). Rien n'a ete modifie."
+      echec "branche inconnue : '$1' (attendu : $BRANCHE_SOURCE). Rien n'a ete modifie."
       return 2
       ;;
   esac
+  branche="$BRANCHE_SOURCE"
 
   if [[ -d "$BETA_DIR/.git" ]]; then
     actuelle="$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
-    log "code: mise a jour vers la branche $branche (dossier sur ${actuelle:-inconnue})"
+    log "code: mise a jour vers $branche (dossier sur ${actuelle:-inconnue})"
     if ! GIT_TERMINAL_PROMPT=0 git -C "$BETA_DIR" fetch --quiet origin "$branche"; then
       case "$(etat_branche_distante "$repo" "$branche")" in
         absente)
-          echec "la branche $branche n'existe pas sur le depot. Rien n'a ete modifie : relance « Installer la beta », elle proposera main."
+          echec "la branche $branche n'existe pas sur le depot. Rien n'a ete modifie."
           ;;
         reseau)
           echec "le serveur ne joint pas le depot $repo (connexion Internet ou adresse du depot). Rien n'a ete modifie."
@@ -508,21 +509,23 @@ cmd_prepare() {
       esac
       return 4
     fi
+    sha="$(git -C "$BETA_DIR" rev-parse --short FETCH_HEAD 2>/dev/null)"
     if [[ "$actuelle" == "$branche" ]]; then
       if ! git -C "$BETA_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
         echec "des fichiers locaux de la beta bloquent la mise a jour. La beta et ses donnees sont conservees : corrige ces fichiers (git status dans $BETA_DIR) puis relance « Installer la beta »."
         return 5
       fi
     else
-      # Une beta existante peut suivre beta, main, ou une ancienne branche de
-      # travail : elle est mise a jour vers la branche demandee, sans etre
-      # supprimee ni recreee. Les fichiers locaux modifies, eux, bloquent.
+      # Une beta existante peut suivre beta ou une ancienne branche de travail :
+      # elle passe sur main, sans etre supprimee ni recreee. Les fichiers
+      # locaux modifies, eux, bloquent.
       log "code: $BETA_DIR passe de ${actuelle:-inconnue} a $branche"
       if ! git -C "$BETA_DIR" checkout --quiet -B "$branche" FETCH_HEAD; then
         echec "impossible de passer $BETA_DIR sur la branche $branche (fichiers locaux modifies). La beta et ses donnees sont conservees : corrige ces fichiers puis relance « Installer la beta »."
         return 5
       fi
     fi
+    log "code: beta sur $branche, commit ${sha:-inconnu}"
     chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
     return 0
   fi
@@ -544,7 +547,7 @@ cmd_prepare() {
   if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --branch "$branche" --single-branch "$repo" "$BETA_DIR"; then
     case "$(etat_branche_distante "$repo" "$branche")" in
       absente)
-        echec "la branche $branche n'existe pas sur le depot : clone impossible. Relance « Installer la beta », elle proposera main."
+        echec "la branche $branche n'existe pas sur le depot : clone impossible. Rien n'a ete modifie."
         ;;
       reseau)
         echec "le serveur ne joint pas le depot $repo (connexion Internet ou adresse du depot)."
@@ -555,6 +558,8 @@ cmd_prepare() {
     esac
     return 4
   fi
+  sha="$(git -C "$BETA_DIR" rev-parse --short HEAD 2>/dev/null)"
+  log "code: beta sur $branche, commit ${sha:-inconnu}"
   chmod +x "$BETA_DIR/fabsuite_beta.sh" 2>/dev/null || true
 }
 
