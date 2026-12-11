@@ -26,9 +26,9 @@ aux couleurs, à la hauteur, ni au logo, aux onglets et au bloc Connexion.
 **Mesures** (Playwright, Chromium, base de test à 6 actions)
 - Espace libre à 1440 px avec l'écart de 2 px : 53 px sans pastille, 25 px avec
   « 3 », 8 px avec « 99+ ». Chaque pixel d'écart coûte 5 px (5 gouttières).
-- Écart retenu 6 px : 0 px de débordement à 1920, 1440 et 1366 px, y compris
-  avec la pastille « 99+ » (il reste 2 px). À 7 px, la pastille « 99+ »
-  déborde déjà de 3 px ; à 8 px, de 8 px. Sans pastille, 12 px tiendraient.
+- Écart retenu 6 px : 0 px de débordement à 1920 et 1440 px, y compris avec
+  la pastille « 99+ » (il reste 2 px). À 7 px, la pastille « 99+ » déborde
+  déjà de 3 px ; à 8 px, de 8 px. Sans pastille, 12 px tiendraient.
 - 1366 px : la barre est repliée, hamburger affiché, tiroir vertical intact.
 
 **Non vérifié**
