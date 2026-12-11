@@ -63,6 +63,32 @@ stable personnalise reste coherent. Les conteneurs beta s'appellent
 `fabhome-beta`, `fabtrack-beta`, etc. Les projets compose sont
 `fabsuite-beta-<app>` : aucun conflit avec les projets du stable.
 
+## Sous-réseaux Docker : une plage par canal
+
+Les deux canaux partagent le meme moteur Docker. Chacun a donc sa propre
+plage de sous-réseaux, fixe et ecrite dans les fichiers Compose : le stable
+garde `10.83.1.0/24` a `10.83.5.0/24`, la beta prend `10.83.21.0/24` a
+`10.83.25.0/24` dans `docker-compose.beta.yml`.
+
+| Application | Stable | Beta |
+|---|---|---|
+| FabHome | `10.83.1.0/24` | `10.83.21.0/24` |
+| Fabtrack | `10.83.2.0/24` | `10.83.22.0/24` |
+| PretGo | `10.83.3.0/24` | `10.83.23.0/24` |
+| FabBoard | `10.83.4.0/24` | `10.83.24.0/24` |
+| FabInventory | `10.83.5.0/24` | `10.83.25.0/24` |
+
+Avant ce correctif, la beta reprenait les cinq plages du stable. Docker
+refusait alors le second canal : `Pool overlaps with other one on this
+address space`, et les conteneurs stables supprimes ne redemarraient plus.
+Les deux plages restent dans `10.83.0.0/16`, donc `TRUSTED_PROXIES` continue
+de couvrir les passerelles des deux canaux.
+
+Une beta installee avant ce correctif doit etre recreee une fois pour
+prendre sa nouvelle plage : `./fabsuite_beta.sh stop` puis
+`./fabsuite_beta.sh install`. Ses donnees sont conservees ; le stable n'est
+pas touche.
+
 ## Fichier d'environnement du stable
 
 Le fichier `fabsuite-ubuntu.env` du stable n'est pas exige dans le dossier de

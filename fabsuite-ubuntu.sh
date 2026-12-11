@@ -36,7 +36,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-08-test-restauration-gui-v32"
+HELPER_VERSION="2026-12-11-reseaux-par-canal-v33"
 
 usage() {
   cat <<'EOF'
@@ -3063,6 +3063,25 @@ service_name_for_app() {
   esac
 }
 
+attendre_sante_app() {
+  # Attend que le conteneur de l'application soit sain.
+  # Une app qui demarre mais reste « starting » ou « unhealthy » est un echec.
+  local app="$1"
+  local service delai etat i
+  service="$(service_name_for_app "$app")"
+  [[ -n "$service" ]] || return 1
+  delai="${FABSUITE_HEALTH_TIMEOUT:-120}"
+  for ((i = 0; i < delai; i += 2)); do
+    etat="$(docker inspect "$service" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null || true)"
+    case "$etat" in
+      healthy|running) return 0 ;;
+      unhealthy|exited|dead) return 1 ;;
+    esac
+    sleep 2
+  done
+  return 1
+}
+
 port_for_app() {
   local app="$1"
   case "$app" in
@@ -3511,7 +3530,15 @@ run_install() {
 
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
-    start_app "$app" || { echo "WARNING: [$app] start failed (port/name conflict or compose error)"; failed="$failed $app"; }
+    if ! start_app "$app"; then
+      echo "ECHEC: [$app] demarrage impossible (port, nom de conteneur ou compose)."
+      failed="$failed $app"
+      continue
+    fi
+    if ! attendre_sante_app "$app"; then
+      echo "ECHEC: [$app] conteneur demarre mais pas sain (lire: ./fabsuite-ubuntu.sh logs $app)."
+      failed="$failed $app"
+    fi
   done
 
   echo
@@ -3520,11 +3547,13 @@ run_install() {
 
   if [[ -n "$failed" ]]; then
     echo
-    echo "WARNING: some apps had errors:$failed"
-    echo "Check port conflicts or logs above. Other apps were deployed successfully."
+    echo "ECHEC: installation incomplete. Applications non saines :${failed}"
+    echo "ACTION: lire les journaux (./fabsuite-ubuntu.sh logs <App>), corriger, puis relancer install."
+    exit 1
   fi
 
   echo
+  echo "Installation terminee : ${#app_list[@]} applications saines."
   autoregister_suite_apps
 }
 
