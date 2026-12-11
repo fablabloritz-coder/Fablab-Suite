@@ -825,7 +825,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.23<", self.html)
+        self.assertIn(">v2.24<", self.html)
 
     def test_branche_absente_propose_main(self):
         self.assertIn("beta_confirm_main", self.js)
@@ -851,8 +851,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 25)
-        self.assertEqual(int(schema.group(1)), 25)
+        self.assertEqual(int(schema.group(1)), 26)
 
 
 class PrepareBrancheTest(unittest.TestCase):
@@ -1185,3 +1184,91 @@ class MessageMoteurDockerTest(unittest.TestCase):
         corps = self._fonction("choisir_demon_suite")
         self.assertIn("dossier scripts/ absent", corps)
         self.assertIn("FABSUITE_SCRIPTS_SIGNALES", corps)
+
+class ReseauxBetaTest(unittest.TestCase):
+    """Le script fixe lui-meme le sous-reseau beta, quelle que soit la branche.
+
+    Incident du 11/12/2026 : la branche beta ne portait pas les sections
+    `networks` des surcouches. Compose reprenait 10.83.1.0/24, deja pris par le
+    stable, et FabHome echouait sur « invalid pool request: Pool overlaps ».
+    """
+
+    PLAGES = {
+        "FabHome": "10.83.21.0/24",
+        "Fabtrack": "10.83.22.0/24",
+        "PretGo": "10.83.23.0/24",
+        "FabBoard": "10.83.24.0/24",
+        "FabInventory": "10.83.25.0/24",
+    }
+    STABLE = {
+        "FabHome": "10.83.1.0/24",
+        "Fabtrack": "10.83.2.0/24",
+        "PretGo": "10.83.3.0/24",
+        "FabBoard": "10.83.4.0/24",
+        "FabInventory": "10.83.5.0/24",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+
+    def _appel(self, fonction, argument, env=None):
+        commande = "\n".join(
+            _corps_fonction(self.script, nom)
+            for nom in ("sous_reseau_beta", "fragment_reseaux_beta")
+        )
+        commande += '\n%s "$1"\n' % fonction
+        return subprocess.run(
+            ["bash", "-c", commande, "bash", argument],
+            capture_output=True, text=True, timeout=20,
+            env={**os.environ, **(env or {})},
+        )
+
+    def test_sous_reseau_beta_par_application(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        for app, attendu in self.PLAGES.items():
+            with self.subTest(app=app):
+                resultat = self._appel("sous_reseau_beta", app)
+                self.assertEqual(
+                    resultat.stdout.strip(), attendu, resultat.stderr
+                )
+
+    def test_les_plages_beta_restent_dans_10_83_0_0(self):
+        import ipaddress
+
+        plage = ipaddress.ip_network("10.83.0.0/16")
+        beta = [ipaddress.ip_network(v) for v in self.PLAGES.values()]
+        stable = [ipaddress.ip_network(v) for v in self.STABLE.values()]
+        self.assertEqual(len(set(beta)), len(beta))
+        for reseau in beta:
+            self.assertTrue(reseau.subnet_of(plage))
+            for autre in stable:
+                self.assertFalse(reseau.overlaps(autre))
+
+    def test_fragment_ecrit_le_sous_reseau_beta(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash absent")
+        with tempfile.TemporaryDirectory() as base:
+            resultat = self._appel(
+                "fragment_reseaux_beta", "FabHome", {"XDG_CACHE_HOME": base}
+            )
+            self.assertEqual(resultat.returncode, 0, resultat.stderr)
+            chemin = Path(resultat.stdout.strip())
+            self.assertTrue(chemin.is_file(), chemin)
+            texte = chemin.read_text(encoding="utf-8")
+            self.assertIn("subnet: 10.83.21.0/24", texte)
+            self.assertNotIn("10.83.1.0/24", texte)
+
+    def test_compose_app_passe_le_fragment(self):
+        corps = _corps_fonction(self.script, "compose_app")
+        self.assertIn('fragment_reseaux_beta "$app"', corps)
+        self.assertIn('fichiers+=(-f "$reseaux")', corps)
+
+    def test_le_depot_et_le_script_annoncent_les_memes_plages(self):
+        for app, attendu in self.PLAGES.items():
+            with self.subTest(app=app):
+                texte = (ROOT / app / "docker-compose.beta.yml").read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn("subnet: %s" % attendu, texte)

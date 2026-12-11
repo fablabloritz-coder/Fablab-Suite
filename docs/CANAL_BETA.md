@@ -108,6 +108,19 @@ plus de renommer un dossier identifie comme une beta de la suite. La mise a
 jour ne touche ni aux donnees ni aux volumes ; seuls les fichiers de code du
 dossier beta changent, et les conteneurs beta sont recrees si necessaire.
 
+## Sous-reseaux : le script tranche
+
+`fabsuite_beta.sh` fixe lui-meme le sous-reseau de l'application avant chaque
+`docker compose` (10.83.21.0/24 pour FabHome, puis 22 a 25). Il passe un
+fragment de compose ecrit hors du depot beta, apres les fichiers du dossier.
+Une branche beta ancienne, dont la surcouche n'a pas de section `networks`,
+ne peut donc plus reprendre 10.83.1.0/24, la plage du stable.
+
+Sans ce fragment, compose repond « invalid pool request: Pool overlaps with
+other one on this address space » et FabHome ne demarre pas (incident du
+11/12/2026). Le dossier beta n'est pas modifie : aucune mise a jour n'est
+bloquee par ce fichier.
+
 ## Fichier d'environnement du stable
 
 Le fichier `fabsuite-ubuntu.env` du stable n'est pas exige dans le dossier de

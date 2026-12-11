@@ -6,6 +6,40 @@ action imperative.
 
 ---
 
+## 2026-12-11 — La beta demarre meme sur une branche beta ancienne (GUI 2.24)
+
+**Objectif** : « Installer la bêta » a rendu « le service FabHome ne demarre
+pas ». Le journal ne nommait pas la cause ; le serveur la donnait.
+
+**Cause** : la beta venait de passer sur la branche `beta` (`15ce0ab`), plus
+ancienne que la correction des sous-réseaux. Sa surcouche FabHome n'a pas de
+section `networks`, compose reprend 10.83.1.0/24, deja pris par le stable, et
+echoue : « invalid pool request: Pool overlaps with other one on this address
+space ». Le conteneur `fabhome-beta` a ete arrete par `compose up`, puis la
+creation du reseau a echoue.
+
+**Fait**
+- `fabsuite_beta.sh` : `sous_reseau_beta` (21 a 25 par application) et
+  `fragment_reseaux_beta`, un fragment compose ecrit dans
+  `${XDG_CACHE_HOME:-~/.cache}/fabsuite-beta/`, passe apres les fichiers du
+  dossier beta. Le dossier beta reste intact ; toute branche beta, meme
+  ancienne, demarre sur sa propre plage.
+- Tests : `ReseauxBetaTest` (sous-réseau par application en bash reel,
+  fragment ecrit, `compose_app` passe le fragment, plages disjointes du stable
+  et accord entre le script et les surcouches du depot).
+- Version : GUI 2.23 -> **2.24** ; cache du lanceur 25 -> **26**.
+  `docs/CANAL_BETA.md` explique le fragment et l'incident.
+
+**Verifie**
+- Reprise sur `servlefchr` avec la commande exacte du bouton : le reseau
+  `fabsuite-beta-fabhome_default` est cree en 10.83.21.0/24, `fabhome-beta`
+  redemarre sain, les quatre autres restent sains.
+- `curl` sur les cinq ports beta ; le stable n'est ni arrete ni recree.
+
+**Non verifie**
+- Un clic reel dans le GUI 2.24 : la reprise a ete faite avec les memes
+  commandes que le bouton, pas depuis la fenetre.
+
 ## 2026-12-11 — Deux questions dans la fenêtre de configuration (GUI 2.23)
 
 **Objectif** : dans le centre de contrôle, une bande **Exposition** à trois
