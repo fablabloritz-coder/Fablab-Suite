@@ -6,6 +6,56 @@ action imperative.
 
 ---
 
+## 2026-12-11 — Deux questions dans la fenêtre de configuration (GUI 2.23)
+
+**Objectif** : dans le centre de contrôle, une bande **Exposition** à trois
+boutons (un seul actif) et une liste **Connexion** à deux valeurs. Le mode
+choisi décide des champs affichés, sans jamais effacer une valeur enregistrée.
+
+**Fait**
+- `web/js/app.js`, `web/css/app.css` : la fenêtre de configuration ouvre sur
+  « Connexion » (liste : Compte local, SSO OIDC) puis « Exposition » (trois
+  boutons : Réseau local (HTTP), HTTPS local (certificat maison), Nom de
+  domaine). Un bloc masqué garde ses valeurs : le retour sur le mode les
+  retrouve intactes.
+- Le mode affiche les champs utiles : OIDC (émetteur, identifiant, secret,
+  URL de retour) seulement avec le SSO ; domaine public et aperçu des cinq
+  adresses seulement avec « Nom de domaine ».
+- `fabsuite_health.py` : nouvelle clé `FABSUITE_EXPOSITION` (`local`,
+  `https-local`, `domaine`), whitelistée comme le domaine, refusée hors liste
+  avec la correction. Le rapport porte `exposition`, `exposition_explicite` et
+  `oidc_enabled` ; sans clé, le mode est déduit (domaine renseigné = domaine,
+  sinon local).
+- `fabsuite_ssh_gui.py` : la valeur est validée puis écrite comme les autres
+  clés, sans toucher aux lignes ni aux commentaires du fichier.
+- La connexion reste `FABSUITE_OIDC_ENABLED` : aucune variable en double. La
+  clé d'exposition n'est écrite que si l'opérateur clique un mode ; une
+  installation existante n'en reçoit pas par surprise.
+- Le bouton **Domaine public** de l'onglet Santé ouvre la même fenêtre sur le
+  mode « Nom de domaine », curseur dans le champ (capture vérifiée).
+- Version : GUI 2.22 -> **2.23** ; cache du lanceur 24 -> **25**. Helper
+  inchangé (`2026-12-11-moteur-ecrit-v34`). Docs : `README.md`,
+  `fabsuite-ubuntu.env.example`, `docs/MODES-INSTALLATION.md`.
+- Tests : `tests/test_config_modes.py` (17 : lecture, déduction, écriture,
+  refus, rendu réel) et `tests/js/config_modes_check.js` (trois modes, deux
+  connexions, aucune perte, clé non écrite sans choix). `fake_dom.js` porte
+  `classList` et `setAttribute` réels pour ces vérifications.
+
+**Vérifié**
+- Captures Playwright sur un rapport simulé : domaine + compte local, local +
+  compte local, HTTPS local + compte local, domaine + SSO, local + SSO, et le
+  clic « Domaine public » (champ actif = `healthConfig-FABSUITE_DOMAINE`).
+  Images : `docs/IMAGES/configuration-*.png`. Le champ domaine n'apparaît que
+  dans le mode domaine ; aucune erreur JS.
+
+**Non vérifié**
+- Aucune écriture réelle dans `fabsuite-ubuntu.env` d'un serveur et aucun
+  redémarrage : l'écriture est testée sur un fichier temporaire.
+- Un clic réel dans le GUI installé : le poste garde la version précédente
+  jusqu'à la relance du lanceur (cache 25).
+
+---
+
 ## 2026-12-11 — Le journal ne crie plus Docker quand tout va bien (GUI 2.22)
 
 **Objectif** : Steven lit, pour `report`, `backup-timer-status`,

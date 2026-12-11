@@ -666,6 +666,45 @@ html, body {
 .health-config-toggle {
   margin-bottom: 4px;
 }
+/* Fenetre de configuration : deux axes, un seul choix chacun. */
+.health-mode-block {
+  margin-bottom: 6px;
+}
+.health-mode-title {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.health-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.health-mode-btn {
+  padding: 5px 12px;
+  border: 1px solid #cfd4da;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+.health-mode-btn:hover {
+  background: #f2f4f6;
+}
+.health-mode-btn.actif {
+  border-color: #1f2328;
+  background: #1f2328;
+  color: #ffffff;
+  font-weight: 600;
+}
+.health-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 /* Bouton « Domaine public » : le champ vise est montre deux secondes. */
 .health-config-field input.domaine-mis-en-avant {
   outline: 2px solid var(--accent);

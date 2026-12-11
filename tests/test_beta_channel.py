@@ -825,7 +825,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.22<", self.html)
+        self.assertIn(">v2.23<", self.html)
 
     def test_branche_absente_propose_main(self):
         self.assertIn("beta_confirm_main", self.js)
@@ -851,8 +851,8 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 24)
-        self.assertEqual(int(schema.group(1)), 24)
+        self.assertEqual(int(schema.group(1)), 25)
+        self.assertEqual(int(schema.group(1)), 25)
 
 
 class PrepareBrancheTest(unittest.TestCase):

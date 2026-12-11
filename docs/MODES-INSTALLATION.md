@@ -76,14 +76,43 @@ applications. Chacune la déduit seule, sans adresse écrite à la main :
 | vide | Adresses locales `http://<serveur>:<port>`, comportement d'avant |
 | `mawheart.fr` | `https://fabhome.mawheart.fr` (FabHome), `https://fabtrack.mawheart.fr`, `https://pretgo.mawheart.fr`, `https://fabboard.mawheart.fr`, `https://fabinventory.mawheart.fr` |
 
-Le domaine se règle dans le centre de contrôle, fenêtre « Configuration SSO
-(OIDC) » : le champ « Domaine public des applications » écrit
-`FABSUITE_DOMAINE` dans le fichier d'environnement, sans toucher aux autres
-lignes ni aux commentaires. Il affiche la valeur actuelle quand elle a pu être
-lue. Pendant la saisie, l'aperçu montre les cinq adresses ; un `http://`, un
-`https://`, un `/` ou un espace est refusé avec la correction à faire. Un champ
-vidé puis enregistré revient aux adresses locales : c'est un cas normal, pas
-une erreur. Le bouton « Redemarrer » applique la valeur.
+Le domaine se règle dans le centre de contrôle, fenêtre « Centre de contrôle
+— configuration », mode « Nom de domaine » : le champ « Domaine public des
+applications » écrit `FABSUITE_DOMAINE` dans le fichier d'environnement, sans
+toucher aux autres lignes ni aux commentaires. Il affiche la valeur actuelle
+quand elle a pu être lue. Pendant la saisie, l'aperçu montre les cinq adresses ;
+un `http://`, un `https://`, un `/` ou un espace est refusé avec la correction
+à faire. Un champ vidé puis enregistré revient aux adresses locales : c'est un
+cas normal, pas une erreur. Le bouton « Redemarrer » applique la valeur.
+
+### Une clé pour le mode d'exposition
+
+La même fenêtre enregistre le mode choisi, pour que le fichier dise l'intention
+et pas seulement le domaine :
+
+| `FABSUITE_EXPOSITION` | Bouton de la fenêtre | Champs affichés |
+|---|---|---|
+| `local` | Réseau local (HTTP) | Aucun champ de domaine, aucun champ OIDC hors SSO |
+| `https-local` | HTTPS local (certificat maison) | Idem, avec `TLS_*` à régler à la main |
+| `domaine` | Nom de domaine | Champ « Domaine public des applications » et aperçu des cinq adresses |
+
+Règles, pour éviter les surprises :
+
+- la clé n'est écrite **que si l'opérateur clique un mode** : une installation
+  qui ne l'a pas n'en reçoit pas au premier enregistrement ;
+- **sans la clé**, la fenêtre déduit le mode : `FABSUITE_DOMAINE` renseigné =
+  `domaine`, sinon `local`. Aucune erreur, aucune écriture ;
+- changer de mode **ne supprime aucune valeur** : un champ masqué garde son
+  contenu, et le retour sur l'autre mode le retrouve intact ;
+- la connexion reste lue dans `FABSUITE_OIDC_ENABLED` : la liste « Connexion »
+  n'invente pas de variable et « Compte local » masque seulement les champs
+  OIDC ;
+- **le mode ne remplace pas `FABSUITE_DOMAINE`** : les applications continuent
+  de suivre cette variable. En mode local, un domaine encore enregistré reste
+  donc utilisé ; la fenêtre le dit, et pour revenir aux adresses locales il
+  faut vider le champ en mode « Nom de domaine ».
+- un mode inconnu est refusé à l'écriture avec la correction, pas remplacé en
+  silence.
 
 Ce que la variable change :
 
@@ -198,33 +227,39 @@ réseau fermé et de confiance.
 ### L'assistant tout-en-un
 
 L'idée : le même script installe tout, puis l'interface pose deux questions
-(« comment voulez-vous vous connecter ? », « qui doit pouvoir y accéder ? ») et
-active les réglages correspondants.
+(« comment voulez-vous vous connecter ? », « comment exposez-vous les
+applications ? ») et active les réglages correspondants.
 
-**Cet assistant n'existe pas.** Aujourd'hui :
+**Les deux questions existent depuis le 11/12/2026 (GUI 2.23) ; le reste est
+encore manuel.** Aujourd'hui :
 
+- la fenêtre « Centre de contrôle — configuration » pose les deux questions et
+  écrit le fichier : « Connexion » (liste : Compte local, SSO OIDC) et
+  « Exposition » (trois boutons : Réseau local, HTTPS local, Nom de domaine).
+  Elle écrit `FABSUITE_EXPOSITION`, `FABSUITE_OIDC_ENABLED` et, en mode
+  domaine, `FABSUITE_DOMAINE` ;
 - `./fabsuite-ubuntu.sh install` installe la suite sans poser aucune de ces deux
   questions : il clone le dépôt, génère les secrets, démarre les conteneurs et
-  enregistre les applications dans FabHome.
-- Il n'existe pas de notion de « profil d'installation » dans le code. Le mot
+  enregistre les applications dans FabHome ;
+- le mode HTTPS local ne démarre pas le profil Compose `tls`, et le mode
+  domaine ne crée ni les noms DNS, ni le certificat, ni la route du proxy ;
+- il n'existe pas de notion de « profil d'installation » dans le code. Le mot
   « profil » y désigne ailleurs le sélecteur d'identité
   (`fabsuite_core/profile.py`) et les profils d'affichage du lanceur FabHome,
-  jamais un choix d'installation.
-- Le panneau **Accès sécurisé** de FabHome (`/acces-securise`) enregistre le
+  jamais un choix d'installation ;
+- le panneau **Accès sécurisé** de FabHome (`/acces-securise`) enregistre le
   niveau choisi dans `tls_access.json`, affiche les commandes exactes et les
   avertissements. Il ne modifie pas `fabsuite-ubuntu.env` et ne redémarre pas
-  Caddy : l'opérateur colle les commandes.
-- Le centre de contrôle du GUI SSH sait déjà écrire les variables SSO dans
-  `fabsuite-ubuntu.env` (bouton « Renseigner le SSO », puis « Redemarrer »). Il
-  ne crée pas les clients chez le fournisseur, et il ne vérifie que les quatre
-  applications branchées.
+  Caddy : l'opérateur colle les commandes ;
+- le centre de contrôle n'écrit rien chez le fournisseur d'identité, et il ne
+  vérifie que les quatre applications branchées sur le SSO.
 
 ### Ce qu'il reste à faire pour que l'assistant existe
 
 | Aujourd'hui | Pour l'assistant |
 |---|---|
-| Des variables à recopier dans un fichier d'environnement | Un choix unique qui écrit `fabsuite-ubuntu.env` et `TLS_*` |
-| Commandes Compose à coller pour Caddy | Le script démarre le bon profil `tls` |
+| Le mode d'exposition est enregistré, mais `TLS_*` reste à écrire à la main | Un choix qui écrit aussi `TLS_*` et lève l'avertissement de certificat |
+| Commandes Compose à coller pour Caddy | Le script démarre le bon profil `tls` selon le mode |
 | Clients OIDC à créer chez le fournisseur | Reste manuel : aucune API standard ne crée un client chez tous les fournisseurs |
 | Quatre applications branchées pour le SSO | Brancher FabInventory dans le Compose |
 | Connexion réelle à un Keycloak jamais testée | Un test de bout en bout avec un vrai royaume |
@@ -251,9 +286,11 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 - HTTPS : `docs/ACCES_TLS.md`, `docker-compose.tls-interne.yml`,
   `docker-compose.tls-acme.yml`, `FabHome/routes/tls_access.py`.
 - Installation : `INSTALL_UBUNTU.md`, `fabsuite-ubuntu.env.example`, et le
-  formulaire SSO du centre de contrôle (`fabsuite_health.py`, `web/js/app.js`,
-  `health_save_env`) : champ « Domaine public des applications », aperçu des
-  cinq adresses et validation avant envoi.
+  formulaire du centre de contrôle (`fabsuite_health.py`, `web/js/app.js`,
+  `health_save_env`) : modes de connexion et d'exposition, champ « Domaine
+  public des applications », aperçu des cinq adresses et validation avant
+  envoi. Clé `FABSUITE_EXPOSITION`, déduction sans clé et non-perte des valeurs
+  testées par `tests/test_config_modes.py` et `tests/js/config_modes_check.js`.
 - Adresses publiques : `fabsuite_adresses.py`, copie identique dans les cinq
   `fabsuite_core/adresses.py`, transmise par `docker-compose.yml`
   (`FABSUITE_DOMAINE`, `FABSUITE_APP_ID`) ; dérivation testée dans
@@ -274,8 +311,10 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 - `FABSUITE_DOMAINE` derrière un vrai Nginx Proxy Manager et un vrai certificat :
   la dérivation est testée, mais aucun nom public n'a été basculé dans cette
   session. La bascule d'un vrai domaine n'a pas été mesurée.
-- La page santé et le champ domaine ont été rendus en local par Playwright
-  (domaine renseigné et champ vide), pas branchés à un serveur SSH réel.
+- La fenêtre de configuration a été rendue en local par Playwright (trois
+  modes, deux connexions, captures `docs/IMAGES/configuration-*.png`), pas
+  branchée à un serveur SSH réel. Aucune écriture réelle dans
+  `fabsuite-ubuntu.env` : l'écriture est testée sur un fichier temporaire.
 - Aucune écriture réelle dans le fichier d'environnement d'un serveur et aucun
   redémarrage réel : la capture utilise un rapport simulé, l'écriture est
   testée sur un fichier temporaire.

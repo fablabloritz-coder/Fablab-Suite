@@ -910,7 +910,8 @@ class BoutonDomainePublicTest(unittest.TestCase):
         debut = self.js.index('case "configure-domaine":')
         corps = self.js[debut : self.js.index("break;", debut)]
 
-        self.assertIn('openHealthConfig("oidc")', corps)
-        self.assertIn("focusDomainField", corps)
+        # Meme fenetre, ouverte directement sur le mode « Nom de domaine ».
+        self.assertIn('openHealthConfig("oidc", { exposition: "domaine"', corps)
+        self.assertIn("focusDomaine: true", corps)
         fonction = self.js[self.js.index("function focusDomainField") :]
         self.assertIn("healthConfig-FABSUITE_DOMAINE", fonction)

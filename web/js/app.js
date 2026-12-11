@@ -1179,6 +1179,13 @@ let healthConfigMode = "notify";
 let domainLoaded = false;
 // Valeur lue a l'ouverture : une valeur inchangee ne repart pas au serveur.
 let domainOriginal = "";
+// Mode d'exposition affiche. La cle FABSUITE_EXPOSITION n'est ecrite que si
+// l'operateur clique un mode : une installation existante n'en recoit jamais
+// par surprise.
+let expositionMode = "local";
+let expositionTouched = false;
+// Connexion : un seul choix, lu depuis FABSUITE_OIDC_ENABLED (aucun doublon).
+let connexionMode = "local";
 // Un format choisi a la main n'est jamais remplace par la detection d'URL.
 let notifyFormatTouched = false;
 // La modale s'ouvre avant la lecture serveur (un aller-retour SSH). Tant que
@@ -1201,6 +1208,19 @@ const NOTIFY_FORMAT_DETAILS = {
   slack: "champ « text »",
   generic: "service, statut, code, hôte, message",
 };
+
+// Les trois facons d'exposer les applications, dans l'ordre de la maquette.
+const EXPOSITION_CHOICES = [
+  ["local", "Réseau local (HTTP)"],
+  ["https-local", "HTTPS local (certificat maison)"],
+  ["domaine", "Nom de domaine"],
+];
+
+// Une seule methode de connexion a la fois.
+const CONNEXION_CHOICES = [
+  ["local", "Compte local"],
+  ["sso", "SSO (OIDC)"],
+];
 
 function notifyFormatLabel(valeur) {
   const libelle = NOTIFY_FORMAT_LABELS[valeur] || valeur || "inconnu";
@@ -1281,10 +1301,11 @@ const HEALTH_CONFIG = {
     ],
   },
   oidc: {
-    title: "Configuration SSO (OIDC)",
+    title: "Centre de contrôle — configuration",
     hint:
-      "Renseigne les valeurs manquantes. Laisse vide un champ deja correct : il ne sera pas reecrit.",
-    enabledToggle: true,
+      "Choisis la connexion et l'exposition. Un seul choix par ligne : les champs " +
+      "inutiles disparaissent, les valeurs déjà enregistrées restent.",
+    modes: true,
     domainField: true,
     fields: [
       { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "https://auth.exemple.org/realms/fablab" },
@@ -1730,6 +1751,8 @@ function updateDomainPreview(valeur) {
 function appendDomainField(zone) {
   const groupe = document.createElement("div");
   groupe.className = "health-config-field";
+  // Bloc identifiable : le mode « Nom de domaine » seul l'affiche.
+  groupe.id = "healthConfigDomaineBloc";
   const etiquette = document.createElement("label");
   etiquette.textContent = "Domaine public des applications";
   etiquette.htmlFor = "healthConfig-FABSUITE_DOMAINE";
@@ -1787,6 +1810,105 @@ function appendDomainField(zone) {
     entree.addEventListener("input", () => updateDomainPreview(entree.value));
     updateDomainPreview(entree.value);
   }
+  return groupe;
+}
+
+function montrerBloc(element, visible) {
+  if (!element) return;
+  // On masque, on ne supprime pas : la valeur saisie reste dans le champ et
+  // revient intacte si l'operateur rebascule de mode.
+  if (visible) element.classList.remove("d-none");
+  else element.classList.add("d-none");
+  element.dataset.masque = visible ? "0" : "1";
+}
+
+function noteModeInstallation() {
+  if (expositionMode === "domaine") {
+    return (
+      "Les cinq adresses suivent le domaine public. Les noms DNS et le " +
+      "certificat restent à ta charge."
+    );
+  }
+  const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
+  const domaine = entree ? (entree.value || "").trim() : "";
+  if (domaine) {
+    return (
+      "Adresses locales (IP et port). Un domaine est encore enregistré : " +
+      "les applications le gardent tant qu'il n'est pas vidé dans « Nom de domaine »."
+    );
+  }
+  return "Adresses locales (IP et port). Aucun domaine, aucun certificat : c'est le mode par défaut.";
+}
+
+/** Applique les deux choix : champs utiles visibles, les autres masqués. */
+function appliquerModeInstallation() {
+  document.querySelectorAll("[data-exposition-mode]").forEach(bouton => {
+    const actif = bouton.dataset.expositionMode === expositionMode;
+    if (actif) bouton.classList.add("actif");
+    else bouton.classList.remove("actif");
+    bouton.setAttribute("aria-pressed", actif ? "true" : "false");
+  });
+  montrerBloc(document.getElementById("healthConfigDomaineBloc"), expositionMode === "domaine");
+  montrerBloc(document.getElementById("healthConfigOidcFields"), connexionMode === "sso");
+  const note = document.getElementById("healthConfigModeNote");
+  if (note) note.textContent = noteModeInstallation();
+}
+
+/** Ligne « Connexion » et bande « Exposition » de la fenetre de configuration. */
+function appendModeChooser(zone) {
+  const connexion = document.createElement("div");
+  connexion.className = "health-config-field health-mode-block";
+  const etiquette = document.createElement("label");
+  etiquette.textContent = "Connexion";
+  etiquette.htmlFor = "healthConfigConnexion";
+  const select = document.createElement("select");
+  select.className = "form-select form-select-sm";
+  select.id = "healthConfigConnexion";
+  CONNEXION_CHOICES.forEach(([valeur, libelle]) => {
+    const option = document.createElement("option");
+    option.value = valeur;
+    option.textContent = libelle;
+    select.appendChild(option);
+  });
+  select.value = connexionMode;
+  select.addEventListener("change", () => {
+    connexionMode = select.value;
+    appliquerModeInstallation();
+  });
+  const aideConnexion = document.createElement("div");
+  aideConnexion.className = "health-config-key";
+  aideConnexion.textContent =
+    "Une seule méthode à la fois. Le compte local reste la porte de secours.";
+  connexion.append(etiquette, select, aideConnexion);
+  zone.appendChild(connexion);
+
+  const exposition = document.createElement("div");
+  exposition.className = "health-config-field health-mode-block";
+  const titre = document.createElement("div");
+  titre.className = "health-mode-title";
+  titre.textContent = "Exposition";
+  const bande = document.createElement("div");
+  bande.className = "health-mode-row";
+  bande.setAttribute("role", "group");
+  bande.setAttribute("aria-label", "Exposition des applications");
+  EXPOSITION_CHOICES.forEach(([valeur, libelle]) => {
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "health-mode-btn";
+    bouton.dataset.expositionMode = valeur;
+    bouton.textContent = libelle;
+    bouton.addEventListener("click", () => {
+      expositionMode = valeur;
+      expositionTouched = true;
+      appliquerModeInstallation();
+    });
+    bande.appendChild(bouton);
+  });
+  const note = document.createElement("div");
+  note.className = "health-config-key mt-1";
+  note.id = "healthConfigModeNote";
+  exposition.append(titre, bande, note);
+  zone.appendChild(exposition);
 }
 
 /** Amene l'operateur sur le champ du domaine public, dans la fenetre ouverte. */
@@ -1801,9 +1923,10 @@ function focusDomainField() {
   setTimeout(() => entree.classList.remove("domaine-mis-en-avant"), 2000);
 }
 
-function openHealthConfig(mode) {
+function openHealthConfig(mode, options) {
   const config = HEALTH_CONFIG[mode];
   if (!config) return;
+  const choix = options || {};
   healthConfigMode = mode;
   document.getElementById("healthConfigTitle").textContent = config.title;
   document.getElementById("healthConfigHint").textContent = config.hint;
@@ -1815,23 +1938,30 @@ function openHealthConfig(mode) {
   const zone = document.getElementById("healthConfigFields");
   zone.innerHTML = "";
 
-  if (config.enabledToggle) {
-    const groupe = document.createElement("div");
-    groupe.className = "form-check health-config-toggle";
-    const casee = document.createElement("input");
-    casee.className = "form-check-input";
-    casee.type = "checkbox";
-    casee.id = "healthOidcEnabled";
-    const controle = (lastHealthReport && lastHealthReport.checks || []).find(
-      c => c.id === "config-oidc"
-    );
-    casee.checked = !controle || controle.state !== "info";
-    const etiquette = document.createElement("label");
-    etiquette.className = "form-check-label";
-    etiquette.htmlFor = "healthOidcEnabled";
-    etiquette.textContent = "Activer le SSO (FABSUITE_OIDC_ENABLED=1)";
-    groupe.append(casee, etiquette);
-    zone.appendChild(groupe);
+  // Etat de depart : ce que le fichier dit, jamais une valeur inventee. Une
+  // installation sans FABSUITE_EXPOSITION est lue par deduction : domaine
+  // renseigne = mode domaine, sinon local.
+  if (lastHealthReport && !lastHealthReport.env_error) {
+    connexionMode = lastHealthReport.oidc_enabled ? "sso" : "local";
+    expositionMode =
+      lastHealthReport.exposition || (lastHealthReport.domaine ? "domaine" : "local");
+  } else {
+    connexionMode = "local";
+    expositionMode = "local";
+  }
+  if (choix.exposition) expositionMode = choix.exposition;
+  expositionTouched = false;
+
+  if (config.modes) appendModeChooser(zone);
+
+  // Les champs OIDC vivent dans un bloc : « Compte local » le masque sans
+  // retirer les valeurs deja saisies.
+  let cible = zone;
+  if (config.modes) {
+    cible = document.createElement("div");
+    cible.id = "healthConfigOidcFields";
+    cible.className = "health-mode-block";
+    zone.appendChild(cible);
   }
 
   config.fields.forEach(champ => {
@@ -1851,14 +1981,17 @@ function openHealthConfig(mode) {
     code.className = "health-config-key";
     code.textContent = champ.key;
     groupe.append(etiquette, entree, code);
-    zone.appendChild(groupe);
+    cible.appendChild(groupe);
   });
 
   if (config.domainField) appendDomainField(zone);
 
   if (config.extras) appendNotifySettings(zone);
 
+  if (config.modes) appliquerModeInstallation();
+
   getModal("healthConfigModal").show();
+  if (choix.focusDomaine) focusDomainField();
 }
 
 /* ─── Notifications : format, mention, aperçu et test (P46) ─── */
@@ -2223,9 +2356,12 @@ async function saveHealthConfig() {
     const valeur = (entree.value || "").trim();
     if (valeur) valeurs[entree.dataset.healthKey] = valeur;
   });
-  if (config.enabledToggle) {
-    const casee = document.getElementById("healthOidcEnabled");
-    valeurs["FABSUITE_OIDC_ENABLED"] = casee && casee.checked ? "1" : "0";
+  if (config.modes) {
+    // La connexion est lue depuis FABSUITE_OIDC_ENABLED : aucune cle nouvelle.
+    valeurs["FABSUITE_OIDC_ENABLED"] = connexionMode === "sso" ? "1" : "0";
+    // Une installation existante n'a pas FABSUITE_EXPOSITION : on ne l'ecrit
+    // que si l'operateur a clique un mode.
+    if (expositionTouched) valeurs["FABSUITE_EXPOSITION"] = expositionMode;
   }
   if (config.domainField && domainLoaded) {
     const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
@@ -2314,8 +2450,10 @@ async function saveHealthConfig() {
         ? "Les prochaines alertes liront ce fichier sans redémarrage. " +
           "Envoie une alerte de test pour vérifier le canal tout de suite."
         : healthConfigMode === "oidc" &&
-          ((resultat && resultat.changed) || []).includes("FABSUITE_DOMAINE")
-        ? "Domaine enregistré. Clique sur « Redemarrer » pour appliquer, " +
+          ((resultat && resultat.changed) || []).some(cle =>
+            ["FABSUITE_DOMAINE", "FABSUITE_EXPOSITION"].includes(cle)
+          )
+        ? "Mode ou domaine enregistré. Clique sur « Redemarrer » pour appliquer, " +
           "puis sur « Vérifier maintenant »."
         : "Clique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».";
     const enregistre = (resultat && resultat.saved) || {};
@@ -2414,8 +2552,9 @@ async function runHealthAction(bouton) {
     // Le champ du domaine vit dans la fenetre de configuration. Ce bouton
     // ouvre la meme fenetre et amene le curseur sur le champ, sans chercher.
     case "configure-domaine":
-      openHealthConfig("oidc");
-      focusDomainField();
+      // Meme fenetre, ouverte directement sur le mode « Nom de domaine » :
+      // le champ et l'apercu sont visibles, puis le curseur s'y place.
+      openHealthConfig("oidc", { exposition: "domaine", focusDomaine: true });
       break;
     case "open-fabhome":
     case "open-pretgo":

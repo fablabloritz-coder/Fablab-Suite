@@ -11,6 +11,7 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
 
   function makeElement(id) {
     const ecouteurs = {};
+    const classes = new Set();
     const element = {
       id,
       innerHTML: "",
@@ -28,7 +29,32 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
       append(...enfants) {
         enfants.forEach((enfant) => this.appendChild(enfant));
       },
-      classList: { add() {}, remove() {} },
+      attributes: {},
+      setAttribute(nom, valeur) {
+        this.attributes[String(nom)] = String(valeur);
+      },
+      getAttribute(nom) {
+        return Object.prototype.hasOwnProperty.call(this.attributes, nom)
+          ? this.attributes[nom]
+          : null;
+      },
+      classList: {
+        add(nom) {
+          classes.add(String(nom));
+        },
+        remove(nom) {
+          classes.delete(String(nom));
+        },
+        contains(nom) {
+          return classes.has(String(nom));
+        },
+        toggle(nom, force) {
+          const actif = force === undefined ? !classes.has(nom) : Boolean(force);
+          if (actif) classes.add(String(nom));
+          else classes.delete(String(nom));
+          return actif;
+        },
+      },
       addEventListener(type, fonction) {
         (ecouteurs[type] = ecouteurs[type] || []).push(fonction);
       },
