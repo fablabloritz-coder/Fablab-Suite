@@ -157,8 +157,16 @@ Avant tout controle et avant tout demarrage, les deux scripts appellent
 Le premier demon qui fait tourner au moins un conteneur de la suite
 (`fabhome`, `fabhome-beta`, …) est retenu et exporte dans `DOCKER_HOST`. Si
 aucun ne montre la suite, le demon par defaut reste utilise : une premiere
-installation ne change donc rien. Le GUI et les timers de sauvegarde passent
-par le meme choix, donc le stable garde son demon.
+installation ne change donc rien.
+
+`fabsuite_beta.sh` appelle le helper avec `--beta` : il prefere un demon qui
+montre deja `fabhome-beta`, pour ne pas suivre le stable si les deux canaux
+vivent dans deux demons differents. Sans conteneur beta, il retombe sur un
+demon qui montre la suite.
+
+Les deux scripts passent par ce choix avant leurs commandes Docker, y compris
+`status` et `backup`. Les compteurs Docker du GUI lisent encore le demon par
+defaut : ils peuvent afficher 0 conteneur beta quand le socket a change.
 
 Sur `servlefchr`, le demon du snap ecoute sur
 `unix:///run/snap.docker/docker.sock` (cle `hosts` dans

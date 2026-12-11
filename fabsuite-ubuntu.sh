@@ -3866,6 +3866,7 @@ case "$ACTION" in
     ;;
   status)
     require_docker_compose
+    choisir_demon_suite
     print_status
     ;;
   logs)

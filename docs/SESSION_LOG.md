@@ -31,17 +31,27 @@ bêta elle-même qui les tenait.
   pour que le stable et ses timers visent le même démon.
 - `fabsuite_beta.py` : le refus « ports occupés » parle d'« un autre service du
   serveur », plus d'un occupant inconnu.
-- Tests : `DemonDockerTest` (6 cas : démon nommé, `DOCKER_HOST`, socket absent,
-  aucun conteneur, choix dans les deux scripts, ordre avant le contrôle des
-  ports).
+- Tests : `DemonDockerTest` (8 cas : démon nommé, `DOCKER_HOST`, mode `--beta`,
+  repli sans bêta, socket absent, aucun conteneur, choix dans les deux scripts,
+  ordre avant le contrôle des ports).
 - Docs : `docs/CANAL_BETA.md` (section « Deux démons Docker (snap et apt) ») et
   `docs/ACCES_TLS.md`.
 
 **Vérifié**
-- `bash -n` sur les deux scripts, `ruff check`, `python -m unittest
-  tests.test_beta_channel`.
-- Sur `servlefchr` : socket du démon snap `unix:///run/snap.docker/docker.sock`,
-  cinq ports bêta en 200 après réinstallation depuis `main`.
+- `bash -n` sur les deux scripts et `ruff check` : OK.
+- Helper sur `servlefchr`, avec un faux docker : socket snap en mode `--beta`,
+  repli sur le démon apt quand aucun conteneur `-beta`, socket absent → code 1.
+- Bêta réinstallée depuis `main` (`40dfe83`) : cinq conteneurs sains, cinq ports
+  en 200, PretGo **1.33.3**, FabBoard **3.20.2**, GUI **2.17**.
+- Capture Playwright de `http://192.168.1.65:5100` : filet bleu en haut, onglets
+  à droite du logo, actions pleines à droite, « Connexion » à l'extrême droite.
+- Stable : cinq conteneurs sains, cinq ports en 200, mêmes volumes.
+
+**Effet de bord à traiter** : l'arrêt du démon snap a supprimé
+`/run/docker.sock`. Le démon apt (Nginx Proxy Manager, frigoscan) tourne
+encore, mais son socket systemd ne le recrée pas : son API n'a plus de chemin.
+Un `systemctl restart docker.service docker.socket` la rétablit, au prix d'un
+bref redémarrage de NPM et frigoscan. À faire à un moment calme.
 
 **Prochaine action** : ouvrir `http://servlefchr:5100` et vérifier l'en-tête
 PretGo 1.33.3 (filet bleu en haut, onglets à droite du logo).

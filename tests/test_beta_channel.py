@@ -334,7 +334,8 @@ class DemonDockerTest(unittest.TestCase):
         faux.write_text(
             "#!/bin/sh\n"
             'case "$DOCKER_HOST" in\n'
-            '  "unix://$FAUX_SNAP"|"unix://$FAUX_APT") echo fabhome-beta ;;\n'
+            '  "unix://$FAUX_SNAP") echo fabhome-beta ;;\n'
+            '  "unix://$FAUX_APT") echo fabhome ;;\n'
             "  *) exit 0 ;;\n"
             "esac\n",
             encoding="utf-8",
@@ -344,7 +345,7 @@ class DemonDockerTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def _lancer(self, **extra):
+    def _lancer(self, beta=False, **extra):
         environ = dict(os.environ)
         environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
         environ.pop("DOCKER_HOST", None)
@@ -352,8 +353,11 @@ class DemonDockerTest(unittest.TestCase):
         environ["FAUX_SNAP"] = str(self.socket_snap)
         environ["FAUX_APT"] = str(self.socket_apt)
         environ.update(extra)
+        commande = ["sh", str(ROOT / "scripts" / "docker_suite_host.sh")]
+        if beta:
+            commande.append("--beta")
         return subprocess.run(
-            ["sh", str(ROOT / "scripts" / "docker_suite_host.sh")],
+            commande,
             capture_output=True,
             text=True,
             env=environ,
@@ -371,6 +375,18 @@ class DemonDockerTest(unittest.TestCase):
         resultat = self._lancer(DOCKER_HOST=hote)
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         self.assertEqual(resultat.stdout.strip(), hote)
+
+    def test_mode_beta_ecarte_un_demon_qui_ne_montre_que_le_stable(self):
+        snap = f"unix://{self.socket_snap}"
+        apt = f"unix://{self.socket_apt}"
+        resultat = self._lancer(beta=True, DOCKER_HOST=snap, FABSUITE_DOCKER_HOST=apt)
+        self.assertEqual(resultat.stdout.strip(), snap)
+
+    def test_sans_mode_beta_le_premier_demon_suffit(self):
+        snap = f"unix://{self.socket_snap}"
+        apt = f"unix://{self.socket_apt}"
+        resultat = self._lancer(DOCKER_HOST=snap, FABSUITE_DOCKER_HOST=apt)
+        self.assertEqual(resultat.stdout.strip(), apt)
 
     def test_socket_absent_est_ignore(self):
         resultat = self._lancer(FABSUITE_DOCKER_HOST="unix:///tmp/absent.sock")
@@ -392,6 +408,7 @@ class DemonDockerTest(unittest.TestCase):
 
     def test_beta_choisit_avant_le_controle_des_ports(self):
         texte = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        self.assertIn("docker_suite_host.sh\" --beta", texte)
         preflight = texte.split("cmd_preflight()", 1)[1].split(
             "cmd_prepare()", 1
         )[0]

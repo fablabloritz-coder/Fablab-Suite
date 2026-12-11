@@ -206,7 +206,7 @@ choisir_demon_suite() {
     return 0
   fi
   if [[ -f "$SCRIPT_DIR/scripts/docker_suite_host.sh" ]]; then
-    hote="$(sh "$SCRIPT_DIR/scripts/docker_suite_host.sh" 2>/dev/null || true)"
+    hote="$(sh "$SCRIPT_DIR/scripts/docker_suite_host.sh" --beta 2>/dev/null || true)"
   fi
   if [[ -z "$hote" ]]; then
     return 0
@@ -754,6 +754,7 @@ cmd_stop() {
 # suite_backup.py, mêmes roles, conteneurs suffixes -beta.
 cmd_backup() {
   charger_stable
+  choisir_demon_suite
   refuser_si_pas_beta
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta »."
