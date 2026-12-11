@@ -6,6 +6,42 @@ action imperative.
 
 ---
 
+## 2026-12-11 — PretGo 1.33.4 : une icône sur chaque onglet
+
+**Objectif** : Steven a validé l'en-tête 1.33.3 sur la bêta et demande une seule
+chose de plus : remettre une icône devant chaque libellé d'onglet, comme dans la
+maquette d'origine, pour une lecture plus rapide. Rien d'autre ne change.
+
+**Fait**
+- `PretGo/templates/base.html` : une icône décorative (`aria-hidden="true"`)
+  devant chacun des six onglets, dans le même ordre. `bi-house-door`
+  (Accueil, FabInventory), `bi-calendar-check` (Réservations, déjà dans PretGo),
+  `bi-printer` (Étiquettes, déjà dans les Réglages), `bi-search` (Recherche,
+  FabInventory et FabHome), `bi-clock-history` (Historique, Fabtrack),
+  `bi-signpost-split` (Tournée, widget FabBoard « Tournée du jour »).
+- `PretGo/static/css/style.css` : icône d'onglet de 20 px, 8 px avant le libellé,
+  couleur du libellé via `currentColor`, même règle dans le tiroir. Marges et
+espacements resserrés pour absorber les 168 px ajoutés par les six icônes :
+  bord à 20 px, onglet à 6 px, action à 9 px, gouttières à 5 px.
+- `tests/e2e/test_pretgo_entete.py` : scénario d'icônes (six onglets, une icône
+  chacun, `aria-hidden`, largeur 20 px, écart de 8 px avec le libellé, couleur
+  du libellé, icône blanche sur l'onglet actif, police d'icônes chargée, icônes
+  alignées dans le tiroir, aucune image cassée dans la barre) ; la barre est
+  aussi mesurée à 1920 px.
+- Version 1.33.4, note de version, changelog README, README racine, règle 1.9
+  amendée et règle 1.11 de `docs/STYLE-FABSUITE.md`.
+
+**Vérifié**
+- Mesures Playwright avant/après à 1920, 1440, 1400 et 1280 px : 0 px de
+  débordement dans les quatre cas, compte et Admin dans la fenêtre.
+- `test_pretgo_entete.py` et `test_pretgo_menu.py` verts ; captures dans
+  `artifacts/header-icones/` (non versionné).
+
+**Non vérifié**
+- Firefox, Safari et un vrai écran tactile : Chromium seulement.
+
+---
+
 ## 2026-12-11 — Bêta bloquée : deux démons Docker, choisir celui de la suite
 
 **Objectif** : débloquer « Installer la bêta » sur `servlefchr`. Le contrôle

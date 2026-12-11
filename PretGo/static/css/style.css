@@ -764,17 +764,21 @@ body {
     z-index: 3;
 }
 
+/* Budget de largeur de la barre, mesure a 1440 px : 20 px de marge au bord,
+   6 px dans un onglet, 9 px dans une action, gouttiere de 5 px entre actions.
+   Les six icones d'onglet ajoutent 168 px : ces valeurs sont le maximum qui
+   laisse la barre dans la fenetre a 1440 px. */
 .pg-entete .pg-entete-boite {
     min-height: 64px;
-    padding: 0 24px;
-    gap: 12px;
+    padding: 0 20px;
+    gap: 8px;
 }
 
 .pg-entete .navbar-brand {
     display: flex;
     align-items: center;
     gap: 9px;
-    margin: 0 8px 0 0;
+    margin: 0 4px 0 0;
     padding: 0;
     min-height: 44px;
     font-size: 1rem;
@@ -810,15 +814,16 @@ body {
    texte blanc en gras. Ni soulignement, ni bordure. */
 .pg-entete .pg-onglets {
     align-items: center;
-    gap: 2px;
-    margin: 0 0 0 8px;
+    gap: 0;
+    margin: 0 0 0 6px;
 }
 
 .pg-entete .pg-onglet {
     display: flex;
     align-items: center;
+    gap: 8px;
     height: 34px;
-    padding: 0 10px !important;
+    padding: 0 6px !important;
     border: 0;
     border-radius: 8px;
     color: #c9ccd1 !important;
@@ -849,20 +854,31 @@ body {
     outline-offset: 1px;
 }
 
+/* Icone decorative de l'onglet : trait fin de 20 px (demande de Steven),
+   alignee sur le texte. Elle prend la couleur du libelle (`currentColor`) :
+   #c9ccd1 au repos, blanche sur l'onglet actif. Les icones des actions
+   gardent leur taille actuelle (0,8 rem) : elles ne changent pas. */
+.pg-entete .pg-onglet i {
+    flex: 0 0 auto;
+    font-size: 20px;
+    line-height: 1;
+    color: inherit;
+}
+
 /* ── Actions : fond plein, texte blanc en gras, 32 px ───────── */
 .pg-entete .pg-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     margin-left: auto;
 }
 
 .pg-entete .pg-action {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     height: 32px;
-    padding: 0 11px;
+    padding: 0 9px;
     border: 0;
     border-radius: 8px;
     color: #ffffff !important;
@@ -896,7 +912,7 @@ body {
 .pg-entete .pg-action--admin { background: #4a4f55; }
 
 /* Icone seule dans la barre large : le libelle revient dans le tiroir. */
-.pg-entete .pg-action--icone { padding: 0 9px; }
+.pg-entete .pg-action--icone { padding: 0 8px; }
 .pg-entete .pg-action-libelle { display: none; }
 
 /* Chevron de Bootstrap : blanc, colle au mot. */
@@ -918,7 +934,7 @@ body {
 .pg-compte {
     display: flex;
     align-items: center;
-    margin-left: 8px;
+    margin-left: 6px;
 }
 
 .pg-compte .fs-profil {

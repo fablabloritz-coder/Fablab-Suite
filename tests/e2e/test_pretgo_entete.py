@@ -14,7 +14,10 @@ supprimer :
    avec un texte blanc en gras ;
 4. chaque action a son fond plein, son rayon de 8 px et sa hauteur de 32 px ;
 5. sous 1440 px, le hamburger ouvre un tiroir vertical : chaque entrée est sur
-   sa propre ligne, pleine largeur, sans débordement.
+   sa propre ligne, pleine largeur, sans débordement ;
+6. chaque onglet porte une icône décorative de 20 px, à 8 px de son libellé,
+   de la couleur du libellé (blanche sur l'onglet actif), et la police
+   d'icônes est réellement chargée.
 """
 
 import unittest
@@ -29,6 +32,16 @@ NEW_PASSWORD = "E2e-entete-refonte-2026!"
 VIEWPORT = {"width": 1440, "height": 900}
 
 ONGLETS = ["Accueil", "Réservations", "Étiquettes", "Recherche", "Historique", "Tournée"]
+# Icone decoratrice de chaque onglet, dans l'ordre. Meme jeu que les autres
+# apps de la suite quand le sens est identique.
+ICONES = {
+    "Accueil": "bi bi-house-door",
+    "Réservations": "bi bi-calendar-check",
+    "Étiquettes": "bi bi-printer",
+    "Recherche": "bi bi-search",
+    "Historique": "bi bi-clock-history",
+    "Tournée": "bi bi-signpost-split",
+}
 # Libellé de l'action -> fond attendu.
 ACTIONS = {
     "Nouveau Prêt": "rgb(3, 105, 161)",
@@ -85,7 +98,33 @@ MESURE = """
       couleur: style(a, 'color'),
       graisse: style(a, 'fontWeight'),
       ...rect(a),
+      icone: (() => {
+        const i = a.querySelector('i');
+        if (!i) return null;
+        const avant = getComputedStyle(i, '::before');
+        return {
+          classes: i.className,
+          cache: i.getAttribute('aria-hidden'),
+          taille: style(i, 'fontSize'),
+          couleur: style(i, 'color'),
+          glyphe: avant.content,
+          ...rect(i),
+        };
+      })(),
+      // Bord gauche du libelle seul : separe le texte de l'icone.
+      libelle_gauche: (() => {
+        const texte = [...a.childNodes].find(
+          (n) => n.nodeType === 3 && n.textContent.trim());
+        if (!texte) return null;
+        const plage = document.createRange();
+        plage.selectNodeContents(texte);
+        return Math.round(plage.getBoundingClientRect().left);
+      })(),
     })),
+    images_cassees: [...document.querySelectorAll('.pg-entete img')]
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.getAttribute('src')),
+    police_icones: document.fonts.check('20px bootstrap-icons'),
     actions: actions.map((a) => ({
       texte: a.textContent.trim().replace(/\\s+/g, ' '),
       fond: style(a, 'backgroundColor'),
@@ -130,10 +169,14 @@ class PretGoEnteteTests(unittest.TestCase):
         spec = replace(SPECS["pretgo"], viewport=VIEWPORT)
         with SmokeRun(spec, self.browser) as run:
             run.login_and_change_password(NEW_PASSWORD)
+            with run.step("entete-1920"):
+                self._barre_entiere(run, 1920, 1080)
             with run.step("entete-1440"):
                 self._barre_entiere(run, 1440, 900)
             with run.step("entete-onglet-actif"):
                 self._onglet_actif(run)
+            with run.step("entete-icones"):
+                self._icones_onglets(run)
             with run.step("entete-1400"):
                 self._barre_repliee(run, 1400, 900)
             with run.step("entete-1280"):
@@ -265,6 +308,86 @@ class PretGoEnteteTests(unittest.TestCase):
                     f"onglet inactif « {onglet['texte']} » : {onglet['couleur']}",
                 )
 
+    def _icones_onglets(self, run: SmokeRun) -> None:
+        """Une icone decorative par onglet, au trait fin de 20 px."""
+        mesure = self._ouvrir(run, "/etiquettes", 1440, 900)
+        self.assertEqual(
+            mesure["images_cassees"], [],
+            f"images cassees dans la barre : {mesure['images_cassees']}",
+        )
+        self.assertEqual(
+            [onglet["texte"] for onglet in mesure["onglets"]], ONGLETS,
+            "les six onglets ou un libelle ont change",
+        )
+        # La police d'icones vient du CDN : sans elle, les glyphes
+        # disparaissent en silence et le test passerait quand meme.
+        self.assertTrue(
+            mesure["police_icones"],
+            "la police bootstrap-icons n'est pas chargee",
+        )
+        for onglet in mesure["onglets"]:
+            self._verifier_icone(onglet)
+        # La page ouverte est « Etiquettes » : son icone passe en blanc.
+        actif = next(o for o in mesure["onglets"] if o["actif"])
+        self.assertEqual(
+            actif["icone"]["couleur"], "rgb(255, 255, 255)",
+            "l'icone de l'onglet actif doit etre blanche",
+        )
+        # Les icones des actions ne changent pas.
+        entrees = [a["texte"].split(" ")[0] for a in mesure["actions"]]
+        self.assertEqual(
+            entrees, ["Nouveau", "Retour", "Alertes", "Webcam", "Douchette", "Admin"],
+            "l'ordre des actions a change",
+        )
+
+    def _verifier_icone(self, onglet: dict, contexte: str = "") -> None:
+        """Une icone decorative de 20 px, 8 px avant le libelle, a sa couleur."""
+        icone = onglet["icone"]
+        self.assertIsNotNone(
+            icone, f"« {onglet['texte']} » n'a pas d'icone{contexte}",
+        )
+        self.assertEqual(
+            icone["classes"], ICONES[onglet["texte"]],
+            f"icone de « {onglet['texte']} »{contexte} : {icone['classes']}",
+        )
+        # Decorative : le libelle reste le seul nom lu.
+        self.assertEqual(
+            icone["cache"], "true",
+            f"l'icone de « {onglet['texte']} » doit etre aria-hidden{contexte}",
+        )
+        self.assertEqual(
+            icone["taille"], "20px",
+            f"taille de l'icone de « {onglet['texte']} »{contexte} : {icone['taille']}",
+        )
+        self.assertGreaterEqual(
+            icone["largeur"], 17,
+            f"l'icone de « {onglet['texte']} » ne se dessine pas{contexte} "
+            f"({icone['largeur']} px)",
+        )
+        self.assertIsNotNone(
+            onglet["libelle_gauche"],
+            f"libelle de « {onglet['texte']} » introuvable{contexte}",
+        )
+        self.assertLess(
+            icone["droite"], onglet["libelle_gauche"],
+            f"l'icone de « {onglet['texte']} » n'est pas a gauche du libelle{contexte}",
+        )
+        ecart = onglet["libelle_gauche"] - icone["droite"]
+        self.assertLessEqual(
+            abs(ecart - 8), 1,
+            f"ecart icone-libelle de « {onglet['texte']} »{contexte} : {ecart} px",
+        )
+        self.assertEqual(
+            icone["couleur"], onglet["couleur"],
+            f"l'icone de « {onglet['texte']} » ne prend pas la couleur "
+            f"du libelle{contexte} ({icone['couleur']} au lieu de "
+            f"{onglet['couleur']})",
+        )
+        self.assertNotIn(
+            icone["glyphe"], ("none", "normal", ""),
+            f"le glyphe de « {onglet['texte']} » n'est pas dessine{contexte}",
+        )
+
     def _barre_repliee(self, run: SmokeRun, largeur: int, hauteur: int) -> None:
         mesure = self._ouvrir(run, "/etiquettes", largeur, hauteur)
         self.assertEqual(mesure["debordement_page"], 0,
@@ -331,6 +454,15 @@ class PretGoEnteteTests(unittest.TestCase):
         # L'admin et le compte restent accessibles dans le tiroir.
         self.assertIn("Admin", [a["texte"] for a in mesure["actions"]])
         self.assertIsNotNone(mesure["compte"], "compte absent du tiroir")
+        # Memes icones dans le tiroir, alignees sur une seule colonne.
+        gauche_icones = set()
+        for onglet in mesure["onglets"]:
+            self._verifier_icone(onglet, " dans le tiroir")
+            gauche_icones.add(onglet["icone"]["gauche"])
+        self.assertEqual(
+            len(gauche_icones), 1,
+            f"les icones du tiroir ne sont pas alignees : {sorted(gauche_icones)}",
+        )
 
     def _entete_invite(self, run: SmokeRun) -> None:
         """Sans session : « Connexion » à droite, pas d'Admin, pas de débordement."""
