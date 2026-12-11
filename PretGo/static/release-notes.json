@@ -11,7 +11,8 @@
         "La barre ne déborde pas : 0 px à 1920, 1440, 1400 et 1280 px, y compris avec la pastille d'alertes au plus large (« 99+ »). Les icônes plus grandes ajoutent 61 px ; les espacements sont resserrés en conséquence (14 px au bord, 3 px dans un onglet, 6 px dans une action, gouttière de 2 px entre actions).",
         "Le test e2e verrouille la taille de 20 px des deux côtés, l'écart de 8 px, le carré de 32 px, la position de la pastille et l'absence de débordement avec une pastille « 3 » puis « 99+ ».",
         "Le bouton de compte (« Connexion » sans session) ne change pas : c'est le sélecteur de profil partagé par les cinq applications, il n'utilise pas Bootstrap Icons."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.5"
     },
     {
       "version": "1.33.4",
