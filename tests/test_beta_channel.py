@@ -329,11 +329,13 @@ class DemonDockerTest(unittest.TestCase):
             sock.bind(str(chemin))
             sock.close()
         faux = self.bin / "docker"
+        # Seuls les sockets du test montrent la suite : la CI a un vrai
+        # /var/run/docker.sock, qui ne doit pas produire de faux positif.
         faux.write_text(
             "#!/bin/sh\n"
             'case "$DOCKER_HOST" in\n'
-            "  *aucun*) exit 0 ;;\n"
-            "  *) echo fabhome-beta ;;\n"
+            '  "unix://$FAUX_SNAP"|"unix://$FAUX_APT") echo fabhome-beta ;;\n'
+            "  *) exit 0 ;;\n"
             "esac\n",
             encoding="utf-8",
         )
@@ -347,6 +349,8 @@ class DemonDockerTest(unittest.TestCase):
         environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
         environ.pop("DOCKER_HOST", None)
         environ.pop("FABSUITE_DOCKER_HOST", None)
+        environ["FAUX_SNAP"] = str(self.socket_snap)
+        environ["FAUX_APT"] = str(self.socket_apt)
         environ.update(extra)
         return subprocess.run(
             ["sh", str(ROOT / "scripts" / "docker_suite_host.sh")],
