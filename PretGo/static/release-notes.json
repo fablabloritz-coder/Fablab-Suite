@@ -8,7 +8,7 @@
         "Les icônes des actions de l'en-tête passent de 12,8 px à 20 px, la taille des icônes d'onglet : une seule taille d'icône dans toute la barre. L'écart avec le libellé passe à 8 px, comme dans les onglets.",
         "Rien d'autre ne change : mêmes libellés, même ordre, mêmes couleurs, mêmes icônes, même pastille d'alertes.",
         "Les boutons à icône seule (Webcam, Douchette) restent carrés : 32 × 32 px, icône centrée. La pastille d'alertes reste centrée à droite du texte.",
-        "La barre ne déborde pas : 0 px à 1920, 1440, 1400 et 1280 px, y compris avec la pastille d'alertes au plus large (« 99+ »). Les icônes plus grandes ajoutent 61 px ; les espacements sont resserrés en conséquence (16 px au bord, 4 px dans un onglet, 6 px dans une action, gouttière de 3 px entre actions).",
+        "La barre ne déborde pas : 0 px à 1920, 1440, 1400 et 1280 px, y compris avec la pastille d'alertes au plus large (« 99+ »). Les icônes plus grandes ajoutent 61 px ; les espacements sont resserrés en conséquence (14 px au bord, 3 px dans un onglet, 6 px dans une action, gouttière de 2 px entre actions).",
         "Le test e2e verrouille la taille de 20 px des deux côtés, l'écart de 8 px, le carré de 32 px, la position de la pastille et l'absence de débordement avec une pastille « 3 » puis « 99+ ».",
         "Le bouton de compte (« Connexion » sans session) ne change pas : c'est le sélecteur de profil partagé par les cinq applications, il n'utilise pas Bootstrap Icons."
       ]
