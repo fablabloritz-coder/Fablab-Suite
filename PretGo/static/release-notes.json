@@ -10,7 +10,8 @@
         "Sur la page des retours, la bordure de la carte suit le même calcul : rouge au-delà de 24 h de retard, orange en deçà, aucune bordure sinon. Elle ne dépend plus de l'ancienneté.",
         "Sur l'accueil et la page des retours, les prêts sans échéance — longue durée et type « aucune » — ne sont jamais affichés en retard.",
         "Nouveau test PretGo/tests/test_retard_affichage.py : retard de quelques heures, retard de plusieurs jours, prêt ancien non échu (cas #423), longue durée, type « aucune », durée en heures et en jours, ligne incomplète, et rendu réel de l'accueil et de la page des retours."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.8"
     },
     {
       "version": "1.33.7",
