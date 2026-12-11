@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.33.6",
+      "date": "2026-12-11",
+      "title": "Résolution d'adresses partagée",
+      "notes": [
+        "La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.",
+        "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
+      ]
+    },
+    {
       "version": "1.33.5",
       "date": "2026-12-11",
       "title": "Une seule taille d'icône dans la barre : 20 px",

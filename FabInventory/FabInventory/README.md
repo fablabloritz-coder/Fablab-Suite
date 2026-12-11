@@ -303,6 +303,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.19.2 — 2026-12-11
+
+#### Résolution d'adresses partagée
+
+- L'application embarque le module de résolution d'adresses partagé (`fabsuite_core/adresses.py`) : la résolution suit `FABSUITE_DOMAINE` comme dans les quatre autres applications, sinon l'adresse locale reste utilisée.
+- Aucun écran, aucune couleur et aucune fonctionnalité ne changent.
+
+---
+
 ### v2.19.1 — 2026-12-10
 
 #### Mode debug coupé et limite de connexion unique

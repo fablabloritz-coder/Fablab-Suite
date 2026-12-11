@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.19.2",
+      "date": "2026-12-11",
+      "title": "Résolution d'adresses partagée",
+      "notes": [
+        "L'application embarque le module de résolution d'adresses partagé (`fabsuite_core/adresses.py`) : la résolution suit `FABSUITE_DOMAINE` comme dans les quatre autres applications, sinon l'adresse locale reste utilisée.",
+        "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
+      ]
+    },
+    {
       "version": "2.19.1",
       "date": "2026-12-10",
       "title": "Mode debug coupé et limite de connexion unique",
