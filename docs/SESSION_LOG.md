@@ -32,6 +32,8 @@ le stable et la bêta fixaient les mêmes plages `10.83.1.0/24` à
   deux plages, cause du conflit, et marche à suivre pour une bêta créée avant
   le correctif.
 - `HELPER_VERSION` : `2026-12-11-reseaux-par-canal-v33`.
+- Documentation : `INSTALL_UBUNTU.md` explique le code 0 / code 1 de
+  `install` et la ligne `ECHEC`, `README.md` renvoie aux plages par canal.
 
 **Vérifié**
 - Tests racine complets hors `test_release_versions.py`.

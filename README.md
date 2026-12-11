@@ -376,6 +376,9 @@ cote, `fabhome-beta` de l'autre. `fabsuite-ubuntu.sh` refuse un environnement
 beta, et `fabsuite_beta.sh` refuse un environnement stable : aucun des deux ne
 deploie avec les reglages de l'autre canal.
 
+Les deux canaux occupent des plages de sous-réseaux différents dans
+`10.83.0.0/16` ; le tableau est dans `docs/CANAL_BETA.md`.
+
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
 ### Interface du GUI — v2.17 (2026-12-10)
