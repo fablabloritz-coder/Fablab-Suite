@@ -269,6 +269,37 @@ verifier_moteur_docker() {
   return 1
 }
 
+# Sous-reseau du canal beta, par application : 10.83.21.0/24 a 10.83.25.0/24.
+# Le stable garde 10.83.1.0/24 a 10.83.5.0/24 : les deux canaux cohabitent sur
+# le meme moteur Docker sans « Pool overlaps ».
+sous_reseau_beta() {
+  case "$1" in
+    FabHome) echo "10.83.21.0/24" ;;
+    Fabtrack) echo "10.83.22.0/24" ;;
+    PretGo) echo "10.83.23.0/24" ;;
+    FabBoard) echo "10.83.24.0/24" ;;
+    FabInventory) echo "10.83.25.0/24" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Fragment compose qui fixe le sous-reseau beta de l'application. Il passe
+# apres les fichiers du dossier beta : une branche beta ancienne, sans section
+# networks dans sa surcouche, ne peut donc plus reutiliser la plage du stable.
+# Sans lui, compose echoue sur « invalid pool request: Pool overlaps » et
+# FabHome ne demarre pas (incident du 11/12/2026). Hors du depot beta : aucune
+# modification du dossier, donc aucune mise a jour bloquee.
+fragment_reseaux_beta() {
+  local app="$1" sous_reseau dossier fichier
+  sous_reseau="$(sous_reseau_beta "$app")" || return 1
+  dossier="${XDG_CACHE_HOME:-$HOME/.cache}/fabsuite-beta"
+  mkdir -p "$dossier" 2>/dev/null || return 1
+  fichier="$dossier/reseau-$app.yml"
+  printf 'networks:\n  default:\n    ipam:\n      config:\n        - subnet: %s\n' \
+    "$sous_reseau" >"$fichier" 2>/dev/null || return 1
+  printf '%s\n' "$fichier"
+}
+
 compose_app() {
   local app="$1"
   shift
@@ -282,12 +313,16 @@ compose_app() {
     # Sans fichier d'environnement (arrete manuel), compose exige quand meme
     # FLASK_SECRET_KEY pour interpreter le fichier : une valeur factice suffit
     # a un `down`, elle ne cree aucun conteneur.
+    local fichiers=(-f docker-compose.yml -f docker-compose.beta.yml)
+    local reseaux
+    if reseaux="$(fragment_reseaux_beta "$app")"; then
+      fichiers+=(-f "$reseaux")
+    fi
     if [[ -f "$BETA_ENV" ]]; then
-      docker compose "${args[@]}" \
-        -f docker-compose.yml -f docker-compose.beta.yml "$@"
+      docker compose "${args[@]}" "${fichiers[@]}" "$@"
     else
       FLASK_SECRET_KEY=beta docker compose "${args[@]}" \
-        -f docker-compose.yml -f docker-compose.beta.yml "$@"
+        "${fichiers[@]}" "$@"
     fi
   )
 }

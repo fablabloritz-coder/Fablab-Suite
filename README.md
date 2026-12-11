@@ -381,6 +381,15 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.24 (2026-12-11)
+
+« Installer la bêta » fixe lui-même le sous-réseau du canal bêta quand il
+lance `docker compose` : 10.83.21.0/24 à 10.83.25.0/24. Une branche bêta
+ancienne, sans section `networks` dans ses surcouches, ne peut donc plus
+reprendre la plage du stable. FabHome démarre au lieu d'échouer sur « Pool
+overlaps ». Le fragment de compose est écrit hors du dossier bêta : aucune mise
+à jour n'est bloquée.
+
 ### Interface du GUI — v2.23 (2026-12-11)
 
 La fenetre de configuration du centre de controle pose les deux questions de
