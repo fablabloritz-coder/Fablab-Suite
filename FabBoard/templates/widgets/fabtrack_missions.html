@@ -203,6 +203,30 @@
         return esc(v).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    // Palette d'information de la Suite. La pastille de catégorie est le
+    // symbole qui accompagne la couleur ; le libellé reste toujours lisible.
+    const CATEGORY_COLORS = {
+        'maintenance': '#f9dd70',
+        'pedagogie': '#caade5',
+        'communication': '#75c4ed',
+    };
+    const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+
+    function normaliserNom(value) {
+        return String(value || '').trim().toLocaleLowerCase('fr-FR')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function categoryColor(name) {
+        const cle = normaliserNom(name);
+        if (CATEGORY_COLORS[cle]) return CATEGORY_COLORS[cle];
+        let hash = 0;
+        for (let i = 0; i < cle.length; i += 1) {
+            hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
+        }
+        return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+    }
+
     function echeanceHtml(dateStr) {
         if (!dateStr) return '';
         try {
@@ -217,10 +241,6 @@
             else { txt = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); }
             return '<span class="mission-echeance ' + cls + '">\u{1F4C5} ' + txt + '</span>';
         } catch (e) { return ''; }
-    }
-
-    function isHexColor(value) {
-        return /^#[0-9a-fA-F]{6}$/.test(value || '');
     }
 
     // Auteur de la dernière étape : initiales + anneau de couleur. Le nom
@@ -300,11 +320,12 @@
                       }
                       const ech = echeanceHtml(m.date_echeance);
                       const footer = ech ? '<div class="mission-footer">' + ech + '</div>' : '';
+                      const couleurCategorie = m.categorie_nom ? categoryColor(m.categorie_nom) : '';
                       const cat = m.categorie_nom
-                          ? '<span class="mission-category"><span class="mission-category-dot" style="background:' + esc(m.categorie_couleur || '#6b7280') + ';"></span>' + esc(m.categorie_nom) + '</span>'
+                          ? '<span class="mission-category" style="--category-color:' + couleurCategorie + '; border-color:' + couleurCategorie + '55;"><span class="mission-category-dot" style="background:' + couleurCategorie + ';"></span>' + esc(m.categorie_nom) + '</span>'
                           : '';
-                      const cardStyle = isHexColor(m.categorie_couleur)
-                          ? ' style="--mission-card-bg:' + hexToRgba(m.categorie_couleur, 0.10) + ';"'
+                      const cardStyle = couleurCategorie
+                          ? ' style="--mission-card-bg:' + hexToRgba(couleurCategorie, 0.10) + ';"'
                           : '';
                       return '<div class="mission-card ' + pCls + '"' + cardStyle + '>'
                           + (cat ? '<div class="mission-meta">' + cat + '</div>' : '')

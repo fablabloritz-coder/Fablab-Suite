@@ -1,40 +1,48 @@
-# FabBoard — widgets à la charte, maquette v2
+# FabBoard — widgets à la charte, mise en code
 
-Date : 12 décembre 2026. **Aucun code FabBoard, PretGo ou Fabtrack n’est modifié.**
-Cette version 2 applique les décisions de Steven sur la PR brouillon #323.
+Date : 12 décembre 2026. Branche `maquette-fabboard-widgets`, PR brouillon
+[#323](https://github.com/fablabloritz-coder/Fablab-Suite/pull/323) vers `beta`.
+Aucun tag, aucune release, aucune fusion.
 
-- Avant : [avant.html](avant.html) · [capture 1440 px](avant-board-1440.png)
-- Après : [apres.html](apres.html) · [capture 1440 px](apres-board-1440.png)
-- TV plein écran : [capture 1920 × 1080](apres-tv-plein-ecran-1920x1080.png)
+## 1. Décisions appliquées
 
-## 1. Décisions de Steven
+1. Compteurs en **2 × 2**, une couleur par compteur.
+2. Code couleur par catégorie pour les activités, la répartition et les
+   missions.
+3. Points de slide **toujours visibles**, discrets, sans barre ni fond.
+4. Palette d'information de la Suite : bleu, violet, corail, jaune doux.
+   Chaque app garde sa couleur d'identité ; FabBoard reste violet.
+5. La couleur est toujours accompagnée d'un symbole : icône Bootstrap dans
+   les compteurs, pastille devant les activités et les catégories de missions,
+   icône de type dans la répartition. Pas d'emoji décoratif ajouté.
 
-1. Compteurs en **2 × 2**, au lieu de 3 + 1.
-2. **Une couleur propre par compteur**, et un code couleur par catégorie pour
-   les widgets similaires, notamment « Répartition activités ».
-3. **Points de slide conservés**, mais discrets : ils indiquent la position
-   dans le carrousel.
-4. Règle de Suite : **une couleur par information**, lisible sur le fond encre,
-   sans teinte criarde. Pas de vert Fabtrack comme couleur d’identité.
+## 2. Ce qui est en place dans FabBoard
 
-## 2. Ce qui a changé en v2
+- `templates/widgets/compteurs.html` : grille 2 × 2, quatre classes de
+  couleur, aucune couleur en style inline.
+- `static/css/dashboard.css` : jetons `--fb-info-*`, grille 2 × 2, symboles,
+  points de slide, plafonnement des textes de compteurs aux échelles 2× à 4×
+  pour éviter le chevauchement des valeurs longues.
+- `templates/widgets/activites.html` : mapping stable type → couleur et
+  pastille devant chaque activité.
+- `templates/widgets/fabtrack_stats.html` : même mapping, bord gauche, barre
+  et compteur dans la couleur de la catégorie.
+- `templates/widgets/fabtrack_missions.html` : mapping catégorie → couleur,
+  pastille et fond de carte teinté.
+- `tests/test_page_500.py` : isolation corrigée pour Flask 3.1, qui refuse
+  l'ajout d'une route après la première requête. Le test vérifie le
+  gestionnaire 500 sans modifier le routage.
+- `tests/test_widgets_charte.py` : contrats de palette, 2 × 2, symboles,
+  plafonnement des compteurs et points de slide.
 
-- Les quatre compteurs sont en grille 2 × 2 et remplissent la carte.
-- Chaque compteur a sa couleur : bleu, violet, corail, jaune doux.
-- Les activités et la répartition reprennent le même code par catégorie :
-  Impression 3D en bleu, découpe en corail, papier en jaune, atelier bois en
-  violet.
-- Les missions suivent la même logique pour leurs catégories : Maintenance en
-  jaune, Pédagogie en violet, Communication en bleu.
-- Les points de slide sont visibles en bas au centre : 6 px, point actif en
-  violet FabBoard, forme allongée. Aucune barre autour.
-- Le reste de la coquille ne bouge pas : encre, surfaces, accent `#75c4ed`,
-  rayon 12 px, transitions 140/160 ms.
+Aucune personnalisation n'est modifiée : gabarits, colonnes et lignes,
+échelle, polices, fonds, planning, deux écrans, orientations, bandeau, pause
+et médias restent inchangés. La coquille TV, les cartes et les fonds gardent
+leurs valeurs existantes.
 
 ## 3. Palette et contraste
 
-Les quatre couleurs sont des accents déjà présents dans la Suite. Elles sont
-toutes au-dessus du seuil WCAG AA sur le fond des cartes (`#10151a`).
+Contraste calculé sur `#10151a`, le fond des cartes de la maquette.
 
 | Information | Couleur | Emploi | Contraste |
 |---|---|---|---|
@@ -44,43 +52,56 @@ toutes au-dessus du seuil WCAG AA sur le fond des cartes (`#10151a`).
 | Jaune FabHome | `#f9dd70` | Feuilles imprimées, Impression papier, Maintenance | 13,64:1 |
 
 Texte principal : `#f2f3f5` à 16,53:1. Texte secondaire : `#a3aab8` à 7,87:1.
-Aucun vert d’identité Fabtrack. Le vert du filament reste seulement dans la
-maquette « avant », parce que c’est la couleur actuelle de l’application.
+Les points inactifs sont à `rgba(226,232,240,.4)` avec un anneau sombre : ils
+restent visibles sur un fond de slide clair.
 
-## 4. Ce qui ne change pas
+## 4. Captures
 
-- La grille 3 × 2, les mêmes 5 widgets aux mêmes positions, le 6e vide.
-- Les mêmes cellules de 463 × 431 px à 1440 × 900, la même densité.
-- Les données, les libellés, les options et le comportement des widgets.
-- Les 17 gabarits, les colonnes et lignes, l’échelle 1× à 4×, les 8 polices,
-  le mode sombre, les fonds, le planning, les deux écrans, les orientations,
-  le bandeau d’état, la pause et les médias.
-- Les pages Slides, Paramètres et Médias : un seul profil, hamburger accepté,
-  aucune barre sur la TV. Ces pages ne sont pas dans la maquette.
+Les captures « avant » viennent de `329ac71`, la base de la branche. Les
+captures « après » viennent de l'application réelle avec les fichiers de ce
+tour. Les deux jeux utilisent le même stub Fabtrack local, non versionné, et
+trois slides, pour montrer les points de position.
 
-## 5. Fidélité de la copie « avant »
+- [Avant — 1440 × 900](avant-board-1440.png)
+- [Après — 1440 × 900](apres-board-1440.png)
+- [Avant — TV 1920 × 1080](avant-tv-plein-ecran-1920x1080.png)
+- [Après — TV 1920 × 1080](apres-tv-plein-ecran-1920x1080.png)
 
-La copie reprend le balisage et les valeurs de `dashboard.css` et des gabarits.
-Ce n’est pas une capture de la base de Steven :
+Vérifié sur l'application après :
 
-- les données sont un jeu d’exemple réaliste ;
-- l’emoji calendrier des missions est remplacé par l’icône `calendar3` pour la
-  netteté de la capture ;
-- la maquette montre la slide par défaut, pas les slides personnalisées.
+- compteurs 207 × 173 px à 1440, 287 × 218 px à 1920, aucun débordement ;
+- quatre couleurs distinctes, grille 2 × 2 ;
+- points 6 px, actif 18 px, sans fond ;
+- TV 1920 × 1080 : aucun `nav`, aucun `footer`, `scrollWidth` = 1920,
+  `scrollHeight` = 1080 ;
+- échelle 4× testée à 1440 et 1920 : aucun débordement des quatre cartes.
+
+## 5. Tests
+
+- `cd FabBoard && python -m unittest discover -s tests -v` : **285 tests OK**
+  (279 avant l'ajout du test de charte).
+- Racine, hors contrôle des tags :
+  `python -m unittest discover -s tests` : **1040 tests OK**, 5 ignorés.
+- Contrat FabSuite : **25 tests OK**.
+- Notes et changelogs des cinq apps : `--check` OK.
+- `node --check` sur les scripts des quatre templates : OK.
+- `git diff --check` : OK.
+
+Le contrôle `test_release_versions.py` reste rouge : les notes Fabtrack et
+PretGo sont en avance sur leurs derniers tags. C'est l'état de release de la
+branche, et je ne pose pas de tag dans ce tour.
 
 ## 6. Ce qui reste ouvert
 
-1. **Mise en code.** Rien n’est implémenté dans FabBoard. Il faut valider cette
-   v2 avant de toucher aux templates et au CSS de l’application.
-2. **Comportement des points.** Ils restent visibles en permanence. Faut-il les
-   masquer après quelques secondes, ou les garder toujours affichés ?
-3. **Palette de Suite.** Les quatre accents sont cohérents, mais la règle
-   « une couleur par information » n’est pas encore inscrite dans les jetons
-   partagés de la Suite. Une décision globale est nécessaire avant de
-   l’appliquer aux autres applications.
-
-## 7. Livraison
-
-Aucun changement de code FabBoard, PretGo ou Fabtrack. Aucun tag, aucune
-release, aucune fusion de la PR #322. Les fichiers sont sur la branche
-`maquette-fabboard-widgets`, dans la PR brouillon #323.
+1. **Données réelles et écran physique.** Les captures utilisent un stub
+   Fabtrack, pas la base de Steven ni une TV réelle. Le rendu 1920 est mesuré
+   dans Chromium, pas sur le téléviseur du couloir.
+2. **Palette commune de la Suite.** Elle est appliquée à FabBoard seulement.
+   Les autres apps gardent leurs couleurs ; aucune copie de `fabsuite_core`
+   n'est modifiée.
+3. **Catégories inconnues.** Une catégorie Fabtrack absente des quatre
+   catégories connues reçoit une couleur stable par hachage dans la palette.
+   Deux catégories inconnues peuvent donc partager une couleur. Le libellé et
+   la pastille restent lisibles.
+4. **Fusion.** La PR #323 reste brouillon. Rien n'est fusionné sans le feu vert
+   de Steven.
