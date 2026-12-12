@@ -966,6 +966,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.13 — 2026-12-12
+
+#### L'historique affiche la catégorie longue durée
+
+- Dans l'historique général et dans l'historique d'une personne, un prêt longue durée porte un badge « Longue durée » sur sa ligne ; un prêt normal n'en porte pas.
+- L'historique n'a pas de filtre par catégorie : il garde son filtre par année et son bouton « Prêts longue durée ». Aucun filtre n'a été ajouté.
+- La tournée continue d'exclure ces prêts. Aucun libellé existant ni mise en page n'a changé.
+
+---
+
 ### v1.33.12 — 2026-12-12
 
 #### La tournée ne marque plus un prêt sans échéance en retard
@@ -1095,6 +1105,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 - Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
 - La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+- Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons.
 
 ---
 
@@ -1202,7 +1213,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 - Détection initiale des zones LOBEAU, VALLIN, GÉOMÈTRES et « Cas particuliers / ADMIN », ajout manuel d’une salle avec retrait possible, lieu de repli du personnel, import et export de la configuration.
 - Une configuration v1 reste lisible et est migrée en v2 à l’enregistrement ; les règles larges L1* sont conservées.
 - Chaque refus indique la cause et l’action possible depuis la page : zone disparue, salle en double, ordre invalide ou Pronote indisponible. Aucune écriture Pronote.
-- Tests ajoutés pour la migration, les modes d’ordre, la sauvegarde, la suppression d’une zone avec réaffectation, le retrait d’une salle et les messages de refus.
+- Tests ajoutés pour la migration, les modes d’ordre, la sauvegarde, la suppression d’une zone avec réaffectation et les messages de refus.
 
 ---
 

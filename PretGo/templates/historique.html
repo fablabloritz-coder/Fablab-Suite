@@ -61,7 +61,12 @@
                         <td><strong>{{ pret.nom }} {{ pret.prenom }}</strong></td>
                         <td><span class="cat-badge" style="{{ pret.categorie | style_categorie }}">{{ pret.categorie | label_categorie }}</span></td>
                         <td>{{ pret.classe_snapshot or pret.classe or '—' }}</td>
-                        <td>{{ pret.descriptif_objets }}</td>
+                        <td>
+                            {{ pret.descriptif_objets }}
+                            {% if pret.type_duree == 'longue_duree' %}
+                            <br><span class="badge bg-primary" title="Prêt sans date de fin"><i class="bi bi-infinity"></i> Longue durée</span>
+                            {% endif %}
+                        </td>
                         <td>{{ pret.date_emprunt | format_date }}</td>
                         <td>{{ pret.date_retour | format_date if pret.date_retour else '—' }}</td>
                     </tr>

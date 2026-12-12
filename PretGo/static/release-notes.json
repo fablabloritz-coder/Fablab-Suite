@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.33.13",
+      "date": "2026-12-12",
+      "title": "L'historique affiche la catégorie longue durée",
+      "notes": [
+        "Dans l'historique général et dans l'historique d'une personne, un prêt longue durée porte un badge « Longue durée » sur sa ligne ; un prêt normal n'en porte pas.",
+        "L'historique n'a pas de filtre par catégorie : il garde son filtre par année et son bouton « Prêts longue durée ». Aucun filtre n'a été ajouté.",
+        "La tournée continue d'exclure ces prêts. Aucun libellé existant ni mise en page n'a changé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.13"
+    },
+    {
       "version": "1.33.12",
       "date": "2026-12-12",
       "title": "La tournée ne marque plus un prêt sans échéance en retard",

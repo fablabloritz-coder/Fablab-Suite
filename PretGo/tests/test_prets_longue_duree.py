@@ -179,6 +179,47 @@ class PretsLongueDureeTests(unittest.TestCase):
             body = self.client.get(url).get_data(as_text=True)
             self.assertNotIn('2999', body, f"{url} contient la date sentinelle")
 
+    def _ligne(self, html, nom):
+        for morceau in html.split('<tr'):
+            if nom in morceau:
+                return morceau
+        self.fail(f'{nom} absent de la page')
+
+    def test_historique_affiche_le_badge_longue_duree(self):
+        """Les deux historiques montrent la categorie, sans la masquer."""
+        self._create('Badge longue duree', 'longue_duree')
+        self._create('Badge pret normal', 'jours')
+
+        for url in ('/historique',
+                    f'/personnes/historique/{self.personne_id}'):
+            html = self.client.get(url).get_data(as_text=True)
+            longues = self._ligne(html, 'Badge longue duree')
+            self.assertIn('Longue durée', longues, url)
+            self.assertIn('class="badge bg-primary"', longues, url)
+            self.assertNotIn(
+                'Longue durée', self._ligne(html, 'Badge pret normal'), url)
+
+    def test_historique_badge_sur_un_pret_longue_duree_retourne(self):
+        """Un prêt longue durée rendu garde son badge dans les historiques."""
+        pret = self._create('Badge longue rendu', 'longue_duree')
+        conn = database.get_db()
+        try:
+            conn.execute(
+                "UPDATE prets SET retour_confirme = 1, "
+                "date_retour = '2026-12-12 10:00:00' WHERE id = ?",
+                (pret['id'],),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        for url in ('/historique',
+                    f'/personnes/historique/{self.personne_id}'):
+            ligne = self._ligne(
+                self.client.get(url).get_data(as_text=True),
+                'Badge longue rendu')
+            self.assertIn('Longue durée', ligne, url)
+
     def test_pages_detail_et_modification(self):
         pret = self._create('Clavier', 'longue_duree')
         detail = self.client.get(f"/pret/{pret['id']}")
