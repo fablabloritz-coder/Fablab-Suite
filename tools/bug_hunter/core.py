@@ -62,6 +62,7 @@ class Finding:
     fichier: str = ""
     correctif: str = ""
     cle: str = ""
+    commande: str = ""
 
 
 @dataclass
@@ -77,6 +78,8 @@ class Passage:
     limites: list[str] = field(default_factory=list)
     scenarios: list[str] = field(default_factory=list)
     comparaison: dict = field(default_factory=dict)
+    pannes: list[str] = field(default_factory=list)
+    commande: str = ""
 
 
 class Hunter:
@@ -168,7 +171,7 @@ class Hunter:
     # ── constats ─────────────────────────────────────────────
     def add(self, gravite: str, titre: str, attendu: str, obtenu: str,
             fichier: str = "", correctif: str = "", capture: bool = True,
-            cle: str | None = None) -> None:
+            cle: str | None = None, commande: str = "") -> None:
         """Ajoute un bug. Lève LimiteAtteinte au-delà du plafond."""
         if len(self.findings) >= self.max_bugs:
             raise LimiteAtteinte()
@@ -189,6 +192,7 @@ class Hunter:
             fichier=fichier,
             correctif=correctif,
             cle=cle,
+            commande=commande,
         ))
 
     def capture(self, nom: str) -> str:

@@ -35,10 +35,11 @@ Puis lancer avec `.venv/bin/python tools/bug_hunter/hunter.py`.
 | Option | Défaut | Effet |
 |---|---|---|
 | `--apps` | les cinq | Applications à parcourir, séparées par des virgules. Ordre conseillé : `pretgo,fabtrack,fabinventory,fabhome,fabboard`. |
-| `--modes` | `utilisateur,singe` | `utilisateur` rejoue les gestes, `singe` envoie des saisies absurdes. |
+| `--modes` | `utilisateur,singe,chaos` | `utilisateur` rejoue les gestes, `singe` envoie des saisies absurdes, `chaos` injecte des pannes réversibles. |
+| `--chaos` | les six pannes | Pannes du mode chaos, séparées par des virgules. |
 | `--largeurs` | `1366,1920,1024` | Largeurs d'écran testées pour chaque application. 1366 est l'écran du lycée, 1920 le grand écran, 1024 une largeur étroite. |
 | `--max-bugs` | `20` | Le passage s'arrête au plafond. |
-| `--graine` | `20261211` | Graine du singe : un passage se rejoue à l'identique. |
+| `--graine` | `20261211` | Graine du singe et du chaos : un passage se rejoue à l'identique. |
 | `--out` | `rapport-AAAA-MM-JJ.md` | Fichier du rapport. |
 | `--comparer` | aucun | Rapport d'un passage précédent. Le nouveau rapport liste alors ce qui est corrigé, ce qui reste et ce qui est nouveau. |
 | `--captures` | `tools/bug_hunter/captures/AAAA-MM-JJ` | Dossier des captures. |
@@ -107,6 +108,38 @@ admin, page d'administration), puis :
 Formulaire vide, texte de 5000 caractères, caractères spéciaux, double clic sur
 le bouton d'envoi. Graine fixe : le même passage reproduit les mêmes gestes.
 
+### Chaos (`chaos`)
+
+Six pannes, jouées dans un ordre tiré par la graine :
+
+| Panne | Ce qui est injecté |
+|---|---|
+| `base_injoignable` | Base temporaire rendue illisible (`chmod 000`). |
+| `disque_plein` | Base temporaire en lecture seule : toute écriture échoue, comme sur un disque plein. Testé sur PretGo (prolongation), seule action d'écriture prête sans session. |
+| `donnees_manquantes` | Table principale vidée, puis restaurée. |
+| `cookie_invalide` | Cookie de session remplacé par une valeur fausse. |
+| `reponse_lente` | Appels `/api/` retardés de 4 secondes. |
+| `json_corrompu` | Les appels `/api/` renvoient un JSON invalide. |
+
+Chaque panne est retirée aussitôt. Le contrôle porte sur trois points :
+
+1. l'écran explique l'incident en français, sans trace technique ni page
+   blanche ;
+2. le nombre de lignes de la table principale est le même avant et après ;
+3. la page repart sans redémarrer l'application.
+
+Un « disque plein » n'est pas réellement simulé (il faudrait remplir le
+volume) : la base passe en lecture seule, ce qui produit le même refus
+d'écriture. Les autres applications n'ont pas d'action d'écriture sans
+session : la panne est notée « non testée » pour elles.
+
+Pour rejouer une seule panne :
+
+```bash
+.venv/bin/python tools/bug_hunter/hunter.py --apps pretgo --modes chaos \
+  --chaos base_injoignable --graine 20261213 --largeurs 1366
+```
+
 ## Format du rapport
 
 Une entrée par bug, triée en **bloquant / gênant / cosmétique**, avec :
@@ -117,7 +150,8 @@ Une entrée par bug, triée en **bloquant / gênant / cosmétique**, avec :
 - attendu et obtenu ;
 - capture d'écran ;
 - fichier probable quand le code le suggère ;
-- correctif noté en une ligne, jamais appliqué.
+- correctif noté en une ligne, jamais appliqué ;
+- commande exacte qui rejoue le scénario quand elle est connue.
 
 Avec `--comparer`, une section compare le passage à un ancien rapport :
 corrigés (absents), toujours là, nouveaux. Un bug absent n'est pas forcément
