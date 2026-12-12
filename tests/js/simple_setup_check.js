@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * Pilote `web/js/app.js` hors navigateur pour la mise en route du mode simple.
+ *
+ * Verifie les trois choix d'exposition, le choix de connexion (SSO honnete),
+ * le libelle du bouton unique selon l'etat du serveur, la barre de progression,
+ * le resultat (succes et echec) et les arguments envoyes a Eel.
+ *
+ * Le DOM, `localStorage` et `eel` sont simules : aucun serveur, aucun Eel reel.
+ * Sortie JSON sur stdout ; les assertions sont dans tests/test_simple_setup.py.
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { createFakeDom } = require("./fake_dom");
+
+const appPath = process.argv[2] || path.resolve(__dirname, "../../web/js/app.js");
+const source = fs.readFileSync(appPath, "utf8");
+
+const fauxDom = createFakeDom();
+const { document, window, getElement } = fauxDom;
+const appels = [];
+let planActuel = { ok: true };
+
+const eel = new Proxy(
+  {},
+  {
+    get(_cible, nom) {
+      if (nom === "then") return undefined;
+      if (nom === "expose") return () => {};
+      return (...args) => {
+        appels.push([String(nom), args]);
+        if (nom === "simple_plan") return () => Promise.resolve(planActuel);
+        return () => Promise.resolve({});
+      };
+    },
+  }
+);
+
+const bootstrap = {
+  Modal: {
+    getOrCreateInstance() {
+      return { show() {}, hide() {}, dispose() {} };
+    },
+  },
+  Tab: class {
+    show() {}
+  },
+  Collapse: class {
+    show() {}
+    hide() {}
+    static getInstance() {
+      return null;
+    }
+  },
+};
+
+const contexte = vm.createContext({
+  console,
+  document,
+  window,
+  eel,
+  bootstrap,
+  navigator: { clipboard: { writeText: () => Promise.resolve() } },
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+  Promise,
+  Date,
+  JSON,
+  Object,
+  Array,
+  String,
+  Number,
+  Math,
+  RegExp,
+});
+
+vm.runInContext(source, contexte, { filename: appPath });
+
+function texteDe(noeud) {
+  if (!noeud) return "";
+  if (noeud.children && noeud.children.length) {
+    return noeud.children.map(texteDe).join("");
+  }
+  return noeud.textContent || "";
+}
+
+function etatBouton() {
+  const bouton = getElement("simpleInstallUpdate");
+  return { texte: bouton.textContent, disabled: Boolean(bouton.disabled) };
+}
+
+function etatChoix() {
+  return {
+    exposition: contexte.simpleChoixExposition(),
+    connexion: contexte.simpleChoixConnexion(),
+  };
+}
+
+async function appliquerPlan(plan) {
+  planActuel = plan;
+  await contexte.refreshSimpleSetup();
+  return {
+    bouton: etatBouton(),
+    note: getElement("simpleSetupNote").textContent,
+    ssoDisabled: Boolean(getElement("simpleSsoRadio").disabled),
+    ssoTexte: getElement("simpleSsoText").textContent,
+    choix: etatChoix(),
+  };
+}
+
+async function main() {
+  const resultat = {};
+
+  // Connexion au serveur : le plan est lu, les choix enregistres sont coches.
+  contexte.renderSimpleSetup();
+  resultat.avantConnexion = {
+    bouton: etatBouton(),
+    note: getElement("simpleSetupNote").textContent,
+  };
+  contexte.set_connection_status("Connecté", true);
+
+  resultat.rienInstalle = await appliquerPlan({
+    ok: true,
+    installed: false,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+  });
+
+  resultat.miseAJour = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: true,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+  });
+
+  resultat.aJour = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+  });
+
+  // Changer l'exposition sans enregistrer : le bouton propose d'appliquer.
+  getElement("simpleExpoDomaine").checked = true;
+  contexte.renderSimpleSetup();
+  resultat.choixModifie = {
+    bouton: etatBouton(),
+    hint: getElement("simpleRunHint").textContent,
+    choix: etatChoix(),
+  };
+
+  // SSO reellement disponible : l'option s'active et reste un choix.
+  resultat.ssoDisponible = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    sso_available: true,
+  });
+  getElement("simpleAuthLocal").checked = false;
+  getElement("simpleAuthSso").checked = true;
+  contexte.renderSimpleSetup();
+  resultat.ssoChoisi = {
+    bouton: etatBouton(),
+    choix: etatChoix(),
+  };
+
+  // Progression : texte, pourcentage, barre et etapes.
+  contexte.simple_progress({
+    etape: "fichiers",
+    pourcentage: 14,
+    texte: "On envoie les fichiers d'installation…",
+  });
+  contexte.simple_progress({
+    etape: "audit",
+    pourcentage: 32,
+    texte: "On vérifie le serveur…",
+  });
+  resultat.progression = {
+    visible: !getElement("simpleProgress").classList.contains("d-none"),
+    texte: getElement("simpleProgressText").textContent,
+    pourcentage: getElement("simpleProgressPercent").textContent,
+    largeur: getElement("simpleProgressBar").style.width,
+    etapes: (getElement("simpleProgressSteps").children || []).map(enfant => ({
+      texte: enfant.textContent,
+      className: enfant.className,
+    })),
+  };
+
+  // Fin reussie.
+  contexte.simple_done({
+    ok: true,
+    titre: "C'est prêt",
+    message: "La suite est à jour.",
+    action: "",
+  });
+  resultat.succes = {
+    className: getElement("simpleResult").className,
+    titre: getElement("simpleResult").children[0].textContent,
+    message: getElement("simpleResult").children[1].textContent,
+  };
+
+  // Fin en echec : une phrase et une action, jamais un code brut.
+  contexte.simple_done({
+    ok: false,
+    titre: "L'action n'a pas abouti",
+    message: "La connexion au serveur a été coupée.",
+    action: "Vérifie le réseau, reconnecte-toi, puis réessaie.",
+  });
+  resultat.echec = {
+    className: getElement("simpleResult").className,
+    titre: getElement("simpleResult").children[0].textContent,
+    message: getElement("simpleResult").children[1].textContent,
+    action: getElement("simpleResult").children[2].textContent,
+  };
+
+  // Un clic sur le bouton envoie les deux choix a Eel, apres confirmation.
+  planActuel = {
+    ok: true,
+    installed: false,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleExpoHttpsLocal").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  const promesse = contexte.runSimpleInstallUpdate();
+  getElement("confirmOk").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesse;
+  const appel = appels.filter(([nom]) => nom === "simple_install_update").pop();
+  resultat.appel = appel ? appel[1] : null;
+
+  console.log(JSON.stringify(resultat));
+}
+
+main().catch(erreur => {
+  console.error(erreur && erreur.stack ? erreur.stack : String(erreur));
+  process.exit(1);
+});

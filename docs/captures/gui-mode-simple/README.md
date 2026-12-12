@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.28)
+# Captures — centre de contrôle (GUI 2.29)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -29,6 +29,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-premier-ecran-succes-1440.png` | Connexion réussie, avant le mode simple. |
 | `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
 | `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
+| `apres-mise-en-route-a-jour-1440.png` | Mise en route : local par défaut, compte admin, bouton « Tout est à jour ». |
+| `apres-mise-en-route-installer-1440.png` | Rien n'est installé : le bouton propose « Installer la suite ». |
+| `apres-mise-en-route-mise-a-jour-1440.png` | Une version plus récente existe : « Mettre à jour la suite ». |
+| `apres-mise-en-route-https-1440.png` | Choix « Chiffré (HTTPS local) », à appliquer. |
+| `apres-mise-en-route-domaine-1440.png` | Choix « Nom de domaine (HTTPS) », à appliquer. |
+| `apres-mise-en-route-en-cours-1440.png` | Action en cours : étapes en français et barre à 32 %. |
+| `apres-mise-en-route-echec-1440.png` | Échec : une phrase et l'action à faire. |
+| `apres-mise-en-route-390.png` | La mise en route sur téléphone. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer

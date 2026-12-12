@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.28 &middot; 12/12/2026</span>
+      <span class="simple-version">interface v2.29 &middot; 12/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -176,7 +176,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.28 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.29 &middot; 12/12/2026</span>
       </div>
     </header>
 
@@ -206,8 +206,81 @@
         </div>
       </section>
 
+      <!-- Mise en route : deux choix, puis un seul bouton. Le detail de
+           l'action s'affiche ici, jamais dans une fenetre separee. -->
+      <section class="simple-setup" id="simpleSetup" aria-labelledby="simpleSetupTitle">
+        <div class="simple-setup-head">
+          <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
+          <p class="simple-setup-lead">Choisis comment la suite est jointe et comment on s'y connecte. Un seul bouton fait le reste.</p>
+        </div>
+
+        <fieldset class="simple-choice-group">
+          <legend class="simple-choice-legend">Comment la suite est-elle jointe ?</legend>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Local (r&eacute;seau du FabLab)</span>
+              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Rien n'est publi&eacute; sur Internet. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="https-local" id="simpleExpoHttpsLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local)</span>
+              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="domaine" id="simpleExpoDomaine">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Nom de domaine (HTTPS)</span>
+              <span class="simple-choice-text">Accessible depuis Internet, avec un nom de domaine et un certificat public.</span>
+            </span>
+          </label>
+          <details class="simple-more">
+            <summary>En savoir plus</summary>
+            <p>Le mode local reste joignable sur le r&eacute;seau du FabLab : le centre de contr&ocirc;le ne sait pas encore limiter la suite &agrave; un seul poste. Le mode chiffr&eacute; local demande un certificat &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le enregistre le choix ; le certificat et le routeur restent &agrave; r&eacute;gler dans l'interface avanc&eacute;e.</p>
+          </details>
+        </fieldset>
+
+        <fieldset class="simple-choice-group">
+          <legend class="simple-choice-legend">Comment se connecter ?</legend>
+          <label class="simple-choice">
+            <input type="radio" name="simpleConnexion" value="local" id="simpleAuthLocal" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Compte admin local</span>
+              <span class="simple-choice-text">Un compte cr&eacute;&eacute; sur le serveur. C'est toujours l'issue de secours.</span>
+            </span>
+          </label>
+          <label class="simple-choice" id="simpleSsoChoice">
+            <input type="radio" name="simpleConnexion" value="sso" id="simpleSsoRadio">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">SSO</span>
+              <span class="simple-choice-text" id="simpleSsoText">Pas encore disponible sur ce serveur : le SSO n'est pas configur&eacute;. Le compte admin local reste disponible.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <p class="simple-setup-note" id="simpleSetupNote" aria-live="polite"></p>
+
+        <div class="simple-run">
+          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">Installer / Mettre &agrave; jour</button>
+          <span class="simple-run-hint" id="simpleRunHint"></span>
+        </div>
+
+        <div class="simple-progress d-none" id="simpleProgress" aria-live="polite">
+          <div class="simple-progress-head">
+            <span id="simpleProgressText">Pr&eacute;paration&hellip;</span>
+            <span id="simpleProgressPercent">0 %</span>
+          </div>
+          <div class="simple-progress-track"><div class="simple-progress-bar" id="simpleProgressBar"></div></div>
+          <ol class="simple-progress-steps" id="simpleProgressSteps"></ol>
+        </div>
+
+        <div class="simple-result d-none" id="simpleResult" role="status"></div>
+      </section>
+
       <div class="simple-actions">
-        <button type="button" class="btn btn-primary simple-action action-btn" id="simpleUpdate"><span aria-hidden="true">&#x21BB;</span> Mettre &agrave; jour</button>
         <button type="button" class="btn btn-success simple-action simple-action--save action-btn ssh-btn" id="simpleBackup"><span aria-hidden="true">&#x21A7;</span> Sauvegarder</button>
       </div>
 
@@ -236,7 +309,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.28</span>
+        <span class="badge bg-accent ms-auto">v2.29</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

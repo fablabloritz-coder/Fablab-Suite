@@ -173,6 +173,9 @@ function set_connection_status(text, connected) {
     refreshBetaStatus();
   }
   if (!connected) resetBetaCard();
+  // Mise en route : l'etat du serveur (installe, a jour, SSO) est relu a
+  // chaque connexion. Sans connexion, le bouton reste inactif.
+  refreshSimpleSetup();
 }
 
 eel.expose(set_dir_rows);
@@ -1591,14 +1594,7 @@ function renderSimpleAlert(analyse) {
 }
 
 function renderSimpleActions() {
-  const miseAJour = document.getElementById("simpleUpdate");
   const sauvegarde = document.getElementById("simpleBackup");
-  if (miseAJour) {
-    miseAJour.title =
-      simpleChannel === "bêta"
-        ? "Installe la dernière version bêta (le stable n'est pas modifié)."
-        : "Met à jour la suite sans perdre les données.";
-  }
   if (sauvegarde) {
     sauvegarde.title = "Crée un snapshot daté des bases et des fichiers, vérifié avant validation.";
   }
@@ -1666,15 +1662,278 @@ function runSimpleAction(action, bouton) {
   );
 }
 
-function runSimpleUpdate() {
-  runSimpleAction(
-    simpleChannel === "bêta" ? "action_install_beta" : "action_update",
-    document.getElementById("simpleUpdate")
+function runSimpleBackup() {
+  runSimpleAction("action_backup", document.getElementById("simpleBackup"));
+}
+
+/* ─── Mise en route : exposition, connexion, un seul bouton ─── */
+
+// Les trois modes reels du serveur. Les phrases disent ce que chacun change,
+// sans jargon : le detail reste dans « En savoir plus ».
+const SIMPLE_EXPOSITION_IDS = {
+  local: "simpleExpoLocal",
+  "https-local": "simpleExpoHttpsLocal",
+  domaine: "simpleExpoDomaine",
+};
+
+let simplePlan = null;
+let simplePlanLoaded = false;
+let simpleRunning = false;
+let simpleProgressSeen = [];
+
+function simpleChoixExposition() {
+  const trouve = Object.keys(SIMPLE_EXPOSITION_IDS).find(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    return el && el.checked;
+  });
+  return trouve || "local";
+}
+
+function simpleChoixConnexion() {
+  const local = document.getElementById("simpleAuthLocal");
+  if (local && local.checked) return "local";
+  const sso = document.getElementById("simpleAuthSso");
+  return sso && sso.checked ? "sso" : "local";
+}
+
+function simpleSetChoix(exposition, connexion) {
+  Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    if (el) el.checked = valeur === exposition;
+  });
+  const local = document.getElementById("simpleAuthLocal");
+  const sso = document.getElementById("simpleAuthSso");
+  if (local) local.checked = connexion !== "sso";
+  if (sso) sso.checked = connexion === "sso";
+}
+
+function simpleChoixChanges(plan) {
+  if (!plan || !plan.ok) return false;
+  return (
+    simpleChoixExposition() !== plan.exposition ||
+    simpleChoixConnexion() !== plan.connexion
   );
 }
 
-function runSimpleBackup() {
-  runSimpleAction("action_backup", document.getElementById("simpleBackup"));
+function renderSimpleSetup() {
+  const bouton = document.getElementById("simpleInstallUpdate");
+  const note = document.getElementById("simpleSetupNote");
+  const hint = document.getElementById("simpleRunHint");
+  const ssoRadio = document.getElementById("simpleSsoRadio");
+  const ssoTexte = document.getElementById("simpleSsoText");
+  const plan = simplePlan;
+  const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
+  const ssoDispo = Boolean(plan && plan.ok && plan.sso_available);
+
+  if (ssoRadio) {
+    ssoRadio.disabled = !ssoDispo;
+    if (!ssoDispo && ssoRadio.checked) {
+      ssoRadio.checked = false;
+      const local = document.getElementById("simpleAuthLocal");
+      if (local) local.checked = true;
+    }
+  }
+  if (ssoTexte) {
+    if (!sshConnected) {
+      ssoTexte.textContent =
+        "Disponible après la connexion au serveur. Le compte admin local reste l'issue de secours.";
+    } else if (ssoDispo) {
+      ssoTexte.textContent =
+        "Une seule connexion pour toutes les applications, avec le compte du lycée.";
+    } else {
+      ssoTexte.textContent =
+        "Pas encore disponible sur ce serveur : le SSO n'est pas configuré. Le compte admin local reste disponible.";
+    }
+  }
+
+  let libelle = "Installer / Mettre à jour";
+  let actif = false;
+  let texteHint = "";
+  if (simpleRunning) {
+    libelle = "Installation en cours…";
+  } else if (!connecte) {
+    libelle = "Installer / Mettre à jour";
+  } else if (!plan.installed) {
+    libelle = "Installer la suite";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else if (plan.update_available || plan.remote_error) {
+    libelle = "Mettre à jour la suite";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else if (simpleChoixChanges(plan)) {
+    libelle = "Appliquer les choix";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else {
+    libelle = "Tout est à jour";
+  }
+  if (bouton) {
+    bouton.textContent = libelle;
+    bouton.disabled = !actif || simpleRunning;
+  }
+  if (hint) hint.textContent = texteHint;
+
+  if (note) {
+    let texte = "";
+    let ko = false;
+    if (!sshConnected) {
+      texte = "Connecte-toi au serveur pour préparer la suite.";
+    } else if (!plan || !plan.ok) {
+      texte = "L'état du serveur n'a pas pu être lu. Réessaie dans un instant.";
+      ko = true;
+    } else if (!plan.installed) {
+      texte = "Rien n'est encore installé sur ce serveur.";
+    } else if (plan.update_available) {
+      texte = "Une version plus récente est disponible.";
+    } else if (plan.remote_error) {
+      texte = "La version distante n'a pas pu être vérifiée : tu peux quand même mettre à jour.";
+      ko = true;
+    } else {
+      texte = "La suite est à jour.";
+    }
+    if (plan && plan.ok && plan.env_error) {
+      texte += " La configuration n'a pas pu être lue : vérifie l'interface avancée.";
+      ko = true;
+    }
+    note.textContent = texte;
+    note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
+  }
+}
+
+async function refreshSimpleSetup() {
+  if (!sshConnected) {
+    simplePlan = null;
+    simplePlanLoaded = false;
+    renderSimpleSetup();
+    return;
+  }
+  try {
+    simplePlan = await eel.simple_plan()();
+  } catch (e) {
+    simplePlan = { error: String(e) };
+  }
+  if (simplePlan && simplePlan.ok && !simplePlanLoaded) {
+    simpleSetChoix(simplePlan.exposition, simplePlan.connexion);
+    simplePlanLoaded = true;
+  }
+  renderSimpleSetup();
+}
+
+function afficherSimpleProgress(donnees) {
+  const bloc = document.getElementById("simpleProgress");
+  if (!bloc) return;
+  bloc.classList.remove("d-none");
+  const pct = Math.max(0, Math.min(100, Number(donnees.pourcentage) || 0));
+  const texte = document.getElementById("simpleProgressText");
+  if (texte) texte.textContent = donnees.texte || "Préparation…";
+  const pourcent = document.getElementById("simpleProgressPercent");
+  if (pourcent) pourcent.textContent = `${pct} %`;
+  const barre = document.getElementById("simpleProgressBar");
+  if (barre) barre.style.width = `${pct}%`;
+
+  const liste = document.getElementById("simpleProgressSteps");
+  if (!liste) return;
+  const etape = String(donnees.etape || "");
+  if (etape && !simpleProgressSeen.includes(etape)) {
+    simpleProgressSeen.push(etape);
+    Array.from(liste.children || []).forEach(enfant => {
+      if (enfant.className === "is-current") enfant.className = "is-done";
+    });
+    const item = document.createElement("li");
+    item.className = "is-current";
+    item.textContent = donnees.texte || etape;
+    liste.appendChild(item);
+  }
+  if (pct >= 100) {
+    Array.from(liste.children || []).forEach(enfant => {
+      enfant.className = "is-done";
+    });
+  }
+}
+
+function afficherSimpleResultat(donnees) {
+  const zone = document.getElementById("simpleResult");
+  if (!zone) return;
+  const resultat = donnees || {};
+  const ok = Boolean(resultat.ok);
+  zone.className = "simple-result" + (ok ? "" : " simple-result--ko");
+  zone.innerHTML = "";
+  const titre = document.createElement("strong");
+  titre.className = "simple-result-title";
+  titre.textContent = resultat.titre || (ok ? "C'est prêt" : "L'action n'a pas abouti");
+  zone.appendChild(titre);
+  const message = document.createElement("p");
+  message.className = "simple-result-text";
+  message.textContent = resultat.message || "";
+  zone.appendChild(message);
+  if (resultat.action) {
+    const action = document.createElement("p");
+    action.className = "simple-result-action";
+    action.textContent = "À faire : " + resultat.action;
+    zone.appendChild(action);
+  }
+}
+
+async function runSimpleInstallUpdate() {
+  if (simpleRunning) return;
+  const exposition = simpleChoixExposition();
+  const connexion = simpleChoixConnexion();
+  const plan = simplePlan;
+  const vaRedemarrer =
+    !plan ||
+    !plan.ok ||
+    !plan.installed ||
+    plan.update_available ||
+    simpleChoixChanges(plan);
+  if (vaRedemarrer) {
+    const ok = await confirmDialog(
+      "Les applications vont redémarrer",
+      "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?"
+    );
+    if (!ok) return;
+  }
+
+  simpleRunning = true;
+  simpleProgressSeen = [];
+  const liste = document.getElementById("simpleProgressSteps");
+  if (liste) liste.innerHTML = "";
+  const resultat = document.getElementById("simpleResult");
+  if (resultat) resultat.classList.add("d-none");
+  afficherSimpleProgress({ pourcentage: 0, texte: "Préparation…", etape: "depart" });
+  renderSimpleSetup();
+
+  try {
+    const reponse = await eel.simple_install_update(exposition, connexion)();
+    if (reponse && reponse.ok === false) {
+      simpleRunning = false;
+      afficherSimpleResultat(reponse);
+      renderSimpleSetup();
+    }
+  } catch (e) {
+    simpleRunning = false;
+    afficherSimpleResultat({
+      ok: false,
+      titre: "L'action n'a pas pu démarrer",
+      message: "Le centre de contrôle n'a pas répondu.",
+      action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+    });
+    renderSimpleSetup();
+  }
+}
+
+eel.expose(simple_progress);
+function simple_progress(donnees) {
+  afficherSimpleProgress(donnees || {});
+}
+
+eel.expose(simple_done);
+function simple_done(donnees) {
+  simpleRunning = false;
+  afficherSimpleResultat(donnees || {});
+  renderSimpleSetup();
+  refreshSimpleSetup();
+  if (typeof refreshHealthPanel === "function") refreshHealthPanel();
 }
 
 /* ─── Premier ecran : serveur existant ou guide pas a pas ─── */
@@ -4582,6 +4841,19 @@ document.addEventListener("DOMContentLoaded", () => {
   if (simpleUpdateBtn) simpleUpdateBtn.addEventListener("click", runSimpleUpdate);
   const simpleBackupBtn = document.getElementById("simpleBackup");
   if (simpleBackupBtn) simpleBackupBtn.addEventListener("click", runSimpleBackup);
+  const simpleInstallBtn = document.getElementById("simpleInstallUpdate");
+  if (simpleInstallBtn) {
+    simpleInstallBtn.addEventListener("click", runSimpleInstallUpdate);
+  }
+  Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    if (el) el.addEventListener("change", renderSimpleSetup);
+  });
+  ["simpleAuthLocal", "simpleAuthSso"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", renderSimpleSetup);
+  });
+  renderSimpleSetup();
   const simpleJournalBtn = document.getElementById("simpleJournalToggle");
   if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
 

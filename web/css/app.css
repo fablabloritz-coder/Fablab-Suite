@@ -1752,6 +1752,228 @@ html.mode-avance .app-shell { display: flex; }
   line-height: 1.4;
 }
 
+/* Mise en route : deux choix, puis un seul bouton. Une carte par choix,
+   cochee d'un clic sur toute la ligne. */
+.simple-setup {
+  padding: 16px 18px 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.simple-setup-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.simple-setup-lead {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.simple-choice-group {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.simple-choice-legend {
+  margin: 0 0 7px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.simple-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 7px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.simple-choice:hover { border-color: #b9c6d2; }
+.simple-choice:has(input:checked) {
+  background: #f4fafd;
+  border-color: var(--accent);
+}
+.simple-choice:has(input:disabled) {
+  background: #f7f8f9;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+.simple-choice input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.simple-choice-body { min-width: 0; }
+.simple-choice-title {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.simple-choice-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.simple-more {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+.simple-more summary {
+  color: var(--accent-strong, #2f6f92);
+  cursor: pointer;
+}
+.simple-more p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+.simple-setup-note {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.simple-setup-note--ko { color: #a02c20; }
+.simple-run {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.simple-install { min-height: 42px; }
+.simple-install:disabled {
+  background: #eef1f4;
+  border-color: #d7dde3;
+  color: #6b7785;
+  opacity: 1;
+}
+.simple-run-hint {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.simple-progress {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #f7f9fb;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+.simple-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.simple-progress-percent {
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.simple-progress-track {
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: #e3e8ee;
+  border-radius: 999px;
+}
+.simple-progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 160ms ease;
+}
+.simple-progress-steps {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.simple-progress-steps li {
+  position: relative;
+  margin-top: 4px;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.simple-progress-steps li::before {
+  content: "\25CB";
+  position: absolute;
+  left: 0;
+  color: #9aa7b2;
+}
+.simple-progress-steps li.is-done { color: var(--text-primary); }
+.simple-progress-steps li.is-done::before {
+  content: "\2713";
+  color: #1e6b3a;
+}
+.simple-progress-steps li.is-current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.simple-progress-steps li.is-current::before {
+  content: "\25B8";
+  color: var(--accent);
+}
+.simple-result {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #f4fbf6;
+  border: 1px solid #c8e6d2;
+  border-left: 4px solid #2e8b57;
+  border-radius: 8px;
+  animation: simple-alert-in 140ms ease-out;
+}
+.simple-result--ko {
+  background: #fff7f6;
+  border-color: #f3c6c1;
+  border-left-color: #c0392b;
+}
+.simple-result-title {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.simple-result-text {
+  margin: 3px 0 0;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.simple-result-action {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+@media (max-width: 700px) {
+  .simple-setup { padding: 14px 14px 16px; }
+  .simple-run { align-items: stretch; flex-direction: column; }
+  .simple-install { width: 100%; }
+}
+
 /* Bandeau de problème : phrase claire, action, puis lignes du journal. */
 .simple-alert {
   padding: 12px 14px;

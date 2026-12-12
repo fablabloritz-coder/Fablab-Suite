@@ -6,6 +6,46 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.29 : mise en route en un seul geste
+
+**Objectif** : apres la connexion, un debutant choisit l'exposition et la
+connexion, puis appuie sur un seul bouton qui installe ou met a jour.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : section « Mise en
+  route » dans le mode simple. Trois expositions (local, HTTPS local, nom de
+  domaine) avec une phrase simple chacune et un « En savoir plus » ; deux
+  connexions (compte admin local, SSO). Le SSO non configure est affiche
+  desactive avec une phrase honnete, et le compte local reste disponible.
+- Un seul bouton : « Installer la suite », « Mettre a jour la suite »,
+  « Appliquer les choix » ou « Tout est a jour » selon l'etat lu sur le
+  serveur. L'ancien bouton « Mettre a jour » du mode simple est retire ;
+  l'interface avancee garde tous ses boutons.
+- Deroule visible : etape en francais simple, barre de progression, puis
+  « C'est pret » ou une phrase d'echec avec l'action a faire. L'avertissement
+  « les applications vont redemarrer, comptez une minute » est affiche avant
+  l'action.
+- `fabsuite_ssh_gui.py` : `simple_plan` (installe, mise a jour disponible,
+  exposition, SSO) et `simple_install_update` (choix, fichiers, audit, puis
+  install ou update ; redemarrage seulement si les choix changent). Les
+  echecs sont traduits en une phrase et une action.
+- Tests : `tests/test_simple_setup.py` (29 tests : balisage, pilote Node,
+  ordre impose, refus du SSO non configure, messages d'echec). Version GUI
+  2.28 -> 2.29, cache du lanceur 31 -> 32.
+- Captures : huit nouveaux etats dans `docs/captures/gui-mode-simple/`.
+
+**Limite assumee**
+- Le mode « local » reste joignable sur le reseau du FabLab : le centre de
+  controle ne sait pas encore limiter la suite a un seul poste. L'interface
+  le dit dans « En savoir plus » au lieu de le promettre.
+- Aucun test contre un vrai serveur SSH ni un vrai Docker : l'ordre et les
+  messages sont testes avec des methodes simulees.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 32), puis essayer la mise
+  en route sur le serveur : exposition locale, compte admin, puis SSO si le
+  serveur est configure.
+
 ## 2026-12-12 — GUI 2.28 : premier ecran, serveur existant ou guide
 
 **Objectif** : le centre de controle devient la seule porte d'entree, meme
