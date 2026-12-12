@@ -29,6 +29,9 @@ AUTRES_BINDS = (
     "tests/e2e/support.py",
     "tests/test_beta_channel.py",
     "tests/test_audit_docker_socket.py",
+    # tools/gui_capture/capture_gui.py prend un port libre sur 127.0.0.1
+    # pour servir web/ au navigateur des captures Playwright.
+    "tools/gui_capture/capture_gui.py",
 )
 
 DOSSIERS_IGNORES = {".git", ".venv", "node_modules", "__pycache__",
