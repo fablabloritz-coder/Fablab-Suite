@@ -633,6 +633,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.24.3 — 2026-12-12
+
+#### Modifier une consommation garde la quantité et le stock
+
+- Le formulaire de modification d'une consommation affiche la quantité et l'unité enregistrées, et les conserve quand on ne les change pas. Elles n'étaient plus effacées à chaque enregistrement.
+- Le stock suit désormais la modification : passer de 5 à 7 g retire 2 g de plus, passer de 5 à 3 g rend 2 g. Changer de matériau rend l'ancien puis retire le nouveau.
+- Supprimer une consommation rend au stock ce qu'elle avait consommé, comme le fait la création.
+- Chaque changement écrit un mouvement de stock « Consommation #id » : l'historique des mouvements explique le total. Nouveau test Fabtrack/tests/test_edition_consommation.py (9 tests).
+
+---
+
 ### v2.24.2 — 2026-12-11
 
 #### Résolution d'adresses partagée
