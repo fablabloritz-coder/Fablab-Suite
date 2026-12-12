@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="{{ theme }}"
+      data-lz-theme-pref="{{ theme_preference }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{ csrf_script }}
+    {% include '_theme_boot.html' %}
+    <title>Raccourcis et groupes · FabHome</title>
+    <link rel="icon" type="image/png" sizes="256x256"
+          href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
+</head>
+<body class="lz-page lz-theme-{{ theme }}">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
+    {% include '_theme_body.html' %}
+    <div class="lz-shell">
+        <header class="lz-top">
+            <a class="lz-brand lz-brand--link" href="{{ url_for('launcher.home') }}">
+                <img class="lz-logo" src="{{ url_for('static', filename='img/logo-home.png') }}"
+                     alt="FabHome" width="109" height="40">
+            </a>
+            <span class="lz-top-links">
+                <a class="lz-back" href="{{ url_for('launcher.tools_page') }}">
+                    <i class="bi bi-image" aria-hidden="true"></i>
+                    Réglages des outils
+                </a>
+                <a class="lz-back" href="{{ url_for('launcher.home') }}" data-return-home>
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    Retour au lanceur
+                </a>
+            </span>
+        </header>
+
+        <main class="lz-main">
+            {# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, hors
+               de l'en-tête dont les boutons ne changent pas. #}
+            <div class="fs-profil-barre">
+                {% include "fabsuite_profil/selecteur.html" %}
+            </div>
+            <a class="lz-back lz-return" id="shortcutReturn"
+               href="{{ url_for('launcher.home') }}">&larr; Retour</a>
+            <section class="lz-head">
+                <h1 class="lz-greet">Raccourcis et groupes</h1>
+                <p class="lz-lede">Les groupes et leurs tuiles apparaissent sur le lanceur dans cet ordre. Chaque groupe peut être affiché ou masqué ; un groupe vide reste invisible sur l'accueil.</p>
+            </section>
+
+            {% if message %}
+            <p class="lz-flash lz-flash--ok" role="status">{{ message }}</p>
+            {% endif %}
+            {% if error %}
+            <p class="lz-flash lz-flash--error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <section class="lz-admin-block" id="groupes" aria-labelledby="lz-groups-title">
+                <h2 class="lz-admin-title" id="lz-groups-title">Groupes de raccourcis</h2>
+                <p class="lz-admin-hint">Un groupe n'apparaît sur le lanceur que s'il est affiché et contient au moins un raccourci.</p>
+                <form class="lz-group-create" method="post" action="{{ url_for('launcher.shortcut_group_create') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="lz-field">
+                        <label for="group-name">Nouveau groupe</label>
+                        <input id="group-name" name="name" type="text" maxlength="{{ group_name_max }}"
+                               required placeholder="Ex. École">
+                    </div>
+                    <label class="lz-check">
+                        <input type="checkbox" name="visible" value="1" checked>
+                        Afficher sur le lanceur
+                    </label>
+                    <button class="btn btn-sm btn-primary" type="submit">Créer le groupe</button>
+                </form>
+                <ul class="lz-group-list">
+                    {% for group in shortcut_groups %}
+                    <li class="lz-group-row">
+                        <form class="lz-group-form" method="post"
+                              action="{{ url_for('launcher.shortcut_group_update', group_id=group.id) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input class="lz-group-name-input" name="name" type="text"
+                                   maxlength="{{ group_name_max }}" required
+                                   aria-label="Nom du groupe {{ group.name }}"
+                                   value="{{ group.name }}">
+                            <label class="lz-check">
+                                <input type="checkbox" name="visible" value="1"
+                                       {% if group.visible %}checked{% endif %}>
+                                Affiché
+                            </label>
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Enregistrer</button>
+                        </form>
+                        <span class="lz-group-count">
+                            {{ group.shortcut_count }} raccourci{{ 's' if group.shortcut_count != 1 else '' }}
+                            {% if group.is_default %} · par défaut{% endif %}
+                        </span>
+                        <span class="lz-admin-actions">
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_move', group_id=group.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                        title="Monter" aria-label="Monter le groupe {{ group.name }}"
+                                        {% if loop.first %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_move', group_id=group.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                        title="Descendre" aria-label="Descendre le groupe {{ group.name }}"
+                                        {% if loop.last %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            {% if not group.is_default %}
+                            <form method="post" action="{{ url_for('launcher.shortcut_group_delete', group_id=group.id) }}"
+                                  onsubmit="return confirm('Supprimer ce groupe ? Ses raccourcis reviendront dans le groupe par défaut.');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                            </form>
+                            {% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="lz-admin-block" id="raccourcis" aria-labelledby="lz-form-title">
+                <h2 class="lz-admin-title" id="lz-form-title">
+                    {{ 'Modifier le raccourci' if editing else 'Ajouter un raccourci' }}
+                </h2>
+                <form class="lz-form" method="post"
+                      action="{{ url_for('launcher.shortcut_update', shortcut_id=editing.id) if editing else url_for('launcher.shortcut_create') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="lz-field lz-field--full">
+                        <label for="shortcut-group">Groupe</label>
+                        <select id="shortcut-group" name="group_id" required>
+                            {% for group in shortcut_groups %}
+                            <option value="{{ group.id }}"
+                                    {% if selected_group_id == group.id %}selected{% endif %}>{{ group.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="lz-field">
+                        <label for="shortcut-name">Nom</label>
+                        <input id="shortcut-name" name="name" type="text" maxlength="80" required
+                               value="{{ editing.name if editing else '' }}" placeholder="Pronote vie scolaire">
+                    </div>
+                    <div class="lz-field">
+                        <label for="shortcut-url">Adresse</label>
+                        <input id="shortcut-url" name="url" type="url" maxlength="500" required
+                               value="{{ editing.url if editing else '' }}" placeholder="https://exemple.fr"
+                               data-shortcut-url>
+                    </div>
+                    <div class="lz-field lz-field--full">
+                        <label for="shortcut-icon">Icône</label>
+                        <div class="lz-icon-picker">
+                            <span class="lz-icon-preview" data-shortcut-preview aria-hidden="true"></span>
+                            <input id="shortcut-icon" name="icon" type="text" maxlength="500"
+                                   value="{{ editing.icon if editing else '' }}"
+                                   placeholder="{{ icon_default }}" data-shortcut-icon>
+                        </div>
+                        <div class="lz-icon-tools">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-shortcut-favicon>
+                                <i class="bi bi-globe2" aria-hidden="true"></i> Icône du site
+                            </button>
+                            <label class="btn btn-sm btn-outline-secondary mb-0">
+                                <i class="bi bi-upload" aria-hidden="true"></i> Importer
+                                <input type="file" accept="image/*" class="d-none" data-shortcut-upload>
+                            </label>
+                        </div>
+                    </div>
+                    <fieldset class="lz-color-field">
+                        <legend>Couleur</legend>
+                        <div class="lz-color-layout">
+                            <div class="lz-color-row">
+                                {% for key, label in colors %}
+                                <span class="lz-color-choice">
+                                    <input class="lz-color-input" type="radio" name="color" value="{{ key }}"
+                                           id="sc-color-{{ key }}" data-shortcut-color
+                                           data-tint="{{ color_styles[key].tint }}"
+                                           data-tint-dark="{{ color_styles[key].tint_dark }}"
+                                           data-icon-dark="{{ color_styles[key].icon_dark }}"
+                                           {% if selected_color == key %}checked{% endif %}>
+                                    <label class="lz-color-dot lz-sc-{{ key }}" for="sc-color-{{ key }}"
+                                           title="{{ label }}"><span class="visually-hidden">{{ label }}</span></label>
+                                </span>
+                                {% endfor %}
+                                <span class="lz-color-choice">
+                                    <input class="lz-color-input" type="radio" name="color" value=""
+                                           id="sc-color-none" data-shortcut-color
+                                           {% if not selected_color %}checked{% endif %}>
+                                    <label class="lz-color-dot lz-color-dot--none" for="sc-color-none"
+                                           title="Aucune couleur"><span class="visually-hidden">Aucune couleur</span></label>
+                                </span>
+                            </div>
+                            <div class="lz-shortcut lz-shortcut-preview{% if selected_color %} lz-sc-{{ selected_color }}{% endif %}"
+                                 {% if selected_color %}data-color="{{ selected_color }}" style="{{ selected_style }}"{% endif %}
+                                 data-shortcut-tile aria-hidden="true">
+                                <span class="lz-shortcut-pill" data-shortcut-tile-icon></span>
+                                <span class="lz-shortcut-plain" data-shortcut-tile-icon></span>
+                                <span data-shortcut-tile-name>{{ editing.name if editing else 'Aperçu' }}</span>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <div class="lz-form-actions">
+                        <button class="btn btn-primary" type="submit">{{ 'Enregistrer' if editing else 'Ajouter' }}</button>
+                        {% if editing %}
+                        <a class="btn btn-outline-secondary" href="{{ url_for('launcher.shortcuts_page') }}">Annuler</a>
+                        {% endif %}
+                    </div>
+                </form>
+                <p class="lz-hint">Icône facultative : nom Bootstrap Icons (<code>bi-globe</code>), icône du site ou image importée ci-dessous.</p>
+                <div class="lz-library">
+                    <p class="lz-hint">Bibliothèque d'icônes — cliquez sur une image pour l'utiliser.</p>
+                    <div class="lz-library-grid" data-shortcut-library></div>
+                </div>
+            </section>
+
+            <section class="lz-admin-block" aria-labelledby="lz-list-title">
+                <h2 class="lz-admin-title" id="lz-list-title">Raccourcis par groupe</h2>
+                {% for group in shortcut_groups %}
+                <section class="lz-admin-group" aria-labelledby="lz-group-title-{{ group.id }}">
+                    <h3 class="lz-admin-group-title" id="lz-group-title-{{ group.id }}">
+                        {{ group.name }}
+                        <span>{{ group.shortcut_count }} raccourci{{ 's' if group.shortcut_count != 1 else '' }}{% if not group.visible %} · masqué sur le lanceur{% endif %}</span>
+                    </h3>
+                    {% if group.shortcuts %}
+                    <ul class="lz-admin-list">
+                    {% for shortcut in group.shortcuts %}
+                    <li class="lz-admin-row">
+                        <span class="lz-admin-icon" aria-hidden="true">
+                            {% if shortcut.icon.startswith('bi-') %}
+                            <i class="bi {{ shortcut.icon }}"></i>
+                            {% elif shortcut.icon.startswith('/') or shortcut.icon.startswith('http') %}
+                            <img src="{{ shortcut.icon }}" alt="">
+                            {% else %}
+                            {{ shortcut.icon }}
+                            {% endif %}
+                        </span>
+                        <span class="lz-admin-meta">
+                            <span class="lz-admin-name">{{ shortcut.name }}</span>
+                            <a class="lz-admin-url" href="{{ shortcut.url }}" target="_blank" rel="noopener noreferrer">{{ shortcut.url }}</a>
+                        </span>
+                        <span class="lz-admin-actions">
+                            <form method="post" action="{{ url_for('launcher.shortcut_move', shortcut_id=shortcut.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit" title="Monter" aria-label="Monter {{ shortcut.name }}" {% if loop.first %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{{ url_for('launcher.shortcut_move', shortcut_id=shortcut.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit" title="Descendre" aria-label="Descendre {{ shortcut.name }}" {% if loop.last %}disabled{% endif %}>
+                                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('launcher.shortcuts_page', edit=shortcut.id) }}">Modifier</a>
+                            <form method="post" action="{{ url_for('launcher.shortcut_delete', shortcut_id=shortcut.id) }}"
+                                  onsubmit="return confirm('Supprimer ce raccourci ?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                            </form>
+                        </span>
+                    </li>
+                    {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="lz-hint">Aucun raccourci dans ce groupe.</p>
+                    {% endif %}
+                </section>
+                {% endfor %}
+            </section>
+        </main>
+    </div>
+    <script src="{{ static_asset('js/launcher.js') }}"></script>
+    <script>
+    /* Le lien fonctionne sans ce script ; il previent seulement quand un
+       formulaire de la page contient des changements non enregistres. */
+    (function () {
+        'use strict';
+        var retours = Array.prototype.slice.call(
+            document.querySelectorAll('#shortcutReturn, [data-return-home]')
+        );
+        if (!retours.length) return;
+
+        function empreinte(formulaire) {
+            try {
+                var morceaux = [];
+                new FormData(formulaire).forEach(function (valeur, nom) {
+                    if (typeof valeur === 'string') morceaux.push(nom + '=' + valeur);
+                });
+                return morceaux.sort().join('\u0000');
+            } catch (erreur) {
+                return '';
+            }
+        }
+
+        var etats = [];
+        Array.prototype.forEach.call(
+            document.querySelectorAll('.lz-main form'),
+            function (formulaire) {
+                etats.push({ element: formulaire, empreinte: empreinte(formulaire) });
+            }
+        );
+
+        function modifie() {
+            return etats.some(function (etat) {
+                return empreinte(etat.element) !== etat.empreinte;
+            });
+        }
+
+        retours.forEach(function (retour) {
+            retour.addEventListener('click', function (evenement) {
+                if (!modifie()) return;
+                var quitter = window.confirm(
+                    'Des modifications ne sont pas enregistrées sur cette page.\n\n' +
+                    'Quitter sans les enregistrer ?'
+                );
+                if (!quitter) evenement.preventDefault();
+            });
+        });
+    })();
+    </script>
+</body>
+</html>

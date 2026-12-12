@@ -154,7 +154,7 @@
 
 .preview-grid {
     width: 100%;
-    max-width: 1200px;
+    max-width: none;
     aspect-ratio: 16 / 9;
     display: grid;
     gap: 0.5rem;

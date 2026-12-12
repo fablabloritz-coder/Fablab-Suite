@@ -1,0 +1,448 @@
+"""Tests Fabtrack : connexion unique FabDesk (OIDC), fournisseur simulé.
+
+Aucun appel réseau : les fonctions du socle ``fabsuite_core.oidc`` qui parlent
+au fournisseur sont remplacées par des doubles. Les tests couvrent le parcours
+complet (state/nonce/PKCE), les refus et l'inertie quand le SSO est désactivé.
+
+    cd Fabtrack && python3 -m unittest discover -s tests -p 'test_oidc_sso.py' -v
+"""
+
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+ISSUER = "https://authdesk.example/realms/fabdesk"
+REDIRECT_URL = "https://fabtrack.example/oidc/callback"
+ADMIN_GROUP = "fablab-admins"
+
+ENV_SSO = {
+    "FABSUITE_OIDC_ENABLED": "1",
+    "FABSUITE_OIDC_ISSUER": ISSUER,
+    "FABSUITE_OIDC_CLIENT_ID": "fabtrack",
+    "FABSUITE_OIDC_CLIENT_SECRET": "secret-de-test",
+    "FABSUITE_OIDC_REDIRECT_URL": REDIRECT_URL,
+    "FABSUITE_OIDC_ADMIN_GROUP": ADMIN_GROUP,
+}
+
+URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
+URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
+
+
+def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
+    return {
+        "sub": "utilisateur-1",
+        "name": "Alice Fablab",
+        "email": "alice@example.org",
+        "groups": list(groupes),
+        "nonce": nonce,
+    }
+
+
+class FabtrackOidcSsoTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix="fabtrack-oidc-")
+        import models as app_models
+
+        cls._orig_data_dir = app_models.DATA_DIR
+        cls._orig_db_path = app_models.DB_PATH
+        app_models.DATA_DIR = cls._tmpdir
+        app_models.DB_PATH = os.path.join(cls._tmpdir, "fabtrack_oidc.db")
+        app_models.init_db()
+        app_models.apply_starter_pack("empty")
+
+        import app as app_module
+
+        cls._orig_db_flag = app_module._db_initialized
+        app_module.app.config["TESTING"] = True
+        app_module._db_initialized = True
+        cls.app = app_module.app
+        cls.client = app_module.app.test_client()
+        cls._isoler_auth()
+
+        from routes import oidc as sso_module
+
+        cls.sso = sso_module
+
+    @classmethod
+    def _isoler_auth(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_auth = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, "admin_auth.json")
+        store.ensure_account()
+        journal = cls.app.extensions.get("fabsuite_audit")
+        cls._orig_audit = None
+        if journal is not None:
+            cls._orig_audit = (journal.data_dir, journal.path)
+            journal.data_dir = cls._tmpdir
+            journal.path = os.path.join(cls._tmpdir, "audit.log")
+
+    @classmethod
+    def tearDownClass(cls):
+        import models as app_models
+        import app as app_module
+
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_auth
+        journal = cls.app.extensions.get("fabsuite_audit")
+        if journal is not None and cls._orig_audit is not None:
+            journal.data_dir, journal.path = cls._orig_audit
+        app_module._db_initialized = cls._orig_db_flag
+        app_models.DATA_DIR = cls._orig_data_dir
+        app_models.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    # ── Aides ──────────────────────────────────────────────────────────────
+
+    def setUp(self):
+        with self.client.session_transaction() as sess:
+            sess.clear()
+        self.appels = {}
+
+    def _env(self, valeurs):
+        patcher = mock.patch.dict(os.environ, valeurs)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _activer_sso(self):
+        self._env(ENV_SSO)
+
+    def _desactiver_sso(self):
+        self._env({"FABSUITE_OIDC_ENABLED": "0"})
+
+    def _patch(self, nom, **kwargs):
+        patcher = mock.patch.object(self.sso.oidc, nom, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def _faux_echange(self, jetons=None):
+        self.appels = {}
+        jetons = jetons or self.sso.oidc.Jetons(
+            access_token="acces-simule",
+            refresh_token="refresh-simule",
+            id_token="id-token-simule",
+            type_jeton="Bearer",
+            expire_dans=300,
+        )
+
+        def echanger(config, code, verifier):
+            self.appels["echange"] = (config, code, verifier)
+            return jetons
+
+        self._patch("echanger_code", side_effect=echanger)
+        return jetons
+
+    def _faux_verificateur(self, revendications):
+        def verifier(config, id_token):
+            self.appels["jeton"] = id_token
+            return revendications
+
+        self._patch("verifier_id_token", side_effect=verifier)
+
+    def _preparer_callback(self, next_url="/admin"):
+        with self.client.session_transaction() as sess:
+            sess["oidc_state"] = "etat-ok"
+            sess["oidc_nonce"] = "nonce-ok"
+            sess["oidc_code_verifier"] = "verifier-ok"
+            sess["oidc_next"] = next_url
+
+    def _session(self):
+        with self.client.session_transaction() as sess:
+            return dict(sess)
+
+    def _localiser(self, response):
+        return response.headers.get("Location", "")
+
+    # ── SSO désactivé ──────────────────────────────────────────────────────
+
+    def test_desactive_routes_absentes_et_page_inchangee(self):
+        self._desactiver_sso()
+
+        self.assertEqual(self.client.get("/oidc/login").status_code, 404)
+        self.assertEqual(self.client.get("/oidc/callback").status_code, 404)
+
+        page = self.client.get("/admin/login")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Se connecter", texte)
+        self.assertNotIn("FabDesk", texte)
+        self.assertNotIn("data-fabsuite-sso", texte)
+
+    def test_configuration_incomplete_ne_change_rien(self):
+        self._env({"FABSUITE_OIDC_ENABLED": "1"})
+
+        self.assertEqual(self.client.get("/oidc/login").status_code, 404)
+        self.assertNotIn(
+            "FabDesk", self.client.get("/admin/login").get_data(as_text=True)
+        )
+
+    # ── Démarrage du parcours ──────────────────────────────────────────────
+
+    def test_login_redirige_avec_state_nonce_et_pkce(self):
+        self._activer_sso()
+        captures = {}
+
+        def url_autorisation(config, state, defi):
+            captures.update(config=config, state=state, defi=defi)
+            return URL_AUTORISATION
+
+        self._patch("url_autorisation", side_effect=url_autorisation)
+
+        response = self.client.get("/oidc/login?next=/admin")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(self._localiser(response).startswith(URL_AUTORISATION + "?"))
+        session = self._session()
+        self.assertEqual(session["oidc_state"], captures["state"])
+        self.assertEqual(session["oidc_next"], "/admin")
+        self.assertEqual(
+            self.sso.oidc.defi_pkce(session["oidc_code_verifier"]), captures["defi"]
+        )
+        self.assertIn("nonce=" + session["oidc_nonce"], self._localiser(response))
+        self.assertEqual(captures["config"].client_id, "fabtrack")
+        self.assertEqual(captures["config"].admin_group, ADMIN_GROUP)
+
+    def test_login_ignore_un_next_externe(self):
+        self._activer_sso()
+        self._patch("url_autorisation", side_effect=lambda config, state, defi: URL_AUTORISATION)
+
+        self.client.get("/oidc/login?next=//evil.example")
+        session = self._session()
+        self.assertEqual(session["oidc_next"], "/")
+
+        self._faux_echange()
+        self._faux_verificateur(_claims(nonce=session["oidc_nonce"]))
+        response = self.client.get("/oidc/callback?code=c&state=" + session["oidc_state"])
+        self.assertEqual(self._localiser(response), "/")
+
+    def test_login_quand_deja_connecte_redirige_sans_nouvel_etat(self):
+        self._activer_sso()
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["session_version"] = self.app.extensions["fabsuite_auth"].session_version()
+
+        response = self.client.get("/oidc/login?next=/admin")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/")
+        self.assertNotIn("oidc_state", self._session())
+
+    def test_parcours_complet_login_puis_callback(self):
+        self._activer_sso()
+        self._patch(
+            "url_autorisation",
+            side_effect=lambda config, state, defi: URL_AUTORISATION,
+        )
+
+        demarrage = self.client.get("/oidc/login?next=/admin")
+        self.assertEqual(demarrage.status_code, 302)
+        session = self._session()
+
+        self._faux_echange()
+        self._faux_verificateur(_claims(nonce=session["oidc_nonce"]))
+        retour = self.client.get(
+            f"/oidc/callback?code=code-ok&state={session['oidc_state']}"
+        )
+
+        self.assertEqual(retour.status_code, 302)
+        self.assertEqual(self._localiser(retour), "/admin")
+        self.assertTrue(self._session()["admin_logged_in"])
+
+    def test_connexion_locale_intacte_avec_sso(self):
+        self._activer_sso()
+
+        response = self.client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+
+        # Le compte local reste soumis à son changement de mot de passe initial.
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/password", self._localiser(response))
+        self.assertTrue(self._session()["admin_logged_in"])
+
+    # ── Bouton de la page de connexion ─────────────────────────────────────
+
+    def test_bouton_affiche_quand_configure(self):
+        self._activer_sso()
+
+        page = self.client.get("/admin/login")
+        texte = page.get_data(as_text=True)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Se connecter avec FabDesk", texte)
+        self.assertIn('data-fabsuite-sso="bouton"', texte)
+        self.assertIn('href="/oidc/login"', texte)
+        # Le formulaire local reste intact.
+        self.assertIn('name="password"', texte)
+        self.assertEqual(texte.count("Se connecter avec FabDesk"), 1)
+
+    def test_bouton_reste_apres_un_echec_de_connexion_locale(self):
+        self._activer_sso()
+
+        page = self.client.post(
+            "/admin/login", data={"username": "admin", "password": "faux"}
+        )
+        texte = page.get_data(as_text=True)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("incorrect", texte.lower())
+        self.assertIn("Se connecter avec FabDesk", texte)
+
+    def test_bouton_conserve_le_next(self):
+        self._activer_sso()
+
+        texte = self.client.get("/admin/login?next=/admin").get_data(as_text=True)
+
+        self.assertIn("next=", texte)
+        self.assertIn("admin", texte)
+
+    # ── Callback ───────────────────────────────────────────────────────────
+
+    def test_callback_cree_la_session_admin(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["oidc_sub"], "utilisateur-1")
+        self.assertEqual(session["admin_username"], "Alice Fablab")
+        self.assertEqual(session["oidc_email"], "alice@example.org")
+        self.assertFalse(session["must_change_password"])
+        self.assertEqual(
+            session["session_version"],
+            self.app.extensions["fabsuite_auth"].session_version(),
+        )
+        self.assertEqual(self.appels["echange"][1:], ("code-ok", "verifier-ok"))
+        self.assertEqual(self.appels["jeton"], "id-token-simule")
+        # Les valeurs à usage unique ne restent pas en session.
+        self.assertNotIn("oidc_state", session)
+        self.assertNotIn("oidc_nonce", session)
+        self.assertNotIn("oidc_code_verifier", session)
+
+    def test_callback_state_faux_refuse(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._patch(
+            "echanger_code",
+            side_effect=AssertionError("aucun échange ne doit avoir lieu"),
+        )
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=faux")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("sso_error=state", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+        message = self.client.get(self._localiser(response)).get_data(as_text=True)
+        self.assertIn("a expiré ou ne correspond pas", message)
+
+    def test_callback_sans_state_en_session_refuse(self):
+        self._activer_sso()
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertIn("sso_error=state", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_callback_jeton_invalide_refuse(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(None)
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertIn("sso_error=jeton", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_callback_nonce_different_refuse(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(nonce="autre-nonce"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertIn("sso_error=nonce", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_callback_non_admin_refuse(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(groupes=("fablab-membres",)))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertIn("sso_error=non_admin", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+        message = self.client.get(self._localiser(response)).get_data(as_text=True)
+        self.assertIn("administration de Fabtrack", message)
+
+    def test_callback_erreur_fournisseur_refusee(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._patch(
+            "echanger_code",
+            side_effect=AssertionError("aucun échange ne doit avoir lieu"),
+        )
+
+        response = self.client.get(
+            "/oidc/callback?error=access_denied&state=etat-ok"
+        )
+
+        self.assertIn("sso_error=refus", self._localiser(response))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_callback_state_ne_peut_pas_etre_rejoue(self):
+        self._activer_sso()
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+
+        premier = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+        self.assertEqual(self._localiser(premier), "/admin")
+
+        second = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+        self.assertIn("sso_error=state", self._localiser(second))
+
+    # ── Déconnexion ────────────────────────────────────────────────────────
+
+    def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
+        self._activer_sso()
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_locale_sans_sso(self):
+        self._desactiver_sso()
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        # La déconnexion porte le marqueur qui vide les brouillons de saisie.
+        self.assertEqual(self._localiser(response).split("?")[0], "/")
+        self.assertIn("deconnexion=1", self._localiser(response))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

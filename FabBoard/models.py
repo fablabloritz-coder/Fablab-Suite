@@ -1,6 +1,6 @@
 """
 FabBoard — Modèles de base de données SQLite
-Schéma : activités, sources externes, événements calendrier, paramètres
+Schéma : activités, sources externes, paramètres
 """
 
 import json
@@ -12,7 +12,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 from planning import lire_planning
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fabboard.db')
-FABBOARD_SCHEMA_VERSION = 2026120501
+FABBOARD_SCHEMA_VERSION = 2026120701
 
 # Gabarits ajoutés après la première version du système de slides. Ils sont
 # insérés par migrate_db() sur les bases existantes, sans toucher aux gabarits
@@ -169,29 +169,13 @@ def init_db():
     CREATE TABLE IF NOT EXISTS sources (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         nom TEXT NOT NULL,
-        type TEXT NOT NULL,                 -- 'fabtrack', 'repetier', 'nextcloud_caldav', 'prusalink'
+        type TEXT NOT NULL,                 -- 'fabtrack', 'repetier', 'prusalink', 'openweathermap', 'rss', 'http'
         url TEXT NOT NULL,
         credentials_json TEXT DEFAULT '{}', -- {"user": "...", "pass": "...", "apikey": "..."}
         sync_interval_sec INTEGER DEFAULT 60,
         actif INTEGER DEFAULT 1,
         derniere_sync TEXT DEFAULT '',
         derniere_erreur TEXT DEFAULT ''
-    );
-
-    -- Table cache des événements calendrier
-    CREATE TABLE IF NOT EXISTS evenements_calendrier (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        source_id INTEGER NOT NULL,
-        uid TEXT NOT NULL,                  -- UID iCal unique
-        titre TEXT NOT NULL,
-        description TEXT DEFAULT '',
-        lieu TEXT DEFAULT '',
-        date_debut TEXT NOT NULL,
-        date_fin TEXT DEFAULT '',
-        recurrence INTEGER DEFAULT 0,
-        dernier_refresh TEXT DEFAULT (datetime('now','localtime')),
-        FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE,
-        UNIQUE(source_id, uid)
     );
 
     -- Table cache des données sources (Phase 3)
@@ -210,7 +194,6 @@ def init_db():
     );
 
     -- Index pour améliorer les performances
-    CREATE INDEX IF NOT EXISTS idx_evenements_date_debut ON evenements_calendrier(date_debut);
     CREATE INDEX IF NOT EXISTS idx_sources_cache_expires ON sources_cache(expires_at);
 
     -- ========== PHASE 1.5 : SYSTÈME DE SLIDES ==========
@@ -248,11 +231,11 @@ def init_db():
     -- Table des widgets disponibles
     CREATE TABLE IF NOT EXISTS widgets_disponibles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        code TEXT UNIQUE NOT NULL,          -- 'compteurs', 'activites', 'fabtrack', 'calendrier', etc.
+        code TEXT UNIQUE NOT NULL,          -- 'compteurs', 'activites', 'fabtrack', 'meteo', etc.
         nom TEXT NOT NULL,
         description TEXT DEFAULT '',
         icone TEXT DEFAULT '📊',
-        categorie TEXT DEFAULT 'general'    -- 'general', 'fabtrack', 'imprimantes', 'calendrier'
+        categorie TEXT DEFAULT 'general'    -- 'general', 'fabtrack', 'imprimantes', 'pretgo'
     );
 
     -- Table de placement des widgets dans les slides
@@ -294,9 +277,7 @@ def init_db():
             ('theme', 'light'),
             ('fablab_name', "Loritz'Lab"),
             ('show_fabtrack', '1'),
-            ('show_calendar', '1'),
             ('show_printers', '1'),
-            ('max_evenements_dashboard', '5'),
         ])
 
     # ========== Initialiser les layouts (inspirés Windows 11) ==========
@@ -380,12 +361,13 @@ def init_db():
             ('compteurs', 'Compteurs Fabtrack', 'Compteurs d\'activités depuis Fabtrack (lecture seule)', '📊', 'fabtrack'),
             ('activites', 'Activités Fabtrack', 'Liste des activités depuis Fabtrack (lecture seule)', '📋', 'fabtrack'),
             ('horloge', 'Horloge', 'Affiche l\'heure actuelle', '🕐', 'general'),
-            ('calendrier', 'Événements calendrier', 'Prochains événements CalDAV', '📅', 'calendrier'),
             ('fabtrack_stats', 'Stats Fabtrack', 'Statistiques globales Fabtrack', '📈', 'fabtrack'),
             ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack'),
             ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
             ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
+            ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
+            ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
             ('imprimantes', 'Imprimantes 3D', 'État des imprimantes 3D', '🖨️', 'imprimantes'),
             ('meteo', 'Météo', 'Météo locale', '🌤️', 'general'),
             ('texte_libre', 'Texte libre', 'Zone de texte personnalisée', '📝', 'general'),
@@ -421,8 +403,8 @@ def init_db():
         
         slide_id = c.lastrowid
         
-        # Ajouter les 6 widgets par défaut
-        widget_codes = ['compteurs', 'activites', 'fabtrack_stats', 'imprimantes', 'calendrier', 'fabtrack_missions']
+        # Ajouter les widgets par défaut (le calendrier CalDAV a été retiré).
+        widget_codes = ['compteurs', 'activites', 'fabtrack_stats', 'imprimantes', 'fabtrack_missions']
         for idx, widget_code in enumerate(widget_codes):
             widget_id = c.execute('SELECT id FROM widgets_disponibles WHERE code = ?', (widget_code,)).fetchone()[0]
             c.execute('''
@@ -550,6 +532,23 @@ def migrate_db():
         )
         print('[FabBoard] Migration : widget fabtrack_dependances ajouté')
 
+    # Migration : widgets PretGo (tournée et menus de la semaine en cours).
+    pretgo_widgets = (
+        ('pretgo_tournee', 'Tournée du jour',
+         'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
+        ('pretgo_menus', 'Menu de la semaine',
+         'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
+    )
+    for code, nom, description, icone, categorie in pretgo_widgets:
+        if c.execute(
+            'SELECT COUNT(*) FROM widgets_disponibles WHERE code = ?', (code,)
+        ).fetchone()[0] == 0:
+            c.execute(
+                'INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)',
+                (code, nom, description, icone, categorie)
+            )
+            print(f'[FabBoard] Migration : widget {code} ajouté')
+
     # Migration : ajouter le widget fabtrack_conso s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_conso'").fetchone()[0] == 0:
         c.execute(
@@ -592,6 +591,46 @@ def migrate_db():
         c.execute('UPDATE slide_widgets SET widget_id = ? WHERE widget_id = ?', (new_id, old_id))
         c.execute('DELETE FROM widgets_disponibles WHERE id = ?', (old_id,))
         print(f'[FabBoard] Migration : widget legacy "{old_code}" remappé vers "{new_code}"')
+
+    # Migration : retrait définitif de CalDAV et du widget calendrier.
+    # La source et ses données dérivées partent ensemble ; les placements des
+    # autres widgets ne sont pas déplacés et les autres sources sont intactes.
+    caldav_sources = c.execute(
+        "SELECT id FROM sources WHERE type = 'nextcloud_caldav'"
+    ).fetchall()
+    if caldav_sources:
+        source_ids = [row['id'] for row in caldav_sources]
+        placeholders = ','.join('?' * len(source_ids))
+        try:
+            c.execute(
+                f'DELETE FROM evenements_calendrier WHERE source_id IN ({placeholders})',
+                source_ids,
+            )
+        except sqlite3.OperationalError:
+            # Table déjà retirée par une migration antérieure.
+            pass
+        c.execute(
+            f'DELETE FROM sources_cache WHERE source_id IN ({placeholders})',
+            source_ids,
+        )
+        c.execute(
+            f'DELETE FROM sources WHERE id IN ({placeholders})',
+            source_ids,
+        )
+        print(f'[FabBoard] Migration : {len(source_ids)} source(s) CalDAV retirée(s)')
+
+    calendar_widget = c.execute(
+        "SELECT id FROM widgets_disponibles WHERE code = 'calendrier'"
+    ).fetchone()
+    if calendar_widget:
+        c.execute('DELETE FROM slide_widgets WHERE widget_id = ?', (calendar_widget['id'],))
+        c.execute('DELETE FROM widgets_disponibles WHERE id = ?', (calendar_widget['id'],))
+        print('[FabBoard] Migration : widget calendrier retiré')
+
+    c.execute(
+        "DELETE FROM parametres WHERE cle IN ('show_calendar', 'max_evenements_dashboard')"
+    )
+    c.execute('DROP TABLE IF EXISTS evenements_calendrier')
 
     stamp_schema_version(
         conn,
@@ -782,7 +821,6 @@ def generate_demo_slides():
         ('fabtrack_machines', 'État machines', 'Statut des machines Fabtrack', '🔧', 'fabtrack'),
         ('fabtrack_missions', 'Missions Fabtrack', 'Tableau des missions Fabtrack', '✅', 'fabtrack'),
         ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie', '⚠️', 'fabtrack'),
-        ('calendrier', 'Événements', 'Prochains événements du calendrier', '📅', 'calendrier'),
         ('meteo', 'Météo', 'Prévisions météorologiques', '⛅', 'general'),
         ('fabtrack_conso', 'Graphique consommations', 'Évolution des consommations', '📈', 'fabtrack'),
         ('imprimantes', 'État imprimantes', 'Statut imprimantes 3D connectées', '🖨️', 'imprimantes'),
@@ -828,8 +866,6 @@ def generate_demo_slides():
             config_json = '{"max_items": 6, "show_priorities": true}'
         elif widget_code == 'fabtrack_depassements':
             config_json = '{"max_items": 6}'
-        elif widget_code == 'calendrier':
-            config_json = '{"max_events": 5, "show_today": true}'
         
         c.execute('''INSERT OR IGNORE INTO slide_widgets 
                    (slide_id, widget_id, position, config_json) 

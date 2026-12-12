@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Dashboard TV — FabBoard{% endblock %}
+{% block title %}Dashboard TV{% endblock %}
 
 {% block body_class %}dashboard-tv{% endblock %}
 
@@ -15,6 +15,11 @@
 {% endblock %}
 
 {% block content %}
+{# Affichage public de FabBoard (écran TV du couloir) : aucun compte à
+   l'écran. Le sélecteur de profil vit dans la barre des pages d'administration
+   (Slides, Paramètres, Médias) ; posé ici, sa pastille d'initiales
+   restait collée sous le bandeau beta. #}
+
 <!-- Bandeau d'état manuel : non bloquant, au-dessus des slides et sous l'overlay prioritaire. -->
 <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
     <i class="bi bi-megaphone-fill" aria-hidden="true"></i>

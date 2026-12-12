@@ -51,7 +51,7 @@ APPS = {
         ],
         'fabsuite_widgets': [
             'monthly-consumptions', 'machine-status', 'top-machines',
-            'recent-activity', 'raise3d-status', 'stock-low', 'stock-summary',
+            'recent-activity', 'stock-low', 'stock-summary',
             'pending-tasks', 'missions-board',
         ],
     },

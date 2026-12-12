@@ -3,7 +3,7 @@
 <img width="520" height="520" alt="logo fabboard" src="https://github.com/user-attachments/assets/b806fd6c-6712-4771-accc-bd4646e1ea89" />
 
 
-**Dashboard TV temps réel pour Fablab** — Affiche statistiques, calendrier, météo et état des machines sur un écran dédié via un système de slides configurables.
+**Dashboard TV temps réel pour Fablab** — Affiche statistiques, météo et état des machines sur un écran dédié via un système de slides configurables.
 
 > **Monorepo** : FabBoard est développé et publié dans [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite). Le dépôt racine fournit le déploiement Docker unifié, la CI, les tests de contrat et les notes de version des cinq applications.
 
@@ -17,7 +17,7 @@
 
 ## 📋 Présentation
 
-FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour votre Fablab. Il agrège les données de **Fabtrack** (consommations machines), de votre **calendrier Nextcloud/CalDAV**, de la **météo** (Open-Meteo), et affiche le tout dans un diaporama plein écran entièrement configurable.
+FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour votre Fablab. Il agrège les données de **Fabtrack** (consommations machines), de la **météo** (Open-Meteo) et de **PretGo**, et affiche le tout dans un diaporama plein écran entièrement configurable.
 
 ### Fait partie de la FabLab Suite
 
@@ -29,7 +29,7 @@ FabBoard transforme n'importe quel écran TV en tableau de bord interactif pour 
 | **FabBoard** | Dashboard TV temps réel | 5580 |
 | **[FabInventory](https://github.com/fablabloritz-coder/Fablab-Suite/tree/main/FabInventory/FabInventory)** | Inventaire IT des masters | 5590 |
 
-Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et aux sources CalDAV configurées. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
+Les applications restent **indépendantes** — chacune peut tourner seule avec son propre Docker. FabBoard se connecte en lecture seule à l'API de Fabtrack et, pour les widgets Pronote, à l'API de PretGo. Le dépôt canonique et le déploiement unifié sont dans le monorepo [FabLab Suite](https://github.com/fablabloritz-coder/Fablab-Suite).
 
 ---
 
@@ -53,7 +53,8 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Statistiques Fabtrack** | Répartition par type d'activité avec barres colorées |
 | **Activités récentes** | Dernières consommations Fabtrack avec couleur par type d'activité |
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
-| **Calendrier** | Événements CalDAV/Nextcloud avec code couleur d'urgence (imminent, proche, cette semaine) |
+| **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle |
+| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
 | **Texte libre** | Texte HTML personnalisé |
@@ -67,7 +68,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 
 ### Sources de données
 - **Fabtrack** : connexion automatique via API REST, synchronisation configurable
-- **CalDAV / Nextcloud** : événements de calendrier avec authentification
+- **PretGo** : tournée du jour et menus de la semaine en lecture seule, via le jeton partagé `PRETGO_API_TOKEN`
 - **Open-Meteo** : météo gratuite par ville (pas de clé API requise)
 - **Repetier Server / PrusaLink** : état des imprimantes 3D (prévu)
 - Auto-refresh configurable (10s à 5min) + bouton de re-synchronisation forcée
@@ -137,6 +138,24 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `FLASK_SECRET_KEY` | Clé secrète Flask (recommandé en production) | Générée automatiquement |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
+| `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
+| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo ; généré automatiquement dans le `.env` racine en déploiement suite (vide = widgets indisponibles) | vide / généré |
+| `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
+| `FABBOARD_PRETGO_STALE_TTL` | Durée maximale de conservation de la dernière donnée connue, en secondes | `86400` |
+| `FABBOARD_PRETGO_TIMEOUT` | Délai maximal d'un appel PretGo, en secondes | `3` |
+
+En déploiement suite, **aucune saisie manuelle n'est nécessaire** :
+`fabsuite-ubuntu.sh` (installation/mise à jour) ou
+`scripts/ensure_pretgo_token.py` (compose local) génère le jeton une seule fois
+dans le `.env` racine partagé avec PretGo. Laissez la ligne vide dans les
+fichiers d'exemple et ne le fabriquez pas à la main. Une valeur existante n'est
+**jamais** remplacée ; pour une rotation volontaire, modifiez-la puis redémarrez
+PretGo et FabBoard avec le même `.env` (la valeur est respectée au prochain
+`install`/`update`).
+
+Sans jeton, FabBoard démarre normalement, écrit un avertissement dans le
+journal et affiche les widgets Tournée du jour / Menu de la semaine en état
+indisponible ; les autres widgets et le dashboard continuent de fonctionner.
 
 #### Mise a jour / arret / relance (procedures precises)
 
@@ -335,7 +354,7 @@ FabBoard/
 │   │   ├── slides.js       # Éditeur de slides CRUD
 │   │   └── utils.js        # Utilitaires partagés
 │   ├── img/                # Images statiques
-│   └── manifest.json       # PWA manifest
+│   └── manifest.webmanifest # PWA manifest
 └── templates/
     ├── base.html            # Layout principal
     ├── dashboard.html       # Page TV plein écran
@@ -347,7 +366,6 @@ FabBoard/
         ├── compteurs.html
         ├── fabtrack_stats.html
         ├── activites.html
-        ├── calendrier.html
         ├── meteo.html
         └── image.html
 ```
@@ -365,7 +383,6 @@ FabBoard/
 | Frontend | Bootstrap 5.3 + Bootstrap Icons + Vanilla JS ES6 |
 | Synchronisation | Thread daemon (sync_worker) polling toutes les 10s |
 | Météo | Open-Meteo API (gratuit, sans clé) |
-| Calendrier | CalDAV (requête HTTP + parsing iCal RFC 5545) |
 | Conteneurisation | Docker + Docker Compose |
 
 ### Flux de données
@@ -376,12 +393,11 @@ Sources externes                  FabBoard
 │  Fabtrack   │────────────────────│  sources_cache    │
 │  API REST   │   (poll 10s)       │  (SQLite)         │
 ├─────────────┤                    ├──────────────────┤
-│  CalDAV     │────────────────────│                    │
-│  Nextcloud  │                    │  /api/dashboard/  │──→ FabBoardStore (JS)
-├─────────────┤                    │      data         │        │
-│  Open-Meteo │────────────────────│                    │        ▼
-│  API        │   (direct fetch)   │  /api/meteo       │    fabboard:refresh
-└─────────────┘                    └──────────────────┘    (CustomEvent)
+│  Open-Meteo │────────────────────│  /api/dashboard/  │──→ FabBoardStore (JS)
+│  API        │   (direct fetch)   │      data         │        │
+└─────────────┘                    │  /api/meteo       │        ▼
+                                   └──────────────────┘    fabboard:refresh
+                                                               (CustomEvent)
                                                                │
                                                                ▼
                                                         Widgets HTML
@@ -404,7 +420,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, calendrier, machines) |
+| `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, machines) |
 | `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique |
 | `GET` | `/api/meteo?ville=Nancy,FR` | Météo par ville |
 
@@ -417,6 +433,13 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 | `PUT` | `/api/slides/<id>` | Modifier une slide |
 | `DELETE` | `/api/slides/<id>` | Supprimer une slide |
 | `POST` | `/api/slides/reorder` | Réordonner les slides |
+
+### PretGo
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/pretgo/tournee` | Proxy lecture seule de la tournée PretGo (`tri`, `date`, `time` optionnels) |
+| `GET` | `/api/pretgo/menus` | Proxy des menus de la semaine en cours uniquement |
 
 ### Sources de données
 
@@ -454,10 +477,29 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 Ajoutez vos sources via l'interface :
 
 1. **Fabtrack** : URL de l'API (ex : `http://fabtrack:5555`)
-2. **CalDAV** : URL du calendrier + identifiants (user/pass)
-3. **Open-Meteo** : configuré directement dans le widget (ville)
+2. **Open-Meteo** : configuré directement dans le widget (ville)
 
 Chaque source affiche son statut (OK / Erreur / Jamais testé) avec auto-refresh toutes les 30s.
+
+### Widgets PretGo et indisponibilité
+
+FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
+
+- `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
+- `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus`, borné à la semaine en cours.
+
+Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur), car `/api/parametres` est public.
+
+| Widget | Options |
+|---|---|
+| **Tournée du jour** (`pretgo_tournee`) | `nombre_max_arrets` (10), `afficher_eleves` (oui), `tri` (`heure_salle`, `salle`, `urgence`, `etablissement`), `intervalle_rafraichissement` (120 s, min 30), échelle TV |
+| **Menu de la semaine** (`pretgo_menus`) | `afficher_weekend` (non), `afficher_allergenes` (oui), `afficher_labels` (oui), `intervalle_rafraichissement` (300 s, min 30), échelle TV |
+
+Quand `afficher_weekend` est désactivé, le jour courant reste affiché s'il tombe un samedi ou un dimanche, pour conserver la mise en avant.
+
+Le texte du menu suit la **largeur réelle du widget** : plein écran sur un 1920, il s'agrandit ; placé en demi-largeur, il reste compact pour ne pas déborder. Une semaine de cinq jours très fournie tient à l'échelle 1× ; à 2×, la colonne du jour défile intérieurement, et une TV sans pointeur ne permet pas d'atteindre la fin. Vérifié en captures à 1920×1080, en demi-largeur et à 1366×768 ; les états vide et droit refusé ont aussi été relus.
+
+Le proxy garde un cache mémoire de 60 secondes par défaut, indexé par lundi pour les menus : plusieurs widgets et plusieurs écrans ne déclenchent qu'un seul appel PretGo par intervalle, et au passage de semaine la nouvelle semaine est redemandée au lieu de servir l'ancienne. En cas d'erreur réseau, de jeton refusé ou de Pronote indisponible, le widget continue d'afficher la dernière donnée connue avec son âge et un bandeau sobre. Sans donnée en cache, il affiche « Tournée indisponible » ou « Menus indisponibles » sans page vide ni plantage du slide. Une réponse de menus portant sur une autre semaine est rejetée, jamais affichée.
 
 ---
 
@@ -486,7 +528,7 @@ Layout optimisé 1920×1080 en grille 3×2 :
 
 ```
 ┌─────────────┬─────────────────────┬──────────────────┐
-│  COMPTEURS  │  PROCHAINES TÂCHES  │  CALENDRIER      │
+│  COMPTEURS  │  PROCHAINES TÂCHES  │  MÉTÉO           │
 ├─────────────┼─────────────────────┼──────────────────┤
 │  FABTRACK   │  IMPRIMANTES 3D     │  DERNIÈRES CONSO │
 └─────────────┴─────────────────────┴──────────────────┘
@@ -513,8 +555,7 @@ Navigation :
 - [ ] Affichage cartes Fabtrack sur dashboard
 
 ### Phase 3
-- [ ] Intégration Nextcloud CalDAV
-- [ ] Sync événements calendrier
+- [ ] Intégration Repetier Server
 
 ### Phase 4
 - [ ] Intégration Repetier Server
@@ -530,6 +571,53 @@ Navigation :
 
 ---
 
+## Authentification unique FabDesk (OIDC, optionnel)
+
+FabBoard reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
+`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
+et la page de connexion est identique.
+
+Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
+sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
+admin défini ouvrent la session d'administration ; les autres sont refusés avec
+un message clair. La connexion locale reste disponible, et la déconnexion
+renvoie d'abord vers FabDesk pour fermer sa session.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+
+Exemple pour un lancement direct (sans Docker) :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=fabboard
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabboard.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
+de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
+terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration`.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
+redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
+utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
+dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+
+En Docker, le compose FabBoard transmet les six variables au service depuis le `.env` :
+chaque application a son propre `FABBOARD_OIDC_CLIENT_ID` et sa propre
+`FABBOARD_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
+se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+
 ## 📜 Changelog
 
 > **Politique de publication** — seules les versions effectivement publiées
@@ -539,6 +627,198 @@ Navigation :
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.20.4 — 2026-12-12
+
+#### Numérotation des slides sans trou
+
+- La liste des slides numérote de 1 à N sans trou après une suppression ; le numéro vient de la position affichée, plus du champ ordre stocké.
+- La suppression recale le champ ordre de 1 à N : l'API des slides et l'écran TV ne renvoient plus de suite 1, 3, 4.
+
+---
+
+### v3.20.3 — 2026-12-11
+
+#### Résolution d'adresses partagée
+
+- La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.
+- Aucun écran, aucune couleur et aucune fonctionnalité ne changent.
+
+---
+
+### v3.20.2 — 2026-12-10
+
+#### Médias et Slides verifies sur une base vide
+
+- Les pages Medias et Slides sont maintenant testees sur une base vide : elles s'affichent sans erreur et leurs boutons repondent.
+- Le pied de l'apercu des slides ne garde plus le nom et la duree de la slide supprimee.
+- La page Medias et la page Slides restent protegees par la connexion administrateur.
+
+---
+
+### v3.20.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+
+---
+
+### v3.20.0 — 2026-12-08
+
+#### P57 — mode SSO, mode local et mode secours
+
+- Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.
+- En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.
+- Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.
+- Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.
+- Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC).
+
+---
+
+### v3.19.0 — 2026-12-08
+
+#### Le sélecteur de profil sur FabBoard
+
+- Sur un écran TV sans compte ouvert, rien ne change : aucune plaque de connexion n'apparaît sur l'affichage public.
+- Dès qu'un compte local est ouvert, une pastille discrète se pose en haut à gauche de la TV ; sur les pages Slides, Paramètres et Médias, elle prend place à gauche de la barre.
+- Le menu montre les initiales, le nom, « Changer de profil » et « Se déconnecter » ; un avatar déposé à la main dans static/avatars/ remplace les initiales.
+- Les slides, les widgets et les réglages ne changent pas : le sélecteur flotte au-dessus sans déplacer la mise en page.
+
+---
+
+### v3.18.2 — 2026-12-08
+
+#### Retrait de l'icône maison et du bouton flottant
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+- Le bouton flottant du tableau de bord TV est retiré : l'écran garde ses widgets et ses couleurs.
+
+---
+
+### v3.18.1 — 2026-12-08
+
+#### Retour discret au lanceur FabHome
+
+- Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+- Sur le dashboard TV, qui n'a pas de barre de navigation, le retour est un petit bouton flottant en bas à gauche, sous l'overlay prioritaire.
+
+---
+
+### v3.18.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés.
+
+---
+
+### v3.17.2 — 2026-12-07
+
+#### Client PretGo : tournée à l'heure de départ
+
+- Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage.
+
+---
+
+### v3.17.1 — 2026-12-07
+
+#### Menu de la semaine lisible à 3 m
+
+- Le widget Menu de la semaine affiche par défaut le midi seul ; le réglage du widget permet soir seul ou midi et soir, sans modifier les données PretGo.
+- Mode compact actif par défaut : une ligne n'est masquée que si son texte (plat, allergènes, labels) est identique pour chacun des jours affichés. Un seul jour différent — menu de Noël — la garde visible partout ; si toutes les lignes seraient masquées, le menu reste affiché.
+- Emojis de plats par mots-clés français, insensibles à la casse, aux accents et au pluriel : une trentaine d'entrées, et aucune icône quand aucun mot ne correspond.
+- Texte des plats porté à environ 32 px plein écran 1920 (15 px auparavant) et ajustement automatique de la hauteur, rejoué quand la place change (bandeau d'état, rotation, redimensionnement) : à l'échelle 2× en plein écran, aucune colonne ne déborde ; dans une cellule plus petite que le menu, la colonne défile au lieu d'être rognée.
+
+---
+
+### v3.17.0 — 2026-12-07
+
+#### Retrait définitif de CalDAV
+
+- Le type de source Nextcloud CalDAV et le widget calendrier sont retirés ; la source « Calendrier Fablab » et son cache sont supprimés au démarrage, sans toucher aux autres sources ni aux autres widgets.
+- Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent.
+
+---
+
+### v3.16.4 — 2026-12-07
+
+#### Menu de la semaine : lisibilité TV et états propres
+
+- Menu de la semaine : le cache est indexé par lundi ; au passage de semaine, FabBoard redemande la nouvelle semaine au lieu de servir l'ancienne ou d'afficher une erreur
+- Le texte suit la largeur réelle du widget (plus grand plein écran 1920, compact en demi-largeur) ; à l'échelle 2×, la colonne du jour défile
+- Les états vide et refus de droit des deux widgets PretGo utilisent Bootstrap Icons et ont été relus à 1920×1080, sans débordement de page
+
+---
+
+### v3.16.3 — 2026-12-07
+
+#### Entretien : résolveur de GIF protégé contre le DNS rebinding
+
+- Le résolveur de GIF épingle l'adresse DNS validée pour la connexion réelle et refuse aussi le CGNAT, le site-local IPv6 et les métadonnées cloud (Alibaba, Oracle) : un domaine public qui résout vers le loopback, le LAN ou ces adresses ne peut plus les joindre (DNS rebinding)
+
+---
+
+### v3.16.2 — 2026-12-07
+
+#### Nettoyage : styles morts
+
+- Retrait de règles CSS jamais appliquées : anciennes classes de police, états du widget GIF, animation d'apparition et surcharge d'affichage.
+- Aucun changement d'affichage : aucun template ni script ne générait ces classes.
+
+---
+
+### v3.16.1 — 2026-12-07
+
+#### Sécurité : résolution de GIF bornée
+
+- Le résolveur de GIF refuse les adresses internes (loopback, réseau local, métadonnées cloud) et les redirections vers celles-ci.
+- Chaque saut de redirection est validé et la réponse distante est bornée en taille.
+
+---
+
+### v3.16.0 — 2026-12-06
+
+#### Connexion FabDesk (OIDC) optionnelle
+
+- FabBoard peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.
+- Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur.
+
+---
+
+### v3.15.2 — 2026-12-06
+
+#### Socle OIDC partagé (inactif)
+
+- Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.
+- Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED.
+
+---
+
+### v3.15.1 — 2026-12-06
+
+#### Jeton PretGo automatique et widgets indisponibles sans jeton
+
+- Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Sans jeton, FabBoard démarre quand même : les widgets Tournée du jour et Menu de la semaine restent en état indisponible, les autres widgets continuent de fonctionner et un avertissement explicite est écrit dans le journal.
+- Documentation du jeton dans README.md, INSTALL_UBUNTU.md et FabBoard/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
+
+---
+
+### v3.15.0 — 2026-12-06
+
+#### Widgets Tournée et Menus PretGo
+
+- Deux nouveaux widgets, « Tournée du jour » et « Menu de la semaine », lisent en lecture seule la tournée Pronote et les menus de la semaine en cours exposés par PretGo. La tournée affiche les arrêts, salles, élèves, le compteur, un bandeau de sélection partielle et l'horodatage ; les menus affichent midi et soir, le jour courant, les allergènes et les labels qualité.
+- Le client PretGo commun est ajouté aux quatre copies vendored de fabsuite_core. Il utilise le jeton PRETGO_API_TOKEN, un délai court, une seule tentative et distingue explicitement donnée fraîche, donnée en cache et indisponible. FabBoard ne se connecte jamais à Pronote et ne stocke aucun identifiant Pronote.
+- Le proxy FabBoard garde un cache mémoire de 60 secondes par défaut et conserve la dernière donnée connue jusqu'à 24 h : les widgets affichent son âge au lieu d'une page vide. Une réponse de menus hors semaine courante est rejetée. PRETGO_URL et PRETGO_API_TOKEN sont configurables dans le compose et les .env.example, avec les défauts localhost, host.docker.internal et service pretgo selon le déploiement.
+- Tests : widgets serveur et rendu JavaScript avec données injectées, sélection partielle, semaine courante seulement, repli sur cache, PretGo indisponible, jeton refusé, contrat des quatre copies fabsuite_core et non-régression FabBoard.
+
+---
 
 ### v3.14.0 — 2026-12-05
 

@@ -5,6 +5,12 @@
 {% set bento_cols = (settings.get('grid_cols', '4')|int) * bento_unit %}
 
 {% block content %}
+{# Sélecteur de profil FabLab Suite : en haut à gauche du contenu, au-dessus
+   de l'en-tête de FabHome dont les boutons ne changent pas. #}
+<div class="fs-profil-barre">
+    {% include "fabsuite_profil/selecteur.html" %}
+</div>
+
 <!-- ═══ HEADER SYSTÈME ═══ -->
 <header class="system-header">
     <!-- Profil + Logo -->
@@ -39,8 +45,8 @@
             </div>
         </div>
         <div class="header-logo">
-            <i class="bi bi-house-heart"></i>
-            <span>FabHome</span>
+            <img class="header-logo-img" src="{{ url_for('static', filename='img/logo-home.png') }}"
+                 alt="FabHome" width="109" height="40">
         </div>
     </div>
 
@@ -122,7 +128,7 @@
     {% if pages|length > 0 and not (home_mode == 'launchpad' and pages|length == 1) %}
     <div class="page-tabs" id="pageTabs">
         {% for page in pages %}
-        <a href="/?page={{ page.id }}"
+        <a href="/tableau-de-bord?page={{ page.id }}"
            class="page-tab{% if page.id == current_page %} active{% endif %}"
            data-page-id="{{ page.id }}">
             <i class="bi {{ page.icon }}"></i>
@@ -185,7 +191,8 @@
                 <div class="group-links" data-group-id="{{ group.id }}">
                     {% for link in group.links %}
                     <div class="link-wrap" data-link-id="{{ link.id }}" draggable="false">
-                        <a href="{{ link.url }}" class="link-item" target="_blank" rel="noopener noreferrer">
+                        {% set link_target = link.url|window_target(suite_window_targets) %}
+                        <a href="{{ link.url }}" class="link-item" target="{{ link_target }}"{% if link_target == '_blank' %} rel="noopener noreferrer"{% endif %}>
                             <div class="link-icon">
                                 {% if link.icon.startswith('http') or link.icon.startswith('/') %}
                                 <img src="{{ link.icon }}" alt="">
@@ -263,14 +270,6 @@
                     <div class="gw-health-item"><i class="bi bi-memory"></i> <span class="gw-health-value">--%</span></div>
                     <div class="gw-health-item"><i class="bi bi-device-hdd"></i> <span class="gw-health-value">--%</span></div>
                 </div>
-                {% elif gw.type == 'calendar' %}
-                <div class="gw-card-body gw-calendar">
-                    <div class="widget-cal-header">
-                        <i class="bi bi-calendar3"></i>
-                        <span>Calendrier</span>
-                    </div>
-                    <div class="calendar-events gw-calendar-events"></div>
-                </div>
                 {% elif gw.type == 'camera' %}
                 {% set cam_url = gw.config.get('camera_url', '') %}
                 <div class="gw-card-body gw-camera" data-camera-url="{{ cam_url }}">
@@ -286,9 +285,10 @@
                 {% set sc_name = gw.config.get('name', 'Raccourci') %}
                 {% set sc_url = gw.config.get('url', '') %}
                 {% set sc_icon = gw.config.get('icon', 'bi-box-arrow-up-right') %}
+                {% set sc_target = sc_url|window_target(suite_window_targets) %}
                 <div class="gw-card-body gw-shortcut">
                     <a href="{{ sc_url if sc_url else '#' }}" class="gw-shortcut-link"
-                       {% if sc_url %}target="_blank" rel="noopener noreferrer"{% endif %}
+                       {% if sc_url %}target="{{ sc_target }}"{% if sc_target == '_blank' %} rel="noopener noreferrer"{% endif %}{% endif %}
                        title="{{ sc_name }}">
                         <div class="gw-shortcut-icon" aria-hidden="true">
                             {% if sc_icon.startswith('http') or sc_icon.startswith('/') %}
@@ -316,7 +316,7 @@
                                 <i class="bi {{ sa.icon }}"></i>
                             </div>
                             <div class="suite-app-info">
-                                <a href="{{ sa.browser_url }}" target="_blank" class="suite-app-name">{{ sa.name }}</a>
+                                <a href="{{ sa.browser_url }}" target="fabsuite-{{ sa.app_id }}" data-suite-tab="{{ sa.app_id }}" class="suite-app-name">{{ sa.name }}</a>
                                 {% if sa.app_id == 'fabboard' %}
                                 <a href="{{ (sa.browser_url or sa.url).rstrip('/') }}/parametres" target="_blank" class="suite-app-desc" style="text-decoration: underline;">
                                     Paramètres FabBoard
@@ -603,7 +603,6 @@
                         <select class="form-select" name="type" id="gridWidgetType" required>
                             <option value="">-- Choisir --</option>
                             <option value="note">📝 Note</option>
-                            <option value="calendar">📅 Calendrier</option>
                             <option value="camera">📷 Caméra</option>
                             <option value="service">🔌 Service</option>
                             <option value="shortcut">🖇️ Icône lien</option>
@@ -644,7 +643,6 @@
                             <option value="{{ svc.id }}">{{ svc.name }} ({{ svc.type }})</option>
                             {% endfor %}
                         </select>
-                        <small class="form-text text-muted">Ajoutez vos services dans Réglages > Services</small>
                     </div>
 
                     <div class="mb-3" id="widgetConfigShortcut" style="display: none;">
@@ -719,7 +717,7 @@
 
 <!-- MODAL RÉGLAGES -->
 <div class="modal fade" id="settingsModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog">
         <div class="modal-content">
             <form id="settingsForm">
                 <div class="modal-header">
@@ -732,285 +730,22 @@
                             <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#stAppearance" type="button">Apparence</button>
                         </li>
                         <li class="nav-item">
-                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stWidgets" type="button">Widgets</button>
-                        </li>
-                        <li class="nav-item">
-                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stServices" type="button">Services</button>
-                        </li>
-                        <li class="nav-item">
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stData" type="button">Données</button>
-                        </li>
-                        <li class="nav-item">
-                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#stIcons" type="button">Icônes</button>
                         </li>
                     </ul>
                     <div class="tab-content">
                         <div class="tab-pane fade show active" id="stAppearance">
                             <div class="mb-3">
-                                <label class="form-label">Titre de la page</label>
-                                <input type="text" class="form-control" name="title"
-                                       value="{{ settings.get('title', '') }}">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Accueil</label>
-                                <select class="form-select" name="home_mode">
-                                    <option value="grid" {% if settings.get('home_mode', 'grid') != 'launchpad' %}selected{% endif %}>Grille de liens</option>
-                                    <option value="launchpad" {% if settings.get('home_mode') == 'launchpad' %}selected{% endif %}>Launchpad FabSuite</option>
-                                </select>
-                                <div class="form-text">Le launchpad met en avant les applications FabSuite et leur statut.</div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Illustrations des applications</label>
-                                <div class="form-text mb-2">Une image de fond plein cadre illustre chaque carte du launchpad. L'opacité se règle application par application ; le flou, le voile coloré et le vignettage se règlent pour toutes les illustrations.</div>
-                                <div class="mb-2">
-                                    <label class="form-label mb-1" for="launchpad-vignette">Vignettage des illustrations</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <input type="range" class="form-range" id="launchpad-vignette"
-                                               name="launchpad_vignette" min="0" max="80" step="5"
-                                               value="{{ settings.get('launchpad_vignette', '80') }}"
-                                               data-launchpad-vignette>
-                                        <output data-launchpad-vignette-value>{{ settings.get('launchpad_vignette', '80') }} %</output>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label mb-1" for="launchpad-blur">Flou des illustrations</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <input type="range" class="form-range" id="launchpad-blur"
-                                               name="launchpad_blur" min="0" max="10" step="1"
-                                               value="{{ settings.get('launchpad_blur', '3') }}"
-                                               data-launchpad-blur>
-                                        <output data-launchpad-blur-value>{{ settings.get('launchpad_blur', '3') }} px</output>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label mb-1" for="launchpad-tint">Voile coloré</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <input type="range" class="form-range" id="launchpad-tint"
-                                               name="launchpad_tint" min="0" max="50" step="1"
-                                               value="{{ settings.get('launchpad_tint', '30') }}"
-                                               data-launchpad-tint>
-                                        <output data-launchpad-tint-value>{{ settings.get('launchpad_tint', '30') }} %</output>
-                                    </div>
-                                </div>
-                                {% if launchpad_apps %}
-                                <ul class="launchpad-bg-list">
-                                    {% for app in launchpad_apps %}
-                                    <li class="launchpad-bg-row" data-app-bg-row data-app-id="{{ app.id }}"
-                                        data-bg-url="{{ app.background_url }}"
-                                        data-bg-custom="{{ 1 if app.background_custom else 0 }}">
-                                        <span class="launchpad-bg-thumb" aria-hidden="true"
-                                              style="background-image: url('{{ app.background_url }}');"></span>
-                                        <div class="launchpad-bg-meta">
-                                            <span class="launchpad-bg-name">{{ app.name }}</span>
-                                            <div class="launchpad-bg-controls">
-                                                <label class="btn btn-sm btn-outline-secondary mb-0">
-                                                    <i class="bi bi-image" aria-hidden="true"></i>
-                                                    <span data-app-bg-label>{% if app.background_custom %}Changer{% else %}Choisir{% endif %}</span>
-                                                    <input type="file" class="visually-hidden" data-app-bg-file
-                                                           accept="image/png,image/jpeg,image/webp">
-                                                </label>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary"
-                                                        data-app-bg-remove {% if not app.background_custom %}hidden{% endif %}>Retirer</button>
-                                            </div>
-                                            <div class="launchpad-bg-opacity">
-                                                <input type="range" class="form-range" min="0" max="50" step="5"
-                                                       value="{{ app.background_opacity }}" data-app-bg-opacity
-                                                       aria-label="Opacité de l'illustration de {{ app.name }}">
-                                                <output data-app-bg-opacity-value>{{ app.background_opacity }} %</output>
-                                            </div>
-                                            <p class="launchpad-bg-status" data-app-bg-status aria-live="polite"></p>
-                                        </div>
-                                    </li>
-                                    {% endfor %}
-                                </ul>
-                                {% else %}
-                                <p class="form-text mb-0">Aucune application FabSuite enregistrée pour le launchpad.</p>
-                                {% endif %}
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Thème</label>
-                                <select class="form-select" name="theme">
-                                    <option value="dark" {% if settings.get('theme')=='dark' %}selected{% endif %}>🌙 Sombre</option>
-                                    <option value="light" {% if settings.get('theme')=='light' %}selected{% endif %}>☀️ Clair</option>
-                                    <option value="nord" {% if settings.get('theme')=='nord' %}selected{% endif %}>🧊 Nord</option>
-                                    <option value="dracula" {% if settings.get('theme')=='dracula' %}selected{% endif %}>🧛 Dracula</option>
-                                    <option value="ocean" {% if settings.get('theme')=='ocean' %}selected{% endif %}>🌊 Océan</option>
-                                    <option value="forest" {% if settings.get('theme')=='forest' %}selected{% endif %}>🌲 Forêt</option>
-                                    <option value="sunset" {% if settings.get('theme')=='sunset' %}selected{% endif %}>🌅 Coucher de soleil</option>
-                                    <option value="custom" {% if settings.get('theme')=='custom' %}selected{% endif %}>🎨 Personnalisé</option>
+                                <label class="form-label" for="settingsTheme">Thème</label>
+                                <select class="form-select" name="theme" id="settingsTheme">
+                                    {% if settings.get('theme', 'auto') not in ('auto', 'dark', 'light') %}
+                                    <option value="{{ settings.get('theme') }}" selected disabled>{{ theme_labels.get(settings.get('theme'), 'Ancien thème') }}</option>
+                                    {% endif %}
+                                    <option value="auto" {% if settings.get('theme', 'auto') == 'auto' %}selected{% endif %}>Auto (système)</option>
+                                    <option value="dark" {% if settings.get('theme') == 'dark' %}selected{% endif %}>Sombre</option>
+                                    <option value="light" {% if settings.get('theme') == 'light' %}selected{% endif %}>Clair</option>
                                 </select>
                             </div>
-                            <div id="customThemeOptions" class="mb-3" style="display:{% if settings.get('theme')=='custom' %}block{% else %}none{% endif %}">
-                                <div class="row g-2">
-                                    <div class="col-6">
-                                        <label class="form-label small">Couleur d'accent</label>
-                                        <input type="color" class="form-control form-control-color w-100" name="custom_accent"
-                                               value="{{ settings.get('custom_accent', '#ff6b35') }}">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small">Fond</label>
-                                        <input type="color" class="form-control form-control-color w-100" name="custom_bg"
-                                               value="{{ settings.get('custom_bg', '#0f0f1a') }}">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small">Carte</label>
-                                        <input type="color" class="form-control form-control-color w-100" name="custom_card_bg"
-                                               value="{{ settings.get('custom_card_bg', '#1a1a2e') }}">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small">Texte</label>
-                                        <input type="color" class="form-control form-control-color w-100" name="custom_text"
-                                               value="{{ settings.get('custom_text', '#e0e0e0') }}">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Image de fond</label>
-                                <div class="input-group mb-1">
-                                    <input type="text" class="form-control" name="background_url"
-                                           value="{{ settings.get('background_url', '') }}"
-                                           placeholder="https://exemple.com/fond.jpg">
-                                    <label class="btn btn-outline-secondary" title="Upload image">
-                                        <i class="bi bi-upload"></i>
-                                        <input type="file" accept="image/*" id="bgUploadInput" class="d-none">
-                                    </label>
-                                </div>
-                                <div class="form-text">URL ou upload (max 2 Mo)</div>
-                            </div>
-                        </div>
-                        <div class="tab-pane fade" id="stWidgets">
-                            <p class="text-muted mb-3 small">Widgets affichés dans le header. Désactivez ceux que vous ne souhaitez pas voir.</p>
-                            {% set wc = widgets.get('clock', {}) %}
-                            {% set ws = widgets.get('search', {}) %}
-                            {% set ww = widgets.get('weather', {}) %}
-                            {% set wwc = ww.config if ww and ww.config else {} %}
-                            <div class="settings-widget-row">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <strong><i class="bi bi-clock"></i> Horloge</strong>
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" name="clock_enabled"
-                                               {% if wc and wc.enabled %}checked{% endif %}>
-                                    </div>
-                                </div>
-                                <small class="form-text text-muted">Date et heure dans le header</small>
-                            </div>
-                            <div class="settings-widget-row">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <strong><i class="bi bi-search"></i> Barre de recherche</strong>
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" name="search_enabled"
-                                               {% if ws and ws.enabled %}checked{% endif %}>
-                                    </div>
-                                </div>
-                                <select class="form-select form-select-sm mt-2" name="search_provider">
-                                    {% set sp = settings.get('search_provider', 'google') %}
-                                    <option value="google" {% if sp=='google' %}selected{% endif %}>Google</option>
-                                    <option value="duckduckgo" {% if sp=='duckduckgo' %}selected{% endif %}>DuckDuckGo</option>
-                                    <option value="bing" {% if sp=='bing' %}selected{% endif %}>Bing</option>
-                                    <option value="startpage" {% if sp=='startpage' %}selected{% endif %}>Startpage</option>
-                                </select>
-                            </div>
-                            <div class="settings-widget-row">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <strong><i class="bi bi-cloud-sun"></i> Météo</strong>
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" name="weather_enabled"
-                                               {% if ww and ww.enabled %}checked{% endif %}>
-                                    </div>
-                                </div>
-                                <div class="row g-2 mt-1">
-                                    <div class="col-12">
-                                        <input type="text" class="form-control form-control-sm" name="weather_city"
-                                               value="{{ wwc.get('city', 'Nancy') }}" placeholder="Ville">
-                                    </div>
-                                    <div class="col-6">
-                                        <input type="number" class="form-control form-control-sm" name="weather_lat"
-                                               value="{{ wwc.get('latitude', 48.69) }}" step="0.01" placeholder="Latitude">
-                                    </div>
-                                    <div class="col-6">
-                                        <input type="number" class="form-control form-control-sm" name="weather_lon"
-                                               value="{{ wwc.get('longitude', 6.18) }}" step="0.01" placeholder="Longitude">
-                                    </div>
-                                </div>
-                            </div>
-                            {% set wh = widgets.get('health', {}) %}
-                            <div class="settings-widget-row">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <strong><i class="bi bi-speedometer2"></i> Santé serveur</strong>
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" name="health_enabled"
-                                               {% if wh and wh.enabled %}checked{% endif %}>
-                                    </div>
-                                </div>
-                                <small class="form-text text-muted">CPU, RAM et disque du serveur</small>
-                            </div>
-                            <hr>
-                            <div class="settings-widget-row">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <strong><i class="bi bi-arrow-repeat"></i> Rafraîchissement auto</strong>
-                                </div>
-                                <small class="form-text text-muted">Intervalle de mise à jour des widgets services</small>
-                                <select class="form-select form-select-sm mt-2" name="refresh_interval">
-                                    {% set ri = settings.get('refresh_interval', '30') %}
-                                    <option value="5" {% if ri=='5' %}selected{% endif %}>5 secondes</option>
-                                    <option value="10" {% if ri=='10' %}selected{% endif %}>10 secondes</option>
-                                    <option value="15" {% if ri=='15' %}selected{% endif %}>15 secondes</option>
-                                    <option value="30" {% if ri=='30' %}selected{% endif %}>30 secondes</option>
-                                    <option value="60" {% if ri=='60' %}selected{% endif %}>60 secondes</option>
-                                    <option value="0" {% if ri=='0' %}selected{% endif %}>Désactivé</option>
-                                </select>
-                            </div>
-                            <hr>
-                            <p class="text-muted mb-3 small"><strong>Connexions</strong> — Paramètres utilisés par les widgets du dashboard.</p>
-                            <div class="settings-widget-row">
-                                <strong><i class="bi bi-calendar3"></i> Calendrier CalDAV</strong>
-                                <div class="row g-2 mt-1">
-                                    <div class="col-12">
-                                        <input type="text" class="form-control form-control-sm" name="caldav_url"
-                                               value="{{ settings.get('caldav_url', '') }}" 
-                                               placeholder="https://nextcloud.exemple.com/remote.php/dav">
-                                    </div>
-                                    <div class="col-6">
-                                        <input type="text" class="form-control form-control-sm" name="caldav_username"
-                                               value="{{ settings.get('caldav_username', '') }}" 
-                                               placeholder="Utilisateur">
-                                    </div>
-                                    <div class="col-6">
-                                        <input type="password" class="form-control form-control-sm" name="caldav_password"
-                                               value=""
-                                               placeholder="{% if settings.get('has_caldav_password') %}Défini — laisser vide pour conserver{% else %}Mot de passe{% endif %}">
-                                    </div>
-                                </div>
-                                <div class="form-check mt-2">
-                                    <input class="form-check-input" type="checkbox" name="clear_caldav_password" id="clearCaldavPassword" value="1">
-                                    <label class="form-check-label small" for="clearCaldavPassword">Effacer le mot de passe enregistré</label>
-                                </div>
-                                <small class="form-text text-muted">Connexion CalDAV — ajoutez un widget Calendrier sur le dashboard pour voir les événements</small>
-                            </div>
-                        </div>
-                        <div class="tab-pane fade" id="stServices">
-                            <p class="text-muted mb-3">Intégrations API — ajoutez des services pour afficher leurs informations sur la page d'accueil.</p>
-                            <div id="servicesList">
-                                {% for svc in services %}
-                                <div class="settings-widget-row" data-service-id="{{ svc.id }}">
-                                    <div class="d-flex align-items-center justify-content-between">
-                                        <strong>{{ svc.name }}</strong>
-                                        <div class="d-flex gap-1">
-                                            <button type="button" class="btn btn-sm btn-outline-primary" data-action="edit-service" data-id="{{ svc.id }}">
-                                                <i class="bi bi-pencil"></i>
-                                            </button>
-                                            <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-service" data-id="{{ svc.id }}">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <small class="text-muted">{{ svc.type }} — {{ svc.url }}</small>
-                                </div>
-                                {% endfor %}
-                            </div>
-                            <button type="button" class="btn btn-outline-primary w-100 mt-2" data-action="new-service">
-                                <i class="bi bi-plus-lg"></i> Ajouter un service
-                            </button>
                         </div>
                         <div class="tab-pane fade" id="stData">
                             <div class="settings-widget-row">
@@ -1029,88 +764,11 @@
                                 </label>
                             </div>
                         </div>
-
-                        <div class="tab-pane fade" id="stIcons">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <strong><i class="bi bi-images"></i> Bibliothèque d'icônes</strong>
-                                <label class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-plus-lg"></i> Ajouter
-                                    <input type="file" accept="image/*" class="d-none" id="libraryIconUpload">
-                                </label>
-                            </div>
-                            <p class="text-muted small mb-2">Images uploadées utilisables comme icônes dans les widgets Raccourci.</p>
-                            <div id="iconLibraryGrid" class="row g-2" style="max-height:340px;overflow-y:auto">
-                                <div class="text-muted small text-center py-3"><i class="bi bi-arrow-clockwise"></i> Chargement...</div>
-                            </div>
-                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Enregistrer</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- MODAL SERVICE -->
-<div class="modal fade" id="serviceModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form id="serviceForm">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="serviceModalTitle">Ajouter un service</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Nom</label>
-                        <input type="text" class="form-control" name="name" required maxlength="100">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Type</label>
-                        <select class="form-select" name="type">
-                            <option value="generic">Générique (JSON)</option>
-                            <optgroup label="Impression 3D">
-                            <option value="repetier">Repetier-Server</option>
-                            </optgroup>
-                            <optgroup label="Infrastructure">
-                            <option value="docker">Docker</option>
-                            <option value="portainer">Portainer</option>
-                            <option value="proxmox">Proxmox</option>
-                            <option value="truenas">TrueNAS</option>
-                            <option value="uptimekuma">Uptime Kuma</option>
-                            </optgroup>
-                            <optgroup label="Réseau">
-                            <option value="pihole">Pi-hole</option>
-                            <option value="adguard">AdGuard Home</option>
-                            </optgroup>
-                            <optgroup label="Médias">
-                            <option value="plex">Plex</option>
-                            <option value="radarr">Radarr</option>
-                            <option value="sonarr">Sonarr</option>
-                            </optgroup>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">URL</label>
-                        <input type="text" class="form-control" name="url" required maxlength="2000"
-                               placeholder="http://192.168.1.x:port">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Clé API <small class="text-muted">(optionnel)</small></label>
-                        <input type="text" class="form-control" name="api_key" maxlength="500" value=""
-                               placeholder="Clé API">
-                        <div class="form-check mt-2" id="clearApiKeyRow" style="display:none">
-                            <input class="form-check-input" type="checkbox" name="clear_api_key" id="clearApiKey" value="1">
-                            <label class="form-check-label small" for="clearApiKey">Effacer la clé API enregistrée</label>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary">Enregistrer</button>
                 </div>
             </form>
         </div>

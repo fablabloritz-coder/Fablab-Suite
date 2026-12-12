@@ -18,15 +18,19 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
+from routes.oidc import init_oidc_sso
 from scheduler import email_scheduler
+from password_reset import smtp_configured
 import os
 import gzip
+import mimetypes
 
 # ============================================================
 #  CRÉATION DE L'APPLICATION
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
@@ -144,6 +148,18 @@ if not os.path.exists(_AUTH_MIGRATION_MARKER):
     _legacy_hash = get_setting('admin_password')
     _legacy_must_change = get_setting('password_changed', '0') != '1'
 
+
+def _forgot_password_url():
+    """N'affiche le lien que si l'email de récupération est configuré."""
+    try:
+        conn = get_db()
+        try:
+            return '/mot-de-passe-oublie' if smtp_configured(conn) else None
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
 init_admin_auth(
     app,
     data_dir=DATA_DIR,
@@ -153,7 +169,25 @@ init_admin_auth(
     legacy_hash=_legacy_hash,
     legacy_must_change=_legacy_must_change,
     csrf_exempt_endpoints=CSRF_EXEMPT_ENDPOINTS,
+    forgot_password_url=_forgot_password_url,
+    logo_url='/static/img/combo_pretgo.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Les prêts et les réservations restent des
+    # pages normales.
+    admin_zone_paths=(
+        '/admin/reglages',
+        '/admin/champs-personnalises',
+        '/admin/sauvegarder',
+        '/admin/restaurer',
+        '/admin/reset-db',
+        '/admin/reset-db-partiel',
+        '/admin/generer-demo',
+    ),
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 # Le marqueur evite de reimporter l'ancien hash apres une reinitialisation
 # volontaire (suppression de data/admin_auth.json).
@@ -203,6 +237,7 @@ if __name__ == '__main__':
     import signal
     import subprocess
     import sys
+    from fabsuite_core.config import debug_enabled
 
     PORT = 5000
 
@@ -245,4 +280,4 @@ if __name__ == '__main__':
         from waitress import serve
         serve(app, host='0.0.0.0', port=PORT, threads=4)
     except ImportError:
-        app.run(host='0.0.0.0', port=PORT, debug=False)
+        app.run(host='0.0.0.0', port=PORT, debug=debug_enabled())

@@ -1,8 +1,15 @@
 """PretGo — Blueprint : admin"""
 from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, send_file, session, url_for, current_app
 from database import init_db, reset_db, get_setting, set_setting, DATA_DIR, DOCUMENTS_DIR, BACKUP_DIR
-from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, calcul_depassement_heures, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
+from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, retard_pret, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
 from fabsuite_core.auth import change_current_password
+from pronote_config import (
+    PronoteConfigError,
+    build_test_config,
+    describe_sources,
+    save_config as save_pronote_config,
+)
+from pronote_connection_test import check_connection
 from datetime import datetime, timedelta
 import csv
 import io
@@ -234,6 +241,34 @@ def admin_reglages():
                     flash('Veuillez entrer une valeur positive.', 'danger')
             except ValueError:
                 flash('Veuillez entrer une valeur numérique valide.', 'danger')
+
+        elif action == 'pronote_config':
+            # Le mot de passe n'est jamais reaffiche, journalise ni renvoye :
+            # un champ vide conserve celui deja stocke en base.
+            try:
+                save_pronote_config(
+                    url=request.form.get('pronote_url', ''),
+                    username=request.form.get('pronote_username', ''),
+                    password=request.form.get('pronote_password', ''),
+                    space=request.form.get('pronote_space', 'viescolaire'),
+                    account_pin=request.form.get('pronote_account_pin', ''),
+                    device_name=request.form.get('pronote_device_name', ''),
+                )
+            except PronoteConfigError as exc:
+                flash(str(exc), 'danger')
+            else:
+                # Une erreur Pronote en cache ne doit pas survivre a la
+                # correction de la configuration.
+                from menus_service import clear_cache as clear_menus_cache
+                from tournee_service import clear_cache as clear_tournee_cache
+
+                clear_tournee_cache()
+                clear_menus_cache()
+                flash(
+                    'Connexion Pronote enregistrée dans la base PretGo. '
+                    'Le mot de passe ne sera plus jamais réaffiché.',
+                    'success',
+                )
 
         elif action == 'changer_mdp':
             ancien = request.form.get('ancien_mdp', '')
@@ -597,7 +632,31 @@ def admin_reglages():
                            rappel_email_scheduler_heure=get_setting('rappel_email_scheduler_heure', '09'),
                            rappel_email_scheduler_minute=get_setting('rappel_email_scheduler_minute', '00'),
                            rappel_email_scheduler_jours=get_setting('rappel_email_scheduler_jours', 'mon,tue,wed,thu,fri'),
-                           rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'))
+                           rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'),
+                           pronote=describe_sources())
+
+
+@bp.route('/admin/reglages/pronote/test', methods=['POST'])
+@admin_required
+def admin_pronote_test():
+    """Teste la connexion Pronote sans rien enregistrer (lecture seule)."""
+    try:
+        config = build_test_config(
+            url=request.form.get('pronote_url', ''),
+            username=request.form.get('pronote_username', ''),
+            password=request.form.get('pronote_password', ''),
+            space=request.form.get('pronote_space', 'viescolaire'),
+            account_pin=request.form.get('pronote_account_pin', ''),
+            device_name=request.form.get('pronote_device_name', ''),
+        )
+    except PronoteConfigError as exc:
+        response = jsonify({'ok': False, 'code': exc.code, 'message': str(exc)})
+        response.status_code = 400
+    else:
+        response = jsonify(check_connection(config))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['Pragma'] = 'no-cache'
+    return response
 
 
 def _relancer_rappel_pret(conn, pret_id, rappel_mode):
@@ -1477,20 +1536,14 @@ def statistiques():
     duree_moy_heures = round(duree_moyenne['duree_moy_h'] or 0, 1)
 
     # ── Taux de retour à l'heure ──
-    duree_def = float(get_setting('duree_alerte_defaut', '7'))
-    unite_def = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
     prets_retournes_list = conn.execute('''
-        SELECT date_emprunt, date_retour, duree_pret_heures, duree_pret_jours, date_retour_prevue
+        SELECT date_emprunt, date_retour, duree_pret_heures, duree_pret_jours,
+               date_retour_prevue, type_duree
         FROM prets WHERE retour_confirme = 1 AND date_retour IS NOT NULL
     ''').fetchall()
     retours_a_lheure = 0
     for p in prets_retournes_list:
-        depasse, _ = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_def, _unite_defaut=unite_def,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        depasse, _ = retard_pret(p)
         if not depasse:
             retours_a_lheure += 1
     taux_ponctualite = round((retours_a_lheure / len(prets_retournes_list) * 100) if prets_retournes_list else 0, 1)

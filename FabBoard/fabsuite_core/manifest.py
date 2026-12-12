@@ -27,6 +27,8 @@ Usage :
 from datetime import datetime
 from flask import Blueprint, jsonify, request
 
+from . import sso_mode
+
 
 def create_fabsuite_blueprint(
     app_id,
@@ -129,7 +131,11 @@ def create_fabsuite_blueprint(
             else:
                 ok = True
             if ok:
-                return jsonify({"status": "ok"})
+                charge = {"status": "ok"}
+                # État SSO / local / secours et avertissement de secours :
+                # lecture en cache uniquement, jamais d'appel réseau ici.
+                charge.update(sso_mode.etat_pour_sante())
+                return jsonify(charge)
             else:
                 return jsonify({"status": "error"}), 503
         except Exception:

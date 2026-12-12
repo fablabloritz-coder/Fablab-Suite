@@ -1,0 +1,5 @@
+# Diagnostic Pronote uniquement — ne fait pas partie des dependances des applications.
+# 2.15.7 + correctif local estResponsable (voir pronotepy_compat.py).
+pronotepy>=2.15.7,<3
+requests>=2.31,<3
+pycryptodome>=3.19,<4

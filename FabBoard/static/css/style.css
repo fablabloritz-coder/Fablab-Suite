@@ -116,22 +116,6 @@ body {
     box-shadow: 0 4px 20px rgba(0,0,0,0.2);
 }
 
-/* Animations */
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.fade-in {
-    animation: fadeIn 0.3s ease-out;
-}
-
 /* MODE CLAIR */
 body.light-mode {
     background: #ffffff;
@@ -207,4 +191,324 @@ body.light-mode .table {
 
 #source-type-help {
     min-height: 1.25rem;
+}
+
+/* ============================================================
+   COQUILLE COMMUNE FABLAB SUITE
+   En-tete encre 64 px + filet 5 px violet FabBoard, contenu pleine largeur,
+   cartes bordees, pied 44 px a deux zones. L'ecran TV garde son
+   plein ecran : ces regles ne s'appliquent qu'aux pages .fb-page.
+   ============================================================ */
+:root {
+    --fb-ink: var(--fs-ink, #292d30);
+    --fb-accent: #6b21a8;
+    --fb-accent-fort: #581c87;
+    --fb-border-clair: var(--fs-border, #e3e5ea);
+    --fb-text-muted: #667085;
+}
+
+/* ── En-tete ─────────────────────────────────────────────── */
+.navbar.fb-entete,
+body.light-mode .navbar.fb-entete {
+    background: var(--fb-ink) !important;
+    border-bottom: 5px solid var(--fb-accent);
+    box-shadow: none;
+    min-height: 64px;
+    padding: 0;
+    overflow: visible;
+}
+
+.fb-entete .fb-entete-boite {
+    min-height: 64px;
+    padding: 0 24px;
+    gap: 12px;
+}
+
+.fb-entete .fb-marque {
+    display: flex;
+    align-items: center;
+    margin: 0 16px 0 0;
+    padding: 0;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.fb-entete .fb-logo {
+    display: block;
+    width: auto;
+    height: 40px;
+}
+
+.fb-entete .navbar-toggler {
+    border: 0;
+    padding: 10px;
+}
+
+.fb-entete .navbar-toggler:focus {
+    box-shadow: 0 0 0 3px rgba(107, 33, 168, 0.45);
+}
+
+.fb-entete .navbar-nav {
+    align-items: center;
+    gap: 2px;
+}
+
+.fb-entete .nav-link,
+body.light-mode .fb-entete .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    padding: 0 0.6rem !important;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.8) !important;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.fb-entete .nav-link:hover,
+.fb-entete .nav-link:focus-visible,
+body.light-mode .fb-entete .nav-link:hover,
+body.light-mode .fb-entete .nav-link:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff !important;
+}
+
+.fb-entete .nav-link.active,
+body.light-mode .fb-entete .nav-link.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff !important;
+}
+
+.fb-entete .nav-link:focus-visible {
+    outline: 2px solid var(--fb-accent);
+    outline-offset: 1px;
+}
+
+.fb-entete .btn-outline-light,
+body.light-mode .fb-entete .btn-outline-light {
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #fff;
+}
+
+.fb-entete .btn-outline-light:hover,
+body.light-mode .fb-entete .btn-outline-light:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.7);
+    color: #fff;
+}
+
+.fb-droite {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 12px;
+}
+
+/* ── Compte : une seule fois, a droite ───────────────────── */
+.fb-compte {
+    display: flex;
+    align-items: center;
+    margin-left: 4px;
+}
+
+.fb-compte .fs-profil {
+    position: relative;
+}
+
+.fb-compte .fs-profil-bouton {
+    min-height: 44px;
+    padding: 6px 9px 6px 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    color: #fff;
+    box-shadow: none;
+}
+
+.fb-compte .fs-profil-bouton:hover,
+.fb-compte .fs-profil-bouton:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.fb-compte .fs-profil-bouton:focus-visible {
+    outline-color: var(--fb-accent);
+}
+
+.fb-compte .fs-profil-nom {
+    display: none;
+}
+
+.fb-compte .fs-profil-pastille {
+    width: 30px;
+    height: 30px;
+}
+
+.fb-compte .fs-profil-menu {
+    left: auto;
+    right: 0;
+}
+
+/* Deconnecte : le selecteur devient le bouton « Connexion » 44 px. */
+.fb-compte--invite .fs-profil-bouton {
+    min-height: 44px;
+    padding: 0 14px;
+    background: var(--fb-accent) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+}
+
+.fb-compte--invite .fs-profil-bouton:hover,
+.fb-compte--invite .fs-profil-bouton:focus-visible {
+    background: var(--fb-accent-fort) !important;
+    color: #fff !important;
+}
+
+.fb-compte--invite .fs-profil-pastille,
+.fb-compte--invite .fs-profil-chevron {
+    display: none;
+}
+
+.fb-compte--invite .fs-profil-nom {
+    display: inline;
+    font-size: 0;
+}
+
+.fb-compte--invite .fs-profil-nom::after {
+    content: "Connexion";
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+/* ── Contenu ─────────────────────────────────────────────── */
+.fb-contenu {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.fb-page .fb-contenu h1,
+.fb-page .fb-contenu h2 {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* ── Cartes ──────────────────────────────────────────────── */
+.fb-page .card,
+body.light-mode.fb-page .card {
+    border: 1px solid var(--fb-border-clair);
+    border-radius: 12px;
+    box-shadow: none;
+    transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.fb-page .fs-anim-bouton {
+    transition: transform 140ms ease, box-shadow 140ms ease,
+                background-color 140ms ease, border-color 140ms ease,
+                color 140ms ease;
+}
+
+/* L'editeur de slides garde ses trois colonnes et sa hauteur utile.
+   Sous 1200 px, slides.css passe en une colonne et laisse la page
+   defiler : on ne force pas de hauteur. */
+.fb-page .slides-container {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 1rem 32px;
+}
+
+@media (min-width: 1200.02px) {
+    .fb-page .slides-container {
+        height: calc(100vh - 138px);
+    }
+}
+
+/* ── Pied de page : 44 px, deux zones ────────────────────── */
+.fb-pied {
+    min-height: 44px;
+    margin-top: 24px;
+    border-top: 1px solid var(--fb-border-clair);
+    background: #ffffff;
+    color: var(--fb-text-muted);
+    font-size: 0.78rem;
+}
+
+.fb-pied-boite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    max-width: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 32px;
+}
+
+.fb-pied-marque {
+    color: #1f2328;
+    font-weight: 600;
+}
+
+.fb-pied-lien {
+    color: var(--fb-text-muted);
+    text-decoration: none;
+}
+
+.fb-pied-lien:hover,
+.fb-pied-lien:focus {
+    color: var(--fb-accent-fort);
+    text-decoration: none;
+}
+
+/* ── Repli ───────────────────────────────────────────────── */
+@media (max-width: 1399.98px) {
+    .fb-entete .navbar-collapse {
+        padding: 8px 0 14px;
+    }
+
+    .fb-entete .navbar-nav {
+        align-items: stretch;
+    }
+
+    .fb-entete .nav-link {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 0 0.75rem !important;
+    }
+
+    .fb-droite {
+        width: 100%;
+        justify-content: flex-end;
+        margin: 8px 0 0;
+        padding: 10px 0.75rem 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+}
+
+@media (max-width: 699.98px) {
+    .fb-entete .fb-entete-boite {
+        padding: 0 20px;
+    }
+
+    .fb-entete .fb-logo {
+        height: 34px;
+    }
+
+    .fb-contenu,
+    .fb-pied-boite {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+
+    .fb-page .slides-container {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
 }

@@ -353,7 +353,9 @@ function renderSlidesList() {
                 const nom = safeEscape(slide.nom || 'Sans nom');
                 const layoutNom = slide.layout_nom || 'Gabarit';
                 const temps = slide.temps_affichage || 30;
-                const ordre = slide.ordre || '';
+                // Le numéro suit la position affichée : un champ stocké
+                // gardait un trou (1, 3) après une suppression.
+                const ordre = index + 1;
                 const ecran = ecranDeSlide(slide);
                 const planningBadge = planningConfigure(slide)
                     ? '<span><i class="bi bi-calendar-check"></i> Planifiée</span>'
@@ -518,6 +520,15 @@ function selectSlide(slideId) {
 }
 
 // ========== APERÇU ==========
+function resetPreviewInfo() {
+    // Le pied d'aperçu garde le nom du dernier gabarit et sa durée : il doit
+    // revenir à l'état vide dès qu'aucune slide n'est sélectionnée.
+    const nom = document.getElementById('previewLayoutName');
+    const duree = document.getElementById('previewDuration');
+    if (nom) nom.textContent = 'Aucune slide';
+    if (duree) duree.textContent = '';
+}
+
 function renderPreview() {
     const slide = currentSlides.find(s => s.id === selectedSlideId);
     if (!slide) return;
@@ -1171,6 +1182,7 @@ async function deleteCurrentSlide() {
             </div>
         `;
         document.getElementById('btnDeleteSlide').style.display = 'none';
+        resetPreviewInfo();
         
         showToast('Slide supprimée', 'success');
         
@@ -1215,6 +1227,7 @@ async function deleteAllSlides() {
             </div>
         `;
         document.getElementById('btnDeleteSlide').style.display = 'none';
+        resetPreviewInfo();
 
         showToast('Toutes les slides ont été supprimées', 'success');
     } catch (error) {
@@ -1419,26 +1432,34 @@ const WIDGET_CONFIG_DEFINITIONS = {
             ECHELLE_FIELD
         ]
     },
-    calendrier: {
-        titre: 'Événements calendrier',
+    pretgo_tournee: {
+        titre: 'Tournée du jour',
         fields: [
-            { key: 'source_id', label: 'Source CalDAV', type: 'source_select', source_type: 'nextcloud_caldav', default: '' },
-            { key: 'nombre_max', label: "Nombre max d'événements", type: 'number', default: 10, min: 1, max: 30 },
-            { key: 'jours_avance', label: "Jours à l'avance", type: 'number', default: 7, min: 1, max: 60 },
-            { key: 'taille_texte', label: 'Taille du texte', type: 'select', options: [
-                { value: 'small', label: 'Petit' },
-                { value: 'normal', label: 'Normal' },
-                { value: 'large', label: 'Grand' },
-                { value: 'xlarge', label: 'Très grand' }
-            ], default: 'normal' },
-            { key: 'taille_cartes', label: 'Taille des cartes', type: 'select', options: [
-                { value: 'compact', label: 'Compact' },
-                { value: 'normal', label: 'Normal' },
-                { value: 'large', label: 'Grand' },
-                { value: 'xlarge', label: 'Très grand' }
-            ], default: 'normal' },
-            { key: 'afficher_date_dessus', label: 'Afficher la date au-dessus', type: 'checkbox', default: true },
-            { key: 'code_couleur_urgence', label: 'Code couleur urgence', type: 'checkbox', default: true },
+            { key: 'nombre_max_arrets', label: "Nombre max d'arrêts affichés", type: 'number', default: 10, min: 1, max: 30 },
+            { key: 'afficher_eleves', label: 'Afficher le nom des élèves', type: 'checkbox', default: true },
+            { key: 'tri', label: 'Ordre de la tournée', type: 'select', options: [
+                { value: 'heure_salle', label: 'Heure puis salle' },
+                { value: 'salle', label: 'Salle' },
+                { value: 'urgence', label: 'Urgence (retard)' },
+                { value: 'etablissement', label: "Ordre de l'établissement" }
+            ], default: 'heure_salle' },
+            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 120, min: 30, max: 3600 },
+            ECHELLE_FIELD
+        ]
+    },
+    pretgo_menus: {
+        titre: 'Menu de la semaine',
+        fields: [
+            { key: 'service', label: 'Service affiché', type: 'select', options: [
+                { value: 'midi', label: 'Midi seul' },
+                { value: 'soir', label: 'Soir seul' },
+                { value: 'les_deux', label: 'Midi et soir' }
+            ], default: 'midi' },
+            { key: 'mode_compact', label: 'Mode compact : masquer les lignes identiques chaque jour', type: 'checkbox', default: true },
+            { key: 'afficher_weekend', label: 'Afficher samedi et dimanche', type: 'checkbox', default: false },
+            { key: 'afficher_allergenes', label: 'Afficher les allergènes', type: 'checkbox', default: true },
+            { key: 'afficher_labels', label: 'Afficher les labels qualité', type: 'checkbox', default: true },
+            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 300, min: 30, max: 3600 },
             ECHELLE_FIELD
         ]
     },

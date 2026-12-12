@@ -69,10 +69,149 @@ docker compose up -d --build
 ## Utilisation
 
 1. Ouvrir `http://<IP-SERVEUR>:3001` (Docker) ou `http://<IP-SERVEUR>:3000` (lancement Python direct) dans le navigateur
-2. Cliquer sur l'**engrenage** en bas à droite pour accéder à l'administration
-3. **Onglet Groupes & Liens** : créer des groupes, ajouter des liens, les réordonner
-4. **Onglet Widgets** : activer/désactiver horloge, recherche, météo, message d'accueil
-5. **Onglet Apparence** : titre, thème sombre/clair, image de fond
+2. La page d'accueil est un **lanceur** : les quatre outils de la suite, les raccourcis web et l'alerte du jour (voir ci-dessous)
+3. Le tableau de bord configurable reste disponible sur `/tableau-de-bord` ; son **engrenage** ouvre l'administration
+4. **Onglet Groupes & Liens** : créer des groupes, ajouter des liens, les réordonner
+5. **Onglet Widgets** : activer/désactiver horloge, recherche, météo, message d'accueil
+6. **Onglet Apparence** : titre, thème sombre/clair, image de fond
+
+## Lanceur (page d'accueil)
+
+`/` affiche le lanceur : barre haute « Loritz'Labs » et date du jour, accueil
+personnalisé, bandeau « ce qui presse aujourd'hui », tuiles des quatre outils
+(PretGo, Fabtrack, FabBoard, FabInventory) puis raccourcis web. La page est
+pensée pour 1440 px comme pour un téléphone (390 px).
+
+**Bandeau du jour.** Il interroge PretGo en lecture seule
+(`GET /api/fabsuite/tournee`, jeton `PRETGO_API_TOKEN`) et n'affiche qu'une
+ligne : le nombre de prêts en retard, avec un bouton « Ouvrir PretGo ». Si
+PretGo est injoignable ou que l'API n'est pas configurée, le bandeau
+disparaît : aucune erreur n'est montrée, le reste de la page reste utilisable.
+L'appel est borné par `FABHOME_PRETGO_TIMEOUT` (1,5 s par défaut) et mis en
+cache `FABHOME_PRETGO_CACHE_TTL` secondes (60 par défaut). Aucune donnée
+périmée n'est réutilisée.
+
+| Variable | Rôle |
+|---|---|
+| `PRETGO_URL` | URL de PretGo côté serveur (`http://pretgo:5000` en Docker) |
+| `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps, généré par le déploiement |
+| `FABHOME_PRETGO_TIMEOUT` | Délai maximal de l'appel, en secondes (0,5 à 10) |
+| `FABHOME_PRETGO_CACHE_TTL` | Durée du cache du bandeau, en secondes (0 = désactivé) |
+
+Les liens des tuiles viennent des applications enregistrées dans la suite
+(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le prénom de
+l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
+exportable avec la configuration).
+
+**Onglets des applications.** Un clic sur une tuile de la suite ramène l'onglet
+déjà ouvert de cette application au lieu d'en créer un autre. Le navigateur seul
+ne suffit pas : Chrome ne retrouve un onglet par son nom (`target="fabsuite-…"`)
+que dans certaines conditions, et FabHome rouvert dans un second onglet, un
+favori ou une fenêtre en mode application ouvrait alors une nouvelle page à
+chaque clic. `static/js/suite-tabs.js`, chargé par toutes les pages de la suite,
+garde donc la référence de la fenêtre ouverte (`window.open`) : le clic suivant
+la remet au premier plan (`focus`) sans la recharger, donc la page en cours de
+l'application et sa recherche restent intactes. Les onglets FabHome se
+coordonnent par `BroadcastChannel` et un marqueur `localStorage`, si bien qu'un
+second onglet FabHome ramène aussi l'application ouverte par le premier. Si
+l'onglet a été fermé, le clic le rouvre. Ctrl, Cmd, Maj, Alt et le clic milieu
+gardent leur comportement, et les raccourcis web ne sont pas concernés : seules
+les tuiles portent `data-suite-tab`. Le `target` d'origine reste en repli si le
+script ne peut pas agir.
+
+**Raccourcis.** À la première ouverture, six raccourcis de départ sont
+installés en base (table `shortcuts`) : Pronote, Mon Bureau Numérique, GitHub
+FabLab, FabDesk, pc21.fr et la messagerie. Ce sont des destinations à adapter.
+Un admin connecté voit une tuile « Ajouter un raccourci » dans chaque groupe
+visible, qui ouvre `/raccourcis` : ajout, renommage, changement d'adresse,
+suppression, ordre et changement de groupe y sont possibles. Seules les
+adresses `http://` et `https://` sont acceptées. L'écran et ses actions sont
+réservés à l'administrateur ; la page d'accueil, elle, reste publique.
+
+**Groupes de raccourcis.** Les raccourcis sont rangés dans des groupes
+(`shortcut_groups`) ordonnés et affichés ou masqués individuellement. Le
+groupe par défaut « Mes raccourcis » reçoit les raccourcis existants lors de
+la migration ; il ne peut pas être supprimé. Supprimer un autre groupe
+réaffecte ses raccourcis à ce groupe par défaut, sans les perdre. Un groupe
+vide ou masqué n'apparaît pas sur le lanceur. La zone des quatre apps
+FabSuite reste collante en haut de la page pendant le défilement des groupes,
+y compris à 390 px.
+
+**Mode édition.** Un admin connecté voit un bouton « Mode édition » dans la
+barre haute ; il bascule le lanceur sur `/?edition=1`. Le bouton passe alors
+à « Terminer l'édition » et un bandeau « Mode édition » rappelle l'état, avec
+les liens vers `/outils` (cartes et arrière-plans) et `/raccourcis`. Un
+visiteur ne voit ni bouton ni bandeau, même avec `?edition=1`. Le mode est un
+état de la page, pas une session : il se perd en quittant `/`, et les écrans
+de réglage gardent leur propre retour au lanceur. Les cartes, les raccourcis
+et leurs liens restent inchangés et cliquables ; le mode ne fait qu'ouvrir
+les écrans d'administration existants.
+
+**Boutons et mises à jour.** Les boutons du lanceur et de `/raccourcis` sont
+ceux de la suite : classes Bootstrap `.btn`, comme le tableau de bord, sans
+style de bouton local. Une pastille « Mise à jour dispo · <version> » apparaît
+dans la barre haute **uniquement** si une release plus récente existe. Sur
+chaque carte d'outil en ligne, l'état de version reste lisible : pastille verte
+« À jour » quand l'application est à jour, pastille ambre pleine « ↑ Mise à
+jour » quand une version plus récente est publiée, avec la version disponible
+dans `title` et `aria-label`. Une carte hors ligne n'affiche aucun badge de
+version. En fenêtre courte, quand les pastilles sont masquées pour tenir en
+2 × 2, la carte à mettre à jour garde un liseré ambre. Le badge ambre pulse
+lentement, et `prefers-reduced-motion: reduce` supprime cette animation. Ces
+signaux s'appuient sur l'endpoint existant `/api/suite/updates` (releases GitHub
+et manifestes des apps) et ne téléchargent ni n'installent rien. Le pied de page
+affiche la version de FabHome (`APP_VERSION`) et celle des apps déjà annoncées
+à la suite ; une app jamais annoncée reste en « — ». Sur téléphone, il tient
+sur une ligne compacte, noms d'apps abrégés.
+
+## Authentification unique FabDesk (OIDC, optionnel)
+
+FabHome est l'application pilote du SSO de la suite. **Sans variable
+`FABSUITE_OIDC_*`, rien ne change** : seule la connexion locale `admin` existe
+et la page de connexion est identique.
+
+Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
+sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
+admin défini ouvrent la session d'administration ; les autres sont refusés avec
+un message clair. La connexion locale reste disponible, et la déconnexion
+renvoie d'abord vers FabDesk pour fermer sa session.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://fabhome.<domaine>/oidc/callback`) |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+
+Exemple pour un lancement direct (sans Docker) :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=fabhome
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
+de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
+terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration`.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
+redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
+utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
+dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+
+Le secret OIDC se place uniquement dans l'environnement de l'application (variables
+exportées, `.env` exporté ou `environment:` Docker), jamais dans le dépôt ni dans la base.
+En Docker, le compose FabHome attend `FABHOME_OIDC_CLIENT_ID` et
+`FABHOME_OIDC_REDIRECT_URL` pour ces deux valeurs, les quatre autres restant communes ; il
+transmet les six variables au service depuis le `.env` fourni au compose. Ne jamais committer
+ce fichier.
 
 ## Icônes
 
@@ -148,6 +287,362 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.42.0 — 2026-12-11
+
+#### Adresses publiques déduites d'un seul domaine
+
+- Une seule variable, FABSUITE_DOMAINE, donne l'adresse publique des cinq applications : https://fabhome.<domaine> pour FabHome, puis https://fabtrack.<domaine>, https://pretgo.<domaine>, https://fabboard.<domaine> et https://fabinventory.<domaine>. Vide, les adresses locales IP:port restent utilisées.
+- Les liens du lanceur suivent le domaine, y compris pour une application pas encore enregistrée dans FabHome. L'URL de retour SSO est déduite quand *_OIDC_REDIRECT_URL est vide ; une URL écrite à la main garde la priorité.
+- Le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne « Adresses des applications » ; domaine vide, il montre les adresses locales et demande une vérification si le fichier d'environnement est illisible. Changer de domaine = changer une ligne et redémarrer, sans réinstaller.
+- Tests : variable vide, domaine simple, point final, sous-domaine déjà présent, valeur invalide, port ignoré, copie identique dans les cinq fabsuite_core, refus d'une IP en dur dans les fichiers de configuration, liens du lanceur avec et sans domaine.
+- Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement (import et URL de retour SSO) ; leurs versions ne changent pas dans cette livraison.
+
+---
+
+### v1.41.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+
+---
+
+### v1.41.0 — 2026-12-09
+
+#### P62 — la coquille commune FabLab Suite
+
+- En-tête commun : barre encre #292d30 de 64 px avec un filet d'accent FabHome #f9dd70 de 5 px, logo FabHome et « Loritz'Labs ». La barre porte la date, la recherche web, « Installer l'application », le badge de mise à jour, la cloche, la bascule de thème, le mode édition et le compte.
+- Une seule règle de connexion : bouton « Connexion » hors session ; pastille ronde avec les initiales et le nom du compte en session, et « Changer de profil » avec « Se déconnecter » dans son menu. Le sélecteur de profil ne figure plus dans le corps du lanceur.
+- Pied de page à deux zones : la marque à gauche, la version et le lien « Nouveautés » à droite, filet d'accent de 5 px au-dessus. Le lien « Nouveautés » lit les notes de FabHome (`static/release-notes.json`), jamais celles d'une autre application.
+- La liste des versions installées quitte le pied de page ; le badge « Mise à jour dispo · N apps » de l'en-tête la résume et le bouton de vérification passe dans l'en-tête.
+- Les cartes d'application gardent leur forme, leur voile photo, leur ombre et leur survol : seule la couleur suit la palette. Raccourcis et catégories, mode édition, CPU/RAM/disque, météo, thèmes clair et sombre ne changent pas. Animations de 140 ms au plus sur les contrôles et les menus.
+
+---
+
+### v1.40.0 — 2026-12-08
+
+#### P57 — mode SSO, mode local et mode secours
+
+- Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.
+- En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.
+- Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.
+- Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.
+- Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC).
+
+---
+
+### v1.39.0 — 2026-12-08
+
+#### Le sélecteur de profil sur le lanceur
+
+- La pastille de profil apparaît en haut à gauche du lanceur, des réglages d'outils, des raccourcis et du tableau de bord.
+- Sans session, elle propose « Se connecter » ; avec un compte local, elle montre les initiales, le nom, « Changer de profil » et « Se déconnecter ».
+- Un avatar déposé à la main dans static/avatars/ remplace les initiales ; sans fichier, les initiales reviennent, dans une couleur stable par personne.
+- Les boutons du lanceur et son en-tête ne changent pas : le sélecteur se pose à côté. Toutes les pages restent en lecture libre ; seule l'écriture demande un compte.
+
+---
+
+### v1.38.3 — 2026-12-08
+
+#### Un clic ramène l'onglet déjà ouvert
+
+- Un clic sur une application de la suite ramène l'onglet déjà ouvert au lieu d'en créer un autre, y compris sous Chrome quand FabHome est ouvert dans un second onglet, un favori ou une fenêtre en mode application.
+- FabHome garde la référence de l'onglet qu'il a ouvert : le clic le remet au premier plan sans recharger l'application, la page en cours et la recherche restent donc intactes. Si l'onglet a été fermé, un clic le rouvre.
+- Ctrl, Cmd, Maj, Alt et le clic milieu gardent leur comportement (nouvel onglet volontaire), et les raccourcis web ne changent pas. Aucune tuile ne change d'apparence.
+
+---
+
+### v1.38.2 — 2026-12-08
+
+#### Retour vers l'accueil depuis les raccourcis
+
+- La page « Raccourcis et groupes » a un lien « ← Retour » discret, toujours visible en haut pendant le défilement, qui ramène à l'accueil.
+- Le lien marche sans JavaScript, à la souris comme au clavier. Si un formulaire contient des changements non enregistrés, une confirmation propose de rester sur la page.
+- Le nom de fenêtre publié par FabHome est retiré : les applications ne s'en servent plus.
+
+---
+
+### v1.38.1 — 2026-12-08
+
+#### Retour des applications vers le lanceur
+
+- FabHome se nomme pour être retrouvé par les applications ; chaque application reçoit son adresse du serveur.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le retour ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans quitter la page en cours.
+- Le port de FabHome reste configurable ; Docker Compose fournit le port public aux quatre applications.
+
+---
+
+### v1.38.0 — 2026-12-07
+
+#### Mode application : fenêtres nommées et installation
+
+- Mode application : les cartes d'outils ouvrent PretGo, Fabtrack, FabBoard et FabInventory dans une fenêtre nommée (fabsuite-pretgo, etc.) ; un second clic réutilise l'onglet au lieu d'en créer un autre.
+- Manifeste PWA manifest.webmanifest avec affichage standalone, icônes 192 et 512 dérivées du logo existant et theme-color cohérent.
+- Bouton « Installer l'application » quand le navigateur le propose, et page /installer avec les instructions Edge/Chrome et les commandes --app pour le repli en http://.
+- Les liens vers des sites externes gardent noopener ; seules les apps de la suite utilisent la fenêtre nommée.
+
+---
+
+### v1.37.1 — 2026-12-07
+
+#### Client PretGo : tournée à l'heure de départ
+
+- Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage.
+
+---
+
+### v1.37.0 — 2026-12-07
+
+#### Lanceur : 3 px de flou par défaut sur les cartes d'outils
+
+- Les cartes d'outils du lanceur démarrent à 3 px de flou au lieu de 0, sans toucher au fond photo, au voile ni à la teinte.
+- Les profils existants dont le flou n'a jamais été réglé (valeur absente ou 0 px, l'ancien défaut) sont alignés une seule fois sur 3 px ; toute valeur choisie entre 1 et 10 px est conservée et la migration n'est pas rejouée.
+- Le curseur et l'aperçu des Réglages des outils affichent la même valeur par défaut.
+
+---
+
+### v1.36.0 — 2026-12-07
+
+#### Retrait de CalDAV et des widgets calendrier
+
+- La route CalDAV, les réglages d'identification et le widget calendrier sont retirés de FabHome.
+- Les anciens réglages caldav_* et les widgets calendrier sont purgés au démarrage ; les autres widgets et les clés API des services sont conservés.
+
+---
+
+### v1.35.1 — 2026-12-07
+
+#### Entretien : pied de page mobile et erreurs d'API
+
+- Pied de page du lanceur : la ligne d'état des mises à jour se replie au lieu d'élargir la page au-delà de l'écran (téléphone en paysage, tablette) ; 390, 360, 320 et 1440 restent inchangés
+- Le rafraîchissement, l'enregistrement et le test d'URL des apps n'exposent plus le détail d'une exception : message français constant, trace complète dans le journal serveur ; les erreurs 400/405 des API restent en JSON
+- La palette des raccourcis est définie une seule fois côté Python et reprise pour les libellés et les teintes ; un test échoue si le CSS ou le JS en diverge
+
+---
+
+### v1.35.0 — 2026-12-07
+
+#### Lanceur : choisir son thème clair ou sombre
+
+- Le lanceur suit le thème du système (clair ou sombre) tant qu'aucun choix n'a été fait. Une installation encore en sombre repasse une seule fois en Auto, car l'ancien sombre était le défaut ; ensuite tout choix explicite est conservé.
+- Nouveau bouton soleil/lune dans la barre haute du lanceur : bascule immédiate clair ↔ sombre, avec libellé accessible et aria-pressed. Accessible à l'admin comme à un utilisateur connecté, sans page de réglages.
+- Le choix est enregistré par utilisateur et prend le pas sur le système ; il est conservé au rechargement. Le tableau de bord et les pages outils/raccourcis lisent la même clé.
+- Le thème s'applique au lanceur, au bandeau de mise à jour, au panneau de notifications et aux cartes, en 1440 comme en 390.
+
+---
+
+### v1.34.0 — 2026-12-07
+
+#### Lanceur : des mises à jour fiables et une cloche utile
+
+- Le bandeau de mise à jour résume désormais la suite : il indique le nombre d'applications concernées et renvoie vers la page des releases, au lieu d'afficher la version d'une app avec le lien d'une autre.
+- Clochette : un panneau s'ouvre et dit clairement quand il n'y a aucune notification. Le compteur n'apparaît que s'il y a réellement des notifications ; la source reste l'agrégat FabSuite existant.
+- Nouveau bouton « Vérifier » dans le pied de page : il relit les versions installées puis force la comparaison GitHub sans attendre le cache de cinq minutes, et affiche le résultat (vérification en cours, à jour ou mise à jour disponible).
+- Faux positif après mise à jour corrigé : le lanceur comparait les releases GitHub aux versions de la dernière annonce des apps, jamais relues depuis le lanceur. La vérification manuelle relit les manifestes avant de comparer.
+
+---
+
+### v1.33.3 — 2026-12-07
+
+#### Performance : lanceur et tableau de bord
+
+- Le lanceur lit la liste des applications une seule fois par affichage : tuiles, bandeau et pied de page partagent la même lecture.
+- Les notifications et les widgets du tableau de bord interrogent les applications en parallèle, avec le même ordre et les mêmes erreurs tolérées.
+- Garde-fous ajoutés : budget SQL du lanceur et un test qui vérifie le parallélisme des appels inter-apps.
+
+---
+
+### v1.33.2 — 2026-12-07
+
+#### Sécurité : erreurs neutres
+
+- Les erreurs internes des API ne renvoient plus le détail technique au navigateur ; il reste dans le journal du serveur.
+- Les erreurs CalDAV et de services externes sont neutralisées de la même façon.
+
+---
+
+### v1.33.1 — 2026-12-07
+
+#### Nettoyage du lanceur et des styles morts
+
+- Nettoyage du code du lanceur : les règles CSS héritées des anciennes cartes d'outils et des écrans retirés sont supprimées (environ 560 lignes au total dans launcher.css et style.css). Le rendu est inchangé : positions et styles calculés identiques sur 3 060 valeurs mesurées en clair et en sombre, 1440 et 390, et page tableau de bord pixel pour pixel identique.
+- La table des statuts d'outil n'est plus recopiée dans les routes : le lanceur lit celle de models, une seule source pour « En ligne », « Attention », « Maintenance » et « Hors ligne ».
+- Fenêtre « Nouveautés » : accents rétablis dans les textes d'historique (évolutions, récente, mise à jour, renseignée, détail).
+- Documentation : la règle de synchronisation des quatre copies de fabsuite_core est explicitée dans docs/APPLICATIONS.md.
+
+---
+
+### v1.33.0 — 2026-12-06
+
+#### Un signal de mise à jour qui se voit
+
+- Le badge « Mise à jour » d'une carte d'outil devient une pastille ambre pleine avec flèche ↑, texte sombre et libellé explicite. Il n'apparaît que sur une carte en ligne dont l'application annonce une version plus récente ; la pastille verte « À jour » reste discrète et une carte hors ligne n'affiche aucun badge. En fenêtre courte, quand les pastilles sont masquées pour tenir en 2 × 2, la carte à mettre à jour garde un liseré ambre.
+- Le badge global de la barre haute reprend la même famille ambre, en pill contour, pour que les deux signaux se répondent sans se confondre.
+- Un anneau lumineux lent de 2,8 s attire l'œil sur la carte à mettre à jour ; il est supprimé sous prefers-reduced-motion: reduce, sans clignotement ni mouvement obligatoire.
+- Les contrastes sont vérifiés en clair et en sombre : badge ambre 11,13:1, badge d'en-tête 8,15:1 en clair et 10,68:1 en sombre.
+
+---
+
+### v1.32.0 — 2026-12-06
+
+#### Des groupes de raccourcis sous les apps
+
+- Le bloc « Mes raccourcis » devient un groupe parmi d'autres. Un admin peut créer, renommer, ordonner, afficher ou masquer et supprimer des groupes dans /raccourcis, accessible depuis le mode édition ; les tuiles et leur charte restent celles livrées en 1.29.0, 1.30.0 et 1.31.0.
+- La migration crée la table shortcut_groups et rattache chaque raccourci existant au groupe par défaut « Mes raccourcis », sans perte. Un groupe vide ou masqué n'apparaît pas sur le lanceur. Supprimer un groupe réaffecte ses raccourcis au groupe par défaut, qui ne peut pas être supprimé.
+- La zone des quatre apps FabSuite est désormais collante en haut de la page : elle reste visible pendant le défilement des groupes, y compris à 390 px. Les réglages de fond et le rendu des cartes d'outils ne changent pas.
+- L'export et l'import conservent les groupes et le rattachement des raccourcis ; le formulaire de /raccourcis permet de choisir le groupe d'un raccourci.
+
+---
+
+### v1.31.0 — 2026-12-06
+
+#### Le lanceur passe en mode édition
+
+- Un bouton « Mode édition » apparaît dans la barre haute pour l'admin connecté ; un clic ouvre le lanceur en mode édition et le bouton devient « Terminer l'édition », un second clic revient au mode normal.
+- Le mode est porté par ?edition=1 et n'est honoré que pour un admin : un visiteur ne voit ni bouton ni bandeau. Aucun état de session n'est conservé, donc le mode ne reste pas actif après coup.
+- En mode édition, un bandeau « Mode édition » rappelle l'état et donne accès à /outils (cartes et arrière-plans) et à /raccourcis. Les cartes, les raccourcis et leurs liens restent inchangés ; le mode ne fait qu'ouvrir les écrans existants.
+- Le bouton reprend les classes .btn de la suite : contour au repos, fond plein à l'état actif, mêmes arrondis, ombre et survol que les autres boutons FabHome. Sur téléphone, son libellé reste visible et l'en-tête se replie sans débordement.
+
+---
+
+### v1.30.0 — 2026-12-06
+
+#### La teinte des raccourcis arrive enfin à l'écran
+
+- La pastille colorée des raccourcis ne dépend plus de color-mix() : le serveur fournit une teinte rgba précalculée pour chaque couleur, avec sa variante sombre. Elle reste donc colorée même sur un navigateur qui ne comprend pas color-mix().
+- La teinte passe à 20 % en clair et 32 % en sombre, avec une icône éclaircie précalculée en sombre. La tuile du raccourci reste blanche ou sombre, seule la pastille derrière l'icône prend la couleur, et l'icône garde sa couleur pleine en clair.
+- L'aperçu de /raccourcis suit immédiatement la couleur choisie avec les mêmes variables, sans attendre l'enregistrement. Un raccourci sans couleur garde exactement le rendu précédent.
+
+---
+
+### v1.29.0 — 2026-12-06
+
+#### Les cartes d'origine, avec un voile vraiment visible
+
+- Les quatre cartes d'outils reprennent le markup et le CSS de FabHome 1.24.1 : photo en bandeau, icône en haut à gauche, pastilles EN LIGNE et À JOUR, titre, description, version, Paramètres et Ouvrir, avec le texte posé sous la photo sur le fond de la carte.
+- Le voile est maintenant un calque de couleur en mode multiply posé sur la photo ; son opacité suit le curseur de voile, avec un minimum de 25 % dès qu'il est non nul et aucun voile à zéro. Le vignettage reste au-dessus et la couleur de base alimente le voile.
+- L'accent de chaque application reste utilisé pour l'icône et Ouvrir, tandis que le voile prend la couleur choisie dans /outils. L'écran /outils garde ses réglages et son aperçu avec la carte d'origine.
+- Sur téléphone, les cartes reprennent la disposition compacte historique, sans photo, avec l'icône, le statut et le texte.
+
+---
+
+### v1.28.1 — 2026-12-06
+
+#### Les réglages de fond s'appliquent vraiment
+
+- Les réglages de /outils ne sont plus perdus quand une application se réannonce ou rafraîchit son manifeste : le flou, le vignettage, le voile et la couleur de base sont conservés, et la couleur de base dispose désormais de sa propre colonne au lieu d'être écrasée par la couleur du manifeste.
+- La couleur de base teinte la photo et reste visible, avec le vignettage, sur une carte sans photo. Le flou s'applique à un calque agrandi qui déborde de la carte, sans couture sur les bords.
+- Une migration reprend les anciens réglages globaux de flou et de vignettage ainsi que la couleur déjà enregistrée, sans écraser une valeur déjà réglée ; elle est idempotente et rejouable.
+- /outils affiche pour chaque application les valeurs en base et les valeurs réellement appliquées à la carte, avec l'URL ou l'absence de photo. L'aperçu de /outils et la carte de l'accueil utilisent le même composant de rendu.
+
+---
+
+### v1.28.0 — 2026-12-06
+
+#### Des cartes d'outils plein cadre, avec leurs états réels
+
+- La photo des quatre cartes d'outils occupe toute la carte, jusqu'aux coins arrondis, et le texte se pose sur le bas de l'image. Une vignette d'icône translucide apparaît en haut à gauche ; le titre passe en blanc gras et la description tient sur une ligne, avec un pied version, « Paramètres » sur FabBoard et « Ouvrir → » dans la couleur d'accent de chaque app.
+- Les pastilles « EN LIGNE » et « À JOUR » reprennent l'état réel de la suite : « EN LIGNE » seulement pour une app au statut running, « À JOUR » seulement après la vérification /api/suite/updates, et jamais de pastille pour une app injoignable. La grille garde quatre colonnes en 1440, deux sur téléphone et une sur petit téléphone.
+- Les réglages de /outils (photo, flou, vignettage, voile, couleur) s'appliquent toujours à la photo plein cadre avec le cadrage corrigé en 1.27.1, sans couture ni débordement. Aucune migration de base n'est nécessaire.
+
+---
+
+### v1.27.1 — 2026-12-06
+
+#### Note de version 1.27.0 corrigée
+
+- Le flou des cartes d'outils part de 0 pour garder la photo nette ; seul le vignettage reprend le réglage global. La note de 1.27.0 et le changelog sont corrigés, sans changement de comportement.
+
+---
+
+### v1.27.0 — 2026-12-06
+
+#### Les cartes photo des outils et leurs réglages
+
+- Les quatre tuiles d'outils redeviennent des cartes photo : image en couverture centrée, dégradé bas, titre, description, version et lien « Ouvrir → ». La grille 4/2 colonnes, le bandeau et les raccourcis colorés de 1.26.0 ne changent pas ; si l'image manque, la tuile icône + titre revient à la place.
+- Un écran /outils réservé à l'admin règle chaque application : photo (bibliothèque, import ou URL), flou 0-10, vignettage 0-80, voile 0-50 et couleur de base, avec un aperçu de carte à côté. Les onglets Widgets et Services ne reviennent pas.
+- Les réglages déjà en base (background_url, background_opacity, color) sont réutilisés tels quels ; deux colonnes nullables background_blur et background_vignette migrent sans écraser l'existant. Le flou part de 0 pour garder la photo nette, le vignettage reprend le réglage global, puis chaque app conserve ses propres valeurs. Le fond couvre et se centre sur les quatre cartes, ce qui supprime le raccord de PretGo.
+
+---
+
+### v1.26.0 — 2026-12-06
+
+#### Une couleur par raccourci
+
+- Chaque raccourci peut recevoir une couleur discrète (bleu, vert, violet, orange, cyan) depuis /raccourcis : une pastille teintée de 34 px porte l'icône, la tuile garde sa surface blanche ou sombre.
+- Sans couleur, le raccourci garde exactement le rendu précédent ; la migration ajoute une colonne nullable et aucun raccourci existant n'est modifié.
+- L'écran /raccourcis propose une rangée de pastilles accessibles au clavier avec un anneau sur le choix, « Aucune couleur » et un aperçu de tuile qui suit la couleur, le nom et l'icône. Les tuiles d'outils ne changent pas.
+
+---
+
+### v1.25.1 — 2026-12-06
+
+#### Boutons de la suite et connexion admin
+
+- Les boutons du lanceur et de /raccourcis retrouvent le rendu de la suite : fond plein, coins arrondis, texte compact, via une feuille de contrôles partagée avec le tableau de bord et des tokens identiques en clair et en sombre.
+- La barre haute du lanceur accueille une entrée sobre « Connexion » vers l'administration ; une fois connecté, elle affiche le nom de l'admin et « Déconnexion ». La tuile « Ajouter un raccourci » reste réservée à l'admin.
+- Quand le SSO est configuré, « Connexion » passe par le fournisseur OIDC ; sans SSO, elle utilise la page de connexion locale, sans changer le HTML du lanceur.
+
+---
+
+### v1.25.0 — 2026-12-06
+
+#### Réglages allégés et lanceur clair/sombre
+
+- Le menu Réglages ne garde que le thème (Clair/Sombre) et l'export/import JSON ; les onglets Widgets, Services et Icônes, le titre de la page, le mode d'accueil et l'intervalle de rafraîchissement disparaissent, les données existantes restent en base en lecture seule.
+- La bibliothèque d'icônes rejoint l'écran /raccourcis : icône du site, image importée ou nom Bootstrap, avec aperçu, sélection et suppression, et les raccourcis peuvent afficher une image.
+- Le lanceur / suit le thème enregistré : palette claire alignée sur les tokens de la maquette, sombre lisible avec la même hiérarchie, boutons Bootstrap de la suite inchangés.
+
+---
+
+### v1.24.1 — 2026-12-06
+
+#### Correction du titre de la release 1.24.0
+
+- Le titre de la release 1.24.0 est publié sans préfixe dupliqué. Aucun changement fonctionnel.
+
+---
+
+### v1.24.0 — 2026-12-06
+
+#### Boutons de la suite et suivi des mises à jour
+
+- Les boutons du lanceur et de l'écran des raccourcis reprennent ceux de la suite (Bootstrap .btn), plus aucun style de bouton local.
+- Une pastille « Mise à jour dispo » apparaît dans la barre haute uniquement quand une release plus récente est publiée, avec le numéro de version.
+- Le pied de page affiche la version de FabHome et celle des apps déjà annoncées, ainsi que l'heure de la dernière vérification des mises à jour.
+
+---
+
+### v1.23.0 — 2026-12-06
+
+#### Accueil lanceur : outils, raccourcis et bandeau PretGo
+
+- La page d'accueil devient un lanceur : outils FabSuite, raccourcis web et une seule alerte du jour, sur ordinateur comme sur téléphone.
+- Bandeau « ce qui presse aujourd'hui » alimenté par PretGo en lecture seule ; masqué sans erreur si PretGo est injoignable ou non configuré.
+- Raccourcis stockés en base et modifiables par l'admin : ajout, renommage, URL, suppression et ordre depuis /raccourcis.
+- Le tableau de bord configurable (grille, widgets, profils) reste disponible sur /tableau-de-bord.
+
+---
+
+### v1.22.0 — 2026-12-06
+
+#### Connexion FabDesk (OIDC) optionnelle
+
+- FabHome peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.
+- Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur.
+
+---
+
+### v1.21.1 — 2026-12-06
+
+#### Socle OIDC partagé (inactif)
+
+- Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.
+- Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED.
+
+---
 
 ### v1.21.0 — 2026-12-05
 

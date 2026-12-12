@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Tableau de bord - Gestion de Prêts{% endblock %}
+{% block title %}Tableau de bord{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -194,6 +194,7 @@
                 <tbody>
                     {% for pret in prets_actifs %}
                     {% set jours = pret.date_emprunt | jours_ecoules %}
+                    {% set en_retard, retard_h = retard_pret(pret) %}
                     <tr onclick="window.location='{{ url_for('prets.detail_pret', pret_id=pret.id) }}'" style="cursor:pointer">
                         <td>
                             <strong>{{ pret.nom }} {{ pret.prenom }}</strong>
@@ -207,12 +208,10 @@
                         <td>{{ pret.date_emprunt | format_date }}</td>
                         <td>{{ pret | retour_theorique }}</td>
                         <td>
-                            {% if jours > 14 %}
-                                <span class="badge-urgent"><i class="bi bi-exclamation-triangle"></i> {{ jours }}j</span>
-                            {% elif jours > 7 %}
-                                <span class="badge-actif">{{ jours }}j</span>
+                            {% if en_retard %}
+                                <span class="badge-urgent" title="Retard sur le retour prévu"><i class="bi bi-exclamation-triangle"></i> {{ retard_h | format_retard }}</span>
                             {% else %}
-                                <span class="text-muted">{{ jours }}j</span>
+                                <span class="text-muted" title="Emprunté depuis {{ jours }} jour(s)">{{ jours }}j</span>
                             {% endif %}
                         </td>
                     </tr>

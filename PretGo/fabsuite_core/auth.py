@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -27,14 +28,15 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
-from functools import wraps
-from urllib.parse import urlsplit
+from functools import partial, wraps
+from urllib.parse import quote, urlsplit
 
 from flask import (
     Blueprint,
     Response,
     current_app,
     g,
+    has_request_context,
     jsonify,
     redirect,
     render_template_string,
@@ -43,6 +45,7 @@ from flask import (
     url_for,
 )
 from markupsafe import Markup
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DEFAULT_ADMIN_USERNAME = "admin"
@@ -53,9 +56,32 @@ SESSION_SECRET_CONTEXT = "fabsuite-session"
 AUDIT_FILENAME = "audit.log"
 AUDIT_MAX_BYTES = 2 * 1024 * 1024
 
-# Limitation des tentatives de connexion : 5 échecs par IP et par minute.
+# Limitation des tentatives de connexion : 5 échecs par IP et par quart
+# d'heure. C'est la règle la plus stricte des deux historiques (FabInventory
+# bloquait déjà 15 minutes) ; elle s'applique maintenant aux cinq applications.
 LOGIN_MAX_FAILURES = 5
-LOGIN_WINDOW_SECONDS = 60
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_WINDOW_MINUTES = LOGIN_WINDOW_SECONDS // 60
+
+# Expiration de session par inactivité. Un poste partagé (salle informatique)
+# ne doit pas laisser une session administrateur ouverte indéfiniment, mais
+# deux heures laissent le temps de remplir une fiche sans être déconnecté en
+# pleine saisie. Les réglages sensibles ont leur propre verrou court.
+# La valeur est lue à chaque requête : 0 désactive l'expiration.
+SESSION_IDLE_ENV = "FABSUITE_SESSION_IDLE_MINUTES"
+SESSION_IDLE_DEFAULT_MINUTES = 120
+SESSION_IDLE_MESSAGE = "Session expirée après inactivité. Reconnectez-vous."
+_LAST_ACTIVITY_KEY = "last_activity"
+
+# Verrou court de la zone des réglages d'administration : y entrer redemande
+# le mot de passe, et le déverrouillage expire après 30 minutes même si la
+# session normale reste ouverte. Les pages courantes ne demandent rien.
+ADMIN_UNLOCK_ENV = "FABSUITE_ADMIN_UNLOCK_MINUTES"
+ADMIN_UNLOCK_DEFAULT_MINUTES = 30
+ADMIN_UNLOCK_MESSAGE = (
+    "Confirmez votre mot de passe pour ouvrir les paramètres d'administration."
+)
+_UNLOCK_KEY = "admin_unlocked_at"
 
 _STORE_LOCK = threading.RLock()
 _FAILED_LOGINS = {}
@@ -224,6 +250,31 @@ class AdminAuth:
             self._write(data)
             return True, "Mot de passe modifié."
 
+    def reset_password(self, new_password):
+        """Remplace le mot de passe sans connaitre l'ancien.
+
+        Réservé aux parcours de récupération déjà authentifiés par un jeton
+        (ou par le CLI local). Incrémente ``session_version`` : toutes les
+        sessions ouvertes sont révoquées. Retourne ``(ok, message)``.
+        """
+        if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
+            return False, (
+                f"Le nouveau mot de passe doit faire au moins "
+                f"{MIN_PASSWORD_LENGTH} caractères."
+            )
+        if new_password == DEFAULT_ADMIN_PASSWORD:
+            return False, "Choisissez un mot de passe différent de 1234."
+        with _STORE_LOCK:
+            data = self._load()
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            data["password_hash"] = generate_password_hash(new_password)
+            data["must_change_password"] = False
+            data["session_version"] = self.session_version() + 1
+            data["password_changed_at"] = now
+            data["updated_at"] = now
+            self._write(data)
+        return True, "Mot de passe réinitialisé."
+
 
 class AuditLog:
     """Journal JSONL append-only des actions sensibles, une ligne par événement.
@@ -351,7 +402,9 @@ def _frame_ancestors_from_env():
 
 
 def _wants_json():
-    if request.path == "/api" or request.path.startswith("/api/"):
+    # Fabtrack expose aussi /missions/api et /stock/api : tout chemin qui
+    # contient un segment api est appelé en JSON par le navigateur.
+    if request.path == "/api" or "/api/" in request.path:
         return True
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return True
@@ -435,9 +488,11 @@ padding:24px;background:#0f172a;background-image:radial-gradient(circle at 20% 1
 font-family:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:32px 28px;
 box-shadow:0 24px 60px -20px #0009}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
-.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0d9488);
-color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:.5px}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.logo{height:40px;width:auto;display:flex;align-items:center;justify-content:flex-start}
+.logo img{display:block;width:auto;height:40px;max-width:100%;object-fit:contain}
+.logo--image{height:40px;width:auto;background:none}
+@media(max-width:699.98px){.brand{gap:10px}.logo,.logo--image,.logo img{height:34px}h1{font-size:19px}}
 h1{font-size:20px;margin:0}
 .sub{font-size:13px;color:#64748b;margin:2px 0 0}
 label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#334155}
@@ -453,6 +508,8 @@ button:hover{background:#1d4ed8}
 .info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
 .back{display:block;text-align:center;margin-top:20px;font-size:13px;color:#64748b;text-decoration:none}
 .back:hover{color:#2563eb}
+.forgot{display:block;text-align:center;margin-top:14px;font-size:13px;color:#2563eb;text-decoration:none}
+.forgot:hover{text-decoration:underline}
 .note{text-align:center;font-size:12px;color:#94a3b8;margin:18px 0 0;line-height:1.5}
 .hint{font-size:12px;color:#64748b;margin:6px 0 0}
 .logout{display:block;text-align:center;margin-top:14px;font-size:13px;color:#b91c1c;text-decoration:none}
@@ -462,10 +519,14 @@ _LOGIN_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Administration — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
-  <div class="brand"><div class="logo">FL</div>
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if notice %}<div class="alert info">{{ notice }}</div>{% endif %}
   {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
     et mot de passe <strong>{{ default_password }}</strong>. Le changement de mot de passe
     sera demandé juste après.</div>{% endif %}
@@ -479,6 +540,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
       <input id="password" type="password" name="password" autocomplete="current-password" required></div>
     <button type="submit">Se connecter</button>
   </form>
+  {% if forgot_url %}<a class="forgot" href="{{ forgot_url }}">Mot de passe oublié ?</a>{% endif %}
   <a class="back" href="{{ back_url }}">← Retour à l'application</a>
   <p class="note">L'administration sert à configurer {{ brand }}.<br>Son usage courant reste accessible sans connexion.</p>
 </main></body></html>
@@ -488,8 +550,11 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mot de passe — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
-  <div class="brand"><div class="logo">FL</div>
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
   {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
     votre propre mot de passe. Le compte restera <strong>{{ username }}</strong>.</div>{% endif %}
@@ -512,11 +577,38 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 </main></body></html>
 """
 
+_UNLOCK_TEMPLATE = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paramètres — {{ brand }}</title><style>{{ style }}</style></head>
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
+  <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
+    <div><h1>Paramètres d'administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
+  <p class="sub" style="margin:2px 0 18px">Saisissez le mot de passe administrateur. Le déverrouillage
+    dure {{ minutes }} minutes. Vos pages habituelles ne demandent rien.</p>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
+    <div class="field"><label for="password">Mot de passe</label>
+      <input id="password" type="password" name="password" autocomplete="current-password" required autofocus></div>
+    <button type="submit">Ouvrir les paramètres</button>
+  </form>
+  <a class="back" href="{{ back_url }}">← Retour à l'application</a>
+</main></body></html>
+"""
+
 _CSRF_ERROR_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Formulaire expiré — {{ brand }}</title><style>{{ style }}</style></head>
-<body><main class="card">
+<body>
+<main class="card">
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <h1>Formulaire expiré</h1>
   <p class="sub">La page a été ouverte trop longtemps ou le jeton de sécurité manque.</p>
   <p class="sub">Rechargez la page puis réessayez.</p>
@@ -526,7 +618,7 @@ _CSRF_ERROR_TEMPLATE = """<!doctype html>
 
 # Injecté dans les pages : ajoute le jeton aux formulaires et aux appels
 # fetch/jQuery de même origine. Le serveur reste seul juge de la validité.
-_CSRF_SCRIPT = Markup("""<script>
+_CSRF_SCRIPT = Markup(r"""<script>
 (function () {
   var meta = document.querySelector('meta[name="csrf-token"]');
   if (!meta) return;
@@ -565,7 +657,21 @@ _CSRF_SCRIPT = Markup("""<script>
         if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
         init.headers = headers;
       }
-      return originalFetch.call(this, input, init);
+      var sent = originalFetch.call(this, input, init);
+      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return sent;
+      return sent.then(function (response) {
+        // Une écriture réussie vide le brouillon de la page.
+        if (response && response.ok && window.FabSuiteBrouillon) {
+          window.FabSuiteBrouillon.clear();
+        }
+        // Réglages verrouillés : la page suit le lien de déverrouillage.
+        if (response && response.status === 403 && response.clone) {
+          response.clone().json().then(function (data) {
+            if (data && data.unlock_url) window.location.href = data.unlock_url;
+          }).catch(function () {});
+        }
+        return response;
+      });
     };
   }
   function setupJQuery() {
@@ -580,7 +686,274 @@ _CSRF_SCRIPT = Markup("""<script>
     document.addEventListener('DOMContentLoaded', setupJQuery);
   }
 })();
+</script>
+<script>
+/*
+ * Brouillon de saisie : ne jamais perdre un formulaire à cause d'une
+ * connexion expirée. Les valeurs sont gardées dans le stockage de l'onglet
+ * (sessionStorage), puis restaurées au retour sur la même page. Le brouillon
+ * disparaît après une écriture réussie et au plus tard après deux heures.
+ */
+(function () {
+  var PREFIX = 'fabsuite:brouillon:';
+  var MAX_AGE = 2 * 60 * 60 * 1000;
+  var SKIP = ['password', 'file', 'hidden', 'submit', 'button', 'reset',
+              'image', 'search'];
+  var timer = null;
+  var soumis = false;
+
+  function storage() {
+    try { return window.sessionStorage; } catch (e) { return null; }
+  }
+  function storageKey() { return PREFIX + location.pathname + location.search; }
+  function consumeServerMarker() {
+    // Formulaire pleine page : le serveur depose un marqueur apres une
+    // ecriture reussie, et le brouillon de la page envoyee disparait.
+    var marque = document.cookie.match(
+      /(?:^|;\s*)fabsuite_brouillon_soumis=([^;]*)/);
+    if (!marque) return;
+    var cible = PREFIX + decodeURIComponent(marque[1]);
+    var mem = storage();
+    if (mem) {
+      try { mem.removeItem(cible); } catch (e) {}
+    }
+    document.cookie = 'fabsuite_brouillon_soumis=; Max-Age=0; path=/';
+    // Ecriture reussie : ce document ne doit plus rien reecrire. Le navigateur
+    // peut avoir restaure les champs du formulaire ; une nouvelle frappe
+    // relance l'enregistrement du brouillon.
+    soumis = true;
+  }
+  function usable(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return false;
+    if (el.disabled || el.readOnly) return false;
+    if (!el.id && !el.name) return false;
+    if (el.hasAttribute('data-no-draft')) return false;
+    if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) return false;
+    return true;
+  }
+  function collect() {
+    var data = {};
+    var seen = 0;
+    Array.prototype.forEach.call(
+      document.querySelectorAll('input, select, textarea'),
+      function (el) {
+        if (!usable(el)) return;
+        var type = (el.type || '').toLowerCase();
+        if (type === 'radio') {
+          if (!el.checked || !el.name) return;
+          data['radio:' + el.name] = el.value;
+          seen += 1;
+          return;
+        }
+        if (type === 'checkbox') {
+          if (!el.checked) return;
+          data[el.id || el.name] = true;
+          seen += 1;
+          return;
+        }
+        if (el.value === '') return;
+        data[el.id || el.name] = el.value;
+        seen += 1;
+      }
+    );
+    return seen ? {ts: Date.now(), data: data} : null;
+  }
+  function save() {
+    var mem = storage();
+    if (!mem || soumis) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    try {
+      var snapshot = collect();
+      if (snapshot) mem.setItem(storageKey(), JSON.stringify(snapshot));
+      else mem.removeItem(storageKey());
+    } catch (e) {}
+  }
+  function schedule() {
+    soumis = false;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  }
+  function clear() {
+    // Une écriture a réussi : ce brouillon ne doit jamais revenir, sinon le
+    // formulaire ressusciterait une fiche déjà enregistrée (doublon).
+    soumis = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    var mem = storage();
+    if (!mem) return;
+    try { mem.removeItem(storageKey()); } catch (e) {}
+  }
+  function clearAll() {
+    var mem = storage();
+    if (!mem) return;
+    try {
+      Object.keys(mem).forEach(function (key) {
+        if (key.indexOf(PREFIX) === 0) mem.removeItem(key);
+      });
+    } catch (e) {}
+  }
+  function purgeAfterLogout() {
+    // La déconnexion revient avec deconnexion=1 : rien ne reste pour le
+    // prochain utilisateur du poste.
+    if (!/[?&]deconnexion=1/.test(location.search)) return;
+    clearAll();
+    try {
+      var propre = location.search
+        .replace(/([?&])deconnexion=1&?/, '$1')
+        .replace(/[?&]$/, '');
+      history.replaceState(null, '', location.pathname + propre + location.hash);
+    } catch (e) {}
+  }
+  function notice(el) {
+    if (typeof window.showToast === 'function') {
+      window.showToast('Saisie restaurée après reconnexion.', 'info');
+      return;
+    }
+    if (!document.body) return;
+    var box = document.createElement('div');
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;' +
+      'max-width:320px;padding:12px 14px;border-radius:10px;background:#0f172a;' +
+      'color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px #0006';
+    box.textContent = 'Saisie restaurée après reconnexion.';
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 9000);
+  }
+  function openHost(el) {
+    if (!el || !el.closest) return;
+    var host = el.closest('.modal, dialog, [role="dialog"]');
+    if (!host) return;
+    if (host.classList.contains('show') || host.hasAttribute('open')) return;
+    if (window.bootstrap && window.bootstrap.Modal) {
+      try { window.bootstrap.Modal.getOrCreateInstance(host).show(); return; }
+      catch (e) {}
+    }
+    host.classList.add('show');
+    host.style.display = 'block';
+    host.removeAttribute('aria-hidden');
+  }
+  function fill(entry, selectsOnly) {
+    var first = null;
+    Object.keys(entry.data).forEach(function (key) {
+      var value = entry.data[key];
+      if (key.indexOf('radio:') === 0) {
+        if (selectsOnly) return;
+        var groupe = document.getElementsByName(key.slice(6));
+        Array.prototype.forEach.call(groupe, function (item) {
+          if (item.value === value && !item.checked) {
+            item.checked = true;
+            first = first || item;
+          }
+        });
+        return;
+      }
+      var el = document.getElementById(key);
+      if (!el && !selectsOnly) {
+        el = document.querySelector('[name="' + String(key).replace(/"/g, '') + '"]');
+      }
+      if (!el) return;
+      if (el.tagName.toLowerCase() === 'select') {
+        if (el.value === value) return;
+        var trouve = false;
+        Array.prototype.forEach.call(el.options, function (option) {
+          if (option.value === value) trouve = true;
+        });
+        if (!trouve) return;
+        el.value = value;
+        first = first || el;
+        return;
+      }
+      if (selectsOnly || el.type === 'checkbox') return;
+      if (el.value !== '') return;
+      el.value = value;
+      first = first || el;
+    });
+    return first;
+  }
+  function restore() {
+    var mem = storage();
+    if (!mem) return;
+    var raw = null;
+    var entry = null;
+    try { raw = mem.getItem(storageKey()); } catch (e) { return; }
+    if (!raw) return;
+    try { entry = JSON.parse(raw); } catch (e) { clear(); return; }
+    if (!entry || !entry.data || !entry.ts || Date.now() - entry.ts > MAX_AGE) {
+      clear();
+      return;
+    }
+    var first = fill(entry, false);
+    if (!first) return;
+    // Un champ peut être dans une fenêtre fermée : on la rouvre.
+    openHost(first);
+    notice(first);
+    // Les listes sont parfois remplies après coup (catégories, services).
+    setTimeout(function () { fill(entry, true); }, 1200);
+    setTimeout(function () { fill(entry, true); }, 3000);
+  }
+
+  document.addEventListener('input', schedule, true);
+  document.addEventListener('change', schedule, true);
+  document.addEventListener('submit', function () {
+    // Le brouillon est garde au cas ou la session expire pendant l'envoi,
+    // mais la navigation qui suit ne le reecrit pas : sinon il reviendrait
+    // apres une ecriture reussie (le marqueur serveur l'a deja efface).
+    save();
+    soumis = true;
+  }, true);
+  window.addEventListener('pagehide', save);
+  window.addEventListener('beforeunload', save);
+  consumeServerMarker();
+  purgeAfterLogout();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', restore);
+  } else {
+    restore();
+  }
+  window.FabSuiteBrouillon = {clear: clear, save: save};
+})();
 </script>""")
+
+
+# Nom public : les applications qui gardent leur propre gabarit injectent le
+# même script sans en recopier le contenu.
+CSRF_SCRIPT = _CSRF_SCRIPT
+
+
+def mark_draft_saved(response):
+    """Efface le brouillon d'un formulaire pleine page après une écriture.
+
+    Un POST classique ne passe pas par ``fetch`` : le serveur dépose un
+    marqueur court que le script de brouillon consomme au chargement suivant.
+    La clé est la page d'origine (``Referer`` de même origine, chemin et
+    requête), pas l'action du formulaire : une page peut envoyer vers une autre
+    route. Une redirection vers la connexion ou le déverrouillage, ou qui porte
+    un message d'erreur, ne compte pas comme une écriture réussie.
+    """
+    if request.method not in CSRF_METHODS or not (300 <= response.status_code < 400):
+        return response
+    location = response.headers.get("Location", "")
+    if "login" in location or "unlock" in location:
+        return response
+    for category, _message in session.get("_flashes") or ():
+        if category in ("error", "danger"):
+            return response
+    referrer = urlsplit(request.referrer or "")
+    if referrer.netloc and referrer.netloc != request.host:
+        return response
+    page = referrer.path or request.path
+    if referrer.query:
+        page += "?" + referrer.query
+    response.set_cookie(
+        "fabsuite_brouillon_soumis",
+        quote(page),
+        max_age=60,
+        path="/",
+        samesite="Lax",
+        httponly=False,
+    )
+    return response
 
 
 def _csrf_value():
@@ -592,7 +965,15 @@ def _csrf_value():
     return token
 
 
-def _render_login(brand, back_url, next_url, error=None):
+def _render_login(
+    brand,
+    back_url,
+    next_url,
+    error=None,
+    forgot_url=None,
+    logo_url=None,
+    notice=None,
+):
     return render_template_string(
         _LOGIN_TEMPLATE,
         style=_BASE_STYLE,
@@ -601,15 +982,29 @@ def _render_login(brand, back_url, next_url, error=None):
         back_url=back_url,
         next=next_url,
         error=error,
+        notice=notice,
         hint=_store().must_change_password(),
         default_user=DEFAULT_ADMIN_USERNAME,
         default_password=DEFAULT_ADMIN_PASSWORD,
         username=DEFAULT_ADMIN_USERNAME,
         csrf=_csrf_value(),
+        forgot_url=forgot_url,
+        logo_url=logo_url,
     )
 
 
-def _render_password(brand, next_url, error=None):
+def _resolve_forgot_url(provider):
+    """Retourne un lien interne sur, ou None si le fournisseur echoue."""
+    if not provider:
+        return None
+    try:
+        value = provider() if callable(provider) else provider
+    except Exception:
+        return None
+    return _safe_next(value)
+
+
+def _render_password(brand, next_url, error=None, logo_url=None):
     forced = bool(session.get("must_change_password")) or _store().must_change_password()
     return render_template_string(
         _PASSWORD_TEMPLATE,
@@ -624,6 +1019,22 @@ def _render_password(brand, next_url, error=None):
         error=error,
         min_length=MIN_PASSWORD_LENGTH,
         csrf=_csrf_value(),
+        logo_url=logo_url,
+    )
+
+
+def _render_unlock(brand, back_url, next_url, error=None, logo_url=None):
+    return render_template_string(
+        _UNLOCK_TEMPLATE,
+        style=_BASE_STYLE,
+        brand=brand,
+        action=url_for("fabsuite_admin.unlock"),
+        back_url=back_url,
+        next=next_url,
+        error=error,
+        minutes=_unlock_limit_seconds() // 60 or ADMIN_UNLOCK_DEFAULT_MINUTES,
+        csrf=_csrf_value(),
+        logo_url=logo_url,
     )
 
 
@@ -631,12 +1042,18 @@ def _render_password(brand, next_url, error=None):
 #  BLUEPRINT
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _build_blueprint(brand, login_redirect):
+def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=None):
     bp = Blueprint("fabsuite_admin", __name__, url_prefix="/admin")
 
     @bp.route("/login", methods=["GET", "POST"])
     def login():
         next_url = _safe_next(request.values.get("next")) or login_redirect
+        # Message posé par l'expiration d'inactivité (voir _expire_idle_session).
+        notice = (
+            SESSION_IDLE_MESSAGE
+            if request.args.get("session") == "expired"
+            else None
+        )
 
         if _is_logged_in():
             if session.get("must_change_password"):
@@ -650,7 +1067,10 @@ def _build_blueprint(brand, login_redirect):
             ip = _client_ip()
             if _login_limited(ip):
                 _audit("login_blocked")
-                error = "Trop de tentatives. Réessayez dans une minute."
+                error = (
+                    "Trop de tentatives. Réessayez dans "
+                    f"{LOGIN_WINDOW_MINUTES} minutes."
+                )
             else:
                 username = request.form.get("username", "")
                 password = request.form.get("password", "")
@@ -658,6 +1078,10 @@ def _build_blueprint(brand, login_redirect):
                     _clear_login_failures(ip)
                     session.clear()
                     session["admin_logged_in"] = True
+                    session[_LAST_ACTIVITY_KEY] = time.time()
+                    # Les réglages d'administration redemandent le mot de passe
+                    # à la première entrée (0 = verrouillé, voir unlock).
+                    session[_UNLOCK_KEY] = 0
                     session["session_version"] = _store().session_version()
                     session["must_change_password"] = (
                         _store().must_change_password()
@@ -671,13 +1095,24 @@ def _build_blueprint(brand, login_redirect):
                 _record_login_failure(ip)
                 _audit("login_failure")
                 error = "Identifiant ou mot de passe incorrect."
-        return _render_login(brand, login_redirect, next_url, error)
+        return _render_login(
+            brand,
+            login_redirect,
+            next_url,
+            error,
+            _resolve_forgot_url(forgot_password_url),
+            logo_url=logo_url,
+            notice=notice,
+        )
 
     @bp.route("/logout")
     def logout():
         _audit("logout")
         session.clear()
-        return redirect(login_redirect)
+        # Le marqueur demande au navigateur de vider les brouillons de
+        # saisie : sur un poste partagé, le suivant ne doit rien retrouver.
+        separateur = "&" if "?" in login_redirect else "?"
+        return redirect(f"{login_redirect}{separateur}deconnexion=1")
 
     @bp.route("/password", methods=["GET", "POST"])
     def password():
@@ -708,7 +1143,42 @@ def _build_blueprint(brand, login_redirect):
                 _audit("password_change_failure")
                 error = message
 
-        return _render_password(brand, next_url, error=error)
+        return _render_password(brand, next_url, error=error, logo_url=logo_url)
+
+    @bp.route("/unlock", methods=["GET", "POST"])
+    def unlock():
+        """Déverrouille la zone des réglages après ressaisie du mot de passe."""
+        next_url = _safe_next(request.values.get("next")) or login_redirect
+        if not _is_logged_in():
+            return redirect(
+                url_for("fabsuite_admin.login", next=next_url)
+            )
+
+        error = None
+        if request.method == "POST":
+            ip = _client_ip()
+            if _login_limited(ip):
+                _audit("unlock_blocked")
+                error = (
+                    "Trop de tentatives. Réessayez dans "
+                    f"{LOGIN_WINDOW_MINUTES} minutes."
+                )
+            elif _store().verify(
+                DEFAULT_ADMIN_USERNAME, request.form.get("password", "")
+            ):
+                _clear_login_failures(ip)
+                session[_UNLOCK_KEY] = time.time()
+                session[_LAST_ACTIVITY_KEY] = time.time()
+                _audit("admin_zone_unlocked")
+                return redirect(next_url)
+            else:
+                _record_login_failure(ip)
+                _audit("admin_zone_unlock_failure")
+                error = "Mot de passe incorrect."
+
+        return _render_unlock(
+            brand, login_redirect, next_url, error=error, logo_url=logo_url
+        )
 
     return bp
 
@@ -735,6 +1205,286 @@ def _enforce_password_change():
     )
 
 
+def _idle_limit_seconds():
+    """Inactivité autorisée en secondes ; 0 désactive l'expiration.
+
+    ``FABSUITE_SESSION_IDLE_MINUTES`` est lue à chaque requête : la valeur
+    peut être changée sans redémarrer et les tests n'ont pas à recréer l'app.
+    Une valeur illisible retombe sur le défaut de 120 minutes.
+    """
+    raw = (os.environ.get(SESSION_IDLE_ENV) or "").strip()
+    if not raw:
+        minutes = SESSION_IDLE_DEFAULT_MINUTES
+    else:
+        try:
+            minutes = int(float(raw))
+        except (TypeError, ValueError):
+            minutes = SESSION_IDLE_DEFAULT_MINUTES
+    return max(0, minutes) * 60
+
+
+def _is_static_request():
+    """Un fichier statique ne compte pas comme une activité utilisateur."""
+    return request.endpoint == "static" or request.path.startswith("/static/")
+
+
+def _expire_idle_session(
+    login_endpoint="fabsuite_admin.login",
+    logout_endpoint="fabsuite_admin.logout",
+):
+    """Ferme une session authentifiée restée inactive trop longtemps.
+
+    L'heure de dernière activité est avancée à chaque requête authentifiée
+    (hors fichiers statiques). À l'expiration, la session est vidée et
+    l'utilisateur revient à la connexion avec un message et un ``next``
+    interne uniquement : jamais une URL externe.
+
+    ``login_endpoint`` permet aux applications qui gardent leur propre écran
+    de connexion (FabInventory) d'utiliser exactement la même règle.
+    """
+    # La déconnexion doit toujours aboutir : c'est elle qui vide la session et
+    # les brouillons du poste, même si l'inactivité a déjà dépassé la limite.
+    if request.endpoint == logout_endpoint:
+        return None
+    limit = _idle_limit_seconds()
+    if not limit or not _is_logged_in() or _is_static_request():
+        return None
+
+    now = time.time()
+    try:
+        last = float(session.get(_LAST_ACTIVITY_KEY) or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+
+    if last <= 0:
+        # Cookie antérieur à ce contrôle : la première requête amorce l'horloge.
+        session[_LAST_ACTIVITY_KEY] = now
+        return None
+
+    if now - last <= limit:
+        session[_LAST_ACTIVITY_KEY] = now
+        return None
+
+    # Ne renvoyer ni vers la connexion ni vers la déconnexion : cela boucle.
+    target = ""
+    if request.endpoint != login_endpoint:
+        target = _safe_next(_requested_next()) or ""
+    login_url = url_for(login_endpoint, session="expired", next=target or None)
+    _audit("session_expired_idle")
+    session.clear()
+    if _wants_json():
+        return jsonify(error=SESSION_IDLE_MESSAGE, login_url=login_url), 401
+    return redirect(login_url)
+
+
+def _unlock_limit_seconds():
+    """Durée du déverrouillage des réglages ; 0 le désactive."""
+    raw = (os.environ.get(ADMIN_UNLOCK_ENV) or "").strip()
+    if not raw:
+        minutes = ADMIN_UNLOCK_DEFAULT_MINUTES
+    else:
+        try:
+            minutes = int(float(raw))
+        except (TypeError, ValueError):
+            minutes = ADMIN_UNLOCK_DEFAULT_MINUTES
+    return max(0, minutes) * 60
+
+
+def admin_unlock_minutes():
+    """Durée du déverrouillage en minutes, pour l'afficher (0 : désactivé)."""
+    seconds = _unlock_limit_seconds()
+    if not seconds:
+        return 0
+    return max(1, int(round(seconds / 60)))
+
+
+def _path_in_admin_zone(path, prefixes):
+    """Vrai si le chemin est la zone ou un sous-chemin d'une zone déclarée."""
+    for prefix in prefixes or ():
+        base = str(prefix or "").rstrip("/")
+        if not base:
+            continue
+        if path == base or path.startswith(base + "/"):
+            return True
+    return False
+
+
+def _make_admin_unlock_guard(
+    unlock_endpoint, exempt_prefix="", zone_applies=None
+):
+    """Construit la garde qui redemande le mot de passe avant les réglages.
+
+    Seules les pages déclarées dans ``admin_zone_paths`` sont concernées.
+    Une session antérieure à cette version (sans marqueur) garde l'accès
+    jusqu'à sa prochaine connexion : aucun utilisateur connecté n'est bloqué
+    par la mise à jour.
+
+    ``exempt_prefix`` laisse passer les endpoints du blueprint d'administration
+    lui-même (connexion, déverrouillage). ``zone_applies`` restreint le verrou
+    à un rôle : FabInventory ne le pose pas devant un technicien, qui n'a de
+    toute façon pas accès aux réglages.
+    """
+    def guard():
+        if not _is_logged_in():
+            return None
+        if exempt_prefix and (request.endpoint or "").startswith(exempt_prefix):
+            return None
+        if zone_applies is not None and not zone_applies():
+            return None
+        prefixes = current_app.config.get("FABSUITE_ADMIN_ZONE_PATHS") or ()
+        ecritures = current_app.config.get("FABSUITE_ADMIN_ZONE_WRITE_PATHS") or ()
+        in_zone = _path_in_admin_zone(request.path, prefixes)
+        if (
+            not in_zone
+            and request.method in CSRF_METHODS
+            and _path_in_admin_zone(request.path, ecritures)
+        ):
+            in_zone = True
+        if not in_zone:
+            return None
+        limit = _unlock_limit_seconds()
+        if not limit or _UNLOCK_KEY not in session:
+            return None
+        try:
+            unlocked = float(session.get(_UNLOCK_KEY) or 0)
+        except (TypeError, ValueError):
+            unlocked = 0.0
+        if unlocked and time.time() - unlocked <= limit:
+            return None
+
+        target = _safe_next(_requested_next()) or ""
+        unlock_url = url_for(unlock_endpoint, next=target or None)
+        _audit("admin_zone_locked")
+        if _wants_json():
+            return jsonify(
+                error=ADMIN_UNLOCK_MESSAGE, unlock_url=unlock_url
+            ), 403
+        return redirect(unlock_url)
+
+    return guard
+
+
+def init_session_policy(
+    app,
+    *,
+    login_endpoint,
+    unlock_endpoint,
+    logout_endpoint=None,
+    admin_zone_paths=None,
+    admin_zone_write_paths=None,
+    zone_applies=None,
+):
+    """Applique la politique de session commune à une application.
+
+    La règle est exactement celle de :func:`init_admin_auth` : mêmes variables
+    (``FABSUITE_SESSION_IDLE_MINUTES``, ``FABSUITE_ADMIN_UNLOCK_MINUTES``),
+    mêmes clés de session (``last_activity``, ``admin_unlocked_at``), même
+    report de la date d'expiration. Elle sert à une application qui garde son
+    propre compte et son propre écran de connexion (FabInventory) : seule
+    l'identité change, la règle reste à un seul endroit.
+    """
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_PATHS", tuple(admin_zone_paths or ())
+    )
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_WRITE_PATHS", tuple(admin_zone_write_paths or ())
+    )
+    app.before_request(
+        partial(
+            _expire_idle_session,
+            login_endpoint,
+            logout_endpoint or login_endpoint,
+        )
+    )
+    app.before_request(
+        _make_admin_unlock_guard(unlock_endpoint, zone_applies=zone_applies)
+    )
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  REVERSE PROXY (TLS)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTED_PROXIES_ENV = "TRUSTED_PROXIES"
+
+
+def _proxy_networks():
+    """Réseaux des reverse proxies de confiance, lus dans TRUSTED_PROXIES.
+
+    Valeur vide : aucun proxy n'est cru, les en-têtes X-Forwarded-* sont
+    ignorés et le comportement HTTP simple ne change pas. Les entrées
+    illisibles sont ignorées.
+    """
+    networks = []
+    raw = str(os.environ.get(TRUSTED_PROXIES_ENV, "") or "")
+    for entry in raw.replace(";", ",").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+def _peer_in_networks(peer, networks):
+    try:
+        address = ipaddress.ip_address(str(peer or "").strip())
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
+
+
+def _use_secure_cookies_on_https(app):
+    """Marque le cookie de session ``Secure`` dès que la requête est HTTPS.
+
+    L'interface de session standard lit ``SESSION_COOKIE_SECURE`` une fois pour
+    toutes au démarrage. Ici la décision est prise par requête : derrière le
+    proxy TLS, le cookie devient Secure ; en HTTP simple, rien ne change.
+    """
+    base = app.session_interface
+    if getattr(base, "_fabsuite_proxy_aware", False):
+        return
+    base_class = type(base)
+
+    class _ProxyAwareSessionInterface(base_class):
+        _fabsuite_proxy_aware = True
+
+        def get_cookie_secure(self, app):
+            if has_request_context() and request.is_secure:
+                return True
+            return super().get_cookie_secure(app)
+
+    app.session_interface = _ProxyAwareSessionInterface()
+
+
+def init_proxy_support(app):
+    """Prend en charge un reverse proxy de confiance (Caddy, TLS).
+
+    ``TRUSTED_PROXIES`` liste les réseaux (CIDR) des proxies. Les en-têtes
+    ``X-Forwarded-Proto``, ``X-Forwarded-Host`` et ``X-Forwarded-For`` ne sont
+    lus que si le pair TCP appartient à ces réseaux : un client direct ne peut
+    pas inventer son adresse ni forcer HTTPS. Sans variable, l'application
+    garde exactement son comportement HTTP simple.
+    """
+    _use_secure_cookies_on_https(app)
+    networks = _proxy_networks()
+    if not networks:
+        return False
+
+    inner = app.wsgi_app
+    proxy = ProxyFix(inner, x_for=1, x_proto=1, x_host=1)
+
+    def trusted_proxy(environ, start_response):
+        if _peer_in_networks(environ.get("REMOTE_ADDR"), networks):
+            return proxy(environ, start_response)
+        return inner(environ, start_response)
+
+    app.wsgi_app = trusted_proxy
+    return True
+
+
 def _revoke_stale_session():
     """Déconnecte un cookie dont la version ne correspond plus au stockage.
 
@@ -758,9 +1508,13 @@ def init_admin_auth(
     app_name,
     brand=None,
     login_redirect="/",
+    logo_url=None,
     legacy_hash=None,
     legacy_must_change=None,
     csrf_exempt_endpoints=None,
+    forgot_password_url=None,
+    admin_zone_paths=None,
+    admin_zone_write_paths=None,
 ):
     """Installe le compte administrateur commun sur une application Flask.
 
@@ -770,6 +1524,19 @@ def init_admin_auth(
     ``csrf_exempt_endpoints`` liste les endpoints qui ne peuvent pas porter de
     jeton (API inter-applications, par exemple). Les endpoints du blueprint
     ``fabsuite`` et ``static`` sont toujours exemptés.
+
+    ``forgot_password_url`` est un chemin interne ou un appelable qui renvoie
+    ce chemin (None pour masquer le lien). PretGo l'utilise pour n'afficher
+    « Mot de passe oublié » que si le SMTP est configuré.
+
+    ``admin_zone_paths`` liste les pages et API de réglages : y entrer
+    redemande le mot de passe et le déverrouillage expire
+    (``FABSUITE_ADMIN_UNLOCK_MINUTES``, 30 minutes par défaut). Une liste vide
+    laisse toutes les pages au comportement normal.
+
+    ``admin_zone_write_paths`` liste les API de réglages qui restent lisibles
+    sans déverrouillage (un écran les lit à chaque chargement) : seules les
+    écritures y sont verrouillées.
     """
     csrf_exempt = frozenset(csrf_exempt_endpoints or ())
     store = AdminAuth(data_dir)
@@ -783,13 +1550,23 @@ def init_admin_auth(
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_PATH"] = "/"
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_PATHS", tuple(admin_zone_paths or ())
+    )
+    app.config.setdefault(
+        "FABSUITE_ADMIN_ZONE_WRITE_PATHS", tuple(admin_zone_write_paths or ())
+    )
     if os.environ.get("COOKIE_SECURE", "0") == "1":
         app.config["SESSION_COOKIE_SECURE"] = True
     app.config.setdefault("FRAME_ANCESTORS", _frame_ancestors_from_env())
 
     app.extensions["fabsuite_auth"] = store
     app.extensions["fabsuite_audit"] = AuditLog(data_dir, app_name)
-    app.register_blueprint(_build_blueprint(brand or app_name, login_redirect))
+    app.register_blueprint(
+        _build_blueprint(
+            brand or app_name, login_redirect, forgot_password_url, logo_url
+        )
+    )
 
     @app.context_processor
     def _inject_admin_context():
@@ -862,12 +1639,20 @@ def init_admin_auth(
             _audit("admin_write", status=response.status_code)
         return response
 
+    _require_admin_unlock = _make_admin_unlock_guard(
+        "fabsuite_admin.unlock", exempt_prefix="fabsuite_admin."
+    )
+
     @app.route("/robots.txt")
     def _fabsuite_robots():
         return Response(
             "User-agent: *\nDisallow: /\n", mimetype="text/plain"
         )
 
+    init_proxy_support(app)
+
+    app.before_request(_expire_idle_session)
     app.before_request(_revoke_stale_session)
+    app.before_request(_require_admin_unlock)
     app.before_request(_protect_csrf)
     app.before_request(_enforce_password_change)

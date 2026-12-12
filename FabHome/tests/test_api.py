@@ -80,7 +80,7 @@ class FabHomeApiTests(unittest.TestCase):
     # L'administration ne doit jamais bloquer la consultation du dashboard.
     def test_dashboard_accessible_sans_connexion(self):
         client = self.app.test_client()
-        reponse = client.get("/")
+        reponse = client.get("/tableau-de-bord")
         self.assertEqual(reponse.status_code, 200)
         self.assertIn("FabHome", reponse.get_data(as_text=True))
 

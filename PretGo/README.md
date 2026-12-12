@@ -40,14 +40,14 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 ### Gestion des personnes
 - Fiche personne avec nom, prénom, catégorie (élève, enseignant, agent…) et classe
 - Catégories personnalisables avec icônes, couleurs et badges visuels
-- Import CSV en masse (avec gabarit dynamique reflétant les catégories configurées)
+- Import CSV en masse (avec gabarit dynamique et aperçu des premières lignes avant envoi)
 - Suppression logique (soft delete) — les personnes avec des prêts actifs sont protégées
 
 ### Inventaire de matériel
 - Fiche matériel : type, marque, modèle, n° de série, n° d'inventaire, état, image
 - Numérotation automatique par préfixe de catégorie (ex : `PC-00001`, `VID-00012`)
 - Catégories de matériel personnalisables avec préfixes
-- Import CSV en masse (avec gabarit dynamique reflétant les catégories configurées)
+- Import CSV en masse (avec gabarit dynamique et aperçu des premières lignes avant envoi)
 - Synchronisation automatique de l'état (disponible / prêté) avec les prêts
 
 ### Étiquettes & impression
@@ -81,7 +81,7 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 - **Personnalisation du bip sonore** lors des scans webcam : choix du volume et du type de bip (sine, carré, triangle, dent de scie), test instantané, réglages persistants sur toutes les pages
 - Réinitialisation de la base de données
 - Génération de données de démonstration dynamiques (s'adapte aux catégories configurées)
-- **Configuration email SMTP** : test connexion, activation/désactivation, template customisable
+- **Configuration email SMTP** : test connexion, activation/désactivation, template customisable ; sert aussi au lien « Mot de passe oublié » quand l'adresse de référence est renseignée
 - **Gestion du scheduler email** : configure horaire, jours, limite de tentatives avec interface visuelle
 ### Ergonomie du scan
 - Bouton de scan toujours visible dans la barre de navigation
@@ -95,6 +95,386 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 - Gabarits CSV dynamiques : les fichiers téléchargeables reflètent automatiquement les catégories configurées dans l'application
 
 ---
+
+### Tournée du jour (Pronote)
+
+La page **Tournée du jour** est disponible sur **`/tournee`** et dans la
+navigation (« Tournée »). Elle demande la connexion administrateur de PretGo :
+contrairement aux pages de prêt publiques, elle affiche des noms d'élèves et
+n'est donc pas exposée sans session.
+
+Elle couvre par défaut la **journée complète 08:00–18:00** et garde l'heure
+courante comme point de repère (« maintenant »). Une **plage personnalisée**
+reste possible dans l'option avancée du formulaire, jamais dans le chemin
+normal. Les cours déjà terminés ne sont plus affichés : à 12h30 la tournée
+liste ce qui reste à faire, pas l'historique du matin.
+
+Elle affiche les quatre rubriques utiles sur téléphone : **Tournée** (groupée
+par créneau puis par salle), **Hors tournée — pause**, **Hors tournée — EPS**
+et **Personnel**. Le compteur de requêtes Pronote reste discret en haut de
+page. Le bouton **Rafraîchir** recharge la même date et la même plage ;
+« Revenir à maintenant » reprend l'heure courante.
+
+**Pause méridienne et EPS** ne rendent plus une case vide : la fiche propose
+un lieu **déduit**, jamais une certitude. Une pause avec une salle indiquée
+(cantine, self…) utilise cette salle ; sinon, et pour l'EPS, elle propose le
+**prochain cours avec une salle**, donc un lieu dans l'enceinte. Le gymnase
+n'est jamais proposé par déduction, car il peut être hors du lycée. Sans
+information raisonnable, la fiche écrit « Pas de lieu connu pour ce
+créneau ».
+
+**Salle des professeurs** : quand l'emploi du temps d'un professeur la
+mentionne, elle est proposée en priorité (badge « Salle des professeurs »),
+y compris pendant une heure libre, explicitement comme déduction. La
+direction, la vie scolaire et les agents ne sont pas des professeurs : leur
+fiche n'interroge pas d'emploi du temps. Sans salle, elle affiche le **lieu de
+repli** configuré dans la page (cantine, vie scolaire, secrétariat…) ou
+« Sans salle » si aucun lieu n'est configuré. Aucune salle n'est inventée.
+
+**Personnes sans salle** : un professeur libre sans salle des professeurs, un
+adulte sans lieu de repli ou un enseignant sans emploi du temps n'est ni muet
+ni placé dans une salle au hasard. Il apparaît dans la carte **« Sans salle —
+à localiser »** de `/tournee` et dans une section dédiée de la feuille
+imprimable, avec le badge « Salle inconnue », la raison sur sa ligne (pas
+d'emploi du temps, salle absente de l'EDT, aucun cours ni salle des
+professeurs connu) et son matériel. Deux fiches PretGo du même professeur
+(`DORN Daniel` et `#DORN`) sont fusionnées en une seule ligne : matériels
+repris, mention « Doublon d'identifiant … fusionné », jamais deux arrêts ni
+deux salles contradictoires. Le rapprochement d'un nom seul n'a lieu que
+s'il ne correspond qu'à une personne de la tournée.
+
+La sélection prend **tous les retards** par défaut, avec un plafond de sécurité
+de **150 élèves** (`SAFETY_LIMIT` dans `tournee_lib.py`) : le coût Pronote est
+d'une liste et d'un emploi du temps par **classe**, pas par élève. Quand la
+sélection est partielle, les **retards les plus longs** restent (puis les prêts
+les plus anciens) et un bandeau indique « X élèves sur Y retards, les plus
+anciens d'abord ». Par défaut, l'affichage de la feuille de route ne change
+pas : créneau, puis salle, puis nom.
+
+L'**ordre de visite** se choisit dans la page : créneau puis salle (défaut),
+salle puis créneau, retard le plus long d'abord, ou **disposition de mon
+établissement**. Ce dernier mode lit d'abord la **base PretGo** (clé
+`tournee_etablissement_json`, table `parametres`), puis, si la clé est absente,
+le fichier de repli `PretGo/data/etablissement.json` (surchargeable par
+`PRETGO_ETABLISSEMENT_CONFIG`), puis le tri par défaut. Un JSON commun à tous
+les lycées : des zones ordonnées, un mode d'ordre par zone (`simple`, `etage`
+ou `manuel`), des noms de salle exacts et des règles larges conservées (`L1*`),
+plus une zone par défaut. Dans un même créneau, les zones passent par ordre
+croissant, puis les salles selon le mode de leur zone ; les salles non
+reconnues passent en dernier. Un fichier invalide n'empêche jamais l'affichage :
+message clair et repli, sans plantage. La configuration étant dans la base déjà
+persistée, **aucun montage de volume n'est nécessaire** pour la conserver au
+rebuild.
+
+La page **Ordre de passage** (`/tournee/etablissement`, réservée aux
+administrateurs) est accessible depuis le résumé de `/tournee`. Elle lit les
+salles déjà vues dans les emplois du temps Pronote, les garde dans un
+catalogue séparé (30 jours), puis permet de les classer par zone, de renommer
+et déplacer les zones, de choisir leur mode d'ordre et de régler un ordre
+manuel par salle. Les salles absentes depuis plus de 30 jours sont masquées.
+La page propose aussi la détection initiale des zones, l'ajout manuel d'une
+salle, le lieu de repli du personnel, et **l'export ou l'import** du JSON
+standard (validé puis enregistré, sans aucune écriture Pronote). Le fichier de
+repli reste modifiable à la main pour un dépôt/versionnement.
+
+Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
+`tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
+est conservée 30 secondes pour éviter de relancer une connexion bloquée à
+chaque clic. Un seul calcul Pronote est exécuté à la fois ; les autres
+requêtes attendent le cache.
+
+La connexion se configure désormais dans **Réglages → Connexion Pronote**
+(`/admin/reglages#section-pronote`), accessible aux administrateurs : URL,
+identifiant, mot de passe, espace (`viescolaire`), PIN et nom d'appareil
+optionnels. Les valeurs sont enregistrées dans la table `parametres` de la
+base PretGo. Le mot de passe n'est jamais réaffiché : le champ revient vide
+avec la mention « enregistré » et un nouveau mot de passe le remplace
+seulement. Il n'est jamais journalisé, exporté ni renvoyé dans une réponse
+HTML ou API ; seuls des booléens d'état sont exposés. Comme le mot de passe
+SMTP, il est stocké dans la base PretGo : la base et ses sauvegardes doivent
+être protégées comme tout secret local.
+
+**Priorité : base PretGo, puis `.env` en repli.** Une instance déjà configurée
+uniquement par `.env` continue donc de fonctionner sans modification ; dès
+qu'une configuration complète (URL + identifiant + mot de passe) est
+enregistrée en base, elle prend le relais. L'écran indique la source utilisée
+et, si la base est incomplète, le repli effectif. Pour migrer une configuration
+`.env` vers la base, ressaisissez le mot de passe dans le formulaire : il n'est
+jamais recopié automatiquement depuis l'environnement.
+
+Le bouton **Tester la connexion** ouvre une session en lecture seule, lit la
+liste des classes puis les menus de la semaine (aucune écriture Pronote),
+n'enregistre rien et borne l'attente à 8 secondes. Il distingue succès,
+identifiants refusés, espace inconnu, serveur injoignable, double
+authentification requise et droit « consulter le menu » manquant (ce dernier
+reste un avertissement : la tournée peut fonctionner sans les menus). En cas
+d'absence de configuration ou de panne, `/tournee` affiche un bouton vers
+cette section et les API renvoient un champ `config_url`.
+
+Configuration historique, conservée en repli dans le `.env` racine ou
+`PretGo/.env` (jamais dans le dépôt) :
+
+```dotenv
+PRONOTE_URL=https://…/pronote/viescolaire.html?login=true
+PRONOTE_USERNAME=…
+PRONOTE_PASSWORD=…
+PRONOTE_SPACE=viescolaire
+# Optionnel si la double authentification est déjà validée :
+# PRONOTE_ACCOUNT_PIN=…
+# PRONOTE_DEVICE_NAME=pretgo-tournee
+```
+
+`pronotepy` et ses dépendances sont dans `PretGo/requirements.txt` ; après une
+mise à jour, reconstruire l'image (`docker compose up -d --build pretgo`).
+
+**Si Pronote est absent, mal configuré ou injoignable**, la page répond toujours
+(HTTP 200) avec le message « Pronote injoignable, tournée indisponible. » ;
+le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
+SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
+la base. Le calcul de la tournée ne fait que lire ; seuls les réglages
+explicitement enregistrés depuis la page (disposition, lieu de repli) écrivent
+dans `parametres`, sans modifier le schéma.
+
+### Annuaire et synchro Pronote
+
+La page **`/annuaire/synchronisation`** (bouton « Synchro Pronote » sur
+`/personnes`, menu Admin) compare la base locale avec les élèves Pronote et
+propose un **diff**, jamais appliqué directement. Le compte Pronote doit voir
+les classes et la liste de leurs élèves (`ListeRessources`, onglet 105) ; le
+droit « consulter le menu » ne suffit pas.
+
+La lecture utilise la même route brute que la tournée (`ListeRessources`,
+onglet 105) et non `Class.students()`, qui échoue en bloc sur une fiche élève
+incomplète (`ParsingError: Could not follow path`). Une classe illisible est
+nommée dans le journal avec le champ et la traceback, sans interrompre les
+autres. Si au moins une classe n'a pas pu être lue, **le diff n'est pas
+calculé** et aucune désactivation n'est proposée : l'interface liste les
+classes concernées et distingue un refus de droit d'une réponse Pronote
+inattendue. Voir `tools/pronote/README.md`, « Correctif local
+`estResponsable` et champs `Student` ».
+
+Le rapprochement se fait par identifiant Pronote, puis nom + prénom normalisés
+avec la date de naissance quand elle existe, puis nom + prénom uniques : un
+homonyme n'est jamais fusionné. Les personnes sans identifiant Pronote et les
+personnes absentes de Pronote ne sont jamais désactivées automatiquement. Un
+départ est bloqué, avec le motif affiché, s'il reste un prêt non rendu ou une
+réservation à venir. Les ajouts, changements de classe, réactivations et
+désactivations ne s'appliquent qu'aux lignes cochées ; chaque application est
+journalisée dans l'interface. Aucune synchro ne tourne en tâche de fond.
+
+Sans Pronote, l'import CSV reste le chemin complet : l'aperçu des premières
+lignes s'affiche après le choix du fichier, et le mode « Synchroniser » protège
+désormais aussi les personnes ayant une réservation à venir.
+
+Pour brancher un CSV, une saisie manuelle ou un autre ENT, voir
+**`docs/ANNUAIRE_SYNC_PRETGO.md`**.
+
+### Feuille de tournée imprimable
+
+Le bouton **Imprimer la tournée**, visible en haut de **`/tournee`**, ouvre une
+feuille papier sur **`/tournee/imprimer`** avec la date, l'heure et le mode de
+tri de la tournée affichée :
+
+```text
+/tournee/imprimer?date=2026-12-07&time=10:30&tri=heure_salle
+```
+
+La feuille reprend les mêmes arrêts, les mêmes élèves, les mêmes salles, le
+même matériel et le **tri effectif** que la page `/tournee`. Elle passe par la
+même fonction de lecture et le même cache mémoire : aucune requête Pronote
+supplémentaire n'est faite pour l'impression et **rien n'est écrit** dans la
+base PretGo ni côté Pronote.
+
+Chaque arrêt forme un bloc insécable avec son créneau et sa salle en titre, puis
+une ligne par élève : case à cocher dessinée en CSS, nom, classe et matériel.
+L'en-tête papier indique la date, l'heure de génération, l'ordre de visite, le
+nombre d'arrêts et d'élèves, la sélection partielle éventuelle et le rappel
+« feuille de saisie — à reporter dans PretGo au retour ». Les en-têtes de
+colonnes sont répétés si le tableau dépasse une page. Une section finale
+**« Sans salle — à localiser »** liste les personnes sans salle connue
+(personne, classe ou fonction, matériel, motif) pour qu'elles ne disparaissent
+jamais du papier ; elle ne compte ni comme arrêt ni comme élève.
+
+Pour obtenir un PDF, ouvrir la page puis utiliser **Imprimer → Enregistrer au
+format PDF** du navigateur (Ctrl+P ou Cmd+P). Aucune dépendance n'est ajoutée et
+la feuille est utilisable depuis un téléphone. La mise en page est en noir et
+blanc, au format A4 portrait par défaut ; la feuille de style dédiée est
+`static/css/tournee-impression.css`. Si Pronote est indisponible, la page
+affiche un message sobre sans plantage ni page blanche.
+
+Le lecteur Pronote minimal est dans **`PretGo/pronote_tournee.py`** : il porte
+uniquement la connexion vie scolaire, les listes de classe et les emplois du
+temps nécessaires à `tournee_lib.py`. `tools/pronote/whereis.py` n'est pas dans
+le contexte Docker `./PretGo`, donc il n'est pas dupliqué en entier ; la CLI
+`tools/pronote/tournee.py` reste inchangée.
+
+Les règles de tri et le schéma du fichier sont détaillés dans
+`tools/pronote/README.md` (section « Choisir l'ordre de visite »).
+
+### API inter-apps Pronote (lecture seule)
+
+PretGo est le **seul propriétaire de la connexion Pronote**. Les autres
+applications de la suite, dont **FabBoard sera le premier consommateur**, lisent
+ces deux endpoints JSON sous le préfixe FabSuite :
+
+| Endpoint | Contenu |
+|---|---|
+| `GET /api/fabsuite/tournee` | Tournée du jour, au format exact de `report_to_dict` : arrêts groupés, compteurs, sélection partielle, `sort_mode`, personnel, pause, EPS, sans cours et non résolus. |
+| `GET /api/fabsuite/menus` | Menus de la **semaine en cours** : jours, repas midi/soir, catégories de plats, allergènes et labels qualité. |
+
+**Accès réservé à la suite.** Les deux routes exigent le jeton partagé
+`PRETGO_API_TOKEN`, envoyé dans `Authorization: Bearer <jeton>` ou
+`X-FabSuite-Token: <jeton>`. Sans jeton configuré côté serveur, l'API répond
+`503 api_not_configured` et ne sert aucune donnée ; un jeton absent ou faux
+répond `401 unauthorized`. Aucun mot de passe Pronote n'est renvoyé.
+
+En déploiement suite, **aucune saisie manuelle n'est nécessaire** : le jeton
+est généré automatiquement une seule fois dans le `.env` racine partagé par
+`fabsuite-ubuntu.sh` (installation/mise à jour) ou par
+`scripts/ensure_pretgo_token.py` (compose local), puis réutilisé tel quel par
+PretGo et FabBoard. Laissez `PRETGO_API_TOKEN=` vide dans les fichiers
+d'exemple : ne le fabriquez pas à la main.
+
+Pour un lancement PretGo seul, renseignez la variable dans son `.env` ou son
+environnement. Une valeur existante n'est **jamais** remplacée. Pour une
+rotation volontaire, modifiez-la puis redémarrez PretGo et FabBoard avec le
+même `.env` ; au prochain `install`/`update`, la nouvelle valeur est conservée.
+Le jeton est transmis au conteneur par `docker-compose.yml` (`PRETGO_API_TOKEN`).
+
+Sans jeton, PretGo démarre normalement mais les deux routes inter-apps
+répondent `503 api_not_configured` et un avertissement est écrit dans le
+journal ; FabBoard affiche ses widgets PretGo en état indisponible.
+
+Paramètres de `GET /api/fabsuite/tournee` (tous optionnels) :
+
+| Paramètre | Défaut | Rôle |
+|---|---|---|
+| `date` | aujourd'hui | date ISO `AAAA-MM-JJ` |
+| `time` | maintenant | heure `HH:MM` (point de repère « maintenant ») |
+| `debut`, `fin` | `08:00`, `18:00` | plage `HH:MM` de la journée complète ; l'heure `time` reste seulement le repère « maintenant » |
+| `tri` | `heure_salle` | `heure_salle`, `salle`, `urgence` ou `etablissement` |
+
+`GET /api/fabsuite/menus` n'accepte **aucun paramètre de semaine** : il lit
+toujours la semaine courante (lundi → dimanche) et ignore un éventuel
+`?week=`. Une semaine sans menu publié reste un `200` avec `days: []`.
+
+Exemple de tournée :
+
+```bash
+curl -s \
+  -H "Authorization: Bearer $PRETGO_API_TOKEN" \
+  "http://localhost:5000/api/fabsuite/tournee?date=2026-12-07&time=10:30&tri=salle"
+```
+
+```json
+{
+  "date": "2026-12-07",
+  "at": "10:30",
+  "sort_mode": "salle",
+  "count": 4,
+  "total": 4,
+  "truncated": false,
+  "tournee_count": 1,
+  "stops": [
+    {
+      "start": "10:15",
+      "end": "11:10",
+      "room": "L120",
+      "students": [
+        {"name": "DUPONT Marie", "class": "506", "materiel": ["Calculatrice"], "status": "en_cours"}
+      ]
+    }
+  ],
+  "pause": [],
+  "eps": [],
+  "personnel": [],
+  "no_course": [],
+  "unresolved": [],
+  "pronote_requests": 7
+}
+```
+
+Exemple de menus :
+
+```bash
+curl -s -H "X-FabSuite-Token: $PRETGO_API_TOKEN" \
+  http://localhost:5000/api/fabsuite/menus
+```
+
+```json
+{
+  "week_start": "2026-12-07",
+  "week_end": "2026-12-13",
+  "source": "PageMenus",
+  "days": [
+    {
+      "date": "2026-12-07",
+      "weekday": "lundi",
+      "meals": [
+        {
+          "kind": "midi",
+          "label": "DÉJEUNER",
+          "dishes": [
+            {
+              "category": "Entrée",
+              "items": [
+                {
+                  "name": "Salades composées",
+                  "allergens": ["Arachides"],
+                  "quality_labels": ["Produits locaux"]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Cache.** La tournée garde son cache mémoire de 5 minutes (date + heure).
+Les menus font **une seule requête Pronote par semaine** : le lundi de la
+semaine courante est la clé, le résultat reste 7 jours, et aucun appel n'est
+fait pour la semaine suivante. Une erreur de menus est conservée 30 secondes
+pour laisser une chance à une correction de droits. Ce cache est **en mémoire
+du processus** : il est perdu au redémarrage de PretGo (une requête est alors
+refaite) et n'est pas partagé entre plusieurs workers.
+
+**Dégradation.** Pronote injoignable, base PretGo illisible ou droit manquant
+ne produisent jamais une 500 muette : la réponse est un JSON
+`{"error": "…", "code": "…"}` avec un code HTTP explicite.
+
+| HTTP | `code` | Cas |
+|---|---|---|
+| 401 | `unauthorized` | jeton absent ou invalide |
+| 403 | `menu_forbidden` | droit « consulter le menu » manquant : message français actionnable et `config_url` vers les réglages Pronote ; le message Pronote brut reste dans le journal serveur |
+| 502 | `pronote_invalid_response` | réponse Pronote inexploitable |
+| 503 | `api_not_configured` | `PRETGO_API_TOKEN` absent côté PretGo (généré automatiquement dans la suite ; l'application démarre quand même avec un avertissement) |
+| 503 | `tournee_unavailable` | Pronote ou base indisponible pour la tournée |
+| 503 | `pronote_unavailable` | Pronote indisponible pour les menus |
+| 503 | `menus_unavailable` | erreur interne des menus |
+
+Le portage des menus vit dans **`pronote_menus.py`** (requête `PageMenus`
+onglet 10, contrôle `Signature.Erreur`, allergènes/labels) et
+**`menus_service.py`** (cache hebdomadaire). Le blueprint est
+`routes/api_pronote.py`. Aucune donnée nominative supplémentaire n'est exposée
+par rapport à la page Tournée ; les menus ne contiennent aucun nom d'élève.
+Pour brancher plus tard un CSV, une saisie manuelle ou un autre ENT sans
+toucher à FabBoard, voir **`docs/MENUS_SOURCES_PRETGO.md`** : `MenusGateway`
+est déjà le point de branchement.
+
+Tests locaux :
+
+```bash
+cd PretGo
+python -m unittest tests.test_tournee_page tests.test_api_pronote -v
+python -m unittest discover -s tests -v
+```
+
+Pour un essai manuel, renseigner les variables Pronote puis lancer
+`python app.py`, se connecter à `/admin/login` et ouvrir
+`http://localhost:5000/tournee`.
 
 ## 🚀 Déploiement
 
@@ -367,7 +747,67 @@ Au premier lancement, l'application crée automatiquement :
 2. L'application vous demande immédiatement de **personnaliser votre mot de passe**
 3. Le compte est stocké haché dans `data/admin_auth.json`, avec un cookie de session propre à PretGo
 
-**Mot de passe oublié** : supprimez `data/admin_auth.json` puis redémarrez l'application. Le compte revient à `admin` / `1234` et le changement sera de nouveau imposé. Ce fichier est local à l'installation : aucune donnée métier n'est perdue.
+### Récupération du mot de passe admin
+
+Deux voies existent. La première ne dépend ni du réseau ni du serveur mail.
+
+#### Voie de secours, sans email (toujours disponible)
+
+Sur le serveur Ubuntu, depuis le dossier d'installation :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+```
+
+La commande demande le nouveau mot de passe deux fois, sans l'afficher. Pour
+générer un mot de passe temporaire complexe, affiché **une seule fois** :
+
+```bash
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+Elle agit directement sur `PretGo/docker-data/data/admin_auth.json` (ou le
+dossier `PRETGO_DATA_PATH` du `.env`), même si PretGo est arrêté ou injoignable.
+Avant d'écrire, elle sauvegarde l'ancien fichier en
+`admin_auth.json.bak-AAAAMMJJ-HHMMSS`, incrémente `session_version` (les
+sessions admin ouvertes sont révoquées) et ajoute un événement
+`auth_reset_cli` dans `audit.log`. Le mot de passe n'est jamais écrit dans le
+journal ni passé en argument. L'application n'a pas besoin d'être redémarrée :
+elle relit le fichier à la connexion suivante.
+
+En local, dans le monorepo, sans Docker :
+
+```bash
+python3 suite_admin.py auth reset --app pretgo \
+  --data-dir PretGo/data --yes --generate
+```
+
+Pour une installation Docker vue depuis la racine du monorepo, remplacez
+`--data-dir PretGo/data` par `--data-dir PretGo/docker-data/data`. Sans
+`--generate`, le CLI lit le mot de passe sur l'entrée standard avec
+`--password-stdin`. `--yes` (ou `--confirm`) est obligatoire : sans lui, rien
+n'est modifié. `python3 suite_admin.py auth reset --help` liste toutes les
+options.
+
+#### Voie par email (complément)
+
+Le lien **Mot de passe oublié** n'apparaît sur la page de connexion que si les
+réglages SMTP sont complets : hôte, expéditeur (`rappel_email_from`) et adresse
+de référence (`rappel_email_reference_email`) dans **Admin → Réglages → Email**.
+Le lien est envoyé à cette adresse de référence, jamais à une adresse saisie
+dans le formulaire. Il est valable **15 minutes**, à **usage unique**, et lié au
+compte `admin` ; demander un nouveau lien invalide le précédent.
+
+La page de demande ne révèle pas si un compte existe : elle affiche toujours le
+même message neutre. Les demandes sont limitées à 3 par tranche de 15 minutes
+et les tentatives sur un jeton à 5. Le jeton n'est stocké que sous forme
+d'empreinte SHA-256 dans la table `password_reset_tokens`.
+
+Si le SMTP est absent, incomplet ou en panne, aucun message n'est envoyé : la
+page affiche la commande de secours ci-dessus. La voie email n'est jamais le
+seul moyen de récupérer le compte. Un lien invalide, expiré ou déjà utilisé
+affiche le même message générique et ne modifie rien.
 
 
 ### Réglages disponibles
@@ -475,9 +915,526 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 ---
 
+## Authentification unique FabDesk (OIDC, optionnel)
+
+PretGo reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
+`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
+et la page de connexion est identique.
+
+Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
+sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
+admin défini ouvrent la session d'administration ; les autres sont refusés avec
+un message clair. La connexion locale reste disponible, et la déconnexion
+renvoie d'abord vers FabDesk pour fermer sa session.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+
+Exemple pour un lancement direct (sans Docker) :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=pretgo
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://pretgo.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
+de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
+terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration`.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
+redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
+utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
+dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+
+En Docker, le compose PretGo transmet les six variables au service depuis le `.env` :
+chaque application a son propre `PRETGO_OIDC_CLIENT_ID` et sa propre
+`PRETGO_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
+se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.33.13 — 2026-12-12
+
+#### L'historique affiche la catégorie longue durée
+
+- Dans l'historique général et dans l'historique d'une personne, un prêt longue durée porte un badge « Longue durée » sur sa ligne ; un prêt normal n'en porte pas.
+- L'historique n'a pas de filtre par catégorie : il garde son filtre par année et son bouton « Prêts longue durée ». Aucun filtre n'a été ajouté.
+- La tournée continue d'exclure ces prêts. Aucun libellé existant ni mise en page n'a changé.
+
+---
+
+### v1.33.12 — 2026-12-12
+
+#### La tournée ne marque plus un prêt sans échéance en retard
+
+- La tournée ne crée plus de ligne pour un prêt sans échéance ou longue durée : seuls les vrais retards comptent.
+- Quand un élève est déjà retenu pour un vrai retard, son matériel sans échéance reste visible sur sa ligne, sans retard_heures côté FabBoard.
+- Les bases anciennes sans colonne type_duree restent lisibles.
+
+---
+
+### v1.33.11 — 2026-12-12
+
+#### Le retard est le même sur toutes les pages
+
+- L'historique, la fiche d'un prêt, la recherche et l'historique d'une personne n'affichent plus « En retard » pour un prêt sans échéance ou en longue durée.
+- Les rappels email écartent aussi ces prêts sans échéance, sans toucher au rappel « Retour < 24h ».
+- Un vrai retard reste signalé comme avant ; la mise en page et les libellés ne changent pas.
+
+---
+
+### v1.33.10 — 2026-12-12
+
+#### Le badge d'alertes ignore les prêts sans échéance
+
+- Le badge d'alertes ne compte plus les prêts sans échéance : un prêt de type « aucune » ne peut pas être en retard, il ne gonfle donc plus le compteur de la barre, même emprunté depuis 40 jours.
+- Ces prêts restent visibles dans la page Alertes, dans leur section « Sans échéance » qui garde son propre compte ; le badge de la page suit la même règle que celui de la barre : seuls les prêts réellement en retard et les réservations à risque comptent.
+- Les prêts vraiment en retard continuent de compter et la page des alertes les liste toujours en rouge. Le calcul vient de retard_pret(), déjà utilisé par l'accueil, les retours et les notifications.
+- Nouveau test PretGo/tests/test_badge_alertes_sans_echeance.py : un retard et un prêt sans échéance donnent un badge à 1, aucun badge sans retard réel, deux retards comptent deux, la page Alertes liste toujours les deux types.
+
+---
+
+### v1.33.9 — 2026-12-12
+
+#### La page des alertes suit le retard réel
+
+- La page Alertes ne signale plus un prêt sans échéance comme en retard : plus de « +33 jour(s) de dépassement » sur un prêt qui n'a pas de date de retour, et plus de « Retour prévu : — » suivi d'un retard.
+- Ces prêts restent visibles dans une ligne neutre « Sans échéance », sans rouge, comme sur l'accueil et la page des retours. Le compte du badge ne change pas.
+- Les widgets FabBoard, les notifications, l'export des alertes et le taux de ponctualité suivent la même règle, celle de retard_pret().
+- Nouveau test PretGo/tests/test_alertes_sans_echeance.py : prêt en retard toujours signalé, prêt sans échéance et longue durée jamais en dépassement, accueil et alertes d'accord entre eux.
+
+---
+
+### v1.33.8 — 2026-12-11
+
+#### Le retard affiché est le vrai retard
+
+- La pastille de la colonne « Durée » de l'accueil affiche le retard réel, calculé sur la date de retour prévue : « 6h » pour un prêt dépassé de quelques heures, « 3j » au-delà. Elle n'affiche plus le nombre de jours depuis l'emprunt.
+- Le rouge ne s'allume que si le prêt est réellement dépassé. Un prêt ancien mais non échu garde son ancienneté en gris, sans pastille rouge ni orange.
+- Sur la page des retours, la bordure de la carte suit le même calcul : rouge au-delà de 24 h de retard, orange en deçà, aucune bordure sinon. Elle ne dépend plus de l'ancienneté.
+- Sur l'accueil et la page des retours, les prêts sans échéance — longue durée et type « aucune » — ne sont jamais affichés en retard.
+- Nouveau test PretGo/tests/test_retard_affichage.py : retard de quelques heures, retard de plusieurs jours, prêt ancien non échu (cas #423), longue durée, type « aucune », durée en heures et en jours, ligne incomplète, et rendu réel de l'accueil et de la page des retours.
+
+---
+
+### v1.33.7 — 2026-12-11
+
+#### Les actions de l'en-tête respirent
+
+- Les boutons d'action de l'en-tête ne se touchent plus : l'écart horizontal passe de 2 px à 6 px, identique entre chaque bouton (Nouveau Prêt, Retour, Alertes, Webcam, Douchette, Admin).
+- Rien d'autre ne change : mêmes libellés, même ordre, mêmes icônes de 20 px, mêmes couleurs, même hauteur de 32 px, mêmes pastilles. Le logo, les onglets et le bloc Connexion ne bougent pas.
+- 6 px est le maximum tenable à 1440 px avec les six actions et une pastille d'alertes « 99+ » : au-delà, la barre déborde. Sans pastille, 12 px tiendraient.
+- La barre ne déborde pas et ne revient pas à la ligne à 1920 et 1440 px. À 1366 px, le menu se replie en hamburger et le tiroir vertical garde son écart de 6 px : rien ne change là.
+
+---
+
+### v1.33.6 — 2026-12-11
+
+#### Résolution d'adresses partagée
+
+- La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.
+- Aucun écran, aucune couleur et aucune fonctionnalité ne changent.
+
+---
+
+### v1.33.5 — 2026-12-11
+
+#### Une seule taille d'icône dans la barre : 20 px
+
+- Les icônes des actions de l'en-tête passent de 12,8 px à 20 px, la taille des icônes d'onglet : une seule taille d'icône dans toute la barre. L'écart avec le libellé passe à 8 px, comme dans les onglets.
+- Rien d'autre ne change : mêmes libellés, même ordre, mêmes couleurs, mêmes icônes, même pastille d'alertes.
+- Les boutons à icône seule (Webcam, Douchette) restent carrés : 32 × 32 px, icône centrée. La pastille d'alertes reste centrée à droite du texte.
+- La barre ne déborde pas : 0 px à 1920, 1440, 1400 et 1280 px, y compris avec la pastille d'alertes au plus large (« 99+ »). Les icônes plus grandes ajoutent 61 px ; les espacements sont resserrés en conséquence (14 px au bord, 3 px dans un onglet, 6 px dans une action, gouttière de 2 px entre actions).
+- Le test e2e verrouille la taille de 20 px des deux côtés, l'écart de 8 px, le carré de 32 px, la position de la pastille et l'absence de débordement avec une pastille « 3 » puis « 99+ ».
+- Le bouton de compte (« Connexion » sans session) ne change pas : c'est le sélecteur de profil partagé par les cinq applications, il n'utilise pas Bootstrap Icons.
+
+---
+
+### v1.33.4 — 2026-12-11
+
+#### Une icône sur chaque onglet de l'en-tête
+
+- Chaque onglet de l'en-tête porte une icône à gauche de son libellé : accueil, réservations, étiquettes, recherche, historique, tournée. Les six onglets gardent leur ordre et leur libellé : aucune entrée ne bouge, aucune fonction ne change.
+- Les icônes reprennent le jeu Bootstrap Icons que PretGo charge déjà, et les mêmes symboles que les autres applications quand le sens est identique : `bi-house-door` et `bi-search` viennent de FabInventory, `bi-clock-history` de Fabtrack, `bi-signpost-split` du widget « Tournée du jour » de FabBoard ; `bi-calendar-check` et `bi-printer` servent déjà dans PretGo.
+- Trait fin de 20 px, alignée sur le texte, 8 px avant le libellé. L'icône prend la couleur du libellé (`currentColor`) : gris clair `#c9ccd1` au repos, blanche sur l'onglet actif. Les icônes des quatre actions gardent leur taille actuelle : elles ne changent pas.
+- Toutes les icônes sont décoratives (`aria-hidden="true"`) : le libellé reste le seul nom lu par les lecteurs d'écran, et aucune information ne dépend d'une image.
+- Le tiroir sous 1440 px montre les mêmes icônes, alignées comme celles des actions.
+- La barre reste dans la fenêtre à 1920, 1440, 1400 et 1280 px. Les six icônes ajoutent 168 px : les marges et les espacements internes de la barre sont resserrés (20 px au bord, 6 px dans un onglet, 9 px dans une action) pour tenir à 1440 px. Le test e2e mesure le débordement à ces quatre largeurs.
+
+---
+
+### v1.33.3 — 2026-12-10
+
+#### Un nouvel en-tête : onglets de section et actions pleines
+
+- L'en-tête suit la maquette validée : filet plein de 5 px `#0369a1` en haut de la barre, logo, onglets de section juste à droite du logo, actions pleines à droite, compte tout à droite. Plus aucun libellé nu au milieu de la barre.
+- Six onglets : Accueil, Réservations, Étiquettes, Recherche, Historique, Tournée. L'onglet de la page en cours prend un fond blanc translucide à 10 % et un texte blanc en gras, sans soulignement ni bordure ; le fond glisse d'un onglet à l'autre en 140 ms.
+- Quatre actions à fond plein, icône et texte blanc en gras, rayon de 8 px, hauteur de 32 px : Nouveau Prêt (`#0369a1`), Retour (`#1c7a4b`), Alertes (`#b23b3b`, avec sa pastille de comptage) et Admin (`#4a4f55`). Les outils de scan gardent leur icône seule, dans le gris neutre.
+- Toutes les entrées restent accessibles : « Longue durée » se rattache à la page Tournée par le bouton « Prêts longue durée » ; « Personnes », « Matériel » et les réglages restent dans le menu Admin ; le menu de profil devient « Connexion » sans session.
+- Plus de débordement : à 1440 px, la barre dépassait de 119 px et le compte sortait de l'écran. Sous 1440 px, le hamburger ouvre un tiroir vertical (onglets empilés, puis actions, puis compte) au lieu d'une bande horizontale qui débordait.
+- Aucune fonction retirée et aucun contenu de page modifié : seuls `PretGo/templates/base.html`, `PretGo/static/css/style.css` et le bouton de la page Tournée changent.
+
+---
+
+### v1.33.2 — 2026-12-10
+
+#### Le menu Admin reste au-dessus du contenu
+
+- Le menu déroulant « Admin » de l'en-tête s'ouvre de nouveau en entier, au-dessus des cartes, sur toutes les pages : impressions d'étiquettes, accueil, personnes, formulaires.
+- Cause : `isolation: isolate` sur la barre d'onglets `.fs-onglets` (nécessaire au fond glissant de l'onglet actif) créait un contexte d'empilement qui enfermait le `z-index` du menu ; les cartes Bootstrap, peintes après l'en-tête, recouvraient la fin du menu.
+- L'en-tête porte désormais son propre contexte d'empilement dans `PretGo/static/css/style.css` : une seule règle pour tous les écrans, sans correctif par page. Il reste sous les modales (1050) et sous le menu de profil (1080).
+
+---
+
+### v1.33.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+- Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons.
+
+---
+
+### v1.33.0 — 2026-12-08
+
+#### P59 — l'auteur du signalement liste rouge
+
+- Liste rouge : le signalement enregistre l'identifiant stable de la session (`sub` en SSO, `admin` en local) dans `ajoute_par_identifiant` ; `ajoute_par` garde le nom affiché au moment de l'action.
+- Les signalements antérieurs restent lisibles tels quels, avec un identifiant vide.
+- Aucune règle d'accès modifiée : les mêmes personnes ajoutent et retirent les signalements qu'avant.
+
+---
+
+### v1.32.0 — 2026-12-08
+
+#### P57 — mode SSO, mode local et mode secours
+
+- Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.
+- En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.
+- Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.
+- Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.
+- Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC).
+
+---
+
+### v1.31.0 — 2026-12-08
+
+#### Le sélecteur de profil dans PretGo
+
+- En haut à gauche de chaque page, une pastille indique qui est connecté : silhouette discrète sans session, initiales avec un compte local.
+- Le menu propose « Se connecter », puis le nom, « Changer de profil » et « Se déconnecter » une fois connecté.
+- L'avatar se dépose à la main dans static/avatars/ ; sinon les initiales prennent le relais, dans une couleur stable par personne.
+- Prêts, réservations et fiches restent consultables sans compte ; la barre de navigation et ses boutons ne changent pas.
+
+---
+
+### v1.30.1 — 2026-12-08
+
+#### Les personnes sans salle restent visibles dans la tournée
+
+- Un professeur ou un personnel sans salle connue n'est plus muet : la page Tournée du jour affiche une carte « Sans salle — à localiser » et la feuille imprimable une section dédiée, avec le badge « Salle inconnue » et la raison sur la ligne (pas d'emploi du temps, salle absente de l'EDT, aucun cours ni salle des professeurs connu).
+- Aucune salle n'est inventée et personne n'est supprimé : la personne garde son nom, sa classe ou fonction et son matériel. Une leçon dont la salle manque dans Pronote est libellée « Salle inconnue » au lieu d'un code interne.
+- Un même professeur saisi sous deux identifiants (par exemple DORN Daniel et #DORN) est fusionné en une seule ligne : matériels repris et mention « Doublon d'identifiant … fusionné ». Un nom seul n'est rapproché que s'il ne correspond qu'à une personne de la tournée, jamais au hasard.
+- La feuille imprimable garde ses compteurs d'arrêts et d'élèves : la section Sans salle est comptée à part et n'ajoute aucune heure ni aucun arrêt fictif.
+
+---
+
+### v1.30.0 — 2026-12-08
+
+#### Tournée imprimable lisible sur papier
+
+- La feuille imprimable est découpée en sections par zone (LOBEAU, VALLIN, GÉOMÈTRES, cas particuliers / administration), avec les horaires rappelés dans chaque section : le document se lit en marchant, sans retraverser un bâtiment dans les deux sens.
+- Colonnes fixes et complètes : Fait, Heure, Salle, Professeur, Classe, Élève, Matériel. Les en-têtes de colonnes sont répétés en haut de chaque page et plus aucun texte ne se superpose.
+- Pagination A4 maîtrisée : une zone qui ne tient pas sur la page restante commence sur la page suivante, une ligne n'est jamais coupée, et les pages suivantes portent « Tournée (suite) », la date, l'établissement et leurs en-têtes de colonnes.
+- En-tête du document : date, établissement, nombre de salles, d'arrêts et d'élèves, heure d'impression et ordre de visite. Le pied de page indique « page 2 / 4 ».
+- Noms longs et salles particulières (Forum, Multimédia, PSDS, administration) gérés par retour à la ligne et césure des lieux et du matériel, sans couper un nom de personne ; un arrêt sans heure reste lisible.
+- Rien ne change à l'écran : la page Tournée du jour garde ses boutons et son lien « Planning du jour (imprimable) ». La feuille ne lit que les données déjà affichées et n'écrit jamais dans Pronote.
+
+---
+
+### v1.29.0 — 2026-12-08
+
+#### Toutes les salles Pronote et classement par paquet
+
+- Toutes les salles de Pronote : l’écran d’ordre de passage lit la liste des salles de l’établissement en plus des salles déjà vues dans un emploi du temps. Si Pronote ne la donne pas, l’écran le dit clairement et garde les salles connues ; aucune salle n’est inventée.
+- Classement par paquet : filtres bâtiment / étage / début de nom, cases à cocher, « tout sélectionner ce qui est filtré », affectation d’une zone et/ou d’un bâtiment et d’un étage en une fois. Une salle déjà classée ailleurs est signalée avant d’appliquer.
+- Bâtiment, étage et numéro déclarés par salle, saisis à la main ou par paquet ; les trois modes de zone les lisent. Sans bâtiment déclaré, l’ancienne lecture du nom reste le repli, sans régression.
+- Migration des configurations existantes : zones, ordre manuel et salle par défaut conservés. Les bâtiments sont proposés (L → LOBEAU, V → VALLIN, G → GÉOMÈTRES, sans préfixe → cas particuliers), applicables d’un clic ou ignorables ; les fichiers v1 restent lisibles.
+
+---
+
+### v1.28.3 — 2026-12-08
+
+#### Retrait de l'icône maison de la navigation
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+- La barre de navigation retrouve exactement ses boutons, ses fonds et ses couleurs d'avant.
+
+---
+
+### v1.28.2 — 2026-12-08
+
+#### Salles lues datées du jour de la tournée
+
+- Les salles détectées dans Pronote sont maintenant datées du jour de la tournée consulté, et non du jour réel : le badge « vue aujourd’hui » reste juste quand on ouvre un autre jour.
+
+---
+
+### v1.28.1 — 2026-12-08
+
+#### Retour discret au lanceur FabHome
+
+- Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+
+---
+
+### v1.28.0 — 2026-12-07
+
+#### Tournée : ordre de passage par zones
+
+- Page « Ordre de passage » (/tournee/etablissement, administrateurs) : les salles lues dans Pronote sont classées par zone, avec renommage, glisser-déposer, flèches et suppression d’une zone avec réaffectation de ses salles.
+- Chaque zone choisit son ordre des salles : numéro simple, étage puis numéro, ou ordre manuel. Un ordre manuel n’est pris en compte que dans une zone réglée en manuel ; repasser en numéro simple ou en étage ignore ces valeurs sans les effacer.
+- Catalogue des salles séparé de la configuration et conservé 30 jours : les salles non vues depuis 30 jours sont repliées, restent visibles dans l’aperçu et restent enregistrées si elles étaient déjà classées.
+- Détection initiale des zones LOBEAU, VALLIN, GÉOMÈTRES et « Cas particuliers / ADMIN », ajout manuel d’une salle avec retrait possible, lieu de repli du personnel, import et export de la configuration.
+- Une configuration v1 reste lisible et est migrée en v2 à l’enregistrement ; les règles larges L1* sont conservées.
+- Chaque refus indique la cause et l’action possible depuis la page : zone disparue, salle en double, ordre invalide ou Pronote indisponible. Aucune écriture Pronote.
+- Tests ajoutés pour la migration, les modes d’ordre, la sauvegarde, la suppression d’une zone avec réaffectation et les messages de refus.
+
+---
+
+### v1.27.1 — 2026-12-07
+
+#### Annuaire : une classe illisible ne bloque plus le diff
+
+- La lecture des élèves passe par la même route brute que la tournée (ListeRessources, onglet 105) au lieu de Class.students() : la classe 507, qui levait ParsingError: Could not follow path, n'interrompt plus toute la synchro.
+- Une classe illisible est nommée, comptée et journalisée avec repr(exc), le champ exact et la traceback ; les autres classes continuent. Si aucune classe n'a pu être lue, le message distingue un vrai refus de droit d'une réponse Pronote inattendue et ne demande plus de faire accorder un droit dans le second cas.
+- Si au moins une classe n'a pas pu être lue, le diff n'est pas calculé et aucune désactivation n'est proposée : l'interface liste les classes concernées et invite à relancer « Recalculer le diff ».
+- La compatibilité pronotepy complète désormais les champs Student manquants (sexe, entree, neLe, listeProjets, nom, prenoms) sans inventer de date, en plus de estResponsable.
+- Tests ajoutés : classe en échec parmi plusieurs, réponse sans listeRessources, élève sans identifiant ou de type inattendu, toutes classes en échec, diff refusé sur lecture partielle, champ Student manquant.
+
+---
+
+### v1.27.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Aucun changement de routes, de données ni de comportement métier.
+
+---
+
+### v1.26.7 — 2026-12-07
+
+#### Tournée : l'heure de départ redevient le mode principal
+
+- La tournée se prépare à une heure de départ (défaut : maintenant, modifiable) : une seule salle par personne, aucun doublon, et le tri par salle redevient un parcours à pied.
+- Durée indicative 30/45/60 min (45 par défaut) : elle signale « change de salle à HH:MM → salle » et les cours qui se terminent avant l'arrivée, sans ajouter d'arrêt ni inventer de salle.
+- Bandeau pause méridienne : si l'heure tombe pendant la pause, ou si la majorité des élèves est en « Déduction », la page l'explique et propose « Reprendre à HH:MM » au lieu d'une tournée vide.
+- « Journée complète » reste uniquement dans la feuille « Planning du jour (imprimable) » : c'est un planning, pas un parcours ; /tournee ne l'utilise plus par défaut et debut/fin restent acceptés pour les appelants.
+- Contrat multi-app, widget FabBoard et CLI à jour ; acquis P28 conservés (salle des professeurs G=3, lieu de repli, distinction prof/personnel, pause/EPS, cours terminés masqués, lecture seule Pronote).
+
+---
+
+### v1.26.6 — 2026-12-07
+
+#### Tournée : journée 8h-18h, alternatives et adultes
+
+- La tournée couvre par défaut 08:00–18:00 et garde l'heure courante comme repère « maintenant » ; une plage personnalisée reste dans une option avancée, et les cours déjà terminés ne sont plus affichés.
+- Pause méridienne et EPS : un lieu est proposé comme déduction (salle de pause indiquée, sinon prochain cours en salle) ; le gymnase n'est jamais proposé par déduction, et sans information la fiche écrit « Pas de lieu connu pour ce créneau ».
+- Salle des professeurs : quand l'emploi du temps d'un professeur la mentionne, elle est proposée en priorité, y compris pendant une heure libre ; la direction et les agents ne sont jamais traités comme des professeurs.
+- Personnel sans salle : lieu de repli configurable dans la page, sinon « Sans salle » ; aucune salle inventée, aucune écriture Pronote.
+- Tests dédiés : plage par défaut, pause avec et sans alternative, EPS, salle des professeurs prioritaire, lieu de repli configuré ou non, distinction professeur/personnel.
+
+---
+
+### v1.26.5 — 2026-12-07
+
+#### Annuaire : synchro Pronote proposée, validée et journalisée
+
+- La synchro de l'annuaire compare la base locale et Pronote, propose un diff (ajouts, classes, réactivations, départs) et n'applique que les lignes cochées ; les homonymes et les identifiants Pronote différents ne sont jamais fusionnés
+- Un départ est bloqué par un prêt non rendu ou une réservation à venir, avec le motif affiché ; un volume anormal de départs (droits partiels) demande une confirmation explicite
+- Les droits élèves de Pronote sont vérifiés : un refus ou une configuration invalide affiche un message actionnable vers les réglages, sans trace brute ; le droit « consulter le menu » ne suffit pas
+- Chaque synchro appliquée est journalisée dans l'interface (compteurs et noms) ; aucune synchro ne tourne en tâche de fond
+- L'import CSV affiche les premières lignes avant envoi et protège aussi les personnes ayant une réservation à venir
+
+---
+
+### v1.26.4 — 2026-12-07
+
+#### Menus : droit manquant actionnable et cache documenté
+
+- Un refus Pronote renvoie un message français actionnable (droit probablement manquant, sinon vérifier la connexion) avec config_url vers les réglages ; le message Pronote brut reste dans le journal
+- Le cache hebdomadaire est documenté comme mémoire de processus, perdu au redémarrage ; les tests couvrent lundi 00:00, dimanche soir, le passage de semaine et l'absence de requête automatique pour la semaine suivante
+
+---
+
+### v1.26.3 — 2026-12-07
+
+#### Performance : page Personnes et réglages
+
+- La page Personnes calcule les compteurs par catégorie en une seule requête groupée, quel que soit le nombre de catégories configurées.
+- Les réglages du thème, du mode scanner et de l'alerte de sauvegarde sont lus en une seule requête par page, sans cache : un réglage modifié est visible dès le chargement suivant.
+- Tests ajoutés : exactitude des compteurs par catégorie et budget SQL de la page Personnes.
+
+---
+
+### v1.26.2 — 2026-12-07
+
+#### Nettoyage : scripts et styles morts
+
+- Retrait de sept scripts de test et de diagnostic à la racine, non référencés ; tests/ reste la référence.
+- Retrait des fonds de gabarit par rôle et du style de suggestion de tag, jamais appliqués par un template ou un script.
+
+---
+
+### v1.26.1 — 2026-12-07
+
+#### Sécurité : images et messages
+
+- Les images de matériel sont vérifiées par leur contenu réel (PNG, JPEG, GIF, WebP).
+- Les erreurs SMTP et d'imprimante ne renvoient plus le détail technique ; il reste dans les journaux.
+
+---
+
+### v1.26.0 — 2026-12-06
+
+#### Connexion FabDesk (OIDC) optionnelle
+
+- PretGo peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.
+- Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur.
+
+---
+
+### v1.25.1 — 2026-12-06
+
+#### Socle OIDC partagé (inactif)
+
+- Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.
+- Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED.
+
+---
+
+### v1.25.0 — 2026-12-06
+
+#### Récupération du mot de passe admin
+
+- Commande de secours `./fabsuite-ubuntu.sh reset-password --confirm` (ou `--generate`) : elle agit directement sur `admin_auth.json`, avec sauvegarde, audit sans secret et révocation des sessions, même si PretGo est arrêté.
+- Le CLI `suite_admin.py` accepte `--data-dir` pour cibler le volume Docker, et exige désormais `--yes`/`--confirm` pour toute écriture.
+- Lien « Mot de passe oublié » sur la connexion lorsque le SMTP est configuré : jeton à usage unique de 15 minutes, stocké uniquement haché, message neutre et limitation des demandes.
+- Le jeton est consommé avant l'écriture du compte ; un jeton expiré, déjà utilisé ou inconnu ne modifie rien et n'est jamais réaffiché.
+- Documentation des deux voies dans `PretGo/README.md`, `INSTALL_UBUNTU.md` et `docs/RECUPERATION_ADMIN.md`.
+
+---
+
+### v1.24.1 — 2026-12-06
+
+#### Réglages Pronote : messages de repli clarifiés
+
+- En repli .env, le formulaire indique que le mot de passe doit être ressaisi pour être enregistré en base, car il n'est jamais recopié automatiquement.
+- L'aide du PIN ne prétend plus qu'il n'est pas réaffiché ; le README précise le parcours de migration .env vers la base.
+
+---
+
+### v1.24.0 — 2026-12-06
+
+#### PretGo 1.24.0 — réglages Pronote dans l'application
+
+- Nouvelle section « Connexion Pronote » dans Réglages (/admin/reglages#section-pronote) : URL, identifiant, mot de passe, espace, PIN et nom d'appareil, enregistrés dans la base PretGo. Le mot de passe n'est jamais réaffiché.
+- Priorité à la base PretGo, avec repli sur les variables d'environnement existantes : les instances déjà configurées par .env continuent de fonctionner.
+- Bouton « Tester la connexion » en lecture seule (classes + menus, 8 s maximum), sans écriture Pronote ni enregistrement du formulaire.
+- Les erreurs de /tournee et des API renvoient vers la section de configuration ; le test distingue identifiants refusés, espace inconnu, serveur injoignable et droit menus manquant.
+
+---
+
+### v1.23.0 — 2026-12-06
+
+#### Tournée imprimable pour la ronde
+
+- La page /tournee propose un bouton « Imprimer la tournée » qui ouvre /tournee/imprimer avec la même date, la même heure et le même tri effectif ; aucune requête Pronote supplémentaire et aucune écriture en base.
+- La feuille papier A4 en noir et blanc reprend chaque arrêt dans un bloc insécable, avec créneau, salle, une case à cocher CSS, le nom, la classe et le matériel ; les en-têtes sont répétés si le tableau dépasse une page.
+- L'en-tête imprimé indique la date, l'heure de génération, l'ordre de visite, les compteurs et la sélection partielle éventuelle ; un message sobre remplace la feuille si Pronote est indisponible.
+- Tests de la page, du contenu identique à /tournee, de la sélection partielle, des arrêts vides, de l'absence de navigation/boutons et de l'absence d'écriture ; documentation dans PretGo/README.md.
+
+---
+
+### v1.22.1 — 2026-12-06
+
+#### Jeton partagé automatique et démarrage sans jeton
+
+- Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.
+- Sans jeton, PretGo démarre quand même : l'API inter-apps répond 503 api_not_configured, les widgets FabBoard restent indisponibles et un avertissement explicite est écrit dans le journal.
+- Documentation du jeton dans README.md, INSTALL_UBUNTU.md et PretGo/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton.
+
+---
+
+### v1.22.0 — 2026-12-06
+
+#### PretGo : API Pronote lecture seule pour FabBoard
+
+- PretGo expose deux endpoints inter-apps en lecture seule : GET /api/fabsuite/tournee (format exact de report_to_dict, avec le mode de tri utilisé) et GET /api/fabsuite/menus (semaine en cours, repas midi/soir, catégories, allergènes et labels qualité).
+- Les deux routes sont réservées aux applications de la suite par le jeton partagé PRETGO_API_TOKEN (Authorization Bearer ou X-FabSuite-Token) ; sans jeton configuré, l'API répond 503 et ne sert aucune donnée. Aucun mot de passe Pronote n'est renvoyé.
+- La lecture des menus est portée depuis tools/pronote (PageMenus onglet 10, contrôle du droit « consulter le menu », allergènes et labels distincts) et garde une seule requête Pronote par semaine en cache ; la tournée garde son cache de 5 minutes. Pronote injoignable ou droit manquant renvoient un JSON 401/403/502/503 explicite, jamais une 500 muette.
+- Documentation des endpoints, du cache et des codes d'erreur dans PretGo/README.md et tools/pronote/README.md ; FabBoard est le premier consommateur prévu.
+
+---
+
+### v1.21.0 — 2026-12-06
+
+#### Tournée : configuration d'établissement persistée en base
+
+- La configuration d'établissement de la tournée est désormais stockée dans la base PretGo (clé tournee_etablissement_json), donc conservée aux rebuilds et aux mises à jour sans monter de volume.
+- Ordre de lecture : base PretGo d'abord, puis le fichier PretGo/data/etablissement.json s'il existe, puis le tri par défaut ; un fichier invalide affiche un message clair sans empêcher la tournée de s'afficher.
+- Le panneau « Adapter l'ordre à mon établissement » propose Exporter et Importer le JSON standard ; l'import est validé (doublons, zone inconnue, ordre non numérique, motif invalide) et enregistré en une seule ligne, sans aucune écriture Pronote.
+- La CLI --tri etablissement lit la base quand elle est disponible, sinon le fichier.
+
+---
+
+### v1.20.0 — 2026-12-06
+
+#### Tournée : ordre de visite par établissement
+
+- La tournée propose désormais quatre ordres de visite : créneau puis salle (défaut), salle puis créneau, retard le plus long d'abord, et disposition de mon établissement.
+- Le mode établissement lit un fichier JSON commun à tous les lycées (zones ordonnées, motifs de salle comme L1* ou B2) ; les salles inconnues passent en dernier, et un fichier absent ou invalide retombe sur le tri par défaut sans erreur.
+- La page Tournée permet d'ajouter et supprimer zones et motifs avec validation et aperçu, et la CLI expose --tri et --layout ; sans option, la sortie reste identique.
+
+---
+
+### v1.19.0 — 2026-12-06
+
+#### Tournée : sélection par ancienneté du retard
+
+- La tournée prend désormais tous les retards par défaut, avec un plafond de sécurité de 150 élèves, au lieu de s'arrêter à 25.
+- Quand la sélection est partielle, les retards les plus longs restent (puis les prêts les plus anciens), et non les premiers noms par classe.
+- L'affichage reste groupé par créneau, puis salle, puis nom ; un bandeau et la sortie texte signalent « X élèves sur Y retards, les plus anciens d'abord ».
+
+---
+
+### v1.18.0 — 2026-12-06
+
+#### Tournée du jour et outils Pronote
+
+- Nouvelle page « Tournée du jour » dans PretGo, protégée par la connexion admin, avec cache de 5 minutes, formulaire date/heure et bouton Rafraîchir.
+- La page croise les prêts en retard avec les emplois du temps Pronote pour afficher la tournée par salle, la pause, l'EPS et le personnel, avec le compteur de requêtes.
+- Lecture seule : Pronote et la base PretGo ne sont jamais modifiés ; si Pronote est injoignable, la page affiche un message clair sans bloquer PretGo.
+- Les outils de diagnostic Pronote (whereis, tournee, probe) et leur documentation sont ajoutés dans tools/pronote ; PretGo/tournee_lib.py reste la logique réutilisable.
+
+---
 
 ### v1.17.0 — 2026-12-05
 

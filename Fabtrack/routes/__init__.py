@@ -3,14 +3,15 @@
 from datetime import datetime, timedelta
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
+from fabsuite_core.profile import create_profile_blueprint
+from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core import widgets
-import raise3d
 import logging
 
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = '2.19.0'
+APP_VERSION = "2.24.5"
 
 
 def register_blueprints(app):
@@ -19,7 +20,6 @@ def register_blueprints(app):
     from routes.api_reference import bp as ref_bp
     from routes.api_consommations import bp as conso_bp
     from routes.api_admin import bp as admin_bp
-    from routes.api_raise3d import bp as raise3d_bp
     from routes.api_stock import bp as stock_bp
     from routes.api_missions import bp as missions_bp
 
@@ -27,7 +27,6 @@ def register_blueprints(app):
     app.register_blueprint(ref_bp)
     app.register_blueprint(conso_bp)
     app.register_blueprint(admin_bp)
-    app.register_blueprint(raise3d_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(missions_bp)
 
@@ -40,7 +39,7 @@ def register_blueprints(app):
         name='Fabtrack',
         version=APP_VERSION,
         description='Suivi des consommations machines et matériaux du FabLab',
-        capabilities=['stats', 'machines', 'consumptions', 'stock', 'tasks', 'x-raise3d'],
+        capabilities=['stats', 'machines', 'consumptions', 'stock', 'tasks'],
         widgets=[
             {
                 'id': 'monthly-consumptions',
@@ -73,14 +72,6 @@ def register_blueprints(app):
                 'type': 'list',
                 'refresh_interval': 120,
                 'fn': _widget_recent_activity,
-            },
-            {
-                'id': 'raise3d-status',
-                'label': 'Imprimantes Raise3D',
-                'description': 'Statut temps-réel des imprimantes 3D Raise3D du FabLab',
-                'type': 'status',
-                'refresh_interval': 30,
-                'fn': _widget_raise3d_status,
             },
             {
                 'id': 'stock-low',
@@ -118,9 +109,18 @@ def register_blueprints(app):
         notifications_fn=_get_notifications,
         health_fn=_health_check,
         icon='bi-printer',
-        color='#198754',
+        color='#0E7C5A',
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
 
     # Version exposée aux templates (pied de page).
     app.jinja_env.globals['app_version'] = APP_VERSION
@@ -202,43 +202,6 @@ def _widget_recent_activity():
         ])
     finally:
         db.close()
-
-
-def _widget_raise3d_status():
-    try:
-        # Budget court + cache : un widget ne doit jamais bloquer sur une
-        # imprimante hors ligne (30 s de cache, rafraîchi par le widget).
-        statuses = raise3d.get_all_status(timeout=2, max_age=20)
-        items = []
-        for p in statuses:
-            if not p.get("online"):
-                status_level = "error"
-                label_detail = p.get("error") or "Hors ligne"
-            elif p.get("running_status") == "error":
-                status_level = "error"
-                label_detail = "Erreur imprimante"
-            elif p.get("running_status") == "running":
-                status_level = "ok"
-                progress = p.get("print_progress", 0)
-                job_file = p.get("job_file") or ""
-                label_detail = f"Impression {progress}%"
-                if job_file:
-                    label_detail += f" — {job_file}"
-            elif p.get("running_status") in ("completed",):
-                status_level = "ok"
-                label_detail = raise3d.running_status_label(p.get("running_status"))
-            else:
-                status_level = "ok"
-                label_detail = raise3d.running_status_label(p.get("running_status"))
-            items.append({
-                "label": p["name"],
-                "value": label_detail,
-                "status": status_level
-            })
-        return widgets.status_list(items)
-    except Exception as e:
-        logger.error(f"Raise3D widget error: {e}")
-        return widgets.status_list([])
 
 
 def _widget_stock_low():
@@ -350,31 +313,6 @@ def _get_notifications():
                 link="/etat-machines",
                 created_at=m['date_reparation'] or datetime.now().isoformat(),
             ))
-
-        # Imprimantes Raise3D en erreur ou hors ligne
-        try:
-            r3d_statuses = raise3d.get_all_status(timeout=2, max_age=60)
-            for p in r3d_statuses:
-                if not p.get("online"):
-                    notifs.append(widgets.notification(
-                        id=f"raise3d-{p['id']}-offline",
-                        type="error",
-                        title=f"Hors ligne : {p['name']}",
-                        message=p.get("error") or "Imprimante injoignable",
-                        link="/api/raise3d/status",
-                        created_at=datetime.now().isoformat(),
-                    ))
-                elif p.get("running_status") == "error":
-                    notifs.append(widgets.notification(
-                        id=f"raise3d-{p['id']}-error",
-                        type="error",
-                        title=f"Erreur imprimante : {p['name']}",
-                        message="L'imprimante signale une erreur",
-                        link="/api/raise3d/status",
-                        created_at=datetime.now().isoformat(),
-                    ))
-        except Exception as e:
-            logger.warning(f"Raise3D notifications check failed: {e}")
 
         # Articles de stock sous le seuil minimum
         try:

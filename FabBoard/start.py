@@ -16,7 +16,6 @@ def check_requirements():
         import flask
         import apscheduler
         import requests
-        import caldav
         print("✓ Toutes les dépendances sont installées")
         return True
     except ImportError as e:

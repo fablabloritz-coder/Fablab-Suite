@@ -1,0 +1,72 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 2 : chiffré sans nom de domaine
+# ═══════════════════════════════════════════════════════════════
+#
+#  Caddy sert chaque application sur son propre port HTTPS, à la
+#  racine de son adresse. Aucun chemin n'est réécrit :
+#    FabHome       https://TLS_HOST:3443
+#    Fabtrack      https://TLS_HOST:3444
+#    PretGo        https://TLS_HOST:3445
+#    FabBoard      https://TLS_HOST:3446
+#    FabInventory  https://TLS_HOST:3447
+#
+#  TLS_HOST vient du fichier .env (adresse ou IP du serveur, sans port).
+#  Le certificat est signé par l'autorité locale de Caddy (`tls internal`) :
+#  chaque navigateur affiche un avertissement à accepter une fois par poste.
+#
+#  Adresse en IP : le certificat porte l'IP dans son SAN (`IP Address:`),
+#  mais un client n'envoie pas de SNI pour une IP. `default_sni` donne le nom
+#  à utiliser quand le client n'envoie rien : sans lui, un cache contenant
+#  d'autres certificats peut répondre « alert internal error ».
+#
+#  Démarrer : docker compose --profile tls up -d caddy
+#  Détail : docs/ACCES_TLS.md
+# ═══════════════════════════════════════════════════════════════
+{
+	# Pas d'API d'administration : rien à piloter à distance.
+	admin off
+	# Pas de redirection HTTP->HTTPS : chaque application est jointe
+	# directement sur son port HTTPS, sans écoute sur le port 80.
+	auto_https disable_redirects
+	# L'autorité locale n'est pas installée dans le magasin du système :
+	# le certificat se télécharge depuis le panneau FabHome.
+	skip_install_trust
+	# Nom présenté quand le client n'envoie pas de SNI (cas d'une IP).
+	default_sni {$TLS_HOST}
+	# HTTP/3 (QUIC) demande un tampon UDP plus gros que le défaut du noyau
+	# (net.core.rmem_max) : sans réglage système, Caddy avertit à chaque
+	# démarrage. Le service reste en HTTP/1.1 et HTTP/2, suffisants ici.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Snippet commun au niveau 2.
+(interne) {
+	tls internal
+}
+
+https://{$TLS_HOST}:3443 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABHOME:3001}
+}
+
+https://{$TLS_HOST}:3444 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABTRACK:5555}
+}
+
+https://{$TLS_HOST}:3445 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_PRETGO:5000}
+}
+
+https://{$TLS_HOST}:3446 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABBOARD:5580}
+}
+
+https://{$TLS_HOST}:3447 {
+	import interne
+	reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:{$CADDY_PORT_FABINVENTORY:5590}
+}

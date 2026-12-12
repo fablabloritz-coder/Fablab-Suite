@@ -26,10 +26,11 @@ def personnes():
     params = []
     count_params = []
 
+    cats = get_categories_personnes()
+
     if filtre != 'tous':
         if filtre == '_autres':
-            cats_connues = get_categories_personnes()
-            cles = [c['cle'] for c in cats_connues]
+            cles = [c['cle'] for c in cats]
             if cles:
                 placeholders = ','.join('?' * len(cles))
                 clause = f' AND categorie NOT IN ({placeholders})'
@@ -59,25 +60,22 @@ def personnes():
     params.extend([par_page, offset])
     personnes_list = conn.execute(query, params).fetchall()
 
-    # Comptages par catégorie (dynamique depuis la base)
-    comptages = {}
-    cats = get_categories_personnes()
-    for cat in cats:
-        comptages[cat['cle']] = conn.execute(
-            'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-        ).fetchone()[0]
+    # Comptages par catégorie : une seule requête groupée, quel que soit le
+    # nombre de catégories configurées.
+    par_categorie = {
+        row['categorie']: row['total']
+        for row in conn.execute(
+            'SELECT categorie, COUNT(*) AS total FROM personnes '
+            'WHERE actif = 1 GROUP BY categorie'
+        ).fetchall()
+    }
     cles_connues = [c['cle'] for c in cats]
-    if cles_connues:
-        placeholders = ','.join('?' * len(cles_connues))
-        autres = conn.execute(
-            f'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie NOT IN ({placeholders})',
-            cles_connues
-        ).fetchone()[0]
-    else:
-        autres = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
+    comptages = {cle: par_categorie.get(cle, 0) for cle in cles_connues}
+    autres = sum(total for categorie, total in par_categorie.items()
+                 if categorie not in cles_connues)
     if autres > 0:
         comptages['_autres'] = autres
-    comptages['total'] = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
+    comptages['total'] = sum(par_categorie.values())
 
     return render_template(
         'personnes.html',
@@ -342,18 +340,28 @@ def importer_personnes():
                 absentes = conn.execute(f'''
                     SELECT p.id, p.nom, p.prenom,
                            (SELECT COUNT(*) FROM prets
-                            WHERE personne_id = p.id AND retour_confirme = 0) as prets_actifs
+                            WHERE personne_id = p.id AND retour_confirme = 0) as prets_actifs,
+                           (SELECT COUNT(*) FROM reservations r
+                            WHERE r.personne_id = p.id
+                              AND r.statut IN ('demande', 'confirmee')
+                              AND datetime(REPLACE(COALESCE(NULLIF(r.date_fin_reservation, ''),
+                                                           r.date_reservation), 'T', ' ')) >= datetime('now', 'localtime')) as reservations_actives
                     FROM personnes p
                     WHERE p.actif = 1 AND p.id NOT IN ({placeholders})
                 ''', list(ids_importes)).fetchall()
 
                 noms_proteges = []
                 for absente in absentes:
+                    motifs = []
                     if absente['prets_actifs'] > 0:
+                        motifs.append(f"{absente['prets_actifs']} prêt(s) en cours")
+                    if absente['reservations_actives'] > 0:
+                        motifs.append(f"{absente['reservations_actives']} réservation(s) à venir")
+                    if motifs:
                         proteges += 1
                         noms_proteges.append(
                             f"{absente['prenom']} {absente['nom']} "
-                            f"({absente['prets_actifs']} prêt(s))"
+                            f"({', '.join(motifs)})"
                         )
                     else:
                         conn.execute(
@@ -365,7 +373,8 @@ def importer_personnes():
                 if noms_proteges:
                     flash(
                         f'⚠️ Personne(s) absente(s) du fichier mais conservée(s) '
-                        f'car elles ont des prêts en cours : {", ".join(noms_proteges)}',
+                        f'car elles ont des prêts en cours ou des réservations à venir : '
+                        f'{", ".join(noms_proteges)}',
                         'warning'
                     )
 

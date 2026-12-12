@@ -4,13 +4,16 @@ import os
 import gzip
 import hashlib
 import logging
+import mimetypes
 
-from flask import Flask, request, jsonify, redirect, url_for, session
+from flask import (
+    Flask, request, jsonify, redirect, send_from_directory, url_for, session)
 
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import register_blueprints
+from routes.oidc import init_oidc_sso
 import models
 
 # ============================================================
@@ -18,6 +21,7 @@ import models
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
 app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600
@@ -97,6 +101,38 @@ finally:
 register_blueprints(app)
 
 # ============================================================
+#  ICÔNE CARRÉE DE FABHOME
+#  Les boutons de la Suite lisent le favicon de chaque app : FabHome
+#  expose le même carré 256 px que son onglet, y compris pour iOS.
+# ============================================================
+
+_ICON_DIR = os.path.join(app.static_folder, 'img')
+
+
+def _square_icon():
+    return send_from_directory(
+        _ICON_DIR, 'icon-256.png', mimetype='image/png', max_age=300)
+
+
+@app.route('/apple-touch-icon.png')
+@app.route('/apple-touch-icon-precomposed.png')
+def apple_touch_icon():
+    return _square_icon()
+
+
+@app.route('/favicon.ico')
+def favicon_ico():
+    """Même carré pour les clients qui ne lisent que /favicon.ico."""
+    return _square_icon()
+
+
+# Le cache des favicons (mémoire du processus) est vidé au démarrage : après
+# une mise à jour, personne ne doit voir les anciens logos des apps.
+from routes.api_suite import _reset_favicon_cache  # noqa: E402
+
+_reset_favicon_cache()
+
+# ============================================================
 #  ADMINISTRATION
 #  Compte unique admin / 1234, changement de mot de passe impose a la
 #  premiere connexion. Le cookie est propre a FabHome.
@@ -108,7 +144,30 @@ init_admin_auth(
     app_name='fabhome',
     brand='FabHome',
     login_redirect='/',
+    logo_url='/static/img/logo-home.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. Le tableau de bord et le lanceur restent
+    # des pages normales.
+    admin_zone_paths=('/admin',),
+    # Éditeur de la page d'accueil (réglages, groupes, liens, widgets,
+    # icônes) : seules les écritures demandent le déverrouillage, les
+    # lectures du dashboard restent libres.
+    admin_zone_write_paths=(
+        '/api/settings',
+        '/api/config/',
+        '/api/groups',
+        '/api/links',
+        '/api/pages',
+        '/api/grid-widgets',
+        '/api/widgets',
+        '/api/upload/',
+        '/api/icons',
+    ),
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et déconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne
@@ -118,6 +177,9 @@ _ADMIN_EXEMPT_API_WRITES = {
     # Relit les manifestes des apps (versions/statuts) : rafraîchissement
     # du launchpad, sans modification d'un réglage utilisateur.
     '/api/suite/apps/refresh',
+    # Préférence d'affichage personnelle du profil courant : chaque visiteur
+    # peut basculer clair/sombre sans être administrateur.
+    '/api/theme',
 }
 
 
@@ -143,7 +205,21 @@ def _require_admin_for_api_writes():
 def err_404(e):
     if request.path.startswith('/api/'):
         return jsonify(error='Ressource non trouvée'), 404
-    return redirect(url_for('pages.index'))
+    return redirect(url_for('launcher.home'))
+
+
+@app.errorhandler(400)
+def err_400(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error='Requête invalide'), 400
+    return e
+
+
+@app.errorhandler(405)
+def err_405(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error='Méthode non autorisée'), 405
+    return e
 
 
 @app.errorhandler(500)
@@ -161,6 +237,7 @@ def err_413(e):
 # ============================================================
 
 if __name__ == '__main__':
-    debug = os.environ.get('FLASK_DEBUG', '0') == '1'
+    from fabsuite_core.config import debug_enabled
+    debug = debug_enabled()
     port = int(os.environ.get('FABHOME_APP_PORT', os.environ.get('PORT', '3000')))
     app.run(host='0.0.0.0', port=port, debug=debug)

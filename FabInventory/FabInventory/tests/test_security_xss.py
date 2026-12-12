@@ -17,7 +17,7 @@ if _APP_DIR not in sys.path:
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import login_admin, ouvrir_parametres, reset_temp_db  # noqa: E402
 from app import (  # noqa: E402
     _load_secret_key,
     app,
@@ -94,6 +94,7 @@ class SecurityXssTests(unittest.TestCase):
             302,
         )
 
+        ouvrir_parametres(anonymous)
         change = anonymous.post(
             "/admin/settings",
             data={

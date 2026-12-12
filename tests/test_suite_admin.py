@@ -79,6 +79,7 @@ class JsonResetTest(unittest.TestCase):
                 "reset",
                 "--app",
                 "fabhome",
+                "--yes",
                 "--password-stdin",
                 "--root",
                 str(self.root),
@@ -108,6 +109,7 @@ class JsonResetTest(unittest.TestCase):
                 "reset",
                 "--app",
                 "fabhome",
+                "--yes",
                 "--password-stdin",
                 "--root",
                 str(self.root),
@@ -139,6 +141,7 @@ class JsonResetTest(unittest.TestCase):
                 "reset",
                 "--app",
                 "fabhome",
+                "--yes",
                 "--password-stdin",
                 "--root",
                 str(self.root),
@@ -167,6 +170,61 @@ class JsonResetTest(unittest.TestCase):
         self.assertIn("--yes", erreur)
         self.assertNotIn(
             "session_version", json.loads(self.path.read_text(encoding="utf-8"))
+        )
+
+    def test_reset_refuse_sans_confirmation(self):
+        avant = self.path.read_bytes()
+        code, _, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "fabhome",
+                "--password-stdin",
+                "--root",
+                str(self.root),
+            ],
+            stdin="nouveau-pass\n",
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("--confirm", erreur)
+        self.assertEqual(self.path.read_bytes(), avant)
+        self.assertEqual(list(self.path.parent.glob("*.bak-*")), [])
+
+    def test_data_dir_prend_le_dossier_docker(self):
+        docker_data = self.root / "PretGo" / "docker-data" / "data"
+        docker_data.mkdir(parents=True)
+        docker_auth = docker_data / "admin_auth.json"
+        docker_auth.write_text(
+            json.dumps(
+                {
+                    "username": "admin",
+                    "password_hash": self.ancien_hash,
+                    "must_change_password": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+        code, sortie, erreur = self._run(
+            [
+                "auth",
+                "reset",
+                "--app",
+                "pretgo",
+                "--data-dir",
+                str(docker_data),
+                "--yes",
+                "--password-stdin",
+            ],
+            stdin="nouveau-pass\n",
+        )
+        self.assertEqual(code, 0, erreur)
+        self.assertIn("pretgo", sortie)
+        donnees = json.loads(docker_auth.read_text(encoding="utf-8"))
+        self.assertTrue(check_password_hash(donnees["password_hash"], "nouveau-pass"))
+        self.assertEqual(donnees["session_version"], 1)
+        self.assertFalse(
+            (self.root / "PretGo" / "data" / "admin_auth.json").exists()
         )
 
     def test_generate_json_exige_show_password(self):
@@ -238,6 +296,7 @@ class FabInventoryResetTest(unittest.TestCase):
                     "reset",
                     "--app",
                     "fabinventory",
+                    "--yes",
                     "--password-stdin",
                     "--root",
                     str(self.root),

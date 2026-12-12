@@ -1,0 +1,413 @@
+<div class="widget widget-pretgo-tournee" id="widget-pretgo-tournee-{{ widget_id }}" data-widget-code="pretgo_tournee">
+    <header class="pt-head">
+        <div>
+            <h3><i class="bi bi-signpost-split"></i> Tournée du jour</h3>
+            <div class="pt-date js-date">Chargement…</div>
+        </div>
+        <div class="pt-count js-count" title="Élèves sélectionnés / total">—</div>
+    </header>
+
+    <div class="pt-partial js-partial" hidden>
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span class="js-partial-text">Sélection partielle</span>
+    </div>
+
+    <div class="pt-stops js-stops">
+        <div class="pt-loading"><span class="pt-spinner"></span> Chargement de la tournée…</div>
+    </div>
+
+    <footer class="pt-foot">
+        <span class="js-state">—</span>
+        <span class="js-fetched"></span>
+    </footer>
+</div>
+
+<style>
+.widget-pretgo-tournee {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.55rem * var(--ws, 1));
+    padding: calc(0.75rem * var(--ws, 1));
+    overflow: hidden;
+    color: #e2e8f0;
+    background: linear-gradient(145deg, #0b1220 0%, #111c31 100%);
+}
+.widget-pretgo-tournee .pt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    flex: 0 0 auto;
+}
+.widget-pretgo-tournee h3 {
+    margin: 0;
+    font-size: calc(1.05rem * var(--ws, 1));
+    font-weight: 700;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+}
+.widget-pretgo-tournee h3 i { color: #38bdf8; }
+.widget-pretgo-tournee .pt-date {
+    margin-top: 0.15em;
+    font-size: calc(0.72rem * var(--ws, 1));
+    color: #94a3b8;
+    text-transform: capitalize;
+}
+.widget-pretgo-tournee .pt-count {
+    flex: 0 0 auto;
+    min-width: 2.8em;
+    padding: 0.18em 0.55em;
+    border-radius: 0.55em;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    color: #7dd3fc;
+    font-size: calc(1.25rem * var(--ws, 1));
+    font-weight: 800;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.widget-pretgo-tournee .pt-partial[hidden] { display: none; }
+.widget-pretgo-tournee .pt-partial {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.4em 0.65em;
+    border-radius: 0.45em;
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    background: rgba(251, 191, 36, 0.14);
+    color: #fde68a;
+    font-size: calc(0.72rem * var(--ws, 1));
+    font-weight: 650;
+}
+.widget-pretgo-tournee .pt-stops {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(calc(13rem * var(--ws, 1)), 1fr));
+    align-content: start;
+    gap: calc(0.45rem * var(--ws, 1));
+    scrollbar-width: thin;
+}
+.widget-pretgo-tournee .pt-stop {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid #263449;
+    border-left: calc(0.24rem * var(--ws, 1)) solid #38bdf8;
+    border-radius: 0.55em;
+    padding: 0.5em 0.6em;
+    min-width: 0;
+}
+.widget-pretgo-tournee .pt-stop-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5em;
+    margin-bottom: 0.35em;
+}
+.widget-pretgo-tournee .pt-time {
+    color: #7dd3fc;
+    font-size: calc(0.8rem * var(--ws, 1));
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.widget-pretgo-tournee .pt-room {
+    color: #f8fafc;
+    font-size: calc(1.05rem * var(--ws, 1));
+    font-weight: 800;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+}
+.widget-pretgo-tournee .pt-students {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+}
+.widget-pretgo-tournee .pt-student {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+    min-width: 0;
+    font-size: calc(0.8rem * var(--ws, 1));
+}
+.widget-pretgo-tournee .pt-name {
+    color: #e2e8f0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.widget-pretgo-tournee .pt-class {
+    color: #94a3b8;
+    font-size: 0.86em;
+    white-space: nowrap;
+}
+.widget-pretgo-tournee .pt-materiel {
+    color: #fbbf24;
+    font-size: 0.78em;
+    overflow-wrap: anywhere;
+}
+.widget-pretgo-tournee .pt-more {
+    color: #94a3b8;
+    font-size: calc(0.68rem * var(--ws, 1));
+    padding: 0.35em 0;
+}
+.widget-pretgo-tournee .pt-empty,
+.widget-pretgo-tournee .pt-loading {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55em;
+    min-height: 6em;
+    color: #94a3b8;
+    font-size: calc(0.82rem * var(--ws, 1));
+    text-align: center;
+}
+.widget-pretgo-tournee .pt-empty-icon { font-size: 1.8em; color: #38bdf8; }
+.widget-pretgo-tournee .pt-empty-icon.success { color: #4ade80; }
+.widget-pretgo-tournee .pt-spinner {
+    width: 1.35em;
+    height: 1.35em;
+    border: 2px solid #1e293b;
+    border-top-color: #38bdf8;
+    border-radius: 50%;
+    animation: pt-spin 1s linear infinite;
+}
+@keyframes pt-spin { to { transform: rotate(360deg); } }
+.widget-pretgo-tournee .pt-foot {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6em;
+    border-top: 1px solid #1e293b;
+    padding-top: 0.35em;
+    font-size: calc(0.68rem * var(--ws, 1));
+    color: #94a3b8;
+    min-height: 1.3em;
+}
+.widget-pretgo-tournee .pt-foot .is-warning { color: #fbbf24; }
+.widget-pretgo-tournee .pt-foot .is-error { color: #f87171; }
+</style>
+
+<script>
+(function () {
+    const root = document.getElementById('widget-pretgo-tournee-{{ widget_id }}');
+    if (!root) return;
+
+    const config = {{ config | tojson | safe }};
+    const stopsEl = root.querySelector('.js-stops');
+    const countEl = root.querySelector('.js-count');
+    const dateEl = root.querySelector('.js-date');
+    const partialEl = root.querySelector('.js-partial');
+    const partialTextEl = root.querySelector('.js-partial-text');
+    const stateEl = root.querySelector('.js-state');
+    const fetchedEl = root.querySelector('.js-fetched');
+
+    const maxStops = Math.max(1, Math.min(30, Number(config.nombre_max_arrets) || 10));
+    const showStudents = config.afficher_eleves !== false;
+    const tri = config.tri || 'heure_salle';
+    const interval = Math.min(3600, Math.max(30, Number(config.intervalle_rafraichissement) || 120)) * 1000;
+
+    let timer = null;
+    let inFlight = null;
+    let lastPayload = null;
+    let lastLoadedAt = 0;
+
+    function esc(value) {
+        const div = document.createElement('div');
+        div.textContent = value === null || value === undefined ? '' : String(value);
+        return div.innerHTML;
+    }
+
+    function civilDate(value) {
+        const parts = String(value || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        return Number.isNaN(dt.getTime()) ? null : dt;
+    }
+
+    function formatDay(value) {
+        const dt = civilDate(value);
+        if (!dt) return value || '';
+        return dt.toLocaleDateString('fr-FR', {
+            weekday: 'long', day: 'numeric', month: 'long'
+        });
+    }
+
+    function formatTime(value) {
+        if (!value) return '';
+        const dt = new Date(value);
+        if (Number.isNaN(dt.getTime())) return '';
+        return dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function ageLabel(seconds) {
+        const value = Math.max(0, Number(seconds) || 0);
+        if (value < 60) return "moins d'une minute";
+        if (value < 3600) return Math.round(value / 60) + ' min';
+        return Math.round(value / 3600) + ' h';
+    }
+
+    function renderStudent(student) {
+        student = student || {};
+        const matieres = Array.isArray(student.materiel) ? student.materiel.filter(Boolean) : [];
+        return `
+            <div class="pt-student">
+                <span class="pt-name">${esc(student.name || 'Élève')}</span>
+                ${student.class ? `<span class="pt-class">${esc(student.class)}</span>` : ''}
+                ${matieres.length ? `<span class="pt-materiel">• ${esc(matieres.join(', '))}</span>` : ''}
+            </div>
+        `;
+    }
+
+    function render(payload) {
+        const data = payload && payload.data;
+        const state = payload && payload.state;
+        const age = payload ? Number(payload.age_seconds) || 0 : 0;
+
+        countEl.textContent = '—';
+        dateEl.textContent = 'Tournée du jour';
+        partialEl.hidden = true;
+        stopsEl.innerHTML = '';
+
+        if (!data) {
+            const message = (payload && payload.error) || 'PretGo ou Pronote ne répond pas.';
+            stopsEl.innerHTML = `
+                <div class="pt-empty">
+                    <i class="bi bi-signpost-split pt-empty-icon" aria-hidden="true"></i>
+                    <div><strong>Tournée indisponible</strong></div>
+                    <div>${esc(message)}</div>
+                </div>
+            `;
+            stateEl.textContent = 'Indisponible';
+            stateEl.className = 'js-state is-error';
+            fetchedEl.textContent = payload && payload.fetched_at
+                ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+                : 'Aucune donnée reçue';
+            return;
+        }
+
+        const stops = Array.isArray(data.stops) ? data.stops : [];
+        const count = Number(data.count) || 0;
+        const total = Number(data.total) || count;
+        const partial = count < total;
+
+        dateEl.textContent = formatDay(data.date);
+        countEl.textContent = count + ' / ' + total;
+        countEl.title = count + ' élèves sélectionnés sur ' + total;
+
+        if (partial) {
+            const eleveLabel = count === 1 ? 'élève' : 'élèves';
+            partialEl.hidden = false;
+            partialTextEl.textContent = 'Sélection partielle : ' + count + ' ' + eleveLabel + ' sur ' + total + '.';
+        }
+
+        if (!stops.length) {
+            stopsEl.innerHTML = `
+                <div class="pt-empty">
+                    <i class="bi bi-check-circle pt-empty-icon success" aria-hidden="true"></i>
+                    <div><strong>Aucun élève en tournée</strong></div>
+                    <div>Aucun arrêt à afficher pour cette sélection.</div>
+                </div>
+            `;
+        } else {
+            const shown = stops.slice(0, maxStops);
+            stopsEl.innerHTML = shown.map(function (stop) {
+                stop = stop || {};
+                const students = Array.isArray(stop.students) ? stop.students : [];
+                const time = (stop.start || '') + (stop.end ? '–' + stop.end : '');
+                const studentsHtml = showStudents
+                    ? students.map(renderStudent).join('')
+                    : '';
+                return `
+                    <div class="pt-stop">
+                        <div class="pt-stop-head">
+                            <span class="pt-time">${esc(time)}</span>
+                            <span class="pt-room">${esc(stop.room || '—')}</span>
+                        </div>
+                        ${studentsHtml ? `<div class="pt-students">${studentsHtml}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+
+            if (stops.length > shown.length) {
+                stopsEl.insertAdjacentHTML(
+                    'beforeend',
+                    `<div class="pt-more">+${stops.length - shown.length} arrêt(s) non affiché(s)</div>`
+                );
+            }
+        }
+
+        if (state === 'cache') {
+            stateEl.textContent = 'Donnée en cache · ' + ageLabel(age);
+            stateEl.className = 'js-state is-warning';
+            stateEl.title = payload.warning || payload.error || 'PretGo indisponible';
+        } else {
+            stateEl.textContent = payload.warning || 'Donnée à jour';
+            stateEl.className = 'js-state' + (payload.warning ? ' is-warning' : '');
+            stateEl.title = payload.warning || '';
+        }
+        fetchedEl.textContent = payload.fetched_at
+            ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+            : '';
+    }
+
+    async function load() {
+        if (inFlight) inFlight.abort();
+        const controller = new AbortController();
+        inFlight = controller;
+        const abortTimer = setTimeout(function () { controller.abort(); }, 8000);
+
+        try {
+            const response = await fetch('/api/pretgo/tournee?tri=' + encodeURIComponent(tri), {
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            const payload = await response.json();
+            lastPayload = payload;
+            lastLoadedAt = Date.now();
+            render(payload);
+        } catch (error) {
+            if (lastPayload && lastPayload.data) {
+                render({
+                    ...lastPayload,
+                    state: 'cache',
+                    warning: 'Connexion à FabBoard interrompue ; dernière donnée connue affichée.',
+                    age_seconds: Math.round((Date.now() - lastLoadedAt) / 1000)
+                });
+            } else {
+                render({
+                    state: 'unavailable',
+                    data: null,
+                    error: 'FabBoard ne peut pas joindre PretGo pour le moment.'
+                });
+            }
+        } finally {
+            clearTimeout(abortTimer);
+            if (inFlight === controller) inFlight = null;
+        }
+    }
+
+    function tick() {
+        if (!root.isConnected) {
+            if (timer) clearInterval(timer);
+            timer = null;
+            if (inFlight) inFlight.abort();
+            return;
+        }
+        load();
+    }
+
+    load();
+    timer = setInterval(tick, interval);
+})();
+</script>

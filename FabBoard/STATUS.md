@@ -35,7 +35,7 @@
 
 ### UI Gestion des Sources de Données
 
-**Objectif :** Permettre aux admins de configurer des sources externes (Fabtrack, CalDAV, OpenWeatherMap, etc.) via une interface web.
+**Objectif :** Permettre aux admins de configurer des sources externes (Fabtrack, OpenWeatherMap, etc.) via une interface web.
 
 **Tâches prioritaires :**
 
@@ -79,7 +79,7 @@ sync_worker.py (Thread background)
 ├── Lecture table `sources` WHERE actif=1
 ├── Pour chaque source :
 │   ├── Vérif derniere_sync + sync_interval_sec
-│   ├── Requête HTTP/CalDAV/MQTT
+│   ├── Requête HTTP/JSON
 │   ├── Parsing données
 │   └── INSERT/UPDATE table `sources_cache`
 └── Gestion erreurs (update derniere_erreur)
@@ -128,13 +128,12 @@ def start_sync_worker():
 | `fabtrack_stats` | fabtrack_stats.html | Moyen | Fabtrack `/api/stats/summary` |
 | `fabtrack_machines` | fabtrack_machines.html | Moyen | Fabtrack `/api/machines` |
 | `fabtrack_conso` | fabtrack_conso.html | Facile | Fabtrack `/api/consommations` |
-| `calendrier` | calendrier.html | Difficile | CalDAV (icalendar lib) |
 | `imprimantes` | imprimantes.html | Difficile | Repetier/PrusaLink API |
 
 **Priorisation :**
 1. **High :** compteurs, activites, fabtrack_stats (Fabtrack déjà déployé)
 2. **Medium :** fabtrack_machines, fabtrack_conso
-3. **Low :** calendrier, imprimantes (nécessitent Phase 3)
+3. **Low :** imprimantes (nécessitent Phase 3)
 
 **Estimation par widget :** 1-2h  
 **Total Phase 2 widgets :** 7-14 heures (2 jours)
@@ -179,7 +178,7 @@ Database: data/fabboard.db (SQLite)
 ### Sources configurées
 ```
 Aucune source externe configurée pour l'instant.
-→ Phase 2 permettra d'ajouter Fabtrack, CalDAV, OpenWeatherMap
+→ Phase 2 permettra d'ajouter Fabtrack, OpenWeatherMap
 ```
 
 ---

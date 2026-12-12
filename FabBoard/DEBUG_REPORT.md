@@ -1,7 +1,7 @@
 # FabBoard — Rapport de débogage et améliorations
 
 ## Contexte d'utilisation
-FabBoard est un **tableau de bord TV configurable** pour Fablab basé sur Flask. Il utilise un système de **slides avec layouts responsifs** pour afficher des widgets variés (compteurs Fabtrack, calendrier, état des imprimantes, etc.).
+FabBoard est un **tableau de bord TV configurable** pour Fablab basé sur Flask. Il utilise un système de **slides avec layouts responsifs** pour afficher des widgets variés (compteurs Fabtrack, météo, état des imprimantes, etc.).
 
 ---
 
@@ -106,12 +106,11 @@ try {
 ### Long terme (Phase 3)
 1. **Écrans multiples / zones**
    - Manager plusieurs dashboards simultanément
-   - Sync entre zones (rotation calendrier centralisée)
+   - Sync entre zones (rotation des slides centralisée)
 
 2. **Système d'alertes intelligentes**
    - Imprimante bloquée
    - Activité Fabtrack urgente
-   - Événement calendrier imminent
 
 3. **Architecture d'extensions**
    - Plugins pour nouvelles sources de données

@@ -3,7 +3,8 @@ PretGo — Fonctions utilitaires partagées entre les blueprints.
 """
 
 from flask import current_app, g, redirect, url_for, flash, session, request, Response
-from database import get_db, get_setting, set_setting, DATABASE_PATH, BACKUP_DIR, DOCUMENTS_DIR
+from database import (get_db, get_setting, get_settings_map, set_setting, DATABASE_PATH,
+                     BACKUP_DIR, DOCUMENTS_DIR)
 from fabsuite_core.auth import admin_required
 from fabsuite_core.sqlite_backup import copie_coherente
 from reservations_logic import get_reservation_risks
@@ -50,6 +51,41 @@ REMINDER_MODES = {
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+# Signature réelle des formats acceptés : l'extension seule ne prouve rien.
+_IMAGE_SIGNATURES = {
+    '.png': (b'\x89PNG\r\n\x1a\n',),
+    '.jpg': (b'\xff\xd8\xff',),
+    '.jpeg': (b'\xff\xd8\xff',),
+    '.gif': (b'GIF87a', b'GIF89a'),
+    '.webp': (b'RIFF',),
+}
+
+
+def image_signature_matches(head, ext):
+    """Vérifie la signature réelle du fichier, pas seulement son extension."""
+    ext = (ext or '').lower()
+    signatures = _IMAGE_SIGNATURES.get(ext)
+    if not signatures or not head:
+        return False
+    if not any(head.startswith(signature) for signature in signatures):
+        return False
+    if ext == '.webp':
+        return len(head) >= 12 and head[8:12] == b'WEBP'
+    return True
+
+
+def read_upload_head(fichier, size=16):
+    """Lit l'en-tête du flux sans le consommer, ou b'' si non seekable."""
+    try:
+        position = fichier.stream.tell()
+        fichier.stream.seek(0)
+        head = fichier.stream.read(size)
+        fichier.stream.seek(position)
+        return head or b''
+    except Exception:
+        return b''
 
 
 def calculer_annee_scolaire(d=None):
@@ -363,6 +399,59 @@ def _format_depassement_texte(heures_dep):
         return f'{h}h{m:02d}'
     jours = heures_dep / 24
     return f'{int(jours)} jour(s)'
+
+
+def format_retard(heures_dep):
+    """Libellé court d'un retard : « 45min », « 6h », « 3j ».
+
+    Sert aux pastilles de retard : la valeur affichée est le retard réel, jamais
+    l'ancienneté du prêt.
+    """
+    try:
+        heures = float(heures_dep)
+    except (TypeError, ValueError):
+        return ''
+    if heures <= 0:
+        return ''
+    if heures < 1:
+        return f'{max(1, int(round(heures * 60)))}min'
+    if heures < 24:
+        return f'{int(heures)}h'
+    return f'{int(heures // 24)}j'
+
+
+def pret_sans_echeance(pret):
+    """Vrai pour un prêt sans échéance : longue durée ou type « aucune »."""
+    if pret is None:
+        return False
+    try:
+        return pret['type_duree'] in ('aucune', TYPE_LONGUE_DUREE)
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def retard_pret(pret):
+    """Retard réel d'un prêt : (est_en_retard, heures_de_retard).
+
+    Le retard se calcule sur l'échéance (date de retour prévue, durée en heures
+    ou en jours), jamais sur l'ancienneté du prêt : un prêt ancien mais non échu
+    n'est pas en retard. Les prêts sans échéance — longue durée et type
+    « aucune » — ne sont jamais en retard, et une ligne incomplète non plus.
+    """
+    if pret is None or pret_sans_echeance(pret):
+        return False, 0.0
+    try:
+        date_emprunt = pret['date_emprunt']
+        duree_heures = pret['duree_pret_heures']
+        duree_jours = pret['duree_pret_jours']
+        date_retour_prevue = pret['date_retour_prevue']
+    except (KeyError, IndexError, TypeError):
+        return False, 0.0
+    if not date_emprunt:
+        return False, 0.0
+    return calcul_depassement_heures(
+        date_emprunt, duree_heures, duree_jours,
+        date_retour_prevue=date_retour_prevue)
 
 
 def valider_email(email):
@@ -728,8 +817,9 @@ def envoyer_email_reference_manuel(conn, smtp_factory=None, now=None, mode=None)
 
         server.send_message(msg)
         return {'success': True, 'message': f"Email de référence envoyé à {reference_email}."}
-    except Exception as e:
-        return {'success': False, 'message': f"Échec envoi email de référence: {str(e)[:200]}"}
+    except Exception:
+        _log.warning('Échec envoi email de référence', exc_info=True)
+        return {'success': False, 'message': "Échec de l'envoi de l'email de référence — consultez les journaux du serveur."}
     finally:
         if server is not None:
             try:
@@ -846,10 +936,12 @@ def tester_connexion_smtp(conn):
         return {'success': True, 'message': 'Connexion SMTP réussie ✓'}
     except smtplib.SMTPAuthenticationError:
         return {'success': False, 'message': 'Erreur d\'authentification SMTP (utilisateur/mot de passe)'}
-    except smtplib.SMTPException as e:
-        return {'success': False, 'message': f'Erreur SMTP : {str(e)[:100]}'}
-    except Exception as e:
-        return {'success': False, 'message': f'Erreur de connexion : {str(e)[:100]}'}
+    except smtplib.SMTPException:
+        _log.warning('Test SMTP : échec du dialogue avec le serveur', exc_info=True)
+        return {'success': False, 'message': 'Erreur SMTP — consultez les journaux du serveur.'}
+    except Exception:
+        _log.warning('Test SMTP : connexion impossible', exc_info=True)
+        return {'success': False, 'message': 'Connexion SMTP impossible — consultez les journaux du serveur.'}
 
 
 def _calculer_retour_theorique_datetime(date_emprunt_str, duree_heures, duree_jours,
@@ -905,7 +997,7 @@ def lister_prets_pour_rappel_mail(conn, now=None, pret_ids=None, inclure_retour_
     prets = conn.execute('''
         SELECT p.id, p.personne_id, p.descriptif_objets, p.date_emprunt,
                p.duree_pret_jours, p.duree_pret_heures, p.date_retour_prevue,
-               pe.nom, pe.prenom, pe.email
+               p.type_duree, pe.nom, pe.prenom, pe.email
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
@@ -921,6 +1013,10 @@ def lister_prets_pour_rappel_mail(conn, now=None, pret_ids=None, inclure_retour_
     result = []
     for pret in prets:
         if ids_filtre is not None and pret['id'] not in ids_filtre:
+            continue
+
+        # Meme regle que retard_pret() : sans echeance, jamais en retard.
+        if pret_sans_echeance(pret):
             continue
 
         retour_theorique = _calculer_retour_theorique_datetime(
@@ -1848,6 +1944,11 @@ def register_filters(app):
             return f"background-color:{cat['couleur_bg']};color:{cat['couleur_text']}"
         return 'background-color:#f1f3f4;color:#5f6368'
 
+    @app.template_filter('format_retard')
+    def format_retard_filter(heures_dep):
+        """Libellé court d'un retard : « 45min », « 6h », « 3j »."""
+        return format_retard(heures_dep)
+
     @app.template_filter('format_duree')
     def format_duree(pret):
         """Formate la durée d'un prêt en texte lisible."""
@@ -1999,17 +2100,16 @@ def register_context_processors(app):
                 'duree_alerte_unite': unite_def,
                 'heure_fin_journee': heure_fin,
             }
-            # Compter les alertes directement en SQL pour les dates précises
-            # et ne charger que les prêts nécessitant un calcul Python
+            # Compter les alertes avec la même règle que l'accueil et la page
+            # des alertes : seul `retard_pret()` décide du retard. Un prêt sans
+            # échéance (type « aucune », longue durée) n'est jamais en retard,
+            # donc il ne compte pas dans le badge, même s'il reste visible
+            # dans la page Alertes avec son propre type.
             prets_actifs = conn.execute(
                 'SELECT date_emprunt, duree_pret_jours, duree_pret_heures, date_retour_prevue, type_duree FROM prets WHERE retour_confirme = 0'
             ).fetchall()
             for p in prets_actifs:
-                depasse, _ = calcul_depassement_heures(
-                    p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-                    _duree_defaut=duree_def, _unite_defaut=unite_def,
-                    date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-                )
+                depasse, _ = retard_pret(p)
                 if depasse:
                     nb_alertes += 1
             nb_alertes += _nombre_alertes_reservations(conn)
@@ -2037,15 +2137,25 @@ def register_context_processors(app):
             cats_personnes = {}
         g._cats_personnes_cache = cats_personnes
 
-        # Charger le thème personnalisé (toutes les requêtes via la même connexion)
+        # Charger le thème personnalisé : une seule lecture de `parametres`
+        # pour le thème, le mode scanner et l'alerte de sauvegarde.
         if conn is None:
             conn = get_app_db()
+        try:
+            parametres = get_settings_map(conn)
+        except Exception:
+            parametres = {}
+
+        def _parametre(cle, defaut):
+            valeur = parametres.get(cle)
+            return defaut if valeur is None else valeur
+
         theme = {
-            'couleur_primaire': get_setting('theme_couleur_primaire', '#1a73e8', conn=conn),
-            'couleur_navbar': get_setting('theme_couleur_navbar', '#1a56db', conn=conn),
-            'logo': get_setting('theme_logo', '', conn=conn),
-            'nom_application': get_setting('theme_nom_application', 'PretGo', conn=conn),
-            'mode_sombre': get_setting('theme_mode_sombre', '0', conn=conn) == '1',
+            'couleur_primaire': _parametre('theme_couleur_primaire', '#1a73e8'),
+            'couleur_navbar': _parametre('theme_couleur_navbar', '#1a56db'),
+            'logo': _parametre('theme_logo', ''),
+            'nom_application': _parametre('theme_nom_application', 'PretGo'),
+            'mode_sombre': _parametre('theme_mode_sombre', '0') == '1',
         }
 
         return {
@@ -2054,8 +2164,8 @@ def register_context_processors(app):
             'nb_alertes_plafonne': nb_alertes_plafonne,
             'is_admin': is_admin,
             'cats_personnes': cats_personnes,
-            'mode_scanner': get_setting('mode_scanner', 'les_deux', conn=conn),
-            'calcul_depassement_heures': calcul_depassement_heures,
+            'mode_scanner': _parametre('mode_scanner', 'les_deux'),
+            'retard_pret': retard_pret,
             'theme': theme,
             'backup_alerte': _check_backup_alerte(conn),
         }

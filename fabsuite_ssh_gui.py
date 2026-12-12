@@ -1,23 +1,98 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
+import base64
 import json
 import importlib
 import os
 import re
+import shutil
 import socket
 import shlex
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import fabsuite_beta
+import fabsuite_adresses as adresses
+import fabsuite_offsite
+from fabsuite_offsite import OffsiteError
+import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
+from fabsuite_health import (
+    calendar_for_time,
+    describe_next_run,
+    time_from_calendar,
+    APP_CONTAINERS,
+    EDITABLE_ENV_KEYS,
+    EXPOSITION_KEY,
+    NOTIFY_FORMATS,
+    NOTIFY_MENTIONS,
+    build_health_report,
+    container_pattern,
+    parse_env,
+    validate_domain_setting,
+    validate_exposition_setting,
+)
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
 from deploy_core.models import CommandResult, StepSpec
+
+
+def env_literal(value):
+    """Valeur sure pour un fichier que le helper charge avec `source`.
+
+    Le fichier d'environnement est execute par bash : une valeur non quotee
+    contenant `&`, `;` ou `$(...)` serait une commande. Les quotes simples
+    neutralisent toute interpretation ; l'apostrophe est echappee.
+    """
+    return "'" + str(value).replace("'", "'\\''") + "'"
+
+
+def validate_notify_setting(cle, texte):
+    """Regles d'une valeur d'alerte, partagees par l'ecriture et l'apercu.
+
+    L'apercu et le test utilisent la selection affichee avant enregistrement :
+    ils doivent refuser exactement ce que `health_save_env` refuserait, sinon
+    l'operateur verrait un message qui ne partira jamais.
+    """
+    if cle == "FABSUITE_NOTIFY_FORMAT" and texte not in NOTIFY_FORMATS:
+        return "Format de webhook invalide : choisis Discord, Slack ou JSON générique."
+    if cle == "FABSUITE_NOTIFY_MENTION" and texte.lstrip("@") not in NOTIFY_MENTIONS:
+        return "Mention invalide : choisis aucune, @everyone ou @here."
+    if cle in ("FABSUITE_NOTIFY_PREFIX", "FABSUITE_NOTIFY_SUFFIX") and len(texte) > 200:
+        return (
+            f"{cle.replace('FABSUITE_NOTIFY_', '').capitalize()} "
+            "limite a 200 caracteres."
+        )
+    return ""
+
+
+def validate_webhook_url(texte):
+    """Une URL de webhook doit etre http(s), avec un hote, sans espace."""
+    valeur = str(texte or "").strip()
+    if not valeur:
+        return ""
+    if any(ord(caractere) <= 32 for caractere in valeur):
+        return (
+            "URL de webhook invalide : elle contient un espace ou un caractere "
+            "de controle."
+        )
+    for schema in ("https://", "http://"):
+        if valeur.startswith(schema):
+            if len(valeur) == len(schema):
+                return "URL de webhook invalide : il manque l'adresse du serveur."
+            return ""
+    return (
+        "URL de webhook invalide : elle doit commencer par https:// "
+        "(ou http:// sur un reseau local)."
+    )
 
 
 def _ensure_package(name):
@@ -55,10 +130,31 @@ HELPER_TIMEOUTS = {
     "backup": 900,
     "cleanup-safe": 900,
     "restore": 900,
+    "drill": 1800,
     "repair-env": 300,
     "check-data-safety": 300,
 }
 HELPER_TIMEOUT_DEFAUT = 180
+
+# Actions recentes qui dependent du helper distant. Une copie plus ancienne
+# de fabsuite-ubuntu.sh (ou de suite_backup.py) repond « unknown argument » :
+# le GUI envoie alors ses fichiers, relance une seule fois, puis explique en
+# francais ce qui reste a faire depuis la fenetre.
+HELPER_CAPACITES_RECENTES = {
+    "quarantine": "la mise de côté des snapshots invalides",
+    "verify": "la vérification des snapshots",
+    "drill": "le test de restauration",
+}
+
+# Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
+# jamais apparaitre telles quelles dans une boite de dialogue.
+SIGNATURES_HELPER_ANCIEN = (
+    "unknown argument",
+    "unrecognized arguments",
+    "invalid choice",
+    "unknown command",
+    "MISE A JOUR REQUISE",
+)
 
 # Panneau « Espace & maintenance » : noms de conteneurs fixes (aucune entree
 # utilisateur n'atteint la commande Docker) et profondeur de lecture.
@@ -69,13 +165,101 @@ MAINTENANCE_APPS = {
     "FabBoard": "fabboard",
     "FabInventory": "fabinventory",
 }
+# « Timers » est un onglet de « Journaux recents », pas un depot d'application.
+MAINTENANCE_TIMER_ALIASES = {"timer", "timers", "timer(s)"}
 MAINTENANCE_LOG_LINES = 60
 MAINTENANCE_TIMEOUT = 30
+
+# Prefixe shell des commandes Docker distantes. Le moteur qui sert la suite
+# n'est pas toujours /var/run/docker.sock : Docker snap ecoute
+# /run/snap.docker/docker.sock. Sans ce prefixe, une simple lecture affiche
+# « failed to connect to the docker API at unix:///var/run/docker.sock ».
+DOCKER_DISTANT = (
+    'if [ -z "${DOCKER_HOST:-}" ] && [ -S /run/snap.docker/docker.sock ]; then '
+    "export DOCKER_HOST=unix:///run/snap.docker/docker.sock; "
+    "fi; "
+)
+PRETGO_APP_NAME = "PretGo"
 DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+# Canal beta : script distant et delais (clone + construction des images).
+BETA_SCRIPT_NAME = "fabsuite_beta.sh"
+BETA_PREPARE_TIMEOUT = 900
+BETA_INSTALL_TIMEOUT = 1800
+BETA_STOP_TIMEOUT = 300
+
+# Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
+# schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
+# moment ou le poste de l'AED est generalement allume.
+OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
+OFFSITE_HEURE_DEFAUT = "12:30"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
 # Privacy by default: do not persist SSH target identity in local config.
 PERSIST_SSH_IDENTITY = False
+
+
+def _dossier_parent_distant(chemin):
+    """Dossier parent d'un chemin POSIX **distant**, sans `pathlib`.
+
+    `pathlib.Path` suit le systeme local : sous Windows, il transformerait
+    `/home/steven/backup-fabsuite/suite-...` en `\\home\\steven\\...`, chemin
+    que le serveur Linux ne connait pas. Le chemin distant reste du texte.
+    """
+    texte = str(chemin or "").rstrip("/")
+    if "/" not in texte:
+        return ""
+    parent = texte.rsplit("/", 1)[0]
+    return parent or "/"
+
+
+def _offsite_xml_tache(executable, script, heure, date):
+    """Definition XML de la tache : quotidienne, rattrapage si l'heure manque."""
+    from xml.sax.saxutils import escape
+
+    quotes = {'"': "&quot;"}
+    parent = str(Path(script).parent)
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\n'
+        '<Task version="1.2" '
+        'xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
+        "  <RegistrationInfo><Description>FabLab Suite - copie "
+        "hors-site tiree par ce poste (lecture seule du serveur)"
+        "</Description></RegistrationInfo>\n"
+        "  <Triggers><CalendarTrigger>"
+        f"<StartBoundary>{date}T{heure}:00</StartBoundary>"
+        "<Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval>"
+        "</ScheduleByDay></CalendarTrigger></Triggers>\n"
+        '  <Principals><Principal id="Author">'
+        "<LogonType>InteractiveToken</LogonType>"
+        "<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\n"
+        "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"
+        "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
+        "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"
+        "<StartWhenAvailable>true</StartWhenAvailable>"
+        "<RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>"
+        "<ExecutionTimeLimit>PT1H</ExecutionTimeLimit>"
+        "<Enabled>true</Enabled></Settings>\n"
+        '  <Actions Context="Author"><Exec>'
+        f"<Command>{escape(executable, quotes)}</Command>"
+        f"<Arguments>&quot;{escape(script, quotes)}&quot; --pull-backup</Arguments>"
+        f"<WorkingDirectory>{escape(parent, quotes)}</WorkingDirectory>"
+        "</Exec></Actions>\n"
+        "</Task>\n"
+    )
+
+
+def helper_arguments(action, app_name=None, extra_args=None):
+    """Tokens exacts envoyes au helper, sans shell ni quoting.
+
+    Le GUI et le parseur bash partagent cette liste pour les tests croises :
+    une action peut deja contenir ses flags (`reset-password --confirm`),
+    l'application eventuelle vient ensuite, puis les arguments explicites.
+    """
+    arguments = shlex.split(str(action))
+    if app_name:
+        arguments.append(str(app_name))
+    arguments.extend(str(argument) for argument in (extra_args or []))
+    return arguments
 
 
 class ConnexionSSHPerdue(RuntimeError):
@@ -93,6 +277,66 @@ class ConnexionSSHPerdue(RuntimeError):
         super().__init__(
             message or f"connexion SSH perdue pendant la commande ({self.detail})"
         )
+
+def message_helper_ancien(capacite):
+    """Message francais, actionnable, sans ligne de shell brute."""
+    libelle = HELPER_CAPACITES_RECENTES.get(capacite, "cette action")
+    return (
+        f"Impossible pour le moment : {libelle} n'est pas reconnue par le "
+        "script fabsuite-ubuntu.sh présent sur le serveur (copie plus ancienne "
+        "que ce GUI).\n\n"
+        "Le GUI a tenté d'envoyer automatiquement la version courante, mais le "
+        "serveur ne l'accepte pas encore.\n\n"
+        "À faire ici : clique sur « ↑ Upload fichiers », puis relance "
+        "l'action. Si le message revient, clique sur « Mettre à jour » pour "
+        "installer la version courante sur le serveur.\n\n"
+        "Rien n'a été déplacé, supprimé ni modifié."
+    )
+
+
+def message_argument_refuse(capacite, argument):
+    """Message francais quand le parseur du helper refuse un argument.
+
+    Nomme l'action, l'argument et le geste faisable dans la fenetre ; aucune
+    ligne `ERROR: unknown argument` n'atteint la boite de dialogue.
+    """
+    libelle = HELPER_CAPACITES_RECENTES.get(capacite, f"l'action « {capacite} »")
+    return (
+        f"Le script fabsuite-ubuntu.sh du serveur a refusé l'argument "
+        f"« {argument} » pour {libelle}.\n\n"
+        "Le GUI a tenté de renvoyer ses fichiers et de relancer une seule "
+        "fois : la forme de cet argument reste refusée par la copie présente "
+        "sur le serveur.\n\n"
+        "À faire ici : clique sur « ↑ Upload fichiers », puis relance l'action. "
+        "Si le message revient, clique sur « Mettre à jour » pour installer la "
+        "version courante sur le serveur.\n\n"
+        "Rien n'a été déplacé, supprimé ni modifié."
+    )
+
+
+class HelperTropAncien(RuntimeError):
+    """Le helper distant ne connait pas une action recente du GUI.
+
+    Le message porte l'explication francaise et l'action faisable dans la
+    fenetre ; la ligne technique du serveur reste dans le journal.
+    """
+
+    def __init__(self, capacite):
+        self.capacite = capacite
+        super().__init__(message_helper_ancien(capacite))
+
+
+class ArgumentHelperRefuse(HelperTropAncien):
+    """Le helper distant refuse un argument précis, même après mise à jour.
+
+    Sous-classe de `HelperTropAncien` : tous les workers qui expliquent déjà
+    un helper ancien affichent ce message plus précis sans code en plus.
+    """
+
+    def __init__(self, capacite, argument):
+        self.argument = str(argument)
+        RuntimeError.__init__(self, message_argument_refuse(capacite, self.argument))
+        self.capacite = capacite
 
 
 def _erreurs_transport():
@@ -168,6 +412,10 @@ class FabSuiteBackend:
         # Annulation demandee depuis le front : le worker en cours ferme son
         # canal a la prochaine lecture. Le helper peut continuer cote serveur.
         self._cancel_requested = threading.Event()
+        # Une seule mise a jour du helper distant a la fois : deux clics sur
+        # « Mettre de cote » ne doivent pas ecrire suite_backup.py en parallele
+        # (un timer pourrait lire un fichier a moitie remplace).
+        self._helper_repair_lock = threading.Lock()
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -188,6 +436,9 @@ class FabSuiteBackend:
             "advanced": False,
         }
         self._dir_rows = []
+        # Dernier inventaire affiché : sert de référence pour refuser un
+        # identifiant jamais proposé, tout en tolérant un élément disparu.
+        self._cleanup_last_inventory = None
         self._load_config()
         self._register_exposed()
 
@@ -269,6 +520,20 @@ class FabSuiteBackend:
             self.action_update()
 
         @eel.expose
+        def action_install_beta(depuis_main=False):
+            # `depuis_main` reste accepte pour un ancien app.js en cache : la
+            # beta suit la branche `beta`, donc l'argument est sans effet.
+            self.action_install_beta(bool(depuis_main))
+
+        @eel.expose
+        def action_back_to_stable():
+            self.action_back_to_stable()
+
+        @eel.expose
+        def beta_status():
+            return self.beta_status()
+
+        @eel.expose
         def action_restart():
             self.action_restart()
 
@@ -289,8 +554,28 @@ class FabSuiteBackend:
             self.action_backup()
 
         @eel.expose
+        def action_reset_pretgo_password(
+            mode, password="", password_confirm="", confirmation=""
+        ):
+            self.action_reset_pretgo_password(
+                mode, password, password_confirm, confirmation
+            )
+
+        @eel.expose
         def action_verify_snapshots():
             self.action_verify_snapshots()
+
+        @eel.expose
+        def action_test_restore():
+            self.action_test_restore()
+
+        @eel.expose
+        def quarantine_invalid_snapshots_preview():
+            return self.quarantine_invalid_snapshots_preview()
+
+        @eel.expose
+        def action_quarantine_invalid_snapshots(names=None):
+            self.action_quarantine_invalid_snapshots(names)
 
         @eel.expose
         def action_restore(snapshot, destination="", sources=None):
@@ -303,6 +588,34 @@ class FabSuiteBackend:
         @eel.expose
         def backup_freshness():
             return self.backup_freshness()
+
+        @eel.expose
+        def offsite_status():
+            return self.offsite_status()
+
+        @eel.expose
+        def offsite_task_status():
+            return self.offsite_task_status()
+
+        @eel.expose
+        def action_choose_offsite_dir():
+            return self.action_choose_offsite_dir()
+
+        @eel.expose
+        def set_offsite_dir(path):
+            return self.set_offsite_dir(path)
+
+        @eel.expose
+        def action_pull_backup():
+            self.action_pull_backup()
+
+        @eel.expose
+        def action_enable_offsite_task(hour=""):
+            self.action_enable_offsite_task(hour)
+
+        @eel.expose
+        def action_disable_offsite_task():
+            self.action_disable_offsite_task()
 
         @eel.expose
         def cancel_current_action():
@@ -321,6 +634,14 @@ class FabSuiteBackend:
             return self.maintenance_status()
 
         @eel.expose
+        def cleanup_inventory():
+            return self.cleanup_inventory()
+
+        @eel.expose
+        def action_cleanup_delete(ids):
+            self.action_cleanup_delete(ids)
+
+        @eel.expose
         def maintenance_logs(app="Fabtrack", tab="apps"):
             return self.maintenance_logs(app, tab)
 
@@ -335,6 +656,18 @@ class FabSuiteBackend:
         @eel.expose
         def notify_status():
             return self.notify_status()
+
+        @eel.expose
+        def notify_preview(selection=None):
+            return self.notify_preview(selection)
+
+        @eel.expose
+        def notify_test(selection=None):
+            return self.notify_test(selection)
+
+        @eel.expose
+        def health_set_timer(service, heure):
+            return self.health_set_timer(service, heure)
 
         @eel.expose
         def action_install_verify_timer():
@@ -355,6 +688,30 @@ class FabSuiteBackend:
         @eel.expose
         def action_clear_markers():
             self.action_clear_markers()
+
+        @eel.expose
+        def health_report():
+            return self.health_report()
+
+        @eel.expose
+        def action_health_restart_container(name):
+            self.action_health_restart_container(name)
+
+        @eel.expose
+        def action_update_without_backup():
+            self.action_update_without_backup()
+
+        @eel.expose
+        def action_register_apps():
+            self.action_register_apps()
+
+        @eel.expose
+        def health_save_env(values):
+            return self.health_save_env(values)
+
+        @eel.expose
+        def health_open_url(target):
+            return self.health_open_url(target)
 
         @eel.expose
         def action_scan_dirs():
@@ -643,9 +1000,24 @@ class FabSuiteBackend:
                     f"« {label} »", "du terminal", helper=False
                 )
                 self._log(f"Connexion perdue ({label}): {exc.detail}")
-            except Exception as exc:
+            except RuntimeError as exc:
+                # Erreur metier deja expliquee par l'alerte : une traceback
+                # Python dans la console du GUI n'aide pas l'operateur.
                 self._log(f"ERROR: {exc}")
-                self._log(traceback.format_exc())
+            except Exception as exc:
+                self._log(f"ERROR inattendue: {exc}")
+                # La trace reste disponible pour le diagnostic, mais jamais
+                # dans la console de l'interface.
+                try:
+                    with (Path.home() / ".fabsuite_ssh_gui_traceback.log").open(
+                        "a", encoding="utf-8"
+                    ) as journal:
+                        journal.write(
+                            f"\n--- {datetime.now().astimezone().isoformat()} "
+                            f"{label} ---\n{traceback.format_exc()}"
+                        )
+                except OSError:
+                    pass
             finally:
                 self._log(f"--- end: {label} ---")
                 self._actions_locked = False
@@ -883,12 +1255,18 @@ class FabSuiteBackend:
             "Verifie la cible, les identifiants et le reseau, puis reessaie.",
         )
 
-    def _exec_remote_capture(self, command, timeout_sec=180):
+    def _exec_remote_capture(
+        self, command, timeout_sec=180, stdin_data=None, log_output=True
+    ):
         """Execute une commande en journalisant sa sortie et la retourne.
 
         Contrairement a `_exec_remote_simple`, un code non nul n'est pas une
         exception : l'appelant decide (par exemple une verification de
         snapshots degradee). Retourne `(code, sortie_stdout_et_stderr)`.
+
+        `stdin_data` permet de transmettre un secret hors de la ligne de
+        commande. `log_output=False` est obligatoire pour une sortie qui peut
+        contenir ce secret (mot de passe temporaire).
         """
         self._require_connection()
         wrapped = f"bash -lc {shlex.quote(command)}"
@@ -911,6 +1289,9 @@ class FabSuiteBackend:
             try:
                 channel.settimeout(1.0)
                 channel.exec_command(wrapped)
+                if stdin_data is not None:
+                    channel.sendall(stdin_data.encode("utf-8"))
+                    channel.shutdown_write()
             except _erreurs_transport() as exc:
                 # Session refusee ou transport tombe a l'ouverture : meme
                 # message que pendant la capture (le canal sera ferme plus bas).
@@ -934,14 +1315,16 @@ class FabSuiteBackend:
                         chunk = channel.recv(8192).decode("utf-8", errors="replace")
                         if chunk:
                             morceaux.append(chunk)
-                            self._log(chunk.rstrip())
+                            if log_output:
+                                self._log(chunk.rstrip())
                             had_data = True
 
                     if channel.recv_stderr_ready():
                         chunk = channel.recv_stderr(8192).decode("utf-8", errors="replace")
                         if chunk:
                             morceaux.append(chunk)
-                            self._log(chunk.rstrip())
+                            if log_output:
+                                self._log(chunk.rstrip())
                             had_data = True
                 # `socket.timeout` herite d'OSError : doit rester avant.
                 except (socket.timeout, TimeoutError):
@@ -987,6 +1370,15 @@ class FabSuiteBackend:
 
     # ─── Deployment helpers ───
 
+    @staticmethod
+    def _docker_distant(commande):
+        """Commande Docker distante, prefixee par le choix du moteur de la suite.
+
+        Le helper ecrit DOCKER_HOST dans le fichier d'environnement ; le prefixe
+        couvre les lectures faites hors helper, avant toute autre commande.
+        """
+        return DOCKER_DISTANT + commande
+
     def _helper_command(self, action, app_name=None, extra_args=None):
         remote_dir = self._resolve_remote_dir()
         sudo_pass = self.state.get("sudo_password", "").strip()
@@ -998,11 +1390,12 @@ class FabSuiteBackend:
             "chmod +x ./fabsuite-ubuntu.sh",
         ]
 
-        helper_call = "./fabsuite-ubuntu.sh " + action
-        if app_name:
-            helper_call += " " + shlex.quote(app_name)
-        for argument in extra_args or []:
-            helper_call += " " + shlex.quote(str(argument))
+        arguments = helper_arguments(
+            action, app_name=app_name, extra_args=extra_args
+        )
+        helper_call = "./fabsuite-ubuntu.sh " + " ".join(
+            shlex.quote(argument) for argument in arguments
+        )
 
         env_prefix = "NON_INTERACTIVE=1"
         if sudo_pass:
@@ -1284,7 +1677,7 @@ class FabSuiteBackend:
 
     # ─── Deploy_core integration (SSH) ───
 
-    def _run_operation_via_core(self, operation, raise_on_failure=True):
+    def _run_operation_via_core(self, operation, raise_on_failure=True, extra_env=""):
         try:
             self._ensure_remote_helper_ready()
 
@@ -1294,7 +1687,10 @@ class FabSuiteBackend:
                 helper_script="fabsuite-ubuntu.sh",
                 logs_app=(self.state.get("logs_app", "Fabtrack").strip() or "Fabtrack"),
             )
-            ctx.extras["env_prefix"] = self._core_env_prefix()
+            prefix = self._core_env_prefix()
+            if extra_env:
+                prefix = f"{extra_env} {prefix}"
+            ctx.extras["env_prefix"] = prefix
 
             service = DeploymentService(GuiRemoteCommandExecutor(self._exec_remote_logged))
             result = service.run(operation, ctx)
@@ -1362,25 +1758,81 @@ class FabSuiteBackend:
     def _installer_local_files(self):
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
+            self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
+
+    def _local_file_manquant_message(self, fichier):
+        return (
+            f"Fichier local manquant: {fichier}. "
+            "Le paquet du GUI est incomplet : relance run_fabsuite_ssh.ps1 -Update "
+            "pour recharger les fichiers installateur, puis réessaie depuis le GUI."
+        )
+
+    @staticmethod
+    def _est_erreur_ecriture_sftp(exc):
+        """Distingue un refus d'ecriture SFTP d'une coupure de transport."""
+        if not isinstance(exc, OSError):
+            return False
+        if getattr(exc, "errno", None) in (2, 13, 28, 30):
+            return True
+        texte = str(exc).lower()
+        return any(
+            marque in texte
+            for marque in (
+                "permission denied",
+                "read-only",
+                "no space",
+                "disk full",
+            )
+        )
+
+    @staticmethod
+    def _conseil_ecriture_sftp():
+        return (
+            "Dans le GUI : « Dossiers » → sélectionne le dossier affiché → "
+            "« Permissions », ou choisis un « Dossier distant » sous ton HOME."
+        )
+
+    def _chmod_helper_executable(self, remote_dir):
+        """Rend le helper exécutable et vérifie le droit effectivement posé."""
+        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        commande = (
+            f"chmod +x {shlex.quote(helper)} && "
+            f"test -x {shlex.quote(helper)}"
+        )
+        try:
+            self._exec_remote_simple(commande)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            raise RuntimeError(
+                f"Impossible de rendre {helper} exécutable (chmod +x / droit x) : "
+                f"{exc}. {self._conseil_ecriture_sftp()}"
+            ) from exc
 
     def _upload_installer_files(self, remote_dir):
         files = self._installer_local_files()
         for f in files:
             if not f.exists():
-                raise RuntimeError(f"Missing local file: {f}")
+                raise RuntimeError(self._local_file_manquant_message(f))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
 
         sftp = self._open_sftp()
+        remote_path = remote_dir
         try:
             for f in files:
                 remote_path = f"{remote_dir}/{f.name}"
                 self._log(f"Upload {f.name} -> {remote_path}")
                 sftp.put(str(f), remote_path)
         except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
             raise self._connexion_perdue(exc) from exc
         finally:
             self._close_sftp(sftp)
@@ -1389,12 +1841,53 @@ class FabSuiteBackend:
             shlex.quote(f"{remote_dir}/{f.name}") for f in files
         )
         self._exec_remote_simple(normalize_cmd)
-        self._exec_remote_simple(f"chmod +x {shlex.quote(remote_dir + '/fabsuite-ubuntu.sh')}")
+        self._chmod_helper_executable(remote_dir)
+        module_path = f"{remote_dir}/suite_backup.py"
+        self._exec_remote_simple(
+            f"chmod 0644 {shlex.quote(module_path)} && "
+            f"test -r {shlex.quote(module_path)}"
+        )
 
-    def _upload_helper_script_only(self, remote_dir):
+    def _upload_backup_module(self, remote_dir, remote_path=None):
+        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
+        module = self._resolve_local_installer_file("suite_backup.py")
+        if not module.exists():
+            raise RuntimeError(self._local_file_manquant_message(module))
+
+        remote_path = remote_path or f"{remote_dir}/suite_backup.py"
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        sftp = self._open_sftp()
+        try:
+            self._log(f"Sync module de sauvegarde -> {remote_path}")
+            sftp.put(str(module), remote_path)
+        except _erreurs_transport() as exc:
+            # Une erreur d'ecriture SFTP (droit, disque plein) n'est pas une
+            # coupure SSH : garder la session ouverte et nommer le chemin.
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'envoyer suite_backup.py vers {remote_path}: "
+                    f"{exc}. {self._conseil_ecriture_sftp()}"
+                ) from exc
+            raise self._connexion_perdue(exc) from exc
+        finally:
+            self._close_sftp(sftp)
+
+        self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
+        self._exec_remote_simple(
+            f"chmod 0644 {shlex.quote(remote_path)} && "
+            f"test -r {shlex.quote(remote_path)}"
+        )
+        self._log(f"Module de sauvegarde source local: {module}")
+
+    def _upload_helper_script_only(self, remote_dir, force_module=False):
+        """Envoie le helper courant, et le module de sauvegarde si demande.
+
+        `force_module=True` sert aux actions recentes : un helper a jour ne
+        suffit pas si le `suite_backup.py` distant ignore encore la commande.
+        """
         helper = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
         if not helper.exists():
-            raise RuntimeError(f"Missing local file: {helper}")
+            raise RuntimeError(self._local_file_manquant_message(helper))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
         remote_path = remote_dir + "/fabsuite-ubuntu.sh"
@@ -1403,12 +1896,22 @@ class FabSuiteBackend:
             self._log(f"Sync helper -> {remote_path}")
             sftp.put(str(helper), remote_path)
         except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
             raise self._connexion_perdue(exc) from exc
         finally:
             self._close_sftp(sftp)
 
         self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
-        self._exec_remote_simple(f"chmod +x {shlex.quote(remote_path)}")
+        self._chmod_helper_executable(remote_dir)
+        if force_module:
+            etat = self._remote_helper_state(remote_dir)
+            self._upload_backup_module(remote_dir, etat.get("module_path") or None)
+        else:
+            self._ensure_remote_backup_module(remote_dir)
         self._log(f"Helper source local: {helper}")
 
     def _enforce_remote_apps_list(self, remote_dir):
@@ -1439,43 +1942,115 @@ fi
         elif "__APPS_ENV_MISSING__" in out:
             self._log("Compat: env distant absent (normal avant première install)")
 
-    def _remote_file_exists(self, path):
-        out = self._exec_remote_simple(
-            f"if [ -f {shlex.quote(path)} ]; then echo 1; else echo 0; fi"
-        )
-        return out.strip() == "1"
+    @staticmethod
+    def _parse_remote_helper_state(sortie):
+        """Lit l'etat structure renvoye par le diagnostic distant."""
+        debut = "__FABSUITE_HELPER_STATE_BEGIN__"
+        fin = "__FABSUITE_HELPER_STATE_END__"
+        champs = {}
+        dans_etat = False
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if texte == debut:
+                dans_etat = True
+                continue
+            if texte == fin:
+                break
+            if dans_etat and "=" in texte:
+                cle, _, valeur = texte.partition("=")
+                champs[cle.strip()] = valeur
 
-    def _ensure_remote_helper_ready(self):
-        remote_dir = self._resolve_remote_dir()
-        helper_path = remote_dir + "/fabsuite-ubuntu.sh"
+        for cle in (
+            "helper_exists",
+            "helper_exec",
+            "module_install_exists",
+            "module_install_readable",
+            "module_script_exists",
+            "module_script_readable",
+            "module_readable",
+            "remote_writable",
+        ):
+            if cle in champs:
+                champs[cle] = champs[cle] == "1"
+        return champs
 
-        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+    def _remote_helper_state(self, remote_dir):
+        """Etat reel du helper : existence, droit x, module et dossier.
 
-        if not self._remote_file_exists(helper_path):
-            self._log("Helper absent sur le serveur: upload automatique en cours...")
-            self._upload_installer_files(remote_dir)
-            self._log("Upload automatique termine")
-        else:
-            self._upload_helper_script_only(remote_dir)
-
-        # Guard rail: keep remote env APPS list aligned even if remote helper is older.
-        self._enforce_remote_apps_list(remote_dir)
-
-        return remote_dir
-
-    def _require_helper_files(self, remote_dir):
-        """Verifie que le helper et le module de sauvegarde sont utilisables.
-
-        `_ensure_remote_helper_ready` uploade les fichiers manquants ; ce
-        controle attrape le cas ou l'upload a echoue partiellement ou si le
-        script n'est pas executable, avant de lancer un backup/restore.
+        Le helper accepte `suite_backup.py` dans `INSTALL_DIR` (lu depuis
+        `fabsuite-ubuntu.env`) ou dans `SCRIPT_DIR`. Le diagnostic applique
+        exactement la meme regle que `resolve_suite_backup_module`, sinon le
+        GUI refuse un backup que le timer sait deja faire.
         """
         helper = f"{remote_dir}/fabsuite-ubuntu.sh"
-        module = f"{remote_dir}/suite_backup.py"
-        commande = (
-            f"if [ -x {shlex.quote(helper)} ] && [ -f {shlex.quote(module)} ]; "
-            "then echo ok; else echo missing; fi"
-        )
+        module_script = f"{remote_dir}/suite_backup.py"
+        env_file = f"{remote_dir}/fabsuite-ubuntu.env"
+        commande = f"""set +e
+HELPER={shlex.quote(helper)}
+SCRIPTS_DIR={shlex.quote(remote_dir)}
+MODULE_SCRIPT={shlex.quote(module_script)}
+ENV_FILE={shlex.quote(env_file)}
+INSTALL_DIR="$HOME/fablab-suite"
+if [ -f "$ENV_FILE" ]; then
+  . <(sed 's/\\r$//' "$ENV_FILE") >/dev/null 2>&1 || true
+fi
+INSTALL_DIR="${{INSTALL_DIR:-$HOME/fablab-suite}}"
+MODULE_INSTALL="$INSTALL_DIR/suite_backup.py"
+
+helper_exists=0
+helper_exec=0
+if [ -f "$HELPER" ]; then helper_exists=1; fi
+if [ -x "$HELPER" ]; then helper_exec=1; fi
+
+module_install_exists=0
+module_install_readable=0
+if [ -f "$MODULE_INSTALL" ]; then module_install_exists=1; fi
+if [ -r "$MODULE_INSTALL" ]; then module_install_readable=1; fi
+
+module_script_exists=0
+module_script_readable=0
+if [ -f "$MODULE_SCRIPT" ]; then module_script_exists=1; fi
+if [ -r "$MODULE_SCRIPT" ]; then module_script_readable=1; fi
+
+module_path=""
+if [ "$module_install_exists" = "1" ]; then
+  module_path="$MODULE_INSTALL"
+elif [ "$module_script_exists" = "1" ]; then
+  module_path="$MODULE_SCRIPT"
+fi
+module_readable=0
+if [ -n "$module_path" ] && [ -r "$module_path" ]; then module_readable=1; fi
+
+remote_writable=0
+if [ -w "$SCRIPTS_DIR" ]; then remote_writable=1; fi
+
+helper_mode=$(stat -c '%a' "$HELPER" 2>/dev/null || true)
+helper_version=$(grep -m1 '^HELPER_VERSION=' "$HELPER" 2>/dev/null | cut -d'"' -f2)
+module_mode="?"
+if [ -n "$module_path" ]; then
+  module_mode=$(stat -c '%a' "$module_path" 2>/dev/null || true)
+fi
+
+printf '%s\n' '__FABSUITE_HELPER_STATE_BEGIN__'
+printf 'helper_path=%s\n' "$HELPER"
+printf 'helper_exists=%s\n' "$helper_exists"
+printf 'helper_exec=%s\n' "$helper_exec"
+printf 'helper_mode=%s\n' "${{helper_mode:-?}}"
+printf 'helper_version=%s\n' "${{helper_version:-}}"
+printf 'install_dir=%s\n' "$INSTALL_DIR"
+printf 'module_install=%s\n' "$MODULE_INSTALL"
+printf 'module_install_exists=%s\n' "$module_install_exists"
+printf 'module_install_readable=%s\n' "$module_install_readable"
+printf 'module_script=%s\n' "$MODULE_SCRIPT"
+printf 'module_script_exists=%s\n' "$module_script_exists"
+printf 'module_script_readable=%s\n' "$module_script_readable"
+printf 'module_path=%s\n' "$module_path"
+printf 'module_readable=%s\n' "$module_readable"
+printf 'module_mode=%s\n' "${{module_mode:-?}}"
+printf 'remote_dir=%s\n' "$SCRIPTS_DIR"
+printf 'remote_writable=%s\n' "$remote_writable"
+printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
+"""
         try:
             sortie = self._exec_remote_simple(commande)
         except (ConnexionSSHPerdue, NonConnecte):
@@ -1485,14 +2060,223 @@ fi
             raise
         except Exception as exc:
             raise RuntimeError(
-                f"Helper indisponible: impossible de le verifier ({exc})"
+                f"Helper indisponible: impossible de vérifier {helper} et "
+                f"suite_backup.py ({exc}). Vérifie la connexion SSH, puis "
+                "réessaie depuis le GUI."
             ) from exc
-        if sortie.strip() != "ok":
+
+        etat = self._parse_remote_helper_state(sortie)
+        if "helper_exists" not in etat:
             raise RuntimeError(
-                "Helper indisponible sur le serveur: "
-                f"{helper} (executable) ou {module} manquant. "
-                "Clique sur 'Envoyer les fichiers installateur' puis relance."
+                "Helper indisponible: le serveur n'a pas renvoyé un état "
+                f"lisible pour {helper} et suite_backup.py. Réessaie ; si le "
+                "message persiste, clique sur « ↑ Upload fichiers »."
             )
+        return etat
+
+    @staticmethod
+    def _helper_state_ready(etat):
+        return bool(
+            etat.get("helper_exists")
+            and etat.get("helper_exec")
+            and etat.get("module_path")
+            and etat.get("module_readable")
+        )
+
+    def _helper_unavailable_message(self, etat, remote_dir):
+        """Cause exacte (fichier, dossier, droit) et action faisable au GUI."""
+        helper = etat.get("helper_path") or f"{remote_dir}/fabsuite-ubuntu.sh"
+        install_dir = etat.get("install_dir") or "$HOME/fablab-suite"
+        module_install = (
+            etat.get("module_install") or f"{install_dir}/suite_backup.py"
+        )
+        module_script = etat.get("module_script") or f"{remote_dir}/suite_backup.py"
+        module_path = etat.get("module_path") or ""
+        problemes = []
+
+        if not etat.get("helper_exists"):
+            problemes.append(f"- {helper} : absent.")
+        elif not etat.get("helper_exec"):
+            problemes.append(
+                f"- {helper} : présent mais non exécutable "
+                f"(droit x manquant, mode {etat.get('helper_mode') or '?'})."
+            )
+
+        if not module_path:
+            problemes.append(
+                f"- suite_backup.py : absent de {module_install} et de "
+                f"{module_script}."
+            )
+        elif not etat.get("module_readable"):
+            problemes.append(
+                f"- {module_path} : présent mais illisible "
+                f"(droit r manquant, mode {etat.get('module_mode') or '?'})."
+            )
+
+        if not etat.get("remote_writable"):
+            problemes.append(
+                f"- {remote_dir} : dossier non inscriptible "
+                "(droit w manquant pour ton compte SSH)."
+            )
+
+        actions = [
+            "Action depuis le GUI : clique sur « ↑ Upload fichiers » ; le GUI "
+            "renvoie fabsuite-ubuntu.sh et suite_backup.py, applique chmod +x, "
+            "puis refait le contrôle avant de dire que c'est prêt."
+        ]
+        if not etat.get("remote_writable"):
+            actions.append(
+                "Le dossier affiché n'est pas inscriptible : dans « Dossiers », "
+                "sélectionne-le puis clique sur « Permissions » (mot de passe "
+                "sudo si demandé). Pour le dossier des scripts, tu peux aussi "
+                "choisir un « Dossier distant » sous ton HOME."
+            )
+        if module_path and not etat.get("module_readable"):
+            actions.append(
+                "Le module existe mais n'est pas lisible : le GUI tente de le "
+                "réécrire à son emplacement. Si le message revient, dans "
+                "« Dossiers », sélectionne le dossier du module puis clique sur "
+                "« Permissions » ; ensuite « Mettre à jour » peut réinstaller "
+                "le monorepo."
+            )
+
+        return (
+            "Helper indisponible sur le serveur — cause exacte :\n"
+            + "\n".join(problemes)
+            + "\n\n"
+            + "\n".join(actions)
+        )
+
+    def _ensure_remote_backup_module(self, remote_dir):
+        """Envoie suite_backup.py s'il manque, ou repare une copie illisible."""
+        etat = self._remote_helper_state(remote_dir)
+        module_path = etat.get("module_path") or ""
+        if module_path and etat.get("module_readable"):
+            return module_path
+        if module_path:
+            # Le helper prefere INSTALL_DIR : reecrire cette copie est le seul
+            # moyen de debloquer le backup sans demander une commande shell.
+            self._upload_backup_module(remote_dir, module_path)
+            return module_path
+        self._upload_backup_module(remote_dir)
+        return f"{remote_dir}/suite_backup.py"
+
+    def _local_helper_version(self):
+        """Version du helper livre avec cette version du GUI."""
+        try:
+            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        except Exception:
+            return ""
+        if not chemin:
+            return ""
+        try:
+            texte = Path(chemin).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
+        return trouve.group(1) if trouve else ""
+
+    @staticmethod
+    def _helper_version_obsolete(distante, locale):
+        """Le helper du serveur est-il plus ancien que celui livre ?
+
+        Les versions sont datees (`AAAA-MM-JJ-...-vNN`) : on compare d'abord la
+        date, puis le suffixe `vNN`. Une version plus recente n'est jamais
+        remplacee, pour ne pas retrograder un serveur deja a jour.
+        """
+        distante = str(distante or "").strip()
+        locale = str(locale or "").strip()
+        if not distante:
+            return bool(locale)
+        if not locale or distante == locale:
+            return False
+        if distante[:10] != locale[:10]:
+            return distante[:10] < locale[:10]
+        suffixe = re.compile(r"-v(\d+)$")
+        numero_distant = suffixe.search(distante)
+        numero_local = suffixe.search(locale)
+        if numero_distant and numero_local:
+            return int(numero_distant.group(1)) < int(numero_local.group(1))
+        return True
+
+    def _ensure_remote_helper_ready(self):
+        remote_dir = self._resolve_remote_dir()
+
+        etat = self._remote_helper_state(remote_dir)
+        if self._helper_state_ready(etat):
+            # Ne pas reecrire un helper sain : un dossier distant en lecture
+            # seule ne doit pas bloquer une sauvegarde qui n'a rien a reparer.
+            # Exception : un helper plus ancien que celui du GUI doit etre
+            # remplace, sinon un correctif comme la copie hors-site non
+            # bloquante n'arriverait jamais sur le serveur.
+            version_locale = self._local_helper_version()
+            version_distante = etat.get("helper_version", "")
+            if self._helper_version_obsolete(version_distante, version_locale):
+                if etat.get("remote_writable"):
+                    self._log(
+                        "Helper serveur plus ancien "
+                        f"({version_distante or 'version inconnue'} < "
+                        f"{version_locale}) : mise a jour automatique..."
+                    )
+                    self._upload_helper_script_only(remote_dir)
+                    self._ensure_remote_backup_module(remote_dir)
+                    self._log("Helper serveur mis a jour.")
+                else:
+                    self._log(
+                        "ATTENTION: helper serveur plus ancien "
+                        f"({version_distante or 'version inconnue'} < "
+                        f"{version_locale}) et dossier non inscriptible : "
+                        "utilise « ↑ Upload fichiers »."
+                    )
+        elif not etat.get("helper_exists"):
+            self._log("Helper absent sur le serveur: upload automatique en cours...")
+            self._upload_installer_files(remote_dir)
+            self._log("Upload automatique termine")
+        elif not etat.get("helper_exec"):
+            self._log("Helper présent mais non exécutable: chmod +x...")
+            try:
+                self._chmod_helper_executable(remote_dir)
+            except RuntimeError as exc:
+                if not etat.get("remote_writable"):
+                    raise RuntimeError(
+                        self._helper_unavailable_message(etat, remote_dir)
+                    ) from exc
+                # chmod a echoue mais le dossier est inscriptible : remplacer
+                # le fichier reste une reparation possible depuis le GUI.
+                self._upload_helper_script_only(remote_dir)
+            else:
+                if not (
+                    etat.get("module_path") and etat.get("module_readable")
+                ):
+                    self._ensure_remote_backup_module(remote_dir)
+        else:
+            self._ensure_remote_backup_module(remote_dir)
+
+        # Guard rail: keep remote env APPS list aligned even if remote helper is older.
+        # Un env en lecture seule ne doit pas bloquer une sauvegarde deja
+        # reparée : l'absence d'APPS est une compatibilite, pas un preflight.
+        try:
+            self._enforce_remote_apps_list(remote_dir)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            self._log(f"Compat APPS ignoree (env non modifiable): {exc}")
+
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
+        return remote_dir
+
+    def _require_helper_files(self, remote_dir):
+        """Verifie le helper executable et le module, aux emplacements reels.
+
+        `_ensure_remote_helper_ready` repare avant d'arriver ici. Ce controle
+        reste un garde-fou : il refuse avec le chemin et le droit exacts, jamais
+        un message qui renvoie vers un bouton deja sans effet.
+        """
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
 
     def _run_helper_action_capture(
         self, action, app_name=None, extra_args=None, timeout_sec=None
@@ -1536,6 +2320,129 @@ fi
         """Alias de `_run_helper_action_capture` pour les actions de timer."""
         return self._run_helper_action_capture(action, timeout_sec=timeout_sec)
 
+    @staticmethod
+    def _reponse_helper_ancien(sortie):
+        """Vrai si la sortie trahit un helper ou un module plus ancien."""
+        texte = (sortie or "").lower()
+        return any(
+            signature.lower() in texte for signature in SIGNATURES_HELPER_ANCIEN
+        )
+
+    @staticmethod
+    def _lignes_techniques(sortie, prefixes=("[quarantine]", "[verify]")):
+        """Lignes brutes utiles au journal, jamais a une boite de dialogue."""
+        lignes = []
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if texte.startswith(prefixes):
+                lignes.append(texte)
+        return lignes[:6]
+
+    @staticmethod
+    def _cause_lisible(sortie, prefixes=("[verify]", "[quarantine]", "[cleanup-safe]")):
+        """Cause courte et deja redigee, sans `ERROR:` ni signature technique.
+
+        L'operateur a besoin du motif (« argument invalide », « snapshot
+        invalide ») mais jamais d'un prefixe de shell ni du message d'un
+        helper trop ancien : ces lignes-la restent dans le journal.
+        """
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if "ERROR" not in texte and "ECHEC" not in texte:
+                continue
+            if prefixes and not texte.startswith(prefixes):
+                continue
+            for prefixe in prefixes:
+                if texte.startswith(prefixe):
+                    texte = texte[len(prefixe):].strip()
+                    break
+            for entete in ("ERROR:", "ECHEC:", "ERROR inattendue:", "ECHEC"):
+                if texte.startswith(entete):
+                    texte = texte[len(entete):].strip(" :-\t")
+            if not texte:
+                continue
+            if any(
+                signature.lower() in texte.lower()
+                for signature in SIGNATURES_HELPER_ANCIEN
+            ):
+                continue
+            return texte[:300]
+        return ""
+
+    @staticmethod
+    def _message_echec_action(consequence):
+        """Message d'echec commun, en francais et sans ligne de shell."""
+        return (
+            "L'action n'a pas pu aboutir depuis le serveur.\n\n"
+            "Vérifie la connexion SSH puis relance ; si le message revient, "
+            "clique sur « ↑ Upload fichiers ».\n\n" + consequence
+        )
+
+    @staticmethod
+    def _argument_refuse(sortie):
+        """Argument cite par `ERROR: unknown argument '...'`, sinon vide."""
+        correspondance = re.search(
+            r"unknown argument ['\"]([^'\"]+)['\"]", sortie or "", re.IGNORECASE
+        )
+        return correspondance.group(1) if correspondance else ""
+
+    def _exec_action_recente(self, action, extra_args=None, timeout_sec=None):
+        """Execute une action recente en mettant le helper distant a jour.
+
+        Un serveur qui garde une copie ancienne de `fabsuite-ubuntu.sh`
+        repond « ERROR: unknown argument ». Le GUI pousse alors ses fichiers
+        (helper + suite_backup.py) et relance **une seule fois** : aucun
+        second clic n'est demande a l'operateur. Si la copie distante reste
+        ancienne, `HelperTropAncien` porte le message francais a afficher.
+        """
+        remote_dir = self._ensure_remote_helper_ready()
+        if timeout_sec is None:
+            timeout_sec = HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT)
+        code, sortie = self._exec_remote_capture(
+            self._helper_command(action, extra_args=extra_args),
+            timeout_sec=timeout_sec,
+        )
+        if not self._reponse_helper_ancien(sortie):
+            return code, sortie
+        argument_refuse = self._argument_refuse(sortie)
+
+        self._log(
+            f"Le serveur ne connait pas encore l'action '{action}' "
+            "(helper ancien) : mise a jour automatique puis relance unique..."
+        )
+        for ligne in self._lignes_techniques(sortie) or [sortie.strip()[:300]]:
+            if ligne:
+                self._log(f"[helper-ancien] {ligne}")
+        # Serialise : un seul upload a la fois, meme si deux actions recentes
+        # (ou un double clic) arrivent ensemble.
+        with self._helper_repair_lock:
+            try:
+                self._upload_helper_script_only(remote_dir, force_module=True)
+            except (ConnexionSSHPerdue, NonConnecte):
+                raise
+            except Exception as exc:
+                self._log(f"Upload automatique impossible: {exc}")
+                if argument_refuse:
+                    raise ArgumentHelperRefuse(action, argument_refuse) from exc
+                raise HelperTropAncien(action) from exc
+
+            code, sortie = self._exec_remote_capture(
+                self._helper_command(action, extra_args=extra_args),
+                timeout_sec=timeout_sec,
+            )
+            if self._reponse_helper_ancien(sortie):
+                for ligne in (
+                    self._lignes_techniques(sortie) or [sortie.strip()[:300]]
+                ):
+                    if ligne:
+                        self._log(f"[helper-ancien] {ligne}")
+                argument = self._argument_refuse(sortie)
+                if argument:
+                    raise ArgumentHelperRefuse(action, argument)
+                raise HelperTropAncien(action)
+        self._log("Helper distant mis a jour : action relancee.")
+        return code, sortie
+
     # ─── Path safety ───
 
     def _ensure_safe_remote_path(self, path):
@@ -1558,7 +2465,7 @@ fi
 
     def action_upload_files(self):
         if self._is_local_mode():
-            self._show_ssh_only_info("Envoyer les fichiers installateur")
+            self._show_ssh_only_info("↑ Upload fichiers")
             return
         self._run_async("Upload installer files", self._action_upload_files_worker)
 
@@ -1566,6 +2473,9 @@ fi
         self._require_connection()
         remote_dir = self._resolve_remote_dir()
         self._upload_installer_files(remote_dir)
+        etat = self._remote_helper_state(remote_dir)
+        if not self._helper_state_ready(etat):
+            raise RuntimeError(self._helper_unavailable_message(etat, remote_dir))
         self._log("Upload complete")
 
     def action_scan_dirs(self):
@@ -1851,7 +2761,9 @@ exit 0
             )
             return
 
-        detail = self._helper_error_detail(sortie, "[cleanup-safe] ERROR:")
+        for ligne in self._lignes_techniques(sortie, ("[cleanup-safe]",)):
+            self._log(ligne)
+        detail = self._cause_lisible(sortie, ("[cleanup-safe]",))
         if code == 2:
             suite = (
                 "Aucune suppression n'a été effectuée : le snapshot n'est pas "
@@ -1956,6 +2868,21 @@ exit 0
                     "Mise a jour stoppee. Consulte le journal pour les details.",
                 )
                 raise RuntimeError("Alerte securite donnees: risque detecte, mise a jour interrompue.")
+            if failed.step_id == "update" and failed.exit_code == 2:
+                # Le helper a refuse de continuer faute de snapshot valide :
+                # nommer la cause et l'action evite un simple code 2 muet.
+                self._show_alert(
+                    "Mise a jour arretee : sauvegarde non verifiee",
+                    "CAUSE : aucun snapshot valide n'a pu etre produit ; la mise "
+                    "a jour s'arrete pour ne pas modifier des donnees non "
+                    "sauvegardees.\n\n"
+                    "ACTION : dans « Sante de la suite », clique sur « Relancer la "
+                    "sauvegarde », puis relance la mise a jour. Pour continuer "
+                    "malgre tout, utilise le bouton « Mettre a jour sans sauvegarde "
+                    "verifiee » : il demande une confirmation explicite et n'est "
+                    "jamais choisi par defaut.",
+                )
+                raise RuntimeError("sauvegarde non verifiee: mise a jour interrompue")
             raise RuntimeError(
                 f"Workflow update interrompu sur '{failed.label}' (code {failed.exit_code})"
             )
@@ -1963,11 +2890,299 @@ exit 0
     def action_update(self):
         self._run_async("Update suite", self._update_worker)
 
+    # ─── Canal beta (branche beta, dossier separe) ───
+
+    def action_install_beta(self, depuis_main=False):
+        """Installe le code de `beta` a cote du stable, sans le modifier.
+
+        `depuis_main` est conserve pour un ancien app.js en cache ; sans effet.
+        """
+        if self._is_local_mode():
+            self._show_ssh_only_info("Installer la beta")
+            return
+        self._run_async(
+            "Install beta", lambda: self._install_beta_worker(bool(depuis_main))
+        )
+
+    def action_back_to_stable(self):
+        """Arrete la beta et relance le stable ; les donnees beta restent."""
+        if self._is_local_mode():
+            self._show_ssh_only_info("Revenir au stable")
+            return
+        self._run_async("Back to stable", self._back_to_stable_worker)
+
+    def _beta_remote_script(self):
+        """Envoie fabsuite_beta.sh et rend son chemin distant.
+
+        Le script est renvoye a chaque action : un GUI mis a jour ne peut pas
+        rester bloque sur une copie distante ancienne.
+        """
+        remote_dir = self._ensure_remote_helper_ready()
+        script = self._resolve_local_installer_file(BETA_SCRIPT_NAME)
+        if not script.exists():
+            raise RuntimeError(self._local_file_manquant_message(script))
+
+        remote_path = f"{remote_dir}/{BETA_SCRIPT_NAME}"
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        sftp = self._open_sftp()
+        try:
+            self._log(f"Sync script beta -> {remote_path}")
+            sftp.put(str(script), remote_path)
+        except _erreurs_transport() as exc:
+            if self._est_erreur_ecriture_sftp(exc):
+                raise RuntimeError(
+                    f"Impossible d'écrire {remote_path}: {exc}. "
+                    f"{self._conseil_ecriture_sftp()}"
+                ) from exc
+            raise self._connexion_perdue(exc) from exc
+        finally:
+            self._close_sftp(sftp)
+
+        self._exec_remote_simple(f"sed -i 's/\\r$//' {shlex.quote(remote_path)}")
+        self._exec_remote_simple(
+            f"chmod 0755 {shlex.quote(remote_path)} && "
+            f"test -x {shlex.quote(remote_path)}"
+        )
+        return remote_path
+
+    def _beta_run(self, script, action, timeout_sec=300):
+        commande = f"bash {shlex.quote(script)} {action}"
+        return self._exec_remote_capture(commande, timeout_sec=timeout_sec)
+
+    def _beta_preflight(self, script):
+        """Etat du serveur pour le canal beta (lignes beta_cle=valeur)."""
+        code, sortie = self._beta_run(script, "preflight", timeout_sec=120)
+        faits = fabsuite_beta.parse_preflight(sortie)
+        if code != 0 or not faits:
+            raise RuntimeError(
+                "Le contrôle beta n'a pas répondu sur le serveur. Vérifie la "
+                "connexion SSH puis relance « Installer la beta »."
+            )
+        return faits
+
+    def _beta_stable_env(self, faits):
+        chemin = (faits.get("beta_stable_env") or "").strip()
+        if not chemin:
+            return ""
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(chemin)}", timeout_sec=60
+        )
+        return sortie if code == 0 else ""
+
+    def _write_beta_env(self, dossier, contenu):
+        """Ecrit $BETA_DIR/.env par l'entree standard, secret hors de `ps`."""
+        chemin = shlex.quote(dossier + "/.env")
+        texte = contenu if contenu.endswith("\n") else contenu + "\n"
+        code, _ = self._exec_remote_capture(
+            f"mkdir -p {shlex.quote(dossier)} && umask 077 && cat > {chemin}",
+            timeout_sec=60,
+            stdin_data=texte,
+            log_output=False,
+        )
+        if code == 0:
+            code, _ = self._exec_remote_capture(
+                f"chmod 600 {chemin} && test -r {chemin}", timeout_sec=60
+            )
+        if code != 0:
+            raise RuntimeError(
+                f"écriture de l'environnement beta impossible dans {dossier}"
+            )
+
+    def _beta_echec_texte(self, sortie):
+        """Cause du dernier echec beta, et geste faisable depuis le GUI."""
+        cause = fabsuite_beta.cause_echec(sortie) or (
+            "le serveur n'a pas terminé l'opération beta (voir les lignes "
+            "« [beta] » du journal)."
+        )
+        return (
+            f"CAUSE : {cause}\n\n"
+            "ACTION : lis les lignes « [beta] » du journal, corrige la cause "
+            "indiquée, puis relance « Installer la beta ». Le stable n'est pas "
+            "touché ; « Revenir au stable » arrête une beta à moitié démarrée."
+        )
+
+    def _install_beta_worker(self, depuis_main=False):
+        self._require_connection()
+        try:
+            script = self._beta_remote_script()
+            faits = self._beta_preflight(script)
+        except RuntimeError as exc:
+            self._show_alert(
+                "Bêta impossible : contrôle du serveur",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis relance "
+                "« Installer la beta ». Rien n'a été modifié.",
+            )
+            return
+        refus = fabsuite_beta.refus(faits)
+        if refus:
+            self._show_alert(*refus)
+            self._log(f"Bêta refusée : {refus[0]}")
+            return
+
+        branche = fabsuite_beta.branche_a_installer(faits)
+        if fabsuite_beta.beta_deja_a_jour(faits, branche):
+            # La beta existe deja, sur la bonne branche et au bon commit :
+            # ne rien reconstruire, le dire, et laisser les donnees en place.
+            self._show_alert(
+                "Bêta déjà à jour", fabsuite_beta.message_beta_a_jour(faits)
+            )
+            self._log("Bêta déjà à jour : aucune action.")
+            return
+        env_stable = self._beta_stable_env(faits)
+        if not env_stable.strip():
+            self._show_alert(
+                "Bêta impossible : environnement stable illisible",
+                "CAUSE : le fichier "
+                f"{faits.get('beta_stable_env', 'fabsuite-ubuntu.env')} "
+                "n'a pas pu être lu sur le serveur.\n\n"
+                "ACTION : clique sur « Repair env », puis relance "
+                "« Installer la beta ». Rien n'a été modifié.",
+            )
+            return
+
+        dossier = (faits.get("beta_dir") or "").strip()
+        if not dossier:
+            raise RuntimeError("Le serveur n'a pas indiqué le dossier beta.")
+
+        self._log(
+            f"Canal beta : préparation du code ({branche}) dans {dossier}..."
+        )
+        code, sortie = self._beta_run(
+            script, f"prepare {branche}", timeout_sec=BETA_PREPARE_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Bêta impossible : préparation du code",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        self._log("Canal beta : écriture de l'environnement beta...")
+        contenu = fabsuite_beta.beta_env(env_stable, dossier, branche)
+        self._write_beta_env(dossier, contenu)
+
+        self._log("Canal beta : copie des données puis démarrage des services...")
+        code, sortie = self._beta_run(
+            script, "install", timeout_sec=BETA_INSTALL_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Bêta non démarrée",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        ports = fabsuite_beta.beta_ports(env_stable)
+        urls = fabsuite_beta.urls_navigateur(
+            self.state.get("host", ""), ports
+        )
+        lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
+        self._show_alert(
+            "Bêta installée",
+            f"La beta tourne dans {dossier}, sur les ports du stable + 100,\n"
+            "avec le code de main.\n\n"
+            f"{lignes}\n\n"
+            "Les applications beta affichent un bandeau « version beta ». Le "
+            "stable et ses données n'ont pas été modifiés.\n\n"
+            "Pour arrêter la beta : « Revenir au stable ». Les données beta "
+            "restent dans le dossier beta.",
+        )
+
+    def _back_to_stable_worker(self):
+        self._require_connection()
+        try:
+            script = self._beta_remote_script()
+        except RuntimeError as exc:
+            self._show_alert(
+                "Retour au stable impossible",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis relance "
+                "« Revenir au stable ». Le stable n'a pas été modifié.",
+            )
+            return
+        code, sortie = self._beta_run(
+            script, "stop", timeout_sec=BETA_STOP_TIMEOUT
+        )
+        if code != 0:
+            self._show_alert(
+                "Arrêt de la bêta incomplet",
+                self._beta_echec_texte(sortie),
+            )
+            return
+
+        self._log("Canal beta arrêté : relance du stable...")
+        try:
+            self._run_helper_action("restart")
+        except Exception as exc:
+            self._show_alert(
+                "Bêta arrêtée, stable non relancé",
+                "CAUSE : la relance du stable a échoué "
+                f"({exc}).\n\n"
+                "ACTION : clique sur « Relancer la suite » puis vérifie l'état avec "
+                "« Status ». Les données du stable et de la beta sont intactes.",
+            )
+            return
+
+        self._show_alert(
+            "Retour au stable",
+            "La beta est arrêtée ; la relance du stable a répondu sans "
+            "erreur (vérifie l'état avec « Status » si besoin).\n\n"
+            "Les données beta restent dans son dossier ; la prochaine "
+            "« Installer la beta » les réutilise. Le stable n'a pas été "
+            "modifié.",
+        )
+
+    def beta_status(self):
+        """Lit le canal beta sans rien modifier : commits, ref et conteneurs."""
+        if self._is_local_mode():
+            return {"error": "Le canal beta se lit en mode Serveur SSH."}
+        commande = DOCKER_DISTANT + (
+            'beta="$HOME/fablab-suite-beta"; '
+            'stable="$HOME/fablab-suite"; '
+            'printf "beta_dir=%s\\n" "$beta"; '
+            'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
+            'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
+            'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
+            'printf "beta_containers=%s\\n" '
+            '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
+            'true'
+        )
+        try:
+            self._require_connection()
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            return {"error": f"Lecture du canal beta impossible : {exc}"}
+
+        valeurs = {}
+        for ligne in (sortie or "").splitlines():
+            cle, separateur, valeur = ligne.partition("=")
+            if separateur:
+                valeurs[cle.strip()] = valeur.strip()
+        if code != 0 and not valeurs.get("beta_dir"):
+            return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
+        try:
+            conteneurs = int(valeurs.get("beta_containers") or 0)
+        except ValueError:
+            conteneurs = 0
+        return {
+            "beta_dir": valeurs.get("beta_dir", ""),
+            "beta_commit": valeurs.get("beta_commit", ""),
+            "beta_branch": valeurs.get("beta_branch", ""),
+            "stable_commit": valeurs.get("stable_commit", ""),
+            "beta_containers": conteneurs,
+            "error": "",
+        }
+
     def action_restart(self):
         if self._is_local_mode():
-            self._run_async("Restart local", lambda: self._run_operation_local_via_core(Operation.RESTART))
+            self._run_async("Relancer la suite (local)", lambda: self._run_operation_local_via_core(Operation.RESTART))
             return
-        self._run_async("Restart suite", lambda: self._run_operation_via_core(Operation.RESTART))
+        self._run_async("Relancer la suite (serveur)", lambda: self._run_operation_via_core(Operation.RESTART))
 
     def action_status(self):
         if self._is_local_mode():
@@ -1981,15 +3196,55 @@ exit 0
             return
         self._run_async("Logs all", lambda: self._run_helper_action("logs"))
 
+    @staticmethod
+    def _logs_app_canonique(app):
+        """Nom d'application exact, tolerant a la casse ; None si inconnu."""
+        for nom in MAINTENANCE_APPS:
+            if app.casefold() == nom.casefold():
+                return nom
+        return None
+
+    @staticmethod
+    def _logs_apps_valides():
+        return ", ".join(MAINTENANCE_APPS)
+
     def action_logs_app(self):
         app = self.state.get("logs_app", "").strip()
         if not app:
-            self._show_alert("Erreur", "Renseigne un nom d'app (ex: Fabtrack)")
+            self._show_alert(
+                "Logs : application manquante",
+                "Renseigne un nom d'application.\n\n"
+                f"Applications valides : {self._logs_apps_valides()}.",
+            )
+            return
+        canonique = self._logs_app_canonique(app)
+        if canonique is None:
+            if app.casefold() in MAINTENANCE_TIMER_ALIASES:
+                self._show_alert(
+                    "Logs : Timer n'est pas une application",
+                    f"« {app} » n'est pas une application FabSuite.\n\n"
+                    f"Applications valides : {self._logs_apps_valides()}.\n\n"
+                    "Pour le journal des unites fabsuite-backup.service et "
+                    "fabsuite-verify.service, ouvre « Journaux recents » puis "
+                    "l'onglet « Timers » (journalctl).",
+                )
+                return
+            self._show_alert(
+                "Logs : application inconnue",
+                f"« {app} » n'est pas une application FabSuite.\n\n"
+                f"Applications valides : {self._logs_apps_valides()}.",
+            )
             return
         if self._is_local_mode():
-            self._run_async(f"Logs {app} (local)", lambda a=app: self._run_operation_local_compose_logs_app(a))
+            self._run_async(
+                f"Logs {canonique} (local)",
+                lambda a=canonique: self._run_operation_local_compose_logs_app(a),
+            )
             return
-        self._run_async(f"Logs {app}", lambda: self._run_helper_action("logs", app_name=app))
+        self._run_async(
+            f"Logs {canonique}",
+            lambda: self._run_helper_action("logs", app_name=canonique),
+        )
 
 
     # ─── Sauvegarde / restauration (via le helper) ───
@@ -2104,10 +3359,16 @@ exit 0
                 raise RuntimeError(f"sauvegarde annulee: {exc}") from exc
             # Session perdue, timeout ou helper absent : sans alerte, l'action
             # se terminerait uniquement par une trace dans le terminal.
+            conseil = (
+                "Corrige la cause indiquée ci-dessus, puis relance la sauvegarde."
+                if "Helper indisponible" in str(exc)
+                or "Impossible d'écrire" in str(exc)
+                or "Impossible d'envoyer" in str(exc)
+                else "Verifie la connexion SSH puis relance la sauvegarde."
+            )
             self._show_alert(
                 "Sauvegarde impossible",
-                f"Impossible de lancer la sauvegarde: {exc}\n\n"
-                "Verifie la connexion SSH puis relance la sauvegarde.",
+                f"Impossible de lancer la sauvegarde: {exc}\n\n{conseil}",
             )
             raise RuntimeError(f"sauvegarde impossible: {exc}") from exc
         if code == 0:
@@ -2121,15 +3382,30 @@ exit 0
                 "Le chemin du snapshot et le bilan de rotation sont dans le journal ([backup]).",
             )
             return
-        detail = self._helper_error_detail(sortie, "[backup] ECHEC:")
+        detail = self._helper_error_detail(
+            sortie, "[backup] ERREUR:"
+        ) or self._helper_error_detail(sortie, "[backup] ECHEC:")
+        conseil = (
+            "ACTION : corrige la cause ci-dessus (base illisible, espace disque, "
+            "permission), puis clique de nouveau sur « Sauvegarder ». Le journal "
+            "[backup] donne la source ou la base en cause ; la carte Sante propose "
+            "aussi « Relancer la sauvegarde »."
+        )
+        if detail and "SQLite" in detail and "conteneur" in detail:
+            conseil = (
+                "ACTION : clique sur « Status » pour vérifier que le conteneur "
+                "indiqué tourne. S'il est arrêté, clique sur « Relancer la suite », puis "
+                "de nouveau sur « Sauvegarder ». Le journal [backup] donne la "
+                "base et le conteneur en cause."
+            )
         self._show_alert(
             "Sauvegarde invalide",
             (
-                f"{detail}\n\n"
+                f"CAUSE : {detail}\n\n"
                 if detail
-                else f"Le snapshot n'a pas ete valide (code {code}).\n\n"
+                else f"CAUSE : le snapshot n'a pas ete valide (code {code}).\n\n"
             )
-            + "Consulte le journal [backup] pour identifier la source ou la base en cause.",
+            + conseil,
         )
         raise RuntimeError(f"snapshot invalide (code {code})")
 
@@ -2138,6 +3414,170 @@ exit 0
             self._show_ssh_only_info("Sauvegarde de la suite")
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
+
+    def action_reset_pretgo_password(
+        self, mode, password="", password_confirm="", confirmation=""
+    ):
+        """Réinitialise le compte admin PretGo, comme le CLI de secours.
+
+        L'action est réservée à une session SSH active. Le mot de passe saisi
+        n'est jamais placé dans la commande : il part par stdin, et la sortie
+        distante est capturée sans être journalisée.
+        """
+        if self._is_local_mode():
+            self._show_alert(
+                "Réinitialisation du compte admin PretGo",
+                "Cette action est disponible uniquement en mode SSH, avec la "
+                "session du serveur.",
+            )
+            return
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            self._show_alert("Non connecté", str(exc))
+            return
+
+        mode = (mode or "").strip()
+        confirmation = (confirmation or "").strip()
+        password = password or ""
+        password_confirm = password_confirm or ""
+        if mode not in ("generated", "typed"):
+            self._show_alert(
+                "Réinitialisation refusée", "Type de mot de passe inconnu."
+            )
+            return
+        if confirmation != PRETGO_APP_NAME:
+            self._show_alert(
+                "Confirmation refusée",
+                f"Saisissez exactement « {PRETGO_APP_NAME} » pour confirmer. "
+                "Aucune modification n'a été faite.",
+            )
+            return
+        if mode == "typed":
+            if not password:
+                self._show_alert(
+                    "Réinitialisation refusée", "Saisissez un mot de passe."
+                )
+                return
+            if password != password_confirm:
+                self._show_alert(
+                    "Réinitialisation refusée",
+                    "Les deux mots de passe ne correspondent pas.",
+                )
+                return
+            if password == "1234" or len(password) < 6:
+                self._show_alert(
+                    "Réinitialisation refusée",
+                    "Le mot de passe doit contenir au moins 6 caractères et "
+                    "ne pas être « 1234 ».",
+                )
+                return
+
+        self._run_async(
+            "Réinitialisation admin PretGo",
+            lambda: self._reset_pretgo_password_worker(mode, password),
+        )
+
+    @staticmethod
+    def _parse_pretgo_reset_output(sortie, code, mode):
+        """Extrait le résultat utile de `reset-password` sans journaliser la sortie."""
+        version = ""
+        sauvegarde = ""
+        mot_de_passe = ""
+        erreurs = []
+        for ligne in (sortie or "").splitlines():
+            ligne = ligne.strip()
+            if not ligne:
+                continue
+            if ligne.startswith("[OK] pretgo :"):
+                reste = ligne.split(":", 1)[1].strip()
+                correspondance = re.match(
+                    r"version\s+([^,]+?)\s*,\s*sauvegarde\s+(.+)$", reste
+                )
+                if correspondance:
+                    version = correspondance.group(1).strip()
+                    sauvegarde = correspondance.group(2).strip()
+            elif ligne.startswith("Mot de passe généré"):
+                _, separateur, valeur = ligne.partition(":")
+                if separateur:
+                    mot_de_passe = valeur.strip()
+            elif ligne.startswith("ERREUR") or ligne.startswith("[ERREUR]"):
+                erreurs.append(ligne)
+            elif ligne.startswith("Restaurez une sauvegarde"):
+                erreurs.append(ligne)
+
+        ok = code == 0 and bool(version)
+        if ok and mode == "generated" and not mot_de_passe:
+            ok = False
+            erreurs.append(
+                "Le mot de passe temporaire n'a pas été reçu ; aucune valeur "
+                "n'est affichée par sécurité."
+            )
+        if not ok and code == 0 and not erreurs:
+            erreurs.append(
+                "La commande a répondu sans confirmer la modification ; "
+                "vérifiez l'état du serveur avant de réessayer."
+            )
+        if not ok and code != 0 and not erreurs:
+            erreurs.append(f"La commande a échoué (code {code}).")
+        if not ok:
+            mot_de_passe = ""
+        return {
+            "ok": ok,
+            "mode": mode,
+            "version": version,
+            "sauvegarde": sauvegarde,
+            "password": mot_de_passe,
+            "detail": "\n".join(erreurs),
+        }
+
+    def _reset_pretgo_password_worker(self, mode, password):
+        self._log("Réinitialisation du compte admin PretGo...")
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            option = "--generate" if mode == "generated" else "--password-stdin"
+            commande = self._helper_command(f"reset-password --confirm {option}")
+            code, sortie = self._exec_remote_capture(
+                commande,
+                timeout_sec=300,
+                stdin_data=(password + "\n") if mode == "typed" else None,
+                log_output=False,
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            self._show_alert(
+                "Réinitialisation impossible",
+                f"Impossible de réinitialiser le compte admin PretGo : {exc}",
+            )
+            raise RuntimeError("réinitialisation admin PretGo impossible") from exc
+
+        resultat = self._parse_pretgo_reset_output(sortie, code, mode)
+        if resultat["ok"]:
+            self._log(
+                "Compte admin PretGo réinitialisé"
+                + (f" (version {resultat['version']})" if resultat["version"] else "")
+                + (
+                    f", sauvegarde {resultat['sauvegarde']}"
+                    if resultat["sauvegarde"]
+                    else ""
+                )
+                + "."
+            )
+        else:
+            self._log("Réinitialisation admin PretGo en échec.")
+        self._show_pretgo_reset_result(resultat)
+
+    @staticmethod
+    def _show_pretgo_reset_result(resultat):
+        """Affiche le résultat une seule fois, sans journaliser le mot de passe."""
+        try:
+            eel.show_pretgo_reset_result(resultat)()
+        except Exception:
+            # Ne jamais recopier le résultat dans les logs : il peut contenir
+            # le mot de passe temporaire affiché une seule fois.
+            pass
 
     @staticmethod
     def _parse_verify_output(sortie):
@@ -2191,9 +3631,9 @@ exit 0
         self._log("Verification des snapshots: verify --all en cours...")
         try:
             self._require_connection()
-            self._ensure_remote_helper_ready()
-            code, sortie = self._exec_remote_capture(
-                self._helper_command("verify", extra_args=["--all"]),
+            code, sortie = self._exec_action_recente(
+                "verify",
+                extra_args=["--all", "--manual"],
                 timeout_sec=900,
             )
         except NonConnecte:
@@ -2201,21 +3641,18 @@ exit 0
         except ConnexionSSHPerdue as exc:
             self._alerter_connexion_perdue("la verification", "[verify]")
             raise RuntimeError(f"verification interrompue: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Verification impossible", str(exc))
+            raise RuntimeError("verification indisponible (helper ancien)") from exc
         except Exception as exc:
+            self._log(f"Verification: echec technique ({exc})")
             self._show_alert(
                 "Verification impossible",
-                f"Impossible de lancer verify --all: {exc}",
+                self._message_echec_action(
+                    "Aucun marqueur de dégradation n'est posé."
+                ),
             )
             raise RuntimeError("verification impossible") from exc
-
-        if "MISE A JOUR REQUISE" in sortie:
-            self._show_alert(
-                "Mise a jour requise",
-                "Le serveur utilise un ancien suite_backup.py sans la commande "
-                "verify : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                "Mettre a jour), puis relance la verification.",
-            )
-            raise RuntimeError("verification indisponible (module ancien)")
 
         resultat = self._parse_verify_output(sortie)
         bilan = resultat["bilan"]
@@ -2246,20 +3683,19 @@ exit 0
                     "Aucun marqueur de degradation n'est pose.",
                 )
                 raise RuntimeError("aucun snapshot a verifier")
-            echecs = []
-            for ligne in sortie.splitlines():
-                ligne = ligne.strip()
-                if not ligne.startswith("[verify] "):
-                    continue
-                if "ECHEC" in ligne or "ERROR" in ligne:
-                    echecs.append(ligne[len("[verify] "):])
-            detail = "\n".join(echecs) or f"code {code}"
+            for ligne in self._lignes_techniques(sortie, ("[verify]",)):
+                self._log(f"[verify] {ligne}")
+            cause = self._cause_lisible(sortie)
+            message = f"La verification n'a pas pu s'executer (code {code})."
+            if cause:
+                message += f"\n\nCause : {cause}."
             self._show_alert(
                 "Verification impossible",
-                f"La verification n'a pas pu s'executer (code {code}) :\n"
-                f"{detail}\n\n"
-                "Aucun marqueur de degradation n'est pose. Corrige la cause "
-                "(dossier de sauvegarde, arguments ou module a jour), puis relance.",
+                message + "\n\n"
+                "Corrige la cause (dossier de sauvegarde, arguments ou module "
+                "a jour), puis relance. Si le message revient, clique sur "
+                "« ↑ Upload fichiers ».\n\n"
+                "Aucun marqueur de degradation n'est pose.",
             )
             raise RuntimeError(f"verification impossible (code {code})")
 
@@ -2272,8 +3708,11 @@ exit 0
             "Snapshots degrades",
             f"Verification terminee : {bilan or f'code {code}'}.\n\n"
             f"{detail_txt}\n\n"
-            "Verifie le snapshot signale avant de t'en servir "
-            "(./fabsuite-ubuntu.sh verify --snapshot <dossier>).",
+            "Ces snapshots ne seront jamais supprimes. Clique sur « Mettre de "
+            "cote les snapshots invalides » pour les deplacer dans "
+            "<racine>/invalides (confirmation et inventaire avant), puis "
+            "relance « Verifier les snapshots » : le marqueur jaune disparaitra "
+            "si la verification complete est saine.",
         )
         raise RuntimeError(f"snapshots degrades ({bilan or code})")
 
@@ -2282,6 +3721,371 @@ exit 0
             self._show_ssh_only_info("Verification des snapshots")
             return
         self._run_async("Verification snapshots", self._verify_worker)
+
+    @staticmethod
+    def _parse_drill_output(sortie):
+        """Extrait le resultat de `suite_backup.py drill` (aucune supposition)."""
+        resultat = {
+            "snapshot": "",
+            "name": "",
+            "root": "",
+            "duration": None,
+            "volumes": [],
+            "databases": None,
+            "ok": False,
+            "aucun_snapshot": False,
+            "errors": [],
+            "echec": "",
+        }
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if not texte.startswith("[drill] "):
+                continue
+            texte = texte[len("[drill] "):].strip()
+            if texte.startswith("racine: "):
+                resultat["root"] = texte[len("racine: "):].strip()
+                continue
+            if texte.startswith("snapshot: "):
+                resultat["snapshot"] = texte[len("snapshot: "):].strip()
+                resultat["name"] = resultat["snapshot"].rstrip("/").rsplit("/", 1)[-1]
+                continue
+            if texte.startswith("volume: "):
+                volume = texte[len("volume: "):].strip()
+                if volume:
+                    resultat["volumes"].append(volume)
+                continue
+            if texte.startswith("bases: "):
+                nombre = re.search(r"\d+", texte)
+                if nombre:
+                    resultat["databases"] = int(nombre.group(0))
+                continue
+            if texte.startswith("duree: "):
+                duree = re.search(r"\d+(?:[.,]\d+)?", texte)
+                if duree:
+                    resultat["duration"] = float(
+                        duree.group(0).replace(",", ".")
+                    )
+                continue
+            if texte == "statut: ok":
+                resultat["ok"] = True
+                continue
+            if "aucun snapshot valide" in texte.lower():
+                resultat["aucun_snapshot"] = True
+            if texte.startswith("ERROR:"):
+                erreur = texte[len("ERROR:"):].strip()
+                if erreur:
+                    resultat["errors"].append(erreur)
+                continue
+            if texte.startswith("ECHEC"):
+                detail = texte[len("ECHEC"):].strip(" :\t")
+                if detail:
+                    resultat["echec"] = detail
+        return resultat
+
+    @staticmethod
+    def _date_snapshot_drill(nom):
+        """Date lisible d'un snapshot `suite-AAAA-MM-JJ-HHMMSS`."""
+        correspondance = re.match(
+            r"^suite-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})"
+            r"(?:-[A-Za-z0-9._-]+)?$",
+            nom or "",
+        )
+        if not correspondance:
+            return ""
+        try:
+            cree = datetime(*(int(valeur) for valeur in correspondance.groups()))
+        except ValueError:
+            return ""
+        return cree.strftime("%d/%m/%Y à %H:%M")
+
+    @classmethod
+    def _message_drill_reussi(cls, resultat):
+        """Resultat du test en clair : snapshot, volumes, bases, duree."""
+        nom = resultat["name"] or "snapshot"
+        date = cls._date_snapshot_drill(nom)
+        lignes = [f"Snapshot testé : {nom}" + (f" — {date}" if date else "")]
+        if resultat["volumes"]:
+            lignes.append(
+                "Applications / rôles restaurés : "
+                + ", ".join(resultat["volumes"])
+            )
+        else:
+            lignes.append("Applications / rôles restaurés : aucun volume listé")
+        if resultat["databases"] is not None:
+            lignes.append(f"Bases SQLite vérifiées : {resultat['databases']}")
+        if resultat["duration"] is not None:
+            lignes.append(
+                "Durée : " + f"{resultat['duration']:.2f} s".replace(".", ",")
+            )
+        lignes.append(
+            "Le dossier temporaire d'essai a été supprimé : les données en "
+            "service n'ont pas été touchées."
+        )
+        lignes.append("Statut : OK")
+        return "\n".join(lignes)
+
+    @classmethod
+    def _message_drill_echec(cls, resultat, code):
+        """Echec du test en clair : code, snapshot teste et cause lisible."""
+        raison = ""
+        if resultat["errors"]:
+            raison = resultat["errors"][0]
+        elif resultat["echec"]:
+            raison = resultat["echec"]
+        elif code == 0:
+            raison = "sortie du helper incomplète"
+        message = f"Le test de restauration n'a pas abouti (code {code})."
+        if resultat["name"]:
+            date = cls._date_snapshot_drill(resultat["name"])
+            message += "\n\nSnapshot testé : " + resultat["name"]
+            if date:
+                message += f" — {date}"
+        if raison:
+            message += f"\n\nCause : {raison}."
+        message += (
+            "\n\nAucune donnée en service n'a été modifiée : l'essai se fait "
+            "dans un dossier temporaire, supprimé après le contrôle.\n\n"
+            "Vérifie le journal [drill], corrige la cause (snapshot dégradé, "
+            "espace disque) puis relance. Si le message revient, clique sur "
+            "« ↑ Upload fichiers »."
+        )
+        return message
+
+    def _drill_worker(self):
+        """Restaure pour de vrai le dernier snapshot valide, sans toucher a la prod."""
+        self._log(
+            "Test de restauration: restauration d'essai du dernier snapshot "
+            "valide..."
+        )
+        try:
+            self._require_connection()
+            code, sortie = self._exec_action_recente(
+                "drill", timeout_sec=HELPER_TIMEOUTS["drill"]
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("le test de restauration", "[drill]")
+            raise RuntimeError(f"test de restauration interrompu: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Test de restauration impossible", str(exc))
+            raise RuntimeError(
+                "test de restauration indisponible (helper ancien)"
+            ) from exc
+        except Exception as exc:
+            if "annulee" in str(exc):
+                self._show_alert(
+                    "Test de restauration interrompu",
+                    "Action annulée côté GUI. Le helper peut continuer sur le "
+                    "serveur : vérifie le journal [drill] avant de relancer.\n\n"
+                    "Aucune donnée en service n'a été modifiée.",
+                )
+                raise RuntimeError(f"test de restauration annule: {exc}") from exc
+            self._log(f"Test de restauration: echec technique ({exc})")
+            self._show_alert(
+                "Test de restauration impossible",
+                self._message_echec_action(
+                    "Aucune donnée en service n'a été modifiée."
+                ),
+            )
+            raise RuntimeError("test de restauration impossible") from exc
+
+        resultat = self._parse_drill_output(sortie)
+        if resultat["aucun_snapshot"]:
+            racine = resultat["root"] or "(dossier de sauvegarde du serveur)"
+            self._show_alert(
+                "Aucun snapshot valide à tester",
+                "Aucun snapshot valide à tester — lance une sauvegarde "
+                "d'abord.\n\n"
+                "Clique sur « Sauvegarder » dans la carte « Sauvegarde & "
+                "restauration », attends la fin du snapshot, puis relance "
+                "« Tester la restauration ».\n\n"
+                f"Dossier des sauvegardes : {racine}\n\n"
+                "Rien n'a été modifié.",
+            )
+            raise RuntimeError("aucun snapshot valide a tester")
+
+        if code == 0 and resultat["ok"]:
+            self._log("Test de restauration reussi.")
+            self._show_alert(
+                "Test de restauration réussi",
+                self._message_drill_reussi(resultat),
+            )
+            return
+
+        self._show_alert(
+            "Test de restauration en échec",
+            self._message_drill_echec(resultat, code),
+        )
+        raise RuntimeError(f"test de restauration en echec (code {code})")
+
+    def action_test_restore(self):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Test de restauration")
+            return
+        self._run_async("Test de restauration", self._drill_worker)
+
+    @staticmethod
+    def _parse_quarantine_inventory(sortie):
+        """Lit l'inventaire JSON emis par `suite_backup.py quarantine`."""
+        snapshots = []
+        racine = ""
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("[quarantine] racine:"):
+                racine = ligne.split(":", 1)[1].strip()
+                continue
+            if not ligne.startswith("[quarantine] snapshot:"):
+                continue
+            try:
+                entree = json.loads(ligne.split(":", 1)[1].strip())
+            except (TypeError, ValueError):
+                continue
+            if isinstance(entree, dict):
+                snapshots.append(entree)
+        return racine, snapshots
+
+    def quarantine_invalid_snapshots_preview(self):
+        """Inventaire lecture seule affiche avant toute mise de cote."""
+        if self._is_local_mode():
+            return {
+                "error": "La mise de cote est disponible uniquement en mode "
+                "Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            code, sortie = self._exec_action_recente(
+                "quarantine",
+                extra_args=["--inventory"],
+                timeout_sec=900,
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except HelperTropAncien as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            # Le detail (shell, droits, chemin) va au journal ; la fenetre
+            # destinee a Steven ne montre qu'un message utilisable.
+            self._log(f"Inventaire des snapshots invalides: {exc}")
+            return {
+                "error": self._message_echec_action(
+                    "Rien n'a été déplacé ni supprimé."
+                )
+            }
+
+        racine, snapshots = self._parse_quarantine_inventory(sortie)
+        if code != 0 and not snapshots:
+            for ligne in self._lignes_techniques(sortie):
+                self._log(ligne)
+            return {
+                "error": "L'inventaire des snapshots invalides n'a pas pu être "
+                "lu.\n\n"
+                + self._message_echec_action(
+                    "Rien n'a été déplacé ni supprimé."
+                )
+            }
+        return {"root": racine, "snapshots": snapshots}
+
+    def action_quarantine_invalid_snapshots(self, names=None):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Mise de cote des snapshots invalides")
+            return
+        # La confirmation porte sur l'inventaire affiche : seuls ces noms
+        # seront transmis. Une liste vide (appel direct) laisse le helper
+        # recalculer l'inventaire, comme en ligne de commande.
+        noms = [str(nom) for nom in (names or []) if str(nom).strip()]
+        self._run_async(
+            "Mise de cote des snapshots invalides",
+            lambda: self._quarantine_worker(noms),
+        )
+
+    def _quarantine_worker(self, names=None):
+        self._log(
+            "Mise de cote des snapshots invalides (deplacement, aucune suppression)..."
+        )
+        extra = ["--confirm"]
+        for nom in (names or []):
+            if str(nom).strip():
+                extra.extend(["--name", str(nom)])
+        try:
+            self._require_connection()
+            code, sortie = self._exec_action_recente(
+                "quarantine",
+                extra_args=extra,
+                timeout_sec=900,
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la mise de cote", "[quarantine]")
+            raise RuntimeError(f"mise de cote interrompue: {exc}") from exc
+        except HelperTropAncien as exc:
+            self._show_alert("Mise de cote impossible", str(exc))
+            raise RuntimeError("mise de cote impossible (argument ou helper)") from exc
+        except Exception as exc:
+            self._log(f"Mise de cote: echec technique ({exc})")
+            self._show_alert(
+                "Mise de cote impossible",
+                self._message_echec_action(
+                    "Aucun snapshot, aucun fichier et aucune donnée n'ont été "
+                    "supprimés."
+                ),
+            )
+            raise RuntimeError("mise de cote impossible") from exc
+
+        deplaces = []
+        refuses = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("[quarantine] deplace="):
+                deplaces.append(ligne.split("=", 1)[1])
+            elif ligne.startswith("[quarantine] refuse="):
+                refuses.append(ligne.split("=", 1)[1])
+
+        self._request_verify_state_refresh()
+        self._request_backup_state_refresh()
+        self._request_notify_state_refresh()
+
+        if code != 0:
+            details = []
+            if deplaces:
+                details.append(
+                    "Deplaces :\n" + "\n".join(f"- {item}" for item in deplaces)
+                )
+            if refuses:
+                details.append(
+                    "Refuses :\n" + "\n".join(f"- {item}" for item in refuses)
+                )
+            self._show_alert(
+                "Mise de cote incomplete",
+                "Certains snapshots n'ont pas pu etre deplaces.\n\n"
+                + ("\n\n".join(details) or "Consulte le journal [quarantine].")
+                + "\n\nAucun fichier n'a ete supprime. Corrige la cause "
+                "indiquee (destination deja presente, droits) puis relance.",
+            )
+            raise RuntimeError(f"mise de cote incomplete (code {code})")
+
+        if not deplaces:
+            self._show_alert(
+                "Aucun snapshot invalide",
+                "Aucun snapshot invalide n'est reste a mettre de cote.\n\n"
+                "Relance « Verifier les snapshots » pour confirmer que la "
+                "verification complete est saine.",
+            )
+            return
+
+        self._show_alert(
+            "Snapshots mis de cote",
+            "Deplaces dans <racine>/invalides (aucune suppression) :\n"
+            + "\n".join(f"- {item}" for item in deplaces)
+            +             "\n\nACTION : clique maintenant sur « Verifier les snapshots ». "
+            "Si le bilan est sain, le marqueur degrade disparait ; le voyant "
+            "passe au vert quand le timer de verification est actif, et le "
+            "bilan manuel reste date sinon. « Acquitter les alertes » n'est "
+            "plus necessaire.",
+        )
 
     def _clear_markers_worker(self):
         self._log("Acquittement des marqueurs backup-failed / verify-degrade...")
@@ -2337,11 +4141,54 @@ exit 0
                 )
             if not details:
                 details.append("Consulte le journal [markers].")
+            verify_conserve = any("verify-degrade" in item for item in conserves)
+            backup_conserve = any("backup-failed" in item for item in conserves)
+            verify_impossible = any(
+                "verification impossible" in item or "code 2" in item
+                for item in conserves
+            )
+            explication = []
+            if verify_conserve:
+                explication.append(
+                    "Le marqueur verify-degrade reste car la verification "
+                    "complete n'est pas saine : "
+                    + (
+                        "verification impossible (aucun snapshot valide ou "
+                        "erreur serveur), aucun snapshot invalide a mettre de "
+                        "cote."
+                        if verify_impossible
+                        else "des snapshots invalides sont encore actifs."
+                    )
+                )
+            if backup_conserve:
+                explication.append(
+                    "Le marqueur backup-failed reste car aucun snapshot valide "
+                    "n'a ete cree depuis l'echec."
+                )
             self._show_alert(
-                "Acquittement refuse",
-                "Tous les marqueurs ne peuvent pas etre acquittes :\n\n"
-                + "\n\n".join(details)
-                + "\n\nLance un 'verify --all' sain et/ou un backup, puis reessaie.",
+                "Acquittement partiel",
+                ("\n".join(explication) + "\n\n" if explication else "")
+                + "Details :\n"
+                + "\n".join(f"- {item}" for item in conserves + refuses)
+                + "\n\nACTION :"
+                + (
+                    (
+                        " corrige la cause de la verification impossible "
+                        "(cree un snapshot avec « Sauvegarder »), puis relance "
+                        "« Verifier les snapshots »."
+                        if verify_impossible
+                        else " clique sur « Mettre de cote les snapshots "
+                        "invalides », puis sur « Verifier les snapshots »."
+                    )
+                    if verify_conserve
+                    else ""
+                )
+                + (
+                    " clique sur « Sauvegarder » pour creer un snapshot valide."
+                    if backup_conserve
+                    else ""
+                )
+                + " Aucun marqueur n'a ete supprime par cette tentative.",
             )
             raise RuntimeError(f"acquittement refuse (code {code})")
 
@@ -2399,12 +4246,18 @@ exit 0
             "active": valeurs.get("active", ""),
             "enabled": valeurs.get("enabled", ""),
             "next": valeurs.get("next", ""),
+            "calendar": valeurs.get("calendar", ""),
+            "randomized": valeurs.get("randomized", ""),
             "last_trigger": valeurs.get("last_trigger", ""),
             "last_result": valeurs.get("result", ""),
             "last_code": valeurs.get("result_code", ""),
             "last_run": valeurs.get("result_at", ""),
             "marker": valeurs.get("marker", ""),
             "marker_at": valeurs.get("marker_at", ""),
+            "manual_at": valeurs.get("manual_at", ""),
+            "manual_result": valeurs.get("manual_result", ""),
+            "manual_code": valeurs.get("manual_code", ""),
+            "manual_bilan": valeurs.get("manual_bilan", ""),
             "backup_dir": valeurs.get("backup_dir", ""),
             "hint": valeurs.get("hint", ""),
         }
@@ -2473,6 +4326,15 @@ exit 0
             "backup_dir": valeurs.get("backup_dir", ""),
             "webhook": valeurs.get("webhook", "absent") == "configured",
             "email": valeurs.get("email", "absent") == "configured",
+            "format": valeurs.get("format", "generic") or "generic",
+            "webhook_kind": valeurs.get("webhook_kind", "generic") or "generic",
+            "mention": valeurs.get("mention", "none") or "none",
+            "prefix": valeurs.get("prefix", ""),
+            "suffix": valeurs.get("suffix", ""),
+            "test_at": valeurs.get("test_at", ""),
+            "test_ok": valeurs.get("test_ok", "0") == "1",
+            "test_code": valeurs.get("test_code", ""),
+            "test_detail": valeurs.get("test_detail", ""),
         }
         for service in ("backup", "verify"):
             presence = valeurs.get(f"{service}_state_present", "0")
@@ -2516,6 +4378,249 @@ exit 0
                 "error": f"Impossible de lire l'etat des notifications (code {code})."
             }
         return etat
+
+    @staticmethod
+    def _parse_notify_preview(sortie):
+        """Texte exact entre les marqueurs `[notify-preview] begin/end`.
+
+        Les en-tetes portent le format effectif (selection ou fichier), les
+        valeurs enregistrees et l'origine (`source`) : le GUI peut dire
+        honnetement si l'apercu montre une selection pas encore enregistree.
+        """
+        valeurs = {}
+        lignes = []
+        dedans = False
+        prefixe = "[notify-preview] "
+        for ligne in sortie.splitlines():
+            depouillee = ligne.strip()
+            if depouillee == "[notify-preview] end":
+                dedans = False
+                continue
+            if dedans:
+                lignes.append(ligne)
+                continue
+            if depouillee == "[notify-preview] begin":
+                dedans = True
+                continue
+            if depouillee.startswith(prefixe) and not lignes and "=" in depouillee:
+                cle, _, valeur = depouillee[len(prefixe):].partition("=")
+                if cle:
+                    valeurs[cle.strip()] = valeur
+        format_value = valeurs.get("format", "generic") or "generic"
+        mention = valeurs.get("mention", "none") or "none"
+        apercu = {
+            "format": format_value,
+            "mention": mention,
+            "prefix": valeurs.get("prefix", ""),
+            "suffix": valeurs.get("suffix", ""),
+            "source": valeurs.get("source", "saved") or "saved",
+            "saved_format": valeurs.get("saved_format", format_value) or format_value,
+            "saved_mention": valeurs.get("saved_mention", mention) or mention,
+            "saved_prefix": valeurs.get("saved_prefix", valeurs.get("prefix", "")),
+            "saved_suffix": valeurs.get("saved_suffix", valeurs.get("suffix", "")),
+            "text": "\n".join(lignes).strip(),
+        }
+        # « Pas encore enregistree » seulement si la selection differe du
+        # fichier : sinon la phrase serait fausse.
+        apercu["unsaved"] = apercu["source"] == "selection" and any(
+            apercu[cle] != apercu[f"saved_{cle}"]
+            for cle in ("format", "mention", "prefix", "suffix")
+        )
+        return apercu
+
+    @staticmethod
+    def _notify_selection_arguments(selection):
+        """Arguments du helper pour la selection affichee dans la modale.
+
+        Sans selection, aucun argument n'est envoye : le helper relit le
+        fichier, comportement inchange. Les valeurs sont validees ici avec les
+        regles de `health_save_env`, avant tout appel SSH.
+        """
+        if not isinstance(selection, dict):
+            return [], None
+        propres = {}
+        for cle, valeur in selection.items():
+            texte = "" if valeur is None else str(valeur).strip()
+            if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
+                return [], {"error": f"Valeur invalide pour {cle}."}
+            propres[str(cle)] = texte
+        args = []
+        for cle, option in (
+            ("FABSUITE_NOTIFY_FORMAT", "--format"),
+            ("FABSUITE_NOTIFY_MENTION", "--mention"),
+            ("FABSUITE_NOTIFY_PREFIX", "--prefix"),
+            ("FABSUITE_NOTIFY_SUFFIX", "--suffix"),
+        ):
+            if cle not in propres:
+                continue
+            erreur = validate_notify_setting(cle, propres[cle])
+            if erreur:
+                return [], {"error": erreur}
+            args.extend([option, propres[cle]])
+        return args, None
+
+    def notify_preview(self, selection=None):
+        """Apercu du message exact, construit par le helper (source unique).
+
+        `selection` porte le format, la mention, le prefixe et le suffixe
+        actuellement affiches : l'apercu montre ce que le test enverrait, meme
+        avant l'enregistrement.
+        """
+        args, erreur = self._notify_selection_arguments(selection)
+        if erreur:
+            return erreur
+        if self._is_local_mode():
+            return {
+                "error": "L'apercu des alertes est disponible uniquement en "
+                "mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("notify-preview", extra_args=args), timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de construire l'apercu : {exc}"}
+
+        apercu = self._parse_notify_preview(sortie)
+        if not apercu["text"]:
+            if code != 0:
+                return {
+                    "error": f"Apercu impossible (code {code}). Mets le helper "
+                    "a jour puis reessaie."
+                }
+            return {
+                "error": "Helper trop ancien pour construire l'apercu "
+                "(lance Upload fichiers puis Mettre a jour)."
+            }
+        return apercu
+
+    def notify_test(self, selection=None):
+        """Envoie un vrai message de test, sans jamais armer l'anti-rebond.
+
+        `selection` (format, mention, prefixe, suffixe, URL) vient de la modale :
+        le test part avec les valeurs affichees. L'URL est transmise par stdin,
+        jamais en argument (elle resterait visible dans `ps`).
+        """
+        args, erreur = self._notify_selection_arguments(selection)
+        if erreur:
+            return erreur
+        stdin_data = None
+        if isinstance(selection, dict):
+            url = str(selection.get("FABSUITE_NOTIFY_WEBHOOK_URL") or "").strip()
+            if url:
+                invalide = validate_webhook_url(url)
+                if invalide:
+                    return {"error": invalide}
+                args.append("--webhook-stdin")
+                stdin_data = url + "\n"
+        if self._is_local_mode():
+            return {
+                "error": "Le test des alertes est disponible uniquement en "
+                "mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            self._ensure_remote_helper_ready()
+            code, sortie = self._exec_remote_capture(
+                self._helper_command("notify-test", extra_args=args),
+                timeout_sec=120,
+                stdin_data=stdin_data,
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible d'envoyer le test : {exc}"}
+
+        valeurs = self._parse_key_values(sortie, "[notify-test] ")
+        if not valeurs:
+            return {
+                "error": f"Le helper n'a pas repondu au test (code {code}). "
+                "Mets-le a jour puis reessaie."
+            }
+        return {
+            "ok": valeurs.get("ok") == "1",
+            "http_code": valeurs.get("http_code", ""),
+            "detail": valeurs.get("detail", ""),
+            "state": valeurs.get("state", ""),
+            "error": valeurs.get("state_error", ""),
+            "format": valeurs.get("format", ""),
+            "source": valeurs.get("source", "saved"),
+        }
+
+    # ─── Heure des timers planifies ───
+
+    def health_set_timer(self, service, heure):
+        """Regle l'heure d'un timer depuis le GUI, puis relit l'etat reel.
+
+        L'heure est validee ici (refus explicite), ecrite dans le fichier
+        d'environnement puis le timer correspondant est reinstallе/active. La
+        prochaine execution renvoyee est celle que systemd calcule apres coup.
+        """
+        service = str(service or "").strip().lower()
+        if service not in self._TIMERS:
+            return {"error": "Service inconnu : choisis sauvegarde ou verification."}
+        calendrier, erreur = calendar_for_time(str(heure or ""))
+        if erreur:
+            return {"error": erreur}
+        libelle = self._TIMERS[service]
+        cle = f"FABSUITE_{service.upper()}_ON_CALENDAR"
+
+        enregistrement = self.health_save_env({cle: calendrier})
+        if enregistrement.get("error"):
+            return {"error": enregistrement["error"]}
+
+        action = f"install-{service}-timer"
+        try:
+            code, sortie = self._exec_helper_action_capture(action)
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {
+                "error": "Impossible de reinstaller le timer "
+                f"de {libelle} : {exc}. Verifie la connexion SSH et le mot de "
+                "passe sudo (section Avance)."
+            }
+
+        prefixe = f"[{service}-timer] "
+        etat = self._parse_timer_status(sortie, prefixe)
+        if not etat.get("installed") or code != 0:
+            detail = (sortie or "").strip().splitlines()
+            cause = detail[-1] if detail else f"code {code}"
+            return {
+                "error": f"L'heure a ete enregistree mais le timer de {libelle} "
+                f"n'a pas pu etre reinstalle : {cause}. Corrige la cause puis "
+                "rouvre « Regler les heures »."
+            }
+
+        prochain = describe_next_run(etat.get("next", ""))
+        message = (
+            f"Timer de {libelle} regle sur tous les jours a "
+            f"{time_from_calendar(calendrier) or heure}. "
+        )
+        if prochain:
+            message += f"Prochaine execution reelle : {prochain}."
+        else:
+            message += (
+                "Prochaine execution : systemd ne l'a pas encore calculee, "
+                "rouvre « Regler les heures » pour la relire."
+            )
+        return {
+            "ok": True,
+            "service": service,
+            "calendar": etat.get("calendar") or calendrier,
+            "next": prochain,
+            "message": message,
+        }
 
     # ─── Mise en service / desactivation des timers planifies ───
 
@@ -2981,7 +5086,8 @@ exit 0
     def _maintenance_docker_df(self):
         """Occupation Docker via JSON, puis fallback texte si necessaire."""
         code, sortie = self._exec_remote_capture(
-            "docker system df --format '{{json .}}'", timeout_sec=MAINTENANCE_TIMEOUT
+            self._docker_distant("docker system df --format '{{json .}}'"),
+            timeout_sec=MAINTENANCE_TIMEOUT,
         )
         rows = []
         mode = ""
@@ -3010,7 +5116,8 @@ exit 0
 
         if not rows:
             code_plain, sortie_plain = self._exec_remote_capture(
-                "docker system df", timeout_sec=MAINTENANCE_TIMEOUT
+                self._docker_distant("docker system df"),
+                timeout_sec=MAINTENANCE_TIMEOUT,
             )
             if code_plain == 0:
                 rows = self._parse_docker_system_df_plain(sortie_plain)
@@ -3038,7 +5145,7 @@ exit 0
         def erreur(message):
             return {"error": message, "rows": [], "count": 0}
 
-        commande = (
+        commande = self._docker_distant(
             "docker ps -a --filter status=exited --filter status=dead "
             "--filter status=created --size --format '{{json .}}'"
         )
@@ -3119,6 +5226,8 @@ exit 0
             "snapshots": 0,
             "valid": 0,
             "invalid": 0,
+            "quarantined": 0,
+            "root": "",
             "last": "",
             "last_name": "",
             "last_size": "",
@@ -3127,6 +5236,7 @@ exit 0
             "offsite": "",
             "stale": "",
             "status": "",
+            "broken_since": "",
         }
         vu = False
         for ligne in sortie.splitlines():
@@ -3145,6 +5255,12 @@ exit 0
                     etat["snapshots"] = int(correspondance.group(1))
                     etat["valid"] = int(correspondance.group(2))
                     etat["invalid"] = int(correspondance.group(3))
+            elif cle == "mis de cote":
+                correspondance = re.search(r"(\d+)", valeur)
+                if correspondance:
+                    etat["quarantined"] = int(correspondance.group(1))
+            elif cle == "racine":
+                etat["root"] = valeur
             elif cle == "dernier valide":
                 if valeur and valeur.lower() != "aucun":
                     etat["last"] = valeur
@@ -3160,6 +5276,8 @@ exit 0
             elif cle == "perime":
                 correspondance = re.search(r"(\d+)", valeur)
                 etat["stale"] = correspondance.group(1) if correspondance else valeur
+            elif cle == "sauvegardes cassees depuis":
+                etat["broken_since"] = "" if valeur.lower() in ("aucune",) else valeur
             elif cle == "statut":
                 etat["status"] = valeur
         return etat if vu else None
@@ -3288,7 +5406,7 @@ exit 0
 
         app_demande = (app or "").strip()
         conteneur = MAINTENANCE_APPS.get(app_demande, MAINTENANCE_APPS["Fabtrack"])
-        commande = (
+        commande = self._docker_distant(
             f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "
             + shlex.quote(conteneur)
         )
@@ -3309,11 +5427,1849 @@ exit 0
             "text": sortie,
         }
 
+    # ─── Nettoyage de l'installation (inventaire puis suppression explicite) ───
+
+    @staticmethod
+    def _cleanup_remote_command(remote_dir):
+        """Commande de lecture seule : aucune suppression, aucun demarrage."""
+        script_dir = shlex.quote(str(remote_dir).rstrip("/"))
+        return f"""
+set +e
+HOME_DIR="$HOME"
+SCRIPT_DIR={script_dir}
+ENV_FILE="$SCRIPT_DIR/fabsuite-ubuntu.env"
+INSTALL_DIR=""
+if [ -r "$ENV_FILE" ]; then
+  INSTALL_DIR=$(sed -n 's/^[[:space:]]*INSTALL_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d '\\r')
+fi
+INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/fablab-suite}}"
+INSTALL_DIR=$(printf '%s' "$INSTALL_DIR" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
+case "$INSTALL_DIR" in
+  '$HOME/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'$HOME/'}}" ;;
+  '${{HOME}}/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'${{HOME}}/'}}" ;;
+  "~/"*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#\\~/}}" ;;
+esac
+BACKUP_DIR="$HOME_DIR/backup-fabsuite"
+if [ -z "${{DOCKER_HOST:-}}" ] && [ -S /run/snap.docker/docker.sock ]; then
+  export DOCKER_HOST=unix:///run/snap.docker/docker.sock
+fi
+
+emit_dir() {{
+  p="$1"
+  [ -n "$p" ] || return 0
+  if [ -L "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'DIR|%s|%s|%s|1\\n' "$p" "${{size:-}}" "${{mtime:-}}"
+  elif [ -d "$p" ]; then
+    size=$(du -sb "$p" 2>/dev/null | awk '{{print $1}}')
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'DIR|%s|%s|%s|0\\n' "$p" "${{size:-}}" "${{mtime:-}}"
+  fi
+}}
+
+emit_file() {{
+  p="$1"
+  [ -n "$p" ] || return 0
+  if [ -L "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    printf 'FILE|%s|%s|%s|%s|1\\n' "$p" "${{size:-}}" "${{mtime:-}}" ""
+  elif [ -f "$p" ]; then
+    size=$(stat -c '%s' "$p" 2>/dev/null)
+    mtime=$(stat -c '%Y' "$p" 2>/dev/null)
+    empreinte=$(sha256sum "$p" 2>/dev/null | awk '{{print $1}}')
+    printf 'FILE|%s|%s|%s|%s|0\\n' "$p" "${{size:-}}" "${{mtime:-}}" "${{empreinte:-}}"
+  fi
+}}
+
+printf 'BASE|%s|%s|%s|%s\\n' "$HOME_DIR" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"
+for p in "$HOME_DIR/fabsuite" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"; do
+  emit_dir "$p"
+done
+for p in \\
+  "$INSTALL_DIR/fabsuite-ubuntu.sh" \\
+  "$SCRIPT_DIR/fabsuite-ubuntu.sh" \\
+  "$INSTALL_DIR/suite_backup.py" \\
+  "$SCRIPT_DIR/suite_backup.py"; do
+  emit_file "$p"
+done
+
+for d in /etc/systemd/system /lib/systemd/system "$HOME_DIR/.config/systemd/user"; do
+  [ -d "$d" ] || continue
+  find "$d" -maxdepth 1 \\( -type f -o -type l \\) -name 'fabsuite*' -print0 2>/dev/null \\
+    | while IFS= read -r -d '' unit; do
+        grep -nF "$HOME_DIR/" "$unit" 2>/dev/null | while IFS= read -r ligne; do
+          printf 'UNIT|%s|%s\\n' "$unit" "$ligne"
+        done
+      done
+done
+
+if ! command -v docker >/dev/null 2>&1; then
+  printf 'DOCKER|absent\\n'
+  exit 0
+fi
+if ! timeout 15 docker info >/dev/null 2>&1; then
+  printf 'DOCKER|Docker inaccessible pour cet utilisateur (droits ou service arrete).\\n'
+  exit 0
+fi
+
+if timeout 15 docker inspect fabstock >/dev/null 2>&1; then
+  timeout 15 docker inspect fabstock --format 'CONTAINER|{{{{.Id}}}}|{{{{.Name}}}}|{{{{.State.Status}}}}|{{{{.State.ExitCode}}}}|{{{{index .Config.Labels "com.docker.compose.project"}}}}|{{{{index .Config.Labels "com.docker.compose.project.working_dir"}}}}|{{{{.Created}}}}|{{{{.State.FinishedAt}}}}' 2>/dev/null \\
+    || printf 'DOCKER|Inspection du conteneur fabstock impossible.\\n'
+fi
+
+montees=$(timeout 15 docker inspect fabstock --format '{{{{range .Mounts}}}}{{{{if .Name}}}}{{{{.Name}}}}\\n{{{{end}}}}{{{{end}}}}' 2>/dev/null)
+volumes=$( {{ printf '%s\\n' "$montees"; timeout 15 docker volume ls -q --filter label=com.docker.compose.project=fabsuite 2>/dev/null; }} | sort -u )
+for vol in $volumes; do
+  [ -n "$vol" ] || continue
+  mp=$(timeout 15 docker volume inspect "$vol" --format '{{{{.Mountpoint}}}}' 2>/dev/null)
+  size=""
+  mtime=""
+  if [ -n "$mp" ]; then
+    size=$(du -sb "$mp" 2>/dev/null | awk '{{print $1}}')
+    mtime=$(stat -c '%Y' "$mp" 2>/dev/null)
+  fi
+  utilise=0
+  if printf '%s\\n' "$montees" | grep -Fxq "$vol"; then utilise=1; fi
+  printf 'VOLUME|%s|%s|%s|%s|%s\\n' "$vol" "${{size:-}}" "${{mtime:-}}" "${{mp:-}}" "$utilise"
+done
+exit 0
+"""
+
+    def _cleanup_remote_facts(self):
+        remote_dir = self._resolve_remote_dir()
+        sortie = self._exec_remote_simple(self._cleanup_remote_command(remote_dir))
+        return suite_cleanup.parse_remote_facts(sortie)
+
+    def cleanup_inventory(self):
+        """Lit l'inventaire sans rien modifier ; jamais d'exception vers Eel."""
+        if self._is_local_mode():
+            return {
+                "error": "Nettoyage est disponible uniquement en mode Serveur SSH.",
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        try:
+            self._require_connection()
+            remote = self._cleanup_remote_facts()
+            local = suite_cleanup.collect_local_facts()
+        except NonConnecte as exc:
+            return {"error": str(exc), "items": [], "deletable_count": 0, "protected_count": 0, "errors": [], "log_path": ""}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "error": f"Connexion perdue : {exc.detail}",
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        except Exception as exc:
+            # Le detail technique reste dans le journal : la page Nettoyage
+            # n'affiche qu'une cause et une action faisable.
+            self._log(f"Nettoyage: lecture de l'inventaire impossible ({exc})")
+            return {
+                "error": self._message_echec_action(
+                    "Rien n'a été supprimé."
+                ),
+                "items": [],
+                "deletable_count": 0,
+                "protected_count": 0,
+                "errors": [],
+                "log_path": "",
+            }
+        resultat = suite_cleanup.build_inventory(remote, local)
+        self._cleanup_last_inventory = resultat
+        return resultat
+
+    def action_cleanup_delete(self, ids):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Nettoyage")
+            return
+        self._run_async("Nettoyage", lambda: self._cleanup_delete_worker(ids))
+
+    def _cleanup_delete_worker(self, ids):
+        # Mémorisé avant le rafraîchissement : c'est l'inventaire que
+        # l'utilisateur a vu et sur lequel il a coché ses éléments.
+        reference = self._cleanup_last_inventory
+        inventaire = self.cleanup_inventory()
+        if inventaire.get("error"):
+            self._show_alert("Nettoyage impossible", str(inventaire["error"]))
+            raise RuntimeError(inventaire["error"])
+
+        # L'inventaire affiché fait référence : un identifiant qui n'y figurait
+        # pas est refusé, alors qu'un élément connu et disparu est « déjà absent ».
+        reference = reference or inventaire
+        try:
+            elements, absents = suite_cleanup.selection(reference, ids or [])
+        except suite_cleanup.CleanupRefused as exc:
+            self._show_alert("Suppression refusée", str(exc))
+            raise RuntimeError(str(exc)) from exc
+
+        if not elements and not absents:
+            self._show_alert("Nettoyage", "Aucun élément sélectionné : coche au moins une ligne supprimable.")
+            raise RuntimeError("aucun element selectionne")
+
+        journal = inventaire.get("log_path") or suite_cleanup.cleanup_log_path()
+        try:
+            suite_cleanup.append_cleanup_log(
+                journal,
+                "selection",
+                ", ".join(item["id"] for item in elements) or "(aucun)",
+                "confirmation explicite",
+            )
+        except suite_cleanup.CleanupRefused as exc:
+            self._show_alert("Nettoyage impossible", str(exc))
+            raise RuntimeError(str(exc)) from exc
+
+        resultats = []
+        erreurs = []
+        for identifiant in absents:
+            try:
+                suite_cleanup.append_cleanup_log(journal, "deja-absent", identifiant, "ignore")
+            except suite_cleanup.CleanupRefused as exc:
+                erreurs.append(f"Journal indisponible pour {identifiant} : {exc}")
+                continue
+            resultats.append(f"Déjà absent : {identifiant}")
+        for element in elements:
+            try:
+                action = element.get("delete") or {}
+                if action.get("kind") == "docker_container":
+                    resultats.append(self._cleanup_delete_container(element, journal))
+                else:
+                    resultat = suite_cleanup.remove_local_item(element, log_path=journal)
+                    resultats.append(f"{element['label']} : {resultat['message']}")
+            except suite_cleanup.CleanupRefused as exc:
+                suite_cleanup.append_cleanup_log(journal, "echec", element.get("id", ""), str(exc))
+                erreurs.append(f"{element.get('label') or element.get('id')} : {exc}")
+            except ConnexionSSHPerdue as exc:
+                erreurs.append(f"Connexion perdue : {exc.detail}")
+                break
+
+        if erreurs:
+            detail = "\n".join(f"- {erreur}" for erreur in erreurs)
+            self._show_alert(
+                "Nettoyage incomplet",
+                detail + "\n\nAucun élément non sélectionné n'a été touché. Journal : " + journal,
+            )
+            raise RuntimeError("nettoyage incomplet")
+
+        self._show_alert(
+            "Nettoyage terminé",
+            "\n".join(resultats) + "\n\nAucun volume Docker ni dossier de données n'a été supprimé."
+            + "\nJournal : " + journal,
+        )
+
+    def _cleanup_delete_container(self, element, journal):
+        """Revalide le conteneur juste avant `docker rm`, sans `-v`."""
+        if not suite_cleanup.container_delete_allowed(element):
+            raise suite_cleanup.CleanupRefused("Ce conteneur n'est pas un reste legacy supprimable.")
+        faits = self._cleanup_remote_facts()
+        conteneur = faits.get("container")
+        identifiant = str((conteneur or {}).get("id") or "")
+        nom = (conteneur or {}).get("name") or ""
+        projet = (conteneur or {}).get("project") or ""
+        dossier = str((conteneur or {}).get("working_dir") or "").rstrip("/")
+        statut = (conteneur or {}).get("status") or ""
+        if not conteneur:
+            suite_cleanup.append_cleanup_log(journal, "deja-absent", element["id"], "conteneur")
+            return f"{element['label']} : déjà absent."
+        action = element.get("delete") or {}
+        if identifiant != action.get("id"):
+            raise suite_cleanup.CleanupRefused(
+                "Le conteneur a été recréé depuis l'analyse (identifiant différent) ; rien n'a été supprimé."
+            )
+        if nom != suite_cleanup.LEGACY_CONTAINER_NAME or projet != suite_cleanup.LEGACY_DOCKER_PROJECT:
+            raise suite_cleanup.CleanupRefused("Le conteneur a changé de nom ou de projet ; rien n'a été supprimé.")
+        dossier_attendu = f"{str(faits.get('home') or '').rstrip('/')}/fabsuite"
+        if not dossier_attendu or dossier != dossier_attendu:
+            raise suite_cleanup.CleanupRefused(
+                "Le dossier de projet du conteneur ne correspond plus à l'ancien dossier ; rien n'a été supprimé."
+            )
+        if statut in ("running", "restarting", "paused"):
+            raise suite_cleanup.CleanupRefused("Le conteneur tourne encore ; arrête-le depuis Docker puis relance l'analyse.")
+
+        suite_cleanup.append_cleanup_log(journal, "debut-suppression", element["id"], "docker rm sans -v")
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant(f"timeout 30 docker rm {shlex.quote(identifiant)}"),
+            timeout_sec=60,
+        )
+        if code != 0:
+            detail = (sortie or "docker rm a echoue").strip()
+            self._log(f"[cleanup] docker rm {element['id']}: {detail}")
+            suite_cleanup.append_cleanup_log(journal, "echec-suppression", element["id"], detail)
+            raise suite_cleanup.CleanupRefused(
+                "Le conteneur n'a pas pu être supprimé.\n\n"
+                "Vérifie qu'il est bien arrêté, puis relance « Analyser » et la "
+                "suppression. Le détail technique est dans le journal."
+            )
+        suite_cleanup.append_cleanup_log(journal, "supprime", element["id"], "conteneur, volumes conserves")
+        return f"{element['label']} : conteneur supprimé, volumes conservés."
+
+    # ─── Copie hors-site tiree par le poste Windows ───
+    #
+    # Le serveur ne pousse rien : ce poste lit en SFTP le dernier snapshot
+    # VALIDE et le recopie chez lui. Aucune ecriture distante, aucun marqueur
+    # serveur : l'etat du voyant vit dans le dossier personnel du poste.
+
+    @staticmethod
+    def _offsite_config_path():
+        return Path.home() / fabsuite_offsite.CONFIG_FILENAME
+
+    @staticmethod
+    def _offsite_state_path():
+        return Path.home() / fabsuite_offsite.ETAT_FILENAME
+
+    def _offsite_config(self):
+        return fabsuite_offsite.lire_json(self._offsite_config_path())
+
+    def _offsite_enregistrer_config(self, donnees):
+        return fabsuite_offsite.ecrire_json(self._offsite_config_path(), donnees)
+
+    def offsite_status(self):
+        """Etat local du voyant : lisible sans aucune connexion SSH."""
+        config = self._offsite_config()
+        etat = fabsuite_offsite.lire_etat(self._offsite_state_path())
+        destination = str(config.get("dest_dir") or "").strip()
+        snapshot = str(etat.get("snapshot") or "") if etat.get("ok") else ""
+        voyant = fabsuite_offsite.fraicheur(
+            etat.get("at") if etat.get("ok") else "", snapshot=snapshot
+        )
+        # Une tentative recente en echec doit se voir tout de suite : sinon le
+        # voyant resterait vert pendant une semaine alors que plus rien ne part.
+        if etat.get("last_error") and voyant["state"] == "ok":
+            voyant["state"] = "attention"
+            voyant["echec"] = True
+        copies = []
+        if destination:
+            try:
+                copies = fabsuite_offsite.lister_copies(
+                    fabsuite_offsite.dossier_copies(destination), avec_taille=False
+                )
+            except Exception as exc:
+                # Disque retire entre deux lectures : le voyant reste lisible.
+                self._log(f"Copie hors-site: lecture du dossier impossible ({exc}).")
+        return {
+            "dest": destination,
+            "hour": str(config.get("hour") or OFFSITE_HEURE_DEFAUT),
+            "freshness": voyant,
+            "last_ok": bool(etat.get("ok")),
+            "last_at": str(etat.get("at") or ""),
+            "snapshot": snapshot,
+            "last_attempt": str(etat.get("last_attempt") or ""),
+            "last_error": str(etat.get("last_error") or ""),
+            "copies": [copie["name"] for copie in copies],
+        }
+
+    def set_offsite_dir(self, chemin):
+        """Memorise le dossier de destination choisi (ou saisi) par l'operateur."""
+        texte = str(chemin or "").strip()
+        if not texte:
+            return {"error": "Indique un dossier de destination."}
+        dossier = Path(texte).expanduser()
+        config = self._offsite_config()
+        config["dest_dir"] = str(dossier)
+        if not self._offsite_enregistrer_config(config):
+            return {
+                "error": "Le dossier n'a pas pu etre enregistre dans ta "
+                "configuration. Verifie les droits de ton dossier personnel."
+            }
+        if not dossier.exists():
+            return {
+                "dir": str(dossier),
+                "warning": f"Le dossier « {dossier} » n'existe pas encore. "
+                "Branche le disque USB ; la copie le signalera clairement.",
+            }
+        if not dossier.is_dir():
+            return {
+                "dir": str(dossier),
+                "warning": f"« {dossier} » n'est pas un dossier.",
+            }
+        return {"dir": str(dossier)}
+
+    def action_choose_offsite_dir(self):
+        """Ouvre le selecteur de dossier du poste (aucune connexion requise)."""
+        choix = self._choisir_dossier_natif()
+        if choix.get("error"):
+            self._show_alert("Dossier non choisi", choix["error"])
+            return choix
+        if choix.get("cancelled"):
+            self._log("Choix du dossier de copie hors-site annule.")
+            return choix
+        resultat = self.set_offsite_dir(choix["dir"])
+        if resultat.get("error"):
+            self._show_alert("Dossier non enregistre", resultat["error"])
+        elif resultat.get("warning"):
+            self._show_alert("Dossier enregistre", resultat["warning"])
+        else:
+            self._log(f"Dossier de copie hors-site: {resultat['dir']}")
+        self._request_front_refresh("refreshOffsiteState")
+        return resultat
+
+    def _choisir_dossier_natif(self):
+        """Selecteur de dossier : tkinter si present, sinon Windows Forms."""
+        try:
+            import tkinter
+            from tkinter import filedialog
+
+            fenetre = tkinter.Tk()
+            fenetre.withdraw()
+            try:
+                fenetre.attributes("-topmost", True)
+            except Exception:
+                pass
+            chemin = filedialog.askdirectory(
+                parent=fenetre,
+                title="Dossier de la copie hors-site",
+                mustexist=True,
+            )
+            fenetre.destroy()
+            return {"dir": chemin} if chemin else {"cancelled": True}
+        except Exception as exc:
+            self._log(f"Selecteur tkinter indisponible ({exc}); essai Windows Forms.")
+        if os.name != "nt":
+            return {
+                "error": "Aucun selecteur de dossier n'est disponible ici. "
+                "Saisis le chemin dans le champ, puis appuie sur Entree."
+            }
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$d.Description = 'Dossier de la copie hors-site'; "
+            "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) "
+            "{ $d.SelectedPath }"
+        )
+        try:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-STA", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {
+                "error": "Le selecteur de dossier n'a pas pu s'ouvrir "
+                f"({exc}). Saisis le chemin dans le champ, puis appuie sur Entree."
+            }
+        chemin = (proc.stdout or "").strip()
+        if chemin:
+            return {"dir": chemin}
+        return {"cancelled": True}
+
+    def action_pull_backup(self):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Copie hors-site")
+            return
+        config = self._offsite_config()
+        if not str(config.get("dest_dir") or "").strip():
+            self._show_alert(
+                "Dossier de destination manquant",
+                "Choisis d'abord le dossier qui doit recevoir la copie "
+                "(disque USB, dossier OneDrive/Nextcloud ou NAS monte), "
+                "avec le bouton « Choisir un dossier… ».",
+            )
+            return
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            self._show_alert("Non connecte", f"{exc}. Clique sur Connecter, puis relance la copie.")
+            return
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la copie hors-site", "[offsite]")
+            self._log(f"Copie hors-site refusee: {exc.detail}")
+            return
+        self._run_async("Copie hors-site", self._pull_backup_worker)
+
+    def _pull_backup_worker(self):
+        config = self._offsite_config()
+        destination = str(config.get("dest_dir") or "")
+        self._log(
+            "Copie hors-site: lecture seule du serveur, "
+            f"destination {destination or '(aucun dossier)'}..."
+        )
+        try:
+            resultat = self._pull_backup_run(destination)
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la copie hors-site", "[offsite]")
+            raise RuntimeError(f"copie hors-site interrompue: {exc}") from exc
+        except OffsiteError as exc:
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), str(exc))
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert("Copie hors-site impossible", str(exc))
+            raise RuntimeError("copie hors-site impossible") from exc
+        except Exception as exc:
+            self._log(f"Copie hors-site: echec technique ({exc})")
+            message = (
+                "La copie hors-site n'a pas pu aboutir.\n\n"
+                "Verifie la connexion SSH puis relance. Aucun fichier du "
+                "serveur n'a ete modifie."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert("Copie hors-site impossible", message)
+            raise RuntimeError("copie hors-site impossible") from exc
+
+        self._request_front_refresh("refreshOffsiteState")
+        self._show_alert(
+            "Copie hors-site terminee",
+            self._message_copie_reussie(resultat),
+        )
+
+    @staticmethod
+    def _message_copie_reussie(resultat):
+        taille = fabsuite_offsite.taille_lisible(resultat.get("bytes", 0))
+        lignes = [
+            f"Snapshot : {resultat.get('snapshot', 'inconnu')}",
+            f"Date du snapshot : {resultat.get('created_at') or 'inconnue'}",
+            f"Taille : {taille} ({resultat.get('files', 0)} fichier(s))",
+            f"Destination : {resultat.get('dest', '')}",
+            f"Temps pris : {resultat.get('duration_s', 0)} s",
+            "Integrite : empreinte SHA-256 identique au manifeste du serveur.",
+        ]
+        if resultat.get("reused"):
+            lignes.append(
+                "Cette copie etait deja presente et intacte : rien n'a ete "
+                "retelecharge."
+            )
+        supprimees = resultat.get("deleted") or []
+        if supprimees:
+            lignes.append(
+                "Anciennes copies locales supprimees (conservation "
+                f"{fabsuite_offsite.CONSERVATION_DEFAUT}) : "
+                + ", ".join(supprimees)
+            )
+        lignes.append("")
+        lignes.append(
+            "Le serveur n'a pas ete modifie (lecture seule, aucun deplacement, "
+            "aucun marqueur)."
+        )
+        return "\n".join(lignes)
+
+    def _pull_backup_run(self, destination):
+        """Copie le dernier snapshot valide ; retourne le bilan affiche."""
+        self._require_connection()
+        depart = time.time()
+        config = self._offsite_config()
+        dossier = fabsuite_offsite.verifier_destination(
+            destination or config.get("dest_dir")
+        )
+        racine = self._remote_backup_root()
+        try:
+            sftp = self.client.open_sftp()
+        except Exception as exc:
+            raise OffsiteError(
+                "La connexion SFTP au serveur a echoue.\n\n"
+                "Verifie la connexion SSH puis relance la copie."
+            ) from exc
+        # Un transfert ne doit pas attendre indefiniment un serveur muet : le
+        # canal SFTP rend la main apres 120 s sans octet.
+        try:
+            sftp.get_channel().settimeout(120)
+        except Exception:
+            pass
+        try:
+            snapshot = self._choisir_snapshot_distant(sftp, racine)
+            dossier = fabsuite_offsite.verifier_destination(
+                dossier, snapshot["bytes"]
+            )
+            copies = fabsuite_offsite.dossier_copies(dossier)
+            try:
+                copies.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                raise OffsiteError(
+                    f"Le dossier de copies « {copies} » n'a pas pu etre cree.\n\n"
+                    "Choisis un autre dossier de destination."
+                ) from exc
+
+            finale = copies / snapshot["name"]
+            verifie = None
+            reprise = False
+            if finale.is_dir() and not finale.is_symlink():
+                try:
+                    verifie = fabsuite_offsite.verifier_copie(snapshot, finale)
+                    reprise = True
+                except OffsiteError:
+                    # Copie locale abimee : elle porte notre nom, dans notre
+                    # dossier de copies. La refaire est sans risque.
+                    fabsuite_offsite.supprimer_copie(copies, snapshot["name"])
+
+            if verifie is None:
+                # Restes d'un arret brutal (limite d'une heure, fermeture du
+                # poste) : ils portent le nom du snapshot et notre prefixe.
+                for reste in copies.glob(f".{snapshot['name']}.partiel-*"):
+                    shutil.rmtree(reste, ignore_errors=True)
+                temporaire = copies / f".{snapshot['name']}.partiel-{os.getpid()}"
+                shutil.rmtree(temporaire, ignore_errors=True)
+                try:
+                    verifie = self._telecharger_snapshot(
+                        sftp, snapshot, racine, temporaire
+                    )
+                except BaseException:
+                    # Seul le dossier partiel cree par cette copie est efface :
+                    # aucun fichier du serveur, aucune autre copie locale.
+                    shutil.rmtree(temporaire, ignore_errors=True)
+                    raise
+                fabsuite_offsite.supprimer_copie(copies, snapshot["name"])
+                try:
+                    os.replace(temporaire, finale)
+                except OSError as exc:
+                    shutil.rmtree(temporaire, ignore_errors=True)
+                    raise OffsiteError(
+                        "La copie a ete telechargee mais n'a pas pu etre "
+                        "installee dans le dossier de destination (fichier "
+                        "verrouille ou disque retire).\n\n"
+                        "Rebranche le disque puis relance la copie."
+                    ) from exc
+
+            supprimees = fabsuite_offsite.appliquer_retention(
+                copies,
+                fabsuite_offsite.CONSERVATION_DEFAUT,
+                proteger=snapshot["name"],
+            )
+            duree = max(0, int(time.time() - depart))
+            maintenant = datetime.now().astimezone().isoformat(timespec="seconds")
+            etat = {
+                "ok": True,
+                "at": maintenant,
+                "snapshot": snapshot["name"],
+                "created_at": snapshot["created_at"],
+                "bytes": verifie["bytes"],
+                "files": verifie["files"],
+                "dest": str(finale),
+                "verified": "sha256",
+                "duration_s": duree,
+                "last_attempt": maintenant,
+                "last_error": "",
+            }
+            fabsuite_offsite.ecrire_etat(self._offsite_state_path(), etat)
+            self._log(
+                "Copie hors-site terminee: "
+                f"{snapshot['name']} -> {finale} "
+                f"({fabsuite_offsite.taille_lisible(verifie['bytes'])})"
+            )
+            return {
+                "snapshot": snapshot["name"],
+                "created_at": snapshot["created_at"],
+                "dest": str(finale),
+                "bytes": verifie["bytes"],
+                "files": verifie["files"],
+                "duration_s": duree,
+                "deleted": supprimees,
+                "reused": reprise,
+            }
+        finally:
+            try:
+                sftp.close()
+            except Exception:
+                pass
+
+    def _remote_backup_root(self):
+        """Dossier des snapshots, lu sans rien modifier sur le serveur."""
+        remote_dir = self._resolve_remote_dir()
+        commande = (
+            f"cd {shlex.quote(remote_dir)} && "
+            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+        )
+        try:
+            code, sortie = self._exec_remote_capture(commande, timeout_sec=60)
+            etat = self._parse_backup_report(sortie)
+            if etat and etat.get("root"):
+                return str(etat["root"])
+            if etat and etat.get("last"):
+                return _dossier_parent_distant(etat["last"])
+        except Exception as exc:
+            self._log(
+                "Copie hors-site: rapport serveur illisible "
+                f"({exc}); dossier de sauvegarde par defaut utilise."
+            )
+        home = self.remote_home or ""
+        if not home:
+            try:
+                home = self._exec_remote_simple("echo $HOME").strip()
+            except Exception:
+                home = ""
+        if home:
+            return f"{home}/backup-fabsuite"
+        raise OffsiteError(
+            "Le dossier des sauvegardes du serveur n'a pas pu etre trouve.\n\n"
+            "Verifie que la suite est installee, puis relance la copie."
+        )
+
+    @staticmethod
+    def _sftp_lire(sftp, chemin, limite):
+        """Petit fichier distant en memoire (manifeste, marqueur)."""
+        try:
+            with sftp.open(chemin, "rb") as flux:
+                donnees = flux.read(limite + 1)
+        except Exception:
+            return None
+        if not donnees or len(donnees) > limite:
+            return None
+        return donnees
+
+    def _choisir_snapshot_distant(self, sftp, racine):
+        try:
+            attributs = sftp.listdir_attr(racine)
+        except Exception as exc:
+            raise OffsiteError(
+                f"Impossible de lire le dossier des sauvegardes du serveur "
+                f"({racine}).\n\n"
+                "Verifie que la suite est installee et que la session SSH est "
+                "active, puis relance."
+            ) from exc
+        noms = [
+            attribut.filename
+            for attribut in attributs
+            if stat.S_ISDIR(attribut.st_mode)
+            and fabsuite_offsite.est_nom_snapshot(attribut.filename)
+        ]
+        snapshot = fabsuite_offsite.choisir_snapshot(
+            noms,
+            lambda nom: self._sftp_lire(
+                sftp, f"{racine}/{nom}/manifest.json", 4 * 1024 * 1024
+            ),
+            lambda nom: self._sftp_lire(sftp, f"{racine}/{nom}/snapshot.ok", 8192),
+        )
+        if snapshot is None:
+            if noms:
+                self._log(
+                    "Copie hors-site: aucun candidat valide parmi "
+                    + ", ".join(sorted(noms)[-5:])
+                )
+            raise OffsiteError(
+                "Aucun snapshot valide n'est disponible sur le serveur.\n\n"
+                "Lance d'abord « Sauvegarder » (ou « Verifier les snapshots » "
+                "puis « Mettre de cote les invalides »), puis relance la copie. "
+                "Les dossiers invalides ne sont jamais copies."
+            )
+        self._log(
+            f"Copie hors-site: snapshot choisi {snapshot['name']} "
+            f"({fabsuite_offsite.taille_lisible(snapshot['bytes'])})."
+        )
+        return snapshot
+
+    def _telecharger_snapshot(self, sftp, snapshot, racine, destination):
+        destination = Path(destination)
+        try:
+            destination.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise OffsiteError(
+                f"Le dossier temporaire « {destination} » n'a pas pu etre cree.\n\n"
+                "Verifie l'espace libre et les droits du dossier de destination."
+            ) from exc
+        for nom in fabsuite_offsite.fichiers_snapshot(snapshot):
+            if not fabsuite_offsite.nom_fichier_sur(nom):
+                raise OffsiteError(
+                    "Le manifeste du serveur contient un nom de fichier "
+                    "invalide : aucun fichier n'a ete copie."
+                )
+            if self._cancel_requested.is_set():
+                raise RuntimeError("action annulee par l'operateur")
+            distant = f"{racine}/{snapshot['name']}/{nom}"
+            local = destination / nom
+            self._log(f"Copie hors-site: {nom}...")
+            try:
+                sftp.get(distant, str(local))
+            except Exception as exc:
+                raise OffsiteError(
+                    f"Le telechargement de « {nom} » a echoue.\n\n"
+                    "Verifie la connexion et l'espace libre du disque, puis "
+                    "relance la copie. Aucun fichier du serveur n'a ete "
+                    "modifie."
+                ) from exc
+        return fabsuite_offsite.verifier_copie(snapshot, destination)
+
+    # ── Connexion silencieuse pour la tache planifiee ──
+
+    def pull_backup_cli(self):
+        """Entree `--pull-backup` : copie silencieuse, sans interface."""
+        config = self._offsite_config()
+        destination = str(config.get("dest_dir") or "").strip()
+        serveur = config.get("server") or {}
+        if not destination or not serveur.get("host"):
+            message = (
+                "La copie automatique n'est pas configuree. Ouvre le GUI, "
+                "connecte-toi au serveur, choisis un dossier puis clique sur "
+                "« Activer la copie automatique »."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            print(f"[offsite] ECHEC: {message}", flush=True)
+            return 2
+        try:
+            self._offsite_connecter(serveur)
+            resultat = self._pull_backup_run(destination)
+        except OffsiteError as exc:
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), str(exc))
+            print(f"[offsite] ECHEC: {exc}", flush=True)
+            return 3
+        except Exception as exc:
+            self._journaliser_traceback("copie automatique hors-site")
+            message = (
+                "La copie automatique a echoue (detail technique dans "
+                ".fabsuite_ssh_gui_traceback.log). Verifie la connexion au "
+                "serveur puis relance depuis le GUI."
+            )
+            fabsuite_offsite.noter_echec(self._offsite_state_path(), message)
+            print(f"[offsite] ECHEC: {message}", flush=True)
+            self._log(f"Copie automatique: {exc}")
+            return 3
+        finally:
+            client = self.client
+            self.client = None
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+        print(
+            "[offsite] ok: "
+            f"{resultat['snapshot']} -> {resultat['dest']} "
+            f"({fabsuite_offsite.taille_lisible(resultat['bytes'])})",
+            flush=True,
+        )
+        return 0
+
+    def _journaliser_traceback(self, label):
+        try:
+            with (Path.home() / ".fabsuite_ssh_gui_traceback.log").open(
+                "a", encoding="utf-8"
+            ) as journal:
+                journal.write(
+                    f"\n--- {datetime.now().astimezone().isoformat()} "
+                    f"{label} ---\n{traceback.format_exc()}"
+                )
+        except OSError:
+            pass
+
+    def _offsite_connecter(self, serveur):
+        if paramiko is None:
+            raise OffsiteError(
+                "Le module SSH (paramiko) n'est pas disponible sur ce poste : "
+                "lance de nouveau le lanceur FabSuite."
+            )
+        host = str(serveur.get("host") or "").strip()
+        user = str(serveur.get("user") or "").strip()
+        if not host or not user:
+            raise OffsiteError(
+                "La connexion enregistree pour la copie automatique est "
+                "incomplete.\n\nOuvre le GUI, connecte-toi au serveur, puis "
+                "clique de nouveau sur « Activer la copie automatique »."
+            )
+        try:
+            port = int(serveur.get("port") or 22)
+        except (TypeError, ValueError):
+            port = 22
+        auth = str(serveur.get("auth") or "password").strip()
+        secret = ""
+        chiffre = str(serveur.get("secret") or "")
+        if chiffre:
+            secret = self._offsite_dechiffrer(chiffre)
+        kwargs = {
+            "hostname": host,
+            "port": port,
+            "username": user,
+            "timeout": 15,
+            "banner_timeout": 15,
+            "auth_timeout": 15,
+            "allow_agent": False,
+            "look_for_keys": False,
+        }
+        if auth == "key":
+            chemin = str(serveur.get("key_path") or "").strip()
+            if not chemin:
+                raise OffsiteError(
+                    "La cle SSH enregistree pour la copie automatique est "
+                    "absente. Reactive la copie automatique depuis le GUI."
+                )
+            kwargs["key_filename"] = chemin
+            if secret:
+                kwargs["passphrase"] = secret
+        else:
+            if not secret:
+                raise OffsiteError(
+                    "Le mot de passe enregistre pour la copie automatique est "
+                    "absent.\n\nOuvre le GUI, connecte-toi, puis clique de "
+                    "nouveau sur « Activer la copie automatique »."
+                )
+            kwargs["password"] = secret
+
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        try:
+            client.connect(**kwargs)
+        except Exception as exc:
+            try:
+                client.close()
+            except Exception:
+                pass
+            self._log(f"Copie automatique: connexion SSH impossible ({exc})")
+            if isinstance(exc, (socket.timeout, TimeoutError)):
+                cause = "le serveur ne repond pas (eteint ou hors du reseau du lycee)"
+            elif isinstance(exc, socket.gaierror):
+                cause = "le nom du serveur est introuvable"
+            elif isinstance(exc, getattr(paramiko, "AuthenticationException", ())):
+                cause = "le mot de passe ou la cle a ete refuse"
+            else:
+                cause = "la session n'a pas pu s'ouvrir"
+            raise OffsiteError(
+                f"Connexion au serveur impossible ({user}@{host}:{port}) : "
+                f"{cause}.\n\nLa copie reprendra a la prochaine occasion ; "
+                "aucune donnee n'est perdue sur le serveur."
+            ) from exc
+        self.client = client
+        try:
+            self.remote_home = self._exec_remote_simple("echo $HOME").strip()
+        except Exception:
+            self.remote_home = None
+        return client
+
+    # ── Protection du secret local (DPAPI Windows) ──
+
+    @staticmethod
+    def _dpapi(donnees, proteger):
+        """CryptProtectData / CryptUnprotectData, lies au compte Windows."""
+        if os.name != "nt":
+            return None
+        try:
+            import ctypes
+            from ctypes import wintypes
+        except Exception:
+            return None
+
+        class DonneesBlob(ctypes.Structure):
+            _fields_ = [
+                ("cbData", wintypes.DWORD),
+                ("pbData", ctypes.POINTER(ctypes.c_char)),
+            ]
+
+        tampon = ctypes.create_string_buffer(donnees, len(donnees))
+        entree = DonneesBlob(
+            len(donnees),
+            ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char)),
+        )
+        sortie = DonneesBlob()
+        try:
+            crypt32 = ctypes.windll.crypt32
+            kernel32 = ctypes.windll.kernel32
+        except Exception:
+            return None
+        fonction = (
+            crypt32.CryptProtectData if proteger else crypt32.CryptUnprotectData
+        )
+        ok = fonction(
+            ctypes.byref(entree),
+            None,
+            None,
+            None,
+            None,
+            0,
+            ctypes.byref(sortie),
+        )
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(sortie.pbData, sortie.cbData)
+        finally:
+            try:
+                kernel32.LocalFree(ctypes.cast(sortie.pbData, ctypes.c_void_p))
+            except Exception:
+                pass
+
+    def _offsite_proteger(self, secret):
+        chiffre = self._dpapi(str(secret or "").encode("utf-8"), True)
+        if chiffre is None:
+            raise OffsiteError(
+                "Windows n'a pas pu proteger le mot de passe pour la copie "
+                "automatique.\n\nLa copie manuelle reste disponible ; pour "
+                "l'automatiser, relance ce GUI depuis le poste Windows."
+            )
+        return base64.b64encode(chiffre).decode("ascii")
+
+    def _offsite_dechiffrer(self, chiffre):
+        try:
+            brut = base64.b64decode(chiffre.encode("ascii"), validate=True)
+        except Exception:
+            brut = b""
+        clair = self._dpapi(brut, False) if brut else None
+        if clair is None:
+            raise OffsiteError(
+                "Le mot de passe enregistre pour la copie automatique ne peut "
+                "plus etre lu (compte Windows different ou fichier modifie).\n\n"
+                "Ouvre le GUI, connecte-toi, puis reactive la copie automatique."
+            )
+        return clair.decode("utf-8", errors="replace")
+
+    # ── Tache planifiee Windows ──
+
+    @staticmethod
+    def _offsite_windows():
+        return os.name == "nt"
+
+    def _offsite_commande(self, args, timeout=60):
+        """Commande locale Windows, sans jamais laisser passer une trace brute."""
+        try:
+            proc = subprocess.run(
+                args, capture_output=True, text=True, timeout=timeout
+            )
+        except FileNotFoundError as exc:
+            raise OffsiteError(
+                "La commande Windows necessaire (schtasks ou PowerShell) est "
+                "introuvable sur ce poste.\n\nLa copie automatique se configure "
+                "depuis un poste Windows standard."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise OffsiteError(
+                "Windows n'a pas repondu dans le delai prevu.\n\n"
+                "Ferme la fenetre des taches planifiees si elle est ouverte, "
+                "puis reessaie."
+            ) from exc
+        return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+    def offsite_task_status(self):
+        """Etat de la tache planifiee, interroge separement du voyant."""
+        return self._offsite_task_state()
+
+    def _offsite_task_state(self):
+        """Etat de la tache planifiee, lu sans connexion SSH."""
+        if not self._offsite_windows():
+            return {
+                "available": False,
+                "installed": False,
+                "detail": "disponible seulement sur le poste Windows",
+            }
+        nom = OFFSITE_TACHE_NOM.replace("'", "''")
+        script = (
+            f"$n='{nom}'; try {{ "
+            "$t=Get-ScheduledTask -TaskName $n -ErrorAction Stop; "
+            "$i=Get-ScheduledTaskInfo -TaskName $n; "
+            "[pscustomobject]@{installed=$true; state=[string]$t.State; "
+            "last=[string]$i.LastRunTime; next=[string]$i.NextRunTime; "
+            "result=[int]$i.LastTaskResult} | ConvertTo-Json -Compress "
+            "} catch { '{\"installed\":false}' }"
+        )
+        try:
+            code, sortie = self._offsite_commande(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    script,
+                ],
+                timeout=30,
+            )
+        except OffsiteError as exc:
+            return {"available": False, "installed": False, "detail": str(exc)}
+        except Exception as exc:
+            return {
+                "available": False,
+                "installed": False,
+                "detail": f"lecture de la tache impossible ({exc})",
+            }
+        for ligne in reversed((sortie or "").strip().splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except ValueError:
+                continue
+            if not isinstance(donnees, dict):
+                continue
+            if not donnees.get("installed"):
+                return {"available": True, "installed": False}
+            return {
+                "available": True,
+                "installed": True,
+                "state": str(donnees.get("state") or ""),
+                "last": str(donnees.get("last") or ""),
+                "next": str(donnees.get("next") or ""),
+                "result": donnees.get("result"),
+            }
+        return {
+            "available": False,
+            "installed": False,
+            "detail": "etat de la tache illisible (PowerShell muet)",
+        }
+
+    def _offsite_creer_tache(self, heure):
+        if not self._offsite_windows():
+            raise OffsiteError(
+                "La copie automatique se cree depuis le poste Windows uniquement."
+            )
+        executable = Path(sys.executable)
+        pythonw = executable.with_name("pythonw.exe")
+        if pythonw.is_file():
+            executable = pythonw
+        script = Path(__file__).resolve()
+        xml = _offsite_xml_tache(
+            str(executable), str(script), heure, datetime.now().strftime("%Y-%m-%d")
+        )
+        chemin = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", suffix=".xml", delete=False, encoding="utf-16"
+            ) as fichier:
+                fichier.write(xml)
+                chemin = fichier.name
+            code, sortie = self._offsite_commande(
+                [
+                    "schtasks",
+                    "/Create",
+                    "/TN",
+                    OFFSITE_TACHE_NOM,
+                    "/XML",
+                    chemin,
+                    "/F",
+                ],
+                timeout=60,
+            )
+        except OSError as exc:
+            raise OffsiteError(
+                "Windows n'a pas pu preparer la tache planifiee.\n\n"
+                "Verifie que le dossier temporaire est accessible, puis reessaie."
+            ) from exc
+        finally:
+            if chemin:
+                try:
+                    os.unlink(chemin)
+                except OSError:
+                    pass
+        if code != 0:
+            self._log(f"Copie automatique: schtasks a echoue ({code}): {sortie.strip()[:400]}")
+            raise OffsiteError(
+                "La tache planifiee Windows n'a pas pu etre creee "
+                f"(code {code}).\n\n"
+                "Une strategie du lycee peut interdire les taches planifiees. "
+                "Dans ce cas, la copie manuelle « Récupérer la dernière "
+                "sauvegarde » reste disponible."
+            )
+        return True
+
+    def _offsite_serveur_actuel(self):
+        """Serveur et secret protege, prets pour la tache planifiee."""
+        if not self._offsite_windows():
+            raise OffsiteError(
+                "La copie automatique se configure depuis le poste Windows."
+            )
+        config = self._offsite_config()
+        if not str(config.get("dest_dir") or "").strip():
+            raise OffsiteError(
+                "Choisis d'abord le dossier de destination de la copie "
+                "(bouton « Choisir un dossier… »)."
+            )
+        host = str(self.state.get("host") or "").strip()
+        user = str(self.state.get("user") or "").strip()
+        if not host or not user:
+            raise OffsiteError(
+                "Connecte-toi d'abord au serveur : la copie automatique "
+                "enregistre cette connexion pour se lancer sans toi."
+            )
+        auth = str(self.state.get("auth") or "password").strip()
+        secret = ""
+        cle = ""
+        if auth == "key":
+            cle = str(self.state.get("key_path") or "").strip()
+            if not cle:
+                raise OffsiteError(
+                    "La cle SSH n'est pas renseignee dans les options de "
+                    "connexion : la tache ne pourrait pas se connecter."
+                )
+            pwd = str(self.state.get("password") or "")
+            if pwd:
+                secret = self._offsite_proteger(pwd)
+        else:
+            pwd = str(self.state.get("password") or "")
+            if not pwd:
+                raise OffsiteError(
+                    "Le mot de passe SSH n'est pas disponible : reconnecte-toi "
+                    "au serveur, puis reactive la copie automatique."
+                )
+            secret = self._offsite_proteger(pwd)
+        try:
+            port = int(str(self.state.get("port") or "22"))
+        except ValueError:
+            port = 22
+        return {
+            "host": host,
+            "port": port,
+            "user": user,
+            "auth": auth,
+            "key_path": cle,
+            "secret": secret,
+        }
+
+    def action_enable_offsite_task(self, hour=""):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Copie automatique hors-site")
+            return
+        heure = str(hour or OFFSITE_HEURE_DEFAUT).strip()
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", heure):
+            self._show_alert(
+                "Heure invalide",
+                "Choisis une heure au format HH:MM (par exemple 12:30).",
+            )
+            return
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            self._show_alert(
+                "Non connecte", f"{exc}. Clique sur Connecter, puis reactive la copie automatique."
+            )
+            return
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("l'activation de la copie", "[offsite]")
+            self._log(f"Copie automatique refusee: {exc.detail}")
+            return
+        try:
+            serveur = self._offsite_serveur_actuel()
+        except OffsiteError as exc:
+            self._show_alert("Copie automatique impossible", str(exc))
+            return
+        self._run_async(
+            "Activation de la copie automatique",
+            lambda: self._enable_offsite_worker(heure, serveur),
+        )
+
+    def _enable_offsite_worker(self, heure, serveur):
+        config = self._offsite_config()
+        config["hour"] = heure
+        config["server"] = serveur
+        try:
+            if not self._offsite_enregistrer_config(config):
+                raise OffsiteError(
+                    "La configuration de la copie automatique n'a pas pu etre "
+                    "enregistree. Verifie les droits de ton dossier personnel."
+                )
+            self._offsite_creer_tache(heure)
+        except OffsiteError as exc:
+            self._show_alert("Copie automatique impossible", str(exc))
+            raise
+        etat = self._offsite_task_state()
+        self._request_front_refresh("refreshOffsiteState")
+        if not etat.get("installed"):
+            self._show_alert(
+                "Tache creee mais introuvable",
+                "Windows a accepte la creation, mais la tache « "
+                f"{OFFSITE_TACHE_NOM} » reste illisible.\n\n"
+                "Ouvre le Planificateur de taches Windows pour verifier son "
+                "etat, puis rafraichis cette carte.",
+            )
+            return
+        prochaine = etat.get("next") or "prochaine execution inconnue"
+        self._show_alert(
+            "Copie automatique activee",
+            f"Windows copiera le dernier snapshot valide chaque jour a "
+            f"{heure}, et rattrapera l'heure manquee au prochain demarrage.\n\n"
+            f"Prochaine execution : {prochaine}\n\n"
+            "Si le serveur est eteint ou hors du reseau, la tache se termine "
+            "proprement et reessaiera le lendemain. Le serveur n'est jamais "
+            "modifie.",
+        )
+
+    def action_disable_offsite_task(self):
+        if not self._offsite_windows():
+            self._show_alert(
+                "Copie automatique",
+                "La tache planifiee se pilote depuis le poste Windows.",
+            )
+            return
+        self._run_async("Desactivation de la copie automatique", self._disable_offsite_worker)
+
+    def _disable_offsite_worker(self):
+        try:
+            code, sortie = self._offsite_commande(
+                ["schtasks", "/Delete", "/TN", OFFSITE_TACHE_NOM, "/F"],
+                timeout=60,
+            )
+        except OffsiteError as exc:
+            self._show_alert("Desactivation impossible", str(exc))
+            raise
+        etat = self._offsite_task_state()
+        if etat.get("installed"):
+            self._log(f"Copie automatique: suppression impossible ({sortie.strip()[:300]})")
+            self._request_front_refresh("refreshOffsiteState")
+            self._show_alert(
+                "Desactivation impossible",
+                "La tache planifiee est encore active.\n\n"
+                "Ouvre le Planificateur de taches Windows, supprime « "
+                f"{OFFSITE_TACHE_NOM} », puis rafraichis cette carte.",
+            )
+            return
+        config = self._offsite_config()
+        config.pop("server", None)
+        self._offsite_enregistrer_config(config)
+        self._request_front_refresh("refreshOffsiteState")
+        self._show_alert(
+            "Copie automatique desactivee",
+            "La tache planifiee est supprimee et la connexion enregistree "
+            "pour la copie automatique est effacee.\n\n"
+            "Les copies deja presentes dans le dossier de destination sont "
+            "conservees ; la copie manuelle reste disponible.",
+        )
+
+    # ─── Centre de controle : journal de sante et actions ───
+
+    # Ports et pages des applications ouvertes depuis un bouton du journal.
+    HEALTH_APP_PORTS = {
+        "fabhome": (3001, "/"),
+        "pretgo": (5000, "/admin/reglages#section-pronote"),
+    }
+
+    @staticmethod
+    def _health_env_path(remote_dir):
+        return f"{str(remote_dir).rstrip('/')}/fabsuite-ubuntu.env"
+
+    @staticmethod
+    def _health_find(conteneurs, app_id):
+        motif = container_pattern(app_id)
+        for conteneur in conteneurs or []:
+            if motif.search(str(conteneur.get("name", "")).lower()):
+                return conteneur
+        return None
+
+    def _health_containers(self):
+        """Tous les conteneurs, pour distinguer arreter, unhealthy et absent."""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant("docker ps -a --format '{{json .}}'"), timeout_sec=30
+        )
+        if code != 0:
+            return [], (sortie or "docker ps a echoue").strip()[:300]
+        conteneurs = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                element = json.loads(ligne)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(element, dict):
+                continue
+            conteneurs.append(
+                {
+                    "name": str(element.get("Names", "")),
+                    "state": str(element.get("State", "")),
+                    "status": str(element.get("Status", "")),
+                    "image": str(element.get("Image", "")),
+                }
+            )
+        return conteneurs, ""
+
+    def _health_timer(self, action, prefixe):
+        """Lit un timer sans `_ensure_remote_helper_ready` (aucun upload)."""
+        code, sortie = self._exec_remote_capture(
+            self._helper_command(action), timeout_sec=45
+        )
+        etat = self._parse_timer_status(sortie, prefixe)
+        if code != 0 and not etat.get("installed"):
+            return {
+                "error": (sortie or f"lecture impossible (code {code})").strip()[:300]
+            }
+        return etat
+
+    def _health_notify(self):
+        code, sortie = self._exec_remote_capture(
+            self._helper_command("notify-status"), timeout_sec=45
+        )
+        etat = self._parse_notify_status(sortie)
+        if etat is None:
+            return {
+                "error": "Helper trop ancien pour lire les notifications "
+                "(relance Upload fichiers puis Mettre a jour)."
+            }
+        if code != 0:
+            return {"error": f"Lecture des notifications impossible (code {code})."}
+        return etat
+
+    def _health_apps(self, env_text=""):
+        """Liste des sources FabHome, sur le port configure (FABHOME_PORT)."""
+        port = 3001
+        configure = parse_env(env_text).get("FABHOME_PORT", "").strip()
+        if configure.isdigit():
+            port = int(configure)
+        code, sortie = self._exec_remote_capture(
+            f"curl -fsS --max-time 6 http://127.0.0.1:{port}/api/suite/apps",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code != 0:
+            return None, (sortie or "FabHome n'a pas repondu").strip()[:300]
+        try:
+            donnees = json.loads(sortie)
+        except (TypeError, ValueError):
+            return None, "Reponse FabHome illisible (JSON attendu)."
+        if not isinstance(donnees, list):
+            return None, "Reponse FabHome inattendue."
+        return [element for element in donnees if isinstance(element, dict)], ""
+
+    def _health_pretgo_logs(self, conteneurs):
+        conteneur = self._health_find(conteneurs, "pretgo")
+        if not conteneur or str(conteneur.get("state", "")).lower() != "running":
+            return ""
+        # Fenetre limitee : un ancien refus ne doit pas bloquer le journal
+        # des mois plus tard, et les motifs ci-dessous restent specifiques a
+        # Pronote (jamais un 403 generique d'une autre source).
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant(
+                f"docker logs --since 24h --tail 300 {shlex.quote(str(conteneur['name']))}"
+            ),
+            timeout_sec=30,
+            log_output=False,
+        )
+        return sortie if code == 0 else ""
+
+    def _health_icons(self, conteneurs):
+        conteneur = self._health_find(conteneurs, "fabhome")
+        if not conteneur or str(conteneur.get("state", "")).lower() != "running":
+            return None, ""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant(
+                f"docker exec {shlex.quote(str(conteneur['name']))} "
+                "sh -c 'ls -1 /app/static/icons 2>/dev/null | wc -l'"
+            ),
+            timeout_sec=20,
+            log_output=False,
+        )
+        if code != 0:
+            return None, (sortie or "lecture impossible").strip()[:200]
+        try:
+            return int(sortie.strip().split()[-1]), ""
+        except (AttributeError, IndexError, ValueError):
+            return None, "Reponse illisible."
+
+    def health_report(self):
+        """Journal de sante : une lecture par controle, aucune action."""
+        if self._is_local_mode():
+            return {
+                "error": "Le centre de controle est disponible uniquement "
+                "en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de preparer la lecture : {exc}"}
+
+        env_path = self._health_env_path(remote_dir)
+        try:
+            env_text, env_error = "", ""
+            code, sortie = self._exec_remote_capture(
+                f"cat {shlex.quote(env_path)}",
+                timeout_sec=15,
+                log_output=False,
+            )
+            if code != 0:
+                env_error = (sortie or f"{env_path} illisible").strip()[:200]
+            else:
+                env_text = sortie
+
+            conteneurs, conteneurs_erreur = self._health_containers()
+            try:
+                backup = self._maintenance_backup(remote_dir)
+            except Exception as exc:  # lecture ponctuelle, pas une coupure
+                backup = {"error": str(exc)[:200]}
+
+            backup_timer = self._health_timer("backup-timer-status", "[backup-timer] ")
+            verify_timer = self._health_timer("verify-timer-status", "[verify-timer] ")
+            notify = self._health_notify()
+            apps, apps_error = self._health_apps(env_text)
+            pretgo_logs = self._health_pretgo_logs(conteneurs)
+            icons, icon_error = self._health_icons(conteneurs)
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            # Une lecture inattendue ne doit jamais laisser la carte vide :
+            # mieux vaut un message lisible qu'une exception remontee au front.
+            return {"error": f"Lecture du journal de sante impossible : {exc}"}
+
+        rapport = build_health_report(
+            env_text=env_text,
+            env_file=env_path,
+            env_error=env_error,
+            containers=conteneurs,
+            containers_error=conteneurs_erreur,
+            backup=backup,
+            backup_timer=backup_timer,
+            verify_timer=verify_timer,
+            notify=notify,
+            apps=apps,
+            apps_error=apps_error,
+            pretgo_logs=pretgo_logs,
+            icons_count=icons,
+            icon_error=icon_error,
+            hote=str(self.state.get("host") or ""),
+            offsite=self.offsite_status(),
+        )
+        rapport["remote_dir"] = remote_dir
+        rapport["env_file"] = env_path
+        return rapport
+
+    def action_health_restart_container(self, name):
+        if self._is_local_mode():
+            self._show_ssh_only_info("Redémarrer un conteneur")
+            return
+        nom = (name or "").strip()
+        if not nom:
+            self._show_alert(
+                "Redémarrage impossible",
+                "CAUSE : aucun conteneur n'a ete transmis.\n\n"
+                "ACTION : rafraichis le journal de sante puis reclique sur Redémarrer.",
+            )
+            return
+        self._run_async(f"Redémarrer {nom}", lambda: self._health_restart_worker(nom))
+
+    def _health_restart_worker(self, nom):
+        try:
+            conteneurs, erreur = self._health_containers()
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue("la relance du conteneur", "[health]")
+            raise RuntimeError(f"relance interrompue: {exc}") from exc
+        if erreur:
+            self._show_alert(
+                "Redémarrage impossible",
+                f"CAUSE : l'etat des conteneurs n'a pas pu etre lu ({erreur}).\n\n"
+                "ACTION : clique sur Audit serveur, puis relance.",
+            )
+            raise RuntimeError(f"conteneurs illisibles: {erreur}")
+
+        cible = next((c for c in conteneurs if c.get("name") == nom), None)
+        if cible is None:
+            self._show_alert(
+                "Redémarrage impossible",
+                f"CAUSE : le conteneur {nom} n'existe plus sur le serveur.\n\n"
+                "ACTION : clique sur « Installer la suite » ou « Rafraichir l'etat ».",
+            )
+            raise RuntimeError(f"conteneur absent: {nom}")
+
+        # Garde-fou : seuls les conteneurs FabSuite connus peuvent etre relances
+        # depuis ce bouton, jamais un conteneur arbitraire du serveur.
+        if not any(container_pattern(motif).search(nom.lower()) for motif, _ in APP_CONTAINERS):
+            self._show_alert(
+                "Redémarrage refusé",
+                f"CAUSE : {nom} n'est pas un conteneur FabSuite reconnu.\n\n"
+                "ACTION : utilise le bouton correspondant dans la carte Sante.",
+            )
+            raise RuntimeError(f"conteneur non autorise: {nom}")
+
+        commande = (
+            f"docker restart {shlex.quote(nom)}"
+            if str(cible.get("state", "")).lower() == "running"
+            else f"docker start {shlex.quote(nom)}"
+        )
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant(commande), timeout_sec=120
+        )
+        if code != 0:
+            detail = (sortie or "docker a echoue").strip()[:300]
+            self._show_alert(
+                "Redémarrage impossible",
+                f"CAUSE : {detail}\n\n"
+                f"ACTION : ouvre « Espace & maintenance » et lis les journaux de {nom}, "
+                "puis relance. Si le conteneur reste arrete, utilise « Mettre a jour ».",
+            )
+            raise RuntimeError(f"relance echouee: {nom}")
+
+        self._log(f"[health] conteneur {nom} redémarré.")
+        self._show_alert(
+            "Conteneur redémarré",
+            f"{nom} a été redémarré. Le journal de sante est relu automatiquement.",
+        )
+
+    def action_register_apps(self):
+        """Redéclare les applications auprès de FabHome (sources manquantes)."""
+        if self._is_local_mode():
+            self._show_ssh_only_info("Réenregistrer les sources")
+            return
+        self._run_async("Réenregistrement des sources", self._register_apps_worker)
+
+    def _register_apps_worker(self):
+        try:
+            code, sortie = self._run_helper_action_capture(
+                "register-apps", timeout_sec=240
+            )
+        except NonConnecte:
+            raise
+        except ConnexionSSHPerdue as exc:
+            self._alerter_connexion_perdue(
+                "le réenregistrement des sources", "[register-apps]"
+            )
+            raise RuntimeError(f"réenregistrement interrompu: {exc}") from exc
+        except Exception as exc:
+            self._show_alert(
+                "Réenregistrement impossible",
+                f"CAUSE : {exc}\n\n"
+                "ACTION : vérifie la connexion SSH, puis réessaie. Si le helper "
+                "est ancien, clique sur « Mettre à jour ».",
+            )
+            raise RuntimeError(f"réenregistrement impossible: {exc}") from exc
+        if code != 0:
+            detail = (
+                self._helper_error_detail(sortie, "[register-apps] ERREUR:")
+                or (sortie or "").strip().splitlines()[-1:]
+                or ["le helper a échoué"]
+            )
+            if isinstance(detail, list):
+                detail = detail[0] if detail else "le helper a échoué"
+            self._show_alert(
+                "Réenregistrement impossible",
+                f"CAUSE : {detail}\n\n"
+                "ACTION : vérifie que FabHome tourne (relance son conteneur ci-dessus), "
+                "puis réessaie. Le journal [register-apps] donne le détail.",
+            )
+            raise RuntimeError(f"réenregistrement échoué (code {code})")
+        self._log("[health] sources réenregistrées dans FabHome.")
+        self._show_alert(
+            "Sources réenregistrées",
+            "Les applications ont été redéclarées dans FabHome. "
+            "Le journal de santé est relu automatiquement.",
+        )
+
+    def action_update_without_backup(self):
+        if self._is_local_mode():
+            self._run_async(
+                "Update local",
+                lambda: self._run_operation_local_via_core(Operation.UPDATE),
+            )
+            return
+        self._run_async(
+            "Mise à jour sans sauvegarde vérifiée",
+            self._update_without_backup_worker,
+        )
+
+    def _update_without_backup_worker(self):
+        """Derogation explicite : jamais lancee sans confirmation du GUI."""
+        result = self._run_operation_via_core(
+            Operation.UPDATE,
+            raise_on_failure=False,
+            extra_env="FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1",
+        )
+        if result.stopped_early and result.results:
+            failed = result.results[-1]
+            self._show_alert(
+                "Mise a jour arretee",
+                f"CAUSE : l'etape « {failed.label} » a echoue (code {failed.exit_code}).\n\n"
+                "ACTION : lis le journal, corrige la cause, puis relance la mise a jour.",
+            )
+            raise RuntimeError(
+                f"mise a jour sans sauvegarde interrompue: {failed.label}"
+            )
+        self._show_alert(
+            "Mise a jour terminee",
+            "La mise a jour a ete faite sans sauvegarde verifiee, comme demande. "
+            "Relance une sauvegarde des maintenant pour revenir a un etat protege.",
+        )
+
+    def _read_remote_text(self, path):
+        sftp = self._open_sftp()
+        try:
+            with sftp.open(path, "r") as fichier:
+                return fichier.read().decode("utf-8")
+        except IOError as exc:
+            if getattr(exc, "errno", None) == 2 or "No such file" in str(exc):
+                raise FileNotFoundError(path) from exc
+            raise
+        finally:
+            sftp.close()
+
+    def _write_remote_env(self, path, contenu):
+        """Ecrit le fichier d'environnement en gardant une copie horodatee."""
+        sftp = self._open_sftp()
+        try:
+            horodatage = datetime.now().strftime("%Y%m%d-%H%M%S")
+            try:
+                with sftp.open(path, "r") as source:
+                    ancien = source.read()
+                sauvegarde = f"{path}.bak-{horodatage}"
+                with sftp.open(sauvegarde, "w") as copie:
+                    copie.write(ancien)
+                # Le fichier contient des secrets : la copie garde les droits
+                # du fichier d'origine, jamais un 0644 cree par l'umask.
+                try:
+                    mode = sftp.stat(path).st_mode & 0o777
+                except IOError:
+                    mode = 0o600
+                sftp.chmod(sauvegarde, mode or 0o600)
+            except IOError:
+                pass
+            with sftp.open(path, "w") as fichier:
+                fichier.write(contenu.encode("utf-8"))
+        finally:
+            sftp.close()
+
+    def health_save_env(self, values):
+        """Ecrit uniquement les cles whitelistees du centre de controle."""
+        if self._is_local_mode():
+            return {
+                "error": "L'enregistrement de configuration est disponible "
+                "uniquement en mode Serveur SSH."
+            }
+        if not isinstance(values, dict):
+            return {"error": "Valeurs invalides."}
+
+        propres = {}
+        refusees = []
+        for cle, valeur in values.items():
+            cle = str(cle or "").strip()
+            if cle not in EDITABLE_ENV_KEYS:
+                refusees.append(cle)
+                continue
+            texte = "" if valeur is None else str(valeur).strip()
+            # Aucun caractere de controle : le helper `source` ce fichier.
+            if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
+                return {"error": f"Valeur invalide pour {cle}."}
+            erreur = validate_notify_setting(cle, texte)
+            if erreur:
+                return {"error": erreur}
+            if cle == adresses.ENV_DOMAINE:
+                # Une valeur vide est un choix : elle revient au repli local.
+                # Un schema ou un chemin est refuse, pas nettoye en silence.
+                erreur = validate_domain_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = adresses.normaliser_domaine(texte)
+            elif cle == EXPOSITION_KEY:
+                erreur = validate_exposition_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = texte.lower()
+            propres[cle] = texte
+        if refusees:
+            return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
+        if not propres:
+            return {"error": "Aucune valeur a enregistrer."}
+
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de preparer l'ecriture : {exc}"}
+
+        chemin = self._health_env_path(remote_dir)
+        try:
+            contenu = self._read_remote_text(chemin)
+        except FileNotFoundError:
+            return {
+                "error": f"{chemin} est absent. Clique sur « Reparer "
+                "l'environnement », puis rouvre ce formulaire."
+            }
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Lecture impossible : {exc}"}
+
+        lignes = contenu.splitlines()
+        vues = set()
+        nouvelles = []
+        for ligne in lignes:
+            depouillee = ligne.strip()
+            cle = ""
+            if depouillee and not depouillee.startswith("#") and "=" in depouillee:
+                cle = depouillee.split("=", 1)[0].strip()
+            if cle in propres:
+                nouvelles.append(f"{cle}={env_literal(propres[cle])}")
+                vues.add(cle)
+            else:
+                nouvelles.append(ligne)
+        for cle, valeur in propres.items():
+            if cle not in vues:
+                nouvelles.append(f"{cle}={env_literal(valeur)}")
+
+        try:
+            self._write_remote_env(chemin, "\n".join(nouvelles) + "\n")
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Ecriture impossible : {exc}"}
+
+        # Relire le fichier : une ecriture acceptee ne prouve pas que la valeur
+        # a pris. Un faux « enregistre » ferait croire que les alertes sont
+        # pretes alors que le format n'a pas change.
+        try:
+            relu = parse_env(self._read_remote_text(chemin))
+        except ConnexionSSHPerdue as exc:
+            return {
+                "error": f"Connexion perdue pendant la relecture : {exc.detail}. "
+                "Rouvre cette fenetre pour verifier la configuration."
+            }
+        except Exception as exc:
+            return {
+                "error": "Configuration ecrite mais relecture impossible : "
+                f"{exc}. Rouvre cette fenetre pour verifier la configuration."
+            }
+        for cle, valeur in propres.items():
+            # Une valeur avec apostrophe est stockee echappee : elle n'est pas
+            # comparable telle quelle, et l'ecriture est deja verifiee par mise
+            # a jour en place des lignes existantes.
+            if any(caractere in valeur for caractere in ("'", "\\")):
+                continue
+            if relu.get(cle, "") != valeur:
+                return {
+                    "error": (
+                        f"{cle} n'a pas ete enregistre : {chemin} contient "
+                        f"« {relu.get(cle, '') or 'rien'} » au lieu de « {valeur} ». "
+                        "La configuration n'est pas appliquee : verifie les droits "
+                        "du fichier, puis relance l'enregistrement."
+                    )
+                }
+
+        # Les valeurs ne sont jamais journalisees : seules les cles le sont.
+        self._log(
+            "[health] configuration enregistree : " + ", ".join(sorted(propres))
+        )
+        return {
+            "ok": True,
+            "file": chemin,
+            "changed": sorted(propres),
+            "saved": {cle: relu.get(cle, "") for cle in propres},
+        }
+
+    def health_open_url(self, target):
+        """Ouvre la page utile dans le navigateur, sans action serveur."""
+        cible = (target or "").strip().lower()
+        if cible not in self.HEALTH_APP_PORTS:
+            return {"error": "Cible inconnue."}
+        port, chemin = self.HEALTH_APP_PORTS[cible]
+        hote = self._registration_host_for_server()
+        if not hote:
+            return {
+                "error": "Hote du serveur inconnu : reconnecte-toi en SSH, "
+                "puis rouvre la page."
+            }
+        url = f"http://{hote}:{port}{chemin}"
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            return {"error": f"Ouverture impossible : {exc}"}
+        return {"ok": True, "url": url}
+
 
 def main():
     if eel is None:
         print("ERROR: Eel is required. Run: pip install eel")
         sys.exit(1)
+
+    if "--pull-backup" in sys.argv:
+        # Entree silencieuse de la tache planifiee Windows : aucune fenetre,
+        # aucune traceback a l'ecran, un code de sortie exploitable.
+        backend = FabSuiteBackend()
+        sys.exit(backend.pull_backup_cli())
 
     web_dir = str(Path(__file__).resolve().parent / "web")
     eel.init(web_dir)

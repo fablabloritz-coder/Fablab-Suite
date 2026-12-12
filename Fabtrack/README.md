@@ -582,9 +582,210 @@ Depuis la page **Export** :
 
 ---
 
+## Authentification unique FabDesk (OIDC, optionnel)
+
+Fabtrack reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
+`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
+et la page de connexion est identique.
+
+Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
+sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
+admin défini ouvrent la session d'administration ; les autres sont refusés avec
+un message clair. La connexion locale reste disponible, et la déconnexion
+renvoie d'abord vers FabDesk pour fermer sa session.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+
+Exemple pour un lancement direct (sans Docker) :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=fabtrack
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabtrack.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
+de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
+terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration`.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
+redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
+utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
+dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+
+En Docker, le compose Fabtrack transmet les six variables au service depuis le `.env` :
+chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
+`FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
+se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.24.5 — 2026-12-12
+
+#### Les couleurs de Fabtrack passent au vert propre
+
+- La page Nouvelle saisie ne mélange plus trois verts : « Enregistrer » est un bouton plein vert foncé #0E7C5A, « Enregistrer & Nouveau » un bouton contour vert #16A34A sur fond clair. La hiérarchie entre les deux reste visible.
+- Les surfaces teintées — en-têtes de tableau, survol des lignes, champs dynamiques, aperçus — passent au vert pâle #EDF3EF. L'onglet actif et les petits accents prennent #8FD9B6.
+- Les autres pages suivent la même palette : Saisie, Historique, Statistiques, Paramètres, Calculateur, État machines, Import/Export, Stock, Missions, modales et tableaux. Aucune mise en page, aucun libellé, aucune icône ne change.
+- Les messages de réussite et les états de succès gardent leur vert d'information. Les couleurs de données (types d'activité, priorités, statuts) ne changent pas.
+- La palette est documentée dans docs/STYLE-FABSUITE.md ; les jetons partagés fabsuite_core restent inchangés pour les autres applications.
+
+---
+
+### v2.24.4 — 2026-12-12
+
+#### Corriger la surface met le stock à jour
+
+- Le bouton « Corriger » du tableau des plus grosses saisies applique l'écart de surface au stock de la matière, au lieu de modifier la seule surface enregistrée.
+- La surface corrigée reste la quantité consommée pour un article en m² : l'écart est rendu ou retiré avec la même règle que la modification d'une consommation (2.24.3).
+
+---
+
+### v2.24.3 — 2026-12-12
+
+#### Modifier une consommation garde la quantité et le stock
+
+- Le formulaire de modification d'une consommation affiche la quantité et l'unité enregistrées, et les conserve quand on ne les change pas. Elles n'étaient plus effacées à chaque enregistrement.
+- Le stock suit désormais la modification : passer de 5 à 7 g retire 2 g de plus, passer de 5 à 3 g rend 2 g. Changer de matériau rend l'ancien puis retire le nouveau.
+- Supprimer une consommation rend au stock ce qu'elle avait consommé, comme le fait la création.
+- Chaque changement écrit un mouvement de stock « Consommation #id » : l'historique des mouvements explique le total. Nouveau test Fabtrack/tests/test_edition_consommation.py (9 tests).
+
+---
+
+### v2.24.2 — 2026-12-11
+
+#### Résolution d'adresses partagée
+
+- La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.
+- Aucun écran, aucune couleur et aucune fonctionnalité ne changent.
+
+---
+
+### v2.24.1 — 2026-12-10
+
+#### Mode debug coupé et limite de connexion unique
+
+- Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
+- La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+
+---
+
+### v2.24.0 — 2026-12-08
+
+#### P57 — mode SSO, mode local et mode secours
+
+- Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.
+- En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.
+- Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.
+- Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.
+- Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC).
+
+---
+
+### v2.23.0 — 2026-12-08
+
+#### Sélecteur de profil partagé
+
+- Un sélecteur de profil apparaît en haut à gauche : pastille d'avatar, nom affiché et menu (Se connecter, Changer de profil, Se déconnecter). Les boutons existants et leur charte ne changent pas.
+- L'avatar est une image déposée à la main dans static/avatars/<identifiant>.png, .jpg ou .webp ; sinon la pastille affiche les initiales, dans une couleur stable propre à chaque compte.
+- Le bouton « Se connecter avec FabDesk » n'apparaît que si le SSO est configuré : il reste invisible aujourd'hui.
+- Aucune page publique ne demande de connexion : la lecture libre et les formulaires actuels sont inchangés.
+
+---
+
+### v2.22.2 — 2026-12-08
+
+#### Retrait de l'icône maison de la navigation
+
+- L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.
+
+---
+
+### v2.22.1 — 2026-12-08
+
+#### Retour discret au lanceur FabHome
+
+- Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.
+- Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.
+
+---
+
+### v2.22.0 — 2026-12-07
+
+#### Mode application : manifeste PWA
+
+- Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.
+- Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.
+- Aucun changement de routes, de données ni de comportement métier.
+
+---
+
+### v2.21.1 — 2026-12-07
+
+#### Client PretGo : tournée à l'heure de départ
+
+- Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage.
+
+---
+
+### v2.21.0 — 2026-12-07
+
+#### Retrait de la surveillance Raise3D
+
+- La surveillance réseau des imprimantes Raise3D, sa route API, son widget et ses notifications « Authentification échouée » sont retirés.
+- Les machines Raise3D restent dans l'inventaire ; les alertes légitimes (missions, stock, seuils) sont conservées.
+
+---
+
+### v2.20.2 — 2026-12-07
+
+#### Nettoyage : scripts et styles obsolètes
+
+- Retrait de huit scripts de test manuels à la racine de l'application, remplacés par le dossier tests/ et non exécutés par la CI.
+- Retrait de deux fonds de cartes d'action jamais utilisés ; la page Export garde ses trois cartes.
+
+---
+
+### v2.20.1 — 2026-12-07
+
+#### Sécurité : uploads vérifiés
+
+- Les images envoyées (icônes, bibliothèque) sont vérifiées par leur signature réelle, pas seulement par leur extension.
+- Un fichier texte renommé en image est refusé et rien n'est écrit sur le disque.
+- Les erreurs d'enregistrement ne renvoient plus le message SQLite au navigateur.
+
+---
+
+### v2.20.0 — 2026-12-06
+
+#### Connexion FabDesk (OIDC) optionnelle
+
+- Fabtrack peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.
+- Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur.
+
+---
+
+### v2.19.1 — 2026-12-06
+
+#### Socle OIDC partagé (inactif)
+
+- Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.
+- Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED.
+
+---
 
 ### v2.19.0 — 2026-12-05
 

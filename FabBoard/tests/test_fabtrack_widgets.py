@@ -23,6 +23,15 @@ if _APP_DIR not in sys.path:
 import models  # noqa: E402
 
 
+JOUR_FIGE = date(2026, 11, 15)
+
+
+class HorlogeFixe(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 11, 15, 12, 0, 0)
+
+
 class FabtrackWidgetApiTests(unittest.TestCase):
 
     @classmethod
@@ -86,21 +95,26 @@ class FabtrackWidgetApiTests(unittest.TestCase):
 
     # ── Bornes de période ─────────────────────────────────────
     def test_bornes_de_periode_jour(self):
-        debut, fin, label = self.api_sources._period_bounds('jour')
-        self.assertEqual(debut, date.today().isoformat())
+        with mock.patch.object(self.api_sources, 'datetime', HorlogeFixe):
+            debut, fin, label = self.api_sources._period_bounds('jour')
+        self.assertEqual(debut, JOUR_FIGE.isoformat())
         self.assertEqual(debut, fin)
         self.assertEqual(label, "Aujourd'hui")
 
     def test_bornes_de_periode_semaine_commence_lundi(self):
-        debut, fin, _ = self.api_sources._period_bounds('semaine')
-        self.assertEqual(debut, (date.today() - timedelta(days=date.today().weekday())).isoformat())
-        self.assertEqual(fin, date.today().isoformat())
+        with mock.patch.object(self.api_sources, 'datetime', HorlogeFixe):
+            debut, fin, _ = self.api_sources._period_bounds('semaine')
+        lundi = JOUR_FIGE - timedelta(days=JOUR_FIGE.weekday())
+        self.assertEqual(debut, lundi.isoformat())
+        self.assertEqual(fin, JOUR_FIGE.isoformat())
 
     def test_bornes_de_periode_mois_et_cumul(self):
-        debut, _, label = self.api_sources._period_bounds('mois')
-        self.assertEqual(debut, date.today().replace(day=1).isoformat())
+        with mock.patch.object(self.api_sources, 'datetime', HorlogeFixe):
+            debut, _, label = self.api_sources._period_bounds('mois')
+        self.assertEqual(debut, JOUR_FIGE.replace(day=1).isoformat())
         self.assertTrue(label.startswith('Mois en cours'))
-        debut, fin, label = self.api_sources._period_bounds('cumul')
+        with mock.patch.object(self.api_sources, 'datetime', HorlogeFixe):
+            debut, fin, label = self.api_sources._period_bounds('cumul')
         self.assertEqual((debut, fin), ('', ''))
         self.assertEqual(label, 'Cumul depuis le début')
 
@@ -172,13 +186,8 @@ class FabtrackWidgetApiTests(unittest.TestCase):
     def test_cache_isole_par_periode(self):
         # Date figée au milieu du mois : le 1er, « mois » et « jour » ont les
         # mêmes bornes et partagent donc légitimement la même entrée de cache.
-        class FixedDatetime(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return cls(2026, 11, 15, 12, 0, 0)
-
         with mock.patch.object(
-            self.api_sources, 'datetime', FixedDatetime
+            self.api_sources, 'datetime', HorlogeFixe
         ), self._patch_upstream():
             self._get('/api/fabtrack/consommations?periode=mois&limit=5')
             self._get('/api/fabtrack/consommations?periode=jour&limit=5')

@@ -2,13 +2,39 @@
 
 Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Docker simple.
 
-Ce monorepo regroupe :
-- FabHome : hub central et tableau de supervision
-- Fabtrack : machines, consommations, stock, missions
-- PretGo : gestion des prêts de matériel
-- FabBoard : affichage TV / dashboard visuel
-- FabInventory : inventaire IT des masters
-- Outils d'installation : `fabsuite-ubuntu.sh` + `fabsuite_ssh_gui.py`
+## Les cinq applications
+
+| Application | En une phrase | Port local | Version |
+|---|---|---|---|
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.41.1 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.1 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.8 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.1 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.1 |
+
+Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 10/12/2026. Les tags et les
+releases correspondants ont été publiés le même jour.
+Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
+Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
+
+Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
+
+### PretGo : tournée du jour et annuaire Pronote
+
+- PretGo expose la **tournée du jour** (`GET /api/fabsuite/tournee`) et les
+  **menus de la semaine** (`GET /api/fabsuite/menus`). Ces lectures sont
+  protégées par `PRETGO_API_TOKEN`, le même jeton que le reste des échanges
+  inter-applications. FabBoard les affiche en lecture seule avec les widgets
+  `pretgo_tournee` et `pretgo_menus`.
+- L'**annuaire** reste local : la table `personnes` de PretGo est la source de
+  vérité. La page `/annuaire/synchronisation` compare Pronote et PretGo et
+  propose un diff (ajout d'un élève, changement de classe, désactivation d'un
+  élève absent, réactivation, rattachement d'un identifiant). Rien n'est
+  appliqué sans cases cochées ni bouton « Appliquer la sélection » ; aucune
+  synchro automatique n'existe.
+- La synchro demande un compte Pronote qui voie les classes et les élèves de
+  chaque classe. Sans ce droit, PretGo affiche un refus explicite au lieu d'un
+  diff vide. Détail : `docs/ANNUAIRE_SYNC_PRETGO.md`.
 
 ## Objectif
 
@@ -36,11 +62,57 @@ Structure principale :
 - `web/` (interface HTML/CSS/JS du GUI)
 - `LICENSE` (MIT), `CONTRIBUTING.md`, `SECURITY.md`
 - `INSTALL_UBUNTU.md` (guide serveur pas à pas)
-- `docs/APPLICATIONS.md` (détail métier par application)
+- `MEMORY.md` (contexte de reprise pour une nouvelle session)
+- `docs/SESSION_LOG.md` (journal des chantiers livrés, le plus récent en premier)
+- `docs/APPLICATIONS.md` (détail métier par application, compte admin et contrat `fabsuite_core`)
+- `docs/IDENTITY.md` (contrat d'identité : lecture libre, écriture authentifiée, secours local)
+- `docs/FABINVENTORY_FONCTIONNEMENT.md` (fonctionnement de l'inventaire IT)
 - `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` (matrice de validation serveur)
 - `docs/RESTAURATION_RUNBOOK.md` (reprise, staging et retour arrière)
 - `docs/RECUPERATION_ADMIN.md` (reset local et révocation des sessions admin)
+- `docs/MODES-INSTALLATION.md` (deux axes — identification et exposition —, six combinaisons, quatre profils, ce qui reste à faire)
+- `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
+- `docs/CANAL_BETA.md` (canal bêta : ports, installation et retour au stable)
+- `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro de l'annuaire Pronote : diff, droits, limites)
+- `docs/MENUS_SOURCES_PRETGO.md` (brancher une autre source que Pronote pour les menus)
+- `docs/STYLE-FABSUITE.md` (charte et composants communs)
 - `deploy_core/` (scaffold moteur de workflow unifié)
+
+## Centre de contrôle (GUI FabSuite)
+
+La carte **Santé de la suite** du GUI (`fabsuite_ssh_gui.py`, mode Serveur SSH)
+relit chaque contrôle et affiche, pour chacun, une cause en clair et l'action
+exacte, avec un bouton qui l'exécute côté serveur : relancer un conteneur
+arrêté, relancer la sauvegarde, installer un timer, configurer les alertes
+webhook/e-mail, renseigner le SSO ou rouvrir FabHome. Une sauvegarde non
+vérifiée arrête la mise à jour ; la dérogation « Mettre à jour sans sauvegarde
+vérifiée » demande une confirmation explicite et n'est jamais choisie par
+défaut. Une source absente est nommée ; « Réenregistrer les sources » les
+redéclare auprès de FabHome sans réinstallation (FabHome n'est pas compté
+comme sa propre source). Aucune action ne demande de ligne de commande.
+
+La vue **Nettoyage** lit d'abord l'inventaire des restes : conteneur Docker legacy `fabstock`, ancien dossier `fabsuite`, copies du helper et de `suite_backup.py`, unités systemd, caches Windows et anciennes archives. Seul le conteneur legacy arrêté peut être retiré (`docker rm`, sans ses volumes) ; les volumes, dossiers de données et éléments douteux sont seulement signalés. Les anciens caches et archives Windows ne sont supprimés qu'après case cochée et confirmation, fichier par fichier et avec un journal.
+
+## Comment installer
+
+![Deux axes : comment on s'identifie, comment on expose](docs/IMAGES/installation-modes.png)
+
+Installer la suite pose deux questions séparées, pas trois installations :
+
+- **Comment on s'identifie** : un compte administrateur local par application,
+  ou le SSO (Keycloak ou autre fournisseur OIDC).
+- **Comment on expose** : HTTP sur le réseau local, HTTPS local avec un
+  certificat maison, ou HTTPS avec un nom de domaine et un certificat public.
+
+Cela donne six combinaisons. Quatre profils couvrent les besoins réels : local
+simple, local + SSO, domaine avec compte administrateur, domaine + SSO.
+
+Les commandes d'installation ne dépendent pas de ce choix :
+`./fabsuite-ubuntu.sh install` installe la suite, puis l'identification et
+l'exposition se règlent à la main. Le détail profil par profil, et la liste de
+ce qui n'existe pas encore (l'assistant tout-en-un à deux questions), sont dans
+**[docs/MODES-INSTALLATION.md](docs/MODES-INSTALLATION.md)**. La méthode
+d'installation elle-même ne change pas : voir la section suivante.
 
 ## Installation recommandée (méthode unique)
 
@@ -78,8 +150,8 @@ Gestion Docker Compose depuis votre poste Windows :
 
 1. **Audit** — vérifie l'état des services locaux
 2. **Installer** — `docker compose up -d --build`
-3. **Mettre à jour** — `git pull --ff-only` puis rebuild (`docker compose up -d --build`)
-4. **Redémarrer** — relance rapide sans pull Git ni rebuild (`docker compose restart`)
+3. **Mettre à jour** — `git pull --ff-only` puis rebuild (`docker compose up -d --build`) ; le jeton PretGo/FabBoard manquant est généré automatiquement
+4. **Relancer la suite** — relance rapide sans pull Git ni rebuild (`docker compose restart`)
 5. **Status** — état en cours de chaque conteneur
 6. **Logs** — logs de toutes les apps ou d'une app spécifique
 
@@ -114,7 +186,7 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 4. Mettre à jour — sync GitHub + rebuild des apps
 
 **③ Monitoring**
-- Redémarrer (sans pull/rebuild), Status, Logs (toutes apps ou app spécifique)
+- Relancer la suite (sans pull/rebuild), Status, Logs (toutes apps ou app spécifique)
 
 **Sauvegarde & restauration**
 - **Sauvegarder** : lance `backup` via le helper (snapshot vérifié, rotation incluse).
@@ -132,6 +204,23 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   manifeste modifié), avec le détail des erreurs dans le journal `[verify]`.
   Sans aucun snapshot, il affiche « Aucun snapshot » et invite à lancer
   d'abord une sauvegarde (code 2, sans marqueur de dégradation).
+- **Tester la restauration** : lance `drill` sur le dernier snapshot valide
+  après confirmation. Le serveur restaure réellement le snapshot dans un
+  staging temporaire, contrôle chaque base SQLite restaurée, puis supprime le
+  staging : les données en service ne sont ni lues, ni remplacées, ni
+  modifiées. Le bouton affiche **Test en cours…** pendant l'exécution (les
+  autres actions restent verrouillées), puis le résultat en clair : snapshot
+  testé et sa date, applications/rôles restaurés, bases vérifiées, durée, et
+  **Statut : OK** ou **ÉCHEC** avec la cause lisible. Sans snapshot valide, le
+  message invite à lancer d'abord **Sauvegarder** et rappelle le dossier des
+  sauvegardes.
+- **Mettre de côté les snapshots invalides** : affiche d'abord l'inventaire
+  (nom, date, raison courte, taille), puis déplace les snapshots invalides
+  dans `<racine>/invalides/<nom>` après confirmation. Aucun fichier n'est
+  supprimé et un snapshot valide est toujours refusé. `verify --all` et
+  `report` ignorent ce sous-dossier : si les seuls invalides sont mis de côté,
+  la vérification redevient saine et le marqueur `verify-degrade` tombe au
+  prochain `verify --all` réussi (y compris « Vérifier maintenant »).
 - **Timers vérification / sauvegarde** : **État vérification** / **État
   sauvegarde** relisent la prochaine exécution, le dernier résultat et le
   marqueur. **Installer timer vérification** / **Installer timer sauvegarde**
@@ -156,7 +245,11 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   le helper, mais seulement si les conditions sont réunies : `verify-degrade`
   exige un `verify --all` sain, `backup-failed` exige un snapshot valide plus
   récent que l'échec. Fichiers ordinaires uniquement (liens symboliques
-  refusés), puis rafraîchissement des deux lignes d'état.
+  refusés), puis rafraîchissement des deux lignes d'état. Si un marqueur
+  reste, le message principal nomme la cause (vérification non saine et
+  nombre d'invalides, ou aucun backup depuis l'échec) et le bouton qui la
+  résout (`Mettre de côté les snapshots invalides` + `Vérifier les snapshots`,
+  ou `Sauvegarder`).
 - **Restaurer un snapshot** : liste les snapshots valides du serveur, puis lance
   `restore` sur celui choisi. Le modal liste aussi les volumes du snapshot
   (`Fabtrack/data`, `FabHome/icons`…) : sans sélection, tout est restauré ;
@@ -176,6 +269,35 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
   ou recharger la page pendant l'action demande confirmation, car cela
   interromprait le worker.
 
+**Compte admin PretGo — maintenance serveur**
+- La carte **Maintenance serveur — compte admin PretGo**, placée entre
+  **Sauvegarde & restauration** et **Maintenance dossiers**, propose
+  **Réinitialiser le mot de passe admin PretGo**. Elle exécute en SSH la même
+  commande que le CLI de secours (`reset-password`), sans dupliquer la logique
+  du helper.
+- La confirmation n'est pas un simple clic : il faut saisir exactement
+  `PretGo`. Le mode **générer un mot de passe temporaire** est proposé par
+  défaut ; le mode **saisir un nouveau mot de passe** exige 6 caractères et une
+  confirmation identique.
+- Le mot de passe saisi est transmis par l'entrée standard SSH
+  (`--password-stdin`), jamais dans la commande, l'URL ou l'historique. La
+  sortie du helper est capturée sans être recopiée dans le terminal ni dans les
+  journaux du GUI.
+- Un mot de passe temporaire est affiché **une seule fois** dans la fenêtre de
+  résultat, avec un bouton **Copier** et un avertissement. La fenêtre ne peut
+  pas être fermée par un clic extérieur ; à sa fermeture, la valeur est effacée
+  du DOM et n'est jamais réaffichée après un rechargement.
+- Le résultat indique le succès ou l'échec, la version du compte et la
+  sauvegarde `admin_auth.json.bak-*` créée. Si PretGo n'est pas installé ou si
+  `admin_auth.json` est absent, rien n'est modifié et le message invite à
+  restaurer une sauvegarde.
+- L'action est refusée en mode Local, sans session SSH active, ou sans la
+  confirmation `PretGo`. La réinitialisation révoque les sessions admin déjà
+  ouvertes : reconnectez-vous avec le nouveau mot de passe.
+- **Repli** : si le GUI lui-même est inaccessible, la commande SSH de secours
+  reste la solution de dernier recours (voir « Mot de passe administrateur
+  oublié » ci-dessous).
+
 **Maintenance dossiers** : scan, inspection, correction permissions, archivage, suppression
 
 ## Méthodes alternatives (avancées)
@@ -186,8 +308,15 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 cp .env.example .env
 # FabInventory refuse de démarrer sans clé non vide.
 export FLASK_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+# Jeton partagé PretGo/FabBoard : généré une seule fois, jamais à saisir.
+python3 scripts/ensure_pretgo_token.py .env
 docker compose up -d --build
 ```
+
+Le jeton `PRETGO_API_TOKEN` est commun à PretGo et FabBoard. Le script
+`scripts/ensure_pretgo_token.py` le crée s'il est absent ou vide dans `.env`,
+puis conserve la valeur existante. Une valeur modifiée volontairement est
+respectée au redémarrage suivant : elle n'est jamais régénérée.
 
 Accès local :
 - FabHome : `http://localhost:3001`
@@ -208,6 +337,8 @@ chmod +x fabsuite-ubuntu.sh
 ./fabsuite-ubuntu.sh prepare-host
 cp fabsuite-ubuntu.env.example fabsuite-ubuntu.env
 nano fabsuite-ubuntu.env
+# PRETGO_API_TOKEN est généré automatiquement au premier install/update
+# s'il est absent ou vide. Laisser la ligne vide dans le fichier d'exemple.
 ./fabsuite-ubuntu.sh install
 ```
 
@@ -217,6 +348,110 @@ nano fabsuite-ubuntu.env
 pip install eel paramiko
 python fabsuite_ssh_gui.py
 ```
+
+### Flux de branches : `beta` avant `main`
+
+`main` est la version stable. `beta` est la branche d'integration ou l'on
+teste avant de livrer.
+
+```
+chantier -> PR vers beta -> la beta installe beta -> Steven valide
+         -> PR beta -> main -> tag et release sur main
+```
+
+- Une PR de travail vise `beta`, jamais `main`.
+- Le canal beta installe la branche `beta` (ports +100, donnees separees).
+- Apres validation, `beta` remonte dans `main` par une PR `beta -> main`.
+- Les versions, tags et releases se posent uniquement sur `main`.
+- **Avant un chantier**, remettre `beta` sur le `main` a jour (avance rapide).
+  Une beta en retard ou divergente est refusee : le GUI donne la cause et
+  l'action « mettre beta a jour », sans rien installer.
+
+| | Stable (`main`) | Beta (`beta`) |
+|---|---|---|
+| Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
+| Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) ou bouton GUI |
+| Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
+| Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
+
+Les deux canaux cohabitent sur la meme machine : conteneurs `fabhome` d'un
+cote, `fabhome-beta` de l'autre. `fabsuite-ubuntu.sh` refuse un environnement
+beta, et `fabsuite_beta.sh` refuse un environnement stable : aucun des deux ne
+deploie avec les reglages de l'autre canal.
+
+Les deux canaux occupent des plages de sous-réseaux différents dans
+`10.83.0.0/16` ; le tableau est dans `docs/CANAL_BETA.md`.
+
+Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
+
+### Interface du GUI — v2.24 (2026-12-11)
+
+« Installer la bêta » fixe lui-même le sous-réseau du canal bêta quand il
+lance `docker compose` : 10.83.21.0/24 à 10.83.25.0/24. Une branche bêta
+ancienne, sans section `networks` dans ses surcouches, ne peut donc plus
+reprendre la plage du stable. FabHome démarre au lieu d'échouer sur « Pool
+overlaps ». Le fragment de compose est écrit hors du dossier bêta : aucune mise
+à jour n'est bloquée.
+
+### Interface du GUI — v2.23 (2026-12-11)
+
+La fenetre de configuration du centre de controle pose les deux questions de
+l'installation, sur deux lignes separees. **Connexion** est une liste
+deroulante : « Compte local » ou « SSO (OIDC) » ; la connexion reste lue dans
+`FABSUITE_OIDC_ENABLED`, sans nouvelle cle. **Exposition** est une bande de
+trois boutons, un seul actif : « Reseau local (HTTP) », « HTTPS local
+(certificat maison) » et « Nom de domaine ».
+
+Le mode choisi decide des champs visibles : les champs OIDC n'apparaissent
+qu'avec le SSO, le champ « Domaine public des applications » et l'apercu des
+cinq adresses qu'avec « Nom de domaine ». Masquer ne supprime rien : les
+valeurs saisies restent dans la fenetre et reviennent intactes au retour sur
+l'autre mode. Le bouton **Domaine public** de l'onglet Sante ouvre la meme
+fenetre sur le mode « Nom de domaine », curseur dans le champ.
+
+Le mode est enregistre dans `FABSUITE_EXPOSITION` (`local`, `https-local`,
+`domaine`) et n'est ecrit que si l'operateur clique un mode. Une installation
+qui n'a pas la cle reste lisible : domaine renseigne = mode domaine, sinon
+local.
+
+Le cache du lanceur passe en schema 25 : le GUI change est rettelecharge par
+`run_fabsuite_ssh.ps1 -Update`.
+
+### Interface du GUI — v2.22 (2026-12-11)
+
+Le journal du GUI ne parle plus a `/var/run/docker.sock`. Chaque lecture
+Docker distante (conteneurs, occupation, journaux, relance, nettoyage) vise le
+moteur qui sert la suite : `DOCKER_HOST` est ecrit une fois dans
+`fabsuite-ubuntu.env` par le helper, et les commandes du GUI l'exportent avant
+l'appel. Quand tout va bien, une commande n'ecrit rien.
+
+L'onglet Sante gagne un bouton **Domaine public**, a cote de **Verifier** : il
+ouvre la fenetre de configuration sur le champ « Domaine public des
+applications » et place le curseur dedans.
+
+### Interface du GUI — v2.21 (2026-12-11)
+
+Le GUI tient dans une seule fenetre : un menu lateral fixe de 248 px (etat du
+serveur puis sept vues — Sante, Installation, Sauvegardes, Alertes, Nettoyage,
+Canal beta, Journal) et une barre haute de 56 px avec le titre de la vue et la
+pastille d'etat globale. Le contenu ne defile que dans la vue courante. Sous
+900 px, le menu se replie en bouton hamburger. Chaque bloc existant garde son
+comportement ; seule sa place change.
+
+Dans l'onglet Installation, une frise numerote la procedure du serveur :
+envoi des fichiers, audit, nettoyage Docker, preparation de l'hote,
+reparation de l'environnement, securite des donnees, puis installation ou
+mise a jour. Chaque etape lance la meme action que le bouton d'origine,
+affiche une phrase courte et une infobulle ouverte au survol et au clavier.
+La preparation est commune au stable et a la beta. L'installation et la mise
+a jour portent sur le stable ; pour la beta, garder la preparation puis
+utiliser les boutons de la vue Canal beta.
+
+L'aperçu du champ « Domaine public des applications » montre les cinq adresses
+publiques, `fabhome` en tête.
+
+Le cache du lanceur passe en schema 23 : les fichiers beta et le GUI changes
+sont rettelecharges par `run_fabsuite_ssh.ps1 -Update`.
 
 ## Notes de version (popup « Nouveautés »)
 
@@ -244,8 +479,10 @@ Une entrée peut porter une clé `url` vers sa release GitHub (`releases/tag/<ap
 n'affiche « Voir la release » que si ce champ existe. Le générateur le renseigne pour la version
 publiée et pour celles qui ont un tag local, et `--sync-release-links` resynchronise un historique
 existant, de sorte qu'aucune version sans tag ne produise de lien mort.
-Les notes sont injectées en HTML : le gras `<strong>` est utilisé dans PretGo. L'historique est plafonné
-à 30 entrées par le générateur.
+Les notes sont injectées en HTML : le gras `<strong>` est utilisé dans PretGo. Le générateur conserve
+30 entrées par défaut (`--max-entries 30`). Pour garder tout l'historique, passer `--max-entries 0`
+(c'est ce que fait la synchronisation des liens dans `auto-release.yml`) : sans cette option, une
+régénération après la 30e version efface les notes les plus anciennes.
 
 ### Convention de tags
 
@@ -358,22 +595,37 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans FabHome, Fabtrack, PretGo et FabBoard. FabInventory conserve ses comptes (admin/technicien) mais applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes (admin/technicien) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
 
-Le compte est local à l'installation. Pour revenir au mot de passe de base, supprimer le fichier d'authentification de l'application puis redémarrer :
+Depuis le GUI SSH, utilisez la carte **Maintenance serveur — compte admin
+PretGo** (entre **Sauvegarde & restauration** et **Maintenance dossiers**).
+Elle demande la confirmation `PretGo`, propose un mot de passe saisi ou généré,
+et affiche le temporaire une seule fois. Les sessions admin existantes sont
+révoquées.
+
+Si le GUI est inaccessible, la commande SSH de secours reste disponible :
+
+Le CLI local remplace le mot de passe sans supprimer le fichier d'authentification, avec sauvegarde, audit sans secret et révocation des sessions :
 
 ```bash
-rm FabHome/data/admin_auth.json      # FabHome
-rm Fabtrack/data/admin_auth.json     # Fabtrack
-rm PretGo/data/admin_auth.json       # PretGo
-rm FabBoard/data/admin_auth.json     # FabBoard
+python3 suite_admin.py auth reset --app pretgo --generate --yes
 ```
 
-En Docker, le fichier se trouve dans le volume de données de l'application : `Fabtrack/docker-data/data/`, `PretGo/docker-data/data/`, `FabBoard/docker-data/data/` (ou les chemins `*_DATA_PATH` du `.env`). FabHome utilise le même dossier `FabHome/data` en local et en Docker.
+En Docker, ciblez le volume de données avec `--data-dir` : `Fabtrack/docker-data/data`, `PretGo/docker-data/data`, `FabBoard/docker-data/data` (ou les chemins `*_DATA_PATH` du `.env`). FabHome utilise `FabHome/data` en local et en Docker.
 
-FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`. Pour les autres applications, le changement de mot de passe reste disponible depuis leur page d'administration.
+Sur un serveur Ubuntu, PretGo expose la même opération sans Docker :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+La voie par email est un complément : le lien **Mot de passe oublié** de PretGo n'apparaît que si le SMTP et l'adresse de référence sont configurés ; un jeton est valable 15 minutes et à usage unique. Si le SMTP manque ou tombe, la commande `reset-password` reste disponible. La procédure détaillée est dans [`docs/RECUPERATION_ADMIN.md`](docs/RECUPERATION_ADMIN.md).
+
+FabInventory garde ses comptes dans sa base SQLite : la commande de réinitialisation est documentée dans `FabInventory/FabInventory/README.md`.
 
 ### Journal d'audit
 
@@ -436,6 +688,20 @@ PYTHONPATH="$PWD/tests" .venv/bin/coverage run -m unittest $modules
 ```
 
 Le seuil de couverture (60 %) et les modules mesurés sont définis dans `pyproject.toml`.
+
+### Chasseur de bugs
+
+`tools/bug_hunter/` rejoue des gestes du lycée puis un singe sur les applications,
+et écrit un rapport Markdown trié en bloquant / gênant / cosmétique. Chaque
+application tourne sur une copie locale, avec une base neuve effacée à la fin ;
+aucun email n'est envoyé et aucun bug n'est corrigé.
+
+```bash
+.venv/bin/python tools/bug_hunter/hunter.py
+```
+
+Voir `tools/bug_hunter/README.md` pour les options et `tools/bug_hunter/rapport-*.md`
+pour le dernier passage.
 
 ### Smoke test des cinq applications
 
@@ -507,6 +773,7 @@ publiées dans l'artefact `e2e-captures-<n>` (conservation 7 jours).
 | `version-consistency.yml` | fin de `Auto release`, manuel | Job « Versions et tags » (tests racine, changelogs, notes en attente, contrat FabSuite), matriciel « Tests Fabtrack / FabBoard / PretGo / FabHome / FabInventory », puis « Demarrage des cinq applications » qui installe les dépendances et exécute `smoke_test_apps.py` une fois les tests unitaires verts |
 | `auto-release.yml` | push sur `main` | Crée les tags `<app>-vX.Y.Z` et les releases manquantes avec le `GITHUB_TOKEN`, puis propose les liens `url` des notes dans une branche et une PR ; avec `AUTO_RELEASE_TOKEN`, les workflows `pull_request` se déclenchent et la PR s'auto-merge, sinon les trois checks sont lancés en diagnostic |
 | `github-release.yml` | push d'un tag `*-v*` | Publie la release dont le corps vient de `release_publish.py --tag … --output …` |
+| `dependency-audit.yml` | lundi 6h UTC (`schedule`) et manuel | `pip-audit` sur les cinq `requirements.txt` avec `constraints.txt` ; aucun déclencheur `pull_request`, donc une PR n'est jamais bloquée par une faille tierce |
 
 Les workflows sont **enchaînés** : `auto-release` crée les tags, puis `version-consistency`
 contrôle que chaque version publiée a bien le sien. Le contrôle n'est donc plus lancé sur le push
@@ -536,12 +803,99 @@ local. Tableau des réglages réellement lus par le code (hors Docker) :
 | FabBoard | 5580 | `FABBOARD_PORT`, `FABTRACK_URL`, `FABBOARD_FABTRACK_CACHE_TTL`, `FLASK_DEBUG` | `PORT` est **ignoré** : sans `FABBOARD_PORT`, l'app écoute sur 5580 |
 | PretGo | 5000 | — | Port fixé dans `app.py` (aucune variable de port) |
 | FabHome | 3000 | `PORT`, `FABHOME_APP_PORT` (prioritaire), `FABHOME_DB`, `FABHOME_DATA`, `FLASK_DEBUG` | Base `data/fabhome.db` et dossier `data/` par défaut, déplaçables par `FABHOME_DB`/`FABHOME_DATA` |
-| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `FLASK_DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+
+`FLASK_DEBUG` n'active le mode debug que s'il vaut exactement `1`, dans les cinq applications. Sans variable, ou avec `true`, `yes` ou `0`, la console Werkzeug reste coupée.
 
 Les cinq applications lisent aussi `FRAME_ANCESTORS` (origines séparées par des espaces ou des
 virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
 `FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
 uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
+
+Une session administrateur se ferme après **120 minutes sans activité** : un poste partagé ne garde
+pas une connexion ouverte, mais une fiche ou une mission se remplit sans être déconnecté en pleine
+saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête, `0` pour désactiver).
+À l'expiration, la connexion revient avec le message « Session expirée après inactivité.
+Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
+une activité.
+
+Les **réglages d'administration** ont leur propre verrou : y entrer redemande le mot de passe, et
+ce déverrouillage expire après **30 minutes** (`FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` pour
+désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par application :
+
+| Application | Zone des réglages |
+|---|---|
+| FabHome | page `/admin` ; écritures : `/api/settings`, `/api/config/`, `/api/groups`, `/api/links`, `/api/pages`, `/api/grid-widgets`, `/api/widgets`, `/api/upload/`, `/api/icons` |
+| Fabtrack | pages `/parametres`, `/setup`, `/export` ; écritures : `/api/settings/`, `/api/admin/`, `/api/backup/` |
+| PretGo | `/admin/reglages`, `/admin/champs-personnalises`, sauvegarde, restauration, remise à zéro, démonstration |
+| FabBoard | page `/parametres` ; écritures de `/api/parametres` |
+| FabInventory | page `/admin/settings` ; écran de déverrouillage `/admin/unlock` (même règle, compte propre) |
+
+Les lectures d'API qui alimentent un écran normal restent ouvertes (par exemple `/api/parametres`
+lue par le dashboard FabBoard) ; seules leurs écritures demandent le déverrouillage.
+Une session ouverte avant la mise à jour garde l'accès aux réglages jusqu'à sa prochaine
+connexion : personne n'est bloqué au déploiement.
+
+**Saisie jamais perdue** : les formulaires des cinq applications gardent leurs valeurs dans le
+stockage de l'onglet. Si la session expire pendant la saisie, le retour sur la page après
+reconnexion restaure les champs et rouvre la fenêtre concernée (« Saisie restaurée après
+reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), y compris
+pour un formulaire pleine page qui revient par une redirection, à la déconnexion et au plus tard
+après deux heures ; les mots de passe ne sont jamais conservés. Les écritures restent refusées
+sans session.
+
+### Mémoire des conteneurs
+
+Les fichiers Compose fixent une limite mémoire **par application**. Le plafond
+uniforme de 512 Mo était trop bas : sur `servlefchr`, `pretgo` occupait 497,6 Mo
+sur 512 (97 %) et le noyau l'a tué (code 137) le 10/12. Quatre processus
+`waitress-serve` ont été tués en 8 jours.
+
+| Application | Limite | Calcul |
+|---|---|---|
+| FabHome | 640 Mo | 43 Mo mesurés au repos, 73 Mo au pic local |
+| Fabtrack | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 44-46 Mo |
+| PretGo | 768 Mo | 497,6 Mo mesurés sur `servlefchr` + 54 % de marge |
+| FabBoard | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 46 Mo |
+| FabInventory | 768 Mo | service `waitress-serve` touché, non identifié un par un ; mesure locale 63-65 Mo (93 Mo au pic) |
+
+Les quatre processus tués sont des `waitress-serve` : seuls quatre des cinq
+services utilisent ce point d'entrée, mais le journal consulté ne dit pas
+lesquels. FabHome ne peut donc pas être déclarée indemne ; elle garde une limite
+plus basse parce que sa mesure locale est la plus basse.
+
+Les mesures locales viennent de `waitress` à 4 fils, au repos puis sous 40
+requêtes `GET /`, RSS lu dans `/proc/<pid>/status` (`VmRSS`, `VmHWM`). Elles
+servent de plancher : la mesure serveur de PretGo est dix fois plus haute, parce
+que la limite du conteneur compte aussi le cache de fichiers de la base et des
+modèles.
+
+`/tmp` est un `tmpfs` limité à **128 Mo**, qui compte dans cette limite : un
+export temporaire ne peut plus faire grossir le conteneur sans borne.
+
+Chaque limite est réglable sans éditer les fichiers Compose :
+
+```bash
+FABHOME_MEM_LIMIT=640m
+FABTRACK_MEM_LIMIT=768m
+PRETGO_MEM_LIMIT=768m
+FABBOARD_MEM_LIMIT=768m
+FABINVENTORY_MEM_LIMIT=768m
+```
+
+Les autres limites ne peuvent pas produire le code 137 : `cpus: 1.0` ralentit
+un conteneur sans le tuer, et `pids_limit: 256` reste très au-dessus des 5 ou 6
+fils d'un serveur `waitress` à 4 fils. Le noyau ne tue que sur la mémoire. Quand
+un conteneur sort avec le code 137 ou redémarre en boucle, le centre de
+contrôle l'écrit en français et nomme la variable à augmenter.
+
+Les Compose déposent aussi toutes les capacités (`cap_drop: [ALL]`) puis rendent
+au point d'entrée les quatre capacités minimales dont il a besoin (`CHOWN`,
+`DAC_OVERRIDE`, `SETGID`, `SETUID` pour le `chown` des volumes et `gosu`).
+L'image est montée en lecture seule ; seuls les volumes de données (`data`,
+`uploads`, `/data`) s'écrivent et `/tmp` est un `tmpfs`.
+`PretGo/docker-compose.dev.yml` reste sans ces limites : c'est un sur-couche de
+développement qui monte le code source.
 
 En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (variables du `.env`) :
 
@@ -552,6 +906,85 @@ En Docker, ce sont les ports **hôtes** de `docker-compose.yml` qui changent (va
 | pretgo | 5000 → 5000 | `PRETGO_PORT` |
 | fabboard | 5580 → 5580 | `FABBOARD_PORT` |
 | fabinventory | 5590 → 5590 | `FABINVENTORY_PORT` |
+
+### Adresses publiques et domaine
+
+Une seule variable règle l'adresse publique des cinq applications :
+
+| Variable | Rôle | Défaut | Si absente |
+|---|---|---|---|
+| `FABSUITE_DOMAINE` | Nom de domaine public, par exemple `mawheart.fr` | Vide | Les adresses locales `IP:port` restent utilisées |
+| `FABSUITE_EXPOSITION` | Mode d'exposition choisi dans le centre de contrôle : `local`, `https-local` ou `domaine` | Déduit de `FABSUITE_DOMAINE` | Le mode est déduit (domaine renseigné = `domaine`, sinon `local`), rien n'est écrit |
+
+Renseignée, chaque application déduit son adresse : `https://fabhome.<domaine>`
+pour FabHome, puis `https://fabtrack.<domaine>`, `https://pretgo.<domaine>`,
+`https://fabboard.<domaine>` et `https://fabinventory.<domaine>`. Le lanceur
+FabHome affiche ces liens, et l'URL de retour SSO est déduite quand
+`*_OIDC_REDIRECT_URL` est vide. Le centre de contrôle du GUI SSH montre les cinq
+adresses résolues (ligne « Adresses des applications »).
+
+Avec un domaine, les liens publics suivent le domaine. Sans domaine,
+`FABHOME_REGISTER_HOST` et les adresses `IP:port` continuent de faire comme
+avant. Seule l'URL de retour SSO écrite à la main (`*_OIDC_REDIRECT_URL`)
+garde la priorité : c'est un contrat avec le fournisseur d'identité. L'URL
+stockée dans `suite_apps.url` reste l'adresse interne que FabHome interroge ;
+elle est écrite par le helper d'installation, jamais saisie à la main.
+Changer d'exposition demande une ligne et un redémarrage, sans réinstallation.
+Détail :
+[`docs/MODES-INSTALLATION.md`](docs/MODES-INSTALLATION.md) §2.
+
+### Authentification unique FabDesk (OIDC, optionnel)
+
+Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par les cinq applications.
+FabInventory a son propre `oidc_routes.py`, qui appelle le même module sans recopier le protocole.
+**Sans configuration complète, le SSO
+reste inactif** : aucun bouton sur la page de connexion, routes `/oidc/*` en 404, connexion
+locale et déconnexion inchangées.
+
+| Variable | Rôle | Obligatoire | Défaut | Si absente ou invalide |
+|---|---|---|---|---|
+| `FABSUITE_OIDC_ENABLED` | Active le SSO ; valeurs `1`, `true`, `yes` ou `on`, sans tenir compte de la casse | Non | Vide, donc désactivé | Toute autre valeur laisse le SSO inactif |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC, lue via `.well-known/openid-configuration` | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client OIDC de l'application | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_CLIENT_SECRET` | Secret d'un client confidentiel ; vide pour un client public en PKCE seul | Non | Vide | Aucun secret n'est envoyé : le flux PKCE reste utilisé |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://`. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://<nom>.<domaine>/oidc/callback`) | Oui, si le SSO est activé et sans domaine | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvre la session d'administration | Non, mais sans lui aucun compte SSO n'administre | Vide | Le compte est authentifié puis refusé avec un message ; la connexion locale reste disponible |
+
+Exemple pour un lancement direct (sans Docker), avec un client par application :
+
+```dotenv
+FABSUITE_OIDC_ENABLED=1
+FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_CLIENT_ID=fabhome
+FABSUITE_OIDC_CLIENT_SECRET=change-me
+FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+```
+
+Ces variables sont lues dans l'environnement du processus, au démarrage. Sans Docker, un
+fichier `.env` n'est pas chargé automatiquement : exportez les variables dans le shell qui
+lance l'application (`set -a; . ./.env; set +a`).
+
+En Docker, les quatre valeurs communes se règlent une fois dans le `.env` :
+`FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` et
+`FABSUITE_OIDC_ADMIN_GROUP`. L'identifiant et l'URL de retour se règlent **par application** :
+`FABHOME_OIDC_CLIENT_ID` / `FABHOME_OIDC_REDIRECT_URL`, puis de même pour `FABTRACK_*`,
+`PRETGO_*` et `FABBOARD_*`. Le compose racine et les composes par application transmettent ces
+paires au conteneur sous les noms `FABSUITE_OIDC_CLIENT_ID` et
+`FABSUITE_OIDC_REDIRECT_URL` lus par le code. Le fichier doit être fourni au compose :
+
+```bash
+cp .env.example .env
+# renseigner les valeurs communes et la paire de chaque application
+docker compose --env-file .env up -d --build
+```
+
+Le modèle complet des noms Docker est dans `.env.example`. Pour une application seule, utiliser son compose et son `.env` :
+`cd FabHome && cp .env.example .env && docker compose --env-file .env up -d --build`.
+Laisser `FABSUITE_OIDC_ENABLED` vide ou à `0` conserve la connexion locale, et chaque
+application peut rester sans identifiant tant que le SSO n'est pas activé. Chaque `client_id`
+et chaque URL de retour doivent être déclarés à l'identique chez le fournisseur. Le secret
+reste dans l'environnement, jamais dans le dépôt ni dans la base.
 
 ### Symptômes courants
 
@@ -574,7 +1007,7 @@ chemins du conteneur. En local, pointez-les vers un dossier inscriptible :
 DB_PATH=./data/fabinventory.db UPLOAD_FOLDER=./data/uploads python3 app.py
 ```
 
-**`ModuleNotFoundError: No module named 'flask' / 'apscheduler' / 'caldav'`** — l'interpréteur utilisé
+**`ModuleNotFoundError: No module named 'flask' / 'apscheduler' / 'psutil'`** — l'interpréteur utilisé
 n'a pas les dépendances de l'application : créez un venv et installez le `requirements.txt` concerné
 (voir « Smoke test des cinq applications »). C'est le cas typique de PretGo, qui a besoin
 `d'apscheduler` en plus de Flask.
@@ -619,7 +1052,13 @@ données annule le snapshot.
 vérifications, et `manifest.json` détaille sources, tailles, empreintes SHA-256
 et résultat d'intégrité.
 - Un volume absent est un simple avertissement (application non installée) ; un
-snapshot sans aucune donnée est refusé.
+snapshot sans aucune donnée est refusé. Un dossier d'icônes FabHome vide est
+signalé comme normal (`INFO: aucune icone personnalisee`), pas comme une panne.
+- Sur le serveur, les fichiers créés par les conteneurs appartiennent à `app` et
+sont souvent en `0600` : si l'opérateur ne peut pas les lire, la sauvegarde
+relit la source via `docker exec --user app`, sans élargir les permissions de
+l'hôte. Si le conteneur est arrêté ou la lecture échoue, le snapshot échoue avec
+un message explicite au lieu de produire une archive vide.
 
 Avant d'écrire la moindre archive, un préflight vérifie que la destination est
 inscriptible (fichier sonde créé puis supprimé) et que le disque a assez de
@@ -648,9 +1087,14 @@ de rotation, pour qu'une série d'échecs n'efface pas l'historique sain.
 ```bash
 # relire un snapshot (manifeste, marqueur, sha256, archives, intégrité SQLite)
 ./fabsuite-ubuntu.sh verify --snapshot ~/backup-fabsuite/suite-2026-11-19-120000
-# contrôler tous les snapshots du dossier (exit 2 si l'un est invalide)
+# contrôler tous les snapshots du dossier (exit 3 si l'un est invalide)
 ./fabsuite-ubuntu.sh verify --all
 ./fabsuite-ubuntu.sh verify --all --dest /srv/sauvegardes
+# vérification lancée à la main : date aussi verify-manual.state pour le GUI
+./fabsuite-ubuntu.sh verify --all --manual
+# inventaire lecture seule, puis déplacement des invalides (jamais de rm)
+./fabsuite-ubuntu.sh quarantine --inventory
+./fabsuite-ubuntu.sh quarantine --confirm
 ```
 
 `verify` ne modifie rien : il recalcule les empreintes, relit chaque archive et
@@ -662,6 +1106,24 @@ Codes de sortie : `0` snapshots sains, `3` au moins un snapshot dégradé,
 `2` vérification impossible (arguments, dossier sans snapshot, module ancien).
 Cette distinction permet aux automatisations de ne signaler que les vraies
 dégradations.
+
+Les débris historiques se mettent de côté sans suppression :
+`quarantine --inventory` liste les invalides revalidés (nom, date, raison,
+taille) et `quarantine --confirm` les déplace dans `<racine>/invalides/`.
+`verify --all`, `report` et la rotation ne regardent que les dossiers directs
+de la racine ; les snapshots déplacés ne dégradent donc plus le statut. Un
+snapshot valide, le dernier valide, un lien symbolique ou une destination
+déjà présente sont refusés.
+
+Depuis le GUI, la mise de côté et la vérification se réparent d'elles-mêmes :
+si le `fabsuite-ubuntu.sh` du serveur est plus ancien que la fenêtre (réponse
+`unknown argument` ou `MISE A JOUR REQUISE`), le GUI envoie la version
+courante du helper et de `suite_backup.py`, puis relance l'action une seule
+fois. Si la copie distante reste ancienne, la boîte de dialogue indique
+« ↑ Upload fichiers » puis « Mettre à jour » ; la ligne technique reste dans
+le journal, jamais dans la fenêtre. Un helper serveur plus ancien que celui du
+GUI (comparaison de `HELPER_VERSION`) est aussi remplacé automatiquement avant
+la première action ; une version plus récente n'est jamais rétrogradée.
 
 ### Copier les sauvegardes hors-site
 
@@ -685,6 +1147,18 @@ dégradations.
   après chaque `backup` réussi. Un échec de la copie (disque absent, plein)
   n'invalide pas le snapshot local : il est signalé par `[copy] ATTENTION` et
   le code de sortie de `backup` reste 0.
+- Le poste Windows peut aussi **tirer** la copie : dans la carte « Copie hors-site »
+  du GUI, le poste lit en SFTP le dernier snapshot valide et le recopie dans le
+  dossier local choisi, à l'heure réglée (tâche planifiée du poste). Le serveur
+  n'écrit rien et l'état du voyant reste sur le poste ; un snapshot invalide
+  n'est jamais tiré.
+- La copie hors-site ne fait **jamais** partie de `update` : le snapshot pris
+  avant une mise à jour ne copie pas hors-site (`FABSUITE_BACKUP_SKIP_COPY=1`
+  en interne) et affiche seulement `[update] ATTENTION: copie hors-site non
+  incluse dans la mise à jour (avertissement seulement, aucun blocage)`. Un
+  disque hors-site absent, lent ou en échec ne retarde donc ni ne bloque la
+  mise à jour ; la copie reste assurée par le timer de sauvegarde ou le bouton
+  du GUI. Seul le précheck de sécurité des données bloque un `update`.
 
 ### Répéter une restauration (drill)
 
@@ -699,7 +1173,10 @@ réelle d'une reprise, sans toucher aux données en service. Le dossier d'essai
 n'est jamais conservé, même en cas d'échec. Sortie : `0` restauration d'essai
 réussie, `3` snapshot dégradé ou extraction refusée, `2` aucun snapshot valide.
 À planifier (une fois par mois par exemple) pour vérifier que les sauvegardes
-restent réellement restaurables.
+restent réellement restaurables. Le même test est disponible depuis le GUI :
+carte « Sauvegarde & restauration » → **Tester la restauration** (dernier
+snapshot valide, confirmation, résultat en clair avec les volumes restaurés et
+les bases contrôlées).
 
 ### Rapport et sauvegarde périmée
 
@@ -709,8 +1186,14 @@ restent réellement restaurables.
 ```
 
 `report` résume la racine sans rien modifier : nombre de snapshots valides et
-invalides, dernier snapshot valide et son âge, volume total, état de la copie
-hors-site (`a jour`, `absente`, `different de la source`).
+invalides, dernier snapshot valide et son âge, date depuis laquelle les
+sauvegardes sont cassées (`sauvegardes cassees depuis: aucune` si tout est
+sain, `aucun snapshot valide` si la racine est vide), volume total et état de
+la copie hors-site (`a jour`, `absente`, `different de la source`). Un
+marqueur `backup-failed` plus récent que le dernier snapshot valide force la
+date et le statut `ATTENTION`, même si un snapshot valide plus ancien existe.
+Tout échec de `./fabsuite-ubuntu.sh backup` (y compris un précheck ou un
+snapshot invalide sans manifeste) pose ce marqueur ; un succès le retire.
 
 `stale` pose le marqueur `~/backup-fabsuite/backup-stale` quand le dernier
 snapshot valide dépasse `FABSUITE_BACKUP_MAX_AGE_DAYS` jours (défaut 7, même
@@ -746,6 +1229,23 @@ Les horaires se personnalisent dans `fabsuite-ubuntu.env` :
 FABSUITE_BACKUP_ON_CALENDAR="*-*-* 03:30:00"   # syntaxe systemd OnCalendar
 FABSUITE_VERIFY_ON_CALENDAR="*-*-* 04:30:00"
 ```
+
+**Réglage depuis le GUI** : la carte « Sauvegarde & restauration » et le centre
+de contrôle ouvrent **Régler les heures**. On y choisit l'heure (HH:MM, heure du
+serveur) de la sauvegarde et de la vérification ; le GUI écrit
+`FABSUITE_BACKUP_ON_CALENDAR="*-*-* HH:MM:00"` (ou
+`FABSUITE_VERIFY_ON_CALENDAR`) puis réinstalle et réactive le timer
+correspondant. La confirmation affiche la prochaine exécution **relue depuis
+systemd**, et une heure invalide est refusée avant toute écriture.
+
+Les unités ajoutent `RandomizedDelaySec=30min` : l'exécution réelle tombe entre
+l'heure réglée et 30 minutes plus tard (03:30 → entre 03:30 et 04:00). C'est
+normal et affiché dans le centre de contrôle (`calendar=` et `randomized=` sont
+lus dans l'unité installée). Une « prochaine exécution » très différente de
+l'heure réglée (par exemple 08:50 pour un calendrier à 03:30) signifie qu'une
+**autre valeur est réellement installée** : `calendar=` montre le calendrier de
+l'unité, et le GUI l'affiche en clair (« tous les jours à HH:MM ») au lieu de
+laisser croire à un décalage.
 
 Le dossier des unités est `/etc/systemd/system` par défaut.
 `FABSUITE_SYSTEMD_UNIT_DIR` le remplace pour l'installation, la lecture d'état
@@ -821,8 +1321,12 @@ En plus des marqueurs, chaque exécution planifiée en échec (code non nul) peu
 envoyer une notification externe. Configurer dans `fabsuite-ubuntu.env` :
 
 ```bash
-# Webhook : POST JSON, curl requis (timeout 10 s)
-FABSUITE_NOTIFY_WEBHOOK_URL=https://hooks.exemple.invalid/fabsuite
+# Webhook (curl requis, timeout 10 s). Format du corps :
+FABSUITE_NOTIFY_WEBHOOK_URL=https://discord.com/api/webhooks/...
+FABSUITE_NOTIFY_FORMAT=discord     # discord | slack | generic
+FABSUITE_NOTIFY_PREFIX="[Atelier]" # facultatif, une ligne, 200 caracteres
+FABSUITE_NOTIFY_SUFFIX="Appeler Steven."
+FABSUITE_NOTIFY_MENTION=none       # none (defaut) | everyone | here
 # Email : necessite la commande mail ou sendmail sur l'hote
 FABSUITE_NOTIFY_EMAIL=admin@exemple.invalid
 ```
@@ -830,8 +1334,19 @@ FABSUITE_NOTIFY_EMAIL=admin@exemple.invalid
 Les deux cibles sont indépendantes et facultatives ; sans configuration,
 aucune tentative n'est faite (simple ligne `[notify]` dans le journal).
 
-- Webhook : `Content-Type: application/json`, corps
+- `FABSUITE_NOTIFY_FORMAT=discord` : `{"content":"..."}` — Discord refuse le
+  JSON générique avec une erreur 400 « Cannot send an empty message », le GUI
+  propose donc Discord dès qu'il reconnaît une URL `discord.com/api/webhooks`
+  et signale le cas « URL Discord + format générique » dans la carte
+  **Canaux d'alerte**.
+- `FABSUITE_NOTIFY_FORMAT=slack` : `{"text":"..."}`.
+- `FABSUITE_NOTIFY_FORMAT=generic` (défaut, rétrocompatible) :
   `{"service":"backup|verify","status":"failed","code":N,"host":"...","message":"..."}`.
+- Préfixe et suffixe libres entourent le message automatique (service, code,
+  hôte et renvoi `journalctl` restent lisibles).
+- `FABSUITE_NOTIFY_MENTION=everyone|here` ajoute `@everyone`/`@here` au message
+  de panne (Discord/Slack, et champ `message` en générique). Jamais actif par
+  défaut : une mention notifie tout le monde à l'heure de la panne.
 - Email : sujet `[FabLab Suite] <service> en echec (code N) - <hote>`, corps
   avec le renvoi vers `journalctl -u fabsuite-<service>.service`.
 - `verify` notifie aussi le code 2 (vérification impossible), pas seulement le
@@ -852,10 +1367,52 @@ exécutions suivantes en échec ne renvoient rien et journalisent seulement
   sain réinitialise l'anti-rebond du service correspondant via `notify-reset` ;
 - un envoi totalement échoué (webhook injoignable, `mail` absent) n'arme pas
   l'anti-rebond : la tentative est refaite à l'exécution suivante ;
-- `notify-status` donne les destinations configurées et l'état détaillé des
-  deux services (présence du fichier, horodatage de la dernière alerte, lien
-  symbolique), tel quel consommé par le bouton **État notifications** du GUI
-  SSH.
+- `notify-status` donne les destinations configurées, le format, la mention,
+  le préfixe/suffixe, le dernier test et l'état détaillé des deux services
+  (présence du fichier, horodatage de la dernière alerte, lien symbolique),
+  tel quel consommé par le bouton **État notifications** du GUI SSH.
+
+**Tester et voir le message avant de s'y fier** (GUI : boutons **Voir
+l'aperçu** et **Envoyer une alerte de test** dans la configuration des
+notifications) :
+
+```bash
+./fabsuite-ubuntu.sh notify-preview   # texte exact, @everyone affiché en clair
+./fabsuite-ubuntu.sh notify-test      # vrai envoi par webhook et/ou e-mail
+
+# Mêmes options sur les deux commandes : la sélection affichée prime sur le
+# fichier, sans l'écrire. Sans option, le fichier est relu.
+./fabsuite-ubuntu.sh notify-preview --format discord --mention none \
+    --prefix "[Atelier]" --suffix "Appeler Steven."
+./fabsuite-ubuntu.sh notify-test --format discord
+```
+
+- la fenêtre lit d'abord la configuration **enregistrée** (aller-retour SSH) :
+  « Voir l'aperçu » et « Envoyer une alerte de test » restent inactifs le
+  temps de cette lecture, puis partent avec le format enregistré. Si la
+  lecture échoue, le test repart sans sélection (le helper relit le
+  fichier) et la fenêtre dit pourquoi ; enregistrer est refusé tant que la
+  lecture n'a pas réussi, pour ne pas remplacer « Discord » par « JSON
+  générique » ;
+- l'aperçu et le test partent des **valeurs affichées** dans la fenêtre
+  (format, mention, préfixe, suffixe, URL), même avant enregistrement ;
+  l'aperçu écrit « Aperçu de la sélection en cours — pas encore enregistrée »
+  uniquement quand elles diffèrent du fichier, et nomme le corps envoyé
+  (« Discord (champ content) », « Slack (champ text) », JSON générique) ;
+- l'URL du webhook n'est jamais passée en argument : `notify-test` la lit sur
+  l'entrée standard (`--webhook-stdin`), donc elle n'apparaît pas dans `ps` ;
+- après enregistrement, le GUI relit le fichier et affiche la valeur qui a
+  réellement pris (« Format enregistré : Discord ») ; si elle n'a pas pris, il
+  nomme la clé, le contenu réel et les droits à vérifier au lieu d'annoncer un
+  succès ;
+- le test affiche `ok=1`, le code HTTP et un message lisible ; sans cible il
+  répond `Aucune cible configuree` au lieu d'échouer silencieusement ;
+- il écrit `~/backup-fabsuite/notify-test.state` (jamais
+  `notify-<service>.state`) : il **n'arme pas l'anti-rebond** des vraies alertes ;
+- il n'envoie **jamais** de mention réelle, même si `FABSUITE_NOTIFY_MENTION`
+  est réglé (le texte affiche `＠everyone` et le précise) ;
+- un test en échec laisse le canal en **orange/rouge** dans la carte
+  **Canaux d'alerte** (dernier test : HTTP/erreur), il n'est jamais vert.
 
 ```bash
 ./fabsuite-ubuntu.sh notify-reset --notify-service backup   # reautoriser une alerte
@@ -925,14 +1482,28 @@ recopier vers les chemins de données avant de redémarrer. Aucune donnée en
 place n'est écrasée par cette commande.
 
 `./fabsuite-ubuntu.sh update` prend automatiquement ce snapshot vérifié avant
-tout `git fetch/reset` et tout rebuild. Si le snapshot est invalide :
+tout `git fetch/reset` et tout rebuild. La copie hors-site est exclue de ce
+snapshot (simple avertissement, voir « Copier les sauvegardes hors-site ») :
+seul un snapshot local invalide arrête la mise à jour. **Si le snapshot est
+invalide, l'update s'arrête (code 2)**, y compris en mode non interactif :
 
-- en terminal interactif, l'opérateur doit confirmer la poursuite (`y`) ;
-- en mode non interactif (GUI/automatisation), l'update continue avec un
-avertissement explicite — comportement voulu pour ne pas bloquer une mise à
-jour urgente ;
-- `FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1` annule l'update dans ce cas ;
-- `FABSUITE_UPDATE_SKIP_BACKUP=1` désactive le snapshot automatique.
+- en terminal interactif, l'opérateur peut confirmer explicitement la poursuite
+  (`y`) ;
+- `FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1` autorise explicitement la
+  poursuite sans snapshot valide (dérogation nommée, jamais implicite) ;
+- `FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1` force le refus, même si une
+  dérogation interactive est possible ;
+- `FABSUITE_UPDATE_SKIP_BACKUP=1` désactive volontairement le snapshot
+  automatique.
+
+Pour installer un correctif de sauvegarde alors que le snapshot est déjà cassé,
+l'update doit être autorisé une fois explicitement :
+`FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1 ./fabsuite-ubuntu.sh update`.
+
+Le rapport `./fabsuite-ubuntu.sh report` indique `sauvegardes cassees depuis:`
+la date du premier snapshot invalide postérieur au dernier snapshot valide, ou
+celle du marqueur `backup-failed` s'il est plus récent, ou `aucune` si la
+sauvegarde est saine, ou `aucun snapshot valide` si aucun snapshot n'existe.
 
 ## Confidentialité et publication
 

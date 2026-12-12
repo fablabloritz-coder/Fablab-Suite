@@ -1,8 +1,11 @@
 """Contrat FabSuite : copies de `fabsuite_core` et manifestes des applications.
 
 Chaque application embarque sa propre copie de `fabsuite_core`. Ces tests
-verifient, sans Flask, que les copies ne divergent pas et que chaque manifeste
-declare les cles attendues avec la version du code.
+verifient que les copies ne divergent pas et que chaque manifeste declare les
+cles attendues avec la version du code.
+
+Flask doit etre installe : `fabsuite_core/identity.py` et `profile.py`
+l'importent au chargement, et le contrat charge ces modules reels.
 
 Le fichier ne suit pas le motif `test_*.py` (comme FabHome/tests/contract_fabsuite.py) :
 il s'execute explicitement avec
@@ -10,11 +13,16 @@ il s'execute explicitement avec
 """
 import ast
 import hashlib
+import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS = ("Fabtrack", "FabBoard", "PretGo", "FabHome")
+# FabInventory est un projet imbriqué : sa copie de `fabsuite_core` vit sous
+# `FabInventory/FabInventory/`. Les cinq copies doivent rester identiques.
+CORE_APPS = APPS + ("FabInventory/FabInventory",)
 MANIFEST_ROUTES = (
     "/api/fabsuite/manifest",
     "/api/fabsuite/health",
@@ -25,14 +33,24 @@ REQUIRED_MANIFEST_ARGS = ("app_id", "name", "version", "description")
 
 
 def core_files(app: str) -> dict[str, str]:
-    """Empreintes des fichiers partages de fabsuite_core pour une application."""
+    """Empreintes des fichiers partages de fabsuite_core pour une application.
+
+    Tous les fichiers comptent, pas seulement les modules Python : le
+    selecteur de profil embarque aussi son gabarit, son CSS et son JS, qui
+    doivent rester identiques dans les cinq copies.
+    """
     core = ROOT / app / "fabsuite_core"
     digests = {}
-    for path in sorted(core.glob("*.py")):
-        digests[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    version_file = core / "VERSION"
-    if version_file.is_file():
-        digests["VERSION"] = version_file.read_text(encoding="utf-8").strip()
+    for path in sorted(core.rglob("*")):
+        if not path.is_file():
+            continue
+        if "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
+        relatif = path.relative_to(core).as_posix()
+        if relatif == "VERSION":
+            digests[relatif] = path.read_text(encoding="utf-8").strip()
+        else:
+            digests[relatif] = hashlib.sha256(path.read_bytes()).hexdigest()
     return digests
 
 
@@ -67,7 +85,7 @@ class FabsuiteCoreCopiesTests(unittest.TestCase):
         reference = core_files(reference_app)
         self.assertTrue(reference, f"{reference_app} : fabsuite_core introuvable")
 
-        for app in APPS[1:]:
+        for app in CORE_APPS[1:]:
             with self.subTest(app=app):
                 self.assertEqual(
                     core_files(app), reference,
@@ -79,6 +97,256 @@ class FabsuiteCoreCopiesTests(unittest.TestCase):
         for route in MANIFEST_ROUTES:
             with self.subTest(route=route):
                 self.assertIn(route, manifest_source)
+
+
+def _pretgo_client_module():
+    """Charge le client commun depuis une copie vendored, sans réseau."""
+    path = ROOT / "FabBoard" / "fabsuite_core" / "pretgo_client.py"
+    spec = importlib.util.spec_from_file_location("_fabsuite_pretgo_contract", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+PRETGO = _pretgo_client_module()
+
+
+class PretGoClientContractTests(unittest.TestCase):
+    """Le client commun doit distinguer frais, cache et indisponible."""
+
+    TOURNEE = {
+        "date": "2026-12-07",
+        "at": "10:30",
+        "sort_mode": "salle",
+        "count": 2,
+        "total": 4,
+        "truncated": True,
+        "stops": [],
+        "mode": "instant",
+        "tournee_minutes": 45,
+        "pause_notice": {"active": False, "count": 0, "total": 4},
+    }
+    MENUS = {
+        "week_start": "2026-12-07",
+        "week_end": "2026-12-13",
+        "days": [{"date": "2026-12-07", "meals": []}],
+    }
+
+    def setUp(self):
+        self.now = 1000.0
+        self.calls = []
+        self.response = (200, self.TOURNEE, "")
+
+        def transport(url, headers, timeout):
+            self.calls.append((url, dict(headers), timeout))
+            return self.response
+
+        self.client = PRETGO.PretGoClient(
+            "http://pretgo:5000/",
+            "jeton-secret",
+            timeout=2,
+            cache_ttl=60,
+            stale_ttl=3600,
+            transport=transport,
+            clock=lambda: self.now,
+        )
+
+    def test_tournee_envoie_le_jeton_et_ne_reessaie_pas(self):
+        result = self.client.get_tournee(date="2026-12-07", tri="salle")
+
+        self.assertEqual(result.state, PRETGO.STATE_FRESH)
+        self.assertTrue(result.ok)
+        self.assertEqual(len(self.calls), 1)
+        url, headers, timeout = self.calls[0]
+        self.assertEqual(
+            url,
+            "http://pretgo:5000/api/fabsuite/tournee?date=2026-12-07&tri=salle",
+        )
+        self.assertEqual(headers["Authorization"], "Bearer jeton-secret")
+        self.assertEqual(timeout, 2)
+
+    def test_tournee_instantane_par_defaut_et_duree_optionnelle(self):
+        result = self.client.get_tournee(
+            date="2026-12-07",
+            duration=60,
+            day_start="09:00",
+            day_end="12:00",
+        )
+
+        self.assertTrue(result.ok)
+        url = self.calls[0][0]
+        self.assertIn("date=2026-12-07", url)
+        self.assertIn("duree=60", url)
+        self.assertIn("debut=09%3A00", url)
+        self.assertIn("fin=12%3A00", url)
+        # Aucun parametre de mode : c'est l'API qui decide du defaut instantane.
+        self.assertNotIn("mode=", url)
+
+    def test_tournee_avec_mode_inconnu_est_invalide(self):
+        self.response = (200, {**self.TOURNEE, "mode": "planning"}, "")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "invalid_response")
+
+    def test_cache_frais_evite_un_second_appel(self):
+        first = self.client.get_tournee(date="2026-12-07")
+        self.now += 30
+        second = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(first.state, PRETGO.STATE_FRESH)
+        self.assertEqual(second.state, PRETGO.STATE_FRESH)
+        self.assertTrue(second.from_cache)
+        self.assertEqual(second.age_seconds, 30)
+        self.assertEqual(second.data, first.data)
+
+    def test_repli_sur_la_derniere_donnee_avec_son_age(self):
+        self.client.get_tournee(date="2026-12-07")
+        self.now += 120
+        self.response = (None, None, "timed out")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_CACHE)
+        self.assertTrue(result.ok)
+        self.assertTrue(result.from_cache)
+        self.assertEqual(result.code, "timeout")
+        self.assertEqual(result.age_seconds, 120)
+        self.assertEqual(result.data["count"], 2)
+        self.assertIn("Dernière donnée connue", result.warning)
+
+    def test_indisponible_sans_cache(self):
+        self.response = (None, None, "connexion refusée")
+
+        result = self.client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertFalse(result.ok)
+        self.assertIsNone(result.data)
+        self.assertEqual(result.code, "unreachable")
+
+    def test_jeton_refuse_est_explicite(self):
+        self.response = (401, {"code": "unauthorized", "error": "jeton refusé"}, "HTTP 401")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "unauthorized")
+        self.assertEqual(result.status, 401)
+
+    def test_menu_interdit_est_explicite(self):
+        self.response = (
+            403,
+            {"code": "menu_forbidden", "error": "Menus non autorisés pour ce compte."},
+            "HTTP 403",
+        )
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "menu_forbidden")
+        self.assertEqual(result.status, 403)
+        self.assertIn("non autorisés", result.error)
+
+    def test_menus_ne_demande_jamais_la_semaine_suivante(self):
+        self.response = (200, self.MENUS, "")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_FRESH)
+        self.assertEqual(len(self.calls), 1)
+        url = self.calls[0][0]
+        self.assertEqual(url, "http://pretgo:5000/api/fabsuite/menus")
+        self.assertNotIn("week", url)
+        self.assertNotIn("next", url)
+
+    def test_configuration_absente_ne_contacte_pas_le_reseau(self):
+        client = PRETGO.PretGoClient("http://pretgo:5000", "", transport=self._fail)
+
+        result = client.get_tournee(date="2026-12-07")
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "not_configured")
+
+    def _fail(self, *args, **kwargs):  # pragma: no cover - ne doit pas être appelé
+        raise AssertionError("le transport ne doit pas être appelé")
+
+    def test_reponse_invalide_est_une_indisponibilite(self):
+        self.response = (200, {"inattendu": True}, "")
+
+        result = self.client.get_menus()
+
+        self.assertEqual(result.state, PRETGO.STATE_UNAVAILABLE)
+        self.assertEqual(result.code, "invalid_response")
+
+    def test_la_sortie_ne_contient_jamais_le_jeton(self):
+        self.response = (200, self.MENUS, "")
+        self.client.get_menus()
+        result = self.client.get_menus()
+
+        self.assertNotIn("jeton-secret", str(result.to_dict()))
+
+
+OIDC_API = (
+    "configuration_depuis_env",
+    "configuration_fournisseur",
+    "url_autorisation",
+    "url_deconnexion",
+    "echanger_code",
+    "verifier_id_token",
+    "identite_depuis_revendications",
+)
+
+
+def oidc_module(app: str):
+    """Charge la copie vendored du module OIDC d'une application, sans réseau."""
+    path = ROOT / app / "fabsuite_core" / "oidc.py"
+    spec = importlib.util.spec_from_file_location(f"_fabsuite_oidc_{app.lower()}", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class OidcModuleContractTests(unittest.TestCase):
+    """Le module OIDC est présent, identique et importable dans chaque app."""
+
+    def test_oidc_present_dans_les_cinq_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "oidc.py").read_bytes()
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "oidc.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/oidc.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/oidc.py diverge de {APPS[0]}",
+                )
+
+    def test_oidc_importable_et_inerte_dans_chaque_app(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                module = oidc_module(app)
+                for nom in OIDC_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+
+                # Sans activation, ou avec une configuration incomplète : None.
+                self.assertIsNone(module.configuration_depuis_env({}))
+                self.assertIsNone(
+                    module.configuration_depuis_env({"FABSUITE_OIDC_ENABLED": "1"})
+                )
+
+                config = module.configuration_depuis_env({
+                    "FABSUITE_OIDC_ENABLED": "1",
+                    "FABSUITE_OIDC_ISSUER": "https://auth.example/realms/test",
+                    "FABSUITE_OIDC_CLIENT_ID": "fabsuite",
+                    "FABSUITE_OIDC_REDIRECT_URL": "https://app.example/oidc/callback",
+                })
+                self.assertIsNotNone(config)
+                self.assertEqual(config.issuer, "https://auth.example/realms/test")
+                self.assertEqual(module.identite_depuis_revendications({}, config), None)
 
 
 class AdminAuthWiringTests(unittest.TestCase):
@@ -122,6 +390,126 @@ class ManifestDeclarationTests(unittest.TestCase):
             app_ids[app] = app_id_kw.value.value
 
         self.assertEqual(len(set(app_ids.values())), len(app_ids), f"app_id dupliqué : {app_ids}")
+
+
+IDENTITY_API = (
+    "current_identity",
+    "is_authenticated",
+    "require_authenticated",
+    "identity_from_session",
+    "initiales",
+    "Identity",
+)
+
+PROFILE_API = (
+    "create_profile_blueprint",
+    "construire_profil",
+    "url_avatar",
+    "nom_fichier_avatar",
+    "couleur_pastille",
+    "sso_disponible",
+)
+
+
+def identity_module(app: str):
+    """Charge la copie vendored du socle d'identité, sans requête ni réseau."""
+    path = ROOT / app / "fabsuite_core" / "identity.py"
+    spec = importlib.util.spec_from_file_location(
+        f"_fabsuite_identity_{app.lower()}", path
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class IdentityModuleContractTests(unittest.TestCase):
+    """Le socle d'identité est present, identique et inerte dans chaque app."""
+
+    def test_identity_present_dans_les_cinq_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "identity.py").read_bytes()
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "identity.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/identity.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/identity.py diverge de {APPS[0]}",
+                )
+
+    def test_identity_importable_et_inerte_dans_chaque_app(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                module = identity_module(app)
+                for nom in IDENTITY_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+
+                anonyme = module.identity_from_session({})
+                self.assertEqual(anonyme.source, module.SOURCE_ANONYMOUS)
+                self.assertFalse(anonyme.est_authentifie)
+                self.assertFalse(module.current_identity().est_authentifie)
+
+                local = module.identity_from_session(
+                    {"admin_logged_in": True, "admin_username": "Alice Fablab"}
+                )
+                self.assertEqual(local.source, module.SOURCE_LOCAL)
+                self.assertEqual(local.initiales, "AF")
+
+
+def profile_module(app: str):
+    """Charge la copie vendored du selecteur de profil, sans requete.
+
+    ``profile`` importe ``.identity`` : la copie est chargee comme un paquet
+    temporaire pour garder l'import relatif intact.
+    """
+    core = ROOT / app / "fabsuite_core"
+    nom = f"_fabsuite_profile_{app.lower()}"
+    spec = importlib.util.spec_from_file_location(
+        nom, core / "profile.py", submodule_search_locations=[str(core)]
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[nom] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class ProfileModuleContractTests(unittest.TestCase):
+    """Le selecteur de profil est present, identique et inerte partout."""
+
+    def test_profile_present_dans_les_cinq_copies(self):
+        reference = (ROOT / APPS[0] / "fabsuite_core" / "profile.py").read_bytes()
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "profile.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/profile.py manquant")
+                self.assertEqual(
+                    path.read_bytes(), reference,
+                    f"{app}/fabsuite_core/profile.py diverge de {APPS[0]}",
+                )
+
+    def test_gabarit_et_assets_presents_dans_chaque_copie(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                core = ROOT / app / "fabsuite_core"
+                for relatif in (
+                    "templates/fabsuite_profil/selecteur.html",
+                    "static/profil.css",
+                    "static/profil.js",
+                ):
+                    self.assertTrue((core / relatif).is_file(), f"{app} : {relatif} manquant")
+
+    def test_profile_importable_et_inerte_dans_chaque_app(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                module = profile_module(app)
+                for nom in PROFILE_API:
+                    self.assertTrue(callable(getattr(module, nom, None)), f"{app} : {nom} absent")
+                self.assertFalse(module.sso_disponible())
+                self.assertEqual(module.nom_fichier_avatar("admin"), "admin")
+                self.assertEqual(
+                    module.couleur_pastille("admin"),
+                    module.couleur_pastille("admin"),
+                )
 
 
 if __name__ == "__main__":

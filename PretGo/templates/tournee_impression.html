@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournée du {{ modele.date }} (imprimable)</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tournee-impression.css') }}">
+</head>
+<body>
+<main class="sheet" aria-label="Feuille de tournée imprimable">
+    {% if error %}
+    <article class="page page-first">
+        <header class="page-head doc-head">
+            <p class="sheet-kicker">PretGo · Feuille de tournée</p>
+            <h1 class="sheet-title">Tournée du {{ modele.date }}</h1>
+            {% if modele.etablissement %}
+            <p class="sheet-etablissement">{{ modele.etablissement }}</p>
+            {% endif %}
+        </header>
+        <section class="notice" role="status">
+            <strong>Tournée indisponible.</strong>
+            <p>{{ error }}</p>
+            <p>Impossible de produire la feuille pour cette date et cette heure.</p>
+        </section>
+    </article>
+    {% elif not modele.pages %}
+    <article class="page page-first">
+        <header class="page-head doc-head">
+            <p class="sheet-kicker">PretGo · Feuille de tournée</p>
+            <h1 class="sheet-title">Tournée du {{ modele.date }}</h1>
+            {% if modele.etablissement %}
+            <p class="sheet-etablissement">{{ modele.etablissement }}</p>
+            {% endif %}
+            {% include "tournee_impression_entete.html" %}
+        </header>
+        <section class="empty-state" role="status">
+            <strong>Aucun élève à retrouver en cours sur cette journée.</strong>
+            <p>La feuille est vide pour cette date.</p>
+        </section>
+    </article>
+    {% else %}
+    {% for page in modele.pages %}
+    <article class="page{% if page.premiere %} page-first{% endif %}">
+        {% if page.premiere %}
+        <header class="page-head doc-head">
+            <p class="sheet-kicker">PretGo · Feuille de tournée</p>
+            <h1 class="sheet-title">Tournée du {{ modele.date }}</h1>
+            {% if modele.etablissement %}
+            <p class="sheet-etablissement">{{ modele.etablissement }}</p>
+            {% endif %}
+            {% include "tournee_impression_entete.html" %}
+        </header>
+        {% else %}
+        <header class="page-head suite-head">
+            <p class="suite-title">Tournée (suite)</p>
+            <p class="suite-meta">
+                <span>{{ modele.date }}</span>
+                {% if modele.etablissement %}<span>{{ modele.etablissement }}</span>{% endif %}
+                <span>{{ modele.nb_arrets }} arrêts · {{ modele.nb_eleves }} élèves</span>
+            </p>
+        </header>
+        {% endif %}
+
+        <div class="page-body">
+            {% for section in page.sections %}
+            <section class="zone">
+                <h2 class="zone-title">
+                    {{ section.zone }}{% if section.suite %} <span class="zone-suite">(suite)</span>{% endif %}
+                </h2>
+                <p class="zone-recap">{{ section.recap }}</p>
+                {% if section.type == 'sans_salle' %}
+                <table class="sheet-table sans-salle-table">
+                    <colgroup>
+                        <col class="col-fait">
+                        <col class="col-personne">
+                        <col class="col-classe">
+                        <col class="col-materiel">
+                        <col class="col-motif">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th scope="col">Fait</th>
+                            <th scope="col">Personne</th>
+                            <th scope="col">Classe / fonction</th>
+                            <th scope="col">Matériel</th>
+                            <th scope="col">Motif</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in section.rows %}
+                        <tr>
+                            <td class="col-fait">
+                                <span class="checkbox" aria-hidden="true"></span>
+                                <span class="check-label">À cocher</span>
+                            </td>
+                            <td class="col-personne"><span class="cell student-name">{{ row.personne }}</span></td>
+                            <td class="col-classe"><span class="cell">{{ row.classe }}</span></td>
+                            <td class="col-materiel"><span class="cell cell-break">{{ row.materiel }}</span></td>
+                            <td class="col-motif"><span class="cell">{{ row.motif }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <table class="sheet-table">
+                    <colgroup>
+                        <col class="col-fait">
+                        <col class="col-heure">
+                        <col class="col-salle">
+                        <col class="col-professeur">
+                        <col class="col-classe">
+                        <col class="col-eleve">
+                        <col class="col-materiel">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th scope="col">Fait</th>
+                            <th scope="col">Heure</th>
+                            <th scope="col">Salle</th>
+                            <th scope="col">Professeur</th>
+                            <th scope="col">Classe</th>
+                            <th scope="col">Élève</th>
+                            <th scope="col">Matériel</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in section.rows %}
+                        <tr>
+                            <td class="col-fait">
+                                <span class="checkbox" aria-hidden="true"></span>
+                                <span class="check-label">À cocher</span>
+                            </td>
+                            <td class="col-heure">{{ row.heure }}</td>
+                            <td class="col-salle"><span class="cell cell-break">{{ row.salle }}</span></td>
+                            <td class="col-professeur"><span class="cell">{{ row.professeur }}</span></td>
+                            <td class="col-classe"><span class="cell">{{ row.classe }}</span></td>
+                            <td class="col-eleve"><span class="cell student-name">{{ row.eleve }}</span></td>
+                            <td class="col-materiel"><span class="cell cell-break">{{ row.materiel }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </section>
+            {% endfor %}
+        </div>
+
+        <footer class="page-foot">
+            <span class="foot-left">
+                {{ modele.etablissement or 'PretGo' }} · {{ modele.date }}
+            </span>
+            <span class="foot-right">page {{ page.numero }} / {{ page.total }}</span>
+        </footer>
+    </article>
+    {% endfor %}
+    {% endif %}
+</main>
+</body>
+</html>

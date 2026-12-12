@@ -1,0 +1,226 @@
+/* Mouvements communs FabLab Suite.
+   Huit mouvements reutilisables, 120 a 160 ms. Aucune boucle.
+   Tout se coupe si le systeme demande moins d'animations.
+   Les couleurs et les tailles restent dans fabsuite-tokens.css. */
+
+/* 1. Bouton : ombre douce au survol, appui de 1 px. */
+.fs-anim-bouton {
+    transition:
+        transform var(--fs-motion, 140ms) ease,
+        box-shadow var(--fs-motion, 140ms) ease,
+        border-color var(--fs-motion, 140ms) ease,
+        background-color var(--fs-motion, 140ms) ease;
+}
+
+.fs-anim-bouton:hover {
+    box-shadow: var(--fs-shadow-soft, 0 2px 8px rgba(41, 45, 48, 0.08));
+}
+
+.fs-anim-bouton:active {
+    transform: translateY(1px) scale(0.99);
+}
+
+.fs-anim-bouton:focus-visible {
+    outline: 2px solid var(--fs-app-inventory-strong, #9a3412);
+    outline-offset: 2px;
+}
+
+/* 2 et 7. Carte et raccourci : monte de 2 px, pose une ombre. */
+.fs-anim-carte {
+    transition:
+        transform var(--fs-motion, 140ms) ease,
+        box-shadow var(--fs-motion, 140ms) ease,
+        border-color var(--fs-motion, 140ms) ease;
+}
+
+.fs-anim-carte:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--fs-shadow-card, 0 6px 18px rgba(41, 45, 48, 0.09));
+    border-color: var(--fs-border-strong, #d6dae1);
+}
+
+/* 3. Menu : glisse de 6 px, le chevron pivote. */
+.fs-anim-menu {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition:
+        opacity var(--fs-motion, 140ms) ease,
+        transform var(--fs-motion, 140ms) ease;
+}
+
+.fs-anim-menu.fs-ouvert {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.fs-anim-chevron {
+    display: inline-block;
+    transition: transform var(--fs-motion, 140ms) ease;
+}
+
+.fs-anim-chevron.fs-ouvert {
+    transform: rotate(180deg);
+}
+
+/* 4. Pastille d'alerte : arrive avec un rebond, puis une seule onde. */
+@keyframes fs-anim-pop {
+    0% {
+        transform: scale(0.6);
+        opacity: 0;
+    }
+
+    60% {
+        transform: scale(1.08);
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes fs-anim-onde {
+    0% {
+        opacity: 0.55;
+        transform: scale(0.9);
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+.fs-anim-pastille.fs-joue {
+    animation: fs-anim-pop var(--fs-motion-alerte, 160ms)
+        cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+
+.fs-anim-onde {
+    position: relative;
+}
+
+.fs-anim-onde::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.fs-anim-onde.fs-joue::after {
+    animation: fs-anim-onde var(--fs-motion-onde, 900ms) ease-out;
+}
+
+/* 5. Notification : entre par la droite. */
+@keyframes fs-anim-glisse {
+    from {
+        opacity: 0;
+        transform: translateX(16px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.fs-anim-notif {
+    opacity: 0;
+}
+
+.fs-anim-notif.fs-joue {
+    animation: fs-anim-glisse var(--fs-motion-slow, 160ms) ease-out forwards;
+}
+
+/* 6. Changement de page : fondu de 8 px vers le haut. */
+@keyframes fs-anim-monte {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.fs-anim-page {
+    opacity: 1;
+}
+
+/* Pas de `forwards` : un `transform` conserve cree un contexte
+   d'empilement, et les modales Bootstrap ouvertes dans <main> passent
+   alors sous leur propre voile. La derniere image vaut l'etat normal. */
+.fs-anim-page.fs-joue {
+    animation: fs-anim-monte var(--fs-motion-slow, 160ms) ease-out;
+}
+
+/* 8. Onglets d'en-tete : le fond de l'onglet actif glisse vers le nouveau.
+   Le conteneur porte la classe `.fs-onglets`, le fond mobile est un enfant
+   `.fs-onglets-fond`. `fabsuite-anim.js` le place ; sans lui, l'onglet actif
+   garde son propre fond et rien ne change. */
+.fs-onglets {
+    position: relative;
+    isolation: isolate;
+}
+
+.fs-onglets-fond {
+    position: absolute;
+    left: 0;
+    top: var(--fs-onglet-y, 0px);
+    z-index: -1;
+    width: var(--fs-onglet-l, 0px);
+    height: var(--fs-onglet-h, 0px);
+    border-radius: var(--fs-onglet-rayon, 8px);
+    background: var(--fs-onglet-couleur, rgba(255, 255, 255, 0.18));
+    transform: translateX(var(--fs-onglet-x, 0px));
+    opacity: var(--fs-onglet-visible, 0);
+    pointer-events: none;
+    transition:
+        transform var(--fs-motion, 140ms) ease,
+        width var(--fs-motion, 140ms) ease,
+        height var(--fs-motion, 140ms) ease,
+        opacity var(--fs-motion, 140ms) linear;
+}
+
+/* Le fond mobile est pose : l'onglet actif ne peint plus le sien. */
+.fs-onglets[data-fs-onglets-pret="1"] .active {
+    background-color: transparent !important;
+    border-color: transparent !important;
+}
+
+/* Rien ne bouge si le systeme demande moins d'animations. */
+@media (prefers-reduced-motion: reduce) {
+    .fs-anim-bouton,
+    .fs-anim-carte,
+    .fs-anim-menu,
+    .fs-anim-chevron,
+    .fs-anim-notif,
+    .fs-anim-page,
+    .fs-anim-pastille,
+    .fs-anim-onde,
+    .fs-anim-onde::after,
+    .fs-onglets-fond {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .fs-anim-bouton:active,
+    .fs-anim-carte:hover {
+        transform: none;
+    }
+
+    /* Sans animation, le contenu reste visible et lisible. */
+    .fs-anim-notif,
+    .fs-anim-page {
+        opacity: 1;
+    }
+}

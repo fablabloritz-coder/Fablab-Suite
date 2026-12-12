@@ -116,6 +116,434 @@ def vieillir_snapshot(dossier, jours):
     )
 
 
+class PermissionLectureTest(unittest.TestCase):
+    """Fichiers app:app 0600 : secours par conteneur, sans elargir les droits."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.host = self.root / "host"
+        self.conteneur = self.root / "conteneur"
+        self.dest = self.root / "sauvegardes"
+        self.host.mkdir()
+        self.conteneur.mkdir()
+        self.faux_bin = self.root / "bin"
+        self.faux_bin.mkdir()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _source_illisible(self):
+        """Meme contenu cote hote (0000) et cote conteneur (lisible par app)."""
+        (self.host / "admin_auth.json").write_text('{"hash": "scrypt"}\n', encoding="utf-8")
+        (self.host / "admin_auth.json").chmod(0)
+        creer_base(self.conteneur / "fabtrack.db", ("alpha",))
+        (self.conteneur / "admin_auth.json").write_text(
+            '{"hash": "scrypt"}\n', encoding="utf-8"
+        )
+        return suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+    def _faux_docker(self, code=0, fake_source=None, fake_find=False):
+        """`docker exec` simule : le conteneur lit un deuxieme dossier lisible."""
+        script = self.faux_bin / "docker"
+        script.write_text(
+            "#!" + (shutil.which("python3") or "/usr/bin/python3") + "\n"
+            "import os, subprocess, sys\n"
+            "args = sys.argv[1:]\n"
+            "with open(os.environ['FAKE_DOCKER_LOG'], 'a', encoding='utf-8') as journal:\n"
+            "    journal.write(' '.join(args) + '\\n')\n"
+            "source = os.environ['FAKE_SOURCE']\n"
+            "if 'du' in args:\n"
+            "    total = sum(p.stat().st_size for p in __import__('pathlib').Path(source).rglob('*') if p.is_file())\n"
+            "    print(total, args[-1])\n"
+            "    raise SystemExit(0)\n"
+            "if 'test' in args:\n"
+            "    raise SystemExit(0)\n"
+            "if 'find' in args:\n"
+            "    if os.environ.get('FAKE_FIND') == '1':\n"
+            "        print(source + '/icone.svg')\n"
+            "    raise SystemExit(0)\n"
+            f"if {code}:\n"
+            "    print('Permission denied (simule)', file=sys.stderr)\n"
+            f"    raise SystemExit({code})\n"
+            "index = args.index('python3')\n"
+            "reste = args[index + 1:]\n"
+            "dernier = reste[-1]\n"
+            "if os.path.isdir(source):\n"
+            "    suffixe = dernier.split('/app/data/', 1)[1] if '/app/data/' in dernier else ''\n"
+            "    dernier = os.path.join(source, suffixe) if suffixe else source\n"
+            "else:\n"
+            "    dernier = source\n"
+            "reste[-1] = dernier\n"
+            "script = sys.stdin.buffer.read()\n"
+            "raise SystemExit(subprocess.run([sys.executable, *reste], input=script).returncode)\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        self.journal = self.root / "docker.log"
+        return mock.patch.dict(
+            os.environ,
+            {
+                "PATH": f"{self.faux_bin}:{os.environ['PATH']}",
+                "FAKE_SOURCE": str(fake_source or self.conteneur),
+                "FAKE_DOCKER_LOG": str(self.journal),
+                "FAKE_FIND": "1" if fake_find else "0",
+            },
+        )
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_fichiers_app_0600_reussissent_via_le_conteneur(self):
+        source = self._source_illisible()
+        with self._faux_docker():
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+        self.assertTrue((resultat.directory / "snapshot.ok").is_file())
+        archive = resultat.directory / "Fabtrack-data.tgz"
+        with tarfile.open(archive, "r:gz") as tar:
+            noms = {membre.name for membre in tar}
+        self.assertIn("Fabtrack/data/admin_auth.json", noms)
+        self.assertIn("Fabtrack/data/fabtrack.db", noms)
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user app -i fabtrack python3 - Fabtrack data /app/data", appels
+        )
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_base_sqlite_0000_bascule_sur_le_conteneur(self):
+        creer_base(self.host / "fabtrack.sqlite", ("alpha",))
+        (self.host / "fabtrack.sqlite").chmod(0)
+        creer_base(self.conteneur / "fabtrack.sqlite", ("alpha", "beta"))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        with self._faux_docker():
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+        self.assertTrue((resultat.directory / "snapshot.ok").is_file())
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_base_sqlite_0000_sans_conteneur_echoue_proprement(self):
+        creer_base(self.host / "fabtrack.sqlite", ("alpha",))
+        (self.host / "fabtrack.sqlite").chmod(0)
+        source = suite_backup.Source("Fabtrack", "data", self.host)
+
+        resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertTrue(
+            any("SQLite" in erreur for erreur in resultat.errors), resultat.errors
+        )
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_sous_dossier_0000_bascule_sur_le_conteneur(self):
+        self._source_illisible()
+        prive = self.host / "prive"
+        prive.mkdir()
+        (prive / "secret.bin").write_bytes(b"secret")
+        prive.chmod(0)
+        (self.conteneur / "prive").mkdir()
+        (self.conteneur / "prive" / "secret.bin").write_bytes(b"secret")
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        with self._faux_docker():
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_source_fichier_unique_0000_bascule_sur_le_conteneur(self):
+        creer_base(self.host / "fabtrack.sqlite", ("alpha",))
+        (self.host / "fabtrack.sqlite").chmod(0)
+        creer_base(self.conteneur / "fabtrack.sqlite", ("alpha",))
+        source = suite_backup.Source(
+            "Fabtrack",
+            "data",
+            self.host / "fabtrack.sqlite",
+            "fabtrack",
+            "/app/data/fabtrack.sqlite",
+        )
+
+        with self._faux_docker(fake_source=self.conteneur / "fabtrack.sqlite"):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_chemin_hote_absent_mais_visible_dans_le_conteneur(self):
+        creer_base(self.conteneur / "fabtrack.db", ("alpha",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host / "absent", "fabtrack", "/app/data"
+        )
+
+        with self._faux_docker():
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertTrue(resultat.manifest["sources"][0]["exists"])
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_archive_conteneur_garde_les_ecritures_recentes_du_wal(self):
+        """La voie archive complete conteneur snapshot aussi les bases WAL."""
+        conteneur_db = self.conteneur / "fabtrack.db"
+        creer_base(conteneur_db, ("ancien",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host / "absent", "fabtrack", "/app/data"
+        )
+
+        conn = sqlite3.connect(conteneur_db)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute(
+                "INSERT INTO Personnes (nom) VALUES ('wal-archive-conteneur')"
+            )
+            conn.commit()
+            self.assertTrue(Path(str(conteneur_db) + "-wal").exists())
+
+            with self._faux_docker(fake_source=self.conteneur):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+            self.assertEqual(resultat.status, "ok", resultat.errors)
+            entree = resultat.manifest["sources"][0]
+            self.assertEqual(entree["reader"], "conteneur")
+            verification = suite_backup.verifier_snapshot(resultat.directory)
+            self.assertTrue(verification.ok, verification.errors)
+            self.assertEqual(verification.verified_databases, 1)
+
+            archive = resultat.directory / "Fabtrack-data.tgz"
+            restauration = self.root / "restauration-wal-archive-conteneur"
+            extraire(archive, restauration)
+            copie = restauration / "Fabtrack" / "data" / "fabtrack.db"
+            conn_copie = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in conn_copie.execute(
+                        "SELECT nom FROM Personnes ORDER BY id"
+                    )
+                ]
+            finally:
+                conn_copie.close()
+            self.assertEqual(valeurs, ["ancien", "wal-archive-conteneur"])
+        finally:
+            conn.close()
+
+    def test_conteneur_arrete_n_est_pas_une_source_absente(self):
+        script = self.faux_bin / "docker"
+        script.write_text(
+            "#!" + (shutil.which("python3") or "/usr/bin/python3") + "\n"
+            "import sys\n"
+            "print('Error response from daemon: Container fabtrack is not running',\n"
+            "      file=sys.stderr)\n"
+            "raise SystemExit(1)\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host / "absent", "fabtrack", "/app/data"
+        )
+        with mock.patch.dict(
+            os.environ, {"PATH": f"{self.faux_bin}:{os.environ['PATH']}"}
+        ):
+            with self.assertRaises(suite_backup.SnapshotError) as contexte:
+                suite_backup.creer_snapshot([source], self.dest)
+        self.assertIn("is not running", str(contexte.exception))
+
+    def test_docker_bloque_echoue_au_lieu_de_bloquer_le_timer(self):
+        script = self.faux_bin / "docker"
+        script.write_text(
+            "#!" + (shutil.which("python3") or "/usr/bin/python3") + "\n"
+            "import time\ntime.sleep(5)\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host / "absent", "fabtrack", "/app/data"
+        )
+        with mock.patch.dict(
+            os.environ, {"PATH": f"{self.faux_bin}:{os.environ['PATH']}"}
+        ), mock.patch.object(suite_backup, "DELAI_DOCKER_COURT", 0.05):
+            with self.assertRaises(suite_backup.SnapshotError) as contexte:
+                suite_backup.creer_snapshot([source], self.dest)
+        self.assertIn("expiree", str(contexte.exception))
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_fichiers_app_0600_sans_conteneur_echouent_avec_un_message_clair(self):
+        self._source_illisible()
+        source = suite_backup.Source("Fabtrack", "data", self.host)
+
+        resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertTrue(
+            any("lecture refusee" in erreur for erreur in resultat.errors),
+            resultat.errors,
+        )
+        self.assertTrue(
+            any("app:app 0600" in erreur for erreur in resultat.errors),
+            resultat.errors,
+        )
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_echec_du_secours_conteneur_est_explicite(self):
+        source = self._source_illisible()
+        with self._faux_docker(code=1):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertTrue(
+            any("lecture via le conteneur fabtrack impossible" in erreur for erreur in resultat.errors),
+            resultat.errors,
+        )
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_base_wal_app_0600_garde_les_ecritures_recentes_via_le_conteneur(self):
+        """Le snapshot conteneur lit le WAL d'une base que l'hote ne peut ouvrir."""
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("ancien",))
+        host_db.chmod(0)
+        conteneur_db = self.conteneur / "fabtrack.db"
+        creer_base(conteneur_db, ("ancien",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        conn = sqlite3.connect(conteneur_db)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute(
+                "INSERT INTO Personnes (nom) VALUES ('wal-recent')"
+            )
+            conn.commit()
+            self.assertTrue(Path(str(conteneur_db) + "-wal").exists())
+
+            with self._faux_docker(fake_source=conteneur_db):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+            self.assertEqual(resultat.status, "ok", resultat.errors)
+            entree = resultat.manifest["sources"][0]
+            self.assertEqual(entree["reader"], "conteneur")
+            self.assertEqual(
+                entree["sqlite_readers"],
+                [
+                    {
+                        "member": "Fabtrack/data/fabtrack.db",
+                        "reader": "conteneur",
+                    }
+                ],
+            )
+            verification = suite_backup.verifier_snapshot(resultat.directory)
+            self.assertTrue(verification.ok, verification.errors)
+            self.assertEqual(verification.verified_databases, 1)
+
+            archive = resultat.directory / "Fabtrack-data.tgz"
+            with tarfile.open(archive, "r:gz") as tar:
+                noms = tar.getnames()
+            self.assertFalse(
+                any(nom.endswith(("-wal", "-shm")) for nom in noms), noms
+            )
+
+            restauration = self.root / "restauration-wal-conteneur"
+            extraire(archive, restauration)
+            copie = restauration / "Fabtrack" / "data" / "fabtrack.db"
+            conn_copie = sqlite3.connect(copie)
+            try:
+                valeurs = [
+                    ligne[0]
+                    for ligne in conn_copie.execute(
+                        "SELECT nom FROM Personnes ORDER BY id"
+                    )
+                ]
+            finally:
+                conn_copie.close()
+            self.assertEqual(valeurs, ["ancien", "wal-recent"])
+        finally:
+            conn.close()
+
+    @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
+    def test_echec_snapshot_sqlite_conteneur_est_explicite_et_sans_copie_brute(self):
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("alpha",))
+        host_db.chmod(0)
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+
+        with self._faux_docker(code=1):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+        self.assertFalse((resultat.directory / "Fabtrack-data.tgz").exists())
+        detail = " ".join(resultat.errors)
+        self.assertIn("fabtrack.db", detail)
+        self.assertIn("conteneur fabtrack", detail)
+        self.assertIn("inscriptible par l'utilisateur app", detail)
+        self.assertIn("aucune copie brute", detail)
+
+    def test_icones_vides_avec_fichiers_dans_le_conteneur_signalent_un_chemin_faux(self):
+        icons = self.host / "icons"
+        icons.mkdir()
+        source = suite_backup.Source(
+            "FabHome", "icons", icons, "fabhome", "/app/static/icons"
+        )
+
+        with self._faux_docker(fake_find=True):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertTrue(
+            any("FABHOME_ICONS_PATH" in erreur for erreur in resultat.errors),
+            resultat.errors,
+        )
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+
+    def test_icones_vides_sont_informees_sans_alerte(self):
+        data = self.root / "fabhome/data"
+        icons = self.root / "fabhome/icons"
+        data.mkdir(parents=True)
+        icons.mkdir()
+        (data / "config.json").write_text('{"ok": true}\n', encoding="utf-8")
+        commande = [
+            sys.executable,
+            str(ROOT / "suite_backup.py"),
+            "snapshot",
+            "--dest",
+            str(self.dest),
+            "--source",
+            f"FabHome|data|{data}",
+            "--source",
+            f"FabHome|icons|{icons}",
+        ]
+
+        processus = subprocess.run(
+            commande, capture_output=True, text=True, encoding="utf-8", timeout=60
+        )
+        sortie = processus.stdout + processus.stderr
+
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn(
+            "[backup] INFO: FabHome icons: aucune icone personnalisee", sortie
+        )
+        self.assertNotIn("[backup] ATTENTION: FabHome icons", sortie)
+
+
 class SnapshotTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -381,7 +809,7 @@ class HelperIntegrationTest(unittest.TestCase):
 class UpdateSnapshotTest(unittest.TestCase):
     """Le helper prend un snapshot verifie avant update, avec issue explicite."""
 
-    def _preparer(self, racine, *, corrompue=False, checkout=True):
+    def _preparer(self, racine, *, corrompue=False, checkout=True, copie_hors_site=None):
         install = racine / "suite"
         install.mkdir()
         shutil.copy2(ROOT / "suite_backup.py", install / "suite_backup.py")
@@ -408,6 +836,11 @@ class UpdateSnapshotTest(unittest.TestCase):
                     "FABHOME_DATA_PATH=./data",
                     "FABHOME_ICONS_PATH=./icons",
                     f"FABSUITE_BACKUP_DIR={racine / 'backups'}",
+                    (
+                        f"FABSUITE_BACKUP_COPY_DIR={copie_hors_site}"
+                        if copie_hors_site
+                        else ""
+                    ),
                     "",
                 )
             ),
@@ -459,6 +892,11 @@ class UpdateSnapshotTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             racine = Path(tmp)
             installer, env_file, faux_bin = self._preparer(racine)
+            (racine / "backups").mkdir()
+            (racine / "backups" / "backup-failed").write_text(
+                "ECHEC 2026-01-01T00:00:00+00:00 code 2 - ancien\n",
+                encoding="utf-8",
+            )
 
             processus = self._update(racine, installer, env_file, faux_bin)
             sortie = processus.stdout + processus.stderr
@@ -477,8 +915,36 @@ class UpdateSnapshotTest(unittest.TestCase):
             snapshots = list((racine / "backups").glob("suite-*"))
             self.assertEqual(len(snapshots), 1)
             self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
+            self.assertFalse((racine / "backups" / "backup-failed").exists())
 
-    def test_update_continue_si_snapshot_invalide_en_non_interactif(self):
+    def test_update_continue_si_la_copie_hors_site_echoue(self):
+        """La copie hors-site avertit mais ne bloque jamais update."""
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            # Une cible qui n'est pas un dossier : la copie echouera a coup sur.
+            cible = racine / "hors-site-fichier"
+            cible.write_text("pas un dossier\n", encoding="utf-8")
+            installer, env_file, faux_bin = self._preparer(
+                racine, copie_hors_site=cible
+            )
+
+            processus = self._update(racine, installer, env_file, faux_bin)
+            sortie = processus.stdout + processus.stderr
+
+            # Le preflight echoue apres, mais l'update a bien depasse l'etape
+            # de sauvegarde : la copie hors-site n'a ni bloqué ni ete tentee.
+            self.assertEqual(processus.returncode, 1, sortie)
+            self.assertIn("[update] Snapshot valide", sortie)
+            self.assertIn("[copy] Copie hors-site ignoree", sortie)
+            self.assertNotIn("[copy] copie hors-site vers", sortie)
+            self.assertIn("[update] ATTENTION: copie hors-site non incluse", sortie)
+            self.assertIn("[preflight] ERROR", sortie)
+            snapshots = list((racine / "backups").glob("suite-*"))
+            self.assertEqual(len(snapshots), 1)
+            self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
+            self.assertFalse((racine / "backups" / "backup-failed").exists())
+
+    def test_update_annule_si_snapshot_invalide_en_non_interactif(self):
         with tempfile.TemporaryDirectory() as tmp:
             racine = Path(tmp)
             installer, env_file, faux_bin = self._preparer(racine, corrompue=True)
@@ -486,10 +952,42 @@ class UpdateSnapshotTest(unittest.TestCase):
             processus = self._update(racine, installer, env_file, faux_bin)
             sortie = processus.stdout + processus.stderr
 
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("[backup] snapshot INVALIDE", sortie)
+            self.assertIn("[update] ERREUR BLOQUANTE", sortie)
+            self.assertIn("[update] Mise a jour annulee: aucun snapshot valide", sortie)
+            self.assertNotIn("[preflight]", sortie)
+            snapshots = list((racine / "backups").glob("suite-*"))
+            self.assertEqual(len(snapshots), 1)
+            self.assertFalse((snapshots[0] / "snapshot.ok").exists())
+            marqueur = racine / "backups" / "backup-failed"
+            self.assertTrue(marqueur.is_file())
+            self.assertIn("code 2", marqueur.read_text(encoding="utf-8"))
+
+    def test_update_continue_si_snapshot_invalide_avec_derogation_explicite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            installer, env_file, faux_bin = self._preparer(racine, corrompue=True)
+
+            processus = self._update(
+                racine,
+                installer,
+                env_file,
+                faux_bin,
+                extras={"FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP": "1"},
+            )
+            sortie = processus.stdout + processus.stderr
+
+            # Le preflight echoue derriere, mais la derogation explicite a
+            # autorise la poursuite malgre le snapshot invalide.
             self.assertEqual(processus.returncode, 1, sortie)
             self.assertIn("[backup] snapshot INVALIDE", sortie)
-            self.assertIn("[update] ATTENTION", sortie)
-            self.assertIn("[update] Mode non interactif: poursuite automatique", sortie)
+            self.assertIn("[update] ERREUR BLOQUANTE", sortie)
+            self.assertIn(
+                "[update] DEROGATION EXPLICITE: "
+                "FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1",
+                sortie,
+            )
             self.assertIn("[preflight] ERROR", sortie)
             snapshots = list((racine / "backups").glob("suite-*"))
             self.assertEqual(len(snapshots), 1)
@@ -1177,6 +1675,112 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("INVALIDE", sortie)
         self.assertIn("bilan: 1 ok, 1 invalide", sortie)
 
+    def test_mise_de_cote_rend_la_verification_saine_et_le_report_ok(self):
+        valide = self._creer_snapshot(horodatage="2026-01-01-000000")
+        invalide = self._creer_snapshot(horodatage="2026-01-02-000000")
+        with (invalide.directory / "Fabtrack-uploads.tgz").open("ab") as archive:
+            archive.write(b"corruption")
+
+        inventaire = suite_backup.inventaire_snapshots_invalides(self.dest)
+        self.assertEqual([entree["name"] for entree in inventaire], [invalide.directory.name])
+        self.assertIn("archive alteree", inventaire[0]["raison"])
+
+        resultat = suite_backup.deplacer_snapshots_invalides(self.dest)
+
+        self.assertEqual(len(resultat["deplaces"]), 1)
+        self.assertFalse(invalide.directory.exists())
+        self.assertTrue(valide.directory.is_dir())
+        deplace = self.dest / "invalides" / invalide.directory.name
+        self.assertTrue(deplace.is_dir())
+        self.assertTrue((deplace / "manifest.json").is_file())
+
+        verification = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "verify",
+                "--dest",
+                str(self.dest),
+                "--all",
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = verification.stdout + verification.stderr
+        self.assertEqual(verification.returncode, 0, sortie)
+        self.assertIn("bilan: 1 ok, 0 invalide", sortie)
+
+        rapport = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "report",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = rapport.stdout + rapport.stderr
+        self.assertEqual(rapport.returncode, 0, sortie)
+        self.assertIn("mis de cote: 1 snapshot(s)", sortie)
+        self.assertIn(f"ecarte: {invalide.directory.name}", sortie)
+        self.assertIn("[report] statut: ok", sortie)
+        self.assertNotIn("ATTENTION", sortie)
+
+    def test_mise_de_cote_refuse_un_snapshot_valide(self):
+        valide = self._creer_snapshot()
+
+        resultat = suite_backup.deplacer_snapshots_invalides(
+            self.dest, [valide.directory.name]
+        )
+
+        self.assertEqual(resultat["deplaces"], [])
+        self.assertTrue(resultat["refuses"])
+        self.assertIn("snapshot valide", resultat["refuses"][0])
+        self.assertTrue(valide.directory.is_dir())
+        self.assertFalse((self.dest / "invalides" / valide.directory.name).exists())
+
+    def test_cli_quarantine_exige_confirm_et_n_efface_rien(self):
+        invalide = self._creer_snapshot(horodatage="2026-01-01-000000")
+        with (invalide.directory / "Fabtrack-uploads.tgz").open("ab") as archive:
+            archive.write(b"corruption")
+
+        sans_confirm = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "quarantine",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        self.assertEqual(sans_confirm.returncode, 2)
+        self.assertTrue(invalide.directory.is_dir())
+
+        avec_confirm = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "quarantine",
+                "--dest",
+                str(self.dest),
+                "--confirm",
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = avec_confirm.stdout + avec_confirm.stderr
+        self.assertEqual(avec_confirm.returncode, 0, sortie)
+        self.assertIn(f"deplace={self.dest / 'invalides' / invalide.directory.name}", sortie)
+        self.assertFalse(invalide.directory.exists())
+
     def test_cli_verify_all_sans_snapshot_n_est_pas_une_degradation(self):
         self.dest.mkdir(parents=True)
 
@@ -1264,6 +1868,46 @@ class RotationTest(unittest.TestCase):
         self.assertTrue(recent.is_dir())
         self.assertEqual(resultat.conserves, 2)
 
+    def test_rotation_repart_apres_un_snapshot_valide_malgre_les_invalides(self):
+        maintenant = datetime.now().astimezone()
+        for jours in range(8, 0, -1):
+            self._snapshot(
+                maintenant - timedelta(days=jours),
+                valide=jours % 3 != 0,
+                suffixe=f"-v{jours}",
+            )
+        data = self.root / "data-reprise"
+        creer_base(data / "fabhome.db")
+        env = os.environ.copy()
+        env["FABSUITE_BACKUP_RETENTION_COUNT"] = "7"
+        env.pop("FABSUITE_BACKUP_RETENTION_DAYS", None)
+        processus = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "snapshot",
+                "--dest",
+                str(self.dest),
+                "--source",
+                f"FabHome|data|{data}",
+                "--label",
+                "reprise",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=60,
+        )
+        sortie = processus.stdout + processus.stderr
+
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn("rotation (snapshots 7): 2 supprime(s), 7 conserve(s)", sortie)
+        restants = list(self.dest.glob("suite-*"))
+        self.assertEqual(len(restants), 7)
+        nouveau = next(dossier for dossier in restants if dossier.name.endswith("-reprise"))
+        self.assertTrue((nouveau / "snapshot.ok").is_file())
+
     def test_cli_applique_la_retention_par_nombre(self):
         data = self.root / "data"
         creer_base(data / "fabhome.db")
@@ -1299,6 +1943,82 @@ class RotationTest(unittest.TestCase):
 
 
 class HelperWiringTest(unittest.TestCase):
+    def test_logs_app_inconnue_sort_en_2_et_renvoie_vers_timers(self):
+        """Un nom inconnu ne doit jamais finir en exit 1 + traceback."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+            faux_bin = racine / "bin"
+            faux_bin.mkdir()
+            faux_docker = faux_bin / "docker"
+            faux_docker.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "$1" == "compose" && "$2" == "version" ]]; then exit 0; fi\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            faux_docker.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{faux_bin}:{env['PATH']}"
+            env["HOME"] = str(racine / "home")
+
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "logs",
+                    "Timer",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=60,
+            )
+            sortie = processus.stdout + processus.stderr
+
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("application inconnue", sortie)
+            self.assertIn("FabHome Fabtrack PretGo FabBoard FabInventory", sortie)
+            self.assertIn("onglet « Timers »", sortie)
+            self.assertNotIn("Traceback", sortie)
+
+    def test_le_helper_transmet_conteneur_et_chemin_pour_chaque_volume(self):
+        script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+        for attendu in (
+            "|fabhome|/app/data",
+            "|fabhome|/app/static/icons",
+            "|fabtrack|/app/data",
+            "|fabtrack|/app/static/uploads",
+            "|pretgo|/app/data",
+            "|pretgo|/app/static/uploads/materiel",
+            "|fabboard|/app/data",
+            "|fabboard|/app/static/uploads",
+            "|fabinventory|/data",
+        ):
+            self.assertIn(attendu, script)
+        self.assertIn("FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP", script)
+
     def test_le_helper_expose_l_action_backup(self):
         script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
 
@@ -1308,6 +2028,7 @@ class HelperWiringTest(unittest.TestCase):
         self.assertIn("run_update_prebackup()", script)
         self.assertIn("FABSUITE_UPDATE_SKIP_BACKUP", script)
         self.assertIn("FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP", script)
+        self.assertIn("FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP", script)
         self.assertIn('"$backup_module" snapshot', script)
         self.assertIn("run_suite_backup\n", script)
 
@@ -1560,6 +2281,7 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                 ("volumes", ["--snapshot", str(snapshot)]),
                 ("snapshots", []),
                 ("verify", ["--snapshot", str(snapshot)]),
+                ("drill", []),
             ):
                 with self.subTest(action=action):
                     processus = subprocess.run(
@@ -1582,6 +2304,61 @@ class HelperLegacyModuleCompatTest(unittest.TestCase):
                     self.assertEqual(processus.returncode, 2, sortie)
                     self.assertIn(f"[{action}] MISE A JOUR REQUISE", sortie)
                     self.assertIn("fabsuite-ubuntu.sh update", sortie)
+
+    def test_un_module_sans_detail_drill_invite_a_mettre_a_jour(self):
+        """Module avec drill mais sans volumes/bases : le GUI doit le remplacer."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            (install / "suite_backup.py").write_text(
+                "def drill_snapshot(*args, **kwargs):\n"
+                "    raise SystemExit(0)\n",
+                encoding="utf-8",
+            )
+
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        "GIT_REPO_URL=https://github.com/fablabloritz-coder/Fablab-Suite.git",
+                        "GIT_BRANCH=main",
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "FLASK_SECRET_KEY=test-secret",
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            env = os.environ.copy()
+            env["HOME"] = str(racine / "home")
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "drill",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 2, sortie)
+            self.assertIn("[drill] MISE A JOUR REQUISE", sortie)
+            self.assertIn("detail du test de restauration", sortie)
 
 
 class HelperVerifyTimerTest(unittest.TestCase):
@@ -2144,9 +2921,66 @@ class HelperClearMarkersTest(unittest.TestCase):
 
             self.assertEqual(processus.returncode, 2, sortie)
             self.assertIn("aucun backup reussi depuis l'echec", sortie)
+            self.assertIn("Sauvegarder", sortie)
             self.assertIn("verify --all non sain", sortie)
+            self.assertIn("Sauvegarder", sortie)
             self.assertTrue((backups / "backup-failed").is_file())
             self.assertTrue((backups / "verify-degrade").is_file())
+
+    def test_verify_manuel_sain_retire_le_marqueur_et_date_le_bilan(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install, backups, installer, env_file, env = self._preparer(racine)
+            source = racine / "source/data"
+            source.mkdir(parents=True)
+            (source / "notes.txt").write_text("ok\n", encoding="utf-8")
+            snapshot = subprocess.run(
+                [
+                    sys.executable,
+                    str(install / "suite_backup.py"),
+                    "snapshot",
+                    "--dest",
+                    str(backups),
+                    "--source",
+                    f"FabHome|data|{source}",
+                ],
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+            self.assertEqual(
+                snapshot.returncode, 0, snapshot.stdout + snapshot.stderr
+            )
+            (backups / "verify-degrade").write_text("DEGRADE\n", encoding="utf-8")
+
+            verification = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "verify",
+                    "--all",
+                    "--manual",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=60,
+            )
+            sortie = verification.stdout + verification.stderr
+
+            self.assertEqual(verification.returncode, 0, sortie)
+            self.assertIn("bilan: 1 ok, 0 invalide", sortie)
+            self.assertFalse((backups / "verify-degrade").exists())
+            etat = (backups / "verify-manual.state").read_text(encoding="utf-8")
+            self.assertIn("result=ok", etat)
+            self.assertIn("code=0", etat)
+            self.assertIn("bilan=1 ok, 0 invalide", etat)
 
     def test_refuse_les_liens_symboliques(self):
         if not shutil.which("bash"):
@@ -3136,7 +3970,22 @@ class HelperNotifyFailureTest(unittest.TestCase):
             etat_initial = etat_gui()
             self.assertEqual(
                 set(etat_initial),
-                {"backup_dir", "webhook", "email", "backup", "verify"},
+                {
+                    "backup_dir",
+                    "webhook",
+                    "email",
+                    "format",
+                    "webhook_kind",
+                    "mention",
+                    "prefix",
+                    "suffix",
+                    "test_at",
+                    "test_ok",
+                    "test_code",
+                    "test_detail",
+                    "backup",
+                    "verify",
+                },
             )
             self.assertEqual(etat_initial["backup_dir"], str(backups))
             self.assertIs(etat_initial["webhook"], True)
@@ -3940,6 +4789,7 @@ class DrillTest(unittest.TestCase):
         self.assertTrue(resultat.ok, resultat.errors)
         self.assertIn("Fabtrack/data", resultat.restored)
         self.assertGreater(resultat.fichiers, 0)
+        self.assertGreaterEqual(resultat.verified_databases, 1)
         self.assertGreaterEqual(resultat.duration_seconds, 0)
         self.assertFalse(resultat.destination.exists())
 
@@ -3979,6 +4829,9 @@ class DrillTest(unittest.TestCase):
         sortie = processus.stdout + processus.stderr
         self.assertEqual(processus.returncode, 0, sortie)
         self.assertIn(f"[drill] snapshot: {valide}", sortie)
+        self.assertIn("[drill] volume: Fabtrack/data", sortie)
+        self.assertIn("[drill] volume: Fabtrack/uploads", sortie)
+        self.assertIn("[drill] bases: 1 verifiee(s)", sortie)
         self.assertIn("[drill] statut: ok", sortie)
         self.assertNotIn(casse.name, sortie)
 
@@ -4066,6 +4919,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rapport.invalides, [snapshot.name])
         self.assertIsNone(rapport.dernier)
         self.assertTrue(rapport.perime)
+        self.assertIsNotNone(rapport.cassees_depuis)
 
     def test_compare_la_copie_hors_site(self):
         snapshot = self._snapshot()
@@ -4108,7 +4962,84 @@ class ReportTest(unittest.TestCase):
         self.assertIn("[report] copie hors-site", sortie)
         self.assertIn("(absente)", sortie)
         self.assertIn("[report] perime: 0", sortie)
+        self.assertIn("[report] sauvegardes cassees depuis: aucune", sortie)
         self.assertIn("[report] statut: ok", sortie)
+
+    def test_cli_sans_snapshot_ne_dit_pas_que_tout_va_bien(self):
+        self.dest.mkdir()
+
+        processus = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "report",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+
+        sortie = processus.stdout + processus.stderr
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn("[report] sauvegardes cassees depuis: aucun snapshot valide", sortie)
+        self.assertNotIn("[report] sauvegardes cassees depuis: aucune", sortie)
+        self.assertIn("[report] statut: ATTENTION", sortie)
+
+    def test_cli_indique_depuis_quand_les_sauvegardes_sont_cassees(self):
+        snapshot = self._snapshot()
+        (snapshot / "manifest.json").write_text("{}\n", encoding="utf-8")
+
+        processus = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "report",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+
+        sortie = processus.stdout + processus.stderr
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn("[report] sauvegardes cassees depuis:", sortie)
+        self.assertNotIn("[report] sauvegardes cassees depuis: aucune", sortie)
+
+    def test_echec_recent_apres_un_snapshot_valide_force_attention(self):
+        self._snapshot()
+        echec = datetime.now().astimezone() + timedelta(hours=1)
+        (self.dest / "backup-failed").write_text(
+            f"ECHEC {echec.isoformat(timespec='seconds')} code=1\n",
+            encoding="utf-8",
+        )
+
+        rapport = suite_backup.rapport_sauvegardes(self.dest)
+        self.assertEqual(rapport.valides, 1)
+        self.assertIsNotNone(rapport.cassees_depuis)
+
+        processus = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "suite_backup.py"),
+                "report",
+                "--dest",
+                str(self.dest),
+            ],
+            capture_output=True,
+            text=True, encoding="utf-8",
+            timeout=60,
+        )
+        sortie = processus.stdout + processus.stderr
+        self.assertEqual(processus.returncode, 0, sortie)
+        self.assertIn("[report] statut: ATTENTION", sortie)
+        self.assertIn(
+            f"[report] sauvegardes cassees depuis: {echec.isoformat(timespec='seconds')}",
+            sortie,
+        )
 
 
 class StaleMarkerTest(unittest.TestCase):
@@ -4299,6 +5230,85 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertTrue((copie / "snapshot.ok").is_file(), sortie)
             self.assertTrue((copie / "FabHome-data.tgz").is_file(), sortie)
 
+    def test_l_action_backup_signale_une_copie_hors_site_en_echec(self):
+        """Le snapshot local reste valide et le helper sort en code 0."""
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            install = racine / "suite"
+            install.mkdir()
+            shutil.copy2(ROOT / "suite_backup.py", install / "suite_backup.py")
+            creer_base(install / "FabHome/data/fabhome.db")
+
+            installer = racine / "installer"
+            installer.mkdir()
+            shutil.copy2(ROOT / "fabsuite-ubuntu.sh", installer / "fabsuite-ubuntu.sh")
+            backups = racine / "backups"
+            cible = racine / "hors-site-fichier"
+            cible.write_text("pas un dossier\n", encoding="utf-8")
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                "\n".join(
+                    (
+                        "GIT_REPO_URL=https://github.com/fablabloritz-coder/Fablab-Suite.git",
+                        "GIT_BRANCH=main",
+                        f"INSTALL_DIR={install}",
+                        'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"',
+                        "FLASK_SECRET_KEY=test-secret",
+                        "FABHOME_DATA_PATH=./data",
+                        "FABHOME_ICONS_PATH=./icons",
+                        f"FABSUITE_BACKUP_DIR={backups}",
+                        f"FABSUITE_BACKUP_COPY_DIR={cible}",
+                        "",
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            faux_bin = racine / "bin"
+            faux_bin.mkdir()
+            faux_docker = faux_bin / "docker"
+            faux_docker.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "$1" == "compose" && "$2" == "version" ]]; then exit 0; fi\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            faux_docker.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{faux_bin}:{env['PATH']}"
+            env["HOME"] = str(racine / "home")
+            env["NON_INTERACTIVE"] = "1"
+            env.pop("FABSUITE_BACKUP_COPY_DIR", None)
+            processus = subprocess.run(
+                [
+                    BASH,
+                    str(installer / "fabsuite-ubuntu.sh"),
+                    "backup",
+                    "--env-file",
+                    str(env_file),
+                ],
+                cwd=installer,
+                env=env,
+                capture_output=True,
+                text=True, encoding="utf-8",
+                timeout=120,
+            )
+
+            sortie = processus.stdout + processus.stderr
+            self.assertEqual(processus.returncode, 0, sortie)
+            self.assertIn(
+                "[copy] ATTENTION: snapshot local valide, copie hors-site en echec",
+                sortie,
+            )
+            snapshots = list(backups.glob("suite-*"))
+            self.assertEqual(len(snapshots), 1, sortie)
+            self.assertTrue((snapshots[0] / "snapshot.ok").is_file(), sortie)
+            self.assertFalse((backups / "backup-failed").exists())
+
     def test_le_helper_expose_les_actions_de_service(self):
         script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
 
@@ -4312,10 +5322,12 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-11-22-suite-backup-v20", script)
+        self.assertIn("2026-12-11-moteur-ecrit-v34", script)
+        self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")
         for nom in (
+            "DRILL_DETAIL_VERSION = 1",
             "def copier_snapshot",
             "def drill_snapshot",
             "def rapport_sauvegardes",

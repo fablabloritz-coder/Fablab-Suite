@@ -216,7 +216,7 @@ initProfiles();
 
 <!-- Ensuite la zone widgets-bar existante sans search ni health -->
 <div class="widgets-bar">
-    <!-- Garder greeting, clock, weather, calendar, camera -->
+    <!-- Garder greeting, clock, weather, camera -->
 </div>
 ```
 
@@ -263,81 +263,7 @@ initProfiles();
 
 ---
 
-### 7. **Widget Calendrier Nextcloud (CalDAV)**
-
-**Fichiers à créer :**
-
-#### `FabHome/templates/widgets/calendar.html` (nouveau template partial) :
-```html
-{% if widgets.get('calendar') and widgets.calendar.enabled %}
-<div class="widget-calendar" id="calendar-widget">
-    <div class="widget-header">
-        <i class="bi bi-calendar3"></i>
-        <span>Calendrier</span>
-    </div>
-    <div class="calendar-events" id="calendar-events">
-        <div class="loading">Chargement...</div>
-    </div>
-</div>
-{% endif %}
-```
-
-#### `FabHome/app.py` - Ajouter une route API CalDAV :
-```python
-@app.route('/api/calendar/events')
-def api_calendar_events():
-    profile_id = get_current_profile_id()
-    widgets = {w['type']: w for w in models.get_widgets(profile_id)}
-    cal_widget = widgets.get('calendar')
-    
-    if not cal_widget or not cal_widget['enabled']:
-        return jsonify(error='Widget calendrier désactivé'), 404
-    
-    config = cal_widget['config']
-    nextcloud_url = config.get('nextcloud_url', '').strip()
-    username = config.get('username', '').strip()
-    password = config.get('password', '').strip()
-    
-    if not all([nextcloud_url, username, password]):
-        return jsonify(error='Configuration incomplète'), 400
-    
-    try:
-        import caldav
-        from datetime import datetime, timedelta
-        
-        client = caldav.DAVClient(
-            url=nextcloud_url,
-            username=username,
-            password=password
-        )
-        principal = client.principal()
-        calendars = principal.calendars()
-        
-        events = []
-        start = datetime.now()
-        end = start + timedelta(days=7)
-        
-        for calendar in calendars:
-            for event in calendar.date_search(start, end):
-                comp = event.icalendar_component
-                events.append({
-                    'summary': str(comp.get('summary', '')),
-                    'start': comp.get('dtstart').dt.isoformat() if comp.get('dtstart') else None,
-                    'end': comp.get('dtend').dt.isoformat() if comp.get('dtend') else None,
-                    'location': str(comp.get('location', '')),
-                })
-        
-        return jsonify(events=events)
-    except Exception as e:
-        logger.error(f"Erreur CalDAV: {e}")
-        return jsonify(error=str(e)), 500
-```
-
-**Note :** Ajouter `caldav` dans `requirements.txt`.
-
----
-
-### 8. **Widget Caméra/Flux Vidéo**
+### 7. **Widget Caméra/Flux Vidéo**
 
 #### `FabHome/templates/widgets/camera.html` :
 ```html
@@ -444,7 +370,6 @@ def api_calendar_events():
 
 - [ ] Créer l'interface de sélection de profil (HTML + JS + CSS)
 - [ ] Créer la zone header pour widgets système
-- [ ] Implémenter le widget calendrier Nextcloud (+ ajouter caldav dans requirements.txt)
 - [ ] Implémenter le widget caméra/flux vidéo
 - [ ] Ajouter les options de personnalisation dans les modals de config des widgets
 - [ ] Tester le système multi-profils complet

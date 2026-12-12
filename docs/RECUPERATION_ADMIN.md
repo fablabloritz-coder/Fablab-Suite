@@ -43,18 +43,59 @@ python3 suite_admin.py auth status
 python3 suite_admin.py auth status --app fabtrack
 
 # Réinitialiser un compte avec un mot de passe généré, affiché une seule fois
-python3 suite_admin.py auth reset --app fabhome --generate
+python3 suite_admin.py auth reset --app fabhome --generate --yes
 
 # Fournir le mot de passe par l'entrée standard (jamais en argument)
 printf '%s\n' "$NOUVEAU_MOT_DE_PASSE" | \
-  python3 suite_admin.py auth reset --app fabinventory --password-stdin
+  python3 suite_admin.py auth reset --app fabinventory --password-stdin --yes
 
 # Les cinq applications, avec confirmation explicite
 python3 suite_admin.py auth reset --app all --generate --yes
 
-# Simuler sans écrire
+# Simuler sans écrire (aucune confirmation nécessaire)
 python3 suite_admin.py auth reset --app pretgo --generate --dry-run
 ```
+
+`--yes` (ou son alias `--confirm`) est obligatoire pour toute écriture, y
+compris sur une seule application. Sans lui, le CLI s'arrête avant toute
+sauvegarde ou modification.
+
+### PretGo : commande de secours intégrée
+
+Sur un serveur Ubuntu accessible depuis le GUI SSH, la carte **Maintenance
+serveur — compte admin PretGo** exécute cette même commande sans dupliquer sa
+logique. Elle exige la saisie exacte de `PretGo`, permet de saisir un mot de
+passe (transmis par `--password-stdin`) ou d'en générer un, et n'affiche le
+temporaire qu'une seule fois. Le résultat donne la version et la sauvegarde
+créée ; l'absence de l'application ou de `admin_auth.json` est refusée avec le
+rappel de restaurer une sauvegarde. Les sessions admin existantes sont
+révoquées.
+
+Si le GUI est inaccessible, la commande reste disponible en SSH sur le serveur,
+sans passer par Docker :
+
+```bash
+cd ~/fablab-suite
+./fabsuite-ubuntu.sh reset-password --confirm
+./fabsuite-ubuntu.sh reset-password --confirm --generate
+```
+
+Elle demande le mot de passe sans écho, ou génère un temporaire affiché une
+seule fois. Elle résout le dossier de données PretGo depuis `PRETGO_DATA_PATH`
+(par défaut `PretGo/docker-data/data`) et appelle `suite_admin.py` avec
+`--data-dir`. Elle refuse de continuer si `admin_auth.json` est absent.
+
+En local, dans le monorepo :
+
+```bash
+python3 suite_admin.py auth reset --app pretgo \
+  --data-dir PretGo/data --yes --generate
+```
+
+Pour un volume Docker vu depuis la racine, utilisez
+`--data-dir PretGo/docker-data/data`. Cette voie ne touche que
+`admin_auth.json`, `audit.log` et la sauvegarde du compte : aucune table métier
+n'est modifiée.
 
 `--root` désigne le dossier qui contient les applications :
 
@@ -72,7 +113,8 @@ Par défaut, `--root` est le dossier du script.
 | `--generate` | Génère un mot de passe aléatoire et l'affiche une fois. |
 | `--password-stdin` | Lit le mot de passe sur l'entrée standard, sans écho. |
 | `--dry-run` | Affiche l'action et la version cible sans écrire ni sauvegarder. |
-| `--yes` | Confirme `--app all` (obligatoire hors `--dry-run`). |
+| `--yes`, `--confirm` | Confirme toute réinitialisation (obligatoire hors `--dry-run`). |
+| `--data-dir <dossier>` | Dossier de données d'une application JSON, par exemple `PretGo/docker-data/data`. Incompatible avec `--app all` et FabInventory. |
 | `--force-change` | Impose le changement à la prochaine connexion (défaut). |
 | `--no-force-change` | Ne l'impose pas ; exige aussi `--i-know`. |
 | `--wait <secondes>` | Attente d'un éventuel verrou SQLite pour FabInventory. |
@@ -105,6 +147,29 @@ sans schéma `admin_users` / `app_meta`.
 
 Le CLI n'écrit pas de route HTTP et ne contacte aucun service. Il doit être
 exécuté avec les droits du compte qui possède les fichiers de données.
+
+## Voie par email (PretGo)
+
+PretGo ajoute un lien **Mot de passe oublié** sur la page de connexion lorsque
+l'hôte SMTP, l'expéditeur et l'adresse de référence sont renseignés dans
+**Admin → Réglages → Email**. Le lien est envoyé uniquement à cette adresse de
+référence ; aucun email n'est demandé dans le formulaire, ce qui évite de
+révéler si le compte existe.
+
+- Jeton aléatoire de 32 octets, stocké seulement sous forme d'empreinte
+  SHA-256 dans `password_reset_tokens` ; jamais en clair dans la base.
+- Durée de vie de 15 minutes, usage unique, lié au compte `admin`. Un nouveau
+  lien invalide l'ancien.
+- Message neutre dans tous les cas ; 3 demandes par 15 minutes et 5 tentatives
+  par jeton et par IP.
+- Après succès, le mot de passe est remplacé, `session_version` est incrémentée
+  et toutes les sessions admin sont révoquées. Le jeton est consommé avant
+  l'écriture du compte pour ne jamais pouvoir être rejoué.
+- Si le SMTP est absent, incomplet ou en panne, aucun message n'est envoyé et
+  la page propose la commande `./fabsuite-ubuntu.sh reset-password --confirm`.
+
+Un jeton expiré, déjà utilisé ou inconnu affiche le même message générique et
+ne modifie aucun fichier.
 
 ## Après un reset
 

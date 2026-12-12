@@ -26,6 +26,19 @@
 #  Copier .env.example en .env et ajuster les ports si nécessaire.
 # ═══════════════════════════════════════════════════════════════
 
+# ── Limites mémoire ────────────────────────────────────────────
+# Le plafond uniforme de 512 Mo était trop bas, ce n'était pas un pic :
+# sur servlefchr, pretgo occupait 497,6 Mo sur 512 (97 %) et le noyau l'a
+# tué (code 137) le 10/12. Quatre processus waitress-serve ont été tués en
+# 8 jours ; seul PretGo est identifié dans le journal.
+# Calcul : PretGo 497,6 Mo mesurés + 54 % = 768 Mo. Les trois autres
+# applications servies par waitress-serve (Fabtrack, FabBoard, FabInventory)
+# ne sont pas identifiées une par une : même plafond par prudence. FabHome
+# garde 640 Mo (mesure locale 43 Mo au repos, 73 Mo au pic).
+# Mesures, tmpfs de /tmp et autres limites : README.md, « Mémoire des
+# conteneurs ». Réglable par FABHOME_MEM_LIMIT, FABTRACK_MEM_LIMIT,
+# PRETGO_MEM_LIMIT, FABBOARD_MEM_LIMIT et FABINVENTORY_MEM_LIMIT.
+
 services:
 
   # ──────────────────────────────────────────────────────────────
@@ -46,10 +59,46 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabhome
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
+      # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
+      # Sans jeton, le bandeau est masqué et la page reste utilisable.
+      PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
+      FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
+      # Connexion unique FabDesk : commun + client/URL propres à FabHome.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABHOME_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:3000/', timeout=5)"]
       interval: 30s
@@ -61,7 +110,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 256m
+    # 640 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABHOME_MEM_LIMIT:-640m}"
 
   # ──────────────────────────────────────────────────────────────
   # Fabtrack — Machines & consommations  (défaut : port 5555)
@@ -81,12 +131,42 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabtrack
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABTRACK_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABTRACK_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5555/api/reference', timeout=5)"]
       interval: 30s
@@ -98,7 +178,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABTRACK_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # PretGo — Emprunts équipements  (défaut : port 5000)
@@ -118,12 +199,51 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: pretgo
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      PRONOTE_URL: ${PRONOTE_URL:-}
+      PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
+      PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}
+      PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
+      PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
+      PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      # Jeton partagé avec FabBoard ; généré par fabsuite-ubuntu.sh ou
+      # scripts/ensure_pretgo_token.py, jamais à saisir à la main.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Connexion unique FabDesk : commun + client/URL propres à PretGo.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${PRETGO_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_REDIRECT_URL: ${PRETGO_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5000/', timeout=5)"]
       interval: 30s
@@ -135,7 +255,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${PRETGO_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # FabBoard — Dashboard TV  (défaut : port 5580)
@@ -150,19 +271,65 @@ services:
       - "${FABBOARD_PORT:-5580}:5580"
     volumes:
       - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/app/data
+      # Les médias de la TV s'écrivent dans l'image : ce dossier doit rester
+      # un volume inscriptible pour que read_only: true soit sans risque.
+      - ${FABBOARD_UPLOADS_PATH:-./FabBoard/docker-data/uploads}:/app/static/uploads
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabboard
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
+      # PretGo reste le seul propriétaire de Pronote : FabBoard ne reçoit que
+      # l'URL de l'API et le jeton partagé, jamais un identifiant Pronote.
+      PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
+      # Même valeur que le service pretgo : un seul PRETGO_API_TOKEN dans .env.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
+      FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
+      FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
+      # Connexion unique FabDesk : commun + client/URL propres à FabBoard.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABBOARD_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABBOARD_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     depends_on:
       - fabtrack
+      - pretgo
+    # `fabsuite-ubuntu.sh` peut fournir PRETGO_URL en host.docker.internal ;
+    # le nom doit aussi être résolvable depuis le conteneur FabBoard.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5580/', timeout=5)"]
       interval: 30s
@@ -174,7 +341,8 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    mem_limit: 512m
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABBOARD_MEM_LIMIT:-768m}"
 
   # ──────────────────────────────────────────────────────────────
   # FabInventory — Inventaire masters informatique (défaut : port 5590)
@@ -193,15 +361,36 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # L'image est montée en lecture seule : seuls les volumes de données
+    # s'écrivent. /tmp reste inscriptible, en mémoire.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Tout est retiré ; le point d'entrée garde juste de quoi changer les
+    # droits des volumes (CHOWN, DAC_OVERRIDE) et basculer vers `app`
+    # (SETUID, SETGID) avec gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 256
+    cpus: 1.0
     environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: fabinventory
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
       SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TZ: ${TZ:-Europe/Paris}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]
@@ -214,4 +403,84 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
+    # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
+    mem_limit: "${FABINVENTORY_MEM_LIMIT:-768m}"
+
+  # ──────────────────────────────────────────────────────────────
+  # Caddy — accès HTTPS optionnel  (profil « tls », jamais par défaut)
+  # ──────────────────────────────────────────────────────────────
+  # `docker compose up -d` ignore ce service : il ne démarre qu'avec
+  # `docker compose --profile tls up -d caddy`. Chaque application garde sa
+  # propre adresse et reste à la racine de cette adresse : aucun chemin n'est
+  # réécrit. Le détail des trois niveaux est dans docs/ACCES_TLS.md.
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles: ["tls"]
+    container_name: fabsuite-caddy
+    restart: unless-stopped
+    # Aucun port publié ici : les fichiers de niveau les apportent, et rien
+    # d'autre. Le niveau 2 publie 3443-3447 (docker-compose.tls-interne.yml),
+    # le niveau 3 publie 80 et 443 (docker-compose.tls-acme.yml). Un port déjà
+    # pris sur le serveur se change par variable, sans toucher ce fichier.
+    environment:
+      TLS_HOST: ${TLS_HOST:-localhost}
+      TLS_DOMAIN: ${TLS_DOMAIN:-}
+      TLS_EMAIL: ${TLS_EMAIL:-}
+      # Ports publiés des applications jointes par Caddy. Le préfixe CADDY_
+      # évite de déclarer une variable destinée à FabHome elle-même.
+      CADDY_APP_HOST: ${CADDY_APP_HOST:-host.docker.internal}
+      CADDY_PORT_FABHOME: ${CADDY_PORT_FABHOME:-3001}
+      CADDY_PORT_FABTRACK: ${CADDY_PORT_FABTRACK:-5555}
+      CADDY_PORT_PRETGO: ${CADDY_PORT_PRETGO:-5000}
+      CADDY_PORT_FABBOARD: ${CADDY_PORT_FABBOARD:-5580}
+      CADDY_PORT_FABINVENTORY: ${CADDY_PORT_FABINVENTORY:-5590}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Les applications sont jointes par les ports publiés sur l'hôte : Caddy
+    # fonctionne donc aussi quand chaque application est lancée seule.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Commande du niveau 2, reprise par docker-compose.tls-interne.yml. Les
+    # fichiers de niveau décident seuls du Caddyfile et des ports : sans `-f`,
+    # Caddy démarre mais aucun port n'est joignable depuis l'extérieur.
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.interne", "--adapter", "caddyfile"]
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    pids_limit: 256
+    cpus: 1.0
     mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+networks:
+  # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
+  # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
+  # Secure ne sortait alors que pour FabHome. Ici le sous-réseau est fixe,
+  # donc le pair vu par les cinq applications est toujours 10.83.0.1.
+  # Le nom « fabsuite » crée un réseau neuf au premier démarrage : l'ancien
+  # réseau <dossier>_default reste inutilisé.
+  #
+  # TRUSTED_PROXIES doit rester égal à ce sous-réseau. Les deux valeurs par
+  # défaut sont identiques : ne changez FABSUITE_SUBNET qu'en changeant aussi
+  # TRUSTED_PROXIES dans .env.
+  default:
+    name: fabsuite
+    ipam:
+      config:
+        - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
+
+volumes:
+  caddy_data:
+  caddy_config:

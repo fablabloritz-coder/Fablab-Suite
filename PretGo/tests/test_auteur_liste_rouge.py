@@ -1,0 +1,126 @@
+"""Trace d'auteur de la liste rouge PretGo (contrat docs/IDENTITY.md §3).
+
+Le signalement enregistre désormais l'identifiant stable de la session (``sub``
+en SSO, ``admin`` en local) et le nom affiché au moment de l'action. Les
+signalements antérieurs, qui ne portaient que ``ajoute_par``, restent lisibles.
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+os.environ['TESTING'] = '1'
+
+import database  # noqa: E402
+
+
+class AuteurListeRougeTests(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='pretgo-p59-')
+        cls._orig_db = database.DATABASE_PATH
+        cls._orig_data = database.DATA_DIR
+        database.DATA_DIR = cls._tmpdir
+        database.DATABASE_PATH = os.path.join(cls._tmpdir, 'test.db')
+        database.init_db()
+
+        import app as app_module
+        app_module.app.config.update(TESTING=True, SECRET_KEY='test-p59')
+        cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        database.DATA_DIR = cls._orig_data
+        database.DATABASE_PATH = cls._orig_db
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        conn = database.get_db()
+        try:
+            conn.execute('DELETE FROM liste_rouge')
+            conn.execute('DELETE FROM personnes')
+            self.personne_id = conn.execute(
+                "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
+                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1)"
+            ).lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.admin = self.app.test_client()
+        with self.admin.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Alice Fablab'
+            session['admin_role'] = 'admin'
+            session['auth_epoch'] = 0
+            session['oidc_sub'] = 'sub-123'
+            session['oidc_email'] = 'alice@example.org'
+            session['must_change_password'] = False
+
+    def _ajouter(self, raison='Matériel non restitué'):
+        return self.admin.post(
+            '/admin/liste-rouge/ajouter',
+            data={'personne_id': str(self.personne_id), 'raison': raison},
+            follow_redirects=True,
+        )
+
+    def _entree(self):
+        conn = database.get_db()
+        try:
+            return conn.execute(
+                'SELECT * FROM liste_rouge WHERE personne_id = ?',
+                (self.personne_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def test_signalement_en_session_sso_porte_le_sub(self):
+        response = self._ajouter()
+        self.assertEqual(response.status_code, 200)
+        entree = self._entree()
+        self.assertEqual(entree['ajoute_par_identifiant'], 'sub-123')
+        self.assertEqual(entree['ajoute_par'], 'Alice Fablab')
+
+    def test_mise_a_jour_du_motif_actualise_lidentifiant(self):
+        self._ajouter('Premier motif')
+        conn = database.get_db()
+        try:
+            conn.execute(
+                "UPDATE liste_rouge SET ajoute_par_identifiant = '' "
+                "WHERE personne_id = ?",
+                (self.personne_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self._ajouter('Second motif')
+        entree = self._entree()
+        self.assertEqual(entree['raison'], 'Second motif')
+        self.assertEqual(entree['ajoute_par_identifiant'], 'sub-123')
+
+    def test_ancien_signalement_sans_identifiant_reste_lisible(self):
+        conn = database.get_db()
+        try:
+            conn.execute(
+                "INSERT INTO liste_rouge (personne_id, raison, ajoute_par) "
+                "VALUES (?, 'avant P59', 'admin')",
+                (self.personne_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        response = self.admin.get('/admin/liste-rouge')
+        self.assertEqual(response.status_code, 200)
+        entree = self._entree()
+        self.assertEqual(entree['ajoute_par'], 'admin')
+        self.assertEqual(entree['ajoute_par_identifiant'], '')
+
+
+if __name__ == '__main__':
+    unittest.main()

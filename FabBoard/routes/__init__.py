@@ -4,10 +4,12 @@ FabBoard — Enregistrement des blueprints
 
 from models import get_db
 from fabsuite_core.manifest import create_fabsuite_blueprint
+from fabsuite_core.profile import create_profile_blueprint
+from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.14.0"
+APP_VERSION = "3.20.4"
 
 
 def _health_check():
@@ -69,12 +71,14 @@ def register_blueprints(app):
     from routes.api_sources import bp as sources_bp
     from routes.api_media import bp as media_bp
     from routes.api_dashboard import bp as dashboard_bp
+    from routes.api_pretgo import bp as pretgo_bp, warn_if_token_missing
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(slides_bp)
     app.register_blueprint(sources_bp)
     app.register_blueprint(media_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(pretgo_bp)
 
     # FabSuite — via fabsuite_core (manifest + health + widgets + CORS + notifications)
     fabsuite_bp = create_fabsuite_blueprint(
@@ -84,7 +88,7 @@ def register_blueprints(app):
         description="Dashboard TV temps réel pour le FabLab",
         icon="bi-tv",
         color="#6f42c1",
-        capabilities=["display", "calendar"],
+        capabilities=["display"],
         widgets=[
             {
                 "id": "active-slides",
@@ -100,6 +104,19 @@ def register_blueprints(app):
         health_fn=_health_check,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
+
+    # Démarrage sans jeton autorisé : les widgets PretGo seront indisponibles,
+    # mais FabBoard continue de servir et le journal explique la configuration.
+    warn_if_token_missing(app)
 
     # Version exposée aux templates (carte « À propos » des paramètres).
     app.jinja_env.globals["app_version"] = APP_VERSION

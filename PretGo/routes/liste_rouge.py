@@ -13,6 +13,7 @@ from datetime import datetime
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
+from fabsuite_core.identity import auteur_courant
 from utils import admin_required, get_app_db
 
 bp = Blueprint('liste_rouge', __name__)
@@ -70,19 +71,24 @@ def ajouter_liste_rouge():
         'SELECT id FROM liste_rouge WHERE personne_id = ?', (personne_id,)
     ).fetchone()
     maintenant = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    # Contrat docs/IDENTITY.md §3 : identifiant stable + nom affiché instantané.
+    auteur_identifiant, auteur_nom = auteur_courant()
+    auteur_nom = auteur_nom or 'admin'
     if existante:
         conn.execute(
             '''UPDATE liste_rouge
-               SET raison = ?, ajoute_le = ?, ajoute_par = 'admin'
+               SET raison = ?, ajoute_le = ?, ajoute_par = ?,
+                   ajoute_par_identifiant = ?
                WHERE personne_id = ?''',
-            (raison, maintenant, personne_id),
+            (raison, maintenant, auteur_nom, auteur_identifiant, personne_id),
         )
         action = 'motif mis à jour'
     else:
         conn.execute(
-            '''INSERT INTO liste_rouge (personne_id, raison, ajoute_le, ajoute_par)
-               VALUES (?, ?, ?, 'admin')''',
-            (personne_id, raison, maintenant),
+            '''INSERT INTO liste_rouge
+               (personne_id, raison, ajoute_le, ajoute_par, ajoute_par_identifiant)
+               VALUES (?, ?, ?, ?, ?)''',
+            (personne_id, raison, maintenant, auteur_nom, auteur_identifiant),
         )
         action = 'ajouté(e) à la liste rouge'
 

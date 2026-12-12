@@ -1572,7 +1572,7 @@ function renderByHour(data) {
             datasets: [{
                 label: 'Saisies',
                 data: counts,
-                backgroundColor: counts.map((v, i) => i >= 8 && i <= 17 ? '#e67e22' : '#fcd9b6'),
+                backgroundColor: counts.map((v, i) => i >= 8 && i <= 17 ? '#0E7C5A' : '#8FD9B6'),
                 borderRadius: 4
             }]
         },
@@ -1677,7 +1677,7 @@ function exportStatsHTML() {
     const fablabInfo = JSON.parse(localStorage.getItem('fabtrack_fablab_info') || '{}');
     const fablabLogoHtml = fablabInfo.logo ? `<img src="${fablabInfo.logo}" alt="Logo" style="max-height:60px;border-radius:8px;margin-bottom:0.5rem;"><br>` : '';
     const fablabHeader = fablabInfo.nom ? `
-        <div style="text-align:center;margin-bottom:1.5rem;padding:1rem;background:#fef3e2;border-radius:12px;">
+        <div style="text-align:center;margin-bottom:1.5rem;padding:1rem;background:#EDF3EF;border-radius:12px;">
             ${fablabLogoHtml}
             <h2 style="margin:0;color:#e67e22;">${fablabInfo.nom}</h2>
             ${fablabInfo.annee ? `<p style="margin:0.25rem 0;color:#666;">Année : ${fablabInfo.annee}</p>` : ''}

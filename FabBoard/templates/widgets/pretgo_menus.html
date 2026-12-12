@@ -1,0 +1,829 @@
+<div class="widget widget-pretgo-menus" id="widget-pretgo-menus-{{ widget_id }}" data-widget-code="pretgo_menus">
+    <header class="pm-head">
+        <div>
+            <h3><i class="bi bi-egg-fried"></i> Menu de la semaine</h3>
+            <div class="pm-week js-week">Chargement…</div>
+        </div>
+        <div class="pm-today-badge js-today-badge" hidden>Aujourd'hui</div>
+    </header>
+
+    <div class="pm-grid js-grid">
+        <div class="pm-loading"><span class="pm-spinner"></span> Chargement des menus…</div>
+    </div>
+
+    <footer class="pm-foot">
+        <span class="js-state">—</span>
+        <span class="pm-compact-note js-compact" hidden></span>
+        <span class="js-fetched"></span>
+    </footer>
+</div>
+
+<style>
+.widget-pretgo-menus {
+    /* --pm-fit est réduit par le script quand le contenu ne tient pas :
+       le texte ne dépasse jamais la carte du jour, quelle que soit l'échelle. */
+    --pm-fit: 1;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.4rem * var(--ws, 1));
+    padding: calc(0.55rem * var(--ws, 1));
+    overflow: hidden;
+    color: #e2e8f0;
+    background: linear-gradient(145deg, #0d1321 0%, #182033 100%);
+    /* Le texte suit la largeur réelle du widget, pas celle de l'écran :
+       plein écran 1920 il grossit, en demi-largeur il reste compact. */
+    container-type: inline-size;
+}
+
+.widget-pretgo-menus .pm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7rem;
+    flex: 0 0 auto;
+}
+.widget-pretgo-menus h3 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: calc(0.95rem * var(--ws, 1));
+    font-weight: 750;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+.widget-pretgo-menus h3 i { color: #fbbf24; }
+.widget-pretgo-menus .pm-week {
+    margin-top: 0.15em;
+    color: #94a3b8;
+    font-size: calc(0.68rem * var(--ws, 1));
+}
+.widget-pretgo-menus .pm-today-badge {
+    flex: 0 0 auto;
+    padding: 0.16em 0.55em;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    background: rgba(251, 191, 36, 0.16);
+    color: #fde68a;
+    font-size: calc(0.65rem * var(--ws, 1));
+    font-weight: 700;
+}
+.widget-pretgo-menus .pm-today-badge[hidden] { display: none; }
+.widget-pretgo-menus .pm-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--pm-days, 5), minmax(0, 1fr));
+    gap: calc(0.35rem * var(--ws, 1));
+    overflow: hidden;
+}
+.widget-pretgo-menus .pm-day {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid #263449;
+    border-radius: 0.5em;
+    overflow: hidden;
+}
+.widget-pretgo-menus .pm-day.is-today {
+    border-color: #fbbf24;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25) inset;
+    background: rgba(41, 37, 18, 0.72);
+}
+.widget-pretgo-menus .pm-day-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3em;
+    padding: 0.3em 0.45em;
+    border-bottom: 1px solid #263449;
+    background: rgba(30, 41, 59, 0.75);
+}
+.widget-pretgo-menus .pm-day.is-today .pm-day-head {
+    background: rgba(251, 191, 36, 0.15);
+}
+.widget-pretgo-menus .pm-weekday {
+    color: #f8fafc;
+    font-size: calc(0.95rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.widget-pretgo-menus .pm-date {
+    color: #94a3b8;
+    font-size: calc(0.68rem * var(--ws, 1));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.widget-pretgo-menus .pm-meals {
+    flex: 1 1 auto;
+    min-height: 0;
+    /* Filet de sécurité : si même la taille minimale ne tient pas (petite
+       cellule à l'échelle 2×), la colonne défile au lieu d'être rognée. */
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0.35em 0.45em;
+    display: flex;
+    flex-direction: column;
+}
+.widget-pretgo-menus .pm-service + .pm-service {
+    margin-top: 0.4em;
+    padding-top: 0.4em;
+    border-top: 1px dashed rgba(148, 163, 184, 0.35);
+}
+.widget-pretgo-menus .pm-service-title {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    color: #7dd3fc;
+    font-size: calc(0.62rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 0.22em;
+}
+.widget-pretgo-menus .pm-service-title.soir { color: #c4b5fd; }
+.widget-pretgo-menus .pm-empty-meal {
+    color: #64748b;
+    font-size: calc(0.62rem * var(--ws, 1) * var(--pm-fit));
+}
+.widget-pretgo-menus .pm-row {
+    margin-bottom: 0.4em;
+}
+.widget-pretgo-menus .pm-row:last-child { margin-bottom: 0; }
+.widget-pretgo-menus .pm-category {
+    color: #94a3b8;
+    font-size: calc(0.58rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.1em;
+}
+.widget-pretgo-menus .pm-item {
+    color: #f1f5f9;
+    font-size: calc(0.92rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 600;
+    line-height: 1.18;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    margin-bottom: 0.18em;
+}
+.widget-pretgo-menus .pm-item:last-child { margin-bottom: 0; }
+.widget-pretgo-menus .pm-emoji {
+    margin-right: 0.28em;
+    font-size: 1.05em;
+    line-height: 1;
+}
+.widget-pretgo-menus .pm-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.16em;
+    margin-top: 0.14em;
+}
+.widget-pretgo-menus .pm-tag {
+    display: inline-block;
+    padding: 0.03em 0.3em;
+    border-radius: 0.3em;
+    font-size: calc(0.55rem * var(--ws, 1) * var(--pm-fit));
+    font-weight: 650;
+    line-height: 1.35;
+}
+.widget-pretgo-menus .pm-tag.allergen {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(248, 113, 113, 0.42);
+}
+.widget-pretgo-menus .pm-tag.quality {
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(74, 222, 128, 0.4);
+}
+.widget-pretgo-menus .pm-all-compact {
+    color: #94a3b8;
+    font-size: calc(0.6rem * var(--ws, 1) * var(--pm-fit));
+    font-style: italic;
+}
+.widget-pretgo-menus .pm-empty,
+.widget-pretgo-menus .pm-loading {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55em;
+    min-height: 6em;
+    color: #94a3b8;
+    font-size: calc(0.82rem * var(--ws, 1));
+    text-align: center;
+}
+.widget-pretgo-menus .pm-empty-icon { font-size: 1.8em; color: #fbbf24; }
+.widget-pretgo-menus .pm-empty > div { max-width: 70ch; line-height: 1.35; }
+.widget-pretgo-menus .pm-spinner {
+    width: 1.35em;
+    height: 1.35em;
+    border: 2px solid #1e293b;
+    border-top-color: #fbbf24;
+    border-radius: 50%;
+    animation: pm-spin 1s linear infinite;
+}
+@keyframes pm-spin { to { transform: rotate(360deg); } }
+.widget-pretgo-menus .pm-foot {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3em 0.6em;
+    border-top: 1px solid #1e293b;
+    padding-top: 0.3em;
+    font-size: calc(0.6rem * var(--ws, 1));
+    color: #94a3b8;
+    min-height: 1.2em;
+}
+.widget-pretgo-menus .pm-compact-note[hidden] { display: none; }
+.widget-pretgo-menus .pm-compact-note { color: #94a3b8; }
+.widget-pretgo-menus .pm-foot .is-warning { color: #fbbf24; }
+.widget-pretgo-menus .pm-foot .is-error { color: #f87171; }
+
+/* Plein écran 1920 : le texte doit rester lisible à 3 m. */
+@container (min-width: 1200px) {
+    .widget-pretgo-menus h3 { font-size: calc(1.05rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-week { font-size: calc(0.78rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-weekday { font-size: calc(1.3rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-date { font-size: calc(0.9rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-service-title { font-size: calc(0.8rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-category { font-size: calc(0.78rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-item { font-size: calc(1.5rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-tag { font-size: calc(0.68rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-foot { font-size: calc(0.7rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty,
+    .widget-pretgo-menus .pm-loading { font-size: calc(0.95rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty-meal,
+    .widget-pretgo-menus .pm-all-compact { font-size: calc(0.75rem * var(--ws, 1) * var(--pm-fit)); }
+}
+@container (min-width: 1500px) {
+    .widget-pretgo-menus h3 { font-size: calc(1.2rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-week { font-size: calc(0.85rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-weekday { font-size: calc(1.55rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-date { font-size: calc(1.02rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-service-title { font-size: calc(0.9rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-category { font-size: calc(0.92rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-item { font-size: calc(1.98rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-tag { font-size: calc(0.78rem * var(--ws, 1) * var(--pm-fit)); }
+    .widget-pretgo-menus .pm-foot { font-size: calc(0.78rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty,
+    .widget-pretgo-menus .pm-loading { font-size: calc(1rem * var(--ws, 1)); }
+    .widget-pretgo-menus .pm-empty-meal,
+    .widget-pretgo-menus .pm-all-compact { font-size: calc(0.9rem * var(--ws, 1) * var(--pm-fit)); }
+}
+</style>
+
+<script>
+(function () {
+    const root = document.getElementById('widget-pretgo-menus-{{ widget_id }}');
+    if (!root) return;
+
+    const config = {{ config | tojson | safe }};
+    const gridEl = root.querySelector('.js-grid');
+    const weekEl = root.querySelector('.js-week');
+    const todayBadgeEl = root.querySelector('.js-today-badge');
+    const stateEl = root.querySelector('.js-state');
+    const compactEl = root.querySelector('.js-compact');
+    const fetchedEl = root.querySelector('.js-fetched');
+
+    const showWeekend = config.afficher_weekend === true;
+    const showAllergens = config.afficher_allergenes !== false;
+    const showLabels = config.afficher_labels !== false;
+    const compact = config.mode_compact !== false;
+
+    // Service choisi par le réglage du widget : midi seul par défaut.
+    const SERVICE_CHOICES = ['midi', 'soir', 'les_deux'];
+    const serviceChoice = SERVICE_CHOICES.indexOf(config.service) >= 0 ? config.service : 'midi';
+    const services = serviceChoice === 'midi'
+        ? ['midi']
+        : (serviceChoice === 'soir' ? ['soir'] : ['midi', 'soir']);
+    const SERVICE_LABELS = { midi: 'Midi', soir: 'Soir' };
+
+    const interval = Math.min(3600, Math.max(30, Number(config.intervalle_rafraichissement) || 300)) * 1000;
+
+    // Emoji de plat par mots-clés français. L'ordre compte : les expressions
+    // longues passent avant les mots courts (« pomme de terre » avant « pomme »).
+    const DISH_EMOJIS = [
+        ['pomme de terre', '🥔'],
+        ['pomme vapeur', '🥔'],
+        ['pomme sautee', '🥔'],
+        ['gratin dauphinois', '🥔'],
+        ['puree', '🥔'],
+        ['pomme frite', '🍟'],
+        ['frite', '🍟'],
+        ['poulet', '🍗'],
+        ['volaille', '🍗'],
+        ['poisson', '🐟'],
+        ['saumon', '🐟'],
+        ['thon', '🐟'],
+        ['cabillaud', '🐟'],
+        ['boeuf', '🥩'],
+        ['steak', '🥩'],
+        ['porc', '🥓'],
+        ['lardon', '🥓'],
+        ['foie gras', '🍖'],
+        ['jambon', '🍖'],
+        ['saucisse', '🌭'],
+        ['oeuf', '🥚'],
+        ['omelette', '🍳'],
+        ['riz', '🍚'],
+        ['pate', '🍝'],
+        ['lasagne', '🍝'],
+        ['pizza', '🍕'],
+        ['legume', '🥦'],
+        ['brocoli', '🥦'],
+        ['carotte', '🥕'],
+        ['haricot', '🥬'],
+        ['tomate', '🍅'],
+        ['soupe', '🍲'],
+        ['potage', '🍲'],
+        ['salade', '🥗'],
+        ['crudite', '🥗'],
+        ['fromage', '🧀'],
+        ['yaourt', '🥛'],
+        ['yogourt', '🥛'],
+        ['tarte', '🥧'],
+        ['gateau', '🍰'],
+        ['compote', '🍎'],
+        ['crepe', '🥞'],
+        ['glace', '🍦'],
+        ['chocolat', '🍫'],
+        ['fruit', '🍎'],
+        ['pomme', '🍎'],
+        ['banane', '🍌'],
+        ['orange', '🍊'],
+        ['pain', '🥖'],
+        ['baguette', '🥖']
+    ];
+
+    let timer = null;
+    let inFlight = null;
+    let lastPayload = null;
+    let lastLoadedAt = 0;
+
+    function esc(value) {
+        const div = document.createElement('div');
+        div.textContent = value === null || value === undefined ? '' : String(value);
+        return div.innerHTML;
+    }
+
+    function civilDate(value) {
+        const parts = String(value || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        return Number.isNaN(dt.getTime()) ? null : dt;
+    }
+
+    function localToday() {
+        const now = new Date();
+        const pad = function (value) { return String(value).padStart(2, '0'); };
+        return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    }
+
+    function formatWeekRange(start, end) {
+        const a = civilDate(start);
+        const b = civilDate(end);
+        if (!a || !b) return '';
+        const left = a.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+        const right = b.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        return 'Semaine du ' + left + ' au ' + right;
+    }
+
+    function formatTime(value) {
+        if (!value) return '';
+        const dt = new Date(value);
+        if (Number.isNaN(dt.getTime())) return '';
+        return dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function ageLabel(seconds) {
+        const value = Math.max(0, Number(seconds) || 0);
+        if (value < 60) return "moins d'une minute";
+        if (value < 3600) return Math.round(value / 60) + ' min';
+        return Math.round(value / 3600) + ' h';
+    }
+
+    function asList(value) {
+        return Array.isArray(value) ? value.filter(Boolean) : [];
+    }
+
+    // ── Comparaison des lignes entre les jours ─────────────────────
+    // Insensible à la casse, aux accents et au pluriel ; seuls les mots
+    // comptent (aucune liste de libellés, aucun mot-clé en dur).
+    function normalize(value) {
+        return String(value === null || value === undefined ? '' : value)
+            .toLowerCase()
+            .replace(/œ/g, 'oe')
+            .replace(/æ/g, 'ae')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .trim();
+    }
+
+    function singular(word) {
+        if (word.length > 3 && word.slice(-1) === 's') return word.slice(0, -1);
+        if (word.length > 3 && word.slice(-1) === 'x') return word.slice(0, -1);
+        return word;
+    }
+
+    function words(value) {
+        return normalize(value).split(' ').filter(Boolean).map(singular);
+    }
+
+    function indexOfWords(haystack, needle) {
+        if (!needle.length || needle.length > haystack.length) return -1;
+        for (let start = 0; start + needle.length <= haystack.length; start += 1) {
+            let match = true;
+            for (let offset = 0; offset < needle.length; offset += 1) {
+                if (haystack[start + offset] !== needle[offset]) { match = false; break; }
+            }
+            if (match) return start;
+        }
+        return -1;
+    }
+
+    /**
+     * Emoji du plat principal : le premier mot-clé rencontré dans le nom gagne
+     * (« poulet … purée de pommes de terre » donne le poulet, pas la pomme de
+     * terre). Aucun mot reconnu : aucune icône.
+     */
+    function emojiFor(name) {
+        const tokens = words(name);
+        let best = null;
+        DISH_EMOJIS.forEach(function (entry) {
+            const key = words(entry[0]);
+            const at = indexOfWords(tokens, key);
+            if (at < 0) return;
+            if (!best || at < best.at || (at === best.at && key.length > best.length)) {
+                best = { emoji: entry[1], at: at, length: key.length };
+            }
+        });
+        return best ? best.emoji : '';
+    }
+
+    function tagsHtml(item) {
+        const tags = [];
+        if (showAllergens) {
+            asList(item.allergens).forEach(function (allergen) {
+                tags.push(`<span class="pm-tag allergen" title="Allergène">⚠ ${esc(allergen)}</span>`);
+            });
+        }
+        if (showLabels) {
+            asList(item.quality_labels).forEach(function (label) {
+                tags.push(`<span class="pm-tag quality" title="Label qualité">★ ${esc(label)}</span>`);
+            });
+        }
+        return tags.length ? `<div class="pm-tags">${tags.join('')}</div>` : '';
+    }
+
+    /**
+     * Lignes d'un service : une ligne par catégorie (Entrée, Plat, Dessert…).
+     * Retourne null quand aucun menu n'est publié pour ce service ce jour-là.
+     */
+    function serviceRows(day, kind) {
+        const meals = day && Array.isArray(day.meals) ? day.meals : [];
+        const meal = meals.find(function (entry) { return entry && entry.kind === kind; });
+        if (!meal) return null;
+        const rows = [];
+        asList(meal.dishes).forEach(function (dish) {
+            dish = dish || {};
+            const items = asList(dish.items).filter(function (item) {
+                return item && String(item.name || '').trim();
+            });
+            if (!items.length) return;
+            const label = String(dish.category || '').trim() || 'Menu';
+            const key = normalize(label) || 'menu';
+            let row = rows.find(function (entry) { return entry.key === key; });
+            if (!row) {
+                row = { key: key, label: label, items: [] };
+                rows.push(row);
+            }
+            items.forEach(function (item) { row.items.push(item); });
+        });
+        return rows;
+    }
+
+    function rowSignature(row) {
+        // Nom + étiquettes : si un allergène ou un label change d'un jour à
+        // l'autre, la ligne n'est plus « identique » et reste affichée.
+        return row.items
+            .map(function (item) {
+                return normalize([
+                    item.name || '',
+                    asList(item.allergens).join(' '),
+                    asList(item.quality_labels).join(' ')
+                ].join(' '));
+            })
+            .filter(Boolean)
+            .sort()
+            .join('|');
+    }
+
+    /**
+     * Une ligne n'est masquée que si son texte est identique pour chacun des
+     * jours affichés et qu'elle existe partout. Un seul jour différent (menu de
+     * Noël) suffit à la garder visible pour tous les jours.
+     */
+    function repeatedRowKeys(rowsByDay) {
+        const keys = [];
+        rowsByDay.forEach(function (rows) {
+            (rows || []).forEach(function (row) {
+                if (keys.indexOf(row.key) < 0) keys.push(row.key);
+            });
+        });
+        return keys.filter(function (key) {
+            const signatures = rowsByDay.map(function (rows) {
+                const row = (rows || []).find(function (entry) { return entry.key === key; });
+                if (!row) return null;
+                const signature = rowSignature(row);
+                return signature || null;
+            });
+            if (signatures.some(function (signature) { return !signature; })) return false;
+            return signatures.every(function (signature) { return signature === signatures[0]; });
+        });
+    }
+
+    function rowsHtml(rows, hiddenKeys) {
+        const visible = compact
+            ? rows.filter(function (row) { return hiddenKeys.indexOf(row.key) < 0; })
+            : rows;
+        if (!rows.length) {
+            return '<div class="pm-empty-meal">—</div>';
+        }
+        if (!visible.length) {
+            return '<div class="pm-all-compact">Menu identique chaque jour</div>';
+        }
+        return visible.map(function (row) {
+            const itemsHtml = row.items.map(function (item) {
+                item = item || {};
+                const name = String(item.name || '').trim();
+                const emoji = emojiFor(name);
+                return `
+                    <div class="pm-item">
+                        ${emoji ? `<span class="pm-emoji" aria-hidden="true">${emoji}</span>` : ''}${esc(name)}
+                        ${tagsHtml(item)}
+                    </div>
+                `;
+            }).join('');
+            return `
+                <div class="pm-row">
+                    <div class="pm-category">${esc(row.label)}</div>
+                    ${itemsHtml}
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderDay(day, today, hiddenByKind) {
+        const date = civilDate(day.date);
+        const isToday = day.date === today;
+        const weekday = date
+            ? date.toLocaleDateString('fr-FR', { weekday: 'long' })
+            : (day.weekday || '');
+        const shortDate = date
+            ? String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0')
+            : esc(day.date || '');
+
+        const servicesHtml = services.map(function (kind) {
+            const rows = serviceRows(day, kind);
+            const title = services.length > 1
+                ? `<div class="pm-service-title ${kind}">${SERVICE_LABELS[kind]}</div>`
+                : '';
+            const body = rows === null
+                ? '<div class="pm-empty-meal">Pas de menu publié</div>'
+                : rowsHtml(rows, hiddenByKind[kind] || []);
+            return `<div class="pm-service ${kind}">${title}${body}</div>`;
+        }).join('');
+
+        return `
+            <section class="pm-day ${isToday ? 'is-today' : ''}">
+                <header class="pm-day-head">
+                    <span class="pm-weekday">${esc(weekday)}</span>
+                    <span class="pm-date">${shortDate}</span>
+                </header>
+                <div class="pm-meals">
+                    ${servicesHtml}
+                </div>
+            </section>
+        `;
+    }
+
+    /** Réduit --pm-fit jusqu'à ce que chaque colonne tienne en hauteur. */
+    function fitContent() {
+        if (typeof root.querySelectorAll !== 'function') return;
+        const cells = Array.prototype.slice.call(root.querySelectorAll('.pm-meals'));
+        if (!cells.length) return;
+        let scale = 1;
+        if (typeof getComputedStyle === 'function') {
+            const raw = parseFloat(getComputedStyle(root).getPropertyValue('--ws'));
+            if (!Number.isNaN(raw) && raw > 1) scale = raw;
+        }
+        // Jamais plus petit que le texte de base : à 2×, le widget plafonne
+        // plutôt que de rogner ou de faire défiler une colonne.
+        const minimum = Math.max(0.5, Math.round((1 / scale) * 100) / 100);
+        let fit = 1;
+        root.style.setProperty('--pm-fit', '1');
+        for (let step = 0; step < 16; step += 1) {
+            const overflow = cells.some(function (cell) {
+                return cell.clientHeight > 0 && cell.scrollHeight > cell.clientHeight + 1;
+            });
+            if (!overflow) return;
+            fit = Math.round((fit - 0.04) * 100) / 100;
+            if (fit < minimum) fit = minimum;
+            root.style.setProperty('--pm-fit', String(fit));
+            if (fit === minimum) return;
+        }
+    }
+
+    let fitTimer = null;
+
+    function scheduleFit() {
+        // Regroupe les demandes : rendu, redimensionnement, bandeau d'état.
+        if (fitTimer) clearTimeout(fitTimer);
+        fitTimer = setTimeout(function () {
+            fitTimer = null;
+            fitContent();
+        }, 0);
+    }
+
+    function render(payload) {
+        const data = payload && payload.data;
+        const state = payload && payload.state;
+        const age = payload ? Number(payload.age_seconds) || 0 : 0;
+
+        weekEl.textContent = 'Semaine en cours';
+        todayBadgeEl.hidden = true;
+        compactEl.hidden = true;
+        compactEl.textContent = '';
+        gridEl.style.removeProperty('--pm-days');
+        gridEl.innerHTML = '';
+
+        if (!data) {
+            const message = (payload && payload.error) || 'PretGo ou Pronote ne répond pas.';
+            gridEl.innerHTML = `
+                <div class="pm-empty">
+                    <i class="bi bi-egg-fried pm-empty-icon" aria-hidden="true"></i>
+                    <div><strong>Menus indisponibles</strong></div>
+                    <div>${esc(message)}</div>
+                </div>
+            `;
+            stateEl.textContent = 'Indisponible';
+            stateEl.className = 'js-state is-error';
+            fetchedEl.textContent = payload && payload.fetched_at
+                ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+                : 'Aucune donnée reçue';
+            return;
+        }
+
+        const start = data.week_start || '';
+        const end = data.week_end || '';
+        const today = data.today || localToday();
+        const days = (Array.isArray(data.days) ? data.days : [])
+            .filter(function (day) {
+                if (!day || !day.date) return false;
+                if (start && day.date < start) return false;
+                if (end && day.date > end) return false;
+                const date = civilDate(day.date);
+                if (!showWeekend && day.date !== today && date && (date.getDay() === 0 || date.getDay() === 6)) {
+                    return false;
+                }
+                return true;
+            })
+            .sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+        weekEl.textContent = formatWeekRange(start, end) || 'Semaine en cours';
+        const hasToday = days.some(function (day) { return day.date === today; });
+        todayBadgeEl.hidden = !hasToday;
+
+        if (!days.length) {
+            gridEl.innerHTML = `
+                <div class="pm-empty">
+                    <i class="bi bi-egg-fried pm-empty-icon" aria-hidden="true"></i>
+                    <div><strong>Aucun menu publié</strong></div>
+                    <div>La semaine en cours n'a pas encore de menu.</div>
+                </div>
+            `;
+            scheduleFit();
+        } else {
+            const hiddenByKind = {};
+            let hiddenCount = 0;
+            services.forEach(function (kind) {
+                const rowsByDay = days.map(function (day) { return serviceRows(day, kind); });
+                // Un seul jour affiché : rien n'est « identique chaque jour ».
+                let keys = compact && days.length > 1 ? repeatedRowKeys(rowsByDay) : [];
+                // Si tout masquer ne laisse aucune ligne à aucun jour, on garde
+                // le menu : une colonne vide n'apprend rien à personne.
+                if (keys.length) {
+                    const anyVisible = rowsByDay.some(function (rows) {
+                        return (rows || []).some(function (row) { return keys.indexOf(row.key) < 0; });
+                    });
+                    if (!anyVisible) keys = [];
+                }
+                hiddenByKind[kind] = keys;
+                hiddenCount += keys.length;
+            });
+
+            gridEl.style.setProperty('--pm-days', String(days.length));
+            gridEl.innerHTML = days.map(function (day) {
+                return renderDay(day, today, hiddenByKind);
+            }).join('');
+
+            if (compact && hiddenCount > 0) {
+                const plural = hiddenCount > 1 ? 's' : '';
+                compactEl.textContent = `Mode compact : ${hiddenCount} ligne${plural} identique${plural} masquée${plural}`;
+                compactEl.hidden = false;
+            }
+            scheduleFit();
+        }
+
+        if (state === 'cache') {
+            stateEl.textContent = 'Donnée en cache · ' + ageLabel(age);
+            stateEl.className = 'js-state is-warning';
+            stateEl.title = payload.warning || payload.error || 'PretGo indisponible';
+        } else {
+            stateEl.textContent = payload.warning || 'Donnée à jour';
+            stateEl.className = 'js-state' + (payload.warning ? ' is-warning' : '');
+            stateEl.title = payload.warning || '';
+        }
+        fetchedEl.textContent = payload.fetched_at
+            ? `Dernière récupération : ${formatTime(payload.fetched_at)}`
+            : '';
+    }
+
+    async function load() {
+        if (inFlight) inFlight.abort();
+        const controller = new AbortController();
+        inFlight = controller;
+        const abortTimer = setTimeout(function () { controller.abort(); }, 8000);
+
+        try {
+            const response = await fetch('/api/pretgo/menus', {
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            const payload = await response.json();
+            lastPayload = payload;
+            lastLoadedAt = Date.now();
+            render(payload);
+        } catch (error) {
+            if (lastPayload && lastPayload.data) {
+                render({
+                    ...lastPayload,
+                    state: 'cache',
+                    warning: 'Connexion à FabBoard interrompue ; dernière donnée connue affichée.',
+                    age_seconds: Math.round((Date.now() - lastLoadedAt) / 1000)
+                });
+            } else {
+                render({
+                    state: 'unavailable',
+                    data: null,
+                    error: 'FabBoard ne peut pas joindre PretGo pour le moment.'
+                });
+            }
+        } finally {
+            clearTimeout(abortTimer);
+            if (inFlight === controller) inFlight = null;
+        }
+    }
+
+    function tick() {
+        if (!root.isConnected) {
+            if (timer) clearInterval(timer);
+            timer = null;
+            if (inFlight) inFlight.abort();
+            return;
+        }
+        load();
+    }
+
+    load();
+    timer = setInterval(tick, interval);
+
+    // La taille disponible change (bandeau d'état, rotation, redimensionnement
+    // du navigateur) : on réajuste au lieu de garder une échelle périmée.
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(scheduleFit).observe(root);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', scheduleFit);
+    }
+})();
+</script>

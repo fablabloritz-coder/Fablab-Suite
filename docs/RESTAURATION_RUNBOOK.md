@@ -60,7 +60,27 @@ Si l'application ne demarre pas ou si les donnees sont incoherentes :
 - Mettre a jour le journal d'incident avec le snapshot utilise, la duree et
   les ecarts constates.
 
-## 7. Cleanup Docker prudent
+## 7. Base SQLite WAL refusee par l'hote
+
+Le service de sauvegarde tourne sous l'utilisateur operateur (`steven`), alors
+que les bases et leurs fichiers `-wal`/`-shm` appartiennent a l'utilisateur
+`app` du conteneur. Une lecture hote peut donc echouer avec
+`attempt to write a readonly database`.
+
+- Le module tente d'abord `PRAGMA integrity_check` sur une copie hote.
+- Si l'ouverture WAL est refusee, il execute le snapshot SQLite dans le
+  conteneur (`docker exec --user app`) sur un temporaire du volume, puis
+  recupere le fichier verifie cote hote. Le WAL est inclus ; aucune copie brute
+  n'est validee.
+- Si le conteneur est arrete ou si `app` ne peut pas ecrire dans le dossier de
+  la base, le snapshot est refuse avec le nom de la base, du conteneur et du
+  dossier. Dans le GUI : **Status** pour verifier le conteneur, **Relancer la suite**
+  s'il est arrete, puis **Sauvegarder**.
+
+Un snapshot produit avant ce correctif peut etre valide mais ne pas contenir
+les dernieres transactions WAL : creer un snapshot frais apres la mise a jour.
+
+## 8. Cleanup Docker prudent
 
 `cleanup-safe` sert uniquement a retirer les conteneurs FabSuite nommes avant
 une remise a zero. Il ne remplace pas une sauvegarde manuelle et ne nettoie ni
@@ -92,3 +112,55 @@ les volumes, ni les donnees, ni les images, ni les reseaux.
    `./fabsuite-ubuntu.sh backup` avant de reprendre l'exploitation. Les
    snapshots anterieurs restent valides, mais seul un snapshot posterieur au
    deploiement garantit que les transactions encore dans le WAL sont couvertes.
+
+## 9. « unknown argument » : helper distant trop ancien
+
+Le GUI et le helper evoluent separement : un lanceur mis a jour peut appeler
+une commande (`quarantine --inventory`, par exemple) que la copie presente sur
+le serveur ne connait pas encore.
+
+1. Ne rien taper sur le serveur : dans le GUI, la mise de cote et la
+   verification detectent `unknown argument` / `MISE A JOUR REQUISE`, envoient
+   elles-memes `fabsuite-ubuntu.sh` et `suite_backup.py`, puis relancent
+   l'action une seule fois.
+2. Si le message revient, cliquer « ↑ Upload fichiers ». Le GUI reapplique
+   `chmod +x` et les fins de ligne, puis relance.
+3. Si la copie distante reste ancienne, cliquer « Mettre a jour » : le helper
+   fait un snapshot verifie avant de reprendre le depot et de reconstruire.
+4. La ligne technique du serveur est dans le journal du GUI, jamais dans la
+   boite de dialogue.
+
+## 10. Copie hors-site tiree par le poste Windows
+
+Le serveur du lycee n'a pas de cible externe : c'est le poste de l'operateur
+qui se connecte et recopie, en lecture seule. Rien n'est pousse ni modifie sur
+le serveur.
+
+1. Onglet « Serveur SSH » : se connecter, puis dans la carte « Copie hors-site
+   (ce poste) », cliquer sur « Choisir un dossier… » (disque USB, dossier
+   OneDrive/Nextcloud synchronise ou NAS monte). Le dossier est memorise.
+2. Cliquer sur « Récupérer la dernière sauvegarde » : le GUI choisit le
+   dernier snapshot **valide**, le copie dans
+   `<dossier>/FabSuite-copies/<snapshot>`, verifie les tailles et les
+   empreintes SHA-256 du manifeste, du marqueur et des archives, puis
+   affiche nom, date, taille, destination, duree et resultat du controle.
+3. Regler l'heure proposee, puis cliquer sur « Activer la copie automatique ».
+   Windows cree une tache quotidienne qui rattrape l'heure manquee au
+   redemarrage et lance `pythonw.exe fabsuite_ssh_gui.py --pull-backup` sans
+   fenetre. Le nom du serveur et l'utilisateur sont enregistres sur le poste
+   (necessaires a la tache), et le mot de passe SSH est chiffre par DPAPI, lie
+   au compte Windows. « Désactiver » efface cette connexion.
+4. La ligne « Dernière copie hors-site » et le controle « Copie hors-site » de
+   la carte Sante distinguent explicitement deux choses : le serveur
+   sauvegarde (snapshot local) et une copie existe hors du serveur. Vert
+   < 7 jours, orange au-dela ou sans aucune copie. Cet avertissement ne bloque
+   ni la mise a jour ni l'installation : seule la securite des donnees bloque.
+5. Conservation : seules les copies du sous-dossier `FabSuite-copies` sont
+   concernees, 7 au maximum, et jamais la plus recente. Aucun fichier du
+   serveur n'est supprime ni deplace.
+6. « Désactiver » supprime la tache Windows et efface la connexion
+   enregistree ; les copies deja faites restent sur le disque. La copie
+   manuelle reste disponible et n'a besoin d'aucun secret enregistre.
+7. Serveur eteint ou hors du reseau du lycee : la tache se termine proprement,
+   ecrit un etat lisible (visible dans la ligne du voyant) et reessaie le
+   lendemain. Aucune fenetre d'erreur ne bloque le poste.

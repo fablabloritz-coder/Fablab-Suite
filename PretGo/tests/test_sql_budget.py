@@ -8,6 +8,10 @@ au-dessus de la valeur attendue.
 Repères sur le jeu de données de ce module (40 prêts, 40 réservations, 40 alertes) :
 la version précédente de `get_reservation_risks` exécutait plus de 5 000 requêtes
 par page ; l'attendu est d'une quarantaine, constante quel que soit le volume.
+
+`/personnes` comptait une requête par catégorie de personnes : elle est mesurée
+ici et son coût doit rester constant quand on ajoute des catégories ou des
+personnes.
 """
 import os
 import shutil
@@ -30,6 +34,10 @@ import database  # noqa: E402
 BUDGETS = {
     '/': 80,
     '/historique': 60,
+    # 24 requêtes mesurées sur le jeu de ce module (40 prêts, 40 réservations) :
+    # la part de la page est constante, le reste vient des alertes. Le coût ne
+    # dépend ni du nombre de personnes ni du nombre de catégories.
+    '/personnes': 32,
 }
 
 
@@ -47,6 +55,12 @@ class SqlQueryBudgetTests(unittest.TestCase):
         import app as app_module
         app_module.app.config.update(TESTING=True, SECRET_KEY='test-sql-budget')
         cls.client = app_module.app.test_client()
+        # `/personnes` est réservé à l'administrateur : client dédié, pour ne
+        # pas changer le rendu anonyme des pages mesurées plus bas.
+        cls.admin_client = app_module.app.test_client()
+        with cls.admin_client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
 
         conn = database.get_db()
         try:
@@ -95,10 +109,11 @@ class SqlQueryBudgetTests(unittest.TestCase):
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
-    def _compter_requetes(self, chemin):
+    def _compter_requetes(self, chemin, client=None):
         """Nombre d'instructions SQL d'un GET, cache d'alertes volontairement froid."""
         import utils
 
+        client = client or self.client
         compteur = {'n': 0}
         vrai_connect = sqlite3.connect
 
@@ -110,10 +125,10 @@ class SqlQueryBudgetTests(unittest.TestCase):
         sqlite3.connect = connect_compte
         try:
             # Premier appel : schéma, réglages et caches de requête déjà chauds.
-            self.client.get(chemin)
+            client.get(chemin)
             utils._alertes_cache['expire_at'] = 0.0
             compteur['n'] = 0
-            reponse = self.client.get(chemin)
+            reponse = client.get(chemin)
         finally:
             sqlite3.connect = vrai_connect
 
@@ -138,6 +153,49 @@ class SqlQueryBudgetTests(unittest.TestCase):
         requetes = self._compter_requetes('/historique')
         self.assertLessEqual(requetes, BUDGETS['/historique'],
                              f"{requetes} requêtes SQL pour /historique")
+
+    def test_personnes_respecte_son_budget(self):
+        requetes = self._compter_requetes('/personnes', client=self.admin_client)
+        self.assertLessEqual(requetes, BUDGETS['/personnes'],
+                             f"{requetes} requêtes SQL pour /personnes")
+
+    def test_personnes_cout_independant_du_volume(self):
+        """Ajouter des catégories et 200 personnes ne doit rien coûter de plus."""
+        avant = self._compter_requetes('/personnes', client=self.admin_client)
+
+        conn = database.get_db()
+        try:
+            for i in range(3):
+                conn.execute(
+                    "INSERT INTO categories_personnes (cle, libelle, ordre, actif) "
+                    "VALUES (?, ?, ?, 1)",
+                    (f'volume{i}', f'Volume {i}', 10 + i),
+                )
+            for i in range(200):
+                conn.execute(
+                    "INSERT INTO personnes (nom, prenom, classe, categorie, actif) "
+                    "VALUES (?, 'Prenom', 'T1', ?, 1)",
+                    (f'Volume{i}', f'volume{i % 3}'),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        self.addCleanup(self._nettoyer_volume)
+
+        apres = self._compter_requetes('/personnes', client=self.admin_client)
+        self.assertLessEqual(
+            apres, avant + 2,
+            f"{avant} requêtes puis {apres} après 3 catégories et 200 personnes")
+
+    def _nettoyer_volume(self):
+        """Les autres tests de la classe partagent la base."""
+        conn = database.get_db()
+        try:
+            conn.execute("DELETE FROM personnes WHERE nom LIKE 'Volume%'")
+            conn.execute("DELETE FROM categories_personnes WHERE cle LIKE 'volume%'")
+            conn.commit()
+        finally:
+            conn.close()
 
     def test_cout_independant_du_nombre_de_lignes(self):
         """Doubler les prêts ne doit pas doubler le nombre de requêtes."""

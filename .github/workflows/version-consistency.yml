@@ -40,8 +40,8 @@ jobs:
           python-version: "3.11"
 
       - name: Tests de cohérence version / notes / tags
-        # Ce job ne dépend d'aucun paquet : la suite racine complète (qui
-        # importe Flask) tourne déjà dans Tests racine avec ses dépendances.
+        # Les trois contrôles de version ne lisent que des fichiers : aucune
+        # dependance. Le contrat, plus bas, en a une seule (Flask).
         run: python3 -m unittest discover -s tests -p 'test_release_versions.py' -v
 
       - name: Changelogs README synchronises avec les notes
@@ -55,6 +55,13 @@ jobs:
           for app in Fabtrack FabBoard PretGo FabHome FabInventory/FabInventory; do
             python3 release_notes_gen.py --app "./$app" --check
           done
+
+      - name: Dépendance du contrat FabSuite
+        # `fabsuite_core/identity.py` et `profile.py` importent Flask : le
+        # contrat charge ces modules reels, donc Flask est necessaire ici.
+        # C'est la seule dependance du job : ni les paquets des cinq
+        # applications, ni ceux de la suite racine complete.
+        run: python3 -m pip install --disable-pip-version-check flask
 
       - name: Contrat FabSuite (copies de fabsuite_core et manifestes)
         run: python3 -m unittest discover -s tests -p 'contract_*.py' -v

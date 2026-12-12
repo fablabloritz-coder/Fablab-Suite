@@ -166,15 +166,16 @@ def fabhome(run: "SmokeRun") -> None:
     """Basculer l'accueil, vérifier les statuts, le Bento et son glisser-déposer."""
     with run.step("launchpad"):
         page = run.page
-        page.goto(run.base + "/?edit=1", wait_until="load")
-        run.dismiss_updates()
-
-        page.click('[data-action="open-settings"]')
-        page.wait_for_selector("#settingsModal.show")
-        page.select_option(
-            '#settingsForm select[name="home_mode"]', "launchpad"
+        response = run.context.request.put(
+            run.base + "/api/settings",
+            data=json.dumps({"home_mode": "launchpad"}),
+            headers={"Content-Type": "application/json"},
         )
-        page.click('#settingsForm button[type="submit"]')
+        assert response.status == 200, (
+            f"bascule launchpad : HTTP {response.status} {response.text()}"
+        )
+        page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
+        run.dismiss_updates()
         page.wait_for_function(
             "() => Boolean(document.querySelector('.launchpad'))"
         )
@@ -250,12 +251,15 @@ def fabhome(run: "SmokeRun") -> None:
         page.unroute("**/api/suite/apps")
 
         run.dismiss_updates()
-        page.click('[data-action="open-settings"]')
-        page.wait_for_selector("#settingsModal.show")
-        page.select_option(
-            '#settingsForm select[name="home_mode"]', "grid"
+        response = run.context.request.put(
+            run.base + "/api/settings",
+            data=json.dumps({"home_mode": "grid"}),
+            headers={"Content-Type": "application/json"},
         )
-        page.click('#settingsForm button[type="submit"]')
+        assert response.status == 200, (
+            f"retour grille : HTTP {response.status} {response.text()}"
+        )
+        page.reload(wait_until="load")
         page.wait_for_function(
             "() => !document.querySelector('.launchpad')"
         )
@@ -294,7 +298,7 @@ def fabhome(run: "SmokeRun") -> None:
             f"réduction de la carte : HTTP {response.status} {response.text()}"
         )
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
 
         card_selector = '#gridBoard .group-card[data-group-id="{}"]'
@@ -383,7 +387,7 @@ def fabhome(run: "SmokeRun") -> None:
         )
         widget_id = response.json()["id"]
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
 
         expected_widths = [
@@ -465,7 +469,7 @@ def fabhome(run: "SmokeRun") -> None:
             atelier_id
         )
 
-        page.goto(run.base + "/?edit=1", wait_until="load")
+        page.goto(run.base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         start_style = page.locator(selector).get_attribute("style") or ""
         assert "grid-column: 1 / span 6; grid-row: 1 / span 1;" in start_style, (
@@ -524,7 +528,7 @@ def fabhome(run: "SmokeRun") -> None:
         )
         widget_id = response.json()["id"]
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         selector = (
             '#gridBoard .grid-widget-card'
@@ -570,7 +574,7 @@ def fabhome(run: "SmokeRun") -> None:
             api, base, "Palette E2E", "bi-box-seam", 1, -1, 0
         )
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         block_selector = (
             f'#unplacedList .palette-block[data-group-id="{palette_id}"]'
@@ -652,7 +656,7 @@ def fabhome(run: "SmokeRun") -> None:
             )
             link_ids.append(response.json()["id"])
 
-        page.goto(base + "/?edit=1", wait_until="load")
+        page.goto(base + "/tableau-de-bord?edit=1", wait_until="load")
         run.dismiss_updates()
         card = page.locator(
             '#gridBoard .group-card[data-group-id="{}"]'.format(ids[0])
@@ -788,6 +792,8 @@ def pretgo(run: "SmokeRun") -> None:
         )
 
         page.locator('input[name="free_text_items[]"]').first.fill(marker)
+        # Les notes de version peuvent s'ouvrir apres le premier chargement.
+        run.dismiss_updates()
         page.click("#btn-valider-pret")
         page.wait_for_selector("#modalEngagement.show")
         page.click("#btn-confirmer-pret")

@@ -1,6 +1,155 @@
 {
   "history": [
     {
+      "version": "2.19.2",
+      "date": "2026-12-11",
+      "title": "Résolution d'adresses partagée",
+      "notes": [
+        "L'application embarque le module de résolution d'adresses partagé (`fabsuite_core/adresses.py`) : la résolution suit `FABSUITE_DOMAINE` comme dans les quatre autres applications, sinon l'adresse locale reste utilisée.",
+        "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.2"
+    },
+    {
+      "version": "2.19.1",
+      "date": "2026-12-10",
+      "title": "Mode debug coupé et limite de connexion unique",
+      "notes": [
+        "Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.",
+        "FabInventory lit `FLASK_DEBUG` comme les autres applications ; `DEBUG=1` seul n'ouvre plus la console.",
+        "La limitation de connexion reste à 5 échecs par IP sur 15 minutes, mais ses valeurs viennent désormais de `fabsuite_core.auth` : aucun chiffre recopié.",
+        "Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.1"
+    },
+    {
+      "version": "2.19.0",
+      "date": "2026-12-10",
+      "title": "P62 — la même session que les quatre autres applications",
+      "notes": [
+        "Expiration d'inactivité identique aux quatre autres applications : 120 minutes par défaut, FABSUITE_SESSION_IDLE_MINUTES lue à chaque requête, 0 désactive. La date d'expiration se reporte à chaque action ; les fichiers statiques ne la ravivent pas.",
+        "Verrou court des seuls paramètres : entrer dans /admin/settings redemande le mot de passe, puis expire après 30 minutes (FABSUITE_ADMIN_UNLOCK_MINUTES, 0 désactive). Les pages courantes, les lectures d'API et les écritures d'inventaire ne demandent rien ; un technicien reçoit toujours 403, sans écran de déverrouillage.",
+        "La règle vient de fabsuite_core.auth.init_session_policy, la même copie que les quatre autres applications : FabInventory ne garde que son compte en base, pas une politique à part.",
+        "Le script de conservation de la saisie est désormais celui du socle commun, sans copie locale. Après une écriture pleine page réussie, le brouillon de la page est effacé ; il disparaît aussi à la déconnexion et au plus tard après 2 h.",
+        "Connexion locale et SSO posent les mêmes marqueurs de session. La déconnexion revient avec deconnexion=1 pour vider les brouillons du poste."
+      ]
+    },
+    {
+      "version": "2.18.0",
+      "date": "2026-12-09",
+      "title": "P61 — la coquille commune dans FabInventory",
+      "notes": [
+        "En-tête commun FabLab Suite avec les logos dessinés par Steven : l'icône carrée et le mot INVENTORY (PNG transparents, hauteur 40 px), barre encre #292d30, trait d'accent de 5 px. Aucun logo redessiné en CSS ou en texte.",
+        "Un seul contrôle d'accès, dans l'en-tête : bouton « Connexion » hors session, avatar rond avec les initiales et le nom en session. Le sélecteur en doublon est retiré du corps des pages ; le back-office et la page de connexion gardent leur logique d'administration.",
+        "Navigation inchangée : mêmes routes et mêmes libellés. « Preparation des masters » et « Pack minimal » restent accessibles, regroupés dans le menu déroulant « Masters ».",
+        "Même logo sur la page de connexion et le back-office, et l'icône remplace le favicon. Pied de page en deux zones utiles : la marque à gauche, la version et le lien « Nouveautés » à droite. La ligne centrale dupliquée est retirée ; hauteur, typographie et filet supérieur ne changent pas.",
+        "Coquille seulement : cartes blanches à coins 10 px, bordure #e2e8f0 et ombre légère, boutons principaux en #e8590c, secondaires en contour #cbd5e1. Aucun texte, aucune donnée et aucun comportement de page modifié.",
+        "Barre d'actions d'une fiche (master, scan, liste de préparation) : mêmes libellés, mêmes icônes, mêmes couleurs de famille et même ordre, avec un fond teinté à 10 %, une bordure plus marquée, un texte plus contrasté et une hauteur de 34 px. L'état de survol et le focus au clavier sont visibles ; « Supprimer » garde son rouge. Les autres familles de boutons du site ne changent pas."
+      ]
+    },
+    {
+      "version": "2.17.0",
+      "date": "2026-12-08",
+      "title": "P59 — chaque trace d'auteur porte son identifiant",
+      "notes": [
+        "Journal d'audit : chaque entrée enregistre l'identifiant stable de la session (`sub` en SSO, `admin` pour le compte local) à côté du nom affiché conservé en instantané. Les entrées antérieures gardent leur nom et un identifiant vide : rien n'est réécrit.",
+        "Historique des checklists : même contrat pour l'auteur d'un passage coché (nom affiché + identifiant stable).",
+        "Migration 17 non destructive : deux colonnes ajoutées si absentes ; aucune règle d'accès ni rôle modifié."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.17.0"
+    },
+    {
+      "version": "2.16.0",
+      "date": "2026-12-08",
+      "title": "P58 — le parcours SSO de FabInventory",
+      "notes": [
+        "Parcours OIDC de FabInventory : `/oidc/login` (PKCE S256, `state` et `nonce` en session, `next` limité à un chemin interne) et `/oidc/callback` (échange du code, vérification de l'ID token, session ouverte avec les clés historiques `admin_logged_in`, `admin_role`, `auth_epoch`). Tout le protocole vient de `fabsuite_core.oidc`, comme dans les quatre autres applications.",
+        "En mode `sso`, `/admin/login` en GET et POST redirige vers `/oidc/login` : le masquage s'applique à FabInventory par le même module partagé, sans condition propre à l'application. La page d'échec ne rend jamais le formulaire local et ne renvoie jamais vers `/admin/login` en boucle.",
+        "Bandeau « mode secours » désormais visible aussi sur les pages autonomes de FabInventory (page de connexion et gabarit commun), avec le même composant que les autres applications.",
+        "Déconnexion : en mode SSO elle termine aussi la session du fournisseur ; en mode secours elle reste locale, pour ne pas bloquer la sortie quand le fournisseur est muet.",
+        "Rôles inchangés : comptes locaux, rôle technicien et portail professeur (jeton) gardent leur comportement. Une identité SSO doit être membre du groupe admin pour ouvrir la session, comme ailleurs.",
+        "Tests : 17 nouveaux tests OIDC (parcours complet, state/nonce/PKCE, refus sans formulaire, déconnexion, technicien, jeton prof), masquage GET/POST et page de reprise ; 49 modules FabInventory OK, contrat des cinq copies identique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.16.0"
+    },
+    {
+      "version": "2.15.0",
+      "date": "2026-12-08",
+      "title": "P57 — mode SSO, mode local et mode secours",
+      "notes": [
+        "Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.",
+        "FabInventory n'a pas encore de route `/oidc/login` : le mode `sso` y laisse la connexion locale ouverte plutôt que de renvoyer vers un 404 qui fermerait l'administration (limite connue, documentée). Les autres pages ne changent pas.",
+        "Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.",
+        "Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/status`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.",
+        "Page `/sante` : état de connexion lisible (`local`/`sso`/`secours`) et avertissement de mot de passe d'usine en clair.",
+        "Tests : trois états, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.15.0"
+    },
+    {
+      "version": "2.14.0",
+      "date": "2026-12-08",
+      "title": "Le sélecteur de profil arrive dans FabInventory",
+      "notes": [
+        "Le sélecteur de profil FabLab Suite est branché en haut à gauche du contenu, comme dans les quatre autres applications : pastille, nom affiché, « Se connecter » sans session, puis « Changer de profil » et « Se déconnecter ».",
+        "Le socle commun fabsuite_core est désormais embarqué dans FabInventory, en copie identique aux autres applications : gabarit, CSS et JS du sélecteur compris.",
+        "Aucune page publique ne demande de connexion et aucune route existante ne change : les écritures restent protégées comme avant.",
+        "La déconnexion du sélecteur passe par la route historique /admin/logout ; la connexion mène toujours au formulaire local /admin/login."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.14.0"
+    },
+    {
+      "version": "2.13.2",
+      "date": "2026-12-08",
+      "title": "Retrait de l'icône maison de la navigation",
+      "notes": [
+        "L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.13.2"
+    },
+    {
+      "version": "2.13.1",
+      "date": "2026-12-08",
+      "title": "Retour discret au lanceur FabHome",
+      "notes": [
+        "Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.",
+        "Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.13.1"
+    },
+    {
+      "version": "2.13.0",
+      "date": "2026-12-07",
+      "title": "Mode application : manifeste PWA",
+      "notes": [
+        "Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.",
+        "Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.",
+        "Aucun changement de routes, de données ni de comportement métier."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.13.0"
+    },
+    {
+      "version": "2.12.2",
+      "date": "2026-12-07",
+      "title": "Performance : catalogue et demandes",
+      "notes": [
+        "Les pages Catalogue logiciels et Professeurs comptent les demandes en une requête groupée au lieu d'une requête par ligne.",
+        "Index sur les colonnes filtrées de la table demandes (logiciel, professeur, statut) : migration 16, appliquée automatiquement au démarrage.",
+        "Tests ajoutés : exactitude des compteurs affichés et coût SQL constant des deux pages."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.2"
+    },
+    {
+      "version": "2.12.1",
+      "date": "2026-12-07",
+      "title": "Nettoyage : utilitaire et style morts",
+      "notes": [
+        "Retrait du script add_phase3_csv.py, patch ponctuel déjà appliqué et jamais référencé.",
+        "Retrait de la classe .bg-purple, sans usage dans les templates ni le JavaScript."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.1"
+    },
+    {
       "version": "2.12.0",
       "date": "2026-12-05",
       "title": "Récupération admin et révocation des sessions",

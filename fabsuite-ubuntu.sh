@@ -18,10 +18,25 @@ RESTORE_SOURCES=()
 COPY_TARGET=""
 MAX_AGE_DAYS=""
 VERIFY_ALL=""
+VERIFY_MANUAL=""
+QUARANTINE_INVENTORY=""
+QUARANTINE_NAMES=()
 NOTIFY_SERVICE=""
 NOTIFY_CODE=""
+NOTIFY_FORMAT_ARG=""
+NOTIFY_MENTION_ARG=""
+NOTIFY_PREFIX_ARG=""
+NOTIFY_SUFFIX_ARG=""
+NOTIFY_FORMAT_SET=0
+NOTIFY_MENTION_SET=0
+NOTIFY_PREFIX_SET=0
+NOTIFY_SUFFIX_SET=0
+NOTIFY_SELECTION_SET=0
+NOTIFY_WEBHOOK_STDIN=0
+RESET_GENERATE=""
+RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-11-22-suite-backup-v20"
+HELPER_VERSION="2026-12-11-moteur-ecrit-v34"
 
 usage() {
   cat <<'EOF'
@@ -42,6 +57,7 @@ Usage:
   ./fabsuite-ubuntu.sh copy-offsite [--snapshot /path/to/suite-AAAA-MM-JJ-HHMMSS] [--dest /media/sauvegardes]
   ./fabsuite-ubuntu.sh drill [--snapshot /path/to/suite-AAAA-MM-JJ-HHMMSS] [--dest /chemin/temporaire]
   ./fabsuite-ubuntu.sh report [--dest /path/to/backups] [--target /media/sauvegardes]
+  ./fabsuite-ubuntu.sh quarantine [--inventory|--confirm] [--dest /path/to/backups]
   ./fabsuite-ubuntu.sh stale [--dest /path/to/backups] [--max-age-days N]
   ./fabsuite-ubuntu.sh install-verify-timer [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh verify-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
@@ -53,6 +69,13 @@ Usage:
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-status [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-test [--format discord|slack|generic] [--mention none|everyone|here]
+                                   [--prefix "texte"] [--suffix "texte"] [--webhook-stdin]
+                                   [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh notify-preview [--format discord|slack|generic] [--mention none|everyone|here]
+                                      [--prefix "texte"] [--suffix "texte"]
+                                      [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh reset-password --confirm [--generate|--password-stdin] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh install [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh bootstrap [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh update [--env-file /path/to/fabsuite-ubuntu.env]
@@ -67,6 +90,7 @@ Examples:
   ./fabsuite-ubuntu.sh audit
   ./fabsuite-ubuntu.sh cleanup-safe --confirm
   ./fabsuite-ubuntu.sh repair-env
+  ./fabsuite-ubuntu.sh register-apps
   ./fabsuite-ubuntu.sh check-data-safety
   ./fabsuite-ubuntu.sh backup
   ./fabsuite-ubuntu.sh restore --snapshot ~/backup-fabsuite/suite-2026-11-19-120000
@@ -74,6 +98,8 @@ Examples:
   ./fabsuite-ubuntu.sh copy-offsite --dest /media/sauvegardes
   ./fabsuite-ubuntu.sh drill
   ./fabsuite-ubuntu.sh report --target /media/sauvegardes
+  ./fabsuite-ubuntu.sh reset-password --confirm
+  ./fabsuite-ubuntu.sh reset-password --confirm --generate
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
   ./fabsuite-ubuntu.sh logs Fabtrack
@@ -81,13 +107,34 @@ EOF
 }
 
 while [[ $# -gt 0 ]]; do
+  # Tolerance de forme : le GUI et le helper peuvent etre desynchronises
+  # (script en cache, ancienne copie restee sur le serveur). `--flag=valeur`
+  # est ramene a deux tokens pour que le `case` et ses `shift 2` restent
+  # identiques ; les flags booleens ne sont pas concernes.
+  if [[ "$1" == --*=* ]]; then
+    option_inline="${1%%=*}"
+    case "$option_inline" in
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix)
+        value_inline="${1#*=}"
+        set -- "$option_inline" "$value_inline" "${@:2}"
+        ;;
+    esac
+  fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
     --confirm)
       CLEANUP_CONFIRM="1"
+      shift
+      ;;
+    --generate)
+      RESET_GENERATE="1"
+      shift
+      ;;
+    --password-stdin)
+      RESET_PASSWORD_STDIN="1"
       shift
       ;;
     --env-file)
@@ -126,6 +173,22 @@ while [[ $# -gt 0 ]]; do
       VERIFY_ALL="1"
       shift
       ;;
+    --manual)
+      VERIFY_MANUAL="1"
+      shift
+      ;;
+    --inventory)
+      QUARANTINE_INVENTORY="1"
+      shift
+      ;;
+    --name)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --name requires a value"
+        exit 1
+      fi
+      QUARANTINE_NAMES+=("$2")
+      shift 2
+      ;;
     --target)
       if [[ $# -lt 2 ]]; then
         echo "ERROR: --target requires a value"
@@ -157,6 +220,56 @@ while [[ $# -gt 0 ]]; do
       fi
       NOTIFY_CODE="$2"
       shift 2
+      ;;
+    --format)
+      # Selection affichee dans le GUI : elle prime sur le fichier pour
+      # l'apercu et le test, sans jamais l'ecrire.
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --format requires a value"
+        exit 1
+      fi
+      NOTIFY_FORMAT_ARG="$2"
+      NOTIFY_FORMAT_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --mention)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --mention requires a value"
+        exit 1
+      fi
+      NOTIFY_MENTION_ARG="$2"
+      NOTIFY_MENTION_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --prefix)
+      # Une valeur vide est valide : c'est ainsi qu'on retire un prefixe.
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --prefix requires a value"
+        exit 1
+      fi
+      NOTIFY_PREFIX_ARG="$2"
+      NOTIFY_PREFIX_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --suffix)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --suffix requires a value"
+        exit 1
+      fi
+      NOTIFY_SUFFIX_ARG="$2"
+      NOTIFY_SUFFIX_SET=1
+      NOTIFY_SELECTION_SET=1
+      shift 2
+      ;;
+    --webhook-stdin)
+      # L'URL est un secret : elle arrive par stdin, jamais par la ligne de
+      # commande (visible dans `ps` sur les deux machines).
+      NOTIFY_WEBHOOK_STDIN=1
+      NOTIFY_SELECTION_SET=1
+      shift
       ;;
     -h|--help)
       ACTION="help"
@@ -772,6 +885,218 @@ set_env_var() {
   fi
 }
 
+# Valeur d'une cle du fichier d'environnement, avec espaces autour du `=` et
+# commentaire de fin de ligne. Vide si la cle est absente.
+valeur_env_fichier() {
+  local cle="$1" fichier="${2:-${ENV_FILE:-}}" brut=""
+  [[ -n "$fichier" && -f "$fichier" ]] || return 0
+  brut="$(sed -n -E "s/^[[:space:]]*${cle}[[:space:]]*=[[:space:]]*//p" "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
+
+ensure_docker_security_profile() {
+  # Docker snap : le profil AppArmor du snap refuse no-new-privileges et les
+  # conteneurs bouclent (snapd LP#1908448). On desactive l'option pour ce cas
+  # seulement ; une installation apt garde le durcissement complet.
+  local detector="${SCRIPT_DIR}/scripts/docker_snap_check.sh"
+  local kind="apt"
+  if [[ -f "$detector" ]]; then
+    kind="$(sh "$detector" 2>/dev/null || echo apt)"
+  elif [[ -d /snap/docker || -d /var/snap/docker ]]; then
+    # Le GUI copie le helper seul dans ~/fabsuite-installer : le detecteur
+    # manque alors. Le dossier du snap nomme le moteur sans lui.
+    kind="snap"
+  fi
+  if [[ "$kind" != "snap" ]]; then
+    return 0
+  fi
+
+  FABSUITE_NO_NEW_PRIVILEGES="false"
+  export FABSUITE_NO_NEW_PRIVILEGES
+  # Valeur deja correcte dans le fichier : aucune ecriture, aucun message.
+  if [[ "$(valeur_env_fichier FABSUITE_NO_NEW_PRIVILEGES)" == "false" ]]; then
+    return 0
+  fi
+  set_env_var FABSUITE_NO_NEW_PRIVILEGES "false"
+  echo "[suite] Docker snap detecte : no-new-privileges desactive pour que les conteneurs demarrent (FABSUITE_NO_NEW_PRIVILEGES=false ecrit dans $ENV_FILE)."
+}
+
+# Le cookie de session n'est Secure que si TRUSTED_PROXIES couvre la passerelle
+# du reseau de l'application. Le deploiement stable met les cinq apps sur
+# 10.83.0.0/24 (passerelle 10.83.0.1) ; la beta, un projet Docker par app, les
+# met sur 10.83.1.0/24 a 10.83.5.0/24 (passerelles 10.83.1.1 a 10.83.5.1).
+# La plage de confiance couvre donc tous nos sous-reseaux Docker, 10.83.0.0/16,
+# et rien d'autre. L'ancien contournement 172.16.0.0/12,192.168.0.0/16 ne
+# couvrait pas la beta : il est remplace. Une valeur volontairement differente
+# est seulement signalee, jamais ecrasee.
+TRUSTED_PROXIES_DEFAULT="10.83.0.0/16"
+# Anciennes valeurs que nous avons ecrites nous-memes. /24 ne couvre pas les
+# cinq sous-reseaux de la beta : une installation existante doit etre migree.
+TRUSTED_PROXIES_ANCIENS="10.83.0.0/24 10.83.1.0/24 10.83.2.0/24 10.83.3.0/24 10.83.4.0/24 10.83.5.0/24 172.16.0.0/12 192.168.0.0/16"
+
+# Valeur du fichier, avec espaces autour du `=` et commentaire de fin de ligne.
+valeur_trusted_proxies_fichier() {
+  local fichier="${ENV_FILE:-}" brut
+  [[ -n "$fichier" && -f "$fichier" ]] || return 0
+  brut="$(sed -n -E 's/^[[:space:]]*TRUSTED_PROXIES[[:space:]]*=[[:space:]]*//p' "$fichier" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  brut="${brut%%#*}"
+  brut="$(printf '%s' "$brut" | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "$brut"
+}
+
+ensure_trusted_proxies_network() {
+  local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
+  local current
+  local reseau inconnu=0 ancien=0
+
+  current="$(valeur_trusted_proxies_fichier)"
+  [[ -n "$current" ]] || current="${TRUSTED_PROXIES:-}"
+  if [[ -z "$current" ]]; then
+    return 0
+  fi
+
+  local -a reseaux
+  IFS=',' read -r -a reseaux <<< "$current"
+  for reseau in "${reseaux[@]}"; do
+    reseau="${reseau//[[:space:]]/}"
+    [[ -z "$reseau" ]] && continue
+    [[ "$reseau" == "$TRUSTED_PROXIES_DEFAULT" ]] && continue
+    if [[ " $TRUSTED_PROXIES_ANCIENS " == *" $reseau "* ]]; then
+      ancien=1
+    else
+      inconnu=1
+    fi
+  done
+
+  if (( inconnu )); then
+    echo "[repair-env] ATTENTION: TRUSTED_PROXIES=${current} contient une valeur choisie : elle n'est pas modifiee."
+    echo "[repair-env] Elle ne couvre pas ${subnet} ni toutes les passerelles de la beta."
+    echo "[repair-env] Le cookie de session ne sera pas Secure derriere Caddy."
+    echo "[repair-env] Retirez la ligne TRUSTED_PROXIES de ${ENV_FILE}, ou mettez ${TRUSTED_PROXIES_DEFAULT}."
+    return 0
+  fi
+
+  if (( ancien )); then
+    if ! sed -i -E "s|^([[:space:]]*)TRUSTED_PROXIES[[:space:]]*=.*$|\1TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}|" "$ENV_FILE"; then
+      echo "[repair-env] ERROR: impossible d'ecrire ${ENV_FILE}. TRUSTED_PROXIES n'est pas modifie."
+      return 2
+    fi
+    TRUSTED_PROXIES="$TRUSTED_PROXIES_DEFAULT"
+    export TRUSTED_PROXIES
+    TRUSTED_PROXIES_MIGRE=1
+    echo "[repair-env] MIGRATION TRUSTED_PROXIES: ${current} -> ${TRUSTED_PROXIES_DEFAULT} (sous-reseaux Docker de la suite et de la beta)"
+    return 0
+  fi
+
+  echo "[repair-env] TRUSTED_PROXIES deja correct (${TRUSTED_PROXIES_DEFAULT})."
+}
+
+# Un fichier d'environnement beta ne doit jamais etre pilote par ce helper :
+# ses conteneurs portent les noms stables (fabhome, fabtrack...). La detection
+# lit l'environnement, jamais le nom du dossier. Preuves acceptees :
+# FABSUITE_CHANNEL=beta, GIT_BRANCH=beta, dossiers de sauvegarde/restauration
+# en -beta, projet Compose beta, et au moins trois des cinq ports stables +100.
+PORTS_BETA_DEFAUT=(3101 5655 5100 5680 5690)
+
+# Nombre de ports beta (+100 des defauts stables) presents dans l'environnement.
+compter_ports_beta() {
+  local n=0 port
+  local -a valeurs=("${FABHOME_PORT:-}" "${FABTRACK_PORT:-}" "${PRETGO_PORT:-}"
+                    "${FABBOARD_PORT:-}" "${FABINVENTORY_PORT:-}")
+  local i
+  for i in "${!valeurs[@]}"; do
+    if [[ "${valeurs[$i]}" == "${PORTS_BETA_DEFAUT[$i]}" ]]; then
+      n=$((n + 1))
+    fi
+  done
+  echo "$n"
+}
+
+refuser_canal_beta() {
+  local raison="${1:-}"
+  if [[ -z "$raison" ]]; then
+    [[ "${FABSUITE_CHANNEL:-}" == "beta" ]] && raison="FABSUITE_CHANNEL=beta"
+    [[ -z "$raison" && "${GIT_BRANCH:-}" == "beta" ]] && raison="GIT_BRANCH=beta"
+    [[ -z "$raison" && "${FABSUITE_BACKUP_DIR:-}" == */backup-fabsuite-beta ]] && raison="FABSUITE_BACKUP_DIR=${FABSUITE_BACKUP_DIR}"
+    [[ -z "$raison" && "${FABSUITE_RESTORE_DIR:-}" == */restore-fabsuite-beta ]] && raison="FABSUITE_RESTORE_DIR=${FABSUITE_RESTORE_DIR}"
+    [[ -z "$raison" && "${COMPOSE_PROJECT_NAME:-}" == *fabsuite-beta* ]] && raison="COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
+    if [[ -z "$raison" ]] && (( $(compter_ports_beta) >= 3 )); then
+      raison="ports beta (${FABHOME_PORT:-?}/${FABTRACK_PORT:-?}/${PRETGO_PORT:-?}/${FABBOARD_PORT:-?}/${FABINVENTORY_PORT:-?})"
+    fi
+  fi
+  if [[ -z "$raison" ]]; then
+    return 0
+  fi
+
+  echo "[canal] REFUS: cet environnement est une installation beta (${raison})."
+  echo "[canal] fabsuite-ubuntu.sh ne pilote que le canal stable : ses conteneurs"
+  echo "[canal] s'appellent fabhome, fabtrack, pretgo, fabboard et fabinventory."
+  echo "[canal] Lancer update ou install ici recreerait ces conteneurs stables avec"
+  echo "[canal] les ports et les donnees de la beta, et casserait la production."
+  echo "[canal] ACTION: pour la beta, lance ${SCRIPT_DIR}/fabsuite_beta.sh install"
+  echo "[canal]         (ou prepare, stop, backup), ou le bouton « Installer la beta » du GUI."
+  echo "[canal] Aucune action Docker n'a ete lancee."
+  exit 2
+}
+
+# Meme refus, mais lu dans le fichier avant `create_env_from_example` : ce
+# dernier ajoute FLASK_SECRET_KEY et PRETGO_API_TOKEN, et le refus doit
+# arriver avant toute ecriture.
+refuser_canal_beta_fichier() {
+  [[ -f "$ENV_FILE" ]] || return 0
+  local cle valeur n=0
+  local -A vus=()
+  while IFS='=' read -r cle valeur; do
+    cle="${cle//[[:space:]]/}"
+    valeur="${valeur%$'\r'}"
+    valeur="${valeur%\"}"; valeur="${valeur#\"}"
+    valeur="${valeur%\'}"; valeur="${valeur#\'}"
+    vus["$cle"]="$valeur"
+    case "$cle" in
+      FABSUITE_CHANNEL|GIT_BRANCH)
+        if [[ "$valeur" == "beta" ]]; then
+          refuser_canal_beta "${cle}=beta"
+        fi
+        ;;
+      FABSUITE_BACKUP_DIR|FABSUITE_RESTORE_DIR)
+        if [[ "$valeur" == */backup-fabsuite-beta || "$valeur" == */restore-fabsuite-beta ]]; then
+          refuser_canal_beta "${cle}=${valeur}"
+        fi
+        ;;
+      COMPOSE_PROJECT_NAME)
+        if [[ "$valeur" == *fabsuite-beta* ]]; then
+          refuser_canal_beta "${cle}=${valeur}"
+        fi
+        ;;
+    esac
+  done < <(grep -E '^[[:space:]]*(FABSUITE_CHANNEL|GIT_BRANCH|FABSUITE_BACKUP_DIR|FABSUITE_RESTORE_DIR|COMPOSE_PROJECT_NAME|FABHOME_PORT|FABTRACK_PORT|PRETGO_PORT|FABBOARD_PORT|FABINVENTORY_PORT)=' "$ENV_FILE" 2>/dev/null)
+  local i=0
+  for cle in FABHOME_PORT FABTRACK_PORT PRETGO_PORT FABBOARD_PORT FABINVENTORY_PORT; do
+    if [[ "${vus[$cle]:-}" == "${PORTS_BETA_DEFAUT[$i]}" ]]; then
+      n=$((n + 1))
+    fi
+    i=$((i + 1))
+  done
+  if (( n >= 3 )); then
+    refuser_canal_beta "ports beta (${vus[FABHOME_PORT]:-?}/${vus[FABTRACK_PORT]:-?}/${vus[PRETGO_PORT]:-?}/${vus[FABBOARD_PORT]:-?}/${vus[FABINVENTORY_PORT]:-?})"
+  fi
+  return 0
+}
+
+# Best effort : signale un reseau Docker fabsuite cree avec une autre plage.
+check_fixed_network() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local subnet="${FABSUITE_SUBNET:-10.83.0.0/24}"
+  local found
+  found="$(docker network inspect fabsuite --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+  if [[ -n "$found" && "$found" != "$subnet" ]]; then
+    echo "[repair-env] ATTENTION: le reseau Docker fabsuite existe avec ${found}, attendu ${subnet}."
+    echo "[repair-env] Quand aucun conteneur ne l'utilise : docker network rm fabsuite"
+  fi
+}
+
 is_placeholder_repo_url() {
   local url="$1"
   [[ "$url" == *"<owner>"* || "$url" == *"OWNER_OR_ORG"* ]]
@@ -925,6 +1250,119 @@ PY
   echo "$secret"
 }
 
+ensure_pretgo_token() {
+  # Jeton partage PretGo -> FabBoard. Il est genere une seule fois, puis
+  # conserve tel quel : une valeur existante (meme personnalisee) n'est
+  # jamais remplacee. Hex 64 = sur pour .env, les URLs et les en-tetes HTTP.
+  local token="${PRETGO_API_TOKEN:-}"
+  if [[ -n "$token" ]]; then
+    PRETGO_API_TOKEN="$token"
+    return 0
+  fi
+
+  token="$(generate_secret_key 2>/dev/null || true)"
+  if [[ ! "$token" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    # Ne jamais bloquer un demarrage ou une maintenance : sans jeton, les
+    # applications restent utilisables et signalent l'API/widgets indisponibles.
+    echo "WARNING: impossible de generer PRETGO_API_TOKEN (openssl/python3/urandom indisponibles) ; poursuite sans jeton." >&2
+    return 0
+  fi
+
+  PRETGO_API_TOKEN="$token"
+  set_env_var "PRETGO_API_TOKEN" "$PRETGO_API_TOKEN"
+  echo "[env] Generated shared PRETGO_API_TOKEN in $ENV_FILE (PretGo + FabBoard)"
+}
+
+# Un seul moteur Docker pour la suite, nomme explicitement.
+#
+# Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
+# decembre 2026, apt a pris /var/run/docker.sock ; la suite, servie par le snap,
+# est devenue invisible et un demarrage a echoue sur des ports occupes par ses
+# propres conteneurs. On utilise le demon qui fait deja tourner la suite ; sans
+# suite visible, on garde le demon par defaut.
+#
+# Le GUI copie le helper seul dans ~/fabsuite-installer : le dossier scripts/
+# manque alors. Le choix se fait donc aussi sans ce script, avec la meme liste
+# de sockets (FABSUITE_DOCKER_SOCKETS pour la remplacer).
+SOQUETS_SUITE_PAR_DEFAUT="unix:///run/snap.docker/docker.sock unix:///var/snap/docker/current/run/docker.sock unix:///var/run/docker.sock unix:///run/docker.sock"
+
+demon_montre_suite() {
+  local hote="$1"
+  case "$hote" in
+    unix://*) [[ -S "${hote#unix://}" ]] || return 1 ;;
+  esac
+  docker -H "$hote" ps --format '{{.Names}}' 2>/dev/null \
+    | grep -qE '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'
+}
+
+choisir_demon_suite_sans_script() {
+  local hote
+  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+    if demon_montre_suite "$hote"; then
+      printf '%s\n' "$hote"
+      return 0
+    fi
+  done
+  return 1
+}
+
+choisir_demon_suite() {
+  local hote="" selecteur="${SCRIPT_DIR}/scripts/docker_suite_host.sh"
+  if [[ -n "${FABSUITE_DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$FABSUITE_DOCKER_HOST"
+    return 0
+  fi
+  if [[ -f "$selecteur" ]]; then
+    hote="$(sh "$selecteur" 2>/dev/null || true)"
+  fi
+  if [[ -z "$hote" ]]; then
+    hote="$(choisir_demon_suite_sans_script || true)"
+    # Le GUI copie le helper seul : le dossier scripts/ manque alors. On le dit
+    # une seule fois par commande, avec le moteur trouve, sans le repeter.
+    if [[ -n "$hote" && ! -f "$selecteur" && "${FABSUITE_SCRIPTS_SIGNALES:-0}" != "1" ]]; then
+      echo "[suite] dossier scripts/ absent : moteur Docker deduit de la suite (${hote})."
+      FABSUITE_SCRIPTS_SIGNALES=1
+    fi
+  fi
+  if [[ -n "$hote" && "$hote" != "${DOCKER_HOST:-}" ]]; then
+    export DOCKER_HOST="$hote"
+  fi
+}
+
+# Le moteur retenu va dans le fichier d'environnement : le GUI, les timers et
+# les commandes suivantes visent le meme demon sans dependre de
+# /var/run/docker.sock. Valeur deja correcte : aucune ecriture, aucun message.
+retenir_moteur_docker() {
+  local hote="${DOCKER_HOST:-}"
+  [[ -n "$hote" ]] || return 0
+  [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]] || return 0
+  [[ "$(valeur_env_fichier DOCKER_HOST)" == "$hote" ]] && return 0
+  set_env_var DOCKER_HOST "$hote"
+  echo "[suite] moteur Docker retenu : $hote (ecrit dans $ENV_FILE)."
+}
+
+# Socket que le CLI Docker vise vraiment. Sans DOCKER_HOST, c'est celui des
+# paquets apt ; le demon du snap ecoute /run/snap.docker/docker.sock.
+socket_docker_vise() {
+  printf '%s\n' "${DOCKER_HOST:-unix:///var/run/docker.sock}"
+}
+
+moteur_docker_repond() {
+  docker info --format '{{.ServerVersion}}' >/dev/null 2>&1
+}
+
+# Un moteur injoignable ne veut pas dire « ports occupes » : la suite n'est
+# simplement pas visible. Nommer la cause, le socket essaye et la marche a
+# suivre, au lieu d'accuser les ports.
+verifier_moteur_docker() {
+  moteur_docker_repond && return 0
+  local socket
+  socket="$(socket_docker_vise)"
+  # Une seule ligne : le socket essaye, la cause probable et la marche a suivre.
+  echo "ERROR: moteur Docker injoignable (socket ${socket}) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install (verifier : snap services docker)"
+  return 1
+}
+
 load_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found: $ENV_FILE"
@@ -970,6 +1408,13 @@ load_env() {
   PRETGO_PORT="${PRETGO_PORT:-5000}"
   FABBOARD_PORT="${FABBOARD_PORT:-5580}"
   FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
+
+  # Choix du demon Docker qui fait deja tourner la suite.
+  choisir_demon_suite
+  retenir_moteur_docker
+
+  # Docker snap ou apt : ajuste no-new-privileges avant tout demarrage.
+  ensure_docker_security_profile
 
   # Compute container-safe inter-app URLs.
   # All app compose files define host.docker.internal:host-gateway.
@@ -1019,6 +1464,8 @@ load_env() {
     echo "Generated FLASK_SECRET_KEY in $ENV_FILE"
   fi
 
+  ensure_pretgo_token
+
   # Keep key defaults explicit in env file for readability.
   set_env_var "GIT_REPO_URL" "$GIT_REPO_URL"
   set_env_var "TZ" "$TZ"
@@ -1064,11 +1511,14 @@ load_env_readonly() {
   PRETGO_PORT="${PRETGO_PORT:-5000}"
   FABBOARD_PORT="${FABBOARD_PORT:-5580}"
   FABINVENTORY_PORT="${FABINVENTORY_PORT:-5590}"
+
+  choisir_demon_suite
 }
 
 run_repair_env() {
   create_env_from_example
   load_env
+  refuser_canal_beta
 
   echo "[repair-env] ENV file: $ENV_FILE"
   echo "[repair-env] INSTALL_DIR: $INSTALL_DIR"
@@ -1081,6 +1531,9 @@ run_repair_env() {
   else
     echo "[repair-env] OK: GIT_REPO_URL=$GIT_REPO_URL"
   fi
+
+  ensure_trusted_proxies_network || exit 2
+  check_fixed_network
 
   if [[ -d "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" ]]; then
     if [[ -n "$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
@@ -1127,6 +1580,7 @@ run_repair_env() {
   fi
 
   auto_fix_data_paths_from_running_containers
+  redemarrer_apres_migration_proxies
 
   local app
   local -a app_list
@@ -1138,6 +1592,31 @@ run_repair_env() {
       echo "[repair-env] [INFO] ${app} absent localement (normal avant un premier install)."
     fi
   done
+}
+
+# Un conteneur deja lance garde l'ancienne valeur de TRUSTED_PROXIES : le
+# fichier corrige ne suffit pas. On redemarre les conteneurs qui tournent,
+# sans reconstruire ni demarrer une application arretee.
+redemarrer_apres_migration_proxies() {
+  [[ "${TRUSTED_PROXIES_MIGRE:-0}" == "1" ]] || return 0
+  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+    echo "[repair-env] ACTION: Docker indisponible ici. Apres le demarrage du serveur, lance ./fabsuite-ubuntu.sh update"
+    echo "[repair-env]         pour redemarrer les conteneurs avec TRUSTED_PROXIES=${TRUSTED_PROXIES_DEFAULT}."
+    return 0
+  fi
+
+  local app service
+  local -a app_list
+  read -r -a app_list <<< "$APPS"
+  for app in "${app_list[@]}"; do
+    service="$(service_name_for_app "$app")"
+    if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$service"; then
+      echo "[repair-env] redemarrage de ${app} pour appliquer TRUSTED_PROXIES..."
+      with_repo "$app" up -d >/dev/null 2>&1 \
+        || echo "[repair-env] ATTENTION: ${app} n'a pas redemarre. Lance ./fabsuite-ubuntu.sh update."
+    fi
+  done
+  return 0
 }
 
 auto_fix_data_paths_from_running_containers() {
@@ -1284,15 +1763,60 @@ resolve_suite_backup_module() {
   fi
 }
 
+backup_marker_failed() {
+  local root="$1"
+  local code="$2"
+  local detail="${3:-snapshot}"
+  local marker="${root}/backup-failed"
+  if mkdir -p "$root" 2>/dev/null &&
+     printf 'ECHEC %s code %s - %s\n' "$(date -Is)" "$code" "$detail" >"$marker" 2>/dev/null; then
+    echo "[backup] echec marque: $marker"
+  else
+    echo "[backup] ATTENTION: impossible d'ecrire le marqueur d'echec ${marker}."
+  fi
+}
+
+backup_marker_clear() {
+  rm -f "${1}/backup-failed" 2>/dev/null || true
+}
+
+# Le dossier annonce par FABSUITE_BACKUP_DIR doit exister, sinon aucune
+# sauvegarde n'est possible. Il est cree ici et la reussite est dite ; un
+# echec donne la variable et le dossier parent a verifier.
+ensure_backup_dir() {
+  local root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  local erreur=""
+  if ! mkdir -p "$root" 2>/dev/null; then
+    erreur="$(mkdir -p "$root" 2>&1 | tail -n 1)"
+    [[ -n "$erreur" ]] || erreur="creation impossible"
+  elif [[ ! -w "$root" ]]; then
+    erreur="Permission denied"
+  fi
+  if [[ -n "$erreur" ]]; then
+    echo "[backup] ECHEC: destination non inscriptible: ${root} (${erreur})" >&2
+    echo "[backup] Verifie FABSUITE_BACKUP_DIR dans ${ENV_FILE:-fabsuite-ubuntu.env} et les droits du dossier parent." >&2
+    return 2
+  fi
+  echo "[backup] dossier pret: ${root}"
+  return 0
+}
+
 run_suite_backup() {
   require_cmd python3
 
   echo "===== Suite backup snapshot ====="
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+
+  if ! ensure_backup_dir; then
+    backup_marker_failed "$backup_root" 2 "dossier de sauvegarde"
+    return 2
+  fi
 
   # Meme garde-fou que install/update : on ne fige pas des chemins qui vont
   # changer au prochain deploiement.
   if ! run_check_data_safety; then
     echo "[backup] ERROR: precheck data safety a detecte un risque; snapshot annule."
+    backup_marker_failed "$backup_root" 2 "precheck data safety"
     return 2
   fi
 
@@ -1301,48 +1825,59 @@ run_suite_backup() {
   if [[ -z "$backup_module" ]]; then
     echo "[backup] ERROR: suite_backup.py introuvable (${INSTALL_DIR} ou ${SCRIPT_DIR})."
     echo "[backup] Lance './fabsuite-ubuntu.sh update' pour recuperer le monorepo courant."
+    backup_marker_failed "$backup_root" 2 "suite_backup.py introuvable"
     return 2
   fi
-
-  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  # Chaque source porte aussi son conteneur et le chemin monte dans ce
+  # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
+  # suite_backup.py les relit via `docker exec --user app`, sans elargir les
+  # permissions sur l'hote.
   local -a specs
   specs=(
-    "FabHome|data|${FABHOME_DATA_PATH:-./data}"
-    "FabHome|icons|${FABHOME_ICONS_PATH:-./icons}"
-    "Fabtrack|data|${FABTRACK_DATA_PATH:-./docker-data/data}"
-    "Fabtrack|uploads|${FABTRACK_UPLOADS_PATH:-./docker-data/uploads}"
-    "PretGo|data|${PRETGO_DATA_PATH:-./docker-data/data}"
-    "PretGo|uploads|${PRETGO_UPLOADS_PATH:-./docker-data/uploads/materiel}"
-    "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}"
-    "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}"
-    "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}"
+    "FabHome|data|${FABHOME_DATA_PATH:-./data}|fabhome|/app/data"
+    "FabHome|icons|${FABHOME_ICONS_PATH:-./icons}|fabhome|/app/static/icons"
+    "Fabtrack|data|${FABTRACK_DATA_PATH:-./docker-data/data}|fabtrack|/app/data"
+    "Fabtrack|uploads|${FABTRACK_UPLOADS_PATH:-./docker-data/uploads}|fabtrack|/app/static/uploads"
+    "PretGo|data|${PRETGO_DATA_PATH:-./docker-data/data}|pretgo|/app/data"
+    "PretGo|uploads|${PRETGO_UPLOADS_PATH:-./docker-data/uploads/materiel}|pretgo|/app/static/uploads/materiel"
+    "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}|fabboard|/app/data"
+    "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}|fabboard|/app/static/uploads"
+    "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}|fabinventory|/data"
   )
 
   # Meme resolution que check-data-safety : un chemin relatif part de
   # INSTALL_DIR/<App>, un chemin absolu est conserve.
   local -a args=()
-  local spec app role raw path
+  local spec app role raw container container_path path
   for spec in "${specs[@]}"; do
-    IFS='|' read -r app role raw <<< "$spec"
+    IFS='|' read -r app role raw container container_path <<< "$spec"
     path="$(resolve_bind_source_path "$app" "$raw")"
-    args+=(--source "${app}|${role}|${path}")
+    args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
 
   echo "[backup] destination: ${backup_root}"
   local code=0
   python3 "$backup_module" snapshot --dest "$backup_root" "${args[@]}" || code=$?
   if [[ "$code" -ne 0 ]]; then
+    backup_marker_failed "$backup_root" "$code" "snapshot invalide"
     return "$code"
   fi
 
   # Copie hors-site facultative : le snapshot local est deja valide, un echec
   # de la copie (disque absent, plein) est signale sans invalider le backup.
-  if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+  # FABSUITE_BACKUP_SKIP_COPY=1 la retire du chemin : update s'en sert pour que
+  # la mise a jour ne depende jamais d'un disque hors-site.
+  if [[ "${FABSUITE_BACKUP_SKIP_COPY:-0}" == "1" ]]; then
+    if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+      echo "[copy] Copie hors-site ignoree pour cette operation (snapshot local valide)."
+    fi
+  elif [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
     echo "[copy] copie hors-site vers ${FABSUITE_BACKUP_COPY_DIR}"
     if ! run_suite_copy_offsite; then
       echo "[copy] ATTENTION: snapshot local valide, copie hors-site en echec."
     fi
   fi
+  backup_marker_clear "$backup_root"
   return 0
 }
 
@@ -1454,11 +1989,12 @@ run_suite_verify() {
   fi
 
   local -a args=()
+  local racine=""
   if [[ -n "$RESTORE_SNAPSHOT" ]]; then
     args+=(--snapshot "$RESTORE_SNAPSHOT")
   fi
   if [[ "$VERIFY_ALL" == "1" ]]; then
-    local racine="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
+    racine="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
     args+=(--dest "$racine" --all)
   fi
   if [[ ${#args[@]} -eq 0 ]]; then
@@ -1467,7 +2003,75 @@ run_suite_verify() {
     return 2
   fi
 
-  python3 "$backup_module" verify "${args[@]}"
+  local code=0 resultat=""
+  resultat="$(python3 "$backup_module" verify "${args[@]}" 2>&1)" || code=$?
+  printf '%s\n' "$resultat"
+
+  if [[ "$VERIFY_ALL" == "1" ]]; then
+    local marker="${racine}/verify-degrade"
+    local bilan
+    bilan="$(printf '%s\n' "$resultat" | sed -n 's/^\[verify\] bilan: //p' | tail -n 1)"
+    if [[ "$code" -eq 0 ]]; then
+      # Preuve de sante complete : le marqueur ne doit plus rester jaune.
+      if [[ ! -L "$marker" ]]; then
+        rm -f -- "$marker"
+      fi
+    elif [[ "$code" -eq 3 && ! -L "$marker" ]]; then
+      mkdir -p "$(dirname "$marker")" 2>/dev/null || true
+      printf 'DEGRADE %s - %s\n' "$(date -Is)" "${bilan:-snapshots degrades}" >"$marker" 2>/dev/null || true
+    fi
+
+    # Le bilan manuel est date separement du dernier passage du minuteur.
+    if [[ "$VERIFY_MANUAL" == "1" ]]; then
+      local etat="impossible"
+      [[ "$code" -eq 0 ]] && etat="ok"
+      [[ "$code" -eq 3 ]] && etat="degrade"
+      local state="${racine}/verify-manual.state"
+      if [[ ! -L "$state" ]]; then
+        mkdir -p "$racine" 2>/dev/null || true
+        {
+          printf 'date=%s\n' "$(date -Is)"
+          printf 'result=%s\n' "$etat"
+          printf 'code=%s\n' "$code"
+          printf 'bilan=%s\n' "${bilan:-code $code}"
+        } >"${state}.tmp" 2>/dev/null && mv -f -- "${state}.tmp" "$state" 2>/dev/null || true
+      fi
+    fi
+  fi
+
+  return "$code"
+}
+
+run_suite_quarantine() {
+  require_cmd python3
+
+  local backup_module
+  backup_module="$(resolve_suite_backup_module)"
+  if [[ -z "$backup_module" ]]; then
+    echo "[quarantine] ERROR: suite_backup.py introuvable (${INSTALL_DIR} ou ${SCRIPT_DIR})." >&2
+    return 2
+  fi
+  if ! grep -q '^def deplacer_snapshots_invalides' "$backup_module"; then
+    echo "[quarantine] MISE A JOUR REQUISE: ${backup_module} ne connait pas la commande quarantine (version ancienne)." >&2
+    echo "[quarantine] Lance './fabsuite-ubuntu.sh update' puis relance l'action." >&2
+    return 2
+  fi
+
+  local backup_root="${RESTORE_DEST:-${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}}"
+  local -a args=(--dest "$backup_root")
+  if [[ "$QUARANTINE_INVENTORY" == "1" ]]; then
+    args+=(--inventory)
+  elif [[ "$CLEANUP_CONFIRM" == "1" ]]; then
+    args+=(--confirm)
+    local nom
+    for nom in "${QUARANTINE_NAMES[@]}"; do
+      [[ -n "$nom" ]] && args+=(--name "$nom")
+    done
+  else
+    echo "[quarantine] ERROR: --inventory ou --confirm requis." >&2
+    return 2
+  fi
+  python3 "$backup_module" quarantine "${args[@]}"
 }
 
 run_suite_copy_offsite() {
@@ -1522,6 +2126,14 @@ run_suite_drill() {
 
   if ! grep -q '^def drill_snapshot' "$backup_module"; then
     echo "[drill] MISE A JOUR REQUISE: ${backup_module} ne connait pas la commande drill (version ancienne)." >&2
+    echo "[drill] Lance './fabsuite-ubuntu.sh update' puis relance l'exercice." >&2
+    return 2
+  fi
+
+  # Le GUI affiche les volumes restaures et le nombre de bases controlees :
+  # un module qui ne les imprime pas est remplace avant la relance.
+  if ! grep -q '^DRILL_DETAIL_VERSION = 1' "$backup_module"; then
+    echo "[drill] MISE A JOUR REQUISE: ${backup_module} ne fournit pas le detail du test de restauration (version ancienne)." >&2
     echo "[drill] Lance './fabsuite-ubuntu.sh update' puis relance l'exercice." >&2
     return 2
   fi
@@ -1627,6 +2239,11 @@ print_systemd_timer_status() {
     return 1
   fi
   echo "${prefix} installed=1"
+  # Le calendrier reellement installe et le delai aleatoire expliquent une
+  # heure differente de celle du fichier d'environnement : le GUI les affiche
+  # au lieu de laisser croire que 03:30 n'est pas respecte.
+  echo "${prefix} calendar=$(sed -n 's/^OnCalendar=//p' "$timer_unit" 2>/dev/null | tail -n 1)"
+  echo "${prefix} randomized=$(sed -n 's/^RandomizedDelaySec=//p' "$timer_unit" 2>/dev/null | tail -n 1)"
 
   if command -v systemctl >/dev/null 2>&1; then
     echo "${prefix} active=$(systemctl is-active "${nom}.timer" 2>/dev/null || true)"
@@ -1736,6 +2353,24 @@ run_verify_timer_status() {
   else
     echo "[verify-timer] marker="
   fi
+
+  # Dernier bilan lance a la main, distinct du dernier passage du minuteur.
+  local manual="${backup_root}/verify-manual.state"
+  local manual_date="" manual_result="" manual_code="" manual_bilan=""
+  if [[ -f "$manual" && ! -L "$manual" ]]; then
+    while IFS='=' read -r cle valeur; do
+      case "$cle" in
+        date) manual_date="$valeur" ;;
+        result) manual_result="$valeur" ;;
+        code) manual_code="$valeur" ;;
+        bilan) manual_bilan="$valeur" ;;
+      esac
+    done < "$manual"
+  fi
+  echo "[verify-timer] manual_at=${manual_date}"
+  echo "[verify-timer] manual_result=${manual_result}"
+  echo "[verify-timer] manual_code=${manual_code}"
+  echo "[verify-timer] manual_bilan=${manual_bilan}"
 }
 
 run_install_backup_timer() {
@@ -1749,6 +2384,9 @@ run_install_backup_timer() {
   local marker="${backup_root}/backup-failed"
   local marker_dir
   marker_dir="$(dirname "$marker")"
+  # Le timer ecrit ses marqueurs dans ce dossier : le creer tout de suite
+  # evite un dossier annonce mais absent, donc une sauvegarde qui n'existe pas.
+  ensure_backup_dir || return 2
   local unit_dir
   unit_dir="$(systemd_unit_dir)" || return 2
   # Meme fichier que celui lu par le GUI et par cette installation : les
@@ -1932,9 +2570,41 @@ run_notify_status() {
     email="configured"
   fi
 
+  local webhook_kind="generic" notify_hote notify_chemin
+  notify_hote="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://([^/]+).*#\1#' | tr '[:upper:]' '[:lower:]')"
+  notify_chemin="$(printf '%s' "${FABSUITE_NOTIFY_WEBHOOK_URL:-}" | sed -E 's#^[A-Za-z]+://[^/]+##')"
+  case "$notify_hote" in
+    discord.com|discordapp.com)
+      [[ "$notify_chemin" == /api/webhooks* ]] && webhook_kind="discord"
+      ;;
+    hooks.slack.com) webhook_kind="slack" ;;
+  esac
+
   echo "[notify-status] backup_dir=${backup_root}"
   echo "[notify-status] webhook=${webhook}"
   echo "[notify-status] email=${email}"
+  echo "[notify-status] format=$(notify_format)"
+  echo "[notify-status] webhook_kind=${webhook_kind}"
+  echo "[notify-status] mention=$(notify_mention)"
+  echo "[notify-status] prefix=${FABSUITE_NOTIFY_PREFIX:-}"
+  echo "[notify-status] suffix=${FABSUITE_NOTIFY_SUFFIX:-}"
+
+  local test_state test_at="" test_ok=0 test_code="" test_detail=""
+  test_state="$(notify_test_state_file)"
+  if [[ -L "$test_state" ]]; then
+    test_detail="lien symbolique refuse"
+  elif [[ -f "$test_state" ]]; then
+    test_at="$(sed -n 's/^at=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_ok="$(sed -n 's/^ok=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_code="$(sed -n 's/^http=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    test_detail="$(sed -n 's/^detail=//p' "$test_state" 2>/dev/null | tail -n 1)"
+    [[ "$test_ok" == "1" ]] || test_ok=0
+  fi
+  echo "[notify-status] test_state=${test_state}"
+  echo "[notify-status] test_at=${test_at}"
+  echo "[notify-status] test_ok=${test_ok}"
+  echo "[notify-status] test_code=${test_code}"
+  echo "[notify-status] test_detail=${test_detail}"
 
   local service state present at
   for service in backup verify; do
@@ -1979,6 +2649,322 @@ run_notify_reset() {
   return 0
 }
 
+notify_format() {
+  # $1 facultatif : la selection en cours prime sur le fichier.
+  local valeur="${1-${FABSUITE_NOTIFY_FORMAT:-generic}}"
+  case "$valeur" in
+    discord|slack) printf '%s' "$valeur" ;;
+    *) printf 'generic' ;;
+  esac
+}
+
+notify_mention() {
+  local valeur="${1-${FABSUITE_NOTIFY_MENTION:-none}}"
+  case "$(printf '%s' "$valeur" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')" in
+    everyone) printf 'everyone' ;;
+    here) printf 'here' ;;
+    *) printf 'none' ;;
+  esac
+}
+
+notify_validate_selection() {
+  # Memes regles que l'ecriture du fichier cote GUI : un apercu ne doit jamais
+  # accepter une valeur que l'enregistrement refuserait.
+  local texte
+  if [[ "$NOTIFY_FORMAT_SET" -eq 1 ]]; then
+    case "$NOTIFY_FORMAT_ARG" in
+      generic|discord|slack) ;;
+      *)
+        echo "[notify] ERROR: format invalide: ${NOTIFY_FORMAT_ARG:-vide} (choisis generic, discord ou slack)" >&2
+        return 2
+        ;;
+    esac
+  fi
+  if [[ "$NOTIFY_MENTION_SET" -eq 1 ]]; then
+    texte="$(printf '%s' "$NOTIFY_MENTION_ARG" | tr '[:upper:]' '[:lower:]' | sed 's/^@//')"
+    case "$texte" in
+      none|everyone|here) NOTIFY_MENTION_ARG="$texte" ;;
+      *)
+        echo "[notify] ERROR: mention invalide: ${NOTIFY_MENTION_ARG:-vide} (choisis none, everyone ou here)" >&2
+        return 2
+        ;;
+    esac
+  fi
+  if [[ "$NOTIFY_PREFIX_SET" -eq 1 && "${#NOTIFY_PREFIX_ARG}" -gt 200 ]]; then
+    echo "[notify] ERROR: prefixe limite a 200 caracteres" >&2
+    return 2
+  fi
+  if [[ "$NOTIFY_SUFFIX_SET" -eq 1 && "${#NOTIFY_SUFFIX_ARG}" -gt 200 ]]; then
+    echo "[notify] ERROR: suffixe limite a 200 caracteres" >&2
+    return 2
+  fi
+  for texte in "$NOTIFY_PREFIX_ARG" "$NOTIFY_SUFFIX_ARG"; do
+    if [[ "$texte" == *[[:cntrl:]]* ]]; then
+      echo "[notify] ERROR: prefixe ou suffixe contient un caractere de controle" >&2
+      return 2
+    fi
+  done
+  return 0
+}
+
+notify_selection_format() {
+  if [[ "$NOTIFY_FORMAT_SET" -eq 1 ]]; then
+    notify_format "$NOTIFY_FORMAT_ARG"
+  else
+    notify_format
+  fi
+}
+
+notify_selection_mention() {
+  if [[ "$NOTIFY_MENTION_SET" -eq 1 ]]; then
+    notify_mention "$NOTIFY_MENTION_ARG"
+  else
+    notify_mention
+  fi
+}
+
+notify_selection_prefix() {
+  if [[ "$NOTIFY_PREFIX_SET" -eq 1 ]]; then
+    printf '%s' "$NOTIFY_PREFIX_ARG"
+  else
+    printf '%s' "${FABSUITE_NOTIFY_PREFIX:-}"
+  fi
+}
+
+notify_selection_suffix() {
+  if [[ "$NOTIFY_SUFFIX_SET" -eq 1 ]]; then
+    printf '%s' "$NOTIFY_SUFFIX_ARG"
+  else
+    printf '%s' "${FABSUITE_NOTIFY_SUFFIX:-}"
+  fi
+}
+
+notify_escape_json() {
+  # Une chaine JSON sur une seule ligne : backslash, guillemet, tabulation,
+  # retours chariot et sauts de ligne sont neutralises. Aucune dependance.
+  printf '%s' "$1" \
+    | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+    | tr -d '\r' | tr '\n\t' '  '
+}
+
+notify_compose_message() {
+  # Prefixe et suffixe libres autour du message automatique, sans template.
+  local corps="$1" prefixe="${FABSUITE_NOTIFY_PREFIX:-}" suffixe="${FABSUITE_NOTIFY_SUFFIX:-}"
+  printf '%s' "${prefixe:+${prefixe} }${corps}${suffixe:+ ${suffixe}}"
+}
+
+notify_build_payload() {
+  # $1 service, $2 statut, $3 code, $4 hote, $5 message, $6 mention (none|everyone|here)
+  local service="$1" statut="$2" code="$3" host="$4" message="$5" mention="$6"
+  local contenu
+  case "$mention" in
+    everyone)
+      if [[ "$(notify_format)" == "slack" ]]; then contenu="<!channel> ${message}"; else contenu="@everyone ${message}"; fi
+      ;;
+    here)
+      if [[ "$(notify_format)" == "slack" ]]; then contenu="<!here> ${message}"; else contenu="@here ${message}"; fi
+      ;;
+    *) contenu="$message" ;;
+  esac
+  case "$(notify_format)" in
+    discord)
+      printf '{"content":"%s"}' "$(notify_escape_json "$contenu")"
+      ;;
+    slack)
+      printf '{"text":"%s"}' "$(notify_escape_json "$contenu")"
+      ;;
+    *)
+      # Corps historique conserve pour ceux qui consomment deja ce JSON.
+      printf '{"service":"%s","status":"%s","code":%s,"host":"%s","message":"%s"}' \
+        "$(notify_escape_json "$service")" "$(notify_escape_json "$statut")" \
+        "$code" "$(notify_escape_json "$host")" "$(notify_escape_json "$contenu")"
+      ;;
+  esac
+}
+
+notify_test_state_file() {
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  printf '%s\n' "${backup_root}/notify-test.state"
+}
+
+run_notify_preview() {
+  echo "===== Suite notify preview ====="
+  notify_validate_selection || return 2
+
+  local saved_format saved_mention saved_prefix saved_suffix source="saved"
+  saved_format="$(notify_format)"
+  saved_mention="$(notify_mention)"
+  saved_prefix="${FABSUITE_NOTIFY_PREFIX:-}"
+  saved_suffix="${FABSUITE_NOTIFY_SUFFIX:-}"
+  if [[ "$NOTIFY_SELECTION_SET" -eq 1 ]]; then
+    source="selection"
+  fi
+
+  # La selection affichee dans la modale prime : l'apercu et le test doivent
+  # montrer exactement ce que l'operateur a sous les yeux, enregistre ou non.
+  # Les valeurs sont resolues AVANT de masquer celles du fichier, sinon la
+  # resolution lirait la locale vide (les fonctions bash sont portee dynamique).
+  local format mention prefixe suffixe
+  format="$(notify_selection_format)"
+  mention="$(notify_selection_mention)"
+  prefixe="$(notify_selection_prefix)"
+  suffixe="$(notify_selection_suffix)"
+  # Les variables locales masquent celles du fichier pour compose/payload.
+  local FABSUITE_NOTIFY_FORMAT="$format" FABSUITE_NOTIFY_MENTION="$mention"
+  local FABSUITE_NOTIFY_PREFIX="$prefixe" FABSUITE_NOTIFY_SUFFIX="$suffixe"
+
+  local host message
+  host="$(hostname 2>/dev/null || echo serveur)"
+  format="$FABSUITE_NOTIFY_FORMAT"
+  mention="$FABSUITE_NOTIFY_MENTION"
+  message="$(notify_compose_message "FabLab Suite : la sauvegarde planifiee a echoue (code 1) sur ${host}. Consulte le journal : journalctl -u fabsuite-backup.service")"
+
+  echo "[notify-preview] source=${source}"
+  echo "[notify-preview] format=${format}"
+  echo "[notify-preview] mention=${mention}"
+  echo "[notify-preview] prefix=${FABSUITE_NOTIFY_PREFIX}"
+  echo "[notify-preview] suffix=${FABSUITE_NOTIFY_SUFFIX}"
+  echo "[notify-preview] saved_format=${saved_format}"
+  echo "[notify-preview] saved_mention=${saved_mention}"
+  echo "[notify-preview] saved_prefix=${saved_prefix}"
+  echo "[notify-preview] saved_suffix=${saved_suffix}"
+  echo "[notify-preview] begin"
+  # Apercu : jamais envoye. La mention y figure en clair pour que l'operateur
+  # voie exactement ce qui partirait un jour de panne.
+  case "$mention" in
+    everyone) printf '@everyone %s\n' "$message" ;;
+    here) printf '@here %s\n' "$message" ;;
+    *) printf '%s\n' "$message" ;;
+  esac
+  echo "[notify-preview] end"
+  return 0
+}
+
+run_notify_test() {
+  local webhook="${FABSUITE_NOTIFY_WEBHOOK_URL:-}"
+  local email="${FABSUITE_NOTIFY_EMAIL:-}"
+  local host format mention message payload http="" rc=0 envoye=0 detail=""
+  local source="saved" saved_format
+
+  echo "===== Suite notify test ====="
+  notify_validate_selection || return 2
+
+  saved_format="$(notify_format)"
+  if [[ "$NOTIFY_SELECTION_SET" -eq 1 ]]; then
+    source="selection"
+  fi
+
+  # La selection de la modale prime sur le fichier, sans l'ecrire. Resolution
+  # avant le masquage des variables du fichier (portee dynamique bash).
+  local sel_format sel_mention sel_prefixe sel_suffixe
+  sel_format="$(notify_selection_format)"
+  sel_mention="$(notify_selection_mention)"
+  sel_prefixe="$(notify_selection_prefix)"
+  sel_suffixe="$(notify_selection_suffix)"
+  local FABSUITE_NOTIFY_FORMAT="$sel_format" FABSUITE_NOTIFY_MENTION="$sel_mention"
+  local FABSUITE_NOTIFY_PREFIX="$sel_prefixe" FABSUITE_NOTIFY_SUFFIX="$sel_suffixe"
+
+  if [[ "$NOTIFY_WEBHOOK_STDIN" -eq 1 ]]; then
+    # URL hors ligne de commande : jamais visible dans `ps`.
+    IFS= read -r webhook || true
+    case "$webhook" in
+      http://?*|https://?*) ;;
+      *)
+        echo "[notify-test] ok=0"
+        echo "[notify-test] http_code="
+        echo "[notify-test] format=${FABSUITE_NOTIFY_FORMAT}"
+        echo "[notify-test] source=${source}"
+        echo "[notify-test] detail=URL de webhook invalide : elle doit commencer par https:// (ou http:// sur un reseau local)."
+        return 0
+        ;;
+    esac
+    if [[ "$webhook" == *[[:space:][:cntrl:]]* ]]; then
+      echo "[notify-test] ok=0"
+      echo "[notify-test] http_code="
+      echo "[notify-test] format=${FABSUITE_NOTIFY_FORMAT}"
+      echo "[notify-test] source=${source}"
+      echo "[notify-test] detail=URL de webhook invalide : elle contient un espace ou un caractere de controle."
+      return 0
+    fi
+  fi
+
+  if [[ -z "$webhook" && -z "$email" ]]; then
+    echo "[notify-test] ok=0"
+    echo "[notify-test] http_code="
+    echo "[notify-test] detail=Aucune cible configuree : renseigne un webhook ou un e-mail dans la configuration des notifications."
+    return 0
+  fi
+
+  host="$(hostname 2>/dev/null || echo serveur)"
+  format="$FABSUITE_NOTIFY_FORMAT"
+  mention="$FABSUITE_NOTIFY_MENTION"
+  message="Test d'alerte FabLab Suite depuis ${host}. Ceci est un message de test : aucune panne n'est signalee."
+  if [[ "$mention" != "none" ]]; then
+    # Pas de jeton pingable dans un test, meme configure : la mention est
+    # affichee avec un arobase pleine chasse, illisible par Discord/Slack.
+    message="${message} (mention ＠${mention} volontairement non envoyee pour ce test)"
+  fi
+  message="$(notify_compose_message "$message")"
+
+  if [[ -n "$webhook" ]]; then
+    if command -v curl >/dev/null 2>&1; then
+      # Le test ne touche jamais notify-<service>.state : l'anti-rebond des
+      # vraies alertes reste intact.
+      http="$(curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
+        --data "$(notify_build_payload test test 0 "$host" "$message" none)" \
+        -o /dev/null -w '%{http_code}' "$webhook" 2>/dev/null)" || rc=$?
+      if [[ "$rc" -eq 0 && "$http" =~ ^2[0-9][0-9]$ ]]; then
+        envoye=1
+        detail="Le webhook ${format} a accepte le message de test (HTTP ${http})."
+      elif [[ "$rc" -ne 0 ]]; then
+        detail="Impossible de joindre le webhook (curl code ${rc}). Verifie l'URL, le format et l'acces reseau du serveur."
+      else
+        detail="Le webhook a repondu HTTP ${http} : verifie l'URL et le format du webhook."
+        if [[ "$format" == "generic" && "$http" == "400" ]]; then
+          detail="${detail} Un webhook Discord refuse le JSON generique (« Cannot send an empty message ») : choisis le format Discord."
+        fi
+      fi
+    else
+      detail="curl absent sur le serveur : impossible d'envoyer le test webhook."
+    fi
+  fi
+
+  if [[ -n "$email" ]]; then
+    if notify_send_email "[FabLab Suite] test d'alerte - ${host}" "$message" "$email"; then
+      envoye=1
+      detail="${detail:+${detail} }E-mail de test accepte par le serveur mail."
+    else
+      detail="${detail:+${detail} }E-mail de test non envoye : ni mail ni sendmail utilisable sur le serveur."
+    fi
+  fi
+
+  if [[ "$envoye" -eq 1 ]]; then
+    echo "[notify-test] ok=1"
+  else
+    echo "[notify-test] ok=0"
+  fi
+  echo "[notify-test] http_code=${http}"
+  echo "[notify-test] format=${format}"
+  echo "[notify-test] source=${source}"
+  echo "[notify-test] saved_format=${saved_format}"
+  echo "[notify-test] detail=$(notify_escape_json "$detail")"
+
+  # Trace du dernier test, lue par notify-status : un canal en echec ne doit
+  # jamais etre affiche en vert dans le centre de controle.
+  local state
+  state="$(notify_test_state_file)"
+  if { mkdir -p "$(dirname "$state")" \
+      && printf 'TEST\nat=%s\nok=%s\nhttp=%s\ndetail=%s\n' \
+        "$(date -Is)" "$([[ "$envoye" -eq 1 ]] && echo 1 || echo 0)" "$http" "$detail" >"${state}.tmp" \
+      && mv -f -- "${state}.tmp" "$state"; } 2>/dev/null; then
+    echo "[notify-test] state=${state}"
+  else
+    echo "[notify-test] state_error=impossible d'enregistrer le resultat du test (${state})"
+  fi
+  return 0
+}
+
+
 run_notify_failure() {
   local service="${NOTIFY_SERVICE:-}"
   local code="${NOTIFY_CODE:-}"
@@ -2020,14 +3006,15 @@ run_notify_failure() {
     return 0
   fi
 
-  local message="FabLab Suite: ${service} planifie en echec (code ${code}) sur ${host}. Voir journalctl -u fabsuite-${service}.service"
+  local message
+  message="$(notify_compose_message "FabLab Suite: ${service} planifie en echec (code ${code}) sur ${host}. Voir journalctl -u fabsuite-${service}.service")"
   local envoye=0
 
   # Une notification qui echoue ne doit jamais changer le resultat de l'unite.
   if [[ -n "$webhook" ]]; then
     if command -v curl >/dev/null 2>&1; then
       local payload
-      payload="{\"service\":\"${service}\",\"status\":\"failed\",\"code\":${code},\"host\":\"${host}\",\"message\":\"${message}\"}"
+      payload="$(notify_build_payload "$service" failed "$code" "$host" "$message" "$(notify_mention)")"
       if curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' --data "$payload" "$webhook" >/dev/null 2>&1; then
         echo "[notify] webhook envoye"
         envoye=1
@@ -2085,13 +3072,18 @@ run_clear_markers() {
     fi
   fi
 
-  local verify_ok=0 verify_state="inconnu"
+  local verify_ok=0 verify_state="inconnu" verify_bilan=""
   if [[ -f "${backup_root}/verify-degrade" && ! -L "${backup_root}/verify-degrade" ]]; then
     if [[ -n "$backup_module" ]] && grep -q '^def verifier_snapshot' "$backup_module"; then
-      if python3 "$backup_module" verify --dest "$backup_root" --all; then
+      local verify_code=0 verify_sortie=""
+      verify_sortie="$(python3 "$backup_module" verify --dest "$backup_root" --all 2>&1)" || verify_code=$?
+      verify_bilan="$(printf '%s\n' "$verify_sortie" | sed -n 's/^\[verify\] bilan: //p' | tail -n 1)"
+      if [[ "$verify_code" -eq 0 ]]; then
         verify_ok=1
+      elif [[ "$verify_code" -eq 3 ]]; then
+        verify_state="code 3, ${verify_bilan:-snapshots invalides}; utilise « Mettre de cote les snapshots invalides » dans le GUI"
       else
-        verify_state="code $?"
+        verify_state="code ${verify_code}, verification impossible; corrige la cause puis relance la verification"
       fi
     else
       verify_state="module sans verify"
@@ -2115,7 +3107,7 @@ run_clear_markers() {
       continue
     fi
     if [[ "$nom" == "backup-failed" && -z "$recent_snapshot" ]]; then
-      echo "[markers] conserve=${marker} (aucun backup reussi depuis l'echec)"
+      echo "[markers] conserve=${marker} (aucun backup reussi depuis l'echec; clique sur « Sauvegarder »)"
       conserves=$((conserves + 1))
       continue
     fi
@@ -2157,6 +3149,25 @@ service_name_for_app() {
   esac
 }
 
+attendre_sante_app() {
+  # Attend que le conteneur de l'application soit sain.
+  # Une app qui demarre mais reste « starting » ou « unhealthy » est un echec.
+  local app="$1"
+  local service delai etat i
+  service="$(service_name_for_app "$app")"
+  [[ -n "$service" ]] || return 1
+  delai="${FABSUITE_HEALTH_TIMEOUT:-120}"
+  for ((i = 0; i < delai; i += 2)); do
+    etat="$(docker inspect "$service" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null || true)"
+    case "$etat" in
+      healthy|running) return 0 ;;
+      unhealthy|exited|dead) return 1 ;;
+    esac
+    sleep 2
+  done
+  return 1
+}
+
 port_for_app() {
   local app="$1"
   case "$app" in
@@ -2188,6 +3199,10 @@ bootstrap_repo() {
     echo "[suite] exists -> git fetch/reset"
     git -C "$target" fetch origin "$GIT_BRANCH"
     git -C "$target" reset --hard "origin/$GIT_BRANCH"
+    # Rattrapage du bit executable : un fichier deja present sur le serveur
+    # peut l'avoir perdu (upload, copie). Le mode du depot reste 100755.
+    [[ -f "$target/fabsuite-ubuntu.sh" ]] && chmod +x "$target/fabsuite-ubuntu.sh"
+    [[ -f "$target/fabsuite_beta.sh" ]] && chmod +x "$target/fabsuite_beta.sh"
     return 0
   fi
 
@@ -2209,6 +3224,8 @@ bootstrap_repo() {
   require_valid_repo_url "$url" || exit 1
   echo "[suite] cloning from $url"
   git clone --branch "$GIT_BRANCH" "$url" "$target"
+  [[ -f "$target/fabsuite-ubuntu.sh" ]] && chmod +x "$target/fabsuite-ubuntu.sh"
+  [[ -f "$target/fabsuite_beta.sh" ]] && chmod +x "$target/fabsuite_beta.sh"
 }
 
 check_port_free() {
@@ -2216,6 +3233,13 @@ check_port_free() {
   local port
   port="$(port_for_app "$app")"
   [[ -z "$port" ]] && return 0
+
+  # Un moteur injoignable rend `docker ps` muet : chaque port passerait pour un
+  # occupant inconnu. Nommer la cause avant de parler des ports.
+  if ! moteur_docker_repond; then
+    echo "ERROR: [$app] moteur Docker injoignable ($(socket_docker_vise)) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install"
+    return 1
+  fi
 
   # Check if the port is already in use by something other than this app's container.
   local service
@@ -2315,6 +3339,9 @@ print_status() {
 autoregister_suite_apps() {
   # Auto-registers Fabtrack, PretGo, FabBoard and FabInventory in FabHome via its REST API.
   # Safe to call multiple times (skips already-registered URLs).
+  # $1=1 (strict) : retourne 1 si FabHome est injoignable ou si un POST echoue,
+  # pour que le bouton « Reenregistrer les sources » ne mente jamais.
+  local strict="${1:-0}" rc=0
   local fabhome_url="http://localhost:${FABHOME_PORT:-3001}"
   local register_host register_scheme
 
@@ -2349,6 +3376,9 @@ autoregister_suite_apps() {
 
   if ! curl -sf -o /dev/null "${fabhome_url}/api/suite/apps" 2>/dev/null; then
     echo "WARNING: FabHome not reachable — skipping auto-registration"
+    if [[ "$strict" == "1" ]]; then
+      return 1
+    fi
     return 0
   fi
 
@@ -2446,6 +3476,7 @@ PY
 
     if ! curl -sf -o /dev/null "$local_url" 2>/dev/null; then
       echo "  WARNING: [$app] endpoint santé indisponible (${local_url}) — enregistrement reporté"
+      rc=1
       continue
     fi
 
@@ -2463,13 +3494,113 @@ PY
         result='{"error":"curl failed"}'
       fi
       echo "  WARNING: [$app] registration failed (HTTP ${register_http}): $result"
+      rc=1
     fi
   done
+  return "$rc"
 }
+
+run_reset_password() {
+  require_cmd python3
+
+  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
+    echo "ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-password --confirm"
+    return 1
+  fi
+
+  local admin_script="${INSTALL_DIR}/suite_admin.py"
+  if [[ ! -f "$admin_script" ]]; then
+    admin_script="${SCRIPT_DIR}/suite_admin.py"
+  fi
+  if [[ ! -f "$admin_script" ]]; then
+    echo "ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
+    return 1
+  fi
+
+  local data_dir
+  local data_path="${PRETGO_DATA_PATH:-./docker-data/data}"
+  data_dir="$(resolve_bind_source_path "PretGo" "$data_path")"
+  # Le compose racine accepte aussi un chemin relatif a la racine du monorepo
+  # (ex. ./PretGo/docker-data/data). On ne l'utilise que si le chemin relatif
+  # a l'application n'existe pas, pour ne jamais changer le volume par erreur.
+  if [[ ! -d "$data_dir" && "$data_path" != /* ]]; then
+    local root_candidate="${INSTALL_DIR}/${data_path#./}"
+    if [[ -d "$root_candidate" ]]; then
+      data_dir="$root_candidate"
+    fi
+  fi
+  if [[ ! -d "$data_dir" ]]; then
+    echo "ERREUR: dossier de données PretGo introuvable : $data_dir"
+    echo "Vérifiez PRETGO_DATA_PATH dans $ENV_FILE ou lancez d'abord install."
+    return 1
+  fi
+  if [[ ! -f "${data_dir}/admin_auth.json" ]]; then
+    echo "ERREUR: compte administrateur introuvable : ${data_dir}/admin_auth.json"
+    echo "Restaurez une sauvegarde avant de réinitialiser le mot de passe."
+    return 1
+  fi
+
+  echo "[reset-password] Compte admin PretGo"
+  echo "[reset-password] Données : $data_dir"
+  echo "[reset-password] L'application peut rester démarrée ou arrêtée."
+
+  if [[ -n "${RESET_GENERATE:-}" && -n "${RESET_PASSWORD_STDIN:-}" ]]; then
+    echo "ERREUR: choisissez --generate ou --password-stdin, pas les deux."
+    return 1
+  fi
+
+  if [[ -n "${RESET_GENERATE:-}" ]]; then
+    if ! python3 "$admin_script" auth reset --app pretgo \
+      --data-dir "$data_dir" --yes --generate; then
+      echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+      return 1
+    fi
+    return 0
+  fi
+
+  local mot_de_passe confirmation
+  if [[ -n "${RESET_PASSWORD_STDIN:-}" ]]; then
+    IFS= read -r mot_de_passe || true
+    confirmation="$mot_de_passe"
+  else
+    if [[ ! -t 0 ]]; then
+      echo "ERREUR: aucun terminal interactif pour saisir le mot de passe."
+      echo "Utilisez --generate ou --password-stdin."
+      return 1
+    fi
+    read -rsp "Nouveau mot de passe admin PretGo : " mot_de_passe
+    echo
+    read -rsp "Confirmer le nouveau mot de passe : " confirmation
+    echo
+  fi
+  if [[ -z "$mot_de_passe" ]]; then
+    echo "ERREUR: mot de passe vide, aucune modification."
+    unset mot_de_passe confirmation
+    return 1
+  fi
+  if [[ "$mot_de_passe" != "$confirmation" ]]; then
+    echo "ERREUR: les deux saisies ne correspondent pas, aucune modification."
+    unset mot_de_passe confirmation
+    return 1
+  fi
+
+  if ! printf '%s\n' "$mot_de_passe" | python3 "$admin_script" auth reset \
+    --app pretgo --data-dir "$data_dir" --yes --password-stdin; then
+    unset mot_de_passe confirmation
+    echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+    return 1
+  fi
+  unset mot_de_passe confirmation
+  echo "[reset-password] Terminé. Les sessions admin ouvertes seront refusées."
+}
+
 
 run_install() {
   require_cmd git
   require_docker_compose
+  # Un moteur injoignable ne doit pas produire cinq erreurs de ports.
+  verifier_moteur_docker || exit 1
   mkdir -p "$INSTALL_DIR"
 
   local failed=""
@@ -2488,9 +3619,21 @@ run_install() {
 
   run_suite_preflight || { echo "ERROR: preflight failed"; exit 1; }
 
+  # Une installation neuve doit deja avoir son dossier de sauvegarde : le
+  # fichier d'environnement peut annoncer un chemin qui n'existe pas encore.
+  ensure_backup_dir || echo "[suite] ATTENTION: sans dossier de sauvegarde, aucun snapshot ne sera possible."
+
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
-    start_app "$app" || { echo "WARNING: [$app] start failed (port/name conflict or compose error)"; failed="$failed $app"; }
+    if ! start_app "$app"; then
+      echo "ECHEC: [$app] demarrage impossible (port, nom de conteneur ou compose)."
+      failed="$failed $app"
+      continue
+    fi
+    if ! attendre_sante_app "$app"; then
+      echo "ECHEC: [$app] conteneur demarre mais pas sain (lire: ./fabsuite-ubuntu.sh logs $app)."
+      failed="$failed $app"
+    fi
   done
 
   echo
@@ -2499,11 +3642,13 @@ run_install() {
 
   if [[ -n "$failed" ]]; then
     echo
-    echo "WARNING: some apps had errors:$failed"
-    echo "Check port conflicts or logs above. Other apps were deployed successfully."
+    echo "ECHEC: installation incomplete. Applications non saines :${failed}"
+    echo "ACTION: lire les journaux (./fabsuite-ubuntu.sh logs <App>), corriger, puis relancer install."
+    exit 1
   fi
 
   echo
+  echo "Installation terminee : ${#app_list[@]} applications saines."
   autoregister_suite_apps
 }
 
@@ -2547,8 +3692,11 @@ run_restart() {
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
     if repo_exists "$app"; then
-      echo "[$app] docker compose restart"
-      with_repo "$app" restart || { echo "WARNING: [$app] restart failed"; failed="$failed $app"; }
+      # `up -d` recreates a container whose environment changed ; `restart`
+      # would keep the values of the first creation. C'est ce qui applique
+      # FABSUITE_DOMAINE et les variables SSO apres une modification du fichier.
+      echo "[$app] docker compose up -d (reprend la configuration)"
+      with_repo "$app" up -d || { echo "WARNING: [$app] restart failed"; failed="$failed $app"; }
     else
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi
@@ -2570,36 +3718,75 @@ run_update_prebackup() {
   fi
 
   echo "[update] Snapshot de sauvegarde verifie avant mise a jour..."
+  # La copie hors-site ne fait jamais partie de la mise a jour : elle peut
+  # echouer ou durer longtemps sans retarder ni arreter update. Elle reste
+  # assuree par la sauvegarde planifiee et par le bouton du GUI.
+  local copie_skip_avant="${FABSUITE_BACKUP_SKIP_COPY:-}"
+  export FABSUITE_BACKUP_SKIP_COPY=1
+  local prebackup_code=0
+  # `if` desactive `set -e` : un snapshot invalide doit etre traite plus bas
+  # par le message bloquant, pas faire sortir le script sans explication.
   if run_suite_backup; then
+    prebackup_code=0
+  else
+    prebackup_code=$?
+  fi
+  if [[ -n "$copie_skip_avant" ]]; then
+    export FABSUITE_BACKUP_SKIP_COPY="$copie_skip_avant"
+  else
+    unset FABSUITE_BACKUP_SKIP_COPY
+  fi
+  if [[ "$prebackup_code" -eq 0 ]]; then
     echo "[update] Snapshot valide: la mise a jour peut continuer."
+    if [[ -n "${FABSUITE_BACKUP_COPY_DIR:-}" ]]; then
+      echo "[update] ATTENTION: copie hors-site non incluse dans la mise a jour"
+      echo "[update]         (avertissement seulement, aucun blocage). Elle reste"
+      echo "[update]         faite par la sauvegarde planifiee ou le bouton du GUI."
+    fi
     return 0
   fi
 
   echo ""
-  echo "[update] ATTENTION: aucun snapshot valide n'a pu etre produit (voir les erreurs [backup] ci-dessus)."
+  echo "[update] ERREUR BLOQUANTE: aucun snapshot de sauvegarde valide n'a pu etre produit."
+  echo "[update] CAUSE: le snapshot de sauvegarde n'a pas pu etre verifie."
   echo "[update] Les donnees ne sont PAS sauvegardees par cette mise a jour."
+  echo "[update] ACTION: dans le GUI FabSuite > Sante de la suite, clique"
+  echo "[update]         'Relancer la sauvegarde', puis relance la mise a jour."
+  echo "[update] ACTION (sans GUI): ./fabsuite-ubuntu.sh backup, puis ./fabsuite-ubuntu.sh update"
+  echo "[update] Detail des erreurs: lignes [backup] ci-dessus et ./fabsuite-ubuntu.sh report"
 
   if [[ "${FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP:-0}" == "1" ]]; then
     echo "[update] Mise a jour annulee (FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1)."
     return 1
   fi
 
-  # Terminal interactif: l'operateur decide. GUI/automatisation
-  # (NON_INTERACTIVE=1): poursuite automatique avec avertissement explicite.
+  if [[ "${FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP:-0}" == "1" ]]; then
+    echo "[update] DEROGATION EXPLICITE: FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
+    echo "[update] Poursuite SANS snapshot valide, sous la responsabilite de l'operateur."
+    return 0
+  fi
+
+  # Terminal interactif: l'operateur peut assumer explicitement le risque.
+  # GUI/automatisation (NON_INTERACTIVE=1): arret par defaut. Une derogation
+  # doit etre nommee explicitement, jamais deduite du mode non interactif.
   if [[ "${NON_INTERACTIVE:-0}" != "1" && -t 0 ]]; then
     local reponse=""
-    read -r -p "[update] Continuer la mise a jour sans snapshot valide ? [y/N] " reponse || true
+    read -r -p "[update] Continuer SANS snapshot valide ? [y/N] " reponse || true
     if [[ ! "$reponse" =~ ^[yY]$ ]]; then
       echo "[update] Mise a jour annulee."
       return 1
     fi
-    echo "[update] Poursuite confirmee par l'operateur (sans snapshot valide)."
+    echo "[update] DEROGATION EXPLICITE de l'operateur: poursuite sans snapshot valide."
     return 0
   fi
 
-  echo "[update] Mode non interactif: poursuite automatique, sans snapshot valide."
-  echo "[update] Pour bloquer ce cas: FABSUITE_UPDATE_REQUIRE_VERIFIED_BACKUP=1."
-  return 0
+  echo "[update] Mise a jour annulee: aucun snapshot valide."
+  echo "[update] ACTION: corrige la sauvegarde (GUI: Sante de la suite >"
+  echo "[update]         Relancer la sauvegarde, ou sans GUI: ./fabsuite-ubuntu.sh backup),"
+  echo "[update]         puis relance la mise a jour."
+  echo "[update] DEROGATION (risque assume): GUI > 'Mettre a jour sans sauvegarde"
+  echo "[update]         verifiee', ou FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1."
+  return 1
 }
 
 run_update() {
@@ -2608,7 +3795,9 @@ run_update() {
   mkdir -p "$INSTALL_DIR"
 
   if ! run_update_prebackup; then
-    echo "ERROR: update annule (snapshot de sauvegarde non valide)."
+    echo "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide."
+    echo "ACTION: relance la sauvegarde depuis le GUI FabSuite (Sante de la suite),"
+    echo "        puis relance la mise a jour."
     exit 2
   fi
 
@@ -2618,6 +3807,11 @@ run_update() {
     echo "Le mode legacy multi-repos n'est plus supporté pour update."
     exit 1
   fi
+
+  # Meme migration que `repair-env`, automatiquement : une mise a jour ne doit
+  # pas laisser un ancien TRUSTED_PROXIES (cookie sans Secure) en place.
+  echo "[update] repair-env: migration de l'environnement avant redemarrage..."
+  run_repair_env
 
   local suite_remote suite_head
   suite_remote="$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || echo "unknown")"
@@ -2645,8 +3839,10 @@ run_logs() {
     if repo_exists "$LOG_APP"; then
       with_repo "$LOG_APP" logs --tail 150
     else
-      echo "ERROR: app not found or not cloned: $LOG_APP"
-      exit 1
+      echo "ERROR: application inconnue ou non clonee: $LOG_APP"
+      echo "Applications valides: ${APPS:-FabHome Fabtrack PretGo FabBoard FabInventory}"
+      echo "Pour les unites systemd, ouvrir « Journaux recents » -> onglet « Timers » (journalctl -u fabsuite-backup.service -u fabsuite-verify.service)."
+      exit 2
     fi
     return
   fi
@@ -2663,6 +3859,12 @@ run_logs() {
 
 # prepare-host, audit and repair-env do not require pre-loading env.
 # cleanup-safe en a besoin : son snapshot vérifié résout les chemins de données.
+# Refus beta avant toute ecriture : create_env_from_example ajoute des cles,
+# et un refus au milieu laisserait le fichier a moitie modifie.
+if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" ]]; then
+  refuser_canal_beta_fichier
+fi
+
 if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "repair-env" ]]; then
   case "$ACTION" in
     report|snapshots|logs)
@@ -2675,6 +3877,9 @@ if [[ "$ACTION" != "prepare-host" && "$ACTION" != "audit" && "$ACTION" != "repai
       load_env
       ;;
   esac
+  # Refus avant toute action : un environnement beta n'est jamais pilote par
+  # ce helper (voir refuser_canal_beta). repair-env se garde lui-meme.
+  refuser_canal_beta
 fi
 
 case "$ACTION" in
@@ -2689,6 +3894,12 @@ case "$ACTION" in
     ;;
   repair-env)
     run_repair_env
+    ;;
+  register-apps)
+    # Redeclare les applications aupres de FabHome : aucune reinstallation,
+    # aucun redemarrage, uniquement les sources manquantes. Mode strict :
+    # code non nul si FabHome est injoignable ou si un POST echoue.
+    autoregister_suite_apps 1
     ;;
   check-data-safety)
     run_check_data_safety
@@ -2716,6 +3927,9 @@ case "$ACTION" in
     ;;
   report)
     run_suite_report
+    ;;
+  quarantine)
+    run_suite_quarantine
     ;;
   stale)
     run_suite_stale
@@ -2750,6 +3964,15 @@ case "$ACTION" in
   notify-status)
     run_notify_status
     ;;
+  notify-test)
+    run_notify_test
+    ;;
+  notify-preview)
+    run_notify_preview
+    ;;
+  reset-password)
+    run_reset_password
+    ;;
   install)
     run_install
     ;;
@@ -2770,6 +3993,7 @@ case "$ACTION" in
     ;;
   status)
     require_docker_compose
+    choisir_demon_suite
     print_status
     ;;
   logs)

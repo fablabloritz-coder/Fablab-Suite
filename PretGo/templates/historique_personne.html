@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Historique — {{ personne.prenom }} {{ personne.nom }} — PretGo{% endblock %}
+{% block title %}Historique — {{ personne.prenom }} {{ personne.nom }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">
@@ -95,6 +95,9 @@
                             {% else %}
                                 <span class="fw-semibold">{{ pret.descriptif_objets }}</span>
                             {% endif %}
+                            {% if pret.type_duree == 'longue_duree' %}
+                            <div class="mt-1"><span class="badge bg-primary" title="Prêt sans date de fin"><i class="bi bi-infinity"></i> Longue durée</span></div>
+                            {% endif %}
                         </td>
                         <td>
                             <span class="text-nowrap">{{ pret.date_emprunt | format_date_court }}</span>
@@ -107,7 +110,7 @@
                                 <br>
                                 <small class="text-muted">{{ pret.date_retour | format_heure }}</small>
                             {% elif not pret.retour_confirme %}
-                                {% set depasse, _ = calcul_depassement_heures(pret.date_emprunt, pret.duree_pret_heures, pret.duree_pret_jours, date_retour_prevue=pret.date_retour_prevue) %}
+                                {% set depasse, _ = retard_pret(pret) %}
                                 {% if depasse %}
                                     <span class="badge-urgent"><i class="bi bi-exclamation-triangle"></i> En retard</span>
                                 {% else %}

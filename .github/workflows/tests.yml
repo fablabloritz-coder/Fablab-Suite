@@ -89,6 +89,8 @@ jobs:
         run: |
           set -euo pipefail
           modules=$(cd tests && ls test_*.py | grep -vx 'test_release_versions.py' | sed 's/\.py$//' | sort)
+          # Contrat des copies identiques de fabsuite_core, a chaque PR.
+          modules="$modules contract_fabsuite"
           PYTHONPATH="$PWD/tests" coverage run -m unittest $modules -v
           coverage report
 

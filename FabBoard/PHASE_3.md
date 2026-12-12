@@ -42,7 +42,6 @@ Phase 3 implémente un **worker de synchronisation en arrière-plan** qui sondag
 │       └─ _fetch_source_data()       │
 │           ├─ _fetch_fabtrack()     │
 │           ├─ _fetch_printer_api()  │
-│           ├─ _fetch_caldav()       │
 │           ├─ _fetch_openweathermap()
 │           └─ _fetch_generic_http() │
 │               │                     │
@@ -133,8 +132,8 @@ Flask shutdown
   "sources": [
     {
       "id": 3,
-      "nom": "Nextcloud",
-      "type": "nextcloud_caldav",
+      "nom": "Fabtrack",
+      "type": "fabtrack",
       "actif": 1,
       "sync_interval_sec": 15,
       "derniere_sync": "2026-03-06 20:25:20",
@@ -282,7 +281,6 @@ Fast sources (10-30s):
 Medium sources (60-300s):
   - Fabtrack stats
   - Consommations
-  - Calendrier
 
 Slow sources (600-3600s):
   - RSS feeds
@@ -470,7 +468,7 @@ worker = get_sync_worker()  # Returns daemon thread reference
 
 3. **Batch operations** (Phase 5)
    - Sync multiple sources in parallel
-   - ThreadPoolExecutor for Fabtrack + Calendrier + Printers
+   - ThreadPoolExecutor for Fabtrack + Printers
 
 4. **Persistent queue** (Phase 5)
    - If source temporarily unavailable
@@ -497,7 +495,7 @@ worker = get_sync_worker()  # Returns daemon thread reference
 - [x] `/api/cache` DELETE endpoint (cleanup)
 - [x] `/api/cache/<source_id>/refresh` POST endpoint
 - [x] Support Fabtrack, OpenWeatherMap, HTTP générique
-- [x] Support CalDAV, Repetier, PrusaLink (stubs)
+- [x] Support Repetier, PrusaLink (stubs)
 - [x] Thread safety avec WAL mode
 - [x] Graceful shutdown handling
 - [x] Documentation complète

@@ -9,312 +9,691 @@
 </head>
 <body>
 
-  <!-- ═══ HEADER ═══ -->
-  <header class="app-header d-flex align-items-center px-3">
-    <span class="header-icon me-2">&#x2692;</span>
-    <span class="header-title">FabSuite</span>
-    <span class="header-subtitle ms-1">Installer</span>
-    <span class="badge bg-accent ms-3">v2.0</span>
-    <div class="ms-auto d-flex align-items-center gap-2">
-      <span id="actionState" class="small text-warning me-2"></span>
-      <button type="button" id="cancelActionBtn" class="btn btn-outline-danger btn-sm d-none me-2" onclick="cancelCurrentAction()" title="Ferme le canal de capture ; le helper peut continuer sur le serveur.">Annuler</button>
-      <span id="connectionText" class="header-connection-text small">Non connect&eacute;</span>
-      <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
-    </div>
-  </header>
+  <div class="app-shell" id="appShell">
 
-  <!-- ═══ MAIN LAYOUT ═══ -->
-  <div class="app-body d-flex flex-column">
-
-    <!-- Tab bar -->
-    <ul class="nav nav-tabs px-3 pt-2" id="deployTabs" role="tablist">
-      <li class="nav-item" role="presentation">
-        <button class="nav-link active" id="localTab" data-bs-toggle="tab"
-                data-bs-target="#localPane" data-mode="local" type="button" role="tab">
-          &#x2302; Mode Local
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link" id="sshTab" data-bs-toggle="tab"
-                data-bs-target="#sshPane" data-mode="ssh" type="button" role="tab">
-          &#x2601; Serveur SSH
-        </button>
-      </li>
-    </ul>
-
-    <!-- Tab content (scrollable) -->
-    <div class="tab-content flex-grow-1 overflow-auto px-3 py-2" id="tabContent">
-
-      <!-- ═══ LOCAL TAB ═══ -->
-      <div class="tab-pane fade show active" id="localPane" role="tabpanel">
-        <p class="text-muted small mb-2">Docker Compose local &mdash; build et d&eacute;ploiement depuis ce poste</p>
-        <div class="row g-2 mb-2">
-          <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_audit" data-help="Audit local Docker Compose.">&#x2699; Audit</button></div>
-          <div class="col"><button class="btn btn-success w-100 action-btn" data-action="action_install" data-help="Installation complete locale (deploiement/rebuild complet) via docker compose up -d --build.">&#x2B07; Installer</button></div>
-          <div class="col"><button class="btn btn-primary w-100 action-btn" data-action="action_update" data-help="Mise a jour locale: git pull --ff-only puis rebuild via docker compose up -d --build.">&#x21BB; Mettre a jour</button></div>
-          <div class="col"><button class="btn btn-outline-warning w-100 action-btn" data-action="action_restart" data-help="Redemarre la suite locale sans pull git ni rebuild d'image.">&#x27F3; Redemarrer</button></div>
-          <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_status" data-help="Affiche l'etat des services locaux.">&#x2714; Status</button></div>
-          <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_logs_all" data-help="Affiche les logs locaux de toutes les apps.">&#x2630; Logs</button></div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <label class="small text-muted">Logs app :</label>
-          <input type="text" class="form-control form-control-sm" id="localLogsApp" style="width:120px" value="Fabtrack">
-          <button class="btn btn-sm btn-outline-secondary action-btn" data-action="action_logs_app" data-help="Affiche les logs locaux d'une app (ex: Fabtrack ou FabInventory).">Afficher</button>
-        </div>
+    <!-- ═══ MENU LATERAL FIXE ═══ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="header-icon">&#x2692;</span>
+        <span class="header-title">FabSuite</span>
+        <span class="badge bg-accent ms-auto">v2.25</span>
       </div>
+      <div class="sidebar-server">
+        <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
+        <span id="connectionText" class="sidebar-connection-text">Non connect&eacute;</span>
+      </div>
+      <nav class="sidebar-nav" id="mainNav" aria-label="Vues du GUI">
+        <button type="button" class="sidebar-link active" data-view="sante"><span class="sidebar-ico">&#x2764;</span>Sant&eacute;</button>
+        <button type="button" class="sidebar-link" data-view="installation"><span class="sidebar-ico">&#x2B07;</span>Installation</button>
+        <button type="button" class="sidebar-link" data-view="sauvegardes"><span class="sidebar-ico">&#x1F4BE;</span>Sauvegardes</button>
+        <button type="button" class="sidebar-link" data-view="alertes"><span class="sidebar-ico">&#x1F514;</span>Alertes</button>
+        <button type="button" class="sidebar-link" data-view="nettoyage"><span class="sidebar-ico">&#x1F9F9;</span>Nettoyage</button>
+        <button type="button" class="sidebar-link" data-view="beta"><span class="sidebar-ico">&#x1F9EA;</span>Canal b&ecirc;ta</button>
+        <button type="button" class="sidebar-link" data-view="journal"><span class="sidebar-ico">&#x25A4;</span>Journal</button>
+      </nav>
+    </aside>
 
-      <!-- ═══ SSH TAB ═══ -->
-      <div class="tab-pane fade" id="sshPane" role="tabpanel">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Ouvrir le menu" aria-controls="sidebar" aria-expanded="false">&#x2630;</button>
 
-        <!-- Connexion -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x26A1; Connexion</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2 align-items-center">
-              <div class="col-auto"><label class="col-form-label col-form-label-sm">Cible :</label></div>
-              <div class="col-auto"><input type="text" class="form-control form-control-sm" id="target" placeholder="user@host" style="width:180px"></div>
-              <div class="col-auto"><label class="col-form-label col-form-label-sm">Mot de passe :</label></div>
-              <div class="col-auto"><input type="password" class="form-control form-control-sm" id="password" style="width:150px"></div>
-              <div class="col-auto">
-                <button class="btn btn-sm btn-info" id="btnConnect" data-help="Connexion SSH au serveur distant.">&#x25B6; Connecter</button>
-                <button class="btn btn-sm btn-outline-danger" id="btnDisconnect" data-help="Deconnexion SSH.">&#x25A0; Couper</button>
+    <!-- ═══ CONTENU ═══ -->
+    <div class="app-main">
+      <header class="content-header">
+        <h1 class="content-title" id="viewTitle">Sant&eacute;</h1>
+        <span id="actionState" class="header-action small text-warning"></span>
+        <button type="button" id="cancelActionBtn" class="btn btn-outline-danger btn-sm d-none" onclick="cancelCurrentAction()" title="Ferme le canal de capture ; le helper peut continuer sur le serveur.">Annuler</button>
+        <span id="globalState" class="global-state">Non lu</span>
+      </header>
+
+      <div class="view-container" id="viewContainer">
+
+        <!-- ═══ VUE SANTE ═══ -->
+        <section class="view view-sante active" id="view-sante" role="region" aria-labelledby="viewTitle">
+          <div class="health-banner" id="healthBanner">
+            <div class="health-banner-main">
+              <div class="health-banner-title">Centre de contr&ocirc;le de la suite</div>
+              <div class="health-last" id="healthLastRead">Non lu &mdash; clique sur V&eacute;rifier.</div>
+              <div class="health-banner-facts">
+                <span>Prochaine sauvegarde : <strong id="healthNextBackup">inconnue</strong></span>
+                <span>Derni&egrave;re v&eacute;rification : <strong id="healthLastVerify">inconnue</strong></span>
               </div>
             </div>
-            <div class="d-flex align-items-center mt-1">
-              <small class="text-muted">user@host</small>
-              <div class="form-check form-check-inline ms-auto mb-0">
-                <input class="form-check-input" type="checkbox" id="advancedToggle">
-                <label class="form-check-label small" for="advancedToggle">&#x2630; Avanc&eacute;</label>
-              </div>
+            <div class="health-banner-side">
+              <span class="badge health-summary" id="healthSummary">Non lu</span>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="healthRefresh" data-help="Relit les controles de sante sur le serveur : sauvegarde, timers, canaux d'alerte, conteneurs, configuration et sources. Aucune action n'est lancee.">V&eacute;rifier</button>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" data-health-action="configure-domaine" data-help="Ouvre la fenetre de configuration sur le champ « Domaine public des applications » et place le curseur dedans. Le domaine regle les adresses https:// des cinq applications.">Domaine public</button>
             </div>
+          </div>
 
-            <!-- Advanced options (collapsed) -->
-            <div class="collapse mt-2" id="advancedOptions">
-              <div class="row g-2 align-items-center mb-1">
-                <div class="col-auto"><label class="col-form-label col-form-label-sm">Port</label></div>
-                <div class="col-auto"><input type="text" class="form-control form-control-sm" id="port" value="22" style="width:60px"></div>
-                <div class="col-auto">
-                  <div class="form-check form-check-inline mb-0">
-                    <input class="form-check-input" type="radio" name="authMethod" id="authPassword" value="password" checked>
-                    <label class="form-check-label small" for="authPassword">Mot de passe</label>
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-label">Sauvegarde</div>
+              <div class="stat-value" id="healthBackupValue">&mdash;</div>
+              <div class="stat-detail" id="healthBackupDetail">Non lu</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">V&eacute;rification</div>
+              <div class="stat-value" id="healthVerifyValue">&mdash;</div>
+              <div class="stat-detail" id="healthVerifyDetail">Non lu</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Disque</div>
+              <div class="stat-value" id="healthDiskValue">&mdash;</div>
+              <div class="stat-detail" id="healthDiskDetail">Non lu</div>
+            </div>
+          </div>
+
+          <div class="action-grid">
+            <div class="action-card">
+              <div class="stat-label">Alertes</div>
+              <div class="stat-value stat-value--small" id="healthAlertsValue">Non lu</div>
+              <div class="stat-detail" id="healthAlertsDetail">Webhook et e-mail</div>
+              <button class="btn btn-outline-primary btn-sm action-main" type="button" data-health-action="notify-test" data-help="Ouvre la configuration des alertes et envoie un message de test aux canaux enregistrés.">Tester l'alerte</button>
+            </div>
+            <div class="action-card">
+              <div class="stat-label">Canal b&ecirc;ta</div>
+              <div class="stat-value stat-value--small" id="healthBetaValue">Non lu</div>
+              <div class="stat-detail" id="healthBetaDetail">Stable ou b&ecirc;ta</div>
+              <button class="btn btn-outline-primary btn-sm action-main action-btn ssh-btn" type="button" data-action="action_install_beta" data-help="Installe ou met a jour la beta dans $HOME/fablab-suite-beta, sur les ports du stable + 100. Le stable n'est pas modifie. La vue Canal beta montre le commit et l'etat des cinq apps.">Mettre &agrave; jour</button>
+            </div>
+          </div>
+
+          <!-- Controles detailles -->
+          <div class="card card-dark mb-3" id="healthCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x2764; Contr&ocirc;les d&eacute;taill&eacute;s</small>
+            </div>
+            <div class="card-body py-2 px-2">
+              <div class="health-list" id="healthChecks">
+                <div class="health-empty">Non lu. Connecte-toi en SSH puis clique sur &laquo; V&eacute;rifier &raquo;.</div>
+              </div>
+              <div class="maintenance-note mt-2">Chaque ligne dit la cause et l'action exacte. Les boutons ex&eacute;cutent l'action c&ocirc;t&eacute; serveur : aucune ligne de commande n'est n&eacute;cessaire.</div>
+            </div>
+          </div>
+
+          <!-- Espace & maintenance (lecture seule) -->
+          <div class="card card-dark mb-3" id="maintenanceCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x25A6; Espace &amp; maintenance</small>
+              <span class="badge maintenance-badge">LECTURE SEULE</span>
+              <span class="small text-muted ms-auto" id="maintenanceLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="maintenanceRefresh" data-help="Lit les tailles Docker, le disque, le dernier snapshot valide et les journaux. Aucune action de suppression ou d'arret n'est lancee.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <div class="row g-2" id="maintenanceStats">
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Disque</div><div class="maintenance-stat-value" id="maintenanceDiskValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDiskDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Docker</div><div class="maintenance-stat-value" id="maintenanceDockerValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDockerDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Sauvegardes</div><div class="maintenance-stat-value" id="maintenanceBackupValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceBackupDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Journal systemd</div><div class="maintenance-stat-value" id="maintenanceJournalValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceJournalDetail">Non lu</div></div></div>
+              </div>
+
+              <div class="row g-2 mt-1">
+                <div class="col-lg-7">
+                  <div class="maintenance-section">
+                    <div class="maintenance-section-head"><span>Docker &mdash; occupation</span><span class="maintenance-source" id="maintenanceDockerMode">docker system df</span></div>
+                    <table class="table table-sm maintenance-table mb-0">
+                      <thead><tr><th>Type</th><th>Nombre</th><th>Taille</th><th>R&eacute;cup&eacute;rable</th></tr></thead>
+                      <tbody id="maintenanceDockerRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                    </table>
+                    <div class="maintenance-note">Aucun prune, nettoyage ou red&eacute;marrage dans ce panneau.</div>
                   </div>
-                  <div class="form-check form-check-inline mb-0">
-                    <input class="form-check-input" type="radio" name="authMethod" id="authKey" value="key">
-                    <label class="form-check-label small" for="authKey">Cl&eacute; SSH</label>
+
+                  <div class="maintenance-section mt-2">
+                    <div class="maintenance-section-head"><span>Conteneurs arr&ecirc;t&eacute;s</span><span class="badge maintenance-count" id="maintenanceStoppedCount">&mdash;</span></div>
+                    <table class="table table-sm maintenance-table mb-0">
+                      <thead><tr><th>Nom</th><th>&Eacute;tat</th><th>Image</th><th>Taille</th></tr></thead>
+                      <tbody id="maintenanceStoppedRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                    </table>
+                    <div class="maintenance-note">Lecture seule : aucun bouton D&eacute;marrer, Arr&ecirc;ter ou Supprimer.</div>
+                  </div>
+                </div>
+
+                <div class="col-lg-5">
+                  <div class="maintenance-section">
+                    <div class="maintenance-section-head"><span>Dernier snapshot valide</span><span class="badge maintenance-count" id="maintenanceSnapshotBadge">&mdash;</span></div>
+                    <div class="maintenance-snapshot" id="maintenanceSnapshotBody">Non lu.</div>
+                  </div>
+
+                  <div class="maintenance-section mt-2">
+                    <div class="maintenance-section-head"><span>Journaux r&eacute;cents</span><span class="maintenance-source" id="maintenanceLogSource">Applications &middot; Timers</span></div>
+                    <div class="maintenance-tabs">
+                      <button class="maintenance-tab active ssh-btn" type="button" data-maintenance-tab="apps">Applications</button>
+                      <button class="maintenance-tab ssh-btn" type="button" data-maintenance-tab="timers">Timers</button>
+                      <select class="form-select form-select-sm ms-auto ssh-btn" id="maintenanceLogApp" style="width:135px" aria-label="Application pour les logs">
+                        <option value="FabHome">FabHome</option>
+                        <option value="Fabtrack" selected>Fabtrack</option>
+                        <option value="PretGo">PretGo</option>
+                        <option value="FabBoard">FabBoard</option>
+                        <option value="FabInventory">FabInventory</option>
+                      </select>
+                    </div>
+                    <pre class="maintenance-log" id="maintenanceLogText">Non lu.</pre>
+                    <div class="maintenance-note" id="maintenanceLogFoot">Applications : docker logs --tail &middot; Timers : journalctl -n 60</div>
                   </div>
                 </div>
               </div>
-              <div class="row g-2 align-items-center mb-1" id="keyPathRow" style="display:none">
-                <div class="col-auto"><label class="col-form-label col-form-label-sm">Cl&eacute; priv&eacute;e</label></div>
-                <div class="col"><input type="text" class="form-control form-control-sm" id="keyPath" placeholder="~/.ssh/id_rsa"></div>
+
+              <div class="maintenance-footer">
+                Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
               </div>
-              <div class="row g-2 align-items-center mb-1">
-                <div class="col-auto"><label class="col-form-label col-form-label-sm">Dossier distant</label></div>
-                <div class="col"><input type="text" class="form-control form-control-sm" id="remoteDir" value="~/fabsuite-installer"></div>
-                <div class="col-auto"><label class="col-form-label col-form-label-sm">Sudo</label></div>
-                <div class="col-auto"><input type="password" class="form-control form-control-sm" id="sudoPassword" style="width:130px"></div>
+            </div>
+          </div>
+
+          <!-- Journal replie -->
+          <div class="card card-dark health-journal" id="healthJournalCard">
+            <button class="journal-toggle" type="button" id="journalToggle" aria-expanded="false" aria-controls="journalBody">
+              <span>Journal r&eacute;cent</span>
+              <span class="journal-hint" id="journalHint">Aucune ligne</span>
+              <span class="journal-chevron" aria-hidden="true">&#x25BE;</span>
+            </button>
+            <div class="journal-body d-none" id="journalBody">
+              <pre class="maintenance-log journal-preview" id="journalPreview">Aucune ligne.</pre>
+              <div class="journal-foot"><a href="#" data-view-target="journal">Ouvrir le journal complet</a></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE INSTALLATION ═══ -->
+        <section class="view" id="view-installation" role="region" aria-labelledby="viewTitle">
+
+          <!-- Installation locale / Serveur SSH -->
+          <ul class="nav nav-tabs px-0 pt-0 mb-2" id="deployTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active" id="localTab" data-bs-toggle="tab"
+                      data-bs-target="#localPane" data-mode="local" type="button" role="tab">
+                &#x2302; Mode Local
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="sshTab" data-bs-toggle="tab"
+                      data-bs-target="#sshPane" data-mode="ssh" type="button" role="tab">
+                &#x2601; Serveur SSH
+              </button>
+            </li>
+          </ul>
+
+          <div class="tab-content" id="tabContent">
+
+            <!-- ═══ LOCAL TAB ═══ -->
+            <div class="tab-pane fade show active" id="localPane" role="tabpanel">
+              <p class="text-muted small mb-2">Docker Compose local &mdash; build et d&eacute;ploiement depuis ce poste</p>
+              <div class="row g-2 mb-2">
+                <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_audit" data-help="Audit local Docker Compose.">&#x2699; Audit</button></div>
+                <div class="col"><button class="btn btn-success w-100 action-btn" data-action="action_install" data-help="Installation complete locale (deploiement/rebuild complet) via docker compose up -d --build.">&#x2B07; Installer</button></div>
+                <div class="col"><button class="btn btn-primary w-100 action-btn" data-action="action_update" data-help="Mise a jour locale: git pull --ff-only puis rebuild via docker compose up -d --build.">&#x21BB; Mettre a jour</button></div>
+                <div class="col"><button class="btn btn-outline-warning w-100 action-btn" data-action="action_restart" data-help="Relance la suite locale sans pull git ni rebuild d'image.">&#x27F3; Relancer la suite</button></div>
+                <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_status" data-help="Affiche l'etat des services locaux.">&#x2714; Status</button></div>
+                <div class="col"><button class="btn btn-outline-secondary w-100 action-btn" data-action="action_logs_all" data-help="Affiche les logs locaux de toutes les apps.">&#x2630; Logs</button></div>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <label class="small text-muted">Logs app :</label>
+                <input type="text" class="form-control form-control-sm" id="localLogsApp" style="width:120px" value="Fabtrack">
+                <button class="btn btn-sm btn-outline-secondary action-btn" data-action="action_logs_app" data-help="Affiche les logs locaux d'une app (ex: Fabtrack ou FabInventory).">Afficher</button>
+              </div>
+            </div>
+
+            <!-- ═══ SSH TAB ═══ -->
+            <div class="tab-pane fade" id="sshPane" role="tabpanel">
+
+              <!-- Procedure : frise des etapes, dans l'ordre reel d'utilisation -->
+              <section class="install-flow" id="installFlow" aria-labelledby="installFlowTitle">
+                <div class="install-flow-head">
+                  <h2 class="install-flow-title" id="installFlowTitle">Proc&eacute;dure sur le serveur SSH</h2>
+                  <p class="install-flow-sub">Appuie sur les &eacute;tapes dans l&rsquo;ordre. Chaque &eacute;tape lance la m&ecirc;me action que le bouton plac&eacute; plus bas, et aucun bouton n&rsquo;est retir&eacute;. La pr&eacute;paration (1 &agrave; 6) est commune au stable et &agrave; la b&ecirc;ta. Les &eacute;tapes 7 et 8 visent le stable ; pour la b&ecirc;ta, garde cette pr&eacute;paration puis utilise les boutons de la vue &laquo; Canal b&ecirc;ta &raquo;.</p>
+                  <p class="install-flow-next" id="installFlowNext" aria-live="polite">Prochaine &eacute;tape : 2. Audit serveur.</p>
+                </div>
+
+                <h3 class="install-flow-group-head">Pr&eacute;paration commune</h3>
+                <p class="install-flow-group-sub">M&ecirc;me proc&eacute;dure pour le stable et la b&ecirc;ta.</p>
+                <ol class="install-flow-group install-flow-group--prep" id="installFlowPrep" aria-label="Pr&eacute;paration commune">
+                  <li class="install-step" data-step="upload" data-action="action_upload_files" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_upload_files" aria-describedby="installTipUpload">
+                      <span class="install-step-num" aria-hidden="true">1</span>
+                      <span class="install-step-label">Envoi des fichiers</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Copie les fichiers d&rsquo;installation sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipUpload">Touche&nbsp;: les fichiers d&rsquo;installation copi&eacute;s dans le dossier distant (script et module de sauvegarde). Ne touche pas&nbsp;: les conteneurs, les bases et les fichiers de donn&eacute;es. En cas d&rsquo;&eacute;chec&nbsp;: le script reste incomplet&nbsp;; relance l&rsquo;envoi avant les autres &eacute;tapes. Facultatif si les fichiers sont d&eacute;j&agrave; sur le serveur&nbsp;: le GUI remplace aussi un script plus ancien.</span>
+                  </li>
+                  <li class="install-step" data-step="audit" data-action="action_audit" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_audit" aria-describedby="installTipAudit">
+                      <span class="install-step-num" aria-hidden="true">2</span>
+                      <span class="install-step-label">Audit serveur</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">V&eacute;rifie les pr&eacute;requis du serveur, ne modifie rien.</p>
+                    <span class="install-tip" role="tooltip" id="installTipAudit">Touche&nbsp;: rien, c&rsquo;est une lecture seule. Lit Docker, Docker Compose, Git, l&rsquo;espace disque, les conteneurs et les liens entre applications. Ne touche pas&nbsp;: aucune &eacute;criture, aucun red&eacute;marrage. En cas d&rsquo;&eacute;chec&nbsp;: la connexion SSH ou sudo ne r&eacute;pond pas&nbsp;; v&eacute;rifie la connexion puis relance.</span>
+                  </li>
+                  <li class="install-step" data-step="cleanup" data-action="action_cleanup_safe" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_cleanup_safe" aria-describedby="installTipCleanup">
+                      <span class="install-step-num" aria-hidden="true">3</span>
+                      <span class="install-step-label">Nettoyage Docker</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Retire les conteneurs FabSuite, apr&egrave;s un snapshot v&eacute;rifi&eacute;.</p>
+                    <span class="install-tip" role="tooltip" id="installTipCleanup">Touche&nbsp;: les conteneurs FabSuite nomm&eacute;s (fabhome, fabtrack, pretgo, fabboard, fabinventory), apr&egrave;s un snapshot v&eacute;rifi&eacute;. Ne touche pas&nbsp;: volumes, images, r&eacute;seaux, bases et uploads. En cas d&rsquo;&eacute;chec&nbsp;: sans snapshot valide, rien n&rsquo;est supprim&eacute;&nbsp;; lis le journal. Facultatif&nbsp;: utile seulement si d&rsquo;anciens conteneurs g&ecirc;nent.</span>
+                  </li>
+                  <li class="install-step" data-step="prepare" data-action="action_prepare_host" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_prepare_host" aria-describedby="installTipPrepare">
+                      <span class="install-step-num" aria-hidden="true">4</span>
+                      <span class="install-step-label">Pr&eacute;paration de l&rsquo;h&ocirc;te</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Installe Docker, Compose et Git sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipPrepare">Touche&nbsp;: les paquets du serveur (Docker, Docker Compose, Git) et le d&eacute;p&ocirc;t Docker. Ne touche pas&nbsp;: les conteneurs existants, les bases et les uploads. En cas d&rsquo;&eacute;chec&nbsp;: aucun conteneur n&rsquo;est lanc&eacute;&nbsp;; lis le journal puis relance. Facultatif si Docker, Compose et Git sont d&eacute;j&agrave; install&eacute;s.</span>
+                  </li>
+                  <li class="install-step" data-step="repair" data-action="action_repair_env" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_repair_env" aria-describedby="installTipRepair">
+                      <span class="install-step-num" aria-hidden="true">5</span>
+                      <span class="install-step-label">R&eacute;paration de l&rsquo;environnement</span>
+                      <span class="install-step-badge">si besoin</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">R&eacute;pare le fichier de configuration et v&eacute;rifie les chemins.</p>
+                    <span class="install-tip" role="tooltip" id="installTipRepair">Touche&nbsp;: le fichier fabsuite-ubuntu.env dans le dossier distant. Ne touche pas&nbsp;: les bases, les uploads et les conteneurs. En cas d&rsquo;&eacute;chec&nbsp;: l&rsquo;installation et la mise &agrave; jour s&rsquo;arr&ecirc;tent avant tout red&eacute;marrage. Facultatif si la configuration est d&eacute;j&agrave; valide.</span>
+                  </li>
+                  <li class="install-step" data-step="data-safety" data-action="action_data_safety" data-required="true">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_data_safety" aria-describedby="installTipDataSafety">
+                      <span class="install-step-num" aria-hidden="true">6</span>
+                      <span class="install-step-label">S&eacute;curit&eacute; des donn&eacute;es</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">&agrave; faire</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Contr&ocirc;le que les donn&eacute;es restent &agrave; leur place.</p>
+                    <span class="install-tip" role="tooltip" id="installTipDataSafety">Touche&nbsp;: rien, contr&ocirc;le en lecture. Compare le dossier de donn&eacute;es pr&eacute;vu et celui du serveur pour &eacute;viter un dossier vide. Ne touche pas&nbsp;: aucune &eacute;criture. En cas d&rsquo;&eacute;chec&nbsp;: l&rsquo;installation et la mise &agrave; jour sont bloqu&eacute;es pour prot&eacute;ger les donn&eacute;es&nbsp;; corrige le chemin affich&eacute;.</span>
+                  </li>
+                </ol>
+
+                <h3 class="install-flow-group-head">Installation ou mise &agrave; jour</h3>
+                <p class="install-flow-group-sub">Canal stable&nbsp;: choisis une seule des deux &eacute;tapes, selon que le serveur est neuf ou d&eacute;j&agrave; install&eacute;. Pour la b&ecirc;ta, la pr&eacute;paration ci-dessus est la m&ecirc;me&nbsp;; les boutons sont dans la vue &laquo;&nbsp;Canal b&ecirc;ta&nbsp;&raquo;.</p>
+                <ol class="install-flow-group install-flow-group--canal" id="installFlowCanal" aria-label="Installation ou mise &agrave; jour, canal stable">
+                  <li class="install-step" data-step="install" data-action="action_install" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_install" aria-describedby="installTipInstall">
+                      <span class="install-step-num" aria-hidden="true">7</span>
+                      <span class="install-step-label">Installation</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">au choix</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Installe la suite stable sur le serveur.</p>
+                    <span class="install-tip" role="tooltip" id="installTipInstall">Touche&nbsp;: le dossier stable, ses conteneurs et ses images. Ne touche pas&nbsp;: la b&ecirc;ta, ses conteneurs et ses bases. En cas d&rsquo;&eacute;chec&nbsp;: le journal donne l&rsquo;&eacute;tape arr&ecirc;t&eacute;e&nbsp;; les donn&eacute;es restent en place. &Agrave; utiliser sur un serveur neuf&nbsp;; sur un serveur d&eacute;j&agrave; install&eacute;, utilise plut&ocirc;t la mise &agrave; jour.</span>
+                  </li>
+                  <li class="install-step" data-step="update" data-action="action_update" data-required="false">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_update" aria-describedby="installTipUpdate">
+                      <span class="install-step-num" aria-hidden="true">8</span>
+                      <span class="install-step-label">Mise &agrave; jour</span>
+                      <span class="install-step-flag install-step-now" aria-hidden="true">au choix</span>
+                      <span class="install-step-flag install-step-ko" aria-hidden="true">&agrave; revoir</span>
+                      <span class="install-step-check" aria-hidden="true">&#x2713;</span>
+                      <span class="visually-hidden install-step-state"></span>
+                    </button>
+                    <p class="install-step-short">Met &agrave; jour la suite stable sans perdre les donn&eacute;es.</p>
+                    <span class="install-tip" role="tooltip" id="installTipUpdate">Touche&nbsp;: le code et les images du canal stable. Ne touche pas&nbsp;: les bases, les uploads et la b&ecirc;ta. En cas d&rsquo;&eacute;chec&nbsp;: les donn&eacute;es restent en place&nbsp;; lis le journal puis relance. Pour la b&ecirc;ta, utilise &laquo;&nbsp;Mettre &agrave; jour&nbsp;&raquo; dans la vue Canal b&ecirc;ta.</span>
+                  </li>
+                </ol>
+              </section>
+
+              <!-- Connexion -->
+              <div class="card card-dark mb-2">
+                <div class="card-header py-1 px-2"><small>&#x26A1; Connexion</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="row g-2 align-items-center">
+                    <div class="col-auto"><label class="col-form-label col-form-label-sm">Cible :</label></div>
+                    <div class="col-auto"><input type="text" class="form-control form-control-sm" id="target" placeholder="user@host" style="width:180px"></div>
+                    <div class="col-auto"><label class="col-form-label col-form-label-sm">Mot de passe :</label></div>
+                    <div class="col-auto"><input type="password" class="form-control form-control-sm" id="password" style="width:150px"></div>
+                    <div class="col-auto">
+                      <button class="btn btn-sm btn-info" id="btnConnect" data-help="Connexion SSH au serveur distant.">&#x25B6; Connecter</button>
+                      <button class="btn btn-sm btn-outline-danger" id="btnDisconnect" data-help="Deconnexion SSH.">&#x25A0; Couper</button>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center mt-1">
+                    <small class="text-muted">user@host</small>
+                    <div class="form-check form-check-inline ms-auto mb-0">
+                      <input class="form-check-input" type="checkbox" id="advancedToggle">
+                      <label class="form-check-label small" for="advancedToggle">&#x2630; Avanc&eacute;</label>
+                    </div>
+                  </div>
+
+                  <!-- Advanced options (collapsed) -->
+                  <div class="collapse mt-2" id="advancedOptions">
+                    <div class="row g-2 align-items-center mb-1">
+                      <div class="col-auto"><label class="col-form-label col-form-label-sm">Port</label></div>
+                      <div class="col-auto"><input type="text" class="form-control form-control-sm" id="port" value="22" style="width:60px"></div>
+                      <div class="col-auto">
+                        <div class="form-check form-check-inline mb-0">
+                          <input class="form-check-input" type="radio" name="authMethod" id="authPassword" value="password" checked>
+                          <label class="form-check-label small" for="authPassword">Mot de passe</label>
+                        </div>
+                        <div class="form-check form-check-inline mb-0">
+                          <input class="form-check-input" type="radio" name="authMethod" id="authKey" value="key">
+                          <label class="form-check-label small" for="authKey">Cl&eacute; SSH</label>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="row g-2 align-items-center mb-1" id="keyPathRow" style="display:none">
+                      <div class="col-auto"><label class="col-form-label col-form-label-sm">Cl&eacute; priv&eacute;e</label></div>
+                      <div class="col"><input type="text" class="form-control form-control-sm" id="keyPath" placeholder="~/.ssh/id_rsa"></div>
+                    </div>
+                    <div class="row g-2 align-items-center mb-1">
+                      <div class="col-auto"><label class="col-form-label col-form-label-sm">Dossier distant</label></div>
+                      <div class="col"><input type="text" class="form-control form-control-sm" id="remoteDir" value="~/fabsuite-installer"></div>
+                      <div class="col-auto"><label class="col-form-label col-form-label-sm">Sudo</label></div>
+                      <div class="col-auto"><input type="password" class="form-control form-control-sm" id="sudoPassword" style="width:130px"></div>
+                    </div>
+                    <div class="row g-2 align-items-center">
+                      <div class="col-auto"><label class="col-form-label col-form-label-sm">Monorepo URL</label></div>
+                      <div class="col"><input type="text" class="form-control form-control-sm" id="repoUrl"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Phase 1 : Preparation -->
+              <div class="card card-dark mb-2">
+                <div class="card-header py-1 px-2"><small>&#x2460; Pr&eacute;paration</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="row g-2">
+                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_upload_files" data-help="Copie fabsuite-ubuntu.sh et fichiers associes sur le serveur.">&#x2191; Upload fichiers</button></div>
+                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_audit" data-help="Conteneurs Docker, projets compose et diagnostics inter-apps.">&#x2699; Audit serveur</button></div>
+                    <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Exécuter cleanup-safe ? Un snapshot vérifié sera créé. Seuls les conteneurs FabSuite nommés (fabhome, fabtrack, pretgo, fabboard, fabinventory) seront supprimés. Aucun volume, aucune donnée, aucune image et aucun réseau ne sera supprimé. Continuer ?" data-help="Crée un snapshot vérifié puis supprime uniquement les conteneurs FabSuite nommés.">&#x2672; Cleanup Docker</button></div>
+                    <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_prepare_host" data-help="Installe Docker + Docker Compose + Git sur le serveur Ubuntu.">&#x229B; Pr&eacute;parer h&ocirc;te</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Phase 2 : Deploiement -->
+              <div class="card card-dark mb-2">
+                <div class="card-header py-1 px-2"><small>&#x2461; D&eacute;ploiement</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="row g-2">
+                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_repair_env" data-help="Cree/repare fabsuite-ubuntu.env et valide la config monorepo.">&#x2692; Repair env</button></div>
+                    <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_data_safety" data-help="Verifie les risques de changement de chemin data.">&#x26A0; Data safety</button></div>
+                    <div class="col"><button class="btn btn-success btn-sm w-100 action-btn ssh-btn" data-action="action_install" data-help="Execute repair-env + data safety + install helper (rebuild complet).">&#x2B07; Installer</button></div>
+                    <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_update" data-help="Execute repair-env + data safety + update helper (sync git + rebuild).">&#x21BB; Mettre a jour</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Phase 3 : Monitoring -->
+              <div class="card card-dark mb-2">
+                <div class="card-header py-1 px-2"><small>&#x2462; Monitoring</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="row g-2 align-items-center">
+                    <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" data-action="action_restart" data-help="Relance la suite serveur sans pull git ni rebuild.">&#x27F3; Relancer la suite</button></div>
+                    <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_status" data-help="Etat (running/health) de chaque app deployee.">&#x2714; Status</button></div>
+                    <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_all" data-help="Derniers logs de toutes les apps cote serveur.">&#x2630; Logs</button></div>
+                    <div class="col-auto"><label class="col-form-label col-form-label-sm">App :</label></div>
+                    <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" value="Fabtrack" style="width:120px"></div>
+                    <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: Fabtrack ou FabInventory).">Afficher</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Maintenance serveur : compte admin PretGo -->
+              <div class="card card-dark mb-2" id="pretgoAdminCard">
+                <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+                  <small>&#x1F511; Maintenance serveur &mdash; compte admin PretGo</small>
+                  <span class="badge maintenance-badge">SSH</span>
+                </div>
+                <div class="card-body py-2 px-2">
+                  <div class="row g-2 align-items-center">
+                    <div class="col-auto"><button class="btn btn-outline-danger btn-sm ssh-btn" type="button" id="pretgoResetOpen" data-help="Réinitialise le compte admin PretGo avec la même commande que le CLI de secours. Une confirmation par saisie du nom de l'application est obligatoire.">&#x1F511; Réinitialiser le mot de passe admin PretGo</button></div>
+                    <div class="col"><small class="text-muted">Même commande que le CLI de secours, exécutée sur le serveur en SSH. Aucune modification n'est faite sans confirmation.</small></div>
+                  </div>
+                  <div class="maintenance-note mt-2">Le mot de passe saisi n'est jamais placé dans la commande ni dans les journaux ; un mot de passe temporaire n'est affiché qu'une seule fois. La réinitialisation révoque les sessions admin existantes. Si le GUI est inaccessible, utilisez sur le serveur <span class="maintenance-mono">./fabsuite-ubuntu.sh reset-password --confirm</span> (ou <span class="maintenance-mono">--generate</span>).</div>
+                </div>
+              </div>
+
+              <!-- Maintenance dossiers -->
+              <div class="card card-dark mb-2">
+                <div class="card-header py-1 px-2"><small>&#x2637; Maintenance dossiers</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="d-flex align-items-center gap-2 mb-2">
+                    <label class="col-form-label col-form-label-sm">Racine :</label>
+                    <input type="text" class="form-control form-control-sm" id="dirRoot" value="~" style="width:120px">
+                    <label class="col-form-label col-form-label-sm">Prof. :</label>
+                    <input type="text" class="form-control form-control-sm" id="dirDepth" value="3" style="width:50px">
+                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_scan_dirs" data-help="Cherche les dossiers FabSuite et affiche taille/date.">&#x2315; Scanner</button>
+                    <span id="scanInfo" class="text-muted small">Aucun scan effectu&eacute;</span>
+                  </div>
+                  <div class="table-responsive" style="max-height:160px">
+                    <table class="table table-hover table-sm mb-2" id="dirTable">
+                      <thead><tr><th style="width:80px">Taille</th><th style="width:140px">Modifi&eacute;</th><th>Chemin</th></tr></thead>
+                      <tbody id="dirTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_inspect_dir" data-help="Contenu et sous-dossiers du dossier selectionne.">&#x2690; Inspecter</button>
+                    <button class="btn btn-warning btn-sm action-btn ssh-btn" data-action="action_fix_permissions" data-confirm="Corriger les permissions pour ce dossier ? Cela peut utiliser sudo et appliquer chown/chmod de facon recursive." data-help="Reprendre la propriete du dossier selectionne.">&#x2692; Permissions</button>
+                    <button class="btn btn-primary btn-sm action-btn ssh-btn" data-action="action_archive_dir" data-confirm="Creer une archive de sauvegarde pour ce dossier ?" data-help="Archive .tgz de sauvegarde avant suppression.">&#x2B07; Archiver</button>
+                    <button class="btn btn-danger btn-sm action-btn ssh-btn" data-action="action_delete_dir" data-help="Suppression definitive (double confirmation).">&#x2716; Supprimer</button>
+                    <span id="selectedDir" class="text-muted small ms-2">Aucun dossier s&eacute;lectionn&eacute;</span>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE SAUVEGARDES ═══ -->
+        <section class="view" id="view-sauvegardes" role="region" aria-labelledby="viewTitle">
+
+          <!-- Sauvegarde / restauration -->
+          <div class="card card-dark mb-3">
+            <div class="card-header py-1 px-2"><small>&#x1F4BE; Sauvegarde &amp; restauration</small></div>
+            <div class="card-body py-2 px-2">
+              <div class="row g-2 align-items-center">
+                <div class="col-auto"><button class="btn btn-outline-success btn-sm action-btn ssh-btn" data-action="action_backup" data-confirm="Creer un snapshot verifie de la suite maintenant ? L'operation peut prendre plusieurs minutes." data-help="Snapshot horodate des bases SQLite et uploads, verifie avant validation.">&#x1F4BE; Sauvegarder</button></div>
+                <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" data-action="action_restore" data-help="Restaure un snapshot valide (tous les volumes ou une selection) dans un dossier de staging vide.">&#x21BA; Restaurer un snapshot</button></div>
+                <div class="col-auto"><button class="btn btn-outline-info btn-sm action-btn ssh-btn" data-action="action_verify_snapshots" data-help="Relit les snapshots du serveur (manifeste, sha256, archives, integrite SQLite) et signale ceux qui sont degrades.">&#x2714; Vérifier les snapshots</button></div>
+                <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" type="button" id="restoreTestBtn" data-action="action_test_restore" data-confirm="Tester une vraie restauration du dernier snapshot valide ? Il est restauré dans un dossier temporaire du serveur, contrôlé, puis supprimé. Les données en service ne sont ni lues, ni remplacées, ni modifiées." data-help="Restaure pour de vrai le dernier snapshot valide dans un staging temporaire, vérifie les bases SQLite restaurées, puis supprime le staging. La production n'est jamais touchée.">&#x1F9EA; <span id="restoreTestLabel">Tester la restauration</span></button></div>
+                <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_quarantine_invalid_snapshots" data-help="Affiche les snapshots invalides (nom, date, raison, taille), puis les deplace dans <racine>/invalides/<nom> apres confirmation. Aucune suppression ; un snapshot valide est toujours refuse.">&#x1F4E6; Mettre de côté les invalides</button></div>
+                <div class="col-auto"><button class="btn btn-outline-danger btn-sm action-btn ssh-btn" data-action="action_clear_markers" data-confirm="Acquitter les marqueurs backup-failed et verify-degrade ? Lance d'abord une verification ou un backup pour confirmer que la situation est reglee." data-help="Supprime les marqueurs d'echec persistants apres verification.">&#x2716; Acquitter les alertes</button></div>
+                <div class="col"><span class="text-muted small">Staging par defaut du helper si aucune destination n'est saisie.</span></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_verify_timer_status" data-help="Affiche l'etat du timer (actif, desactive ou relance a la main), la prochaine execution, le dernier resultat de verification et le marqueur verify-degrade.">&#x1F5D3; État vérification</button></div>
+                <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" style="width:210px" data-action="action_install_verify_timer" data-help="Installe ou reactive le timer systemd de verification des snapshots. Sudo requis ; l'action met l'unite a jour.">&#x1F5D3; <span id="verifyTimerInstallLabel">Installer timer vérification</span></button></div>
+                <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" style="width:210px" data-action="action_disable_verify_timer" data-confirm="Desactiver le timer de verification ? Les verifications planifiees ne seront plus lancees. Les unites restent installees et le bouton Réactiver les remet en service." data-help="Desactive le timer systemd de verification : arret et desactivation au demarrage. Sudo requis.">&#x1F5D3; Désactiver timer vérification</button></div>
+                <div class="col"><small class="text-muted" id="verifyTimerState">Vérification planifiée : état inconnu (clique sur État vérification).</small></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_backup_timer_status" data-help="Affiche l'etat du timer (actif, desactive ou relance a la main), la prochaine execution et le resultat du dernier backup (rotation incluse).">&#x23F0; État sauvegarde</button></div>
+                <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" style="width:210px" data-action="action_install_backup_timer" data-help="Installe ou reactive le timer systemd de snapshots quotidiens. Sudo requis ; l'action met l'unite a jour.">&#x23F0; <span id="backupTimerInstallLabel">Installer timer sauvegarde</span></button></div>
+                <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" style="width:210px" data-action="action_disable_backup_timer" data-confirm="Desactiver le timer de sauvegarde ? Les snapshots planifies ne seront plus lances. Les unites restent installees et le bouton Réactiver les remet en service." data-help="Desactive le timer systemd de snapshots : arret et desactivation au demarrage. Sudo requis.">&#x23F0; Désactiver timer sauvegarde</button></div>
+                <div class="col"><small class="text-muted" id="backupTimerState">Sauvegarde planifiée : état inconnu (clique sur État sauvegarde).</small></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col-auto"><button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="timerScheduleOpen" data-help="Règle l'heure quotidienne de la sauvegarde et de la vérification, puis réinstalle les deux timers systemd. La prochaine exécution réelle est relue depuis systemd après l'installation.">&#x1F551; Régler les heures</button></div>
+                <div class="col"><small class="text-muted">Heure du serveur (Europe/Paris par défaut) : la sauvegarde part dans les 30 minutes qui suivent l'heure réglée.</small></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col"><small class="text-muted" id="backupFreshness">Dernier snapshot valide : état inconnu (connecte-toi en SSH).</small></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Copie hors-site : tiree par ce poste, jamais poussee par le serveur -->
+          <div class="card card-dark mb-3" id="offsiteCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F4E4; Copie hors-site (ce poste)</small>
+              <span class="badge maintenance-badge">PC</span>
+            </div>
+            <div class="card-body py-2 px-2">
+              <div class="row g-2 align-items-center">
+                <div class="col"><small class="text-muted" id="offsiteFreshness">Dernière copie hors-site : non lue.</small></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col"><input type="text" class="form-control form-control-sm" id="offsiteDir" placeholder="Aucun dossier choisi (disque USB, dossier OneDrive/Nextcloud, NAS mont&eacute;)" autocomplete="off" spellcheck="false"></div>
+                <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn" type="button" data-action="action_choose_offsite_dir" data-help="Ouvre le selecteur de dossier Windows. Le dossier choisi est memorise entre deux lancements.">&#x1F4C1; Choisir un dossier&hellip;</button></div>
+                <div class="col-auto"><button class="btn btn-outline-success btn-sm action-btn ssh-btn" type="button" data-action="action_pull_backup" data-help="Telecharge le dernier snapshot VALIDE du serveur vers le dossier choisi, verifie les empreintes SHA-256, puis ne garde que les 7 copies les plus recentes. Le serveur est lu, jamais modifie.">&#x2B07; R&eacute;cup&eacute;rer la derni&egrave;re sauvegarde</button></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
+                <div class="col-auto"><label class="col-form-label col-form-label-sm" for="offsiteHour">Heure :</label></div>
+                <div class="col-auto"><input type="time" class="form-control form-control-sm" id="offsiteHour" value="12:30" style="width:110px" aria-label="Heure de la copie automatique"></div>
+                <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn" type="button" data-action="action_enable_offsite_task" data-help="Cree une tache planifiee Windows quotidienne, rattrapee au demarrage si l'heure a ete manquee. La tache lance la copie sans fenetre.">&#x23F0; Activer la copie automatique</button></div>
+                <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn" type="button" data-action="action_disable_offsite_task" data-help="Supprime la tache planifiee Windows et efface la connexion enregistree pour la copie automatique. Les copies deja faites sont conservees.">&#x23F0; D&eacute;sactiver</button></div>
+                <div class="col"><small class="text-muted" id="offsiteTaskState">Copie automatique : &eacute;tat inconnu.</small></div>
+              </div>
+              <div class="maintenance-note mt-2">Les copies sont rang&eacute;es dans le sous-dossier <span class="maintenance-mono">FabSuite-copies</span> du dossier choisi : seules ces copies peuvent &ecirc;tre supprim&eacute;es, jamais la plus r&eacute;cente ni un fichier du serveur. Le serveur peut sauvegarder sans qu'aucune copie n'existe hors de lui : ce voyant compte s&eacute;par&eacute;ment.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE ALERTES ═══ -->
+        <section class="view" id="view-alertes" role="region" aria-labelledby="viewTitle">
+          <div class="card card-dark mb-3">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F514; Alertes webhook et e-mail</small>
+              <span class="badge maintenance-badge">ECHECS DE SAUVEGARDE ET DE VERIFICATION</span>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="small text-muted mb-2">Un webhook ou une adresse e-mail recoit chaque echec de sauvegarde et de verification. Le test envoie un message reel ; il ne modifie ni les donnees ni les snapshots.</p>
+              <div class="d-flex align-items-center gap-2 mb-2">
+                <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="alertStateBtn" data-action="action_notify_status" data-help="Affiche les destinations de notification configurées (webhook/mail), la présence des fichiers notify-backup.state et notify-verify.state et la date de la dernière alerte envoyée, lus par le helper.">&#x1F4E3; État notifications</button>
+                <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" data-health-action="configure-notify" data-help="Ouvre la configuration des canaux d'alerte : URL du webhook et adresse e-mail.">Configurer les alertes</button>
+                <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" data-health-action="notify-test" data-help="Ouvre la configuration et envoie un message de test aux canaux enregistrés.">Tester l'alerte</button>
               </div>
               <div class="row g-2 align-items-center">
-                <div class="col-auto"><label class="col-form-label col-form-label-sm">Monorepo URL</label></div>
-                <div class="col"><input type="text" class="form-control form-control-sm" id="repoUrl"></div>
+                <div class="col"><small class="text-muted" id="notifyState">Notifications d'échec : état inconnu (clique sur État notifications).</small></div>
+              </div>
+              <div class="maintenance-note mt-2">Le format du webhook (Discord, Slack, JSON générique) et la mention sont réglés dans la même fenêtre. Un canal jamais testé reste en attente ; seul un test réellement raté passe la ligne en rouge.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE NETTOYAGE ═══ -->
+        <section class="view" id="view-nettoyage" role="region" aria-labelledby="viewTitle">
+          <!-- Onglet Nettoyage : inventaire d'abord, suppression explicite ensuite -->
+          <div class="card card-dark mb-3" id="cleanupCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F9F9; Nettoyage de l'installation</small>
+              <span class="badge maintenance-badge">INVENTAIRE D'ABORD</span>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn ms-auto" type="button" id="cleanupScan" data-help="Lit les restes de l'installation sur le serveur et dans les caches Windows. Aucune suppression.">Analyser</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <div class="maintenance-note" id="cleanupSource">
+                Source de vérité : connecte-toi puis clique sur Analyser. Aucun volume Docker ni dossier de données ne sera supprimé.
+              </div>
+              <div class="d-flex align-items-center gap-2 mt-2 mb-1">
+                <span class="small text-muted" id="cleanupSummary">Inventaire non lu.</span>
+                <button class="btn btn-danger btn-sm ssh-btn ms-auto" type="button" id="cleanupDelete" disabled data-help="Supprime uniquement les lignes cochées, après confirmation. Volumes et dossiers de données sont toujours refusés.">Supprimer la sélection</button>
+              </div>
+              <div class="table-responsive" style="max-height:430px">
+                <table class="table table-sm table-hover maintenance-table mb-2" id="cleanupTable">
+                  <thead><tr><th style="width:34px">Case</th><th>Élément</th><th>Type</th><th>Taille</th><th>Dernière modification / utilisation</th><th>Pourquoi c'est un reste</th><th>Action</th></tr></thead>
+                  <tbody id="cleanupRows"><tr><td colspan="7" class="text-muted">Non lu. Clique sur Analyser.</td></tr></tbody>
+                </table>
+              </div>
+              <div class="maintenance-note">
+                Seules les lignes avec une case peuvent être supprimées. Les volumes, les dossiers de données et les éléments douteux sont seulement signalés.
+                Chaque suppression est écrite dans le journal affiché après l'action. Un élément déjà absent n'est pas une erreur.
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- Phase 1 : Preparation -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x2460; Pr&eacute;paration</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2">
-              <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_upload_files" data-help="Copie fabsuite-ubuntu.sh et fichiers associes sur le serveur.">&#x2191; Upload fichiers</button></div>
-              <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_audit" data-help="Conteneurs Docker, projets compose et diagnostics inter-apps.">&#x2699; Audit serveur</button></div>
-              <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Exécuter cleanup-safe ? Un snapshot vérifié sera créé. Seuls les conteneurs FabSuite nommés (fabhome, fabtrack, pretgo, fabboard, fabinventory) seront supprimés. Aucun volume, aucune donnée, aucune image et aucun réseau ne sera supprimé. Continuer ?" data-help="Crée un snapshot vérifié puis supprime uniquement les conteneurs FabSuite nommés.">&#x2672; Cleanup Docker</button></div>
-              <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_prepare_host" data-help="Installe Docker + Docker Compose + Git sur le serveur Ubuntu.">&#x229B; Pr&eacute;parer h&ocirc;te</button></div>
+        <!-- ═══ VUE CANAL BETA ═══ -->
+        <section class="view" id="view-beta" role="region" aria-labelledby="viewTitle">
+          <div class="card card-dark mb-3">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F9EA; Canal b&ecirc;ta</small>
+              <span class="badge maintenance-badge" id="betaStateBadge">NON LU</span>
             </div>
-          </div>
-        </div>
+            <div class="card-body py-2 px-2">
+              <p class="small text-muted mb-2">La b&ecirc;ta vit dans <span class="maintenance-mono">$HOME/fablab-suite-beta</span>, sur les ports du stable + 100, avec sa propre copie des bases. Le dossier stable, ses donn&eacute;es et ses services ne sont pas modifi&eacute;s.</p>
 
-        <!-- Phase 2 : Deploiement -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x2461; D&eacute;ploiement</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2">
-              <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_repair_env" data-help="Cree/repare fabsuite-ubuntu.env et valide la config monorepo.">&#x2692; Repair env</button></div>
-              <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_data_safety" data-help="Verifie les risques de changement de chemin data.">&#x26A0; Data safety</button></div>
-              <div class="col"><button class="btn btn-success btn-sm w-100 action-btn ssh-btn" data-action="action_install" data-help="Execute repair-env + data safety + install helper (rebuild complet).">&#x2B07; Installer</button></div>
-              <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_update" data-help="Execute repair-env + data safety + update helper (sync git + rebuild).">&#x21BB; Mettre a jour</button></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Phase 3 : Monitoring -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x2462; Monitoring</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2 align-items-center">
-              <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" data-action="action_restart" data-help="Redemarre la suite serveur sans pull git ni rebuild.">&#x27F3; Redemarrer</button></div>
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_status" data-help="Etat (running/health) de chaque app deployee.">&#x2714; Status</button></div>
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_all" data-help="Derniers logs de toutes les apps cote serveur.">&#x2630; Logs</button></div>
-              <div class="col-auto"><label class="col-form-label col-form-label-sm">App :</label></div>
-              <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" value="Fabtrack" style="width:120px"></div>
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: Fabtrack ou FabInventory).">Afficher</button></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Espace & maintenance (lecture seule) -->
-        <div class="card card-dark mb-2" id="maintenanceCard">
-          <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
-            <small>&#x25A6; Espace &amp; maintenance</small>
-            <span class="badge maintenance-badge">LECTURE SEULE</span>
-            <span class="small text-muted ms-auto" id="maintenanceLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
-            <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="maintenanceRefresh" data-help="Lit les tailles Docker, le disque, le dernier snapshot valide et les journaux. Aucune action de suppression ou d'arret n'est lancee.">Rafra&icirc;chir</button>
-          </div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2" id="maintenanceStats">
-              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Disque</div><div class="maintenance-stat-value" id="maintenanceDiskValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDiskDetail">Non lu</div></div></div>
-              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Docker</div><div class="maintenance-stat-value" id="maintenanceDockerValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDockerDetail">Non lu</div></div></div>
-              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Sauvegardes</div><div class="maintenance-stat-value" id="maintenanceBackupValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceBackupDetail">Non lu</div></div></div>
-              <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Journal systemd</div><div class="maintenance-stat-value" id="maintenanceJournalValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceJournalDetail">Non lu</div></div></div>
-            </div>
-
-            <div class="row g-2 mt-1">
-              <div class="col-lg-7">
-                <div class="maintenance-section">
-                  <div class="maintenance-section-head"><span>Docker &mdash; occupation</span><span class="maintenance-source" id="maintenanceDockerMode">docker system df</span></div>
-                  <table class="table table-sm maintenance-table mb-0">
-                    <thead><tr><th>Type</th><th>Nombre</th><th>Taille</th><th>R&eacute;cup&eacute;rable</th></tr></thead>
-                    <tbody id="maintenanceDockerRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
-                  </table>
-                  <div class="maintenance-note">Aucun prune, nettoyage ou red&eacute;marrage dans ce panneau.</div>
-                </div>
-
-                <div class="maintenance-section mt-2">
-                  <div class="maintenance-section-head"><span>Conteneurs arr&ecirc;t&eacute;s</span><span class="badge maintenance-count" id="maintenanceStoppedCount">&mdash;</span></div>
-                  <table class="table table-sm maintenance-table mb-0">
-                    <thead><tr><th>Nom</th><th>&Eacute;tat</th><th>Image</th><th>Taille</th></tr></thead>
-                    <tbody id="maintenanceStoppedRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
-                  </table>
-                  <div class="maintenance-note">Lecture seule : aucun bouton D&eacute;marrer, Arr&ecirc;ter ou Supprimer.</div>
-                </div>
+              <div class="row g-2 align-items-center">
+                <div class="col"><small class="text-muted" id="betaCommit">Commit d&eacute;ploy&eacute; : non lu.</small></div>
               </div>
 
-              <div class="col-lg-5">
-                <div class="maintenance-section">
-                  <div class="maintenance-section-head"><span>Dernier snapshot valide</span><span class="badge maintenance-count" id="maintenanceSnapshotBadge">&mdash;</span></div>
-                  <div class="maintenance-snapshot" id="maintenanceSnapshotBody">Non lu.</div>
-                </div>
+              <div class="row g-2 mt-2">
+                <div class="col"><button class="btn btn-outline-info btn-sm w-100 action-btn ssh-btn" data-action="action_install_beta" data-help="Installe le code de main dans $HOME/fablab-suite-beta, sur les ports du stable + 100, avec une copie de la base. Le stable n'est pas modifie.">&#x1F9EA; Installer la b&ecirc;ta</button></div>
+                <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_back_to_stable" data-help="Arrete la beta et relance le stable. Les donnees de la beta sont conservees.">&#x21A9; Revenir au stable</button></div>
+              </div>
 
-                <div class="maintenance-section mt-2">
-                  <div class="maintenance-section-head"><span>Journaux r&eacute;cents</span><span class="maintenance-source" id="maintenanceLogSource">Applications &middot; Timers</span></div>
-                  <div class="maintenance-tabs">
-                    <button class="maintenance-tab active ssh-btn" type="button" data-maintenance-tab="apps">Applications</button>
-                    <button class="maintenance-tab ssh-btn" type="button" data-maintenance-tab="timers">Timers</button>
-                    <select class="form-select form-select-sm ms-auto ssh-btn" id="maintenanceLogApp" style="width:135px" aria-label="Application pour les logs">
-                      <option value="FabHome">FabHome</option>
-                      <option value="Fabtrack" selected>Fabtrack</option>
-                      <option value="PretGo">PretGo</option>
-                      <option value="FabBoard">FabBoard</option>
-                      <option value="FabInventory">FabInventory</option>
-                    </select>
-                  </div>
-                  <pre class="maintenance-log" id="maintenanceLogText">Non lu.</pre>
-                  <div class="maintenance-note" id="maintenanceLogFoot">Applications : docker logs --tail &middot; Timers : journalctl -n 60</div>
-                </div>
+              <div class="maintenance-section mt-3">
+                <div class="maintenance-section-head"><span>&Eacute;tat des cinq apps</span><span class="maintenance-source" id="betaAppsSource">journal de sant&eacute;</span></div>
+                <table class="table table-sm maintenance-table mb-0">
+                  <thead><tr><th>Application</th><th>&Eacute;tat</th><th>D&eacute;tail</th></tr></thead>
+                  <tbody id="betaAppsRows"><tr><td colspan="3" class="text-muted">Non lu. Ouvre Sant&eacute; puis clique sur V&eacute;rifier.</td></tr></tbody>
+                </table>
+              </div>
+              <div class="maintenance-note">Le commit du dossier b&ecirc;ta et celui du stable sont lus en SSH. Les cinq apps reprennent les contr&ocirc;les de conteneurs du journal de sant&eacute;.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE JOURNAL ═══ -->
+        <section class="view view-journal" id="view-journal" role="region" aria-labelledby="viewTitle">
+          <!-- Terminal -->
+          <div class="terminal-section">
+            <div class="d-flex align-items-center px-3 py-1">
+              <span class="terminal-icon me-1">&#x2588;&#x2588;</span>
+              <span class="terminal-label">Terminal</span>
+              <div class="ms-auto d-flex gap-2">
+                <button class="btn btn-outline-secondary btn-xs" id="btnClear">&#x2716; Clear</button>
+                <button class="btn btn-outline-warning btn-xs" id="btnUnlock" data-help="Debloque l'interface sans interrompre l'action en cours : Connecter, Deconnecter et le lancement d'une seconde action restent bloques jusqu'a la fin du worker.">&#x26A1; D&eacute;bloquer</button>
               </div>
             </div>
-
-            <div class="maintenance-footer">
-              Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
-            </div>
+            <div id="terminal" class="terminal-output"></div>
           </div>
-        </div>
+        </section>
 
-        <!-- Sauvegarde / restauration -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x1F4BE; Sauvegarde &amp; restauration</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="row g-2 align-items-center">
-              <div class="col-auto"><button class="btn btn-outline-success btn-sm action-btn ssh-btn" data-action="action_backup" data-confirm="Creer un snapshot verifie de la suite maintenant ? L'operation peut prendre plusieurs minutes." data-help="Snapshot horodate des bases SQLite et uploads, verifie avant validation.">&#x1F4BE; Sauvegarder</button></div>
-              <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" data-action="action_restore" data-help="Restaure un snapshot valide (tous les volumes ou une selection) dans un dossier de staging vide.">&#x21BA; Restaurer un snapshot</button></div>
-              <div class="col-auto"><button class="btn btn-outline-info btn-sm action-btn ssh-btn" data-action="action_verify_snapshots" data-help="Relit les snapshots du serveur (manifeste, sha256, archives, integrite SQLite) et signale ceux qui sont degrades.">&#x2714; Vérifier les snapshots</button></div>
-              <div class="col-auto"><button class="btn btn-outline-danger btn-sm action-btn ssh-btn" data-action="action_clear_markers" data-confirm="Acquitter les marqueurs backup-failed et verify-degrade ? Lance d'abord une verification ou un backup pour confirmer que la situation est reglee." data-help="Supprime les marqueurs d'echec persistants apres verification.">&#x2716; Acquitter les alertes</button></div>
-              <div class="col"><span class="text-muted small">Staging par defaut du helper si aucune destination n'est saisie.</span></div>
-            </div>
-            <div class="row g-2 align-items-center mt-1">
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_verify_timer_status" data-help="Affiche l'etat du timer (actif, desactive ou relance a la main), la prochaine execution, le dernier resultat de verification et le marqueur verify-degrade.">&#x1F5D3; État vérification</button></div>
-              <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" style="width:210px" data-action="action_install_verify_timer" data-help="Installe ou reactive le timer systemd de verification des snapshots. Sudo requis ; l'action met l'unite a jour.">&#x1F5D3; <span id="verifyTimerInstallLabel">Installer timer vérification</span></button></div>
-              <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" style="width:210px" data-action="action_disable_verify_timer" data-confirm="Desactiver le timer de verification ? Les verifications planifiees ne seront plus lancees. Les unites restent installees et le bouton Réactiver les remet en service." data-help="Desactive le timer systemd de verification : arret et desactivation au demarrage. Sudo requis.">&#x1F5D3; Désactiver timer vérification</button></div>
-              <div class="col"><small class="text-muted" id="verifyTimerState">Vérification planifiée : état inconnu (clique sur État vérification).</small></div>
-            </div>
-            <div class="row g-2 align-items-center mt-1">
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_backup_timer_status" data-help="Affiche l'etat du timer (actif, desactive ou relance a la main), la prochaine execution et le resultat du dernier backup (rotation incluse).">&#x23F0; État sauvegarde</button></div>
-              <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" style="width:210px" data-action="action_install_backup_timer" data-help="Installe ou reactive le timer systemd de snapshots quotidiens. Sudo requis ; l'action met l'unite a jour.">&#x23F0; <span id="backupTimerInstallLabel">Installer timer sauvegarde</span></button></div>
-              <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" style="width:210px" data-action="action_disable_backup_timer" data-confirm="Desactiver le timer de sauvegarde ? Les snapshots planifies ne seront plus lances. Les unites restent installees et le bouton Réactiver les remet en service." data-help="Desactive le timer systemd de snapshots : arret et desactivation au demarrage. Sudo requis.">&#x23F0; Désactiver timer sauvegarde</button></div>
-              <div class="col"><small class="text-muted" id="backupTimerState">Sauvegarde planifiée : état inconnu (clique sur État sauvegarde).</small></div>
-            </div>
-            <div class="row g-2 align-items-center mt-1">
-              <div class="col"><small class="text-muted" id="backupFreshness">Dernier snapshot valide : état inconnu (connecte-toi en SSH).</small></div>
-            </div>
-            <div class="row g-2 align-items-center mt-1">
-              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" style="width:180px" data-action="action_notify_status" data-help="Affiche les destinations de notification configurées (webhook/mail), la présence des fichiers notify-backup.state et notify-verify.state et la date de la dernière alerte envoyée, lus par le helper.">&#x1F4E3; État notifications</button></div>
-              <div class="col"><small class="text-muted" id="notifyState">Notifications d'échec : état inconnu (clique sur État notifications).</small></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Maintenance dossiers -->
-        <div class="card card-dark mb-2">
-          <div class="card-header py-1 px-2"><small>&#x2637; Maintenance dossiers</small></div>
-          <div class="card-body py-2 px-2">
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <label class="col-form-label col-form-label-sm">Racine :</label>
-              <input type="text" class="form-control form-control-sm" id="dirRoot" value="~" style="width:120px">
-              <label class="col-form-label col-form-label-sm">Prof. :</label>
-              <input type="text" class="form-control form-control-sm" id="dirDepth" value="3" style="width:50px">
-              <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_scan_dirs" data-help="Cherche les dossiers FabSuite et affiche taille/date.">&#x2315; Scanner</button>
-              <span id="scanInfo" class="text-muted small">Aucun scan effectu&eacute;</span>
-            </div>
-            <div class="table-responsive" style="max-height:160px">
-              <table class="table table-hover table-sm mb-2" id="dirTable">
-                <thead><tr><th style="width:80px">Taille</th><th style="width:140px">Modifi&eacute;</th><th>Chemin</th></tr></thead>
-                <tbody id="dirTableBody"></tbody>
-              </table>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_inspect_dir" data-help="Contenu et sous-dossiers du dossier selectionne.">&#x2690; Inspecter</button>
-              <button class="btn btn-warning btn-sm action-btn ssh-btn" data-action="action_fix_permissions" data-confirm="Corriger les permissions pour ce dossier ? Cela peut utiliser sudo et appliquer chown/chmod de facon recursive." data-help="Reprendre la propriete du dossier selectionne.">&#x2692; Permissions</button>
-              <button class="btn btn-primary btn-sm action-btn ssh-btn" data-action="action_archive_dir" data-confirm="Creer une archive de sauvegarde pour ce dossier ?" data-help="Archive .tgz de sauvegarde avant suppression.">&#x2B07; Archiver</button>
-              <button class="btn btn-danger btn-sm action-btn ssh-btn" data-action="action_delete_dir" data-help="Suppression definitive (double confirmation).">&#x2716; Supprimer</button>
-              <span id="selectedDir" class="text-muted small ms-2">Aucun dossier s&eacute;lectionn&eacute;</span>
-            </div>
-          </div>
-        </div>
       </div>
-    </div>
 
-    <!-- Help bar -->
-    <div class="help-bar px-3 py-1 d-flex align-items-center">
-      <span class="text-info me-2">&#x2139;</span>
-      <span id="helpText" class="text-muted small">Survole un bouton pour voir pr&eacute;cis&eacute;ment ce qu'il fait.</span>
-    </div>
-
-    <!-- Terminal -->
-    <div class="terminal-section">
-      <div class="d-flex align-items-center px-3 py-1">
-        <span class="terminal-icon me-1">&#x2588;&#x2588;</span>
-        <span class="terminal-label">Terminal</span>
-        <div class="ms-auto d-flex gap-2">
-          <button class="btn btn-outline-secondary btn-xs" id="btnClear">&#x2716; Clear</button>
-          <button class="btn btn-outline-warning btn-xs" id="btnUnlock" data-help="Debloque l'interface sans interrompre l'action en cours : Connecter, Deconnecter et le lancement d'une seconde action restent bloques jusqu'a la fin du worker.">&#x26A1; D&eacute;bloquer</button>
-        </div>
+      <!-- Help bar -->
+      <div class="help-bar px-3 py-1 d-flex align-items-center">
+        <span class="text-info me-2">&#x2139;</span>
+        <span id="helpText" class="text-muted small">Survole un bouton pour voir pr&eacute;cis&eacute;ment ce qu'il fait.</span>
       </div>
-      <div id="terminal" class="terminal-output"></div>
     </div>
   </div>
 
   <!-- ═══ MODALS ═══ -->
+
+  <!-- Sante : configuration (SSO / notifications) -->
+  <div class="modal fade" id="healthConfigModal" tabindex="-1" aria-labelledby="healthConfigTitle">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title" id="healthConfigTitle">Configuration</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted" id="healthConfigHint"></p>
+          <div id="healthConfigFields" class="health-config-fields"></div>
+          <p class="small text-muted mt-2 mb-0" id="healthConfigFile"></p>
+        </div>
+        <div class="modal-footer py-1">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+          <button type="button" class="btn btn-primary btn-sm" id="healthConfigSave">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Alert modal -->
   <div class="modal fade" id="alertModal" tabindex="-1">
@@ -329,7 +708,7 @@
   <div class="modal fade" id="confirmModal" tabindex="-1">
     <div class="modal-dialog"><div class="modal-content bg-modal">
       <div class="modal-header py-2"><h6 class="modal-title" id="confirmTitle">Confirmation</h6><button type="button" class="btn-close btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body" id="confirmBody"></div>
+      <div class="modal-body" id="confirmBody" style="white-space: pre-line;"></div>
       <div class="modal-footer py-1">
         <button type="button" class="btn btn-sm btn-secondary" id="confirmCancel" data-bs-dismiss="modal">Annuler</button>
         <button type="button" class="btn btn-sm btn-primary" id="confirmOk">Confirmer</button>
@@ -370,6 +749,95 @@
       <div class="modal-footer py-1">
         <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
         <button type="button" class="btn btn-sm btn-danger" id="promptOk">Confirmer</button>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- Réinitialisation du compte admin PretGo -->
+  <div class="modal fade" id="pretgoResetModal" tabindex="-1" aria-labelledby="pretgoResetTitle">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="pretgoResetTitle">Réinitialiser le compte admin PretGo</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form id="pretgoResetForm" novalidate>
+        <div class="modal-body">
+          <p class="small mb-2">Cette action modifie le mot de passe du compte admin PretGo sur le serveur. Les sessions admin existantes seront révoquées.</p>
+          <div class="alert alert-warning py-2 small">Pour confirmer, saisissez exactement <strong>PretGo</strong>. Un simple clic ne suffit pas.</div>
+          <label class="form-label small mb-1" for="pretgoResetConfirmation">Nom de l'application</label>
+          <input type="text" class="form-control form-control-sm mb-2" id="pretgoResetConfirmation" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="PretGo" required>
+
+          <fieldset class="mb-2">
+            <legend class="form-label small mb-1">Nouveau mot de passe</legend>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="pretgoResetMode" id="pretgoResetModeGenerated" value="generated" checked>
+              <label class="form-check-label small" for="pretgoResetModeGenerated">Générer un mot de passe temporaire (affiché une seule fois)</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="pretgoResetMode" id="pretgoResetModeTyped" value="typed">
+              <label class="form-check-label small" for="pretgoResetModeTyped">Saisir un nouveau mot de passe</label>
+            </div>
+          </fieldset>
+
+          <div id="pretgoResetPasswordFields" class="d-none">
+            <label class="form-label small mb-1" for="pretgoResetPassword">Mot de passe (6 caractères minimum)</label>
+            <input type="password" class="form-control form-control-sm mb-2" id="pretgoResetPassword" autocomplete="new-password" spellcheck="false">
+            <label class="form-label small mb-1" for="pretgoResetPasswordConfirm">Confirmer le mot de passe</label>
+            <input type="password" class="form-control form-control-sm" id="pretgoResetPasswordConfirm" autocomplete="new-password" spellcheck="false">
+            <div class="form-text">Le mot de passe part par l'entrée standard SSH, jamais dans la commande ni dans l'historique.</div>
+          </div>
+
+          <div class="alert alert-danger py-2 small mt-2 mb-0 d-none" id="pretgoResetValidation" role="alert"></div>
+          <p class="text-muted small mt-2 mb-0">Une sauvegarde du fichier d'authentification est créée sur le serveur avant la modification. Si l'application n'est pas installée ou si le fichier d'authentification est absent, rien n'est modifié et le message indique comment restaurer une sauvegarde.</p>
+        </div>
+        <div class="modal-footer py-1">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-sm btn-danger" id="pretgoResetSubmit">Réinitialiser le mot de passe</button>
+        </div>
+      </form>
+    </div></div>
+  </div>
+
+  <!-- Résultat de la réinitialisation admin PretGo -->
+  <div class="modal fade" id="pretgoResetResultModal" tabindex="-1" aria-labelledby="pretgoResetResultTitle" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="pretgoResetResultTitle">Réinitialisation du compte admin PretGo</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="alert py-2 mb-2" id="pretgoResetResultSummary" role="status"></div>
+        <div class="d-none" id="pretgoResetResultPasswordBlock">
+          <div class="alert alert-warning py-2 small">Mot de passe temporaire affiché une seule fois. Copiez-le maintenant : il ne sera pas réaffiché après la fermeture de cette fenêtre.</div>
+          <label class="form-label small mb-1" for="pretgoResetResultPassword">Mot de passe temporaire</label>
+          <div class="input-group input-group-sm mb-2">
+            <input type="text" class="form-control" id="pretgoResetResultPassword" readonly autocomplete="off" spellcheck="false">
+            <button class="btn btn-outline-secondary" type="button" id="pretgoResetCopy">Copier</button>
+          </div>
+        </div>
+        <div class="small" id="pretgoResetResultMeta" style="white-space: pre-line;"></div>
+        <pre class="maintenance-log d-none mt-2 mb-0" id="pretgoResetResultDetail"></pre>
+      </div>
+      <div class="modal-footer py-1"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fermer</button></div>
+    </div></div>
+  </div>
+
+  <!-- Réglage des heures de sauvegarde et de vérification (P46) -->
+  <div class="modal fade" id="timerScheduleModal" tabindex="-1" aria-labelledby="timerScheduleTitle">
+    <div class="modal-dialog"><div class="modal-content bg-modal">
+      <div class="modal-header py-2"><h6 class="modal-title" id="timerScheduleTitle">Heures des sauvegardes</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted">Heure du serveur (fuseau Europe/Paris par défaut). Chaque timer ajoute un délai aléatoire de 0 à 30 minutes : la sauvegarde de 03:30 peut partir jusqu'à 04:00.</p>
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <label class="form-label small mb-1" for="timerBackupTime">Sauvegarde (tous les jours)</label>
+            <input type="time" class="form-control form-control-sm" id="timerBackupTime" value="03:30" step="60">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-1" for="timerVerifyTime">Vérification (tous les jours)</label>
+            <input type="time" class="form-control form-control-sm" id="timerVerifyTime" value="04:30" step="60">
+          </div>
+        </div>
+        <p class="small text-muted mt-2 mb-0">Les deux timers sont réinstallés à l'enregistrement. Les timers déjà installés ne sont ni supprimés ni remplacés par un autre calendrier : seule l'heure change. La confirmation affiche la prochaine exécution relue depuis systemd.</p>
+        <div class="small mt-1 d-none" id="timerScheduleResult" role="status" style="white-space: pre-line;"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fermer</button>
+        <button type="button" class="btn btn-sm btn-primary" id="timerScheduleSave">Enregistrer et réinstaller les timers</button>
       </div>
     </div></div>
   </div>

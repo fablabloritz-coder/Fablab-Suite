@@ -308,7 +308,7 @@ def api_create_grid_widget():
         if not wtype:
             return jsonify(error='type requis'), 400
 
-        allowed_types = {'clock', 'weather', 'calendar', 'camera', 'service', 'health', 'note', 'fabsuite', 'shortcut'}
+        allowed_types = {'clock', 'weather', 'camera', 'service', 'health', 'note', 'fabsuite', 'shortcut'}
         if wtype not in allowed_types:
             return jsonify(error=f'Type invalide. Types autorisés: {", ".join(allowed_types)}'), 400
 
@@ -345,7 +345,7 @@ def api_create_grid_widget():
         return jsonify(error=str(e)), 400
     except Exception as e:
         logger.error(f"Erreur création widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>', methods=['PUT'])
@@ -354,7 +354,7 @@ def api_update_grid_widget(wid):
     try:
         data = request.get_json() or {}
 
-        allowed_types = {'clock', 'weather', 'calendar', 'camera', 'service', 'health', 'note', 'fabsuite', 'shortcut'}
+        allowed_types = {'clock', 'weather', 'camera', 'service', 'health', 'note', 'fabsuite', 'shortcut'}
         if 'type' in data and data.get('type') not in allowed_types:
             return jsonify(error='Type de widget invalide'), 400
 
@@ -400,7 +400,7 @@ def api_update_grid_widget(wid):
         return jsonify(error=str(e)), 400
     except Exception as e:
         logger.error(f"Erreur mise à jour widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>/move', methods=['POST'])
@@ -429,7 +429,7 @@ def api_move_grid_widget(wid):
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur déplacement widget: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/grid-widgets/<int:wid>', methods=['DELETE'])
@@ -440,7 +440,7 @@ def api_delete_grid_widget(wid):
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur suppression widget grille: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 # ── API : Widgets ─────────────────────────────────────────
@@ -451,7 +451,7 @@ def api_update_widgets():
     if not data:
         return jsonify(error='Données manquantes'), 400
     profile_id = get_current_profile_id()
-    allowed = {'search', 'clock', 'weather', 'health', 'calendar'}
+    allowed = {'search', 'clock', 'weather', 'health'}
     for wtype, wdata in data.items():
         if wtype in allowed and isinstance(wdata, dict):
             models.update_widget(wtype,

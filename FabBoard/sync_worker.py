@@ -163,8 +163,6 @@ class SyncWorker:
                 return self._fetch_fabtrack(url, credentials)
             elif source_type in ('repetier', 'prusalink'):
                 return self._fetch_printer_api(url, credentials, source_type)
-            elif source_type == 'nextcloud_caldav':
-                return self._fetch_caldav(url, credentials)
             elif source_type == 'openweathermap':
                 return self._fetch_openweathermap(url, credentials)
             elif source_type in ('rss', 'http'):
@@ -288,108 +286,7 @@ class SyncWorker:
             }, ''
         except requests.RequestException as e:
             return None, f"{source_type}: {str(e)}"
-    
-    def _fetch_caldav(self, url, credentials):
-        """Récupère les événements CalDAV (iCal format)."""
-        return SyncWorker._fetch_caldav_static(url, credentials)
 
-    @staticmethod
-    def _fetch_caldav_static(url, credentials):
-        """Récupère les événements CalDAV (iCal format) — méthode statique."""
-        try:
-            user = credentials.get('user', '')
-            password = credentials.get('pass', '')
-
-            auth = (user, password) if user and password else None
-
-            print(f'[CalDAV] Fetch: {url} (auth={"oui" if auth else "non"})')
-            resp = requests.get(url, auth=auth, timeout=10)
-            resp.raise_for_status()
-
-            content_type = resp.headers.get('Content-Type', '')
-            body = resp.text.strip()
-
-            # Vérifier qu'on reçoit bien de l'iCal et pas du HTML
-            if not body.startswith('BEGIN:VCALENDAR') and 'text/calendar' not in content_type:
-                print(f'[CalDAV] Réponse inattendue (type={content_type}, début={body[:100]})')
-                return None, f"CalDAV: réponse non-iCal (Content-Type: {content_type})"
-
-            events = SyncWorker._parse_ical(body)
-            print(f'[CalDAV] {len(events)} événements trouvés')
-
-            return {
-                'events': events,
-                'fetched_at': datetime.now().isoformat(),
-            }, ''
-        except requests.RequestException as e:
-            print(f'[CalDAV] Erreur requête: {e}')
-            return None, f"CalDAV: {str(e)}"
-
-    @staticmethod
-    def _parse_ical(text):
-        """Parse un flux iCal et extrait les événements."""
-        events = []
-        current_event = None
-        last_prop = None
-
-        for raw_line in text.splitlines():
-            line = raw_line.strip()
-            # Gérer les lignes dépliées (continuation RFC 5545)
-            if raw_line.startswith((' ', '\t')) and current_event is not None and last_prop:
-                current_event[last_prop] = current_event.get(last_prop, '') + line
-                continue
-
-            if line == 'BEGIN:VEVENT':
-                current_event = {}
-                last_prop = None
-            elif line == 'END:VEVENT':
-                if current_event is not None:
-                    # N'ajouter que si on a au moins un titre
-                    events.append({
-                        'titre': current_event.get('SUMMARY', 'Événement'),
-                        'description': current_event.get('DESCRIPTION', ''),
-                        'lieu': current_event.get('LOCATION', ''),
-                        'date_debut': SyncWorker._parse_ical_date(current_event.get('DTSTART', '')),
-                        'date_fin': SyncWorker._parse_ical_date(current_event.get('DTEND', '')),
-                        'uid': current_event.get('UID', ''),
-                    })
-                current_event = None
-            elif current_event is not None and ':' in line:
-                # Séparer la propriété (peut avoir des paramètres ;TZID=...)
-                prop_part, _, value = line.partition(':')
-                prop_name = prop_part.split(';')[0].upper()
-                if prop_name in ('SUMMARY', 'DESCRIPTION', 'LOCATION', 'DTSTART', 'DTEND', 'UID'):
-                    current_event[prop_name] = value
-                    last_prop = prop_name
-                else:
-                    last_prop = None
-
-        # Trier par date de début
-        events.sort(key=lambda e: e.get('date_debut') or '')
-
-        # Filtrer les événements passés (garder aujourd'hui + futur)
-        today = datetime.now().strftime('%Y-%m-%d')
-        future_events = [e for e in events if (e.get('date_debut') or '') >= today]
-
-        return future_events[:30]  # Limiter à 30 événements
-
-    @staticmethod
-    def _parse_ical_date(value):
-        """Convertit une date iCal (YYYYMMDD ou YYYYMMDDTHHmmSS) en ISO."""
-        if not value:
-            return ''
-        # Nettoyer Z et espaces
-        value = value.strip().replace('Z', '')
-        try:
-            if 'T' in value:
-                dt = datetime.strptime(value[:15], '%Y%m%dT%H%M%S')
-                return dt.isoformat()
-            else:
-                dt = datetime.strptime(value[:8], '%Y%m%d')
-                return dt.date().isoformat()
-        except (ValueError, IndexError):
-            return value
-    
     def _fetch_openweathermap(self, url, credentials):
         """Récupère les données météo OpenWeatherMap."""
         try:

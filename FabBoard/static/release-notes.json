@@ -1,6 +1,219 @@
 {
   "history": [
     {
+      "version": "3.20.4",
+      "date": "2026-12-12",
+      "title": "Numérotation des slides sans trou",
+      "notes": [
+        "La liste des slides numérote de 1 à N sans trou après une suppression ; le numéro vient de la position affichée, plus du champ ordre stocké.",
+        "La suppression recale le champ ordre de 1 à N : l'API des slides et l'écran TV ne renvoient plus de suite 1, 3, 4."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.4"
+    },
+    {
+      "version": "3.20.3",
+      "date": "2026-12-11",
+      "title": "Résolution d'adresses partagée",
+      "notes": [
+        "La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.",
+        "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.3"
+    },
+    {
+      "version": "3.20.2",
+      "date": "2026-12-10",
+      "title": "Médias et Slides vérifiés sur une base vide",
+      "notes": [
+        "Les pages Médias et Slides sont maintenant testées sur une base vide : elles s'affichent sans erreur et leurs boutons répondent.",
+        "Le pied de l'aperçu des slides ne garde plus le nom et la durée de la slide supprimée.",
+        "La page Médias et la page Slides restent protégées par la connexion administrateur."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.2"
+    },
+    {
+      "version": "3.20.1",
+      "date": "2026-12-10",
+      "title": "Mode debug coupé et limite de connexion unique",
+      "notes": [
+        "Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.",
+        "La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.",
+        "Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.1"
+    },
+    {
+      "version": "3.20.0",
+      "date": "2026-12-08",
+      "title": "P57 — mode SSO, mode local et mode secours",
+      "notes": [
+        "Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.",
+        "En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.",
+        "Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.",
+        "Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.",
+        "Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.0"
+    },
+    {
+      "version": "3.19.0",
+      "date": "2026-12-08",
+      "title": "Le sélecteur de profil sur FabBoard",
+      "notes": [
+        "Sur un écran TV sans compte ouvert, rien ne change : aucune plaque de connexion n'apparaît sur l'affichage public.",
+        "Dès qu'un compte local est ouvert, une pastille discrète se pose en haut à gauche de la TV ; sur les pages Slides, Paramètres et Médias, elle prend place à gauche de la barre.",
+        "Le menu montre les initiales, le nom, « Changer de profil » et « Se déconnecter » ; un avatar déposé à la main dans static/avatars/ remplace les initiales.",
+        "Les slides, les widgets et les réglages ne changent pas : le sélecteur flotte au-dessus sans déplacer la mise en page."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.19.0"
+    },
+    {
+      "version": "3.18.2",
+      "date": "2026-12-08",
+      "title": "Retrait de l'icône maison et du bouton flottant",
+      "notes": [
+        "L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.",
+        "Le bouton flottant du tableau de bord TV est retiré : l'écran garde ses widgets et ses couleurs."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.2"
+    },
+    {
+      "version": "3.18.1",
+      "date": "2026-12-08",
+      "title": "Retour discret au lanceur FabHome",
+      "notes": [
+        "Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.",
+        "Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.",
+        "Sur le dashboard TV, qui n'a pas de barre de navigation, le retour est un petit bouton flottant en bas à gauche, sous l'overlay prioritaire."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.1"
+    },
+    {
+      "version": "3.18.0",
+      "date": "2026-12-07",
+      "title": "Mode application : manifeste PWA",
+      "notes": [
+        "Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.",
+        "Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.",
+        "Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.0"
+    },
+    {
+      "version": "3.17.2",
+      "date": "2026-12-07",
+      "title": "Client PretGo : tournée à l'heure de départ",
+      "notes": [
+        "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.2"
+    },
+    {
+      "version": "3.17.1",
+      "date": "2026-12-07",
+      "title": "Menu de la semaine lisible à 3 m",
+      "notes": [
+        "Le widget Menu de la semaine affiche par défaut le midi seul ; le réglage du widget permet soir seul ou midi et soir, sans modifier les données PretGo.",
+        "Mode compact actif par défaut : une ligne n'est masquée que si son texte (plat, allergènes, labels) est identique pour chacun des jours affichés. Un seul jour différent — menu de Noël — la garde visible partout ; si toutes les lignes seraient masquées, le menu reste affiché.",
+        "Emojis de plats par mots-clés français, insensibles à la casse, aux accents et au pluriel : une trentaine d'entrées, et aucune icône quand aucun mot ne correspond.",
+        "Texte des plats porté à environ 32 px plein écran 1920 (15 px auparavant) et ajustement automatique de la hauteur, rejoué quand la place change (bandeau d'état, rotation, redimensionnement) : à l'échelle 2× en plein écran, aucune colonne ne déborde ; dans une cellule plus petite que le menu, la colonne défile au lieu d'être rognée."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.1"
+    },
+    {
+      "version": "3.17.0",
+      "date": "2026-12-07",
+      "title": "Retrait définitif de CalDAV",
+      "notes": [
+        "Le type de source Nextcloud CalDAV et le widget calendrier sont retirés ; la source « Calendrier Fablab » et son cache sont supprimés au démarrage, sans toucher aux autres sources ni aux autres widgets.",
+        "Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.0"
+    },
+    {
+      "version": "3.16.4",
+      "date": "2026-12-07",
+      "title": "Menu de la semaine : lisibilité TV et états propres",
+      "notes": [
+        "Menu de la semaine : le cache est indexé par lundi ; au passage de semaine, FabBoard redemande la nouvelle semaine au lieu de servir l'ancienne ou d'afficher une erreur",
+        "Le texte suit la largeur réelle du widget (plus grand plein écran 1920, compact en demi-largeur) ; à l'échelle 2×, la colonne du jour défile",
+        "Les états vide et refus de droit des deux widgets PretGo utilisent Bootstrap Icons et ont été relus à 1920×1080, sans débordement de page"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.4"
+    },
+    {
+      "version": "3.16.3",
+      "date": "2026-12-07",
+      "title": "Entretien : résolveur de GIF protégé contre le DNS rebinding",
+      "notes": [
+        "Le résolveur de GIF épingle l'adresse DNS validée pour la connexion réelle et refuse aussi le CGNAT, le site-local IPv6 et les métadonnées cloud (Alibaba, Oracle) : un domaine public qui résout vers le loopback, le LAN ou ces adresses ne peut plus les joindre (DNS rebinding)"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.3"
+    },
+    {
+      "version": "3.16.2",
+      "date": "2026-12-07",
+      "title": "Nettoyage : styles morts",
+      "notes": [
+        "Retrait de règles CSS jamais appliquées : anciennes classes de police, états du widget GIF, animation d'apparition et surcharge d'affichage.",
+        "Aucun changement d'affichage : aucun template ni script ne générait ces classes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.2"
+    },
+    {
+      "version": "3.16.1",
+      "date": "2026-12-07",
+      "title": "Sécurité : résolution de GIF bornée",
+      "notes": [
+        "Le résolveur de GIF refuse les adresses internes (loopback, réseau local, métadonnées cloud) et les redirections vers celles-ci.",
+        "Chaque saut de redirection est validé et la réponse distante est bornée en taille."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.1"
+    },
+    {
+      "version": "3.16.0",
+      "date": "2026-12-06",
+      "title": "Connexion FabDesk (OIDC) optionnelle",
+      "notes": [
+        "FabBoard peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.",
+        "Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.0"
+    },
+    {
+      "version": "3.15.2",
+      "date": "2026-12-06",
+      "title": "Socle OIDC partagé (inactif)",
+      "notes": [
+        "Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.",
+        "Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.15.2"
+    },
+    {
+      "version": "3.15.1",
+      "date": "2026-12-06",
+      "title": "Jeton PretGo automatique et widgets indisponibles sans jeton",
+      "notes": [
+        "Le jeton partagé PRETGO_API_TOKEN est désormais généré automatiquement une seule fois dans le .env racine, à l'installation et à la mise à jour, par fabsuite-ubuntu.sh ou scripts/ensure_pretgo_token.py. Une valeur existante ou modifiée volontairement n'est jamais remplacée.",
+        "Sans jeton, FabBoard démarre quand même : les widgets Tournée du jour et Menu de la semaine restent en état indisponible, les autres widgets continuent de fonctionner et un avertissement explicite est écrit dans le journal.",
+        "Documentation du jeton dans README.md, INSTALL_UBUNTU.md et FabBoard/README.md (génération automatique, rotation volontaire, transmission par le compose racine) et tests de génération, de non-régénération et de démarrage sans jeton."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.15.1"
+    },
+    {
+      "version": "3.15.0",
+      "date": "2026-12-06",
+      "title": "Widgets Tournée et Menus PretGo",
+      "notes": [
+        "Deux nouveaux widgets, « Tournée du jour » et « Menu de la semaine », lisent en lecture seule la tournée Pronote et les menus de la semaine en cours exposés par PretGo. La tournée affiche les arrêts, salles, élèves, le compteur, un bandeau de sélection partielle et l'horodatage ; les menus affichent midi et soir, le jour courant, les allergènes et les labels qualité.",
+        "Le client PretGo commun est ajouté aux quatre copies vendored de fabsuite_core. Il utilise le jeton PRETGO_API_TOKEN, un délai court, une seule tentative et distingue explicitement donnée fraîche, donnée en cache et indisponible. FabBoard ne se connecte jamais à Pronote et ne stocke aucun identifiant Pronote.",
+        "Le proxy FabBoard garde un cache mémoire de 60 secondes par défaut et conserve la dernière donnée connue jusqu'à 24 h : les widgets affichent son âge au lieu d'une page vide. Une réponse de menus hors semaine courante est rejetée. PRETGO_URL et PRETGO_API_TOKEN sont configurables dans le compose et les .env.example, avec les défauts localhost, host.docker.internal et service pretgo selon le déploiement.",
+        "Tests : widgets serveur et rendu JavaScript avec données injectées, sélection partielle, semaine courante seulement, repli sur cache, PretGo indisponible, jeton refusé, contrat des quatre copies fabsuite_core et non-régression FabBoard."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.15.0"
+    },
+    {
       "version": "3.14.0",
       "date": "2026-12-05",
       "title": "Planning d'affichage par slide",
@@ -297,16 +510,6 @@
         "Le numéro vient de la constante APP_VERSION, désormais seule source de version côté serveur et dans les templates."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.5.2"
-    },
-    {
-      "version": "3.5.1",
-      "date": "2026-11-14",
-      "title": "Widgets plus légers sur Fabtrack",
-      "notes": [
-        "Les widgets partageant la même source et la même période ne déclenchent plus qu'un seul appel vers Fabtrack par rafraichissement (cache de 10 secondes).",
-        "Un rechargement forcé reste possible avec le paramètre refresh, et les erreurs ne sont jamais mises en cache.",
-        "Nouvelle suite de tests FabBoard : bornes de période, proxy Fabtrack et comportement du cache sont couverts automatiquement."
-      ]
     }
   ],
   "_source": "manuel"

@@ -1,0 +1,60 @@
+{% macro tool_card(tool, preview=false, preview_id='') -%}
+<div class="launchpad-app launchpad-status-{{ tool.status_tone }}{% if preview %} launchpad-app--preview{% endif %}"
+     {% if preview_id %}id="{{ preview_id }}"{% endif %}
+     {% if preview %}aria-hidden="true"{% else %}data-tool-card data-tool-app="{{ tool.app_id }}" data-tool-online="{{ '1' if tool.online else '0' }}"{% endif %}
+     data-suite-app-id="{{ tool.registered_id or '' }}"
+     data-suite-app-key="{{ tool.app_id }}"
+     data-suite-app-custom="{{ '1' if tool.background_custom else '0' }}"
+     style="--launchpad-app-color: {{ tool.accent }}; --launchpad-app-accent-fort: {{ tool.accent_fort }}; --launchpad-app-veil: {{ tool.veil_color }}; --launchpad-app-bg: {% if tool.background %}url('{{ tool.background }}'){% else %}none{% endif %}; --launchpad-app-bg-opacity: {{ tool.opacity / 100 }}; --launchpad-app-blur: {{ tool.blur }}px; --launchpad-app-vignette: {{ tool.vignette / 100 }}; --launchpad-app-tint: {{ tool.tint }};">
+    {% if not preview %}
+    <a class="launchpad-app-link" href="{{ tool.url }}" target="fabsuite-{{ tool.app_id }}"
+       data-suite-tab="{{ tool.app_id }}"
+       aria-label="Ouvrir {{ tool.name }}"></a>
+    {% endif %}
+    <div class="launchpad-app-media" aria-hidden="true">
+        <span class="launchpad-app-media-image"></span>
+    </div>
+    <div class="launchpad-app-top">
+        <span class="launchpad-app-icon" aria-hidden="true">
+            <i class="bi {{ tool.icon }}"></i>
+            {% if tool.registered_id %}
+            <img class="launchpad-app-favicon" data-tool-favicon alt=""
+                 src="{{ url_for('api_suite.api_suite_app_favicon', app_id=tool.registered_id) }}"
+                 decoding="async" hidden>
+            {% endif %}
+        </span>
+        {% if not preview %}
+        <span class="launchpad-app-badges">
+            <span class="launchpad-app-status">
+                <span class="launchpad-app-dot" aria-hidden="true"></span>
+                <span class="launchpad-app-status-label">{{ tool.status_label }}</span>
+            </span>
+            <span class="launchpad-app-update" data-tool-uptodate
+                  data-tool-app="{{ tool.app_id }}" hidden></span>
+        </span>
+        {% endif %}
+    </div>
+    <h3 class="launchpad-app-name">{{ tool.name }}</h3>
+    {% if tool.description %}
+    <p class="launchpad-app-description">{{ tool.description }}</p>
+    {% endif %}
+    <div class="launchpad-app-footer">
+        <span class="launchpad-app-version">{{ tool.version }}</span>
+        <span class="launchpad-app-footer-actions">
+            {% if not preview and tool.settings_url %}
+            <a class="launchpad-app-settings" href="{{ tool.settings_url }}"
+               target="_blank" rel="noopener noreferrer"
+               aria-label="Paramètres de {{ tool.name }}"
+               title="Ouvrir les paramètres de {{ tool.name }}">
+                <i class="bi bi-gear" aria-hidden="true"></i>
+                <span>Paramètres</span>
+            </a>
+            {% endif %}
+            <span class="launchpad-app-open">
+                <span class="launchpad-app-open-label">Ouvrir</span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </span>
+        </span>
+    </div>
+</div>
+{%- endmacro %}

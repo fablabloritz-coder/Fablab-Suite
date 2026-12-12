@@ -1,0 +1,320 @@
+# Modes d'installation
+
+Installer la suite ne demande pas de choisir « un type d'installation ». Deux
+questions séparées se posent, et se combinent librement :
+
+1. **Comment on s'identifie** — un compte administrateur local, ou le SSO.
+2. **Comment on expose** — HTTP sur le réseau local, HTTPS local avec un
+   certificat maison, ou HTTPS avec un nom de domaine et un certificat public.
+
+Ce document décrit les deux axes, les six combinaisons, quatre profils qui
+couvrent les besoins réels, et ce qui **n'existe pas encore**. Il ne décrit que
+ce qui est réglable dans le code au 11/12/2026 ; les points vérifiables
+renvoient au fichier qui les porte.
+
+![Deux axes : comment on s'identifie, comment on expose](IMAGES/installation-modes.png)
+
+## 1. Comment on s'identifie
+
+| Choix | Ce que voit la personne | Ce qu'il faut | État dans le code |
+|---|---|---|---|
+| **Compte administrateur local** | Une page de connexion par application. Départ `admin` / `1234`, mot de passe changé à la première connexion. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
+| **SSO (Keycloak ou autre fournisseur OIDC)** | Un bouton « Se connecter avec FabDesk ». Le formulaire local est masqué. | Un serveur d'identité, un client OIDC par application, un groupe administrateur. | Code présent dans les cinq applications ; le Compose ne transmet les variables qu'à quatre d'entre elles (voir §5). |
+
+Deux précisions qui évitent les malentendus :
+
+- **« Compte administrateur commun » veut dire même contrat, pas un annuaire
+  partagé.** Les cinq applications utilisent le même compte de départ et la
+  même règle, mais chacune garde ses propres identifiants : un fichier
+  `admin_auth.json` pour FabHome, Fabtrack, PretGo et FabBoard, la table
+  `admin_users` pour FabInventory. Chacune a aussi son cookie et sa clé de
+  signature : une connexion sur un port n'ouvre pas les autres. Il y a donc
+  cinq comptes, avec cinq mots de passe à changer. FabInventory est la seule
+  application qui sait créer plusieurs comptes locaux par personne, avec un
+  rôle administrateur ou technicien (`FabInventory/FabInventory/app.py`, page
+  `/admin/comptes`).
+- **Le SSO donne un compte par personne, avec un seul niveau.** Une identité
+  doit appartenir au groupe administrateur ; hors de ce groupe elle est
+  authentifiée puis refusée. Il n'existe pas de niveau « visiteur / staff /
+  admin » : seulement authentifié ou non (`docs/IDENTITY.md`). La seule
+  hiérarchie du produit est celle des comptes locaux de FabInventory
+  (administrateur, technicien).
+
+### Les trois états de connexion
+
+Le mode n'est pas un réglage à choisir : il découle de la configuration OIDC et
+de la réponse du fournisseur (`fabsuite_core/sso_mode.py`). Sans configuration,
+l'état est `local` et le formulaire reste ouvert. Configuration complète et
+fournisseur qui répond : `sso`, le formulaire local est masqué. Fournisseur
+injoignable : `secours`, le formulaire revient avec un bandeau. La porte locale
+n'est jamais supprimée : c'est le secours le jour où le fournisseur tombe.
+Détail : [`docs/IDENTITY.md`](IDENTITY.md) §4.
+
+## 2. Comment on expose
+
+Les trois niveaux sont décrits en détail, avec les commandes et les limites,
+dans [`docs/ACCES_TLS.md`](ACCES_TLS.md).
+
+| Niveau | Adresse vue par le navigateur | Avertissement navigateur | Réglage |
+|---|---|---|---|
+| **1. HTTP, réseau local** | `http://192.168.1.65:3001` … `:5590` | Aucun, mais le trafic n'est pas chiffré | Aucun : c'est l'état par défaut |
+| **2. HTTPS local, certificat maison** | `https://192.168.1.65:3443` … `:3447` | Oui, une fois par poste, sauf si le certificat local est installé | `TLS_HOST` + `docker-compose.tls-interne.yml` + profil `tls` |
+| **3. HTTPS avec nom de domaine** | `https://fabhome.exemple.org` … | Aucun : certificat public | `TLS_DOMAIN`, `TLS_EMAIL`, cinq noms DNS, ports 80/443, `docker-compose.tls-acme.yml` |
+
+Le niveau 2 ajoute le chiffrement sans fermer les ports HTTP. Le niveau 3 exige
+un vrai nom public : une IP ou un nom en `.local`, `.lan` ou `.internal` est
+refusé par FabHome, parce qu'aucune autorité publique ne délivre de certificat
+pour ces noms (`FabHome/routes/tls_access.py`).
+
+### Une variable pour les adresses publiques
+
+Une seule variable, `FABSUITE_DOMAINE`, règle l'adresse publique des cinq
+applications. Chacune la déduit seule, sans adresse écrite à la main :
+
+| `FABSUITE_DOMAINE` | Adresses déduites |
+|---|---|
+| vide | Adresses locales `http://<serveur>:<port>`, comportement d'avant |
+| `mawheart.fr` | `https://fabhome.mawheart.fr` (FabHome), `https://fabtrack.mawheart.fr`, `https://pretgo.mawheart.fr`, `https://fabboard.mawheart.fr`, `https://fabinventory.mawheart.fr` |
+
+Le domaine se règle dans le centre de contrôle, fenêtre « Centre de contrôle
+— configuration », mode « Nom de domaine » : le champ « Domaine public des
+applications » écrit `FABSUITE_DOMAINE` dans le fichier d'environnement, sans
+toucher aux autres lignes ni aux commentaires. Il affiche la valeur actuelle
+quand elle a pu être lue. Pendant la saisie, l'aperçu montre les cinq adresses ;
+un `http://`, un `https://`, un `/` ou un espace est refusé avec la correction
+à faire. Un champ vidé puis enregistré revient aux adresses locales : c'est un
+cas normal, pas une erreur. Le bouton « Relancer la suite » applique la valeur.
+
+### Une clé pour le mode d'exposition
+
+La même fenêtre enregistre le mode choisi, pour que le fichier dise l'intention
+et pas seulement le domaine :
+
+| `FABSUITE_EXPOSITION` | Bouton de la fenêtre | Champs affichés |
+|---|---|---|
+| `local` | Réseau local (HTTP) | Aucun champ de domaine, aucun champ OIDC hors SSO |
+| `https-local` | HTTPS local (certificat maison) | Idem, avec `TLS_*` à régler à la main |
+| `domaine` | Nom de domaine | Champ « Domaine public des applications » et aperçu des cinq adresses |
+
+Règles, pour éviter les surprises :
+
+- la clé n'est écrite **que si l'opérateur clique un mode** : une installation
+  qui ne l'a pas n'en reçoit pas au premier enregistrement ;
+- **sans la clé**, la fenêtre déduit le mode : `FABSUITE_DOMAINE` renseigné =
+  `domaine`, sinon `local`. Aucune erreur, aucune écriture ;
+- changer de mode **ne supprime aucune valeur** : un champ masqué garde son
+  contenu, et le retour sur l'autre mode le retrouve intact ;
+- la connexion reste lue dans `FABSUITE_OIDC_ENABLED` : la liste « Connexion »
+  n'invente pas de variable et « Compte local » masque seulement les champs
+  OIDC ;
+- **le mode ne remplace pas `FABSUITE_DOMAINE`** : les applications continuent
+  de suivre cette variable. En mode local, un domaine encore enregistré reste
+  donc utilisé ; la fenêtre le dit, et pour revenir aux adresses locales il
+  faut vider le champ en mode « Nom de domaine ».
+- un mode inconnu est refusé à l'écriture avec la correction, pas remplacé en
+  silence.
+
+Ce que la variable change :
+
+- les liens du lanceur FabHome pointent vers le domaine ;
+- l'URL de retour SSO est déduite (`https://<nom>.<domaine>/oidc/callback`)
+  quand `FABHOME_OIDC_REDIRECT_URL` ou l'équivalent n'est pas renseignée ;
+- le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne
+  « Adresses des applications ». Domaine vide, la même ligne montre les
+  adresses locales.
+
+Ce qu'elle ne fait pas : elle ne crée ni les noms DNS, ni le certificat, ni la
+route du proxy. Caddy (niveau 3) ou Nginx Proxy Manager doivent déjà répondre
+sur ces cinq noms.
+
+Priorités, pour éviter les surprises :
+
+- **avec un domaine**, les liens publics suivent le domaine, y compris quand
+  une application n'est pas encore enregistrée dans FabHome ;
+- **sans domaine**, rien ne change : `IP:port`, `FABHOME_REGISTER_HOST` et
+  `*_URL` gardent leur rôle actuel ;
+- **seule l'URL de retour SSO** écrite à la main (`*_OIDC_REDIRECT_URL`) garde
+  la priorité sur la déduction : c'est un contrat avec le fournisseur
+  d'identité ;
+- l'URL stockée dans `suite_apps.url` reste l'adresse interne que FabHome
+  interroge (elle est écrite par le helper d'installation, jamais saisie à la
+  main). Elle ne sert plus de lien quand le domaine est renseigné.
+
+Changer de domaine = changer cette ligne dans `fabsuite-ubuntu.env`, puis
+redémarrer la suite ; aucune réinstallation. Le bouton « Relancer la suite » du GUI
+SSH et `./fabsuite-ubuntu.sh restart` recréent les conteneurs avec le fichier
+courant (`docker compose up -d`), donc la nouvelle valeur s'applique.
+
+## 3. Les six combinaisons
+
+L'identification et l'exposition sont indépendantes : chaque ligne du tableau
+est une installation valide, avec le même produit.
+
+| Exposition | Compte admin local | SSO |
+|---|---|---|
+| HTTP, réseau local | **Local simple** | **Local + SSO** |
+| HTTPS local, certificat maison | Réalisable | Réalisable |
+| HTTPS avec nom de domaine | **Domaine, admin local** | **Domaine + SSO** |
+
+Les six combinaisons sont réglables avec le code actuel, pour les quatre
+applications branchées sur le SSO ; FabInventory reste à part (§5). Deux
+conditions pour la colonne SSO :
+
+- au niveau 1 (HTTP), le fournisseur doit accepter une URI de retour en
+  `http://`. Keycloak l'autorise ou non selon son réglage « Require SSL », qui
+  exige HTTPS pour les requêtes externes par défaut ; aux niveaux 2 et 3, l'URI
+  est en `https://` et la question ne se pose pas ;
+- le fournisseur doit être joignable depuis les conteneurs (découverte
+  `.well-known/openid-configuration` et échange du code), pas seulement depuis
+  le navigateur ;
+- sans `FABSUITE_DOMAINE` ni URL de retour écrite à la main, le SSO reste
+  inactif : l'URL de retour ne peut pas être déduite.
+
+En HTTP, les mots de passe et les jetons circulent en clair sur le réseau : le
+profil « Local + SSO » fonctionne, mais il n'est pas recommandé au-delà d'un
+réseau fermé et de confiance.
+
+## 4. Les quatre profils
+
+### Local simple
+
+- **Pour qui** : un lycée, un seul poste d'administration, un réseau local fermé.
+- **Ce qu'il faut** : un serveur Ubuntu avec Docker, et les ports 3001, 5555,
+  5000, 5580 et 5590 joignables depuis le réseau local.
+- **Ce qui change** : rien. `./fabsuite-ubuntu.sh install`, puis `admin` / `1234`
+  et un mot de passe choisi sur chaque application utilisée.
+- **À faire à la main** : changer les cinq mots de passe. Ils sont indépendants.
+
+### Local + SSO
+
+- **Pour qui** : plusieurs personnes doivent modifier les données, sans accès
+  depuis l'extérieur.
+- **Ce qu'il faut** : un serveur d'identité (Keycloak ou autre fournisseur
+  OIDC) sur le réseau, un client par application avec son URI de retour, et un
+  groupe administrateur.
+- **Ce qui change** : la page de connexion locale disparaît au profit du bouton
+  SSO, avec retour automatique au formulaire local si le fournisseur ne répond
+  plus.
+- **À faire à la main** : créer les clients et le groupe chez le fournisseur ;
+  renseigner une douzaine de variables `FABSUITE_OIDC_*` et `*_OIDC_*` dans
+  `fabsuite-ubuntu.env`, puis redémarrer. FabInventory n'est pas couvert par le
+  Compose pour le SSO (§5).
+
+### Domaine, admin local
+
+- **Pour qui** : accès depuis l'extérieur du lycée, avec peu d'administrateurs.
+- **Ce qu'il faut** : cinq noms DNS, les ports 80 et 443 joignables depuis
+  Internet, `TLS_DOMAIN` et `TLS_EMAIL`, et `FABSUITE_DOMAINE` pour que les
+  liens et le retour SSO suivent le domaine.
+- **Ce qui change** : une adresse par application en `https://` avec un
+  certificat public ; le cookie de session passe en `Secure`.
+- **À faire à la main** : les enregistrements DNS, la redirection des ports sur
+  la box, puis la commande Compose du niveau 3.
+
+### Domaine + SSO
+
+- **Pour qui** : le profil complet, plusieurs établissements ou plusieurs
+  personnes, avec accès à distance.
+- **Ce qu'il faut** : tout le profil précédent, plus un fournisseur OIDC
+  joignable depuis Internet et un client par application.
+- **Ce qui change** : l'identité vient du fournisseur, l'exposition du domaine.
+  Les deux réglages ne se remplacent pas : il faut les deux.
+- **À faire à la main** : les mêmes étapes que les deux profils précédents, sur
+  les mêmes fichiers.
+
+## 5. Ce qui n'existe pas encore
+
+### L'assistant tout-en-un
+
+L'idée : le même script installe tout, puis l'interface pose deux questions
+(« comment voulez-vous vous connecter ? », « comment exposez-vous les
+applications ? ») et active les réglages correspondants.
+
+**Les deux questions existent depuis le 11/12/2026 (GUI 2.23) ; le reste est
+encore manuel.** Aujourd'hui :
+
+- la fenêtre « Centre de contrôle — configuration » pose les deux questions et
+  écrit le fichier : « Connexion » (liste : Compte local, SSO OIDC) et
+  « Exposition » (trois boutons : Réseau local, HTTPS local, Nom de domaine).
+  Elle écrit `FABSUITE_EXPOSITION`, `FABSUITE_OIDC_ENABLED` et, en mode
+  domaine, `FABSUITE_DOMAINE` ;
+- `./fabsuite-ubuntu.sh install` installe la suite sans poser aucune de ces deux
+  questions : il clone le dépôt, génère les secrets, démarre les conteneurs et
+  enregistre les applications dans FabHome ;
+- le mode HTTPS local ne démarre pas le profil Compose `tls`, et le mode
+  domaine ne crée ni les noms DNS, ni le certificat, ni la route du proxy ;
+- il n'existe pas de notion de « profil d'installation » dans le code. Le mot
+  « profil » y désigne ailleurs le sélecteur d'identité
+  (`fabsuite_core/profile.py`) et les profils d'affichage du lanceur FabHome,
+  jamais un choix d'installation ;
+- le panneau **Accès sécurisé** de FabHome (`/acces-securise`) enregistre le
+  niveau choisi dans `tls_access.json`, affiche les commandes exactes et les
+  avertissements. Il ne modifie pas `fabsuite-ubuntu.env` et ne redémarre pas
+  Caddy : l'opérateur colle les commandes ;
+- le centre de contrôle n'écrit rien chez le fournisseur d'identité, et il ne
+  vérifie que les quatre applications branchées sur le SSO.
+
+### Ce qu'il reste à faire pour que l'assistant existe
+
+| Aujourd'hui | Pour l'assistant |
+|---|---|
+| Le mode d'exposition est enregistré, mais `TLS_*` reste à écrire à la main | Un choix qui écrit aussi `TLS_*` et lève l'avertissement de certificat |
+| Commandes Compose à coller pour Caddy | Le script démarre le bon profil `tls` selon le mode |
+| Clients OIDC à créer chez le fournisseur | Reste manuel : aucune API standard ne crée un client chez tous les fournisseurs |
+| Quatre applications branchées pour le SSO | Brancher FabInventory dans le Compose |
+| Connexion réelle à un Keycloak jamais testée | Un test de bout en bout avec un vrai royaume |
+
+### Le cas FabInventory
+
+Le parcours SSO existe dans le code de FabInventory (`oidc_routes.py`,
+`/oidc/login`, `/oidc/callback`), mais son fichier Compose ne transmet aucune
+variable `FABSUITE_OIDC_*`. Activer le SSO sur cette application demande donc
+d'injecter les variables à la main dans le conteneur : c'est un bricolage, pas
+un réglage prévu. Le SSO est branché sur FabHome, Fabtrack, PretGo et FabBoard ;
+il n'a pas encore été essayé avec un vrai Keycloak (§7).
+
+## 6. Ce qui a été vérifié dans le code
+
+- Compte local : `fabsuite_core/auth.py` (`admin` / `1234`, changement imposé,
+  `admin_auth.json` pour quatre applications, `admin_users` pour FabInventory)
+  et `docs/APPLICATIONS.md`.
+- Comptes multiples : `FabInventory/FabInventory/app.py`, routes
+  `/admin/comptes` (ajout, mot de passe, activation, rôle).
+- SSO : `fabsuite_core/oidc.py`, `fabsuite_core/sso_mode.py`, les paires
+  `*_OIDC_CLIENT_ID` / `*_OIDC_REDIRECT_URL` dans `docker-compose.yml` pour
+  FabHome, Fabtrack, PretGo et FabBoard — aucune pour FabInventory.
+- HTTPS : `docs/ACCES_TLS.md`, `docker-compose.tls-interne.yml`,
+  `docker-compose.tls-acme.yml`, `FabHome/routes/tls_access.py`.
+- Installation : `INSTALL_UBUNTU.md`, `fabsuite-ubuntu.env.example`, et le
+  formulaire du centre de contrôle (`fabsuite_health.py`, `web/js/app.js`,
+  `health_save_env`) : modes de connexion et d'exposition, champ « Domaine
+  public des applications », aperçu des cinq adresses et validation avant
+  envoi. Clé `FABSUITE_EXPOSITION`, déduction sans clé et non-perte des valeurs
+  testées par `tests/test_config_modes.py` et `tests/js/config_modes_check.js`.
+- Adresses publiques : `fabsuite_adresses.py`, copie identique dans les cinq
+  `fabsuite_core/adresses.py`, transmise par `docker-compose.yml`
+  (`FABSUITE_DOMAINE`, `FABSUITE_APP_ID`) ; dérivation testée dans
+  `tests/test_adresses.py`. La ligne « Adresses des applications » du centre de
+  contrôle est vérifiée par `tests/test_adresses.py`.
+
+## 7. Ce qui n'a pas été vérifié
+
+- Une connexion réelle à un Keycloak : le parcours est testé avec un
+  fournisseur simulé. Aucun royaume réel n'a servi aux tests.
+- Le SSO en HTTP simple, de bout en bout : le code accepte une URI de retour en
+  `http://`, mais le comportement d'un vrai Keycloak en HTTP n'a pas été mesuré.
+- Le niveau 3 avec un vrai nom de domaine et un certificat public : il faut un
+  DNS public et les ports 80/443 ouverts.
+- L'import du certificat local sur Windows, macOS, iOS et Android.
+- Le démarrage réel de Caddy en Docker : aucun binaire `docker` dans
+  l'environnement de développement.
+- `FABSUITE_DOMAINE` derrière un vrai Nginx Proxy Manager et un vrai certificat :
+  la dérivation est testée, mais aucun nom public n'a été basculé dans cette
+  session. La bascule d'un vrai domaine n'a pas été mesurée.
+- La fenêtre de configuration a été rendue en local par Playwright (trois
+  modes, deux connexions, captures `docs/IMAGES/configuration-*.png`), pas
+  branchée à un serveur SSH réel. Aucune écriture réelle dans
+  `fabsuite-ubuntu.env` : l'écriture est testée sur un fichier temporaire.
+- Aucune écriture réelle dans le fichier d'environnement d'un serveur et aucun
+  redémarrage réel : la capture utilise un rapport simulé, l'écriture est
+  testée sur un fichier temporaire.

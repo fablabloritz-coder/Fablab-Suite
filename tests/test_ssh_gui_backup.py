@@ -59,6 +59,31 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("suite-2026-11-19-120000", restauration)
         self.assertIn("--dest /home/fablab/staging", restauration)
 
+    def test_logs_app_timer_renvoie_vers_l_onglet_timers_sans_lancer_le_helper(self):
+        """« Timer » n'est pas un depot : message utile, aucun appel helper."""
+        self.backend.state["logs_app"] = "Timer"
+        appels = []
+        self.backend._run_async = lambda action, cible: appels.append(action)
+
+        self.backend.action_logs_app()
+
+        self.assertEqual(appels, [])
+        titre, message = self.alertes[-1]
+        self.assertIn("n'est pas une application", titre)
+        self.assertIn("FabHome, Fabtrack, PretGo, FabBoard, FabInventory", message)
+        self.assertIn("Journaux recents", message)
+        self.assertIn("onglet « Timers »", message)
+
+    def test_logs_app_valide_reste_insensible_a_la_casse(self):
+        self.backend.state["logs_app"] = "fabtrack"
+        self.backend._is_local_mode = lambda: True
+        appels = []
+        self.backend._run_async = lambda action, cible: appels.append(action)
+
+        self.backend.action_logs_app()
+
+        self.assertEqual(appels, ["Logs Fabtrack (local)"])
+
     def test_cleanup_safe_worker_transmet_la_confirmation_et_alerte(self):
         appels = []
 
@@ -108,8 +133,11 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_cleanup_safe_confirmation_ihm_explicite(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        # Le bouton de confirmation, dans la carte ou dans la frise : la
+        # premiere ligne qui porte l'action est celle de l'etape de la frise.
         ligne = next(
-            ligne for ligne in html.splitlines() if 'action_cleanup_safe' in ligne
+            ligne for ligne in html.splitlines()
+            if 'action_cleanup_safe' in ligne and 'data-confirm' in ligne
         ).lower()
 
         for attendu in (
@@ -181,7 +209,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_backup_refuse_si_le_helper_est_incomplet(self):
         """Helper non executable ou module absent : refus avant de lancer."""
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action("backup", allow_failure=True)
@@ -191,7 +221,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_backup_passe_quand_le_helper_est_complet(self):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "ok\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper()
         self.backend._exec_remote_capture = lambda commande, **kwargs: (0, "")
 
         code = self.backend._run_helper_action("backup")
@@ -201,7 +231,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_cleanup_safe_refuse_si_le_helper_est_incomplet(self):
         """Le cleanup exige le module de sauvegarde avant de lancer le helper."""
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action_capture(
@@ -213,12 +245,32 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
     def test_restore_verifie_aussi_le_helper(self):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_simple = lambda commande: "missing\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
 
         with self.assertRaises(RuntimeError) as contexte:
             self.backend._run_helper_action("restore")
 
         self.assertIn("Helper indisponible", str(contexte.exception))
+
+    def test_backup_worker_helper_indisponible_ne_conseille_pas_ssh(self):
+        def echouer(action, **kwargs):
+            raise RuntimeError(
+                "Helper indisponible sur le serveur — cause exacte :\n"
+                "- /opt/fabsuite/suite_backup.py : absent."
+            )
+
+        self.backend._run_helper_action_capture = echouer
+
+        with self.assertRaises(RuntimeError):
+            self.backend._backup_worker_run()
+
+        self.assertEqual(self.alertes[0][0], "Sauvegarde impossible")
+        message = self.alertes[0][1]
+        self.assertIn("suite_backup.py", message)
+        self.assertIn("Corrige la cause", message)
+        self.assertNotIn("Verifie la connexion SSH", message)
 
     def test_backup_worker_message_de_succes(self):
         self.backend._run_helper_action_capture = lambda action, **kwargs: (0, "")
@@ -255,6 +307,26 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertEqual(titre, "Sauvegarde invalide")
         self.assertIn("[backup] ECHEC: espace disque insuffisant", message)
         self.assertNotIn("Le snapshot n'a pas ete valide", message)
+
+    def test_backup_worker_sqlite_conteneur_propose_status_et_redemarrage(self):
+        self.backend._run_helper_action_capture = lambda action, **kwargs: (
+            2,
+            "[backup] ERREUR: Fabtrack data: base SQLite "
+            "/home/steven/fablab-suite/Fabtrack/docker-data/data/fabtrack.db "
+            "illisible sur l'hote et snapshot dans le conteneur fabtrack "
+            "impossible; aucune copie brute n'a ete produite.\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._backup_worker_run()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Sauvegarde invalide")
+        self.assertIn("fabtrack.db", message)
+        self.assertIn("conteneur fabtrack", message)
+        self.assertIn("« Status »", message)
+        self.assertIn("« Relancer la suite »", message)
+        self.assertNotIn("Verifie la connexion SSH", message)
 
     def test_backup_worker_signale_une_erreur_ssh(self):
         def echouer(action, **kwargs):
@@ -458,6 +530,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             "[verify-timer] result_at=Thu 2026-11-19 04:30:02 CET\n"
             "[verify-timer] marker=/home/fablab/backup-fabsuite/verify-degrade\n"
             "[verify-timer] marker_at=2026-11-19 04:30:02.123\n"
+            "[verify-timer] manual_at=2026-11-19T05:10:00+01:00\n"
+            "[verify-timer] manual_result=ok\n"
+            "[verify-timer] manual_code=0\n"
+            "[verify-timer] manual_bilan=2 ok, 0 invalide(s)\n"
         )
         commandes = []
         self.backend._require_connection = lambda: None
@@ -483,6 +559,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             etat["marker"], "/home/fablab/backup-fabsuite/verify-degrade"
         )
         self.assertIn("2026-11-19", etat["marker_at"])
+        self.assertEqual(etat["manual_result"], "ok")
+        self.assertEqual(etat["manual_code"], "0")
+        self.assertEqual(etat["manual_bilan"], "2 ok, 0 invalide(s)")
+        self.assertIn("2026-11-19", etat["manual_at"])
 
     def test_verify_timer_status_sans_timer_installe(self):
         sortie = (
@@ -579,9 +659,10 @@ class GuiBackupRestoreTest(unittest.TestCase):
             self.backend._clear_markers_worker()
 
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Acquittement refuse")
+        self.assertEqual(titre, "Acquittement partiel")
         self.assertIn("verify-degrade", message)
-        self.assertIn("Refuses (securite)", message)
+        self.assertIn("Details :", message)
+        self.assertIn("Aucun marqueur n'a ete supprime", message)
 
     def test_clear_markers_refuse_sans_verify_sain_ni_backup_recent(self):
         sortie = (
@@ -599,11 +680,12 @@ class GuiBackupRestoreTest(unittest.TestCase):
             self.backend._clear_markers_worker()
 
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Acquittement refuse")
-        self.assertIn("Conserves (condition non remplie)", message)
-        self.assertIn("verify --all non sain", message)
-        self.assertIn("aucun backup reussi", message)
-        self.assertIn("verify --all", message)
+        self.assertEqual(titre, "Acquittement partiel")
+        self.assertIn("Le marqueur verify-degrade reste", message)
+        self.assertIn("verification complete n'est pas saine", message)
+        self.assertIn("Mettre de cote les snapshots invalides", message)
+        self.assertIn("Le marqueur backup-failed reste", message)
+        self.assertIn("Sauvegarder", message)
 
     def test_clear_markers_signale_l_erreur_ssh(self):
         self.backend._require_connection = lambda: None
@@ -906,6 +988,214 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("archive alteree", message)
         self.assertIn("1 ok, 1 invalide", message)
 
+    def test_apercu_mise_de_cote_lit_l_inventaire_json(self):
+        sortie = (
+            "[quarantine] racine: /home/fablab/backup-fabsuite\n"
+            "[quarantine] invalides=1\n"
+            "[quarantine] snapshot: "
+            '{"name": "suite-2026-12-07-211238", "created_at": '
+            '"2026-12-07T21:12:38+01:00", "bytes": 2048, '
+            '"taille": "2.0 Ko", "raison": "marqueur snapshot.ok absent"}\n'
+        )
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        commandes = []
+
+        def capturer(commande, timeout_sec=900):
+            commandes.append(commande)
+            return 0, sortie
+
+        self.backend._exec_remote_capture = capturer
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        self.assertNotIn("error", resultat)
+        self.assertIn("quarantine --inventory", commandes[0])
+        self.assertEqual(resultat["root"], "/home/fablab/backup-fabsuite")
+        self.assertEqual(resultat["snapshots"][0]["name"], "suite-2026-12-07-211238")
+        self.assertIn("snapshot.ok", resultat["snapshots"][0]["raison"])
+
+    def test_mise_de_cote_deplace_et_rafraichit_les_etats(self):
+        sortie = (
+            "[quarantine] deplace=/home/fablab/backup-fabsuite/invalides/suite-2026-12-07-211238\n"
+            "[quarantine] bilan=1 deplace(s), 0 refuse(s)\n"
+        )
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        commandes = []
+
+        def capturer(commande, timeout_sec=900):
+            commandes.append(commande)
+            return 0, sortie
+
+        self.backend._exec_remote_capture = capturer
+        rafraichissements = []
+        self.backend._request_verify_state_refresh = (
+            lambda: rafraichissements.append("verify")
+        )
+        self.backend._request_backup_state_refresh = (
+            lambda: rafraichissements.append("backup")
+        )
+        self.backend._request_notify_state_refresh = (
+            lambda: rafraichissements.append("notify")
+        )
+
+        self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        self.assertIn("quarantine --confirm", commandes[0])
+        self.assertIn("--name suite-2026-12-07-211238", commandes[0])
+        self.assertNotIn("--name=", commandes[0])
+        self.assertEqual(rafraichissements, ["verify", "backup", "notify"])
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Snapshots mis de cote")
+        self.assertIn("invalides/suite-2026-12-07-211238", message)
+        self.assertIn("aucune suppression", message)
+        self.assertIn("Verifier les snapshots", message)
+
+    def _preparer_helper_distant(self, sorties):
+        """Repond aux commandes dans l'ordre et note les uploads automatiques."""
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.uploads = []
+        self.backend._upload_helper_script_only = (
+            lambda remote_dir, force_module=False: self.uploads.append(
+                (remote_dir, force_module)
+            )
+        )
+        self.commandes = []
+        restantes = list(sorties)
+
+        def capturer(commande, timeout_sec=180):
+            self.commandes.append(commande)
+            return restantes.pop(0)
+
+        self.backend._exec_remote_capture = capturer
+
+    @staticmethod
+    def _sortie_inventaire_quarantine():
+        return (
+            "[quarantine] racine: /home/fablab/backup-fabsuite\n"
+            "[quarantine] invalides=1\n"
+            "[quarantine] snapshot: "
+            '{"name": "suite-2026-12-07-211238", "created_at": '
+            '"2026-12-07T21:12:38+01:00", "bytes": 2048, '
+            '"taille": "2.0 Ko", "raison": "marqueur snapshot.ok absent"}\n'
+        )
+
+    def test_apercu_mise_de_cote_met_a_jour_le_helper_ancien_et_relance(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--inventory'\n"),
+                (0, self._sortie_inventaire_quarantine()),
+            ]
+        )
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        self.assertNotIn("error", resultat)
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(len(self.commandes), 2)
+        self.assertIn("quarantine --inventory", self.commandes[1])
+        self.assertEqual(resultat["snapshots"][0]["taille"], "2.0 Ko")
+
+    def test_apercu_mise_de_cote_reste_en_francais_si_le_helper_ne_se_met_pas_a_jour(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--inventory'\n"),
+                (1, "ERROR: unknown argument '--inventory'\n"),
+            ]
+        )
+
+        resultat = self.backend.quarantine_invalid_snapshots_preview()
+
+        message = resultat["error"]
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertIn("Mettre à jour", message)
+        self.assertNotIn("ERROR:", message)
+        self.assertNotIn("unknown argument", message)
+        self.assertEqual(len(self.uploads), 1, "un seul upload automatique")
+
+    def test_mise_de_cote_relance_apres_mise_a_jour_du_helper(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--confirm'\n"),
+                (
+                    0,
+                    "[quarantine] deplace=/home/fablab/backup-fabsuite/"
+                    "invalides/suite-2026-12-07-211238\n"
+                    "[quarantine] bilan=1 deplace(s), 0 refuse(s)\n",
+                ),
+            ]
+        )
+        self.backend._request_verify_state_refresh = lambda: None
+        self.backend._request_backup_state_refresh = lambda: None
+        self.backend._request_notify_state_refresh = lambda: None
+
+        self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(self.alertes[0][0], "Snapshots mis de cote")
+        self.assertIn("invalides/suite-2026-12-07-211238", self.alertes[0][1])
+
+    def test_mise_de_cote_impossible_ne_montre_aucune_ligne_brute(self):
+        self._preparer_helper_distant(
+            [
+                (1, "ERROR: unknown argument '--confirm'\n"),
+                (1, "ERROR: unknown argument '--confirm'\n"),
+            ]
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._quarantine_worker(["suite-2026-12-07-211238"])
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Mise de cote impossible")
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("ERROR:", message)
+        self.assertNotIn("unknown argument", message)
+
+    def test_verification_met_a_jour_le_module_ancien_et_relance(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+                (0, "[verify] bilan: 3 ok, 0 invalide(s)\n"),
+            ]
+        )
+
+        self.backend._verify_worker()
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        self.assertEqual(self.alertes[0][0], "Snapshots valides")
+        self.assertIn("3 ok, 0 invalide", self.alertes[0][1])
+
+    def test_cause_lisible_ignore_les_lignes_saines(self):
+        sortie = (
+            "[verify] /home/x/suite-1: ok (2 archive(s))\n"
+            "[verify] ECHEC: disque plein\n"
+        )
+
+        self.assertEqual(
+            self.backend._cause_lisible(sortie),
+            "disque plein",
+        )
+
+    def test_message_helper_ancien_est_actionnable_sans_ligne_de_shell(self):
+        for capacite in fabsuite_ssh_gui.HELPER_CAPACITES_RECENTES:
+            message = fabsuite_ssh_gui.message_helper_ancien(capacite)
+            self.assertIn("↑ Upload fichiers", message)
+            self.assertIn("Mettre à jour", message)
+            for brut in (
+                "ERROR:",
+                "unknown argument",
+                "MISE A JOUR REQUISE",
+                "./fabsuite-ubuntu.sh",
+            ):
+                self.assertNotIn(brut, message)
+
     def test_verify_worker_affiche_un_bilan_valide(self):
         sortie = (
             "[verify] /home/fablab/backup-fabsuite/suite-2026-11-18-120000: ok (2 archive(s))\n"
@@ -958,27 +1248,37 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertNotIn("Verification impossible", message)
         self.assertEqual(str(contexte.exception), "aucun snapshot a verifier")
 
-    def test_verify_worker_invite_a_mettre_a_jour_un_module_ancien(self):
-        self.backend._require_connection = lambda: None
-        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=180: (
-            2,
-            "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
-            "ne connait pas la commande verify (version ancienne).\n",
+    def test_verify_worker_met_a_jour_le_module_ancien_puis_explique(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+                (
+                    2,
+                    "[verify] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande verify (version ancienne).\n",
+                ),
+            ]
         )
 
         with self.assertRaises(RuntimeError):
             self.backend._verify_worker()
 
+        self.assertEqual(len(self.uploads), 1)
         titre, message = self.alertes[0]
-        self.assertEqual(titre, "Mise a jour requise")
-        self.assertIn("ancien suite_backup.py", message)
-        self.assertIn("update", message)
+        self.assertEqual(titre, "Verification impossible")
+        self.assertIn("↑ Upload fichiers", message)
         self.assertNotIn("MISE A JOUR REQUISE", message)
+        self.assertNotIn("ERROR:", message)
 
     def test_verify_worker_signale_une_erreur_ssh(self):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        journaux = []
+        self.backend._log = journaux.append
 
         def echouer(commande, timeout_sec=180):
             raise RuntimeError("connexion perdue")
@@ -990,7 +1290,197 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
         titre, message = self.alertes[0]
         self.assertEqual(titre, "Verification impossible")
-        self.assertIn("connexion perdue", message)
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("connexion perdue", message)
+        self.assertTrue(
+            any("connexion perdue" in ligne for ligne in journaux),
+            "la cause technique doit rester dans le journal",
+        )
+
+    @staticmethod
+    def _sortie_drill_reussie(racine="/home/fablab/backup-fabsuite"):
+        return (
+            f"[drill] racine: {racine}\n"
+            f"[drill] snapshot: {racine}/suite-2026-12-08-033000\n"
+            "[drill] duree: 12.34 s\n"
+            f"[drill] staging: supprime (/tmp/fabsuite-drill-abc/"
+            "suite-2026-12-08-033000)\n"
+            "[drill] restaure: 2 volume(s), 42 fichier(s)\n"
+            "[drill] volume: FabHome/data\n"
+            "[drill] volume: Fabtrack/uploads\n"
+            "[drill] bases: 3 verifiee(s)\n"
+            "[drill] statut: ok\n"
+        )
+
+    def test_parse_drill_output_reussi_detaille(self):
+        resultat = self.backend._parse_drill_output(self._sortie_drill_reussie())
+
+        self.assertTrue(resultat["ok"])
+        self.assertFalse(resultat["aucun_snapshot"])
+        self.assertEqual(resultat["name"], "suite-2026-12-08-033000")
+        self.assertEqual(resultat["root"], "/home/fablab/backup-fabsuite")
+        self.assertEqual(
+            resultat["volumes"], ["FabHome/data", "Fabtrack/uploads"]
+        )
+        self.assertEqual(resultat["databases"], 3)
+        self.assertAlmostEqual(resultat["duration"], 12.34)
+        self.assertEqual(resultat["errors"], [])
+
+    def test_parse_drill_output_echec_ne_confond_pas_un_snapshot_degrade(self):
+        sortie = (
+            "[drill] racine: /home/fablab/backup-fabsuite\n"
+            "[drill] snapshot: /home/fablab/backup-fabsuite/suite-2026-12-08-033000\n"
+            "[drill] duree: 0.20 s\n"
+            "[drill] ERROR: archive alteree (FabHome-data.tgz)\n"
+            "[drill] ECHEC: restauration d'essai refusee (1 erreur(s))\n"
+        )
+
+        resultat = self.backend._parse_drill_output(sortie)
+
+        self.assertFalse(resultat["ok"])
+        self.assertFalse(resultat["aucun_snapshot"])
+        self.assertIn("archive alteree", resultat["errors"][0])
+        self.assertIn("restauration d'essai refusee", resultat["echec"])
+
+    def test_test_de_restauration_reussi_affiche_le_detail(self):
+        commandes = []
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+
+        def capturer(commande, timeout_sec=1800):
+            commandes.append((commande, timeout_sec))
+            return 0, self._sortie_drill_reussie()
+
+        self.backend._exec_remote_capture = capturer
+
+        self.backend._drill_worker()
+
+        self.assertIn("./fabsuite-ubuntu.sh drill", commandes[0][0])
+        self.assertEqual(
+            commandes[0][1], fabsuite_ssh_gui.HELPER_TIMEOUTS["drill"]
+        )
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration réussi")
+        self.assertIn("suite-2026-12-08-033000", message)
+        self.assertIn("08/12/2026", message)
+        self.assertIn(
+            "Applications / rôles restaurés : FabHome/data, Fabtrack/uploads",
+            message,
+        )
+        self.assertIn("Bases SQLite vérifiées : 3", message)
+        self.assertIn("Durée : 12,34 s", message)
+        self.assertIn("service n'ont pas été touchées", message)
+        self.assertIn("Statut : OK", message)
+
+    def test_test_de_restauration_sans_snapshot_invite_a_sauvegarder(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            2,
+            "[drill] racine: /home/fablab/backup-fabsuite\n"
+            "[drill] ECHEC: aucun snapshot valide dans "
+            "/home/fablab/backup-fabsuite\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Aucun snapshot valide à tester")
+        self.assertIn("lance une sauvegarde d'abord", message)
+        self.assertIn("« Sauvegarder »", message)
+        self.assertIn("/home/fablab/backup-fabsuite", message)
+        self.assertIn("Rien n'a été modifié", message)
+        self.assertNotIn("[drill] ECHEC", message)
+
+    def test_test_de_restauration_echec_affiche_la_cause_et_le_code(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            3,
+            "[drill] snapshot: "
+            "/home/fablab/backup-fabsuite/suite-2026-12-08-033000\n"
+            "[drill] duree: 0.20 s\n"
+            "[drill] ERROR: archive alteree (FabHome-data.tgz)\n"
+            "[drill] ECHEC: restauration d'essai refusee (1 erreur(s))\n",
+        )
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration en échec")
+        self.assertIn("code 3", message)
+        self.assertIn("archive alteree (FabHome-data.tgz)", message)
+        self.assertIn("Aucune donnée en service n'a été modifiée", message)
+        self.assertIn("journal [drill]", message)
+        self.assertNotIn("Traceback", message)
+        self.assertEqual(
+            str(contexte.exception), "test de restauration en echec (code 3)"
+        )
+
+    def test_test_de_restauration_helper_absent_reste_lisible(self):
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=1800: (
+            2,
+            "[drill] ERROR: suite_backup.py introuvable "
+            "(/srv/fablab-suite ou /srv/fablab-suite).\n",
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration en échec")
+        self.assertIn("suite_backup.py introuvable", message)
+        self.assertIn("code 2", message)
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("[drill] ERROR:", message)
+
+    def test_test_de_restauration_helper_ancien_met_a_jour_puis_explique(self):
+        self._preparer_helper_distant(
+            [
+                (
+                    2,
+                    "[drill] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande drill (version ancienne).\n",
+                ),
+                (
+                    2,
+                    "[drill] MISE A JOUR REQUISE: /opt/fabsuite/suite_backup.py "
+                    "ne connait pas la commande drill (version ancienne).\n",
+                ),
+            ]
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.backend._drill_worker()
+
+        self.assertEqual(self.uploads, [("/opt/fabsuite", True)])
+        titre, message = self.alertes[0]
+        self.assertEqual(titre, "Test de restauration impossible")
+        self.assertIn("↑ Upload fichiers", message)
+        self.assertNotIn("MISE A JOUR REQUISE", message)
+        self.assertNotIn("ERROR:", message)
+
+    def test_action_test_restore_lance_le_worker(self):
+        appels = []
+        self.backend._run_async = lambda label, cible: appels.append(label)
+
+        self.backend.action_test_restore()
+
+        self.assertEqual(appels, ["Test de restauration"])
+
+    def test_action_test_restore_refuse_le_mode_local(self):
+        self.backend._is_local_mode = lambda: True
+        lancements = []
+        self.backend._run_async = lambda label, cible: lancements.append(label)
+
+        self.backend.action_test_restore()
+
+        self.assertEqual(lancements, [])
+        self.assertIn("mode Serveur SSH", self.alertes[0][1])
 
     def test_notify_status_parse_les_destinations_et_les_etats(self):
         sortie = (
@@ -1622,6 +2112,37 @@ def _restaurer_paramiko():
     fabsuite_ssh_gui.paramiko = _PARAMIKO_INITIAL
 
 
+def _etat_helper(
+    module_present=True,
+    module_readable=True,
+    helper_present=True,
+    helper_exec=True,
+    remote_writable=True,
+):
+    """Sortie structuree du diagnostic helper, pour les tests unitaires."""
+    module = "/opt/fabsuite/suite_backup.py" if module_present else ""
+    return (
+        "__FABSUITE_HELPER_STATE_BEGIN__\n"
+        "helper_path=/opt/fabsuite/fabsuite-ubuntu.sh\n"
+        f"helper_exists={1 if helper_present else 0}\n"
+        f"helper_exec={1 if helper_exec else 0}\n"
+        f"helper_mode={'755' if helper_exec else '644'}\n"
+        "install_dir=/home/fablab/fablab-suite\n"
+        "module_install=/home/fablab/fablab-suite/suite_backup.py\n"
+        f"module_install_exists={1 if module_present else 0}\n"
+        f"module_install_readable={1 if module_present and module_readable else 0}\n"
+        "module_script=/opt/fabsuite/suite_backup.py\n"
+        f"module_script_exists={1 if module_present else 0}\n"
+        f"module_script_readable={1 if module_present and module_readable else 0}\n"
+        f"module_path={module}\n"
+        f"module_readable={1 if module_present and module_readable else 0}\n"
+        f"module_mode={'644' if module_present else '?'}\n"
+        "remote_dir=/opt/fabsuite\n"
+        f"remote_writable={1 if remote_writable else 0}\n"
+        "__FABSUITE_HELPER_STATE_END__\n"
+    )
+
+
 class GuiSshSessionTest(unittest.TestCase):
     """La session SSH ne doit pas s'epuiser ni rester faussement « connectee ».
 
@@ -1741,7 +2262,9 @@ class GuiSshSessionTest(unittest.TestCase):
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
         # Helper absent : `_ensure_remote_helper_ready` part en upload complet.
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         def sftp_injoignable():
@@ -1761,9 +2284,11 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        # Helper present : `_ensure_remote_helper_ready` ne resynchronise que
-        # le script, ce qui suffit a exercer le `put` en echec.
-        self.backend._exec_remote_simple = lambda commande: "1\n"
+        # Helper present mais module absent : `_ensure_remote_helper_ready`
+        # declenche un `put`, ce qui exerce la coupure.
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -1792,7 +2317,9 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         def sftp_injoignable():
@@ -1815,9 +2342,11 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        # Helper present : `_ensure_remote_helper_ready` ne resynchronise que
-        # le script, ce qui exerce le `put` de `_upload_helper_script_only`.
-        self.backend._exec_remote_simple = lambda commande: "1\n"
+        # Helper present mais module absent : `_ensure_remote_helper_ready`
+        # exerce le `put` du module, donc la coupure SFTP.
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            module_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -1849,7 +2378,9 @@ class GuiSshSessionTest(unittest.TestCase):
         statuts = []
         self.backend._set_connection_status = statuts.append
         self.backend.remote_home = "/home/fablab"
-        self.backend._exec_remote_simple = lambda commande: "0\n"
+        self.backend._exec_remote_simple = lambda commande: _etat_helper(
+            helper_present=False
+        )
         client = _FauxClient(_FauxTransport())
 
         class _SftpCoupe:
@@ -2182,6 +2713,34 @@ class NonConnecteTest(unittest.TestCase):
             self.backend._run_async(label, cible)
         finally:
             fabsuite_ssh_gui.threading.Thread = ancien
+
+    def test_run_async_ne_met_pas_de_traceback_pour_une_erreur_metier(self):
+        logs = []
+        self.backend._log = logs.append
+
+        class _FauxThread:
+            def __init__(self, **kwargs):
+                self.cible = kwargs["target"]
+
+            def start(self):
+                self.cible()
+
+        ancien = fabsuite_ssh_gui.threading.Thread
+        fabsuite_ssh_gui.threading.Thread = _FauxThread
+        try:
+            self.backend._run_async(
+                "Verification snapshots",
+                lambda: (_ for _ in ()).throw(
+                    RuntimeError("snapshots degrades (2 ok, 5 invalide(s))")
+                ),
+            )
+        finally:
+            fabsuite_ssh_gui.threading.Thread = ancien
+
+        sortie = "\n".join(logs)
+        self.assertIn("snapshots degrades", sortie)
+        self.assertNotIn("Traceback", sortie)
+        self.assertNotIn("RuntimeError", sortie)
 
     def test_action_sans_session_affiche_une_alerte_non_connecte(self):
         self._lancer("Logs all", lambda: self.backend._require_connection())
@@ -3549,6 +4108,253 @@ class _ClientCoupure(_ClientLocal):
         return canal
 
 
+class HelperSynchronisationRepairTest(unittest.TestCase):
+    """Le GUI repare lui-meme le helper et le module, sans commande manuelle.
+
+    Le diagnostic et les uploads tournent contre un vrai systeme de fichiers
+    local : les droits, les deux emplacements du module et le contenu du
+    message sont verifies sans serveur Ubuntu.
+    """
+
+    def setUp(self):
+        self._dossier = tempfile.TemporaryDirectory()
+        self.racine = Path(self._dossier.name)
+        self.scripts = self.racine / "scripts"
+        self.install = self.racine / "install"
+        self.cache = self.racine / "cache"
+        for dossier in (self.scripts, self.install, self.cache):
+            dossier.mkdir()
+
+        self.helper = self.scripts / "fabsuite-ubuntu.sh"
+        self.module_script = self.scripts / "suite_backup.py"
+        self.module_install = self.install / "suite_backup.py"
+        shutil.copy2(ROOT / "fabsuite-ubuntu.sh", self.helper)
+        shutil.copy2(ROOT / "suite_backup.py", self.module_install)
+        self.helper.chmod(0o755)
+        self.module_install.chmod(0o644)
+
+        for nom in (
+            "fabsuite-ubuntu.sh",
+            "suite_backup.py",
+            "fabsuite-ubuntu.env.example",
+            "INSTALL_UBUNTU.md",
+        ):
+            shutil.copy2(ROOT / nom, self.cache / nom)
+        # Le cache Windows peut perdre le bit x : l'upload doit le remettre.
+        (self.cache / "fabsuite-ubuntu.sh").chmod(0o644)
+
+        # Le module est d'abord dans INSTALL_DIR, comme chez Steven.
+        self.module_script.unlink(missing_ok=True)
+        self.env_file = self.scripts / "fabsuite-ubuntu.env"
+        self.env_file.write_text(
+            f"INSTALL_DIR={self.install}\n"
+            'APPS="FabHome Fabtrack PretGo FabBoard FabInventory"\n',
+            encoding="utf-8",
+        )
+
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = str(self.scripts)
+        self.backend.remote_home = str(self.racine / "home")
+        self.backend._exec_remote_simple = self._executer
+        self.backend._installer_local_files = lambda: [
+            self.cache / "fabsuite-ubuntu.sh",
+            self.cache / "suite_backup.py",
+            self.cache / "fabsuite-ubuntu.env.example",
+            self.cache / "INSTALL_UBUNTU.md",
+        ]
+        self.sftp = _SftpLocal()
+        self.backend._open_sftp = lambda: self.sftp
+        self.backend._log = lambda message: None
+
+    def tearDown(self):
+        self._dossier.cleanup()
+
+    def _executer(self, commande):
+        resultat = subprocess.run(
+            ["bash", "-c", commande],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if resultat.returncode != 0:
+            raise RuntimeError(
+                resultat.stderr.strip()
+                or resultat.stdout.strip()
+                or f"commande locale en echec ({resultat.returncode})"
+            )
+        return resultat.stdout
+
+    def _noms_envoyes(self):
+        return [Path(local).name for local, _ in self.sftp.puts]
+
+    def test_module_absent_est_envoye_avec_le_helper(self):
+        self.module_install.unlink()
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertIn("suite_backup.py", self._noms_envoyes())
+        self.assertTrue(self.module_script.is_file())
+        self.assertTrue(os.access(self.helper, os.X_OK))
+
+    def test_helper_non_executable_est_rendu_executable(self):
+        self.helper.chmod(0o644)
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertTrue(
+            os.access(self.helper, os.X_OK),
+            "le GUI doit appliquer chmod +x apres chaque synchronisation",
+        )
+
+    def test_force_module_reenvoie_le_module_et_le_helper(self):
+        # Helper et module deja sains : sans `force_module`, rien ne serait
+        # envoye. C'est exactement le cas d'un serveur dont le module ignore
+        # encore la mise de cote.
+        attendu = self.module_install.read_text(encoding="utf-8")
+        self.module_install.write_text("# ancienne copie\n", encoding="utf-8")
+        self.sftp.puts.clear()
+
+        self.backend._upload_helper_script_only(str(self.scripts), force_module=True)
+
+        self.assertEqual(
+            set(self._noms_envoyes()),
+            {"fabsuite-ubuntu.sh", "suite_backup.py"},
+        )
+        self.assertEqual(self.module_install.read_text(encoding="utf-8"), attendu)
+        self.assertTrue(os.access(self.helper, os.X_OK))
+
+    def test_module_dans_install_dir_seulement_suffit(self):
+        # Le helper resout INSTALL_DIR avant SCRIPT_DIR : le GUI doit faire pareil.
+        self.backend._require_helper_files(str(self.scripts))
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertFalse(self.module_script.exists())
+        self.assertNotIn("suite_backup.py", self._noms_envoyes())
+        self.assertTrue(self.module_install.is_file())
+
+    def test_message_nomme_les_deux_chemins_du_module_absent(self):
+        self.module_install.unlink()
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._require_helper_files(str(self.scripts))
+
+        message = str(contexte.exception)
+        self.assertIn("Helper indisponible", message)
+        self.assertIn(f"{self.install}/suite_backup.py", message)
+        self.assertIn(f"{self.scripts}/suite_backup.py", message)
+        self.assertIn("absent", message)
+        self.assertIn("↑ Upload fichiers", message)
+
+    def test_message_module_illisible_nomme_le_droit_r_et_permissions(self):
+        etat = self.backend._parse_remote_helper_state(
+            _etat_helper(module_readable=False)
+        )
+
+        message = self.backend._helper_unavailable_message(etat, str(self.scripts))
+
+        self.assertIn("illisible", message)
+        self.assertIn("droit r manquant", message)
+        self.assertIn("Permissions", message)
+
+    def test_message_dossier_non_inscriptible_nomme_le_droit_w(self):
+        etat = self.backend._parse_remote_helper_state(
+            _etat_helper(remote_writable=False)
+        )
+
+        message = self.backend._helper_unavailable_message(etat, str(self.scripts))
+
+        self.assertIn("non inscriptible", message)
+        self.assertIn("droit w manquant", message)
+        self.assertIn("Permissions", message)
+
+    def test_refus_ecriture_sftp_n_est_pas_une_connexion_perdue(self):
+        class _SftpRefus:
+            def put(self, local, distant):
+                raise PermissionError(13, "Permission denied")
+
+            def close(self):
+                pass
+
+        self.backend._open_sftp = lambda: _SftpRefus()
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._upload_helper_script_only(str(self.scripts))
+
+        self.assertNotIsInstance(
+            contexte.exception, fabsuite_ssh_gui.ConnexionSSHPerdue
+        )
+        self.assertIn(str(self.helper), str(contexte.exception))
+        self.assertIn("Impossible d'écrire", str(contexte.exception))
+
+    def test_message_nomme_le_helper_et_le_droit_x_manquant(self):
+        self.helper.chmod(0o644)
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._require_helper_files(str(self.scripts))
+
+        message = str(contexte.exception)
+        self.assertIn(str(self.helper), message)
+        self.assertIn("non exécutable", message)
+        self.assertIn("droit x manquant", message)
+        self.assertIn("644", message)
+
+    def test_upload_fichiers_ne_dit_pas_succes_si_le_module_reste_absent(self):
+        self.backend._require_connection = lambda: None
+        self.backend._upload_installer_files = lambda remote_dir: None
+        self.backend._remote_helper_state = lambda remote_dir: (
+            self.backend._parse_remote_helper_state(
+                _etat_helper(module_present=False)
+            )
+        )
+
+        with self.assertRaises(RuntimeError) as contexte:
+            self.backend._action_upload_files_worker()
+
+        self.assertIn("suite_backup.py", str(contexte.exception))
+        self.assertIn("↑ Upload fichiers", str(contexte.exception))
+
+    def test_helper_sain_ne_declenche_aucun_upload(self):
+        self.backend._upload_installer_files = lambda remote_dir: self.fail(
+            "un helper sain ne doit pas etre reecrit"
+        )
+        self.backend._upload_helper_script_only = lambda remote_dir: self.fail(
+            "un helper sain ne doit pas etre reecrit"
+        )
+
+        self.backend._ensure_remote_helper_ready()
+
+    def test_upload_installateur_envoie_les_quatre_fichiers_et_les_droits(self):
+        self.backend._upload_installer_files(str(self.scripts))
+
+        noms = set(self._noms_envoyes())
+        self.assertEqual(
+            noms,
+            {
+                "fabsuite-ubuntu.sh",
+                "suite_backup.py",
+                "fabsuite-ubuntu.env.example",
+                "INSTALL_UBUNTU.md",
+            },
+        )
+        self.assertTrue(os.access(self.helper, os.X_OK))
+        self.assertEqual(self.module_script.stat().st_mode & 0o777, 0o644)
+
+
+class _SftpLocal:
+    """SFTP minimal : copie locale, pour verifier les fichiers reellement envoyes."""
+
+    def __init__(self):
+        self.puts = []
+
+    def put(self, local, distant):
+        self.puts.append((local, distant))
+        Path(distant).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(local, distant)
+
+    def close(self):
+        pass
+
+
 class GuiHelperIntegrationTest(unittest.TestCase):
     """Chaine GUI -> helper -> suite_backup.py, sans mocker le helper.
 
@@ -3698,6 +4504,28 @@ class GuiHelperIntegrationTest(unittest.TestCase):
                     canal.procede.wait()
                     raise
 
+    def test_backup_utilise_le_module_dans_install_dir_seulement(self):
+        """Le module est dans INSTALL_DIR, pas dans le dossier des scripts."""
+        scripts = self.racine / "scripts"
+        scripts.mkdir()
+        shutil.copy2(ROOT / "fabsuite-ubuntu.sh", scripts / "fabsuite-ubuntu.sh")
+        (scripts / "fabsuite-ubuntu.sh").chmod(0o755)
+        shutil.copy2(self.env_file, scripts / "fabsuite-ubuntu.env")
+        self.backend.state["remote_dir"] = str(scripts)
+
+        self._executer_sans_thread(self.backend.action_backup)
+
+        self.assertEqual(
+            [titre for titre, _ in self.alertes],
+            ["Sauvegarde terminee"],
+            self.alertes,
+        )
+        self.assertFalse((scripts / "suite_backup.py").exists())
+        self.assertTrue((self.install / "suite_backup.py").is_file())
+        snapshots = list(self.backups.glob("suite-*"))
+        self.assertEqual(len(snapshots), 1, self.journaux)
+        self.assertTrue((snapshots[0] / "snapshot.ok").is_file())
+
     def test_backup_verify_restore_traversent_le_vrai_helper(self):
         # 1. Sauvegarde par le bouton du GUI : vrai helper, vrai snapshot.
         self._executer_sans_thread(self.backend.action_backup)
@@ -3731,7 +4559,23 @@ class GuiHelperIntegrationTest(unittest.TestCase):
             self.alertes,
         )
 
-        # 4. Restauration par le bouton dans un staging vide.
+        # 4. Test de restauration complet (drill) par le bouton : vraie
+        #    restauration dans un staging temporaire, puis suppression.
+        self.alertes.clear()
+        self._executer_sans_thread(self.backend.action_test_restore)
+        self.assertEqual(
+            [titre for titre, _ in self.alertes],
+            ["Test de restauration réussi"],
+            self.alertes,
+        )
+        message = self.alertes[0][1]
+        self.assertIn(snapshot.name, message)
+        self.assertIn("FabHome/data", message)
+        self.assertIn("Fabtrack/uploads", message)
+        self.assertIn("Bases SQLite vérifiées : 1", message)
+        self.assertIn("Statut : OK", message)
+
+        # 5. Restauration par le bouton dans un staging vide.
         staging = self.racine / "staging"
         self.alertes.clear()
         self._executer_sans_thread(
@@ -3758,6 +4602,7 @@ class GuiHelperIntegrationTest(unittest.TestCase):
         )
         self.assertIn("./fabsuite-ubuntu.sh backup", commandes)
         self.assertIn("./fabsuite-ubuntu.sh verify --all", commandes)
+        self.assertIn("./fabsuite-ubuntu.sh drill", commandes)
         self.assertIn("./fabsuite-ubuntu.sh restore --snapshot", commandes)
 
     def test_verify_signale_un_snapshot_degrade_avec_son_detail(self):
@@ -3959,6 +4804,151 @@ class GuiHelperIntegrationTest(unittest.TestCase):
         self.assertIsNotNone(canal, "la restauration doit avoir ete lancee")
         self.assertEqual(canal.procede.returncode, 0)
         self.assertTrue((staging / "FabHome" / "data" / "fabhome.db").is_file())
+
+
+class HelperAutoUpdateTest(unittest.TestCase):
+    """Un helper serveur plus ancien est remplace avant l'action.
+
+    Sans cela, un correctif du helper (comme la copie hors-site non
+    bloquante) n'atteindrait jamais un serveur qui a deja un helper sain.
+    """
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.logs = []
+        self.backend._log = self.logs.append
+        self.backend._resolve_remote_dir = lambda: "/opt/fabsuite"
+        self.backend._enforce_remote_apps_list = lambda dossier: None
+        self.backend._local_helper_version = (
+            lambda: "2026-12-08-copie-hors-site-avertissement-v30"
+        )
+        self.uploads = []
+        self.backend._upload_helper_script_only = (
+            lambda dossier: self.uploads.append(dossier)
+        )
+        self.backend._ensure_remote_backup_module = (
+            lambda dossier: f"{dossier}/suite_backup.py"
+        )
+        self.etat = {
+            "helper_exists": True,
+            "helper_exec": True,
+            "module_path": "/opt/fabsuite/suite_backup.py",
+            "module_readable": True,
+            "remote_writable": True,
+            "helper_version": "",
+        }
+        self.backend._remote_helper_state = lambda dossier: dict(self.etat)
+
+    def test_helper_ancien_remplace_automatiquement(self):
+        self.etat["helper_version"] = "2026-11-19-suite-backup-v2"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, ["/opt/fabsuite"])
+        self.assertTrue(
+            any("mise a jour automatique" in ligne for ligne in self.logs)
+        )
+        self.assertIn("Helper serveur mis a jour.", self.logs)
+
+    def test_helper_a_jour_non_reecrit(self):
+        self.etat["helper_version"] = "2026-12-08-copie-hors-site-avertissement-v30"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+
+    def test_helper_plus_recent_non_retrograde(self):
+        self.etat["helper_version"] = "2026-12-09-correctif-v31"
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+
+    def test_helper_ancien_en_lecture_seule_ne_bloque_pas(self):
+        self.etat["helper_version"] = "2026-12-01-ancien-v10"
+        self.etat["remote_writable"] = False
+
+        self.backend._ensure_remote_helper_ready()
+
+        self.assertEqual(self.uploads, [])
+        self.assertTrue(any("Upload fichiers" in ligne for ligne in self.logs))
+
+    def test_versions_comparees_par_date_puis_numero(self):
+        comparer = fabsuite_ssh_gui.FabSuiteBackend._helper_version_obsolete
+
+        self.assertTrue(comparer("2026-11-19-x-v2", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-09-x-v1", "2026-12-08-x-v30"))
+        self.assertTrue(comparer("2026-12-08-x-v9", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-08-x-v30", "2026-12-08-x-v30"))
+        self.assertTrue(comparer("", "2026-12-08-x-v30"))
+        self.assertFalse(comparer("2026-12-08-x-v30", ""))
+
+    def test_etat_distant_lit_la_version_du_helper(self):
+        sortie = "\n".join(
+            (
+                "__FABSUITE_HELPER_STATE_BEGIN__",
+                "helper_exists=1",
+                "helper_exec=1",
+                "helper_version=2026-12-08-copie-hors-site-avertissement-v30",
+                "__FABSUITE_HELPER_STATE_END__",
+            )
+        )
+
+        etat = fabsuite_ssh_gui.FabSuiteBackend._parse_remote_helper_state(sortie)
+
+        self.assertEqual(
+            etat["helper_version"],
+            "2026-12-08-copie-hors-site-avertissement-v30",
+        )
+        self.assertTrue(etat["helper_exists"])
+
+
+class GuiBetaStatusTest(unittest.TestCase):
+    """Lecture seule du canal beta : commits et conteneurs, sans action."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._is_local_mode = lambda: False
+        self.backend._require_connection = lambda: None
+
+    def test_lit_les_commits_et_les_conteneurs(self):
+        self.backend._exec_remote_capture = lambda commande, **options: (
+            0,
+            "beta_dir=/home/steven/fablab-suite-beta\n"
+            "beta_commit=4f2a9c1\n"
+            "beta_branch=beta\n"
+            "stable_commit=0f0fa3d\n"
+            "beta_containers=2\n",
+        )
+
+        etat = self.backend.beta_status()
+
+        self.assertEqual(etat["beta_commit"], "4f2a9c1")
+        self.assertEqual(etat["beta_branch"], "beta")
+        self.assertEqual(etat["stable_commit"], "0f0fa3d")
+        self.assertEqual(etat["beta_containers"], 2)
+        self.assertEqual(etat["error"], "")
+
+    def test_mode_local_refuse_sans_lecture(self):
+        self.backend._is_local_mode = lambda: True
+        appels = []
+        self.backend._exec_remote_capture = lambda *a, **k: appels.append(a)
+
+        etat = self.backend.beta_status()
+
+        self.assertIn("Serveur SSH", etat["error"])
+        self.assertEqual(appels, [])
+
+    def test_erreur_ssh_rend_une_erreur_lisible(self):
+        def echouer(*a, **k):
+            raise RuntimeError("connexion perdue")
+
+        self.backend._exec_remote_capture = echouer
+
+        etat = self.backend.beta_status()
+
+        self.assertIn("connexion perdue", etat["error"])
 
 
 if __name__ == "__main__":

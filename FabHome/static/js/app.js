@@ -47,9 +47,17 @@
         }
         return null;
     }
+    // Le tableau de bord configurable vit sur /tableau-de-bord ; l'accueil
+    // « / » est le lanceur. Toute navigation interne repasse par ce helper.
+    var DASHBOARD_PATH = '/tableau-de-bord';
+    function dashboardUrl(page, edit) {
+        var params = [];
+        if (page && page !== 1) params.push('page=' + page);
+        if (edit) params.push('edit=1');
+        return DASHBOARD_PATH + (params.length ? '?' + params.join('&') : '');
+    }
     function editUrl() {
-        var pg = PAGE_DATA.currentPage;
-        return pg && pg !== 1 ? '/?page=' + pg + '&edit=1' : '/?edit=1';
+        return dashboardUrl(PAGE_DATA.currentPage, true);
     }
     function normalizeHttpUrl(rawUrl, fallbackUrl) {
         var url = (rawUrl || '').trim();
@@ -156,9 +164,6 @@
     function clampAllListWidgets() {
         qsa('.gw-fabsuite-apps').forEach(function(el) {
             clampListWidget(el, '.suite-app-card');
-        });
-        qsa('.gw-calendar .calendar-events').forEach(function(el) {
-            clampListWidget(el, '.calendar-event');
         });
     }
     /* Les widgets à liste ajustent leurs items à leur hauteur réelle. */
@@ -506,12 +511,9 @@
         renderEmptyCells();
         updateUnplacedSection();
         try { sessionStorage.setItem('fh_edit', on ? '1' : '0'); } catch (e) {}
-        var pageParam = PAGE_DATA.currentPage && PAGE_DATA.currentPage !== 1 ? 'page=' + PAGE_DATA.currentPage : '';
-        if (on) {
-            history.replaceState(null, '', pageParam ? '/?' + pageParam + '&edit=1' : '/?edit=1');
-        } else {
-            history.replaceState(null, '', pageParam ? '/?' + pageParam : '/');
-        }
+        history.replaceState(
+            null, '', dashboardUrl(PAGE_DATA.currentPage, on)
+        );
     }
     if (editBtn) {
         editBtn.addEventListener('click', function () { setEditMode(!editMode); });
@@ -824,58 +826,12 @@
     /* -- Reglages -- */
     var settingsForm = qs('#settingsForm');
     if (settingsForm) {
-        // Toggle custom theme options visibility
-        var themeSelect = settingsForm.elements.theme;
-        if (themeSelect) {
-            themeSelect.addEventListener('change', function () {
-                var box = qs('#customThemeOptions');
-                if (box) box.style.display = themeSelect.value === 'custom' ? 'block' : 'none';
-            });
-        }
         settingsForm.addEventListener('submit', function (e) {
             e.preventDefault();
             var f = e.target;
-            var settingsBody = {
-                title: f.elements.title.value,
-                home_mode: f.elements.home_mode ? f.elements.home_mode.value : 'grid',
-                launchpad_vignette: f.elements.launchpad_vignette ? f.elements.launchpad_vignette.value : '80',
-                launchpad_blur: f.elements.launchpad_blur ? f.elements.launchpad_blur.value : '3',
-                launchpad_tint: f.elements.launchpad_tint ? f.elements.launchpad_tint.value : '30',
-                theme: f.elements.theme.value,
-                background_url: f.elements.background_url.value,
-                search_provider: f.elements.search_provider.value,
-                refresh_interval: f.elements.refresh_interval ? f.elements.refresh_interval.value : '30',
-                caldav_url: f.elements.caldav_url ? f.elements.caldav_url.value : '',
-                caldav_username: f.elements.caldav_username ? f.elements.caldav_username.value : '',
-                caldav_password: f.elements.caldav_password ? f.elements.caldav_password.value : '',
-                clear_caldav_password: f.elements.clear_caldav_password
-                    ? f.elements.clear_caldav_password.checked : false
-            };
-            if (f.elements.theme.value === 'custom') {
-                settingsBody.custom_accent = f.elements.custom_accent ? f.elements.custom_accent.value : '#ff6b35';
-                settingsBody.custom_bg = f.elements.custom_bg ? f.elements.custom_bg.value : '#0f0f1a';
-                settingsBody.custom_card_bg = f.elements.custom_card_bg ? f.elements.custom_card_bg.value : '#1a1a2e';
-                settingsBody.custom_text = f.elements.custom_text ? f.elements.custom_text.value : '#e0e0e0';
-            }
-            var widgetsBody = {
-                clock: { enabled: f.elements.clock_enabled.checked, config: {} },
-                search: { enabled: f.elements.search_enabled.checked, config: {} },
-                weather: {
-                    enabled: f.elements.weather_enabled.checked,
-                    config: {
-                        city: f.elements.weather_city.value,
-                        latitude: parseFloat(f.elements.weather_lat.value) || 48.69,
-                        longitude: parseFloat(f.elements.weather_lon.value) || 6.18
-                    }
-                },
-                health: { enabled: f.elements.health_enabled.checked, config: {} },
-                calendar: { enabled: true, config: {} }
-            };
-            Promise.all([
-                api('PUT', '/api/settings', settingsBody),
-                api('PUT', '/api/widgets', widgetsBody)
-            ]).then(function () { location.href = editUrl(); })
-              .catch(function (err) { showToast(err.message, 'error'); });
+            api('PUT', '/api/settings', { theme: f.elements.theme.value })
+                .then(function () { location.href = editUrl(); })
+                .catch(function (err) { showToast(err.message, 'error'); });
         });
     }
     /* -- Icon picker -- */
@@ -998,70 +954,6 @@
             }
         });
     }
-    /* -- Bibliothèque icônes dans les Réglages (onglet Icônes) -- */
-    function renderIconLibrarySettings(icons) {
-        var grid = qs('#iconLibraryGrid');
-        if (!grid) return;
-        if (!icons || icons.length === 0) {
-            grid.innerHTML = '<div class="col-12 text-muted small text-center py-3">Aucune icône uploadée.</div>';
-            return;
-        }
-        grid.innerHTML = icons.map(function (ic) {
-            return '<div class="col-3 col-md-2" style="text-align:center">' +
-                   '<div style="position:relative;display:inline-block">' +
-                   '<img src="' + escHtml(ic.url) + '" style="width:48px;height:48px;object-fit:contain;border-radius:8px;background:var(--fh-card-bg,#1e2533)">' +
-                   '<button type="button" class="btn btn-danger btn-sm icon-lib-delete" ' +
-                   'data-name="' + escHtml(ic.name) + '" ' +
-                   'style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;padding:0;font-size:10px;line-height:1;border-radius:50%">' +
-                   '\u00d7</button>' +
-                   '</div>' +
-                   '<div class="text-muted" style="font-size:.6rem;word-break:break-all;margin-top:2px">' + escHtml(ic.name) + '</div>' +
-                   '</div>';
-        }).join('');
-    }
-    var stIconsTab = qs('[data-bs-target="#stIcons"]');
-    if (stIconsTab) {
-        stIconsTab.addEventListener('shown.bs.tab', function () {
-            fetch('/api/icons')
-                .then(function (r) { return r.json(); })
-                .then(function (d) { renderIconLibrarySettings(d.icons); })
-                .catch(function () {});
-        });
-    }
-    /* Upload depuis l'onglet Icônes des Réglages */
-    var libUpload = qs('#libraryIconUpload');
-    if (libUpload) {
-        libUpload.addEventListener('change', function () {
-            var file = libUpload.files[0];
-            if (!file) return;
-            var formData = new FormData();
-            formData.append('file', file);
-            fetch('/api/upload/icon', { method: 'POST', body: formData })
-                .then(function (r) { return r.json(); })
-                .then(function (d) {
-                    if (d.error) { showToast(d.error, 'error'); return; }
-                    showToast('Icône ajoutée', 'success');
-                    fetch('/api/icons').then(function (r) { return r.json(); }).then(function (d2) { renderIconLibrarySettings(d2.icons); });
-                })
-                .catch(function (err) { showToast('Erreur : ' + err.message, 'error'); });
-            libUpload.value = '';
-        });
-    }
-    /* Suppression depuis l'onglet Icônes */
-    document.addEventListener('click', function (e) {
-        var btn = e.target.closest('.icon-lib-delete');
-        if (!btn) return;
-        var name = btn.dataset.name;
-        if (!name || !confirm('Supprimer cette icône ?')) return;
-        fetch('/api/icons/' + encodeURIComponent(name), { method: 'DELETE' })
-            .then(function (r) { return r.json(); })
-            .then(function (d) {
-                if (d.error) { showToast(d.error, 'error'); return; }
-                showToast('Icône supprimée', 'success');
-                fetch('/api/icons').then(function (r) { return r.json(); }).then(function (d2) { renderIconLibrarySettings(d2.icons); });
-            })
-            .catch(function (err) { showToast('Erreur : ' + err.message, 'error'); });
-    });
     /* -- Fetch favicon -- */
     var fetchFavBtn = qs('#fetchFavicon');
     if (fetchFavBtn) {
@@ -1079,25 +971,6 @@
                     iconInput.value = d.icon;
                 })
                 .catch(function (err) { showToast('Erreur : ' + err.message, 'error'); });
-        });
-    }
-    /* -- Upload fond d'ecran -- */
-    var bgUpload = qs('#bgUploadInput');
-    if (bgUpload) {
-        bgUpload.addEventListener('change', function () {
-            var file = bgUpload.files[0];
-            if (!file) return;
-            var formData = new FormData();
-            formData.append('file', file);
-            fetch('/api/upload/background', { method: 'POST', body: formData })
-                .then(function (r) { return r.json(); })
-                .then(function (d) {
-                    if (d.error) { showToast(d.error, 'error'); return; }
-                    var urlInput = qs('#settingsForm input[name="background_url"]');
-                    if (urlInput) urlInput.value = d.url;
-                })
-                .catch(function (err) { showToast('Erreur upload : ' + err.message, 'error'); });
-            bgUpload.value = '';
         });
     }
     /* -- Export / Import config -- */
@@ -1132,7 +1005,7 @@
                 try {
                     var data = JSON.parse(ev.target.result);
                     api('POST', '/api/config/import', data)
-                        .then(function () { location.href = '/'; })
+                        .then(function () { location.href = dashboardUrl(1, false); })
                         .catch(function (err) { showToast('Erreur import : ' + err.message, 'error'); });
                 } catch (ex) {
                     showToast('Fichier JSON invalide', 'error');
@@ -1144,12 +1017,9 @@
     }
     /* -- Pages (CRUD) -- */
     var pageModal = null;
-    var serviceModal = null;
     function initExtraModals() {
         var pm = qs('#pageModal');
-        var sm = qs('#serviceModal');
         if (pm && typeof bootstrap !== 'undefined' && !pageModal) pageModal = new bootstrap.Modal(pm);
-        if (sm && typeof bootstrap !== 'undefined' && !serviceModal) serviceModal = new bootstrap.Modal(sm);
     }
     function openPageModal(pageId) {
         initExtraModals();
@@ -1179,57 +1049,6 @@
             var eid = f.dataset.editId;
             var p = eid ? api('PUT', '/api/pages/' + eid, body)
                         : api('POST', '/api/pages', body);
-            p.then(function () { location.href = editUrl(); })
-             .catch(function (err) { showToast(err.message, 'error'); });
-        });
-    }
-    /* -- Services (CRUD) -- */
-    function openServiceModal(svcId) {
-        initExtraModals();
-        if (!serviceModal) return;
-        var form = qs('#serviceForm');
-        var title = qs('#serviceModalTitle');
-        var svc = svcId
-            ? PAGE_DATA.services.find(function (s) { return s.id === svcId; })
-            : null;
-        if (svcId) {
-            title.textContent = 'Modifier le service';
-            form.dataset.editId = svcId;
-            form.elements.name.value = svc ? svc.name : '';
-            form.elements.type.value = svc ? svc.type : 'generic';
-            form.elements.url.value = svc ? svc.url : '';
-        } else {
-            title.textContent = 'Ajouter un service';
-            delete form.dataset.editId;
-            form.reset();
-        }
-        form.elements.api_key.value = '';
-        form.elements.api_key.placeholder = (svc && svc.has_api_key)
-            ? 'Définie — laisser vide pour conserver'
-            : 'Clé API';
-        if (form.elements.clear_api_key) form.elements.clear_api_key.checked = false;
-        var clearRow = qs('#clearApiKeyRow');
-        if (clearRow) {
-            clearRow.style.display = (svc && svc.has_api_key) ? '' : 'none';
-        }
-        serviceModal.show();
-    }
-    var serviceForm = qs('#serviceForm');
-    if (serviceForm) {
-        serviceForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var f = e.target;
-            var body = {
-                name: f.elements.name.value,
-                type: f.elements.type.value,
-                url: f.elements.url.value,
-                api_key: f.elements.api_key.value,
-                clear_api_key: f.elements.clear_api_key
-                    ? f.elements.clear_api_key.checked : false
-            };
-            var eid = f.dataset.editId;
-            var p = eid ? api('PUT', '/api/services/' + eid, body)
-                        : api('POST', '/api/services', body);
             p.then(function () { location.href = editUrl(); })
              .catch(function (err) { showToast(err.message, 'error'); });
         });
@@ -1818,21 +1637,6 @@
                         .catch(function (err) { showToast(err.message, 'error'); });
                 }
                 break;
-            case 'new-service':
-                if (settingsModal) settingsModal.hide();
-                setTimeout(function() { openServiceModal(null); }, 350);
-                break;
-            case 'edit-service':
-                if (settingsModal) settingsModal.hide();
-                setTimeout(function() { openServiceModal(id); }, 350);
-                break;
-            case 'delete-service':
-                if (confirm('Supprimer ce service ?')) {
-                    api('DELETE', '/api/services/' + id)
-                        .then(function () { location.href = editUrl(); })
-                        .catch(function (err) { showToast(err.message, 'error'); });
-                }
-                break;
         }
     });
     
@@ -1851,33 +1655,6 @@
     setInterval(loadWeather, 1800000);
     loadHealth();
     setInterval(loadHealth, 30000);
-    // ── Grid Widget live updates ──
-    function loadGridWidgetCalendars() {
-        qsa('.grid-widget-card[data-widget-type="calendar"]').forEach(function(card) {
-            var eventsDiv = card.querySelector('.gw-calendar-events');
-            if (!eventsDiv) return;
-            api('GET', '/api/calendar/events')
-                .then(function (data) {
-                    if (!data.events || data.events.length === 0) {
-                        eventsDiv.innerHTML = '<div class="calendar-empty">Aucun événement à venir</div>';
-                        return;
-                    }
-                    eventsDiv.innerHTML = data.events.slice(0, 8).map(function (ev) {
-                        var html = '<div class="calendar-event">';
-                        html += '<div class="calendar-event-title">' + escHtml(ev.title || 'Sans titre') + '</div>';
-                        if (ev.start) html += '<div class="calendar-event-time"><i class="bi bi-clock"></i> ' + escHtml(ev.start) + '</div>';
-                        if (ev.location) html += '<div class="calendar-event-location"><i class="bi bi-geo-alt"></i> ' + escHtml(ev.location) + '</div>';
-                        html += '</div>';
-                        return html;
-                    }).join('');
-                })
-                .catch(function () {
-                    eventsDiv.innerHTML = '<div class="calendar-empty">Erreur de chargement</div>';
-                });
-        });
-    }
-    loadGridWidgetCalendars();
-    setInterval(loadGridWidgetCalendars, 300000);
     // ── Grid Widget service live updates ──
     function loadGridWidgetServices() {
         qsa('.gw-service').forEach(function(el) {
@@ -1950,7 +1727,7 @@
                 var profileId = this.getAttribute('data-profile-id');
                 api('POST', '/api/profiles/switch', { profile_id: parseInt(profileId) })
                     .then(function () {
-                        window.location.href = '/';
+                        window.location.href = dashboardUrl(1, false);
                     })
                     .catch(function (e) {
                         showToast('Erreur changement profil: ' + e.message, 'error');
@@ -2418,137 +2195,6 @@
         initLaunchpadFavicons();
         refreshLaunchpadUpdates(false);
     }
-
-    /* -- Illustrations des cartes FabSuite -- */
-    var launchpadVisualInputs = [
-        ['[data-launchpad-vignette]', '[data-launchpad-vignette-value]', ' %',
-            '--launchpad-app-vignette', function (value) { return String(value / 100); }],
-        ['[data-launchpad-blur]', '[data-launchpad-blur-value]', ' px',
-            '--launchpad-app-blur', function (value) { return value + 'px'; }],
-        ['[data-launchpad-tint]', '[data-launchpad-tint-value]', ' %',
-            '--launchpad-app-tint', function (value) { return String(value / 100); }]
-    ];
-    var launchpadRoot = qs('.launchpad');
-    launchpadVisualInputs.forEach(function (entry) {
-        var input = qs(entry[0]);
-        if (!input) return;
-        var output = qs(entry[1]);
-        var sync = function () {
-            var value = Number(input.value);
-            if (!isFinite(value)) return;
-            if (output) output.textContent = input.value + entry[2];
-            if (launchpadRoot) launchpadRoot.style.setProperty(entry[3], entry[4](value));
-        };
-        input.addEventListener('input', sync);
-        sync();
-    });
-    function applySuiteAppBackground(appId, url, opacity) {
-        var tile = qs('.launchpad-app[data-suite-app-id="' + appId + '"]');
-        if (!tile) return;
-        if (url) tile.style.setProperty('--launchpad-app-bg', 'url("' + url + '")');
-        tile.style.setProperty('--launchpad-app-bg-opacity', String(Number(opacity) / 100));
-    }
-    qsa('[data-app-bg-row]').forEach(function (row) {
-        var appId = row.getAttribute('data-app-id');
-        var fileInput = qs('[data-app-bg-file]', row);
-        var slider = qs('[data-app-bg-opacity]', row);
-        var output = qs('[data-app-bg-opacity-value]', row);
-        var removeBtn = qs('[data-app-bg-remove]', row);
-        var thumb = qs('.launchpad-bg-thumb', row);
-        var labelText = qs('[data-app-bg-label]', row);
-        var status = qs('[data-app-bg-status]', row);
-        var currentUrl = row.getAttribute('data-bg-url') || '';
-
-        function setBusy(busy) {
-            [fileInput, slider, removeBtn].forEach(function (el) {
-                if (el) el.disabled = !!busy;
-            });
-        }
-        function setStatus(message, isError) {
-            if (!status) return;
-            status.textContent = message || '';
-            status.classList.toggle('is-error', !!isError);
-        }
-        function showResult(payload, message) {
-            currentUrl = payload.background_url;
-            if (thumb) thumb.style.backgroundImage = 'url("' + currentUrl + '")';
-            if (slider) slider.value = payload.background_opacity;
-            if (output) output.textContent = payload.background_opacity + ' %';
-            if (labelText) labelText.textContent = payload.background_custom ? 'Changer' : 'Choisir';
-            if (removeBtn) removeBtn.hidden = !payload.background_custom;
-            row.setAttribute('data-bg-url', currentUrl);
-            applySuiteAppBackground(appId, currentUrl, payload.background_opacity);
-            setStatus(message, false);
-        }
-        if (fileInput) {
-            fileInput.addEventListener('change', function () {
-                var file = fileInput.files[0];
-                if (!file) return;
-                if (file.size > 2 * 1024 * 1024) {
-                    setStatus('Image trop volumineuse (max 2 Mo).', true);
-                    fileInput.value = '';
-                    return;
-                }
-                var formData = new FormData();
-                formData.append('file', file);
-                if (slider) formData.append('opacity', slider.value);
-                setBusy(true);
-                setStatus('Envoi de l’image…', false);
-                fetch('/api/suite/apps/' + appId + '/background', {
-                    method: 'POST',
-                    body: formData
-                }).then(function (r) {
-                    return r.json().catch(function () { return {}; })
-                        .then(function (d) {
-                            if (!r.ok) throw new Error(d.error || 'Envoi impossible');
-                            return d;
-                        });
-                }).then(function (payload) {
-                    showResult(payload, 'Illustration enregistrée.');
-                }).catch(function (err) {
-                    setStatus(err.message, true);
-                }).then(function () {
-                    setBusy(false);
-                    fileInput.value = '';
-                });
-            });
-        }
-        if (slider) {
-            slider.addEventListener('input', function () {
-                if (output) output.textContent = slider.value + ' %';
-                applySuiteAppBackground(appId, currentUrl, slider.value);
-            });
-            slider.addEventListener('change', function () {
-                setBusy(true);
-                setStatus('Enregistrement…', false);
-                api('PUT', '/api/suite/apps/' + appId + '/background', {
-                    opacity: Number(slider.value)
-                }).then(function (payload) {
-                    if (output) output.textContent = payload.background_opacity + ' %';
-                    applySuiteAppBackground(appId, currentUrl, payload.background_opacity);
-                    setStatus('Opacité enregistrée.', false);
-                }).catch(function (err) {
-                    setStatus(err.message, true);
-                }).then(function () {
-                    setBusy(false);
-                });
-            });
-        }
-        if (removeBtn) {
-            removeBtn.addEventListener('click', function () {
-                setBusy(true);
-                setStatus('Retrait…', false);
-                api('DELETE', '/api/suite/apps/' + appId + '/background')
-                    .then(function (payload) {
-                        showResult(payload, 'Illustration par défaut rétablie.');
-                    }).catch(function (err) {
-                        setStatus(err.message, true);
-                    }).then(function () {
-                        setBusy(false);
-                    });
-            });
-        }
-    });
 
     initSuiteNotificationPanel();
 

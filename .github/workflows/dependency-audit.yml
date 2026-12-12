@@ -1,0 +1,46 @@
+name: Audit des dependances
+
+# Controle hebdomadaire des vulnerabilites connues dans les dependances des
+# cinq applications (pip-audit + constraints.txt).
+#
+# Ce workflow ne se declenche PAS sur les pull requests : une faille publiee
+# dans une dependance tierce ne doit pas bloquer une correction en cours. Il
+# tourne seul, le lundi a 6h UTC, et echoue uniquement sur ses propres
+# resultats. Le lancement manuel reste possible depuis l'onglet Actions.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    name: pip-audit (cinq applications)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Installer pip-audit
+        run: python3 -m pip install --disable-pip-version-check pip-audit
+
+      - name: Controler les exigences
+        # Meme fichier de contraintes que les images Docker : l'audit porte
+        # sur les versions reellement installees, pas sur les plages ouvertes.
+        run: |
+          set -euo pipefail
+          for app in FabHome Fabtrack PretGo FabBoard FabInventory/FabInventory; do
+            echo "::group::${app}/requirements.txt"
+            python3 -m pip_audit \
+              -r "${app}/requirements.txt" \
+              -c constraints.txt \
+              --progress-spinner off
+            echo "::endgroup::"
+          done

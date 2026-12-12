@@ -9,17 +9,29 @@ import models
 from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 from routes.api_suite import gui_launcher_command
+from routes.launcher import _url_origin, _window_targets
 
 bp = Blueprint('pages', __name__)
 
 UPLOAD_DIR = os.path.join(os.environ.get('FABHOME_DATA', 'data'), 'uploads')
 
 
-def _settings_for_view(settings):
-    """Copie des réglages sans secret, avec un marqueur de présence."""
-    view = dict(settings)
-    view['has_caldav_password'] = bool(view.pop('caldav_password', ''))
-    return view
+@bp.app_template_filter('window_target')
+def window_target(url, targets=None):
+    """Cible d'un lien : fenêtre nommée si l'URL est une app de la suite."""
+    if not url or not targets:
+        return '_blank'
+    return targets.get(_url_origin(url), '_blank')
+
+THEME_LABELS = {
+    'auto': 'Auto (système)',
+    'nord': 'Nord',
+    'dracula': 'Dracula',
+    'ocean': 'Océan',
+    'forest': 'Forêt',
+    'sunset': 'Coucher de soleil',
+    'custom': 'Personnalisé',
+}
 
 
 def _services_for_view(services):
@@ -32,7 +44,7 @@ def _services_for_view(services):
     return view
 
 
-@bp.route('/')
+@bp.route('/tableau-de-bord')
 def index():
     # Le mode edition modifie la configuration : il demande une connexion.
     if request.args.get('edit') and not session.get('admin_logged_in'):
@@ -51,11 +63,15 @@ def index():
 
     services = models.get_services()
     services_view = _services_for_view(services)
-    settings_view = _settings_for_view(settings)
     profiles = models.get_profiles()
     current_profile = models.get_profile(profile_id)
     grid_widgets = models.get_grid_widgets(page_id)
     suite_apps = models.get_suite_apps()
+    suite_window_targets = _window_targets([
+        {'app_id': app['app_id'],
+         'url': (app.get('browser_url') or app.get('url') or '')}
+        for app in suite_apps
+    ])
     home_mode = settings.get('home_mode', 'grid')
     if home_mode not in ('launchpad', 'grid'):
         home_mode = 'grid'
@@ -65,15 +81,18 @@ def index():
         1 for app in launchpad_apps if app['status'] == 'running')
 
     return render_template('index.html',
-                           settings=settings_view, groups=groups, widgets=widgets,
+                           settings=settings, groups=groups, widgets=widgets,
+                           theme_labels=THEME_LABELS,
                            pages=pages, current_page=page_id,
                            services=services_view,
                            profiles=profiles,
                            current_profile=current_profile,
                            grid_widgets=grid_widgets,
                            suite_apps=suite_apps,
+                           suite_window_targets=suite_window_targets,
                            launchpad_apps=launchpad_apps,
                            launchpad_online=launchpad_online,
+                           suite_blur_default=models.SUITE_BLUR_DEFAULT,
                            home_mode=home_mode,
                            suite_gui_command=gui_launcher_command(),
                            groups_json=json.dumps(groups),

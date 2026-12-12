@@ -1,0 +1,5 @@
+.env
+credentials*.json
+session*.json
+*.token.json
+__pycache__/

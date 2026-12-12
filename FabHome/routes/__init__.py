@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.21.0"
+APP_VERSION = "1.42.0"
 
 
 def get_current_profile_id():
@@ -25,6 +25,7 @@ def _check_health():
 
 def register_blueprints(app):
     """Importe et enregistre tous les blueprints auprès de l'application Flask."""
+    from routes.launcher import bp as launcher_bp
     from routes.pages import bp as pages_bp
     from routes.api_profiles import bp as api_profiles_bp
     from routes.api_dashboard import bp as api_dashboard_bp
@@ -32,8 +33,14 @@ def register_blueprints(app):
     from routes.api_config import bp as api_config_bp
     from routes.api_utils import bp as api_utils_bp
     from routes.api_suite import bp as api_suite_bp
+    from routes.tls_access import bp as tls_access_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
+    from fabsuite_core.profile import create_profile_blueprint
+    from fabsuite_core.sso_mode import init_sso_mode
 
+    # Le lanceur occupe l'accueil ; le tableau de bord configurable vit sur
+    # /tableau-de-bord et garde ses pages, groupes et widgets.
+    app.register_blueprint(launcher_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(api_profiles_bp)
     app.register_blueprint(api_dashboard_bp)
@@ -41,6 +48,7 @@ def register_blueprints(app):
     app.register_blueprint(api_config_bp)
     app.register_blueprint(api_utils_bp)
     app.register_blueprint(api_suite_bp)
+    app.register_blueprint(tls_access_bp)
 
     # Blueprint FabLab Suite (manifest + health de FabHome lui-même)
     fabsuite_bp = create_fabsuite_blueprint(
@@ -55,6 +63,15 @@ def register_blueprints(app):
         health_fn=_check_health,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION

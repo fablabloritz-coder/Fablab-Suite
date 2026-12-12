@@ -1,158 +1,63 @@
 <!DOCTYPE html>
 <html lang="fr" data-bs-theme="{{ 'light' if settings.get('theme') == 'light' else 'dark' }}"
-      data-fh-theme="{{ settings.get('theme', 'dark') }}"
+      data-fh-theme="{{ settings.get('theme', 'auto') }}"
       {% if settings.get('theme') == 'custom' %}style="--fh-custom-accent:{{ settings.get('custom_accent', '#ff6b35') }};--fh-custom-bg:{{ settings.get('custom_bg', '#0f0f1a') }};--fh-custom-card-bg:{{ settings.get('custom_card_bg', '#1a1a2e') }};--fh-custom-text:{{ settings.get('custom_text', '#e0e0e0') }}"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{ csrf_script }}
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
-    <title>{{ settings.get('title', 'FabHome') }}</title>
+    <script>
+        /* Même clé « theme » que le lanceur : Auto suit le système ici aussi. */
+        (function () {
+            if (document.documentElement.getAttribute('data-fh-theme')
+                    !== 'auto') return;
+            var media = window.matchMedia
+                ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+            document.documentElement.setAttribute(
+                'data-bs-theme', media && media.matches ? 'dark' : 'light');
+        })();
+    </script>
+    <link rel="icon" type="image/png" sizes="256x256"
+          href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-256.png') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <meta name="theme-color" content="#2563eb">
+    <title>{% block title %}{{ settings.get('title', 'Accueil') }}{% endblock %} · FabHome</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/style.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
+{# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
+{% include "fabsuite_sso/bandeau.html" %}
     {% block content %}{% endblock %}
     <!-- Toast container -->
     <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" style="z-index:9999;"></div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
-    <!-- Modal Nouveautés (affiché une fois par version) -->
-    <div class="modal fade" id="updatesModal" tabindex="-1" aria-labelledby="updatesModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="updatesModalLabel">
-                        <i class="bi bi-stars me-2 text-primary"></i>Nouveautés de la mise à jour
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="small text-muted mb-3">
-                        Historique des evolutions (de la plus recente a la plus ancienne).
-                    </div>
-                    <div id="updatesTimeline"></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">J'ai compris</button>
-                </div>
-            </div>
-        </div>
-    </div>
+    {# Modal Nouveautés FabHome, partagé avec le lanceur. #}
+    {% include "_nouveautes.html" %}
 
-    <!-- Footer -->
-    <footer class="text-center text-muted py-2 mt-2" style="font-size:0.75rem;">
-        <a href="#" class="text-muted text-decoration-none" onclick="showUpdatesModal(); return false;">
-            <i class="bi bi-stars me-1"></i>Voir les nouveautés
-        </a>
+    <!-- Pied de page : une marque à gauche, la version et Nouveautés à droite. -->
+    <footer class="fh-pied">
+        <div class="fh-pied-boite">
+            <span class="fh-pied-marque">FabLab Suite &middot; L'INCUBATEUR Loritz'Labs</span>
+            <span class="fh-pied-fin">
+                <span class="fh-pied-version">v{{ app_version }}</span>
+                <a class="fh-pied-lien" href="#" onclick="showUpdatesModal(); return false;">
+                    <i class="bi bi-stars" aria-hidden="true"></i> Nouveautés
+                </a>
+            </span>
+        </div>
     </footer>
 
-    <script>
-    (function() {
-        const STORAGE_KEY = 'fabhome:last_seen_release';
-
-        function releaseEntries(info) {
-            if (Array.isArray(info.history) && info.history.length) {
-                return info.history;
-            }
-            if (info.version || info.date || info.title || Array.isArray(info.notes)) {
-                return [{
-                    version: info.version || '',
-                    date: info.date || '',
-                    title: info.title || '',
-                    notes: Array.isArray(info.notes) ? info.notes : [],
-                }];
-            }
-            return [];
-        }
-
-        function releaseSignature(info) {
-            const entries = releaseEntries(info);
-            return entries.map((entry) => {
-                const notes = Array.isArray(entry.notes) ? entry.notes.join('||') : '';
-                return `${entry.version || ''}|${entry.date || ''}|${entry.title || ''}|${notes}`;
-            }).join('###');
-        }
-
-        function fillModal(info) {
-            const timeline = document.getElementById('updatesTimeline');
-            if (!timeline) return false;
-
-            const entries = releaseEntries(info);
-            if (!entries.length) {
-                timeline.innerHTML = '<div class="alert alert-light mb-0">Aucune note de mise a jour disponible.</div>';
-                return true;
-            }
-
-            timeline.innerHTML = entries.map((entry) => {
-                const datePart = entry.date || 'Date non renseignee';
-                const versionPart = entry.version ? `Version ${entry.version}` : 'Mise a jour';
-                // `url` n'est présent dans le JSON que pour les versions publiées.
-                const releaseUrl = entry.url || '';
-                const notes = Array.isArray(entry.notes) ? entry.notes : [];
-                const notesHtml = notes.length
-                    ? notes.map(n => `<li class="mb-2">${n}</li>`).join('')
-                    : '<li class="text-muted">Aucun detail fourni.</li>';
-
-                return `
-                    <section class="border-start border-4 border-primary-subtle bg-light-subtle rounded-3 p-3 mb-3">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                            <span class="badge text-bg-primary">${datePart}</span>
-                            <span class="small text-muted">${versionPart}</span>
-                            ${releaseUrl ? `<a class="small ms-auto" href="${releaseUrl}" target="_blank" rel="noopener">Voir la release</a>` : ''}
-                            ${entry.title ? `<div class="small text-muted w-100">${entry.title}</div>` : ''}
-                        </div>
-                        <ul class="mb-0">${notesHtml}</ul>
-                    </section>
-                `;
-            }).join('');
-            return true;
-        }
-
-        async function loadReleaseNotes() {
-            const resp = await fetch(`{{ url_for('static', filename='release-notes.json') }}?_v=${Date.now()}`);
-            if (!resp.ok) throw new Error('release-notes.json inaccessible');
-            return resp.json();
-        }
-
-        async function maybeShowUpdatesModal() {
-            try {
-                const info = await loadReleaseNotes();
-                const currentSignature = releaseSignature(info);
-                const stored = localStorage.getItem(STORAGE_KEY);
-                if (stored === currentSignature) return;
-                if (!fillModal(info)) return;
-                const modalEl = document.getElementById('updatesModal');
-                if (!modalEl) return;
-                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-                modalEl.addEventListener('hidden.bs.modal', () => {
-                    try { localStorage.setItem(STORAGE_KEY, currentSignature); } catch (_) {}
-                }, { once: true });
-                modal.show();
-            } catch (_) {}
-        }
-
-        window.showUpdatesModal = async function() {
-            try {
-                const info = await loadReleaseNotes();
-                fillModal(info);
-                const modalEl = document.getElementById('updatesModal');
-                if (!modalEl) return;
-                bootstrap.Modal.getOrCreateInstance(modalEl).show();
-            } catch (_) {}
-        };
-
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', maybeShowUpdatesModal);
-        } else {
-            maybeShowUpdatesModal();
-        }
-    })();
-    </script>
+    <script src="{{ static_asset('js/suite-tabs.js') }}"></script>
 
     {% block extra_js %}{% endblock %}
 </body>

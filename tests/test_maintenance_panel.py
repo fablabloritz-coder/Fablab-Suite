@@ -26,6 +26,14 @@ import fabsuite_ssh_gui
 from support_env import BASH, exiger_shell_posix
 
 
+def _sans_moteur(commande):
+    """Le GUI prefixe Docker du choix du moteur : le faux lit la commande nue."""
+    debut = commande.find("fi; ")
+    if commande.startswith("if [ -z ") and debut != -1:
+        return commande[debut + len("fi; "):]
+    return commande
+
+
 class MaintenanceBackendTest(unittest.TestCase):
     def setUp(self):
         self.backend = fabsuite_ssh_gui.FabSuiteBackend()
@@ -48,6 +56,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         )
 
     def _exec_capture(self, command, timeout_sec=180):
+        command = _sans_moteur(command)
         self.commands.append(command)
         if "docker system df --format" in command:
             sortie = "\n".join(
@@ -134,6 +143,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_etats_vides_et_erreurs_partielles_ne_bloquent_pas_le_statut(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "docker indisponible"
@@ -197,6 +207,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         appels = []
 
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             appels.append(command)
             if "docker system df --format" in command:
                 return 0, json.dumps(
@@ -222,6 +233,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_docker_df_tabulaire_utilise_le_fallback_compatibilite(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "template parsing error"
@@ -247,6 +259,7 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_docker_df_sortie_illisible_reste_affichable(self):
         def capture(command, timeout_sec=180):
+            command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
                 return 1, "template parsing error"
@@ -294,6 +307,19 @@ class MaintenanceBackendTest(unittest.TestCase):
 
     def test_parse_backup_report_absent(self):
         self.assertIsNone(self.backend._parse_backup_report("bruit\n"))
+
+    def test_parse_backup_report_compte_les_snapshots_mis_de_cote(self):
+        etat = self.backend._parse_backup_report(
+            "[report] snapshots: 2 (2 valide(s), 0 invalide(s))\n"
+            "[report] mis de cote: 5 snapshot(s)\n"
+            "[report] ecarte: suite-2026-12-05-092427\n"
+            "[report] statut: ok\n"
+        )
+
+        self.assertEqual(etat["valid"], 2)
+        self.assertEqual(etat["invalid"], 0)
+        self.assertEqual(etat["quarantined"], 5)
+        self.assertEqual(etat["status"], "ok")
 
 
 class MaintenanceHelperReadonlyTest(unittest.TestCase):
@@ -420,15 +446,16 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
 
 
 class MaintenanceMarkupTest(unittest.TestCase):
-    def test_carte_est_sous_monitoring_et_sans_action_destructive(self):
+    def test_carte_est_dans_sante_et_sans_action_destructive(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         debut = html.index('id="maintenanceCard"')
-        fin = html.index("<!-- Sauvegarde / restauration -->", debut)
+        fin = html.index("<!-- Journal replie -->", debut)
         section = html[debut:fin]
 
-        self.assertLess(
-            html.index("<!-- Phase 3 : Monitoring -->"), debut
-        )
+        # La refonte range la carte dans la vue Sante, avec les cartes de
+        # synthese ; elle ne vit plus sous la phase Monitoring de l'onglet SSH.
+        self.assertLess(html.index('id="view-sante"'), debut)
+        self.assertLess(debut, html.index('id="view-installation"'))
         self.assertIn("maintenanceRefresh", section)
         self.assertIn("Applications", section)
         self.assertIn("Timers", section)

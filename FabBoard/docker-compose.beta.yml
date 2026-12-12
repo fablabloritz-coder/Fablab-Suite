@@ -1,0 +1,23 @@
+# Canal beta — surcouche de ./FabBoard/docker-compose.yml.
+#
+# Utilisee UNIQUEMENT par fabsuite_beta.sh (branche beta, dossier
+# $HOME/fablab-suite-beta). Le stable lance docker-compose.yml seul : ce
+# fichier ne change rien pour lui.
+#
+# Les ports viennent de l'environnement beta (ceux du stable + 100) ; le nom
+# du conteneur change pour ne jamais entrer en conflit avec le stable.
+services:
+  fabboard:
+    container_name: fabboard-beta
+    environment:
+      FABSUITE_CHANNEL: beta
+
+networks:
+  # Plage propre au canal beta : 10.83.21.0/24 a 10.83.25.0/24.
+  # Le stable garde 10.83.1.0/24 a 10.83.5.0/24 : les deux canaux peuvent
+  # donc tourner sur le meme moteur Docker sans « Pool overlaps ».
+  # Tout reste dans 10.83.0.0/16, la valeur par defaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: 10.83.24.0/24

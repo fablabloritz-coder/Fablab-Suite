@@ -192,7 +192,7 @@ function applyFilters() {
                 const maxRef = m.quantite_maximum || (m.quantite_minimum * 3);
                 const pct = Math.min(100, Math.round((m.quantite_actuelle / maxRef) * 100));
                 const barColor = m.stock_status === 'critique' ? '#dc3545' :
-                                 m.stock_status === 'alerte' ? '#ffc107' : '#198754';
+                                 m.stock_status === 'alerte' ? '#ffc107' : '#16A34A';
                 jaugeHtml = '<div class="progress mt-2" style="height:6px;">' +
                     '<div class="progress-bar" style="width:' + pct + '%;background:' + barColor + ';"></div></div>';
             }

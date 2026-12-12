@@ -3,11 +3,11 @@ PretGo v1.10.2 — Enregistrement des blueprints.
 """
 
 from database import get_setting
-from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
+from utils import get_app_db, retard_pret, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.17.0"
+APP_VERSION = "1.33.13"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -33,24 +33,16 @@ def _widget_overdue_loans():
     conn = get_app_db()
     prets = conn.execute('''
         SELECT p.id, p.date_emprunt, p.duree_pret_heures, p.duree_pret_jours,
-               p.date_retour_prevue, p.descriptif_objets,
+               p.date_retour_prevue, p.descriptif_objets, p.type_duree,
                pe.nom, pe.prenom
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
     ''').fetchall()
 
-    duree_defaut = float(get_setting('duree_alerte_defaut', '7'))
-    unite_defaut = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
-
     items = []
     for p in prets:
-        est_depasse, heures = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_defaut, _unite_defaut=unite_defaut,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        est_depasse, heures = retard_pret(p)
         if est_depasse:
             jours = int(heures // 24)
             label = p['descriptif_objets'] or "Matériel"
@@ -93,24 +85,16 @@ def _get_notifications():
     conn = get_app_db()
     prets = conn.execute('''
         SELECT p.id, p.date_emprunt, p.duree_pret_heures, p.duree_pret_jours,
-               p.date_retour_prevue, p.descriptif_objets,
+               p.date_retour_prevue, p.descriptif_objets, p.type_duree,
                pe.nom, pe.prenom
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
     ''').fetchall()
 
-    duree_defaut = float(get_setting('duree_alerte_defaut', '7'))
-    unite_defaut = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
-
     notifs = []
     for p in prets:
-        est_depasse, heures = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_defaut, _unite_defaut=unite_defaut,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        est_depasse, heures = retard_pret(p)
         if est_depasse:
             jours = int(heures // 24)
             notifs.append(notification(
@@ -157,20 +141,30 @@ def _check_health():
 def register_blueprints(app):
     """Importe et enregistre tous les blueprints auprès de l'application Flask."""
     from routes.core import bp as core_bp
+    from routes.password_reset import bp as password_reset_bp
+    from routes.tournee import bp as tournee_bp
+    from routes.api_pronote import bp as api_pronote_bp, warn_if_token_missing
     from routes.prets import bp as prets_bp
     from routes.reservations import bp as reservations_bp
     from routes.personnes import bp as personnes_bp
+    from routes.annuaire import bp as annuaire_bp
     from routes.inventaire import bp as inventaire_bp
     from routes.admin import bp as admin_bp
     from routes.liste_rouge import bp as liste_rouge_bp
     from routes.api import bp as api_bp
     from routes.export import bp as export_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
+    from fabsuite_core.profile import create_profile_blueprint
+    from fabsuite_core.sso_mode import init_sso_mode
 
     app.register_blueprint(core_bp)
+    app.register_blueprint(password_reset_bp)
+    app.register_blueprint(tournee_bp)
+    app.register_blueprint(api_pronote_bp)
     app.register_blueprint(prets_bp)
     app.register_blueprint(reservations_bp)
     app.register_blueprint(personnes_bp)
+    app.register_blueprint(annuaire_bp)
     app.register_blueprint(inventaire_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(liste_rouge_bp)
@@ -205,6 +199,19 @@ def register_blueprints(app):
         health_fn=_check_health,
     )
     app.register_blueprint(fabsuite_bp)
+
+    # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
+    # changement de profil. Inerte tant que le gabarit n'est pas inclus.
+    app.register_blueprint(create_profile_blueprint())
+
+    # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
+    # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour
+    # passer avant le contrôle CSRF sur un POST /admin/login.
+    init_sso_mode(app)
+
+    # Démarrage sans jeton autorisé : l'API inter-apps sera en 503, mais PretGo
+    # continue de servir et le journal explique comment le jeton est géré.
+    warn_if_token_missing(app)
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION

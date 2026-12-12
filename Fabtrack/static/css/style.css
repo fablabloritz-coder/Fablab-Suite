@@ -1,29 +1,34 @@
 /* ==============================================
    FABTRACK — Suivi de Consommation Fablab
    CSS personnalisé (Bootstrap 5.3 override)
-   Theme: Orange industriel
+   Thème : vert FabTrack (« vert propre »)
    ============================================== */
 
 :root {
-    --ft-primary: #e67e22;
-    --ft-primary-dark: #d35400;
-    --ft-primary-light: #fef3e2;
+    /* Palette « vert propre » de FabTrack (maquette validée) :
+       action principale #0E7C5A, action secondaire #16A34A,
+       surfaces teintées #EDF3EF, accents #8FD9B6. */
+    --ft-primary: #0E7C5A;
+    --ft-primary-dark: #0A5F45;
+    --ft-primary-light: #EDF3EF;
+    --ft-action-secondaire: #16A34A;
+    --ft-action-secondaire-fort: #15803D;
     --ft-secondary: #5f6368;
     --ft-success: #0d904f;
     --ft-warning: #ea8600;
     --ft-danger: #d93025;
     --ft-info: #0891b2;
-    --ft-bg: #f5f3f0;
-    --ft-card-bg: #ffffff;
+    --ft-bg: var(--fs-bg, #f0f2f5);
+    --ft-card-bg: var(--fs-surface, #ffffff);
     --ft-text: #202124;
     --ft-text-muted: #5f6368;
-    --ft-border: #dadce0;
+    --ft-border: #e3e5ea;
     --ft-icon-size: 32px;
     --ft-icon-size-machines: 32px;
     --ft-icon-size-preparateurs: 32px;
     --ft-icon-size-types: 28px;
-    --ft-radius: 14px;
-    --ft-radius-sm: 10px;
+    --ft-radius: var(--fs-radius-card, 12px);
+    --ft-radius-sm: var(--fs-radius-tile, 10px);
 }
 
 /* Entity images (respect icon size vars) */
@@ -61,13 +66,19 @@ body {
     background-color: var(--ft-bg);
     color: var(--ft-text);
     overflow-x: hidden;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main.ft-contenu {
+    flex: 1 0 auto;
 }
 
 /* ============================================
    NAVBAR — Gradient orange/rouge
    ============================================ */
 .navbar-fabtrack {
-    background: linear-gradient(135deg, #c0392b 0%, #e67e22 100%) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     padding-top: 0.6rem;
     padding-bottom: 0.6rem;
@@ -203,7 +214,7 @@ body {
 .form-control:focus,
 .form-select:focus {
     border-color: var(--ft-primary) !important;
-    box-shadow: 0 0 0 4px rgba(230,126,34,0.15) !important;
+    box-shadow: 0 0 0 4px rgba(14,124,90,0.15) !important;
 }
 
 .form-label {
@@ -262,7 +273,7 @@ body {
 .lookup-suggestion-item:hover,
 .lookup-suggestion-item.active {
     background: var(--ft-primary-light);
-    color: #8f4d0c;
+    color: var(--ft-primary);
 }
 
 .lookup-suggestion-item:focus-visible {
@@ -296,14 +307,50 @@ body {
     padding: 0.65rem 1.75rem;
 }
 
+/* Boutons d'action verts — palette « vert propre » :
+   action principale en vert foncé plein, action secondaire en vert plein,
+   actions douces en contour vert. */
 .btn-primary {
     background-color: var(--ft-primary) !important;
     border-color: var(--ft-primary) !important;
+    color: #fff !important;
 }
 
-.btn-primary:hover, .btn-primary:focus {
+.btn-primary:hover,
+.btn-primary:focus-visible {
     background-color: var(--ft-primary-dark) !important;
     border-color: var(--ft-primary-dark) !important;
+    color: #fff !important;
+}
+
+.btn-primary:active,
+.btn-primary.active {
+    background-color: var(--ft-primary-dark) !important;
+    border-color: var(--ft-primary-dark) !important;
+    color: #fff !important;
+}
+
+/* Le vert secondaire #16A34A ne donne que 3,3:1 avec un texte blanc.
+   Les boutons pleins prennent donc un cran plus foncé (#15803D, 5,0:1) ;
+   #16A34A reste la bordure du bouton contour. */
+.btn-success {
+    background-color: var(--ft-action-secondaire-fort) !important;
+    border-color: var(--ft-action-secondaire-fort) !important;
+    color: #fff !important;
+}
+
+.btn-success:hover,
+.btn-success:focus-visible {
+    background-color: #166534 !important;
+    border-color: #166534 !important;
+    color: #fff !important;
+}
+
+.btn-success:active,
+.btn-success.active {
+    background-color: #14532D !important;
+    border-color: #14532D !important;
+    color: #fff !important;
 }
 
 .btn-outline-primary {
@@ -311,9 +358,40 @@ body {
     border-color: var(--ft-primary) !important;
 }
 
-.btn-outline-primary:hover {
+.btn-outline-primary:hover,
+.btn-outline-primary:focus-visible,
+.btn-outline-primary:active {
     background-color: var(--ft-primary) !important;
+    border-color: var(--ft-primary) !important;
     color: #fff !important;
+}
+
+/* Action secondaire : contour vert, sans concurrencer l'action principale.
+   Le texte prend le vert foncé pour rester lisible (4,6:1) ; la bordure
+   garde le vert secondaire #16A34A. */
+.btn-outline-success {
+    color: var(--ft-primary) !important;
+    border-color: var(--ft-action-secondaire) !important;
+}
+
+.btn-outline-success:hover,
+.btn-outline-success:focus-visible,
+.btn-outline-success:active {
+    background-color: var(--ft-action-secondaire-fort) !important;
+    border-color: var(--ft-action-secondaire-fort) !important;
+    color: #fff !important;
+}
+
+/* Seul « Enregistrer & Nouveau » garde un fond clair : les autres
+   contours restent transparents pour ne pas paraître sélectionnés. */
+#submitAndNewBtn {
+    background-color: var(--ft-primary-light) !important;
+}
+
+#submitAndNewBtn:hover,
+#submitAndNewBtn:focus-visible,
+#submitAndNewBtn:active {
+    background-color: var(--ft-action-secondaire-fort) !important;
 }
 
 .btn-sm {
@@ -348,14 +426,14 @@ body {
 .activity-type-btn:hover {
     border-color: var(--ft-primary);
     background: var(--ft-primary-light);
-    box-shadow: 0 4px 12px rgba(230,126,34,0.15);
+    box-shadow: 0 4px 12px rgba(14,124,90,0.15);
     transform: translateY(-1px);
 }
 
 .activity-type-btn.selected {
     border-color: var(--ft-primary);
     background: var(--ft-primary-light);
-    box-shadow: 0 0 0 3px rgba(230,126,34,0.18);
+    box-shadow: 0 0 0 3px rgba(14,124,90,0.18);
 }
 
 .activity-type-btn .icon {
@@ -381,11 +459,11 @@ body {
 }
 
 .activity-type-btn.selected .label {
-    color: #92400e;
+    color: #0E7C5A;
 }
 
 .activity-type-btn:hover .label {
-    color: #92400e;
+    color: #0E7C5A;
 }
 
 /* ============================================
@@ -419,9 +497,9 @@ body {
 }
 
 .filter-tab.active {
-    background-color: var(--ft-primary);
-    color: #fff;
-    border-color: var(--ft-primary);
+    background-color: var(--ft-accent);
+    color: #0E2A20;
+    border-color: var(--ft-accent);
 }
 
 /* ============================================
@@ -453,7 +531,7 @@ body {
 }
 
 .table-touch > thead > tr > th {
-    background-color: #f5f3f0;
+    background-color: #EDF3EF;
     font-weight: 700;
     padding: 0.75rem;
     border-bottom: 2px solid var(--ft-border);
@@ -474,14 +552,21 @@ body {
 }
 
 .table-touch > tbody > tr:hover {
-    background-color: #fef3e2 !important;
+    background-color: #EDF3EF !important;
+}
+
+/* En-têtes Bootstrap « table-light » : même surface teintée que les
+   tableaux de l'application. */
+.table-light {
+    --bs-table-bg: #EDF3EF;
+    --bs-table-color: var(--ft-text-muted);
 }
 
 /* ============================================
    DYNAMIC FIELDS
    ============================================ */
 .dynamic-fields {
-    background: #faf8f5;
+    background: #EDF3EF;
     border: 2px dashed var(--ft-border);
     border-radius: 12px;
     padding: 1.15rem;
@@ -547,10 +632,8 @@ body {
 .action-card i { font-size: 2.5rem; margin-bottom: 0.75rem; }
 
 .action-card.bg-saisie { background: linear-gradient(135deg, #d35400, #e67e22); }
-.action-card.bg-historique { background: linear-gradient(135deg, #0a7c42, #34a853); }
+.action-card.bg-historique { background: linear-gradient(135deg, #0E7C5A, #16A34A); }
 .action-card.bg-stats { background: linear-gradient(135deg, #1557b0, #4285f4); }
-.action-card.bg-params { background: linear-gradient(135deg, #444950, #80868b); }
-.action-card.bg-export { background: linear-gradient(135deg, #6d28d9, #8b5cf6); }
 
 /* ============================================
    CHART CONTAINERS
@@ -588,7 +671,7 @@ body {
 }
 
 .list-group-item:hover {
-    background-color: #fef3e2 !important;
+    background-color: #EDF3EF !important;
 }
 
 .material-thumb {
@@ -596,7 +679,7 @@ body {
     height: var(--ft-icon-size, 38px);
     border-radius: 8px;
     object-fit: contain;
-    background: #f5f3f0;
+    background: #EDF3EF;
     padding: 3px;
 }
 
@@ -683,9 +766,9 @@ body {
     animation: ftBtnPulse 0.6s ease;
 }
 @keyframes ftBtnPulse {
-    0% { box-shadow: 0 0 0 0 rgba(230,126,34,0.5); }
-    70% { box-shadow: 0 0 0 10px rgba(230,126,34,0); }
-    100% { box-shadow: 0 0 0 0 rgba(230,126,34,0); }
+    0% { box-shadow: 0 0 0 0 rgba(14,124,90,0.5); }
+    70% { box-shadow: 0 0 0 10px rgba(14,124,90,0); }
+    100% { box-shadow: 0 0 0 0 rgba(14,124,90,0); }
 }
 
 /* ============================================
@@ -752,3 +835,422 @@ body {
     main { padding: 0 !important; }
 }
 .print-only { display: none; }
+
+/* ============================================================
+   COQUILLE COMMUNE FABLAB SUITE (regles docs/STYLE-FABSUITE.md)
+   En-tete encre 64 px + filet 5 px, contenu pleine largeur, cartes
+   blanches bordees, pied 44 px a deux zones, cibles 44 px.
+   ============================================================ */
+:root {
+    --ft-ink: var(--fs-ink, #292d30);
+    /* Palette « vert propre » propre à FabTrack : elle remplace les jetons
+       partagés sans modifier les copies de fabsuite_core des autres apps. */
+    --ft-accent: #8FD9B6;
+    --ft-accent-fort: #0E7C5A;
+    --ft-border-clair: var(--fs-border, #e3e5ea);
+}
+
+/* ── En-tete ─────────────────────────────────────────────── */
+.navbar-fabtrack {
+    background: var(--ft-ink) !important;
+    border-bottom: 5px solid var(--ft-accent);
+    box-shadow: none;
+    min-height: 64px;
+    padding: 0;
+}
+
+.navbar-fabtrack .ft-entete {
+    min-height: 64px;
+    padding: 0 24px;
+    gap: 12px;
+}
+
+.navbar-fabtrack .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 16px 0 0;
+    padding: 0;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+/* Logo combo : une image, hauteur fixe, largeur deduite du ratio. */
+.navbar-fabtrack .ft-logo {
+    display: block;
+    width: auto;
+    height: 40px;
+}
+
+.navbar-fabtrack .ft-nav {
+    align-items: center;
+    gap: 2px;
+}
+
+.navbar-fabtrack .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    padding: 0 0.55rem !important;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.78) !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.navbar-fabtrack .nav-link:hover,
+.navbar-fabtrack .nav-link.active {
+    color: #fff !important;
+    background: rgba(143, 217, 182, 0.18);
+}
+
+.navbar-fabtrack .nav-link i {
+    font-size: 0.95rem;
+}
+
+.navbar-fabtrack .navbar-toggler {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    color: #fff;
+}
+
+.navbar-fabtrack .navbar-toggler:focus {
+    box-shadow: 0 0 0 3px rgba(143, 217, 182, 0.35);
+}
+
+.ft-droite {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 12px;
+}
+
+.navbar-fabtrack .dark-mode-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 1rem;
+}
+
+.navbar-fabtrack .dark-mode-toggle:hover,
+.navbar-fabtrack .dark-mode-toggle:focus {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    outline: none;
+}
+
+/* Deconnecte : le selecteur de profil devient le bouton « Connexion ».
+   Il garde son menu (Se connecter, FabDesk si configure). */
+.ft-droite.ft-droite--invite .fs-profil-bouton {
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--ft-accent) !important;
+    border-color: transparent !important;
+    color: #1d2a1b !important;
+}
+
+.ft-droite.ft-droite--invite .fs-profil-bouton:hover,
+.ft-droite.ft-droite--invite .fs-profil-bouton:focus-visible {
+    background: #A8E5C8 !important;
+    color: #1d2a1b !important;
+}
+
+.ft-droite.ft-droite--invite .fs-profil-pastille,
+.ft-droite.ft-droite--invite .fs-profil-chevron {
+    display: none;
+}
+
+.ft-droite.ft-droite--invite .fs-profil-nom {
+    display: inline;
+    font-size: 0;
+}
+
+.ft-droite.ft-droite--invite .fs-profil-nom::after {
+    content: "Connexion";
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+/* Compte : la pastille du selecteur de profil de la suite, 30 px. */
+.ft-droite .fs-profil {
+    position: relative;
+}
+
+.ft-droite .fs-profil-bouton {
+    min-height: 44px;
+    padding: 6px 9px 6px 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #fff;
+    box-shadow: none;
+}
+
+.ft-droite .fs-profil-bouton:hover,
+.ft-droite .fs-profil-bouton:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.ft-droite .fs-profil-bouton:focus-visible {
+    outline-color: var(--ft-accent);
+}
+
+.ft-droite .fs-profil-nom {
+    display: none;
+}
+
+.ft-droite .fs-profil-pastille {
+    width: 30px;
+    height: 30px;
+}
+
+.ft-droite .fs-profil-menu {
+    left: auto;
+    right: 0;
+}
+
+/* ── Contenu ─────────────────────────────────────────────── */
+.ft-contenu {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.ft-barre-outils {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.ft-utilisateur {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--ft-text-muted);
+}
+
+.ft-utilisateur select {
+    min-height: 44px;
+    max-width: 230px;
+    padding: 0 10px;
+    border: 1px solid var(--ft-border-clair);
+    border-radius: 10px;
+    background: var(--ft-card-bg);
+    color: var(--ft-text);
+    font-size: 0.85rem;
+}
+
+.ft-utilisateur select:focus {
+    outline: none;
+    border-color: var(--ft-primary);
+    box-shadow: 0 0 0 3px rgba(14, 124, 90, 0.16);
+}
+
+/* ── Titres ──────────────────────────────────────────────── */
+.page-title {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.page-subtitle {
+    font-size: 0.9rem;
+    color: var(--ft-text-muted);
+}
+
+/* ── Cartes ──────────────────────────────────────────────── */
+.card {
+    background: var(--ft-card-bg);
+    border: 1px solid var(--ft-border-clair) !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+}
+
+.card-header {
+    border-bottom: 1px solid var(--ft-border-clair);
+}
+
+.stat-card,
+.chart-card {
+    background: var(--ft-card-bg);
+    border: 1px solid var(--ft-border-clair);
+    border-radius: 12px;
+    box-shadow: none !important;
+}
+
+.action-card,
+.setup-pack-card {
+    border-radius: 12px;
+}
+
+/* Petites surfaces : 10 px. */
+.alert,
+.filter-tab,
+.list-group-item,
+.ft-utilisateur select {
+    border-radius: 10px;
+}
+
+/* ── Cibles cliquables 44 px ─────────────────────────────── */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 44px;
+}
+
+/* Le mouvement partage garde la main sur la duree des boutons. */
+.btn.fs-anim-bouton {
+    transition:
+        transform var(--fs-motion, 140ms) ease,
+        box-shadow var(--fs-motion, 140ms) ease,
+        border-color var(--fs-motion, 140ms) ease,
+        background-color var(--fs-motion, 140ms) ease;
+}
+
+.filter-tab {
+    min-height: 44px;
+}
+
+/* Le focus du mouvement partage prend la couleur de FabTrack. */
+.fs-anim-bouton:focus-visible {
+    outline-color: var(--ft-accent-fort);
+}
+
+/* ── Pied de page : 44 px, deux zones ────────────────────── */
+.ft-pied {
+    min-height: 44px;
+    margin-top: 24px;
+    border-top: 1px solid var(--ft-border-clair);
+    background: var(--ft-card-bg);
+    color: var(--ft-text-muted);
+    font-size: 0.78rem;
+}
+
+.ft-pied-boite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 32px;
+}
+
+.ft-pied-marque {
+    color: var(--ft-text);
+    font-weight: 600;
+}
+
+.ft-pied-lien {
+    color: var(--ft-text-muted);
+    text-decoration: none;
+}
+
+.ft-pied-lien:hover,
+.ft-pied-lien:focus {
+    color: var(--ft-accent-fort);
+    text-decoration: none;
+}
+
+/* ── Repli ───────────────────────────────────────────────── */
+@media (max-width: 1399.98px) {
+    .navbar-fabtrack .navbar-collapse {
+        padding: 10px 0 14px;
+    }
+
+    .navbar-fabtrack .ft-nav {
+        align-items: stretch;
+    }
+
+    .navbar-fabtrack .ft-nav .nav-link {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .ft-droite {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .navbar-fabtrack .nav-link {
+        padding: 0 0.75rem !important;
+    }
+
+    .ft-droite {
+        margin: 10px 0 0;
+        padding: 10px 0.75rem 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+}
+
+/* Boutons contours lisibles sur fond sombre. */
+[data-bs-theme="dark"] .btn-outline-primary,
+[data-bs-theme="dark"] .btn-outline-secondary,
+[data-bs-theme="dark"] .btn-outline-dark {
+    color: #A8E5C8 !important;
+    border-color: #2F7A5F !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-primary:hover,
+[data-bs-theme="dark"] .btn-outline-secondary:hover {
+    background: #0E7C5A !important;
+    color: #fff !important;
+}
+
+@media (max-width: 699.98px) {
+    .navbar-fabtrack .ft-entete {
+        padding: 0 20px;
+    }
+
+    .navbar-fabtrack .ft-logo {
+        height: 34px;
+    }
+
+    .ft-contenu,
+    .ft-pied-boite {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+
+    .ft-barre-outils {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .ft-utilisateur {
+        width: 100%;
+    }
+
+    .ft-utilisateur select {
+        flex: 1;
+        max-width: none;
+    }
+
+    .page-title {
+        font-size: 22px;
+    }
+}

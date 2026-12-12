@@ -35,7 +35,7 @@ def api_create_profile():
         return jsonify(id=profile_id), 201
     except Exception as e:
         logger.error(f"Erreur création profil: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500
 
 
 @bp.route('/api/profiles/<int:profile_id>', methods=['PUT'])
@@ -74,6 +74,21 @@ def api_switch_profile():
 
 # ── API : Réglages ────────────────────────────────────────
 
+@bp.route('/api/theme', methods=['PUT'])
+def api_update_theme():
+    """Préférence d'affichage personnelle, ouverte à tout visiteur.
+
+    Même clé ``theme`` que le tableau de bord : une seule source de vérité.
+    Le reste des réglages demeure réservé à l'administrateur via /api/settings.
+    """
+    data = request.get_json(silent=True) or {}
+    theme = str(data.get('theme') or '').strip().lower()
+    if theme not in ('auto', 'light', 'dark'):
+        return jsonify(error='Thème invalide'), 400
+    models.update_setting('theme', theme, get_current_profile_id())
+    return jsonify(ok=True, theme=theme)
+
+
 @bp.route('/api/settings', methods=['PUT'])
 def api_update_settings():
     try:
@@ -91,17 +106,10 @@ def api_update_settings():
         if 'launchpad_tint' in data:
             data['launchpad_tint'] = models.clamp_suite_tint(
                 data['launchpad_tint'])
-        # Un mot de passe vide signifie « conserver » : l'effacement est
-        # explicite, pour qu'un formulaire rouvert ne perde pas le secret.
-        if str(data.pop('clear_caldav_password', '')).strip().lower() in (
-                '1', 'true', 'yes', 'on'):
-            data['caldav_password'] = ''
-        elif not str(data.get('caldav_password') or '').strip():
-            data.pop('caldav_password', None)
         profile_id = get_current_profile_id()
         allowed = {'title', 'theme', 'background_url',
                    'search_provider', 'grid_cols', 'grid_rows',
-                   'caldav_url', 'caldav_username', 'caldav_password', 'camera_urls',
+                   'camera_urls',
                    'refresh_interval',
                    'custom_accent', 'custom_bg', 'custom_card_bg', 'custom_text',
                    'home_mode', 'launchpad_vignette',
@@ -112,4 +120,4 @@ def api_update_settings():
         return jsonify(ok=True)
     except Exception as e:
         logger.error(f"Erreur mise à jour réglages: {e}")
-        return jsonify(error=f'Erreur: {str(e)}'), 500
+        return jsonify(error='Erreur interne'), 500

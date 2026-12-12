@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}Synchronisation de l'annuaire{% endblock %}
+
+{% set badges = {
+    'ajout': 'success',
+    'classe': 'primary',
+    'lien': 'secondary',
+    'reactivation': 'info',
+    'desactivation': 'warning',
+    'bloquee': 'danger',
+    'conflit': 'dark'
+} %}
+{% set libelles = {
+    'ajout': 'Ajout',
+    'classe': 'Classe',
+    'lien': 'Rattachement',
+    'reactivation': 'Réactivation',
+    'desactivation': 'Désactivation',
+    'bloquee': 'Bloqué',
+    'conflit': 'À vérifier'
+} %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="page-title mb-0">
+        <i class="bi bi-arrow-repeat text-primary"></i> Annuaire et Pronote
+    </h1>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('personnes.importer_personnes') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-file-earmark-arrow-up"></i> Import CSV
+        </a>
+        <a href="{{ url_for('personnes.personnes') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Personnes
+        </a>
+    </div>
+</div>
+
+<div class="alert alert-primary d-flex align-items-start mb-4">
+    <i class="bi bi-shield-check fs-5 me-2"></i>
+    <div>
+        PretGo garde sa liste de personnes comme source de vérité. Pronote ne fait que
+        <strong>proposer un diff</strong> : rien n'est ajouté, modifié ou désactivé avant
+        votre validation. Aucune synchronisation ne tourne en tâche de fond.
+    </div>
+</div>
+
+{% if erreur %}
+<div class="alert alert-danger">
+    <h5 class="alert-heading"><i class="bi bi-exclamation-octagon"></i> {{ erreur_titre or 'Synchro impossible' }}</h5>
+    <p class="mb-2">{{ erreur }}</p>
+    {% if echecs %}
+    <ul class="small mb-2">
+        {% for echec in echecs %}
+        <li>
+            <strong>{{ echec.classe }}</strong> — {{ echec.erreur }}
+            {% if echec.champ %}<span class="text-muted">(champ {{ echec.champ }})</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ config_url }}" class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-gear"></i> Ouvrir les réglages Pronote
+        </a>
+        <a href="{{ url_for('annuaire.synchronisation') }}?preparer=1" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-clockwise"></i> Réessayer
+        </a>
+    </div>
+</div>
+{% elif not pronote.password_saved %}
+<div class="alert alert-warning">
+    <i class="bi bi-info-circle"></i>
+    Aucune connexion Pronote complète n'est enregistrée. La synchro Pronote restera
+    indisponible, mais l'<a href="{{ url_for('personnes.importer_personnes') }}">import CSV</a>
+    fonctionne sans Pronote.
+    <a href="{{ config_url }}" class="alert-link">Configurer Pronote</a>
+</div>
+{% endif %}
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <div class="fw-bold">Préparer l'aperçu</div>
+            <div class="text-muted small">
+                Lit la liste des élèves dans Pronote et compare avec les personnes locales.
+                Aucune écriture à cette étape.
+            </div>
+        </div>
+        <a href="{{ url_for('annuaire.synchronisation') }}?preparer=1" class="btn btn-primary">
+            <i class="bi bi-search"></i> {{ 'Recalculer le diff' if preparer else 'Préparer l’aperçu' }}
+        </a>
+    </div>
+</div>
+
+{% if diff %}
+    {% if not diff.rows %}
+    <div class="alert alert-success">
+        <i class="bi bi-check-circle-fill"></i>
+        <strong>Aucun changement.</strong> L'annuaire local est déjà aligné sur Pronote.
+    </div>
+    {% else %}
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md">
+            <div class="stat-card bg-success bg-opacity-10">
+                <div class="number text-success">{{ diff.counts.ajouts }}</div>
+                <div class="label">Ajouts</div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="stat-card bg-primary bg-opacity-10">
+                <div class="number text-primary">{{ diff.counts.classes }}</div>
+                <div class="label">Classes</div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="stat-card bg-warning bg-opacity-10">
+                <div class="number text-warning">{{ diff.counts.desactivations }}</div>
+                <div class="label">Départs</div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="stat-card bg-danger bg-opacity-10">
+                <div class="number text-danger">{{ diff.counts.bloques }}</div>
+                <div class="label">Bloqués</div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="stat-card bg-info bg-opacity-10">
+                <div class="number text-info">{{ diff.counts.reactivations }}</div>
+                <div class="label">Réactivations</div>
+            </div>
+        </div>
+    </div>
+
+    {% if diff.volume_alerte %}
+    <div class="alert alert-warning">
+        <h5 class="alert-heading"><i class="bi bi-exclamation-triangle"></i> Volume inhabituel</h5>
+        <p class="mb-2">
+            {{ diff.counts.desactivations }} départs sont proposés sur
+            {{ diff.linked_actifs }} personne(s) rattachée(s) à Pronote. Cela arrive quand le
+            compte Pronote ne voit qu'une partie des classes. Vérifiez les droits élèves avant
+            d'appliquer, puis cochez la confirmation ci-dessous.
+        </p>
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="confirmer_volume"
+                   value="1" id="confirmer-volume" form="form-sync">
+            <label class="form-check-label" for="confirmer-volume">
+                Je confirme que ces départs correspondent bien à la liste complète des élèves.
+            </label>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if diff.counts.liens %}
+    <div class="alert alert-secondary py-2">
+        <i class="bi bi-link-45deg"></i>
+        {{ diff.counts.liens }} rattachement(s) Pronote proposé(s) : aucune donnée visible ne change,
+        seul l'identifiant stable est enregistré pour les prochaines synchros.
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0"><i class="bi bi-list-check text-primary"></i> Diff proposé</h5>
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="tout-selectionner">
+                <label class="form-check-label" for="tout-selectionner">Tout sélectionner</label>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <form method="POST" action="{{ url_for('annuaire.appliquer') }}" id="form-sync">
+                <div class="table-responsive">
+                    <table class="table table-touch table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th style="width:40px"></th>
+                                <th style="width:130px">Type</th>
+                                <th>Personne</th>
+                                <th>Classe</th>
+                                <th>Motif / détail</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in diff.rows %}
+                            <tr class="{{ 'table-danger' if row.kind == 'bloquee' else '' }}">
+                                <td>
+                                    {% if row.selectionnable %}
+                                    <input class="form-check-input ligne-diff" type="checkbox"
+                                           name="lignes" value="{{ row.key }}" id="ligne-{{ loop.index }}">
+                                    {% elif row.kind == 'bloquee' %}
+                                    <input class="form-check-input" type="checkbox" disabled
+                                           title="Départ bloqué : cochez d'abord le retour ou annulez la réservation">
+                                    {% else %}
+                                    <i class="bi bi-question-circle text-muted" title="Rapprochement manuel nécessaire"></i>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-{{ badges.get(row.kind, 'secondary') }}">{{ libelles.get(row.kind, row.kind) }}</span></td>
+                                <td>
+                                    <label for="ligne-{{ loop.index }}" class="mb-0 fw-semibold">
+                                        {{ row.prenom }} {{ row.nom }}
+                                    </label>
+                                </td>
+                                <td>
+                                    {% if row.kind == 'classe' and row.ancienne_classe != row.classe %}
+                                    <span class="text-muted"><s>{{ row.ancienne_classe or '—' }}</s></span>
+                                    <i class="bi bi-arrow-right mx-1"></i>
+                                    <strong>{{ row.classe or '—' }}</strong>
+                                    {% else %}
+                                    {{ row.classe or '—' }}
+                                    {% endif %}
+                                </td>
+                                <td class="small {{ 'text-danger fw-semibold' if row.kind == 'bloquee' else 'text-muted' }}">
+                                    {{ row.raison }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="text-muted small">
+                        <span id="compteur-selection">0 ligne sélectionnée</span> —
+                        les lignes bloquées et « à vérifier » ne sont jamais appliquées.
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="btn-appliquer" disabled>
+                        <i class="bi bi-check2-circle"></i> Appliquer la sélection
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+{% endif %}
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-clock-history text-secondary"></i> Synchros appliquées</h5>
+    </div>
+    {% if journal %}
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Ajouts</th>
+                    <th>Classes</th>
+                    <th>Départs</th>
+                    <th>Bloqués</th>
+                    <th>Détail</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entree in journal %}
+                <tr>
+                    <td class="text-nowrap">{{ entree.ligne.applied_at }}</td>
+                    <td>{{ entree.ligne.ajouts }}</td>
+                    <td>{{ entree.ligne.classes }}</td>
+                    <td>{{ entree.ligne.desactivations }}</td>
+                    <td>{{ entree.ligne.bloques }}</td>
+                    <td>
+                        {% if entree.detail %}
+                        <details>
+                            <summary class="small text-primary">Voir les {{ entree.detail|length }} ligne(s)</summary>
+                            {% if entree.detail|length >= 300 %}
+                            <div class="small text-muted mt-2">Liste plafonnée aux 300 premières lignes.</div>
+                            {% endif %}
+                            <ul class="small mb-0 mt-2">
+                                {% for item in entree.detail %}
+                                <li>
+                                    <span class="badge bg-{{ badges.get(item.type, 'secondary') }}">{{ libelles.get(item.type, item.type) }}</span>
+                                    {{ item.prenom }} {{ item.nom }}
+                                    {% if item.classe %}— {{ item.classe }}{% endif %}
+                                    {% if item.raison %}<span class="text-danger">— {{ item.raison }}</span>{% endif %}
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">
+        Aucune synchro appliquée pour le moment.
+    </div>
+    {% endif %}
+</div>
+
+<script>
+(function () {
+    const cases = Array.from(document.querySelectorAll('.ligne-diff'));
+    const bouton = document.getElementById('btn-appliquer');
+    const compteur = document.getElementById('compteur-selection');
+    const tout = document.getElementById('tout-selectionner');
+
+    function majSelection() {
+        const total = cases.filter(function (c) { return c.checked; }).length;
+        if (compteur) {
+            compteur.textContent = total + (total > 1 ? ' lignes sélectionnées' : ' ligne sélectionnée');
+        }
+        if (bouton) { bouton.disabled = total === 0; }
+        if (tout) { tout.checked = total > 0 && total === cases.length; }
+    }
+
+    cases.forEach(function (c) { c.addEventListener('change', majSelection); });
+    if (tout) {
+        tout.addEventListener('change', function () {
+            cases.forEach(function (c) { c.checked = tout.checked; });
+            majSelection();
+        });
+    }
+    majSelection();
+})();
+</script>
+{% endblock %}

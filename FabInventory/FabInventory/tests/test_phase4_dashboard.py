@@ -17,7 +17,7 @@ _os.environ["DB_PATH"] = _os.path.join(_MODULE_TMP, "test.db")
 _os.environ["UPLOAD_FOLDER"] = _os.path.join(_MODULE_TMP, "uploads")
 _os.environ["SECRET_KEY"] = "tests"
 
-from app import app, init_db, get_db
+from app import APP_VERSION, app, init_db, get_db
 
 class Phase4CategoryDashboardTests(unittest.TestCase):
     def setUp(self):
@@ -82,6 +82,19 @@ class Phase4CategoryDashboardTests(unittest.TestCase):
         self.assertIn(b"Distribution des categories", response.data)
         self.assertIn(b"categoryChart", response.data)
         self.assertIn(b"stat-main", response.data)
+
+    def test_05_pied_de_page_sans_repetition(self):
+        """Le pied annonce une marque, une version et un seul lien Nouveautes."""
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        html = response.data.decode("utf-8")
+        self.assertIn('<footer class="fi-pied">', html)
+        pied = html.split('<footer class="fi-pied">', 1)[1].split("</footer>", 1)[0]
+        self.assertEqual(pied.count("FabLab Suite"), 1)
+        self.assertEqual(pied.count("L'INCUBATEUR Loritz'Labs"), 1)
+        self.assertEqual(pied.count("Nouveautés"), 1)
+        self.assertEqual(pied.count(f"v{APP_VERSION}"), 1)
+        self.assertNotIn("fi-pied-centre", pied)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

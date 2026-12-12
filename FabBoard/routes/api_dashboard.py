@@ -15,6 +15,8 @@ import requests as http_requests
 from html import unescape
 from urllib.parse import urlparse, urljoin
 
+import outbound
+
 bp = Blueprint('api_dashboard', __name__)
 
 # Cache mémoire pour météo Open-Meteo
@@ -208,30 +210,6 @@ def dashboard_data():
             'papier_feuilles': summary.get('total_papier_feuilles', 0),
         }
 
-        # ── Calendrier : depuis le cache CalDAV ──
-        evenements = []
-        caldav_source = db.execute(
-            'SELECT id, url, credentials_json FROM sources WHERE type = ? AND actif = 1 ORDER BY id LIMIT 1',
-            ('nextcloud_caldav',)
-        ).fetchone()
-        if caldav_source:
-            cal_cached = get_cached_source_data(caldav_source['id'])
-            if cal_cached and isinstance(cal_cached, dict):
-                evenements = cal_cached.get('events', [])
-            else:
-                try:
-                    from sync_worker import SyncWorker
-                    creds = json.loads(caldav_source['credentials_json'] or '{}')
-                    cal_data, cal_err = SyncWorker._fetch_caldav_static(
-                        caldav_source['url'], creds
-                    )
-                    if cal_data:
-                        evenements = cal_data.get('events', [])
-                    elif cal_err:
-                        print(f'[CalDAV fallback] {cal_err}')
-                except Exception as e:
-                    print(f'[CalDAV fallback] Erreur: {e}')
-
         # ── Imprimantes : depuis le cache Repetier/PrusaLink ──
         imprimantes = []
         for ptype in ('repetier', 'prusalink'):
@@ -247,7 +225,6 @@ def dashboard_data():
         return jsonify({
             'activites': activites,
             'compteurs': compteurs,
-            'evenements': evenements,
             'fabtrack_stats': summary,
             'imprimantes': imprimantes,
             'machines': machines,
@@ -675,9 +652,9 @@ def resolve_gif_url():
     if not raw_url:
         return jsonify({'success': False, 'error': 'Paramètre url requis'}), 400
 
-    parsed = urlparse(raw_url)
-    if parsed.scheme not in ('http', 'https'):
-        return jsonify({'success': False, 'error': 'URL invalide (http/https requis)'}), 400
+    url_problem = outbound.url_error(raw_url)
+    if url_problem:
+        return jsonify({'success': False, 'error': f'URL refusée : {url_problem}'}), 400
 
     from datetime import datetime as dt
     now = dt.utcnow()
@@ -688,7 +665,7 @@ def resolve_gif_url():
     headers = {'User-Agent': 'Mozilla/5.0 (FabBoard GIF Resolver)'}
 
     try:
-        resp = http_requests.get(raw_url, headers=headers, timeout=8, allow_redirects=True)
+        resp = outbound.checked_get(raw_url, headers=headers, timeout=8)
         final_url = resp.url
         content_type = (resp.headers.get('Content-Type') or '').lower()
 
@@ -708,7 +685,7 @@ def resolve_gif_url():
             }
             return jsonify({'success': True, 'url': extracted, 'resolved': True})
 
-        head = http_requests.head(final_url, headers=headers, timeout=5, allow_redirects=True)
+        head = outbound.checked_head(final_url, headers=headers, timeout=5)
         head_type = (head.headers.get('Content-Type') or '').lower()
         if 'image/gif' in head_type or head.url.lower().endswith('.gif'):
             _gif_resolve_cache[raw_url] = {
@@ -723,8 +700,8 @@ def resolve_gif_url():
             'url': raw_url,
         }), 422
 
-    except http_requests.RequestException as e:
-        return jsonify({'success': False, 'error': f'Erreur réseau: {str(e)}', 'url': raw_url}), 502
+    except (http_requests.RequestException, ValueError):
+        return jsonify({'success': False, 'error': 'Erreur réseau', 'url': raw_url}), 502
 
 
 @bp.route('/api/tenor/search')

@@ -11,6 +11,7 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
 
   function makeElement(id) {
     const ecouteurs = {};
+    const classes = new Set();
     const element = {
       id,
       innerHTML: "",
@@ -19,8 +20,41 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
       disabled: false,
       selectedOptions: [],
       style: {},
-      appendChild() {},
-      classList: { add() {}, remove() {} },
+      dataset: {},
+      children: [],
+      appendChild(enfant) {
+        this.children.push(enfant);
+        return enfant;
+      },
+      append(...enfants) {
+        enfants.forEach((enfant) => this.appendChild(enfant));
+      },
+      attributes: {},
+      setAttribute(nom, valeur) {
+        this.attributes[String(nom)] = String(valeur);
+      },
+      getAttribute(nom) {
+        return Object.prototype.hasOwnProperty.call(this.attributes, nom)
+          ? this.attributes[nom]
+          : null;
+      },
+      classList: {
+        add(nom) {
+          classes.add(String(nom));
+        },
+        remove(nom) {
+          classes.delete(String(nom));
+        },
+        contains(nom) {
+          return classes.has(String(nom));
+        },
+        toggle(nom, force) {
+          const actif = force === undefined ? !classes.has(nom) : Boolean(force);
+          if (actif) classes.add(String(nom));
+          else classes.delete(String(nom));
+          return actif;
+        },
+      },
       addEventListener(type, fonction) {
         (ecouteurs[type] = ecouteurs[type] || []).push(fonction);
       },
@@ -67,6 +101,9 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
   const document = {
     getElementById: getElement,
     createElement,
+    createTextNode(texte) {
+      return { textContent: String(texte) };
+    },
     querySelectorAll(selector) {
       if (selector === ".ssh-btn") return sshButtons;
       if (selector === ".modal.show") return Array.from(modals);

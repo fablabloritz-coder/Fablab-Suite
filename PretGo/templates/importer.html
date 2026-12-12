@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Importer un CSV - Gestion de Prêts{% endblock %}
+{% block title %}Importer un CSV{% endblock %}
 
 {% block content %}
 <h1 class="page-title">
@@ -137,7 +137,7 @@
                                     </label>
                                     <small class="text-muted">
                                         Ajoute les nouvelles personnes, met à jour les existantes
-                                        (classe, catégorie), et <strong>désactive automatiquement</strong>
+                                        (classe, catégorie, email), et <strong>désactive automatiquement</strong>
                                         celles qui ne sont plus dans le fichier.
                                     </small>
                                     <div class="alert alert-warning small mt-2 mb-0 py-2 px-3">
@@ -175,6 +175,23 @@
                                 <small class="text-muted" id="fileSize"></small>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="mt-3 d-none" id="csvPreview">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong><i class="bi bi-eye text-primary"></i> Aperçu avant import</strong>
+                            <span class="badge bg-secondary" id="previewCount"></span>
+                        </div>
+                        <div class="table-responsive border rounded" style="max-height: 260px;">
+                            <table class="table table-sm table-bordered mb-0">
+                                <thead id="previewHead" class="table-light"></thead>
+                                <tbody id="previewBody"></tbody>
+                            </table>
+                        </div>
+                        <small class="text-muted">
+                            Aperçu des 8 premières lignes du fichier. Les contrôles de doublons,
+                            de prêt en cours et de réservation à venir restent appliqués par le serveur.
+                        </small>
                     </div>
 
                     <div class="d-flex gap-3">
@@ -266,6 +283,8 @@
                         </h2>
                         <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
                             <div class="accordion-body px-0 small">
+                                Un aperçu des 8 premières lignes s'affiche dès que le fichier est
+                                choisi, avant tout envoi au serveur.<br><br>
                                 Fichier <strong>.csv</strong> avec les colonnes :
                                 <code>nom</code>, <code>prenom</code>, <code>categorie</code>,
                                 <code>classe</code>, <code>email</code>
@@ -311,7 +330,69 @@ function showFileName(input) {
         const kb = (file.size / 1024).toFixed(1);
         document.getElementById('fileSize').textContent = kb + ' Ko';
         document.getElementById('btnImport').disabled = false;
+        previewCsv(file);
     }
+}
+
+// Aperçu local des premières lignes : aucune donnée n'est envoyée au serveur
+// avant la validation du formulaire.
+function parseLigneCsv(ligne, separateur) {
+    const cellules = [];
+    let courante = '';
+    let entreGuillemets = false;
+    for (let i = 0; i < ligne.length; i++) {
+        const c = ligne[i];
+        if (c === '"') {
+            if (entreGuillemets && ligne[i + 1] === '"') { courante += '"'; i++; }
+            else { entreGuillemets = !entreGuillemets; }
+        } else if (c === separateur && !entreGuillemets) {
+            cellules.push(courante); courante = '';
+        } else {
+            courante += c;
+        }
+    }
+    cellules.push(courante);
+    return cellules;
+}
+
+function previewCsv(file) {
+    const bloc = document.getElementById('csvPreview');
+    if (!bloc) return;
+    file.slice(0, 65536).text().then(function (texte) {
+        const lignes = texte.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim() !== ''; });
+        if (!lignes.length) return;
+        const premiere = lignes[0];
+        const separateur = premiere.includes(';') ? ';' : (premiere.includes('\t') ? '\t' : ',');
+        const entetes = parseLigneCsv(premiere, separateur);
+        const corps = lignes.slice(1, 9);
+
+        const head = document.getElementById('previewHead');
+        const body = document.getElementById('previewBody');
+        head.replaceChildren();
+        body.replaceChildren();
+
+        const trHead = document.createElement('tr');
+        entetes.forEach(function (titre) {
+            const th = document.createElement('th');
+            th.textContent = titre.trim();
+            trHead.appendChild(th);
+        });
+        head.appendChild(trHead);
+
+        corps.forEach(function (ligne) {
+            const tr = document.createElement('tr');
+            parseLigneCsv(ligne, separateur).forEach(function (valeur) {
+                const td = document.createElement('td');
+                td.textContent = valeur.trim();
+                tr.appendChild(td);
+            });
+            body.appendChild(tr);
+        });
+
+        document.getElementById('previewCount').textContent =
+            Math.max(0, lignes.length - 1) + ' ligne(s) de données';
+        bloc.classList.remove('d-none');
+    });
 }
 
 // Drag & drop

@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "FabTrack",
+  "short_name": "FabTrack",
+  "description": "Suivi des consommations machines et matériaux du FabLab",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0E7C5A",
+  "background_color": "#EDF3EF",
+  "icons": [
+    {
+      "src": "/static/img/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/img/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ]
+}

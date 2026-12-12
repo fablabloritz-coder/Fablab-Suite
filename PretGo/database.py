@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120501
+PRETGO_SCHEMA_VERSION = 2026120701
 
 
 def get_db():
@@ -321,6 +321,20 @@ def init_db():
             FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
         );
 
+        -- Jetons de récupération du mot de passe admin. Seule l'empreinte
+        -- SHA-256 est conservée : un lien volé dans la base reste inutilisable.
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_hash TEXT NOT NULL UNIQUE,
+            username TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT DEFAULT NULL,
+            request_ip_hash TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
+            ON password_reset_tokens(expires_at);
+
     ''')
     # Archive des lignes retirees de rappels_email_log (purge reversible).
     cursor.execute(SQL_CREATION_TABLE_ARCHIVE_RAPPELS)
@@ -403,6 +417,61 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
+    # ── Rapprochement annuaire Pronote (migration additive, idempotente) ──
+    # `pronote_id` sert de clé stable quand elle existe ; les formes
+    # normalisées servent au rapprochement nom + prénom, jamais la classe.
+    for col, default in [
+        ('pronote_id', "TEXT DEFAULT ''"),
+        ('nom_normalise', "TEXT DEFAULT ''"),
+        ('prenom_normalise', "TEXT DEFAULT ''"),
+        ('date_naissance', "TEXT DEFAULT ''"),
+    ]:
+        try:
+            cursor.execute(f'ALTER TABLE personnes ADD COLUMN {col} {default}')
+        except sqlite3.OperationalError:
+            pass
+
+    # Un identifiant Pronote n'est porté que par une seule personne.
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_personnes_pronote_id "
+        "ON personnes(pronote_id) WHERE pronote_id IS NOT NULL AND pronote_id != ''"
+    )
+
+    # Journal lisible dans l'interface : une ligne par synchro appliquée.
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS annuaire_sync_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            source TEXT NOT NULL DEFAULT 'pronote',
+            ajouts INTEGER DEFAULT 0,
+            classes INTEGER DEFAULT 0,
+            liens INTEGER DEFAULT 0,
+            reactivations INTEGER DEFAULT 0,
+            desactivations INTEGER DEFAULT 0,
+            bloques INTEGER DEFAULT 0,
+            detail_json TEXT DEFAULT '[]'
+        )
+    ''')
+
+    # Remplissage des formes normalisées pour les bases existantes. Le
+    # rapprochement les recalcule de toute façon ; ces colonnes gardent une
+    # trace lisible et servent aux exports futurs.
+    from annuaire_sync import normalize_identity
+
+    a_normaliser = cursor.execute(
+        "SELECT id, nom, prenom FROM personnes "
+        "WHERE COALESCE(nom_normalise, '') = '' OR COALESCE(prenom_normalise, '') = ''"
+    ).fetchall()
+    for personne in a_normaliser:
+        cursor.execute(
+            "UPDATE personnes SET nom_normalise = ?, prenom_normalise = ? WHERE id = ?",
+            (
+                normalize_identity(personne[1]),
+                normalize_identity(personne[2]),
+                personne[0],
+            ),
+        )
+
     # ── Migration colonne reminder_kind pour historique rappels ──
     try:
         cursor.execute("ALTER TABLE rappels_email_log ADD COLUMN reminder_kind TEXT DEFAULT 'overdue'")
@@ -456,6 +525,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_prets_lieu_id ON prets(lieu_id);
         CREATE INDEX IF NOT EXISTS idx_prets_retour_confirme ON prets(retour_confirme);
         CREATE INDEX IF NOT EXISTS idx_liste_rouge_personne ON liste_rouge(personne_id);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_sync_log_date ON annuaire_sync_log(applied_at DESC);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_pret_id ON pret_materiels(pret_id);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_materiel_id ON pret_materiels(materiel_id);
         CREATE INDEX IF NOT EXISTS idx_reservations_materiel_date ON reservations(materiel_id, date_reservation);
@@ -466,6 +536,16 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_rappels_email_pret_sent_at ON rappels_email_log(pret_id, sent_at DESC);
         CREATE INDEX IF NOT EXISTS idx_rappels_email_status ON rappels_email_log(status);
     ''')
+
+    # ── Trace d'auteur de la liste rouge : identifiant stable (contrat IDENTITY §3).
+    # Les signalements antérieurs gardent leur nom et un identifiant vide.
+    try:
+        cursor.execute(
+            "ALTER TABLE liste_rouge ADD COLUMN ajoute_par_identifiant "
+            "TEXT NOT NULL DEFAULT ''"
+        )
+    except sqlite3.OperationalError:
+        pass
 
     # ── Migration colonne prefixe_inventaire pour catégories matériel ──
     try:
@@ -678,6 +758,21 @@ def get_setting(cle, default=None, conn=None):
     if own_conn:
         conn.close()
     return row['valeur'] if row else default
+
+
+def get_settings_map(conn=None):
+    """Tous les parametres en une requete (lecture seule, valeurs fraiches).
+
+    Les templates ont besoin d'une dizaine de parametres par page : une seule
+    lecture de la table evite autant de requetes unitaires.
+    """
+    own_conn = conn is None
+    if own_conn:
+        conn = get_db()
+    rows = conn.execute('SELECT cle, valeur FROM parametres').fetchall()
+    if own_conn:
+        conn.close()
+    return {row['cle']: row['valeur'] for row in rows}
 
 
 def set_setting(cle, valeur, conn=None):

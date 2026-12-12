@@ -4,7 +4,8 @@ Tableau de bord TV pour Fablab
 Architecture blueprints + fabsuite_core
 """
 
-from flask import Flask, render_template, request, jsonify, session
+from flask import (Flask, render_template, request, jsonify, session,
+                   redirect, url_for)
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
@@ -13,6 +14,7 @@ from sync_worker import start_sync_worker, stop_sync_worker
 import os
 import gzip
 import logging
+import mimetypes
 import requests as http_requests
 from urllib.parse import urlparse
 import atexit
@@ -22,6 +24,14 @@ import atexit
 # ============================================================
 
 app = Flask(__name__)
+mimetypes.add_type('application/manifest+json', '.webmanifest')
+
+
+@app.route('/static/manifest.json')
+def legacy_manifest():
+    """Ancienne URL du manifeste : redirection pour les installations PWA."""
+    return redirect(
+        url_for('static', filename='manifest.webmanifest'), code=301)
 
 # Logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
@@ -66,6 +76,7 @@ app.secret_key = load_secret_key(data_dir=DATA_DIR)
 
 # Enregistrer les blueprints
 from routes import register_blueprints
+from routes.oidc import init_oidc_sso
 register_blueprints(app)
 
 # ── Administration : compte unique admin / 1234, cookie propre a FabBoard ──
@@ -75,7 +86,18 @@ init_admin_auth(
     app_name='fabboard',
     brand='FabBoard',
     login_redirect='/',
+    logo_url='/static/img/combo_fabboard.png',
+    # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
+    # verrouillé après 30 minutes. L'affichage TV reste une page normale.
+    admin_zone_paths=('/parametres',),
+    # Le dashboard lit /api/parametres à chaque chargement : seule
+    # l'écriture de ces réglages est verrouillée.
+    admin_zone_write_paths=('/api/parametres',),
 )
+
+# SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
+# vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
+init_oidc_sso(app)
 
 
 @app.before_request
@@ -259,8 +281,9 @@ def _auto_bootstrap_sources():
 # ============================================================
 
 if __name__ == '__main__':
+    from fabsuite_core.config import debug_enabled
     print(f'[FabBoard] Démarrage sur http://localhost:{PORT}')
     from fabsuite_core import SUITE_SPEC_VERSION
     print(f'[FabBoard] FabLab Suite manifest v{SUITE_SPEC_VERSION}')
-    debug_mode = os.environ.get('FLASK_DEBUG', '1').lower() in ('1', 'true', 'yes')
+    debug_mode = debug_enabled()
     app.run(host='0.0.0.0', port=PORT, debug=debug_mode)

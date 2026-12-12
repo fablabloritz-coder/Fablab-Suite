@@ -28,6 +28,11 @@ GITHUB_GUI_URL = ('https://raw.githubusercontent.com/'
 GITHUB_GUI_FILENAME = 'FabSuite-GUI-Update.cmd'
 UPDATES_CACHE_SECONDS = 300
 
+# Message rendu au navigateur quand un manifeste ne peut pas être relu. Le détail
+# technique (exception, adresse, pile d'appels) reste dans le journal serveur.
+SUITE_APP_UNREACHABLE_MESSAGE = (
+    "Application injoignable : son manifeste n'a pas pu être relu.")
+
 # Illustrations de launchpad : stockage local, formats sûrs, 2 Mo maximum.
 SUITE_BG_MAX_BYTES = 2 * 1024 * 1024
 
@@ -39,7 +44,8 @@ APP_RELEASE_PREFIXES = {
     'fabinventory': 'fabinventory-v',
 }
 
-FAVICON_CACHE_SECONDS = 3600
+# Cache court : quand une app change d'icône, la nouvelle arrive vite.
+FAVICON_CACHE_SECONDS = 300
 FAVICON_FAILURE_SECONDS = 300
 _favicon_cache = {}
 _favicon_cache_lock = threading.Lock()
@@ -68,7 +74,7 @@ def _suite_bg_dir():
         os.environ.get('FABHOME_DATA', 'data'), 'uploads', 'suite-bg')
 
 
-def _delete_suite_background_file(background_url):
+def delete_suite_background_file(background_url):
     """Supprime l'image uploadée d'une app, sans jamais sortir du dossier."""
     prefix = '/uploads/suite-bg/'
     if not (background_url or '').startswith(prefix):
@@ -249,12 +255,19 @@ def _reset_updates_cache():
         _updates_cache['expires_at'] = 0.0
 
 
+# Commande du GUI, telle que documentee dans le README (section « Installation
+# recommandee »). Une seule source : le panneau « Installer l'application » et
+# le script de telechargement du GUI affichent la meme commande.
+_GUI_COMMAND_PREFIX = (
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+    f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\')))'
+)
+GUI_LAUNCHER_COMMAND = _GUI_COMMAND_PREFIX + '"'
+
+
 def gui_launcher_command():
-    """Commande PowerShell copiable dans un CMD."""
-    return (
-        'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-        f'"& ([scriptblock]::Create((Invoke-RestMethod \'{GITHUB_GUI_URL}\'))) -Update"'
-    )
+    """Commande PowerShell copiable dans un CMD, forcee sur la derniere version."""
+    return _GUI_COMMAND_PREFIX + ' -Update"'
 
 
 def _load_app_favicon(base_url):
@@ -369,6 +382,19 @@ def _browser_safe_url(base_url):
     return (base_url or '').replace('host.docker.internal', 'localhost')
 
 
+def _parallel_fetch(func, items, workers=4):
+    """Applique ``func`` a chaque element, en parallele, dans l'ordre recu.
+
+    Une app lente ne doit pas retarder les autres : sans cela, N apps
+    injoignables cumulent N fois le delai d'attente.
+    """
+    items = list(items)
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+        return list(pool.map(func, items))
+
+
 def _check_health_endpoint(base_url, endpoint):
     """Teste un endpoint health JSON et retourne (ok, payload)."""
     error = outbound.url_error(
@@ -450,20 +476,15 @@ def api_suite_app_favicon(app_id):
         return Response(status=404, headers={'Cache-Control': 'private, max-age=300'})
     data, content_type = image
     response = Response(data, content_type=content_type)
-    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['Cache-Control'] = 'private, max-age=300'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
 
-@bp.route('/api/suite/apps/<int:app_id>/background', methods=['POST'])
-def api_suite_app_background_upload(app_id):
-    """Enregistre l'illustration de fond d'une app (admin)."""
-    app = models.get_suite_app(app_id)
-    if not app:
-        return jsonify(error='App non trouvée'), 404
-    upload = request.files.get('file')
+def store_suite_background(upload):
+    """Valide une image d'illustration et l'enregistre ; retourne (url, erreur)."""
     if not upload or not upload.filename:
-        return jsonify(error='Fichier manquant'), 400
+        return '', 'Fichier manquant'
     ext = os.path.splitext(upload.filename)[1].lower()
     # L'extension du nom de fichier ne sert qu'à choisir une constante : le
     # nom final ne contient aucune donnée fournie par le client.
@@ -474,26 +495,38 @@ def api_suite_app_background_upload(app_id):
     elif ext == '.webp':
         suffix = '.webp'
     else:
-        return jsonify(error='Format non supporté (PNG, JPEG ou WebP)'), 400
+        return '', 'Format non supporté (PNG, JPEG ou WebP)'
     data = upload.read(SUITE_BG_MAX_BYTES + 1)
     if len(data) > SUITE_BG_MAX_BYTES:
-        return jsonify(error='Image trop volumineuse (max 2 Mo)'), 413
+        return '', 'Image trop volumineuse (max 2 Mo)'
     if not data or not _image_bytes_match_extension(data, ext):
-        return jsonify(error='Fichier image invalide'), 400
-
+        return '', 'Fichier image invalide'
     name = 'launchpad-' + uuid.uuid4().hex + suffix
     bg_dir = _suite_bg_dir()
     os.makedirs(bg_dir, exist_ok=True)
     with open(os.path.join(bg_dir, name), 'wb') as handle:
         handle.write(data)
+    return '/uploads/suite-bg/' + name, ''
 
-    _delete_suite_background_file(app.get('background_url'))
+
+@bp.route('/api/suite/apps/<int:app_id>/background', methods=['POST'])
+def api_suite_app_background_upload(app_id):
+    """Enregistre l'illustration de fond d'une app (admin)."""
+    app = models.get_suite_app(app_id)
+    if not app:
+        return jsonify(error='App non trouvée'), 404
+    url, error = store_suite_background(request.files.get('file'))
+    if error:
+        status = 413 if 'volumineuse' in error else 400
+        return jsonify(error=error), status
+
+    delete_suite_background_file(app.get('background_url'))
     opacity = models.clamp_suite_background_opacity(
         request.form.get('opacity', app.get('background_opacity')))
     models.update_suite_app_background(
-        app_id, background_url='/uploads/suite-bg/' + name, opacity=opacity)
+        app_id, background_url=url, opacity=opacity)
     return jsonify(ok=True,
-                   background_url='/uploads/suite-bg/' + name,
+                   background_url=url,
                    background_custom=True,
                    background_opacity=opacity), 201
 
@@ -521,7 +554,7 @@ def api_suite_app_background_delete(app_id):
     app = models.get_suite_app(app_id)
     if not app:
         return jsonify(error='App non trouvée'), 404
-    _delete_suite_background_file(app.get('background_url'))
+    delete_suite_background_file(app.get('background_url'))
     models.update_suite_app_background(app_id, background_url='')
     app_id_str = (app.get('app_id') or '').strip()
     return jsonify(
@@ -568,8 +601,9 @@ def api_suite_register():
         return jsonify(error=error), 400
     try:
         manifest = _fetch_manifest(url)
-    except Exception as e:
-        return jsonify(error=f'Impossible de contacter {url} : {e}'), 400
+    except Exception:
+        logger.warning('Manifeste de %s illisible', url, exc_info=True)
+        return jsonify(error=SUITE_APP_UNREACHABLE_MESSAGE), 400
     if not manifest.get('app'):
         return jsonify(error='Manifest invalide (champ "app" manquant)'), 400
     aid = models.create_suite_app(url, manifest)
@@ -581,7 +615,7 @@ def api_suite_delete(app_id):
     """Supprime une app de la suite et son illustration personnalisée."""
     app = models.get_suite_app(app_id)
     if app:
-        _delete_suite_background_file(app.get('background_url'))
+        delete_suite_background_file(app.get('background_url'))
     models.delete_suite_app(app_id)
     return jsonify(ok=True)
 
@@ -599,8 +633,12 @@ def api_suite_refresh_all():
     def refresh(app):
         try:
             return app, _fetch_manifest(app['url']), None
-        except Exception as exc:
-            return app, None, str(exc)
+        except Exception:
+            logger.warning(
+                'Manifeste de %s (%s) illisible',
+                app.get('name') or app.get('app_id'), app.get('url'),
+                exc_info=True)
+            return app, None, SUITE_APP_UNREACHABLE_MESSAGE
 
     results = []
     if apps:
@@ -640,43 +678,62 @@ def api_suite_widget_data(app_id, widget_id):
     try:
         data = _fetch_widget_data(a['url'], endpoint)
         return jsonify(data)
-    except Exception as e:
-        return jsonify(error=str(e)), 502
+    except Exception:
+        logger.warning(
+            'Widget %s de l\'app %s indisponible', widget_id, app_id,
+            exc_info=True)
+        return jsonify(error='Données indisponibles'), 502
 
 
 @bp.route('/api/suite/notifications')
 def api_suite_notifications():
-    """Agrège les notifications de toutes les apps suite."""
-    apps = models.get_suite_apps()
-    all_notifs = []
-    for a in apps:
-        if not a['enabled']:
-            continue
+    """Agrège les notifications de toutes les apps suite, interrogées en parallèle."""
+    apps = [app for app in models.get_suite_apps() if app['enabled']]
+
+    def fetch(a):
         endpoint = a.get('notifications_endpoint') or '/api/fabsuite/notifications'
         try:
-            data = _fetch_widget_data(a['url'], endpoint)
-            app_notifs = _extract_notifications(data)
-            app_notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
-            # Évite qu'une app très bavarde masque les autres dans la topbar.
-            for n in app_notifs[:25]:
-                n['source_app'] = a['app_id']
-                n['source_name'] = a['name']
-                n['source_color'] = a['color']
-                all_notifs.append(n)
+            notifs = _extract_notifications(_fetch_widget_data(a['url'], endpoint))
+            notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
+            return a, notifs, None
         except Exception as exc:
-            logger.warning("Notifications indisponibles pour %s (%s): %s", a.get('name'), a.get('url'), exc)
+            return a, [], exc
+
+    all_notifs = []
+    for a, app_notifs, error in _parallel_fetch(fetch, apps):
+        if error is not None:
+            logger.warning("Notifications indisponibles pour %s (%s): %s",
+                           a.get('name'), a.get('url'), error)
+            continue
+        # Évite qu'une app très bavarde masque les autres dans la topbar.
+        for n in app_notifs[:25]:
+            n['source_app'] = a['app_id']
+            n['source_name'] = a['name']
+            n['source_color'] = a['color']
+            all_notifs.append(n)
     all_notifs.sort(key=lambda n: n.get('created_at', ''), reverse=True)
     return jsonify({"notifications": all_notifs})
 
 
 @bp.route('/api/suite/dashboard')
 def api_suite_dashboard():
-    """Données complètes du dashboard suite : apps + widgets + notifications."""
-    apps = models.get_suite_apps()
+    """Données complètes du dashboard suite : apps + widgets, en parallèle."""
+    apps = [app for app in models.get_suite_apps() if app['enabled']]
+    tasks = [(a, w) for a in apps for w in a.get('widgets_json', [])[:2]]
+
+    def fetch(task):
+        a, w = task
+        meta = {'id': w['id'], 'label': w['label'], 'type': w['type']}
+        try:
+            wdata = _fetch_widget_data(a['url'], w['endpoint'])
+            wdata['_meta'] = meta
+            return wdata
+        except Exception:
+            return {'_meta': meta, 'error': True}
+
+    payloads = iter(_parallel_fetch(fetch, tasks))
     dashboard = []
     for a in apps:
-        if not a['enabled']:
-            continue
         app_data = {
             'id': a['id'],
             'app_id': a['app_id'],
@@ -690,16 +747,8 @@ def api_suite_dashboard():
             'last_seen': a['last_seen'],
             'widgets': []
         }
-        for w in a.get('widgets_json', [])[:2]:
-            try:
-                wdata = _fetch_widget_data(a['url'], w['endpoint'])
-                wdata['_meta'] = {'id': w['id'], 'label': w['label'], 'type': w['type']}
-                app_data['widgets'].append(wdata)
-            except Exception:
-                app_data['widgets'].append({
-                    '_meta': {'id': w['id'], 'label': w['label'], 'type': w['type']},
-                    'error': True
-                })
+        for _w in a.get('widgets_json', [])[:2]:
+            app_data['widgets'].append(next(payloads))
         dashboard.append(app_data)
     return jsonify(dashboard)
 
@@ -741,13 +790,16 @@ def api_suite_test_url():
                     'payload': payload,
                 })
             last_error = f'Statut non OK via {endpoint}'
-        except Exception as exc:
-            last_error = str(exc)
+        except Exception:
+            logger.warning(
+                'Test URL %s via %s impossible', url, endpoint,
+                exc_info=True)
+            last_error = SUITE_APP_UNREACHABLE_MESSAGE
 
     return jsonify({
         'ok': False,
         'status': 'error',
         'url': url,
         'browser_url': _browser_safe_url(url),
-        'error': last_error or 'FabBoard non accessible',
+        'error': last_error or 'Application injoignable',
     }), 502

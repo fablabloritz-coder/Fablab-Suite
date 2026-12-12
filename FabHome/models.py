@@ -5,6 +5,7 @@ import os
 import json
 import logging
 import re
+from fabsuite_core import adresses
 from fabsuite_core.schema import (
     assert_min_schema_version,
     get_schema_version,
@@ -14,7 +15,31 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120501
+FABHOME_SCHEMA_VERSION = 2026120702
+
+# Raccourcis du lanceur installés à la première ouverture. Ce sont des
+# destinations de départ : l'admin les renomme, change leur URL ou les
+# supprime depuis /raccourcis.
+SHORTCUT_ICON_DEFAULT = 'bi-link-45deg'
+SHORTCUT_GROUP_DEFAULT_NAME = 'Mes raccourcis'
+# Palette unique des raccourcis : clé stockée en base, libellé affiché et
+# couleur. Le CSS et les routes en dérivent ; ne pas dupliquer ces hex ailleurs.
+SHORTCUT_PALETTE = (
+    ('bleu', 'Bleu', '#2f5fe0'),
+    ('vert', 'Vert', '#1f9d55'),
+    ('violet', 'Violet', '#7c5cd6'),
+    ('orange', 'Orange', '#e07a1f'),
+    ('cyan', 'Cyan', '#0e9aa7'),
+)
+SHORTCUT_COLORS = tuple(key for key, _label, _hex in SHORTCUT_PALETTE)
+DEFAULT_SHORTCUTS = (
+    ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
+    ('Mon Bureau Numérique', 'https://www.monbureaunumerique.fr', 'bi-globe'),
+    ('GitHub FabLab', 'https://github.com/fablabloritz-coder/Fablab-Suite', 'bi-code-slash'),
+    ('FabDesk', 'https://fabdesk.loritz.fr', 'bi-layers'),
+    ('pc21.fr', 'https://www.pc21.fr', 'bi-cart'),
+    ('Messagerie académique', 'https://messagerie.ac-nancy-metz.fr', 'bi-envelope'),
+)
 
 
 def get_db():
@@ -115,6 +140,25 @@ def init_db():
             sort_order INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_links_group ON links(group_id);
+        CREATE TABLE IF NOT EXISTS shortcut_groups (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            visible    INTEGER NOT NULL DEFAULT 1,
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS shortcuts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL,
+            url        TEXT    NOT NULL,
+            icon       TEXT    NOT NULL DEFAULT 'bi-link-45deg',
+            color      TEXT,
+            group_id   INTEGER REFERENCES shortcut_groups(id) ON DELETE SET NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_shortcuts_order ON shortcuts(sort_order);
 
         CREATE TABLE IF NOT EXISTS suite_apps (
             id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,6 +178,9 @@ def init_db():
             last_error             TEXT    NOT NULL DEFAULT '',
             background_url         TEXT    NOT NULL DEFAULT '',
             background_opacity     INTEGER NOT NULL DEFAULT 20,
+            background_blur        INTEGER,
+            background_vignette    INTEGER,
+            background_color       TEXT,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
     ''')
@@ -259,6 +306,31 @@ def init_db():
         conn.execute("ALTER TABLE suite_apps ADD COLUMN background_url TEXT NOT NULL DEFAULT ''")
     if 'background_opacity' not in suite_cols:
         conn.execute('ALTER TABLE suite_apps ADD COLUMN background_opacity INTEGER NOT NULL DEFAULT 20')
+    if 'background_blur' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_blur INTEGER')
+    if 'background_vignette' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_vignette INTEGER')
+    if 'background_color' not in suite_cols:
+        conn.execute('ALTER TABLE suite_apps ADD COLUMN background_color TEXT')
+
+    shortcuts_cols = [r[1] for r in conn.execute(
+        "PRAGMA table_info(shortcuts)").fetchall()]
+    if 'color' not in shortcuts_cols:
+        conn.execute('ALTER TABLE shortcuts ADD COLUMN color TEXT')
+    if 'group_id' not in shortcuts_cols:
+        conn.execute(
+            'ALTER TABLE shortcuts ADD COLUMN group_id INTEGER '
+            'REFERENCES shortcut_groups(id) ON DELETE SET NULL')
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_shortcuts_group '
+        'ON shortcuts(group_id)')
+
+    default_group_id = _default_shortcut_group_id(conn)
+    # Les raccourcis créés avant les groupes n'ont pas de rattachement :
+    # ils rejoignent le groupe par défaut sans être dupliqués ni supprimés.
+    conn.execute(
+        'UPDATE shortcuts SET group_id=? WHERE group_id IS NULL',
+        (default_group_id,))
 
     schema_version = get_schema_version(conn)
     if schema_version < 2026042802:
@@ -282,6 +354,58 @@ def init_db():
                 'UPDATE settings SET value=? WHERE key=? AND value=?',
                 (str(value), key, previous))
 
+    if schema_version < 2026120602:
+        legacy = {}
+        for key in ('launchpad_blur', 'launchpad_vignette'):
+            row = conn.execute(
+                'SELECT value FROM settings WHERE key=? '
+                'ORDER BY profile_id LIMIT 1', (key,)).fetchone()
+            if row and str(row['value']).strip():
+                legacy[key] = row['value']
+        for row in conn.execute(
+                'SELECT id, background_blur, background_vignette, '
+                'background_opacity, background_color, color '
+                'FROM suite_apps').fetchall():
+            sets, params = [], []
+            if ('launchpad_blur' in legacy
+                    and row['background_blur'] is None):
+                sets.append('background_blur=?')
+                params.append(clamp_suite_blur(legacy['launchpad_blur']))
+            if ('launchpad_vignette' in legacy
+                    and row['background_vignette'] is None):
+                sets.append('background_vignette=?')
+                params.append(clamp_suite_vignette(
+                    legacy['launchpad_vignette']))
+            if (not (row['background_color'] or '').strip()
+                    and (row['color'] or '').strip()):
+                sets.append('background_color=?')
+                params.append(row['color'])
+            if sets:
+                params.append(row['id'])
+                conn.execute(
+                    'UPDATE suite_apps SET ' + ', '.join(sets) + ' WHERE id=?',
+                    params)
+
+    if schema_version < 2026120702:
+        # 1.36.0 laissait les cartes d'outils sans flou (0 px) par défaut.
+        # Aligner une seule fois les réglages jamais modifiés (NULL ou 0) sur
+        # le nouveau défaut ; 1..10 restent intacts, y compris un 0 choisi
+        # après cette migration puisque le bloc ne sera plus rejoué.
+        conn.execute(
+            'UPDATE suite_apps SET background_blur=? '
+            'WHERE background_blur IS NULL OR background_blur=0',
+            (SUITE_BLUR_DEFAULT,))
+
+    # Retrait définitif de CalDAV : les anciennes URL, identifiants et
+    # mots de passe ne servent plus, et les widgets calendrier ne peuvent
+    # plus être rendus. Le nettoyage est idempotent et ne touche qu'à ces
+    # clés et qu'aux widgets de type 'calendar'.
+    conn.execute(
+        "DELETE FROM settings WHERE key IN "
+        "('caldav_url', 'caldav_username', 'caldav_password')")
+    conn.execute("DELETE FROM widgets WHERE type='calendar'")
+    conn.execute("DELETE FROM group_widgets WHERE type='calendar'")
+
     # Toujours créer l'index après migration (que ce soit fresh ou migré)
     conn.execute('CREATE INDEX IF NOT EXISTS idx_grid_widgets_page ON group_widgets(page_id)')
 
@@ -296,34 +420,58 @@ def init_db():
     # ── Réglages par défaut ───────────────────────────────
     for k, v in {
         'title': "Ma Page d'Accueil",
-        'theme': 'dark',
+        'theme': 'auto',
         'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',
         'grid_cols': '4',
         'grid_rows': '3',
-        'caldav_url': '',
-        'caldav_username': '',
-        'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
         'launchpad_blur': str(SUITE_BLUR_DEFAULT),
         'launchpad_tint': str(SUITE_TINT_DEFAULT),
+        'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
+
+    # Une seule fois : 'dark' était le défaut historique et rien ne permet de
+    # le distinguer d'un ancien choix explicite. On repasse donc les bases
+    # encore sombres en Auto ; ensuite tout choix (bascule ou tableau de bord)
+    # est conservé et n'est plus jamais écrasé.
+    if not conn.execute(
+            "SELECT 1 FROM settings WHERE key='theme_auto_migrated' LIMIT 1").fetchone():
+        conn.execute(
+            "UPDATE settings SET value='auto' WHERE key='theme' AND value='dark'")
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (profile_id, key, value) "
+            "VALUES (1, 'theme_auto_migrated', '1')")
 
     for wtype, cfg, en, order in [
         ('search',   '{"provider":"google"}', 1, 0),
         ('clock',    '{}', 1, 1),
         ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
         ('health',   '{}', 0, 3),
-        ('calendar', '{"nextcloud_url":"","username":"","password":""}', 0, 4),
         ('camera',   '{"streams":[]}', 0, 5),
     ]:
         conn.execute(
             'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (1,?,?,?,?)',
             (wtype, cfg, en, order))
+
+    # Raccourcis du lanceur : installés une seule fois. Un admin qui vide la
+    # liste ne la voit pas réapparaître au redémarrage (marqueur en settings).
+    if not conn.execute(
+            "SELECT 1 FROM settings WHERE key='shortcuts_seeded' LIMIT 1").fetchone():
+        if not conn.execute('SELECT 1 FROM shortcuts LIMIT 1').fetchone():
+            for order, (name, url, icon) in enumerate(DEFAULT_SHORTCUTS):
+                conn.execute(
+                    'INSERT INTO shortcuts '
+                    '(name, url, icon, group_id, sort_order) '
+                    'VALUES (?,?,?,?,?)',
+                    (name, url, icon, default_group_id, order))
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (profile_id, key, value) "
+            "VALUES (1, 'shortcuts_seeded', '1')")
 
     stamp_schema_version(
         conn,
@@ -365,20 +513,18 @@ def create_profile(name, icon='👤', color='#6c757d'):
     # Créer les réglages par défaut pour le nouveau profil
     for k, v in {
         'title': "Ma Page d'Accueil",
-        'theme': 'dark',
+        'theme': 'auto',
         'home_mode': 'grid',
         'background_url': '',
         'search_provider': 'google',
         'grid_cols': '4',
         'grid_rows': '3',
-        'caldav_url': '',
-        'caldav_username': '',
-        'caldav_password': '',
         'camera_urls': '',
         'refresh_interval': '30',
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
         'launchpad_blur': str(SUITE_BLUR_DEFAULT),
         'launchpad_tint': str(SUITE_TINT_DEFAULT),
+        'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
                      (profile_id, k, v))
@@ -393,7 +539,6 @@ def create_profile(name, icon='👤', color='#6c757d'):
         ('clock',    '{}', 1, 1),
         ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
         ('health',   '{}', 0, 3),
-        ('calendar', '{"nextcloud_url":"","username":"","password":""}', 1, 4),
         ('camera',   '{"streams":[]}', 0, 5),
     ]:
         conn.execute(
@@ -651,6 +796,247 @@ def reorder_links(group_id, ordered_ids):
     conn.close()
 
 
+# ── Raccourcis du lanceur ─────────────────────────────────
+
+def _default_shortcut_group_id(conn):
+    row = conn.execute(
+        'SELECT id FROM shortcut_groups WHERE is_default=1 '
+        'ORDER BY sort_order, id LIMIT 1').fetchone()
+    if row is None:
+        row = conn.execute(
+            'SELECT id FROM shortcut_groups ORDER BY sort_order, id '
+            'LIMIT 1').fetchone()
+    if row is not None:
+        conn.execute(
+            'UPDATE shortcut_groups SET is_default=1 WHERE id=?',
+            (row['id'],))
+        return row['id']
+    cursor = conn.execute(
+        'INSERT INTO shortcut_groups (name, sort_order, visible, '
+        'is_default) VALUES (?, 0, 1, 1)',
+        (SHORTCUT_GROUP_DEFAULT_NAME,))
+    return cursor.lastrowid
+
+
+def _resolve_shortcut_group(conn, group_id):
+    if group_id is not None:
+        row = conn.execute(
+            'SELECT id FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+        if row is not None:
+            return row['id']
+    return _default_shortcut_group_id(conn)
+
+
+def get_shortcut_groups(visible_only=False):
+    conn = get_db()
+    query = (
+        'SELECT g.*, COUNT(s.id) AS shortcut_count '
+        'FROM shortcut_groups g '
+        'LEFT JOIN shortcuts s ON s.group_id=g.id ')
+    if visible_only:
+        query += 'WHERE g.visible=1 '
+    query += 'GROUP BY g.id ORDER BY g.sort_order, g.id'
+    rows = [dict(r) for r in conn.execute(query).fetchall()]
+    conn.close()
+    return rows
+
+
+def get_shortcut_group(group_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_shortcut_group(name, visible=True):
+    conn = get_db()
+    mx = conn.execute(
+        'SELECT COALESCE(MAX(sort_order),-1) '
+        'FROM shortcut_groups').fetchone()[0]
+    cur = conn.execute(
+        'INSERT INTO shortcut_groups (name, sort_order, visible, is_default) '
+        'VALUES (?,?,?,0)',
+        (name, mx + 1, 1 if visible else 0))
+    group_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return group_id
+
+
+def update_shortcut_group(group_id, name, visible):
+    conn = get_db()
+    cur = conn.execute(
+        'UPDATE shortcut_groups SET name=?, visible=? WHERE id=?',
+        (name, 1 if visible else 0, group_id))
+    changed = cur.rowcount > 0
+    conn.commit()
+    conn.close()
+    return changed
+
+
+def delete_shortcut_group(group_id):
+    """Supprime un groupe non par défaut et réaffecte ses raccourcis."""
+    conn = get_db()
+    group = conn.execute(
+        'SELECT * FROM shortcut_groups WHERE id=?', (group_id,)).fetchone()
+    if group is None or group['is_default']:
+        conn.close()
+        return False
+    try:
+        conn.execute('BEGIN')
+        default_id = _default_shortcut_group_id(conn)
+        base = conn.execute(
+            'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+            'WHERE group_id=?', (default_id,)).fetchone()[0]
+        moved = conn.execute(
+            'SELECT id FROM shortcuts WHERE group_id=? '
+            'ORDER BY sort_order, id', (group_id,)).fetchall()
+        for offset, row in enumerate(moved, start=1):
+            conn.execute(
+                'UPDATE shortcuts SET group_id=?, sort_order=? WHERE id=?',
+                (default_id, base + offset, row['id']))
+        conn.execute('DELETE FROM shortcut_groups WHERE id=?', (group_id,))
+        conn.execute('COMMIT')
+    except Exception:
+        conn.execute('ROLLBACK')
+        raise
+    finally:
+        conn.close()
+    return True
+
+
+def move_shortcut_group(group_id, direction):
+    """Échange un groupe avec son voisin et réécrit l'ordre complet."""
+    if direction not in ('up', 'down'):
+        return False
+    conn = get_db()
+    ids = [r['id'] for r in conn.execute(
+        'SELECT id FROM shortcut_groups ORDER BY sort_order, id').fetchall()]
+    if group_id not in ids:
+        conn.close()
+        return False
+    index = ids.index(group_id)
+    target = index - 1 if direction == 'up' else index + 1
+    if target < 0 or target >= len(ids):
+        conn.close()
+        return False
+    ids[index], ids[target] = ids[target], ids[index]
+    for order, item in enumerate(ids):
+        conn.execute(
+            'UPDATE shortcut_groups SET sort_order=? WHERE id=?',
+            (order, item))
+    conn.commit()
+    conn.close()
+    return True
+
+
+def get_shortcuts(group_id=None):
+    conn = get_db()
+    if group_id is None:
+        rows = [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts ORDER BY sort_order, id').fetchall()]
+    else:
+        rows = [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts WHERE group_id=? '
+            'ORDER BY sort_order, id', (group_id,)).fetchall()]
+    conn.close()
+    return rows
+
+
+def get_shortcut(shortcut_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_shortcut(name, url, icon=SHORTCUT_ICON_DEFAULT, color='',
+                    group_id=None):
+    conn = get_db()
+    target_group = _resolve_shortcut_group(conn, group_id)
+    mx = conn.execute(
+        'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+        'WHERE group_id=?', (target_group,)).fetchone()[0]
+    cur = conn.execute(
+        'INSERT INTO shortcuts '
+        '(name, url, icon, color, group_id, sort_order) '
+        'VALUES (?,?,?,?,?,?)',
+        (name, url, icon or SHORTCUT_ICON_DEFAULT, color or None,
+         target_group, mx + 1))
+    shortcut_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return shortcut_id
+
+
+def update_shortcut(shortcut_id, name, url, icon=None, color='',
+                    group_id=None):
+    conn = get_db()
+    current = conn.execute(
+        'SELECT * FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    if current is None:
+        conn.close()
+        return False
+    target_group = (_resolve_shortcut_group(conn, group_id)
+                    if group_id is not None else current['group_id'])
+    fields = ['name=?', 'url=?', 'color=?']
+    params = [name, url, color or None]
+    if icon is not None:
+        fields.append('icon=?')
+        params.append(icon)
+    if target_group != current['group_id']:
+        mx = conn.execute(
+            'SELECT COALESCE(MAX(sort_order),-1) FROM shortcuts '
+            'WHERE group_id=?', (target_group,)).fetchone()[0]
+        fields.extend(['group_id=?', 'sort_order=?'])
+        params.extend([target_group, mx + 1])
+    params.append(shortcut_id)
+    conn.execute(
+        'UPDATE shortcuts SET ' + ', '.join(fields) + ' WHERE id=?', params)
+    conn.commit()
+    conn.close()
+    return True
+
+
+def delete_shortcut(shortcut_id):
+    conn = get_db()
+    conn.execute('DELETE FROM shortcuts WHERE id=?', (shortcut_id,))
+    conn.commit()
+    conn.close()
+
+
+def move_shortcut(shortcut_id, direction):
+    """Échange un raccourci avec son voisin dans le même groupe."""
+    if direction not in ('up', 'down'):
+        return False
+    conn = get_db()
+    current = conn.execute(
+        'SELECT group_id FROM shortcuts WHERE id=?', (shortcut_id,)).fetchone()
+    if current is None:
+        conn.close()
+        return False
+    ids = [r['id'] for r in conn.execute(
+        'SELECT id FROM shortcuts WHERE group_id=? '
+        'ORDER BY sort_order, id', (current['group_id'],)).fetchall()]
+    if shortcut_id not in ids:
+        conn.close()
+        return False
+    index = ids.index(shortcut_id)
+    target = index - 1 if direction == 'up' else index + 1
+    if target < 0 or target >= len(ids):
+        conn.close()
+        return False
+    ids[index], ids[target] = ids[target], ids[index]
+    for order, item in enumerate(ids):
+        conn.execute('UPDATE shortcuts SET sort_order=? WHERE id=?',
+                     (order, item))
+    conn.commit()
+    conn.close()
+    return True
+
+
 # ── Widgets ───────────────────────────────────────────────
 
 def get_widgets(profile_id=1):
@@ -843,8 +1229,11 @@ SUITE_BLUR_DEFAULT = 3
 SUITE_BLUR_MAX = 10
 SUITE_TINT_DEFAULT = 30
 SUITE_TINT_MAX = 50
+_SUITE_BACKGROUND_REMOTE = re.compile(
+    r'^https?://[^\s"\'()<>\\]{1,480}$')
 _SUITE_BACKGROUND_PATH = re.compile(
-    r'^/(?:uploads/suite-bg|static/img/apps)/[A-Za-z0-9][A-Za-z0-9._-]*$')
+    r'^/(?:uploads/(?:suite-bg|icons)|static/img/apps)/'
+    r'[A-Za-z0-9][A-Za-z0-9._-]*$')
 
 
 LAUNCHPAD_STATUS_META = {
@@ -864,13 +1253,18 @@ def get_suite_apps():
     for r in rows:
         r['capabilities'] = json.loads(r['capabilities'])
         r['widgets_json'] = json.loads(r['widgets_json'])
-        r['browser_url'] = _browser_url(r['url'])
+        # Lien du lanceur : domaine public quand FABSUITE_DOMAINE est
+        # renseigne. L'URL stockee reste l'adresse interne que FabHome
+        # interroge (IP:port) : c'est le repli quand le domaine est vide.
+        r['browser_url'] = adresses.url_app(r.get('app_id')) or _browser_url(r['url'])
     return rows
 
 
 def safe_suite_background_url(value):
-    """Chemin d'illustration accepté : upload local ou visuel livré avec l'app."""
+    """Illustration acceptée : upload local, visuel livré ou URL http(s)."""
     value = (value or '').strip()
+    if _SUITE_BACKGROUND_REMOTE.match(value):
+        return value
     if '..' in value or not _SUITE_BACKGROUND_PATH.match(value):
         return ''
     return value
@@ -912,6 +1306,24 @@ def clamp_suite_tint(value):
     return max(0, min(SUITE_TINT_MAX, tint))
 
 
+# Accents de la charte par application (docs/STYLE-FABSUITE.md, 5.3).
+# L'accent clair est le fond des pastilles, l'accent fort leur texte.
+LAUNCHPAD_ACCENTS = {
+    'fabhome': '#f9dd70',
+    'fabtrack': '#99e38a',
+    'fabboard': '#caade5',
+    'pretgo': '#75c4ed',
+    'fabinventory': '#fea087',
+}
+LAUNCHPAD_STRONG_COLORS = {
+    'fabhome': '#a16207',
+    'fabtrack': '#3f6212',
+    'fabboard': '#6b21a8',
+    'pretgo': '#0369a1',
+    'fabinventory': '#9a3412',
+}
+
+
 def _launchpad_app_view(app):
     """Champs d’affichage, avec repli si le manifeste est incomplet."""
     app_id = (app.get('app_id') or '').strip()
@@ -938,6 +1350,8 @@ def _launchpad_app_view(app):
         'description': (app.get('description') or '').strip(),
         'icon': (app.get('icon') or '').strip() or 'bi-app',
         'color': (app.get('color') or '').strip() or '#6c757d',
+        'accent_clair': LAUNCHPAD_ACCENTS.get(app_id, '#eef0f3'),
+        'accent_fort': LAUNCHPAD_STRONG_COLORS.get(app_id, '#292d30'),
         'browser_url': browser_url,
         'settings_url': settings_url,
         'status': status,
@@ -964,6 +1378,15 @@ def get_launchpad_apps():
     return [_launchpad_app_view(app) for app in apps]
 
 
+def get_suite_app_by_app_id(app_id):
+    conn = get_db()
+    row = conn.execute(
+        'SELECT * FROM suite_apps WHERE app_id=? ORDER BY id LIMIT 1',
+        ((app_id or '').strip(),)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
 def get_suite_app(app_id):
     conn = get_db()
     row = conn.execute('SELECT * FROM suite_apps WHERE id=?', (app_id,)).fetchone()
@@ -986,17 +1409,23 @@ def create_suite_app(url, manifest):
     url = url.rstrip('/')
     conn = get_db()
     previous = conn.execute(
-        'SELECT background_url, background_opacity FROM suite_apps WHERE url=?',
+        'SELECT background_url, background_opacity, background_blur, '
+        'background_vignette, background_color FROM suite_apps WHERE url=?',
         (url,)).fetchone()
     background_url = previous['background_url'] if previous else ''
     background_opacity = (previous['background_opacity'] if previous
                           else SUITE_BACKGROUND_OPACITY_DEFAULT)
+    background_blur = previous['background_blur'] if previous else None
+    background_vignette = (previous['background_vignette'] if previous
+                           else None)
+    background_color = previous['background_color'] if previous else None
     cur = conn.execute(
         'INSERT OR REPLACE INTO suite_apps '
         '(url, app_id, name, version, suite_version, description, icon, color, '
         ' status, capabilities, widgets_json, notifications_endpoint, last_seen, '
-        ' background_url, background_opacity) '
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"),?,?)',
+        ' background_url, background_opacity, background_blur, '
+        ' background_vignette, background_color) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime("now","localtime"),?,?,?,?,?)',
         (url,
          manifest.get('app', ''),
          manifest.get('name', ''),
@@ -1010,7 +1439,10 @@ def create_suite_app(url, manifest):
          json.dumps(manifest.get('widgets', [])),
          manifest.get('notifications', {}).get('endpoint', ''),
          background_url,
-         background_opacity))
+         background_opacity,
+         background_blur,
+         background_vignette,
+         background_color))
     aid = cur.lastrowid
     conn.commit()
     conn.close()
@@ -1050,8 +1482,9 @@ def update_suite_app_status(app_id, status, error=''):
     conn.close()
 
 
-def update_suite_app_background(app_id, background_url=None, opacity=None):
-    """Met à jour l'illustration de fond d'une app (URL et/ou opacité)."""
+def update_suite_app_background(app_id, background_url=None, opacity=None,
+                                blur=None, vignette=None, color=None):
+    """Met à jour l'illustration de fond et son rendu pour une app."""
     sets, params = [], []
     if background_url is not None:
         sets.append('background_url=?')
@@ -1059,6 +1492,17 @@ def update_suite_app_background(app_id, background_url=None, opacity=None):
     if opacity is not None:
         sets.append('background_opacity=?')
         params.append(clamp_suite_background_opacity(opacity))
+    if blur is not None:
+        sets.append('background_blur=?')
+        params.append(clamp_suite_blur(blur))
+    if vignette is not None:
+        sets.append('background_vignette=?')
+        params.append(clamp_suite_vignette(vignette))
+    if color is not None:
+        sets.append('color=?')
+        sets.append('background_color=?')
+        params.append(color)
+        params.append(color)
     if not sets:
         return False
     params.append(app_id)
@@ -1100,6 +1544,10 @@ def export_all(include_secrets=False):
         'pages': [dict(r) for r in conn.execute('SELECT * FROM pages ORDER BY sort_order').fetchall()],
         'groups': [dict(r) for r in conn.execute('SELECT * FROM groups_ ORDER BY id').fetchall()],
         'links': [dict(r) for r in conn.execute('SELECT * FROM links ORDER BY id').fetchall()],
+        'shortcut_groups': [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcut_groups ORDER BY sort_order, id').fetchall()],
+        'shortcuts': [dict(r) for r in conn.execute(
+            'SELECT * FROM shortcuts ORDER BY group_id, sort_order, id').fetchall()],
         'widgets': [],
         'services': [],
         'grid_widgets': [],
@@ -1135,6 +1583,11 @@ def import_all(data):
             conn.execute('SELECT name, type, url, api_key FROM services').fetchall()
         ]
         conn.execute('DELETE FROM links')
+        if 'shortcuts' in data:
+            # Un export antérieur au lanceur ne doit pas effacer les raccourcis.
+            conn.execute('DELETE FROM shortcuts')
+        if 'shortcut_groups' in data:
+            conn.execute('DELETE FROM shortcut_groups')
         conn.execute('DELETE FROM groups_')
         conn.execute('DELETE FROM group_widgets')
         conn.execute('DELETE FROM pages')
@@ -1177,6 +1630,48 @@ def import_all(data):
                  g.get('col_span', 1), g.get('row_span', 1),
                  g.get('grid_col', 0), g.get('grid_row', -1), g.get('sort_order', 0),
                  g.get('icon_size', 'medium'), g.get('text_size', 'medium'), g.get('background_color', '')))
+
+        for group in data.get('shortcut_groups') or []:
+            conn.execute(
+                'INSERT INTO shortcut_groups '
+                '(id, name, sort_order, visible, is_default) '
+                'VALUES (?,?,?,?,?)',
+                (group['id'], group['name'], group.get('sort_order', 0),
+                 1 if group.get('visible', 1) else 0,
+                 1 if group.get('is_default') else 0))
+
+        group_rows = conn.execute(
+            'SELECT id, is_default FROM shortcut_groups '
+            'ORDER BY sort_order, id').fetchall()
+        if not group_rows:
+            default_group_id = _default_shortcut_group_id(conn)
+        else:
+            default_row = next(
+                (row for row in group_rows if row['is_default']), None)
+            if default_row is None:
+                default_row = group_rows[0]
+                conn.execute(
+                    'UPDATE shortcut_groups SET is_default=1 WHERE id=?',
+                    (default_row['id'],))
+            default_group_id = default_row['id']
+
+        for shortcut in data.get('shortcuts') or []:
+            group_id = shortcut.get('group_id')
+            valid_groups = {row['id'] for row in conn.execute(
+                'SELECT id FROM shortcut_groups').fetchall()}
+            if group_id not in valid_groups:
+                group_id = default_group_id
+            conn.execute(
+                'INSERT INTO shortcuts '
+                '(id, name, url, icon, color, group_id, sort_order) '
+                'VALUES (?,?,?,?,?,?,?)',
+                (shortcut.get('id'), shortcut['name'], shortcut['url'],
+                 shortcut.get('icon', SHORTCUT_ICON_DEFAULT),
+                 shortcut.get('color') or None, group_id,
+                 shortcut.get('sort_order', 0)))
+        conn.execute(
+            'UPDATE shortcuts SET group_id=? WHERE group_id IS NULL',
+            (default_group_id,))
 
         for lnk in data.get('links', []):
             conn.execute(

@@ -47,50 +47,24 @@ body {
     font-weight: 700;
 }
 
-.btn-nav {
-    padding: 0.5rem 1rem !important;
-    border-radius: 8px !important;
-    font-size: 0.95rem !important;
-    white-space: nowrap;
-    transition: background-color 0.2s;
-}
+/* Onglets et actions de l'en-tete : styles dans la section
+   « COQUILLE COMMUNE FABLAB SUITE », plus bas. */
 
-.btn-nav:hover,
-.btn-nav.active {
-    background-color: rgba(255, 255, 255, 0.2) !important;
-}
-
-.btn-nav-highlight-new {
-    background-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-.btn-nav-highlight-return {
-    background-color: rgba(13, 144, 79, 0.3) !important;
-}
-
-.btn-nav-highlight-alert {
-    background-color: rgba(217, 48, 37, 0.25) !important;
-    position: relative;
-}
-
-.btn-nav-admin {
-    background-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-/* Badge d'alerte dans la navbar */
+/* Pastille de comptage dans le bouton « Alertes » (#b23b3b) : pastille
+   blanche, chiffre rouge sombre (7,0:1). */
 .badge-alerte-nav {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background-color: #ff1744;
-    color: white;
-    font-size: 0.7rem;
+    background-color: #ffffff;
+    color: #8f2424;
+    font-size: 0.68rem;
     font-weight: 800;
-    min-width: 20px;
-    height: 20px;
-    border-radius: 10px;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9px;
     padding: 0 5px;
-    margin-left: 4px;
+    margin-left: 2px;
     animation: pulse-alert 1.5s infinite;
     vertical-align: middle;
 }
@@ -572,12 +546,6 @@ body {
    TAGS DE SUGGESTION
    ============================================ */
 
-.tag-suggestion {
-    border-radius: 20px !important;
-    font-size: 0.9rem !important;
-    min-height: 38px !important;
-}
-
 /* ============================================
    RESPONSIVE & TACTILE
    ============================================ */
@@ -599,11 +567,6 @@ body {
 
     .page-title {
         font-size: 1.25rem;
-    }
-
-    .btn-nav {
-        font-size: 0.85rem !important;
-        padding: 0.4rem 0.75rem !important;
     }
 }
 
@@ -717,9 +680,6 @@ body {
     font-size: 0.65rem;
     letter-spacing: 0.05em;
 }
-.gabarit-eleve { background: #e8f0fe; }
-.gabarit-enseignant { background: #e6f4ea; }
-.gabarit-agent { background: #fef7e0; }
 .gabarit-row { padding: 1px 0; }
 .gabarit-empty { color: var(--text-muted); font-style: italic; }
 
@@ -767,3 +727,525 @@ body {
     text-align: center;
 }
 
+/* ============================================================
+   COQUILLE COMMUNE FABLAB SUITE
+   En-tete encre 64 px + filet 5 px bleu PretGo, contenu pleine largeur,
+   cartes bordees, pied 44 px a deux zones. Les boutons tactiles
+   gardent leurs tailles (48/56 px, cartes d'action 130/100 px).
+   ============================================================ */
+:root {
+    --pg-ink: var(--fs-ink, #292d30);
+    --pg-accent: #0369a1;
+    --pg-accent-clair: #75c4ed;
+    --pg-accent-fort: #075985;
+    --pg-border-clair: var(--fs-border, #e3e5ea);
+    --pg-card-bg: #ffffff;
+    --pg-text-muted: #667085;
+}
+
+/* ── En-tete ─────────────────────────────────────────────── */
+.navbar.pg-entete {
+    background: var(--pg-ink) !important;
+    /* Filet plein de 5 px en haut de la barre (maquette 1.33.3). */
+    border-top: 5px solid var(--pg-accent);
+    box-shadow: none;
+    min-height: 64px;
+    padding: 0;
+    /* L'en-tete est toujours au-dessus du contenu.
+       `.fs-onglets` (fabsuite-anim.css) pose `isolation: isolate`, necessaire
+       au fond glissant de l'onglet actif : ce contexte d'empilement y enferme
+       le `z-index` du `.dropdown-menu`. Les cartes Bootstrap, elles, sont
+       `position: relative` sans `z-index` et peignent apres l'en-tete dans
+       l'ordre du document, donc par-dessus la fin du menu admin. Un contexte
+       d'empilement sur l'en-tete entier remet chaque menu au-dessus du
+       contenu, sur tous les ecrans, une seule fois. La valeur 3 reste sous
+       les modales Bootstrap (1050) et sous le menu de profil (1080). */
+    position: relative;
+    z-index: 3;
+}
+
+/* Budget de largeur de la barre, mesure a 1440 px : 14 px de marge au bord,
+   3 px dans un onglet, 6 px dans une action, gouttiere de 2 px entre actions.
+   Les douze icones de 20 px (six onglets, six actions) et la pastille
+   d'alertes la plus large (« 99+ », 38 px) tiennent grace a ces valeurs :
+   c'est le maximum qui laisse la barre dans la fenetre a 1440 px. */
+.pg-entete .pg-entete-boite {
+    min-height: 64px;
+    padding: 0 14px;
+    gap: 8px;
+}
+
+.pg-entete .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 4px 0 0;
+    padding: 0;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.pg-entete .pg-logo {
+    display: block;
+    width: auto;
+    height: 40px;
+}
+
+.pg-entete .pg-logo-admin {
+    display: block;
+    width: 34px;
+    height: 34px;
+}
+
+.pg-entete .navbar-toggler {
+    border: 0;
+    padding: 10px;
+}
+
+.pg-entete .navbar-toggler:focus {
+    box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.45);
+}
+
+/* ── Onglets de section : a droite du logo ────────────────────
+   Une section de l'app par onglet. Texte #c9ccd1 sur l'encre (8,5:1).
+   L'onglet de la page en cours prend le fond blanc translucide a 10 %
+   fourni par `.fs-onglets-fond` (fabsuite-anim.js le fait glisser) et un
+   texte blanc en gras. Ni soulignement, ni bordure. */
+.pg-entete .pg-onglets {
+    align-items: center;
+    gap: 0;
+    margin: 0 0 0 6px;
+}
+
+.pg-entete .pg-onglet {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 3px !important;
+    border: 0;
+    border-radius: 8px;
+    color: #c9ccd1 !important;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.pg-entete .pg-onglet:hover,
+.pg-entete .pg-onglet:focus-visible {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff !important;
+}
+
+/* Sans JS, l'onglet actif garde son propre fond : le script partage le met
+   en transparent quand le fond glissant est pose
+   (`.fs-onglets[data-fs-onglets-pret="1"] .active`). */
+.pg-entete .pg-onglet.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff !important;
+    font-weight: 700;
+}
+
+.pg-entete .pg-onglet:focus-visible {
+    outline: 2px solid var(--pg-accent-clair);
+    outline-offset: 1px;
+}
+
+/* Icone decorative de l'onglet : trait fin de 20 px (demande de Steven),
+   alignee sur le texte. Elle prend la couleur du libelle (`currentColor`) :
+   #c9ccd1 au repos, blanche sur l'onglet actif. */
+.pg-entete .pg-onglet i {
+    flex: 0 0 auto;
+    font-size: 20px;
+    line-height: 1;
+    color: inherit;
+}
+
+/* Une seule taille d'icone dans la barre (1.33.5) : les icones d'action
+   passent aussi a 20 px, avec le meme ecart de 8 px avant leur libelle. */
+.pg-entete .pg-action i {
+    flex: 0 0 auto;
+    font-size: 20px;
+    line-height: 1;
+    color: inherit;
+}
+
+/* ── Actions : fond plein, texte blanc en gras, 32 px ─────────
+   Ecart de 6 px entre deux actions (1.33.7) : les boutons ne se touchent
+   plus. C'est le maximum tenable a 1440 px avec les six actions et une
+   pastille « 99+ » ; au-dela, la barre deborde. Sans pastille, 12 px
+   tiendraient. */
+.pg-entete .pg-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.pg-entete .pg-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    color: #ffffff !important;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: filter 120ms ease;
+}
+
+.pg-entete .pg-action:hover,
+.pg-entete .pg-action:focus-visible {
+    filter: brightness(1.14);
+    color: #ffffff !important;
+}
+
+.pg-entete .pg-action:focus-visible {
+    outline: 2px solid var(--pg-accent-clair);
+    outline-offset: 2px;
+}
+
+/* Contrastes du texte blanc : 5,9:1 sur #0369a1, 5,3:1 sur #1c7a4b,
+   6,0:1 sur #b23b3b, 8,3:1 sur #4a4f55. */
+.pg-entete .pg-action--pret { background: #0369a1; }
+.pg-entete .pg-action--retour { background: #1c7a4b; }
+.pg-entete .pg-action--alerte { background: #b23b3b; }
+
+/* Le scan et Admin partagent le gris neutre : ce sont des outils, pas des
+   actions metier. */
+.pg-entete .pg-action--neutre,
+.pg-entete .pg-action--admin { background: #4a4f55; }
+
+/* Icone seule dans la barre large : le libelle revient dans le tiroir.
+   6 px de chaque cote + 20 px d'icone = 32 px : le bouton reste carre. */
+.pg-entete .pg-action--icone { padding: 0 6px; }
+.pg-entete .pg-action-libelle { display: none; }
+
+/* Chevron de Bootstrap : blanc, colle au mot (l'ecart de 8 px suffit). */
+.pg-entete .pg-action.dropdown-toggle::after {
+    margin-left: 0;
+    vertical-align: 0;
+}
+
+.pg-entete .dropdown-menu {
+    margin-top: 6px;
+}
+
+/* Le focus du mouvement partage prend le bleu PretGo. */
+.pg-contenu .fs-anim-bouton:focus-visible {
+    outline-color: var(--pg-accent);
+}
+
+/* ── Compte : une seule fois, a droite ───────────────────── */
+.pg-compte {
+    display: flex;
+    align-items: center;
+    margin-left: 6px;
+}
+
+.pg-compte .fs-profil {
+    position: relative;
+}
+
+.pg-compte .fs-profil-bouton {
+    min-height: 44px;
+    padding: 6px 9px 6px 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    color: #fff;
+    box-shadow: none;
+}
+
+.pg-compte .fs-profil-bouton:hover,
+.pg-compte .fs-profil-bouton:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.pg-compte .fs-profil-bouton:focus-visible {
+    outline-color: var(--pg-accent);
+}
+
+.pg-compte .fs-profil-nom {
+    display: none;
+}
+
+.pg-compte .fs-profil-pastille {
+    width: 30px;
+    height: 30px;
+}
+
+.pg-compte .fs-profil-menu {
+    left: auto;
+    right: 0;
+}
+
+/* Deconnecte : le selecteur devient le bouton « Connexion » 44 px. */
+.pg-compte--invite .fs-profil-bouton {
+    min-height: 44px;
+    padding: 0 14px;
+    background: var(--pg-accent) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+}
+
+.pg-compte--invite .fs-profil-bouton:hover,
+.pg-compte--invite .fs-profil-bouton:focus-visible {
+    background: var(--pg-accent-fort) !important;
+    color: #fff !important;
+}
+
+.pg-compte--invite .fs-profil-pastille,
+.pg-compte--invite .fs-profil-chevron {
+    display: none;
+}
+
+.pg-compte--invite .fs-profil-nom {
+    display: inline;
+    font-size: 0;
+}
+
+.pg-compte--invite .fs-profil-nom::after {
+    content: "Connexion";
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+/* ── Contenu ─────────────────────────────────────────────── */
+.pg-contenu {
+    width: 100%;
+    max-width: none;
+    margin: 0 auto;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.page-title {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* ── Cartes ──────────────────────────────────────────────── */
+.card {
+    background: var(--pg-card-bg);
+    /* Sans !important : les utilitaires .border-danger, .border-start,
+       .border-0 et .border-4 gardent leur sens. */
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px !important;
+    box-shadow: none !important;
+}
+
+/* Tuiles de chiffres : fond blanc, la couleur reste sur le nombre.
+   Les classes bg-* de Bootstrap sont !important : on les reprend une
+   par une pour que le blanc gagne aussi sur la couleur du theme. */
+.stat-card,
+.stat-card.bg-warning.bg-opacity-10,
+.stat-card.bg-success.bg-opacity-10,
+.stat-card.bg-primary.bg-opacity-10,
+.stat-card.bg-info.bg-opacity-10,
+.stat-card.bg-secondary.bg-opacity-10,
+.stat-card.bg-danger.bg-opacity-10 {
+    background: #fff !important;
+}
+
+/* Cartes tactiles de /retour : meme rayon et meme bordure que la coquille. */
+.pret-card {
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+.pret-card.border-danger,
+.pret-card.border-warning {
+    border-width: 2px;
+}
+
+.alerte-card {
+    border-radius: 12px;
+}
+
+/* Mouvements 140 ms : les tailles tactiles ne bougent pas. */
+.pg-contenu .fs-anim-bouton {
+    transition: transform 140ms ease, box-shadow 140ms ease,
+                background-color 140ms ease, border-color 140ms ease,
+                color 140ms ease;
+}
+
+.action-card,
+.pret-card,
+.stat-card {
+    transition: transform 140ms ease, box-shadow 140ms ease,
+                background-color 140ms ease;
+}
+
+.card-header {
+    border-bottom: 1px solid var(--pg-border-clair);
+}
+
+.stat-card {
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px;
+    box-shadow: none !important;
+}
+
+.action-card {
+    border-radius: 12px;
+}
+
+.alert,
+.list-group-item {
+    border-radius: 10px;
+}
+
+/* ── Pied de page : 44 px, deux zones ────────────────────── */
+.pg-pied {
+    min-height: 44px;
+    margin-top: 24px;
+    border-top: 1px solid var(--pg-border-clair);
+    background: var(--pg-card-bg);
+    color: var(--pg-text-muted);
+    font-size: 0.78rem;
+}
+
+.pg-pied-boite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    max-width: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 32px;
+}
+
+.pg-pied-marque {
+    color: #1f2328;
+    font-weight: 600;
+}
+
+.pg-pied-lien {
+    color: var(--pg-text-muted);
+    text-decoration: none;
+}
+
+.pg-pied-lien:hover,
+.pg-pied-lien:focus {
+    color: var(--pg-accent-fort);
+    text-decoration: none;
+}
+
+/* ── Repli ───────────────────────────────────────────────── */
+/* 1400-1439 px : le menu complet ne tient pas avec le logo combo.
+   Le hamburger prend le relais, comme sous 1400 px.
+   Bootstrap garde `flex-wrap: nowrap` a partir de xxl : sans le retour a la
+   ligne et la base pleine largeur du panneau, le tiroir ouvert se placerait a
+   droite du hamburger au lieu de passer sous la barre. */
+@media (min-width: 1400px) and (max-width: 1439.98px) {
+    .navbar.pg-entete {
+        flex-wrap: wrap;
+    }
+
+    .pg-entete .navbar-toggler {
+        display: block;
+    }
+
+    .pg-entete .navbar-collapse {
+        display: none !important;
+        flex-basis: 100%;
+    }
+
+    .pg-entete .navbar-collapse.show {
+        display: block !important;
+        flex-basis: 100%;
+    }
+}
+
+/* Sous 1440 px, le menu replie ouvre un tiroir vertical : onglets empiles,
+   puis actions empilees, puis le compte. Aucune bande horizontale. */
+@media (max-width: 1439.98px) {
+    .pg-entete .navbar-collapse {
+        padding: 10px 0 14px;
+    }
+
+    .pg-entete .pg-onglets {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        margin: 0;
+    }
+
+    /* Une entree par ligne, pleine largeur, chiffres et icone a gauche. */
+    .pg-entete .pg-onglet,
+    .pg-entete .pg-action {
+        height: 40px;
+        width: 100%;
+        justify-content: flex-start;
+        padding: 0 12px !important;
+    }
+
+    .pg-entete .pg-onglet {
+        font-size: 0.95rem;
+    }
+
+    .pg-entete .pg-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        margin: 12px 0 0;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .pg-entete .pg-action {
+        font-size: 0.9rem;
+    }
+
+    .pg-entete .pg-action-libelle {
+        display: inline;
+    }
+
+    .pg-compte {
+        width: 100%;
+        justify-content: flex-end;
+        margin: 12px 0 0;
+        padding: 12px 0 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+}
+
+@media (max-width: 768px) {
+    .page-title {
+        font-size: 22px;
+    }
+}
+
+@media (max-width: 699.98px) {
+    .pg-entete .pg-entete-boite {
+        padding: 0 20px;
+    }
+
+    .pg-entete .pg-logo {
+        height: 34px;
+    }
+
+    .pg-contenu {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+
+    .pg-pied-boite {
+        padding-left: 26px;
+        padding-right: 26px;
+    }
+}
