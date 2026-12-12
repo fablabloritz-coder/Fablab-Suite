@@ -51,6 +51,9 @@ window.eel = new Proxy({}, {
       if (nom === "desktop_shortcut_status") {
         return Promise.resolve(window.__eelRaccourci || { available: false });
       }
+      if (nom === "simple_repair_scan" || nom === "simple_repair_action") {
+        return Promise.resolve(window.__eelRepair || {});
+      }
       if (nom === "create_desktop_shortcut") {
         return Promise.resolve({ ok: true, path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk" });
       }
@@ -196,6 +199,105 @@ PLAN_DOMAINE = dict(PLAN_A_JOUR, exposition="domaine", addresses=ADRESSES_DOMAIN
 PLAN_LOCAL_ONLY = dict(
     PLAN_A_JOUR, exposition="local-only", addresses=ADRESSES_LOCAL_ONLY
 )
+
+# Reponses du moteur de reparation, telles que le backend les rend.
+REPAIR_REPARE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [],
+    "main": None,
+    "others": [],
+    "repaired": [
+        {
+            "id": "docker-engine",
+            "message": "Le moteur des applications a été relancé.",
+        }
+    ],
+    "journal": ["Le moteur des applications a été relancé."],
+    "counts": {"total": 0, "blocked": 0, "attention": 0},
+}
+REPAIR_DECISION = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "disk-full",
+            "severity": "blocked",
+            "title": "Le disque du serveur est presque plein.",
+            "cause": "Il reste 1,8 Go libres sur 98 Go (2 %).",
+            "consequence": "Les sauvegardes et les mises à jour peuvent échouer.",
+            "action": (
+                "Ouvre le mode avancé, onglet Nettoyage, pour supprimer les "
+                "anciennes images et les conteneurs arrêtés. Je ne supprime rien "
+                "tout seul."
+            ),
+            "auto": False,
+            "confirm": "",
+            "details": [],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_PLUSIEURS = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "app-stopped-fabtrack",
+            "severity": "blocked",
+            "title": "L'application Fabtrack est arrêtée.",
+            "cause": (
+                "Le conteneur fabsuite-fabtrack-1 n'est pas démarré "
+                "(état « exited »)."
+            ),
+            "consequence": "Les utilisateurs ne peuvent pas ouvrir Fabtrack.",
+            "action": "Je la redémarre une fois, puis je revérifie.",
+            "auto": True,
+            "confirm": "",
+            "details": [],
+        },
+        {
+            "id": "disk-full",
+            "severity": "blocked",
+            "title": "Le disque du serveur est presque plein.",
+            "cause": "Il reste 1,8 Go libres sur 98 Go (2 %).",
+            "consequence": "Les sauvegardes et les mises à jour peuvent échouer.",
+            "action": (
+                "Ouvre le mode avancé, onglet Nettoyage, pour supprimer les "
+                "anciennes images et les conteneurs arrêtés. Je ne supprime rien "
+                "tout seul."
+            ),
+            "auto": False,
+            "confirm": "",
+            "details": [],
+        },
+        {
+            "id": "ports-conflict",
+            "severity": "attention",
+            "title": "Deux installations veulent le même port.",
+            "cause": "Le port 3001 est demandé par deux installations.",
+            "consequence": "Une des deux installations peut ne pas démarrer.",
+            "action": "Ouvre le mode avancé pour arrêter l'installation en trop. Je ne touche à rien.",
+            "auto": False,
+            "confirm": "",
+            "details": [
+                "Port 3001 : fabhome (fabsuite) ; fabhome-beta (fabsuite-beta)."
+            ],
+        },
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 3, "blocked": 2, "attention": 1},
+}
+REPAIR_PLUSIEURS["main"] = REPAIR_PLUSIEURS["problems"][0]
+REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
+REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -413,6 +515,7 @@ def main() -> int:
             connexion=None,
             plan=None,
             raccourci=None,
+            repair=None,
         ):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
@@ -422,7 +525,8 @@ def main() -> int:
             # Reponse de `get_state` et du test SSH, avant le chargement du script.
             contexte.add_init_script(
                 "window.__eelState = %s; window.__eelConnexion = %s; "
-                "window.__eelPlan = %s; window.__eelRaccourci = %s;"
+                "window.__eelPlan = %s; window.__eelRaccourci = %s; "
+                "window.__eelRepair = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
@@ -430,6 +534,7 @@ def main() -> int:
                     json.dumps(
                         raccourci or {"available": False}, ensure_ascii=False
                     ),
+                    json.dumps(repair or {}, ensure_ascii=False),
                 )
             )
             page = contexte.new_page()
@@ -775,6 +880,32 @@ def main() -> int:
         )
         capturer(page, "apres-raccourci-propose-390.png")
         contexte.close()
+
+        # Moteur de reparation : un probleme repare tout seul, un probleme qui
+        # demande une decision, plusieurs problemes, puis le telephone.
+        for repair, nom, largeur, hauteur in (
+            (REPAIR_REPARE, "apres-reparation-automatique-1440.png", 1440, 900),
+            (REPAIR_DECISION, "apres-reparation-decision-1440.png", 1440, 900),
+            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-1440.png", 1440, 900),
+            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-390.png", 390, 844),
+        ):
+            contexte, page = page_pour(
+                largeur, hauteur, plan=PLAN_A_JOUR, repair=repair
+            )
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+            )
+            injecter(page, JOURNAL_PROBLEME, probleme, VERSIONS_STABLE)
+            page.wait_for_selector("#simpleRepair:not(.d-none)")
+            page.wait_for_function(
+                "() => document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+            )
+            page.evaluate(
+                "() => document.getElementById('simpleRepair').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom)
+            contexte.close()
 
         # Retour a l'interface avancee, identique a aujourd'hui.
         contexte, page = page_pour(1440, 900)
