@@ -524,6 +524,28 @@ class BackendRepairTest(unittest.TestCase):
         self.assertEqual(conflits[0]["name"], "apache")
         self.assertNotIn(conflits[0]["free_port"], {3001, 4001, 5000, 5555, 5580, 5590})
 
+    def test_conteneur_arrete_ne_bloque_pas_son_ancien_port(self):
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        details = [_conteneur("fabhome", etat="exited")]
+        all_ports = [
+            {
+                "port": "3001",
+                "name": "fabsuite-fabhome-1",
+                "project": "fabsuite",
+                "state": "exited",
+            }
+        ]
+
+        conflits = self.backend._repair_port_conflicts(env, details, all_ports, [])
+
+        self.assertEqual(conflits, [])
+
     def test_port_du_routeur_du_domaine_est_dit(self):
         env = {
             "FABHOME_PORT": "80",

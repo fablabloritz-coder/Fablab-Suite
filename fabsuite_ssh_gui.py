@@ -8108,12 +8108,17 @@ exit 0
                 used.add(int(entree.get("port")))
             except (TypeError, ValueError):
                 pass
+        ports_actifs = [
+            p
+            for p in all_ports
+            if str(p.get("state") or "").lower() in ("running", "")
+        ]
         conflits = []
         for app_id, port in ports.items():
             port_s = str(port)
             hits = [
                 p
-                for p in all_ports
+                for p in ports_actifs
                 if str(p.get("port")) == port_s
                 and str(p.get("name") or "") not in noms_courants
             ]
@@ -8121,7 +8126,7 @@ exit 0
                 if any(
                     str(p.get("port")) == port_s
                     and str(p.get("name") or "") in noms_courants
-                    for p in all_ports
+                    for p in ports_actifs
                 ):
                     continue
                 proc_hits = [

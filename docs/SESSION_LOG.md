@@ -30,9 +30,9 @@ des applications n'est pas installe, et un port est deja occupe.
   (« Arreter l'ancienne installation », « Choisir un port libre »), ligne de
   commande lisible, bouton « J'ai lance la ligne, reverifier », et mise a jour
   de « Vos adresses » apres un changement de port.
-- Tests : `tests/test_simple_repairs.py` (37 tests, dont le port choisi jamais
+- Tests : `tests/test_simple_repairs.py` (38 tests, dont le port choisi jamais
   deja pris, l'absence de `rm`/`down` dans les commandes, et l'installation
-  qui ne tourne pas deux fois). Suite complete : 1231 tests OK (5 ignores).
+  qui ne tourne pas deux fois). Suite complete : 1232 tests OK (5 ignores).
   Version GUI 2.32 -> 2.33, cache 35 -> 36.
 - Captures : moteur installe, moteur sans droits, port tenu par une ancienne
   installation, port tenu par Apache avec adresses sur 4001, port inconnu.
