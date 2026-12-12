@@ -171,6 +171,12 @@ function set_connection_status(text, connected) {
   if (connected) {
     refreshDiskCardFromServer();
     refreshBetaStatus();
+    // Le mode simple lit les reparations et les alertes des la connexion :
+    // sans cela, la section restait sur « Connecte-toi » jusqu'a un clic.
+    if (document.body.classList.contains("mode-simple")) {
+      refreshSimpleRepairs();
+      refreshSimpleBackupAlerts();
+    }
   }
   if (!connected) resetBetaCard();
   // Mise en route : l'etat du serveur (installe, a jour, SSO) est relu a
@@ -1307,6 +1313,7 @@ function setInterfaceMode(advanced, persist) {
   } else {
     renderSimpleMode(lastHealthReport);
     refreshSimpleRepairs();
+    refreshSimpleBackupAlerts();
   }
 }
 
@@ -1792,6 +1799,7 @@ function renderSimpleAlert(analyse) {
 let lastRepairReport = null;
 let repairRequest = 0;
 let repairBusy = false;
+let simpleNotifyState = { loaded: false, notify: null };
 
 function simpleRepairBadgeText(problemes) {
   const bloques = problemes.filter(p => p.severity === "blocked").length;
@@ -1843,7 +1851,7 @@ function renderSimpleRepair(rapport) {
   others.classList.add("d-none");
   repaired.classList.add("d-none");
 
-  zone.classList.remove("simple-repair--ok");
+  zone.classList.remove("simple-repair--ok", "simple-repair--info");
 
   if (!rapport || rapport.loading) {
     zone.classList.remove("d-none");
@@ -1893,6 +1901,8 @@ function renderSimpleRepair(rapport) {
   if (alerte) alerte.classList.add("d-none");
   const principal = rapport.main || problemes[0];
   const bloques = problemes.filter(p => p.severity === "blocked").length;
+  const attentions = problemes.filter(p => p.severity === "attention").length;
+  if (!bloques && !attentions) zone.classList.add("simple-repair--info");
   badge.className =
     "simple-repair-badge simple-repair-badge--" + (bloques ? "blocked" : "attention");
   badge.textContent = simpleRepairBadgeText(problemes);
@@ -1950,6 +1960,7 @@ function renderSimpleRepair(rapport) {
       "restart-router": "Relancer le routeur",
       "renew-cert": "Renouveler le certificat",
       "resync-time": "Resynchroniser l'heure",
+      "run-backup": "Lancer une sauvegarde",
     };
     const libelle = libelles[principal.repair] || "Redémarrer les applications";
     actions.appendChild(
@@ -1993,6 +2004,313 @@ function renderSimpleRepair(rapport) {
   }
 }
 
+/* ─── Alertes de sauvegarde du mode simple ─── */
+
+function simpleNotifyChannel() {
+  // « Aucune alerte » gagne : un navigateur decoche les autres radios, mais
+  // un DOM simule peut les laisser cochees. Le choix explicite reste prioritaire.
+  if (document.getElementById("simpleNotifyNone").checked) return "none";
+  if (document.getElementById("simpleNotifyDiscord").checked) return "discord";
+  if (document.getElementById("simpleNotifyEmailChoice").checked) return "email";
+  return "none";
+}
+
+function simpleNotifySelection() {
+  if (!simpleNotifyState.loaded) return null;
+  const actif = document.getElementById("simpleNotifyEnabled").checked;
+  const canal = simpleNotifyChannel();
+  if (!actif || canal === "none") return null;
+  const webhook = document.getElementById("simpleNotifyWebhook");
+  return {
+    FABSUITE_NOTIFY_FORMAT: canal === "discord" ? "discord" : "generic",
+    FABSUITE_NOTIFY_MENTION: "none",
+    FABSUITE_NOTIFY_PREFIX: (document.getElementById("simpleNotifyPrefix").value || "").trim(),
+    FABSUITE_NOTIFY_SUFFIX: (document.getElementById("simpleNotifySuffix").value || "").trim(),
+    FABSUITE_NOTIFY_WEBHOOK_URL:
+      canal === "discord" && webhook ? (webhook.value || "").trim() : "",
+  };
+}
+
+function simpleNotifyApplyVisibility() {
+  const canal = simpleNotifyChannel();
+  const champs = document.getElementById("simpleNotifyFields");
+  const discord = document.getElementById("simpleNotifyDiscordFields");
+  const email = document.getElementById("simpleNotifyEmailFields");
+  // Les trois choix restent visibles meme decoches : l'utilisateur voit ce
+  // qu'il pourra choisir, et rien ne part tant qu'il n'enregistre pas.
+  if (champs) champs.classList.remove("d-none");
+  if (discord) discord.classList.toggle("d-none", canal !== "discord");
+  if (email) email.classList.toggle("d-none", canal !== "email");
+  const actif = document.getElementById("simpleNotifyEnabled").checked && canal !== "none";
+  const apercu = document.getElementById("simpleNotifyPreviewBtn");
+  const test = document.getElementById("simpleNotifyTest");
+  if (apercu) apercu.disabled = !actif;
+  if (test) test.disabled = !actif;
+}
+
+function simpleNotifyResult(texte, classe) {
+  const zone = document.getElementById("simpleNotifyTestResult");
+  if (!zone) return;
+  zone.className = "simple-backup-result" + (classe ? " " + classe : "");
+  zone.textContent = texte;
+}
+
+function simpleBackupResult(texte, classe) {
+  const zone = document.getElementById("simpleBackupSaveResult");
+  if (!zone) return;
+  zone.className = "simple-backup-result" + (classe ? " " + classe : "");
+  zone.textContent = texte;
+}
+
+function simpleNotifyReason(reponse) {
+  const detail = String((reponse && reponse.detail) || "").trim();
+  const code = String((reponse && reponse.http_code) || "").trim();
+  const bas = detail.toLowerCase();
+  if (/aucune cible/i.test(detail)) {
+    return "Aucune adresse n'est enregistrée. Choisis Discord ou e-mail, puis enregistre avant l'essai.";
+  }
+  if (/url de webhook invalide/i.test(detail)) {
+    return "L'adresse du webhook est refusée. Vérifie qu'elle commence par https:// et qu'elle est complète.";
+  }
+  if (/resolve|name or service|dns|inconnu|introuvable/i.test(bas)) {
+    return "Le serveur n'a pas trouvé l'adresse. Vérifie Internet ou le filtrage du lycée.";
+  }
+  if (/timeout|timed out|délai/i.test(bas)) {
+    return "Le service n'a pas répondu à temps. Le réseau du lycée bloque peut-être l'envoi.";
+  }
+  if (code === "401" || code === "403" || code === "404") {
+    return `Le service a refusé le message (HTTP ${code}). Vérifie que le webhook est encore valide.`;
+  }
+  if (detail) return detail;
+  return "L'essai a échoué sans raison lisible. Vérifie l'adresse et le réseau, puis réessaie.";
+}
+
+async function refreshSimpleBackupAlerts() {
+  const section = document.getElementById("simpleBackupAlerts");
+  if (!section) return;
+  const actif = Boolean(sshConnected) && currentMode !== "local";
+  const boutonTest = document.getElementById("simpleNotifyTest");
+  const boutonApercu = document.getElementById("simpleNotifyPreviewBtn");
+  const boutonSave = document.getElementById("simpleBackupSave");
+  if (!actif) {
+    simpleNotifyState = { loaded: false, notify: null };
+    if (boutonTest) boutonTest.disabled = true;
+    if (boutonApercu) boutonApercu.disabled = true;
+    if (boutonSave) boutonSave.disabled = true;
+    simpleNotifyResult("Connecte-toi au serveur pour régler les alertes.", "text-muted");
+    return;
+  }
+  let reponse;
+  try {
+    reponse = await eel.simple_backup_settings()();
+  } catch (e) {
+    reponse = { error: String(e) };
+  }
+  if (!reponse || reponse.error) {
+    simpleNotifyState = { loaded: false, notify: null };
+    if (boutonTest) boutonTest.disabled = false;
+    if (boutonApercu) boutonApercu.disabled = false;
+    if (boutonSave) boutonSave.disabled = false;
+    simpleNotifyResult(
+      "Configuration non lue : " + ((reponse && reponse.error) || "réponse vide") +
+        " L'essai utilise la configuration du serveur.",
+      "text-danger"
+    );
+    return;
+  }
+  const notify = reponse.notify || {};
+  simpleNotifyState = { loaded: !notify.error, notify };
+  const webhook = Boolean(notify.webhook);
+  const email = Boolean(notify.email);
+  const canal = webhook ? "discord" : email ? "email" : "none";
+  document.getElementById("simpleNotifyEnabled").checked = canal !== "none";
+  document.getElementById("simpleNotifyDiscord").checked = canal === "discord";
+  document.getElementById("simpleNotifyEmailChoice").checked = canal === "email";
+  document.getElementById("simpleNotifyNone").checked = canal === "none";
+  document.getElementById("simpleNotifyPrefix").value = notify.prefix || "";
+  document.getElementById("simpleNotifySuffix").value = notify.suffix || "";
+  const champWebhook = document.getElementById("simpleNotifyWebhook");
+  if (champWebhook && webhook) {
+    champWebhook.placeholder = "Webhook déjà enregistré — laisser vide pour le garder";
+  }
+  const champEmail = document.getElementById("simpleNotifyEmail");
+  if (champEmail && email) {
+    champEmail.placeholder = "Adresse déjà enregistrée — laisser vide pour la garder";
+  }
+  const heureBackup = timeFromCalendar(
+    (reponse.backup_timer || {}).calendar,
+    TIMER_DEFAULT_TIME.backup
+  );
+  const heureVerify = timeFromCalendar(
+    (reponse.verify_timer || {}).calendar,
+    TIMER_DEFAULT_TIME.verify
+  );
+  document.getElementById("simpleBackupTime").value = heureBackup;
+  document.getElementById("simpleVerifyTime").value = heureVerify;
+  if (boutonSave) boutonSave.disabled = false;
+  // L'apercu et l'essai restent inactifs tant qu'aucune alerte n'est choisie.
+  simpleNotifyApplyVisibility();
+  if (notify.error) {
+    simpleNotifyResult(
+      "Configuration des alertes non lue : " + notify.error,
+      "text-danger"
+    );
+  } else if (canal === "none") {
+    simpleNotifyResult("Aucune alerte n'est configurée pour le moment.", "text-muted");
+  } else {
+    simpleNotifyResult(
+      canal === "discord"
+        ? "Un webhook Discord est déjà enregistré."
+        : "Une adresse e-mail est déjà enregistrée.",
+      "text-muted"
+    );
+  }
+}
+
+async function simpleNotifyPreview() {
+  const bloc = document.getElementById("simpleNotifyPreview");
+  if (!bloc) return;
+  bloc.classList.remove("d-none");
+  bloc.textContent = "Lecture de l'aperçu...";
+  let reponse;
+  try {
+    reponse = await eel.notify_preview(simpleNotifySelection())();
+  } catch (e) {
+    bloc.textContent = "Aperçu impossible : " + e;
+    return;
+  }
+  if (!reponse || reponse.error) {
+    bloc.textContent =
+      (reponse && reponse.error) || "Aperçu impossible : aucune configuration enregistrée.";
+    return;
+  }
+  const entete = reponse.unsaved
+    ? "Aperçu de la sélection en cours — pas encore enregistrée"
+    : "Aperçu du message qui partirait";
+  bloc.textContent = `${entete}\n\n${reponse.text || "(message vide)"}`;
+}
+
+async function simpleNotifyTest() {
+  const actif = document.getElementById("simpleNotifyEnabled").checked;
+  const canal = simpleNotifyChannel();
+  if (!actif || canal === "none") {
+    simpleNotifyResult(
+      "Aucune alerte choisie : rien n'a été envoyé. Coche la case et choisis Discord ou e-mail.",
+      "text-muted"
+    );
+    return;
+  }
+  const bouton = document.getElementById("simpleNotifyTest");
+  if (bouton) bouton.disabled = true;
+  simpleNotifyResult("Envoi du message d'essai...", "text-muted");
+  let reponse;
+  try {
+    reponse = await eel.notify_test(simpleNotifySelection())();
+  } catch (e) {
+    simpleNotifyResult("Essai impossible : " + e, "text-danger");
+    if (bouton) bouton.disabled = false;
+    return;
+  }
+  if (bouton) bouton.disabled = false;
+  if (reponse && reponse.ok) {
+    simpleNotifyResult(
+      "Message d'essai envoyé" +
+        (reponse.http_code ? ` (HTTP ${reponse.http_code})` : "") +
+        (reponse.detail ? ` — ${reponse.detail}` : "") +
+        ".",
+      "text-success"
+    );
+    return;
+  }
+  simpleNotifyResult("Message d'essai refusé : " + simpleNotifyReason(reponse), "text-danger");
+}
+
+async function simpleSaveBackupSettings() {
+  const heureBackup = (document.getElementById("simpleBackupTime").value || "").trim();
+  const heureVerify = (document.getElementById("simpleVerifyTime").value || "").trim();
+  if (!validTimerTime(heureBackup)) {
+    simpleBackupResult(
+      "Heure de sauvegarde invalide : écris HH:MM entre 00:00 et 23:59. Rien n'a été modifié.",
+      "text-danger"
+    );
+    return;
+  }
+  if (!validTimerTime(heureVerify)) {
+    simpleBackupResult(
+      "Heure de contrôle invalide : écris HH:MM entre 00:00 et 23:59. Rien n'a été modifié.",
+      "text-danger"
+    );
+    return;
+  }
+  const bouton = document.getElementById("simpleBackupSave");
+  if (bouton) bouton.disabled = true;
+  simpleBackupResult("Enregistrement en cours...", "text-muted");
+  const payload = {
+    enabled: document.getElementById("simpleNotifyEnabled").checked,
+    channel: simpleNotifyChannel(),
+    webhook: (document.getElementById("simpleNotifyWebhook").value || "").trim(),
+    email: (document.getElementById("simpleNotifyEmail").value || "").trim(),
+    prefix: (document.getElementById("simpleNotifyPrefix").value || "").trim(),
+    suffix: (document.getElementById("simpleNotifySuffix").value || "").trim(),
+    backup_time: heureBackup,
+    verify_time: heureVerify,
+  };
+  let reponse;
+  try {
+    reponse = await eel.simple_save_backup_settings(payload)();
+  } catch (e) {
+    reponse = { error: String(e) };
+  }
+  if (bouton) bouton.disabled = false;
+  if (!reponse || reponse.error) {
+    simpleBackupResult(
+      "Enregistrement impossible : " + ((reponse && reponse.error) || "réponse vide"),
+      "text-danger"
+    );
+    return;
+  }
+  const sansAlerte = !payload.enabled || payload.channel === "none";
+  simpleBackupResult(
+    sansAlerte
+      ? "Enregistré. Aucune alerte ne sera envoyée."
+      : "Enregistré. Les alertes et les deux heures sont à jour.",
+    "text-success"
+  );
+  await refreshSimpleBackupAlerts();
+  refreshSimpleRepairs();
+}
+
+function simpleNotifyInit() {
+  const caseAlerte = document.getElementById("simpleNotifyEnabled");
+  const none = document.getElementById("simpleNotifyNone");
+  const discord = document.getElementById("simpleNotifyDiscord");
+  if (!caseAlerte || !none || !discord) return;
+  caseAlerte.addEventListener("change", () => {
+    if (!caseAlerte.checked) {
+      none.checked = true;
+    } else if (simpleNotifyChannel() === "none") {
+      discord.checked = true;
+    }
+    simpleNotifyApplyVisibility();
+  });
+  ["simpleNotifyDiscord", "simpleNotifyEmailChoice", "simpleNotifyNone"].forEach(id => {
+    const radio = document.getElementById(id);
+    if (!radio) return;
+    radio.addEventListener("change", () => {
+      if (id === "simpleNotifyNone") caseAlerte.checked = false;
+      else caseAlerte.checked = true;
+      simpleNotifyApplyVisibility();
+    });
+  });
+  const apercu = document.getElementById("simpleNotifyPreviewBtn");
+  if (apercu) apercu.addEventListener("click", simpleNotifyPreview);
+  const test = document.getElementById("simpleNotifyTest");
+  if (test) test.addEventListener("click", simpleNotifyTest);
+  const save = document.getElementById("simpleBackupSave");
+  if (save) save.addEventListener("click", simpleSaveBackupSettings);
+  simpleNotifyApplyVisibility();
+}
+
 async function refreshSimpleRepairs() {
   const zone = document.getElementById("simpleRepair");
   if (!zone) return;
@@ -2022,6 +2340,7 @@ async function refreshSimpleRepairs() {
   lastRepairReport = rapport;
   renderSimpleRepair(rapport);
   renderSimpleStatus(analyseSimple(lastHealthReport));
+  refreshSimpleBackupAlerts();
   if (
     Array.isArray(rapport.repaired) &&
     rapport.repaired.some(item => item.kind === "port")
@@ -5184,6 +5503,7 @@ function applyBackendState(state) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  simpleNotifyInit();
 
   // Chargement de l'etat Python sans bloquer l'initialisation : les boutons
   // restent utilisables meme si le backend repond lentement ou pas du tout.

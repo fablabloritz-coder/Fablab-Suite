@@ -54,6 +54,18 @@ window.eel = new Proxy({}, {
       if (nom === "simple_repair_scan" || nom === "simple_repair_action") {
         return Promise.resolve(window.__eelRepair || {});
       }
+      if (nom === "simple_backup_settings") {
+        return Promise.resolve(window.__eelBackupSettings || {});
+      }
+      if (nom === "notify_preview") {
+        return Promise.resolve(window.__eelNotifyPreview || {});
+      }
+      if (nom === "notify_test") {
+        return Promise.resolve(window.__eelNotifyTest || {});
+      }
+      if (nom === "simple_save_backup_settings") {
+        return Promise.resolve(window.__eelSave || {});
+      }
       if (nom === "create_desktop_shortcut") {
         return Promise.resolve({ ok: true, path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk" });
       }
@@ -692,6 +704,147 @@ REPAIR_PRONOTE = {
     "counts": {"total": 1, "blocked": 0, "attention": 0},
 }
 
+REPAIR_SAIN = {
+    "ok": True,
+    "state": "ok",
+    "problems": [],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 0, "blocked": 0, "attention": 0},
+}
+
+REPAIR_APP_ET_SAUVEGARDE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "app-stopped-fabtrack",
+            "severity": "blocked",
+            "title": "L'application Fabtrack est arrêtée.",
+            "cause": "Le conteneur fabsuite-fabtrack-1 n'est pas démarré.",
+            "consequence": "Les utilisateurs ne peuvent pas ouvrir Fabtrack.",
+            "action": "Je la redémarre une fois, puis je revérifie.",
+            "auto": True,
+            "repair": "restart-app",
+            "confirm": "",
+            "details": [],
+        },
+        {
+            "id": "backup-failed",
+            "severity": "blocked",
+            "title": "La dernière sauvegarde a échoué.",
+            "cause": "Le 12/12/2026 à 03:30 : le dossier de sauvegarde n'est pas accessible.",
+            "consequence": (
+                "Sans sauvegarde récente, une panne ou une erreur ne peut pas "
+                "être annulée."
+            ),
+            "action": (
+                "Je peux relancer une sauvegarde maintenant. Le mode avancé "
+                "montre le journal complet. Je ne supprime ni ne restaure rien."
+            ),
+            "auto": False,
+            "repair": "run-backup",
+            "confirm": "Relancer une sauvegarde maintenant ?",
+            "details": ["Le mode avancé, onglet Sauvegardes, donne le détail."],
+        },
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 2, "blocked": 2, "attention": 0},
+}
+
+REPAIR_BACKUP_FAILED = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "backup-failed",
+            "severity": "blocked",
+            "title": "La dernière sauvegarde a échoué.",
+            "cause": "Le 12/12/2026 à 03:30 : le dossier de sauvegarde n'est pas accessible.",
+            "consequence": (
+                "Sans sauvegarde récente, une panne ou une erreur ne peut pas "
+                "être annulée."
+            ),
+            "action": (
+                "Je peux relancer une sauvegarde maintenant. Le mode avancé "
+                "montre le journal complet. Je ne supprime ni ne restaure rien."
+            ),
+            "auto": False,
+            "repair": "run-backup",
+            "confirm": "Relancer une sauvegarde maintenant ?",
+            "details": ["Le mode avancé, onglet Sauvegardes, donne le détail."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_BACKUP_STALE = {
+    "ok": True,
+    "state": "attention",
+    "problems": [
+        {
+            "id": "backup-stale",
+            "severity": "attention",
+            "title": "La dernière sauvegarde est trop vieille.",
+            "cause": "La dernière sauvegarde date du 03/12/2026 : 9 jours.",
+            "consequence": (
+                "Une panne récente ne pourrait pas être annulée. Le seuil est "
+                "de 7 jours."
+            ),
+            "action": (
+                "Je peux lancer une sauvegarde maintenant. Rien n'est supprimé "
+                "et aucun horaire n'est changé."
+            ),
+            "auto": False,
+            "repair": "run-backup",
+            "confirm": "Lancer une sauvegarde maintenant ?",
+            "details": [],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 1},
+}
+REPAIR_BACKUP_NONE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [
+        {
+            "id": "backup-none",
+            "severity": "info",
+            "title": "Aucune sauvegarde n'a encore été faite.",
+            "cause": "Ce serveur est nouveau : il n'a pas encore de sauvegarde.",
+            "consequence": (
+                "Une panne ou une erreur ne pourrait pas être annulée. "
+                "Ce n'est pas une panne du serveur."
+            ),
+            "action": (
+                "Je peux lancer une première sauvegarde maintenant. "
+                "Rien n'est supprimé et aucun horaire n'est changé."
+            ),
+            "auto": False,
+            "repair": "run-backup",
+            "confirm": "Lancer une première sauvegarde maintenant ?",
+            "details": [],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 0},
+}
+
 REPAIR_PLUSIEURS["main"] = REPAIR_PLUSIEURS["problems"][0]
 REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
 REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
@@ -707,6 +860,11 @@ REPAIR_CERT_BIENTOT["main"] = REPAIR_CERT_BIENTOT["problems"][0]
 REPAIR_CERT_EXPIRE["main"] = REPAIR_CERT_EXPIRE["problems"][0]
 REPAIR_HEURE_DECALEE["main"] = REPAIR_HEURE_DECALEE["problems"][0]
 REPAIR_PRONOTE["main"] = REPAIR_PRONOTE["problems"][0]
+REPAIR_APP_ET_SAUVEGARDE["main"] = REPAIR_APP_ET_SAUVEGARDE["problems"][0]
+REPAIR_APP_ET_SAUVEGARDE["others"] = REPAIR_APP_ET_SAUVEGARDE["problems"][1:]
+REPAIR_BACKUP_FAILED["main"] = REPAIR_BACKUP_FAILED["problems"][0]
+REPAIR_BACKUP_STALE["main"] = REPAIR_BACKUP_STALE["problems"][0]
+REPAIR_BACKUP_NONE["main"] = REPAIR_BACKUP_NONE["problems"][0]
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -758,6 +916,34 @@ def _notify():
         "backup": {"state": "", "present": False, "symlink": False, "alert_at": ""},
         "verify": {"state": "", "present": False, "symlink": False, "alert_at": ""},
     }
+
+
+BACKUP_SETTINGS_AUCUNE = {
+    "ok": True,
+    "notify": {"webhook": False, "email": False, "prefix": "", "suffix": ""},
+    "backup_timer": {"calendar": "*-*-* 03:30:00"},
+    "verify_timer": {"calendar": "*-*-* 04:30:00"},
+}
+BACKUP_SETTINGS_DISCORD = {
+    "ok": True,
+    "notify": {
+        "webhook": True,
+        "email": False,
+        "format": "discord",
+        "prefix": "[Atelier]",
+        "suffix": "",
+    },
+    "backup_timer": {"calendar": "*-*-* 03:30:00"},
+    "verify_timer": {"calendar": "*-*-* 04:30:00"},
+}
+NOTIFY_PREVIEW_DISCORD = {
+    "format": "discord",
+    "unsaved": False,
+    "text": (
+        "[Atelier] FabLab Suite : la sauvegarde planifiee a echoue (code 1) "
+        "sur serveur. Consulte le journal : journalctl -u fabsuite-backup.service"
+    ),
+}
 
 
 def _apps():
@@ -925,6 +1111,10 @@ def main() -> int:
             plan=None,
             raccourci=None,
             repair=None,
+            backup_settings=None,
+            notify_preview=None,
+            notify_test=None,
+            save=None,
         ):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
@@ -935,7 +1125,9 @@ def main() -> int:
             contexte.add_init_script(
                 "window.__eelState = %s; window.__eelConnexion = %s; "
                 "window.__eelPlan = %s; window.__eelRaccourci = %s; "
-                "window.__eelRepair = %s;"
+                "window.__eelRepair = %s; window.__eelBackupSettings = %s; "
+                "window.__eelNotifyPreview = %s; window.__eelNotifyTest = %s; "
+                "window.__eelSave = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
@@ -943,7 +1135,11 @@ def main() -> int:
                     json.dumps(
                         raccourci or {"available": False}, ensure_ascii=False
                     ),
-                    json.dumps(repair or {}, ensure_ascii=False),
+                    json.dumps(repair or REPAIR_SAIN, ensure_ascii=False),
+                    json.dumps(backup_settings or {}, ensure_ascii=False),
+                    json.dumps(notify_preview or {}, ensure_ascii=False),
+                    json.dumps(notify_test or {}, ensure_ascii=False),
+                    json.dumps(save or {}, ensure_ascii=False),
                 )
             )
             page = contexte.new_page()
@@ -1030,10 +1226,14 @@ def main() -> int:
             contexte.close()
 
         # Mode simple, probleme simule : app arretee, sauvegarde en echec.
-        contexte, page = page_pour(1440, 900)
+        contexte, page = page_pour(1440, 900, repair=REPAIR_APP_ET_SAUVEGARDE)
         page.wait_for_selector("#firstRun.d-none", state="attached")
         page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
         injecter(page, JOURNAL_PROBLEME, probleme, VERSIONS_STABLE)
+        page.wait_for_selector("#simpleRepair:not(.d-none)")
+        page.wait_for_function(
+            "() => document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+        )
         capturer(page, "apres-mode-simple-probleme-1440.png")
         contexte.close()
 
@@ -1327,6 +1527,131 @@ def main() -> int:
             page.evaluate(
                 "(selecteur) => document.querySelector(selecteur).scrollIntoView({ block: 'center' })",
                 cible,
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        # Alertes de sauvegarde : les trois etats de panne, la case decochee
+        # par defaut, le choix Discord avec apercu, l'essai reussi et refuse.
+        for repair, nom in (
+            (REPAIR_BACKUP_FAILED, "apres-sauvegarde-en-echec-1440.png"),
+            (REPAIR_BACKUP_STALE, "apres-sauvegarde-trop-vieille-1440.png"),
+            (REPAIR_BACKUP_NONE, "apres-sauvegarde-absente-1440.png"),
+        ):
+            contexte, page = page_pour(
+                1440,
+                900,
+                plan=PLAN_A_JOUR,
+                repair=repair,
+                backup_settings=BACKUP_SETTINGS_AUCUNE,
+            )
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+            )
+            injecter(page, JOURNAL_PROBLEME, probleme, VERSIONS_STABLE)
+            page.wait_for_selector("#simpleRepair:not(.d-none)")
+            page.wait_for_function(
+                "() => document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+            )
+            page.evaluate(
+                "() => document.getElementById('simpleRepair').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        contexte, page = page_pour(
+            1440, 900, plan=PLAN_A_JOUR, backup_settings=BACKUP_SETTINGS_AUCUNE
+        )
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate(
+            "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+        )
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleNotifyTestResult').textContent.length > 0"
+        )
+        page.wait_for_function(
+            "() => document.getElementById('simpleRepair').classList.contains('d-none') || document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+        )
+        page.evaluate(
+            "() => document.getElementById('simpleBackupAlerts').scrollIntoView({ block: 'center' })"
+        )
+        capturer(page, "apres-alertes-sauvegarde-decochee-1440.png")
+        contexte.close()
+
+        contexte, page = page_pour(
+            1440,
+            900,
+            plan=PLAN_A_JOUR,
+            backup_settings=BACKUP_SETTINGS_DISCORD,
+            notify_preview=NOTIFY_PREVIEW_DISCORD,
+        )
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate(
+            "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+        )
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleNotifyEnabled').checked"
+        )
+        page.wait_for_function(
+            "() => document.getElementById('simpleRepair').classList.contains('d-none') || document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+        )
+        page.click("#simpleNotifyPreviewBtn")
+        page.wait_for_function(
+            "() => document.getElementById('simpleNotifyPreview').textContent.includes('la sauvegarde planifiee a echoue')"
+        )
+        page.evaluate(
+            "() => document.getElementById('simpleBackupAlerts').scrollIntoView({ block: 'center' })"
+        )
+        capturer(page, "apres-alertes-sauvegarde-discord-apercu-1440.png")
+        contexte.close()
+
+        for reponse, nom in (
+            (
+                {
+                    "ok": True,
+                    "http_code": "204",
+                    "detail": "message accepte",
+                    "format": "discord",
+                },
+                "apres-alertes-sauvegarde-essai-reussi-1440.png",
+            ),
+            (
+                {
+                    "ok": False,
+                    "http_code": "404",
+                    "detail": "Unknown Webhook",
+                    "format": "discord",
+                },
+                "apres-alertes-sauvegarde-essai-refuse-1440.png",
+            ),
+        ):
+            contexte, page = page_pour(
+                1440,
+                900,
+                plan=PLAN_A_JOUR,
+                backup_settings=BACKUP_SETTINGS_DISCORD,
+                notify_test=reponse,
+            )
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+            )
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.wait_for_function(
+                "() => document.getElementById('simpleNotifyEnabled').checked"
+            )
+            page.wait_for_function(
+                "() => document.getElementById('simpleRepair').classList.contains('d-none') || document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
+            )
+            page.click("#simpleNotifyTest")
+            page.wait_for_function(
+                "() => document.getElementById('simpleNotifyTestResult').textContent.includes('essai')"
+            )
+            page.evaluate(
+                "() => document.getElementById('simpleBackupAlerts').scrollIntoView({ block: 'center' })"
             )
             capturer(page, nom)
             contexte.close()

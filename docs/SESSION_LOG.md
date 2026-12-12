@@ -6,6 +6,61 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.35 : sauvegardes et alertes au choix
+
+**Objectif** : la phase 5d. Le mode simple voit une sauvegarde en echec, trop
+vieille ou absente ; l'utilisateur choisit d'etre prevenu, sans jamais y etre
+oblige.
+
+**Fait**
+- `fabsuite_repairs.py` : `backup-failed` (bloque, priorite 80, avant le disque
+  plein mais apres un acces casse), `backup-stale` (attention, seuil lu dans
+  `FABSUITE_BACKUP_MAX_AGE_DAYS`, repli 7), `backup-none` (information, pas une
+  panne) et `backup-broken` (renvoi au mode avance, aucune suppression). Le
+  detail technique du marqueur est traduit en francais simple et jamais
+  recopie. Une sauvegarde en echec propose une relance unique, sans boucle.
+- `fabsuite_ssh_gui.py` : lecture du rapport `report`, du marqueur
+  `backup-failed` et du seuil configure. `_repair_run_backup` lance le helper
+  une seule fois et journalise `[réparation]`. `simple_backup_settings` lit les
+  alertes et les deux heures. `simple_save_backup_settings` enregistre les
+  alertes et les deux timers avec un seul bouton ; une case decochee ou
+  « aucune alerte » efface explicitement les cibles, un champ de cible vide
+  garde la valeur deja enregistree (le webhook Discord existant continue).
+- La signature de la derniere alerte vue est gardee dans
+  `~/.fabsuite_ssh_gui.json` : une meme panne ne revient pas a chaque
+  ouverture, une nouvelle panne si. Aucun secret n'y est ecrit.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : section « Alertes de
+  sauvegarde » dans le mode simple. Case decochee par defaut, trois choix
+  (Discord, e-mail, aucune alerte), champ webhook/e-mail, texte avant et apres,
+  apercu, bouton d'essai avec raison en clair, heures de sauvegarde et de
+  controle, un seul bouton d'enregistrement. L'information de sauvegarde
+  absente est bleue, pas rouge.
+- Tests : 5d ajoute aux tests du moteur et du backend, nouveau pilote
+  `tests/js/simple_backup_check.js` (case decochee, apercu Discord, essai
+  reussi, essai refuse, aucun envoi quand la case est decochee, heure invalide).
+  Tests de balisage et de rendu. Suite complete : 1281 tests OK (5 ignores),\n  `ruff` OK, `node --check` OK. Version GUI 2.34 -> 2.35, cache 37 -> 38.
+- Captures : sauvegarde en echec, trop vieille, absente, case decochee,
+  Discord avec apercu, essai reussi, essai refuse.
+
+**Limite assumee**
+- Aucun serveur SSH, timer systemd, webhook Discord ni boite e-mail reels :
+  l'envoi et le format sont verifies par les tests et les captures, pas
+  executes. Le webhook Discord de Steven n'a pas ete rejoue ici.
+- La relance de sauvegarde sur un vrai serveur, le timer reinstalle et l'envoi
+  e-mail restent a essayer.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 38), puis ouvrir le mode simple.
+- Sur le serveur : provoquer une sauvegarde en echec, une sauvegarde trop
+  vieille et un serveur neuf, puis verifier les trois bandeaux.
+- Cocher « Me prévenir », garder le webhook Discord existant, envoyer un essai
+  et verifier le message recu. Refuser volontairement une adresse pour voir la
+  raison en clair.
+- Regler les deux heures, enregistrer, puis verifier la prochaine execution
+  dans le mode avance.
+
+---
+
 ## 2026-12-12 — GUI 2.34 : acces, certificat et heure
 
 **Objectif** : les trois familles demandees par Steven pour la phase 5c —

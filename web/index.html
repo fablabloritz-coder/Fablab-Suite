@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.34 &middot; 12/12/2026</span>
+      <span class="simple-version">interface v2.35 &middot; 12/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -177,7 +177,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.34 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.35 &middot; 12/12/2026</span>
       </div>
     </header>
 
@@ -207,6 +207,74 @@
         <div class="simple-repair-others d-none" id="simpleRepairOthers"></div>
         <div class="simple-repair-repaired d-none" id="simpleRepairRepaired"></div>
         <div class="simple-repair-actions" id="simpleRepairActions"></div>
+      </section>
+
+      <!-- Alertes de sauvegarde : une case décochée par défaut, trois choix,
+           un aperçu et un essai. Rien ne s'active sans un clic sur Enregistrer. -->
+      <section class="simple-backup-alerts" id="simpleBackupAlerts" aria-labelledby="simpleBackupAlertsTitle">
+        <div class="simple-backup-alerts-head">
+          <h2 class="simple-backup-alerts-title" id="simpleBackupAlertsTitle">Alertes de sauvegarde</h2>
+          <p class="simple-backup-alerts-lead">Tu peux être prévenu si une sauvegarde échoue. Rien n'est activé tant que tu ne coches pas la case et que tu n'enregistres pas.</p>
+        </div>
+
+        <label class="simple-backup-check">
+          <input type="checkbox" id="simpleNotifyEnabled">
+          <span>Me prévenir si une sauvegarde échoue</span>
+        </label>
+
+        <div class="simple-backup-fields" id="simpleNotifyFields">
+          <fieldset class="simple-backup-choice">
+            <legend>Par où ?</legend>
+            <label><input type="radio" name="simpleNotifyChannel" value="discord" id="simpleNotifyDiscord"> Discord (webhook)</label>
+            <label><input type="radio" name="simpleNotifyChannel" value="email" id="simpleNotifyEmailChoice"> E-mail</label>
+            <label><input type="radio" name="simpleNotifyChannel" value="none" id="simpleNotifyNone" checked> Aucune alerte</label>
+          </fieldset>
+
+          <div class="simple-backup-target d-none" id="simpleNotifyDiscordFields">
+            <label class="form-label small mb-1" for="simpleNotifyWebhook">Adresse du webhook Discord</label>
+            <input type="url" class="form-control form-control-sm" id="simpleNotifyWebhook" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" spellcheck="false">
+            <p class="simple-backup-hint" id="simpleNotifyWebhookHint">Colle l'adresse complète du webhook. Laisse vide pour garder celle déjà enregistrée.</p>
+          </div>
+
+          <div class="simple-backup-target d-none" id="simpleNotifyEmailFields">
+            <label class="form-label small mb-1" for="simpleNotifyEmail">Adresse e-mail</label>
+            <input type="email" class="form-control form-control-sm" id="simpleNotifyEmail" placeholder="admin@lycee.fr" autocomplete="off" spellcheck="false">
+            <p class="simple-backup-hint">Laisse vide pour garder l'adresse déjà enregistrée.</p>
+          </div>
+
+          <div class="simple-backup-texts">
+            <label class="form-label small mb-1" for="simpleNotifyPrefix">Texte avant le message (facultatif)</label>
+            <input type="text" class="form-control form-control-sm" id="simpleNotifyPrefix" maxlength="200" placeholder="Exemple : FabLab Suite">
+            <label class="form-label small mb-1 mt-2" for="simpleNotifySuffix">Texte après le message (facultatif)</label>
+            <input type="text" class="form-control form-control-sm" id="simpleNotifySuffix" maxlength="200" placeholder="Exemple : prévenir Steven">
+          </div>
+
+          <div class="simple-backup-preview-block">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleNotifyPreviewBtn">Voir l'aperçu du message</button>
+            <pre class="simple-backup-preview d-none" id="simpleNotifyPreview"></pre>
+          </div>
+
+          <div class="simple-backup-test-block">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="simpleNotifyTest">Envoyer un message d'essai</button>
+            <p class="simple-backup-result" id="simpleNotifyTestResult" role="status"></p>
+          </div>
+        </div>
+
+        <fieldset class="simple-backup-hours">
+          <legend>Heures des sauvegardes</legend>
+          <p class="simple-backup-hint">Heure du serveur. Chaque timer ajoute un délai aléatoire de 0 à 30 minutes.</p>
+          <div class="simple-backup-hours-row">
+            <label class="form-label small mb-1" for="simpleBackupTime">Sauvegarde</label>
+            <input type="time" class="form-control form-control-sm" id="simpleBackupTime" value="03:30" step="60">
+            <label class="form-label small mb-1" for="simpleVerifyTime">Contrôle</label>
+            <input type="time" class="form-control form-control-sm" id="simpleVerifyTime" value="04:30" step="60">
+          </div>
+        </fieldset>
+
+        <div class="simple-backup-save">
+          <button type="button" class="btn btn-primary btn-sm" id="simpleBackupSave">Enregistrer les alertes et les heures</button>
+          <p class="simple-backup-result" id="simpleBackupSaveResult" role="status"></p>
+        </div>
       </section>
 
       <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
@@ -355,7 +423,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.34</span>
+        <span class="badge bg-accent ms-auto">v2.35</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

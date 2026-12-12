@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.34)
+# Captures — centre de contrôle (GUI 2.35)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -66,6 +66,13 @@ figées, avec les mêmes textes que le backend.
 | `apres-reparation-heure-decalee-1440.png` | Heure décalée de 2 minutes : l'écart, ce que ça casse, resynchronisation proposée. |
 | `apres-reparation-heure-resynchronisee-1440.png` | Après accord : heure resynchronisée, nouvel écart de 12 secondes affiché. |
 | `apres-reparation-pronote-injoignable-1440.png` | Pronote injoignable : information, pas une panne du serveur, dernier état connu. |
+| `apres-sauvegarde-en-echec-1440.png` | Sauvegarde en échec : date, raison simple, relance proposée, rien de supprimé. |
+| `apres-sauvegarde-trop-vieille-1440.png` | Sauvegarde trop vieille : date, nombre de jours, seuil de 7 jours et relance proposée. |
+| `apres-sauvegarde-absente-1440.png` | Serveur neuf sans sauvegarde : information bleue, pas une panne, première sauvegarde proposée. |
+| `apres-alertes-sauvegarde-decochee-1440.png` | Case « Me prévenir » décochée par défaut, trois choix visibles, heures modifiables. |
+| `apres-alertes-sauvegarde-discord-apercu-1440.png` | Webhook Discord déjà enregistré, aperçu du message avant envoi, texte personnalisé. |
+| `apres-alertes-sauvegarde-essai-reussi-1440.png` | Essai réussi : « Message d'essai envoyé (HTTP 204) », raison lisible. |
+| `apres-alertes-sauvegarde-essai-refuse-1440.png` | Essai refusé : HTTP 404 et phrase qui dit de vérifier le webhook, jamais un code seul. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer

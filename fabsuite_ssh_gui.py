@@ -717,6 +717,14 @@ class FabSuiteBackend:
             return self.notify_test(selection)
 
         @eel.expose
+        def simple_backup_settings():
+            return self.simple_backup_settings()
+
+        @eel.expose
+        def simple_save_backup_settings(values):
+            return self.simple_save_backup_settings(values)
+
+        @eel.expose
         def health_set_timer(service, heure):
             return self.health_set_timer(service, heure)
 
@@ -944,6 +952,11 @@ class FabSuiteBackend:
             self.state["advanced"] = advanced_raw
         else:
             self.state["advanced"] = str(advanced_raw).strip().lower() in ("1", "true", "yes", "on")
+        # Signature de la derniere alerte de sauvegarde deja montree. Une meme
+        # panne ne revient pas a chaque ouverture ; une nouvelle panne si.
+        self.state["backup_alert_seen"] = str(
+            data.get("backup_alert_seen", "") or ""
+        ).strip()
 
     def _save_config(self):
         target_value = self.state.get("target", "").strip()
@@ -971,6 +984,9 @@ class FabSuiteBackend:
             "dir_root": self.state.get("dir_root", "~").strip(),
             "dir_depth": self.state.get("dir_depth", "3").strip(),
             "advanced": bool(self.state.get("advanced", False)),
+            "backup_alert_seen": str(
+                self.state.get("backup_alert_seen", "") or ""
+            ).strip(),
         }
         try:
             CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -5459,6 +5475,129 @@ exit 0
             "source": valeurs.get("source", "saved"),
         }
 
+    # ─── Alertes de sauvegarde du mode simple ───
+
+    def simple_backup_settings(self):
+        """Etat des alertes et des deux heures, pour la section du mode simple."""
+        if self._is_local_mode():
+            return {
+                "error": "Les alertes de sauvegarde sont disponibles uniquement "
+                "en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        return {
+            "ok": True,
+            "notify": self.notify_status(),
+            "backup_timer": self.backup_timer_status(),
+            "verify_timer": self.verify_timer_status(),
+        }
+
+    def simple_save_backup_settings(self, values):
+        """Enregistre les alertes et les deux heures avec un seul bouton.
+
+        Une case decochee ou le choix « aucune alerte » efface les cibles :
+        c'est un choix explicite, jamais un effet de bord. Un champ de cible
+        laisse vide garde la valeur deja enregistree (elle n'est jamais relue).
+        """
+        if not isinstance(values, dict):
+            return {"error": "Valeurs invalides."}
+        if self._is_local_mode():
+            return {
+                "error": "Les alertes de sauvegarde sont disponibles uniquement "
+                "en mode Serveur SSH."
+            }
+        actif = bool(values.get("enabled"))
+        canal = str(values.get("channel") or "none").strip().lower()
+        if not actif:
+            canal = "none"
+        if canal not in ("discord", "email", "none"):
+            return {"error": "Choix d'alerte inconnu : choisis Discord, e-mail ou aucune."}
+
+        heures = {}
+        for service, cle, libelle in (
+            ("backup", "backup_time", "sauvegarde"),
+            ("verify", "verify_time", "contrôle"),
+        ):
+            heure = str(values.get(cle) or "").strip()
+            calendrier, erreur = calendar_for_time(heure)
+            if erreur:
+                return {
+                    "error": f"Heure de {libelle} invalide : {erreur} "
+                    "Rien n'a été modifié."
+                }
+            heures[service] = (heure, calendrier)
+
+        prefixe = str(values.get("prefix") or "").strip()[:200]
+        suffixe = str(values.get("suffix") or "").strip()[:200]
+        notify_values = {
+            "FABSUITE_NOTIFY_PREFIX": prefixe,
+            "FABSUITE_NOTIFY_SUFFIX": suffixe,
+        }
+        if canal == "none":
+            notify_values.update(
+                {
+                    "FABSUITE_NOTIFY_WEBHOOK_URL": "",
+                    "FABSUITE_NOTIFY_EMAIL": "",
+                    "FABSUITE_NOTIFY_FORMAT": "generic",
+                }
+            )
+        elif canal == "discord":
+            webhook = str(values.get("webhook") or "").strip()
+            if webhook:
+                erreur = validate_webhook_url(webhook)
+                if erreur:
+                    return {"error": erreur}
+                notify_values["FABSUITE_NOTIFY_WEBHOOK_URL"] = webhook
+            else:
+                etat = self.notify_status()
+                if etat.get("error") or not etat.get("webhook"):
+                    return {
+                        "error": "Colle l'adresse du webhook Discord : aucune "
+                        "adresse n'est encore enregistrée."
+                    }
+            notify_values["FABSUITE_NOTIFY_EMAIL"] = ""
+            notify_values["FABSUITE_NOTIFY_FORMAT"] = "discord"
+        else:
+            email = str(values.get("email") or "").strip()
+            if email:
+                if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                    return {
+                        "error": "Adresse e-mail invalide : écris une adresse "
+                        "complète, par exemple admin@lycee.fr."
+                    }
+                notify_values["FABSUITE_NOTIFY_EMAIL"] = email
+            else:
+                etat = self.notify_status()
+                if etat.get("error") or not etat.get("email"):
+                    return {
+                        "error": "Écris l'adresse e-mail : aucune adresse n'est "
+                        "encore enregistrée."
+                    }
+            notify_values["FABSUITE_NOTIFY_WEBHOOK_URL"] = ""
+            notify_values["FABSUITE_NOTIFY_FORMAT"] = "generic"
+
+        enregistrement = self.health_save_env(notify_values)
+        if enregistrement.get("error"):
+            return {"error": enregistrement["error"]}
+
+        parts = {}
+        for service, (heure, _calendrier) in heures.items():
+            resultat = self.health_set_timer(service, heure)
+            if resultat.get("error"):
+                return {
+                    "ok": False,
+                    "error": resultat["error"],
+                    "notify": enregistrement,
+                    "parts": parts,
+                }
+            parts[service] = resultat
+        return {"ok": True, "notify": enregistrement, "parts": parts}
+
     # ─── Heure des timers planifies ───
 
     def health_set_timer(self, service, heure):
@@ -6226,6 +6365,51 @@ exit 0
             )
             if code_du == 0 and sortie_du.strip():
                 etat["last_size"] = sortie_du.split()[0]
+        return etat
+
+    @staticmethod
+    def _parse_backup_failure(texte):
+        """Lit le marqueur `backup-failed`, sans jamais lever d'exception."""
+        correspondance = re.search(
+            r"ECHEC\s+(\S+)\s+code\s+(\d+)\s*-\s*(.*)",
+            str(texte or ""),
+        )
+        if not correspondance:
+            return {}
+        return {
+            "date": correspondance.group(1).strip(),
+            "code": correspondance.group(2).strip(),
+            "detail": correspondance.group(3).strip()[:200],
+        }
+
+    def _repair_backup(self, remote_dir, env=None):
+        """Etat de sauvegarde du mode simple : rapport + marqueur d'echec."""
+        etat = self._maintenance_backup(remote_dir)
+        if etat.get("error"):
+            return etat
+        racine = str(etat.get("root") or "").strip()
+        if not racine:
+            racine = str((env or {}).get("FABSUITE_BACKUP_DIR") or "").strip()
+        if not racine:
+            racine = "$HOME/backup-fabsuite"
+        marqueur = f"{racine.rstrip('/')}/backup-failed"
+        # `$HOME` doit etre expanse par le shell, pas cite comme un nom litteral.
+        cible = marqueur if marqueur.startswith("$HOME") else shlex.quote(marqueur)
+        code, sortie = self._exec_remote_capture(
+            f"cat {cible} 2>/dev/null || true",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code == 0 and sortie.strip():
+            echec = self._parse_backup_failure(sortie)
+            if echec:
+                etat["failed"] = echec
+        try:
+            etat["max_age_days"] = int(
+                (env or {}).get("FABSUITE_BACKUP_MAX_AGE_DAYS") or 7
+            )
+        except (TypeError, ValueError):
+            etat["max_age_days"] = 7
         return etat
 
     def _maintenance_journal(self):
@@ -8488,6 +8672,36 @@ exit 0
             return {"unreachable": True, "last_state": "injoignable"}
         return {"unreachable": False}
 
+    @staticmethod
+    def _backup_alert_signature(backup):
+        """Identifie une panne precise, pas l'age qui change chaque jour."""
+        if not backup or backup.get("error"):
+            return ""
+        failed = dict(backup.get("failed") or {})
+        if failed or backup.get("broken_since"):
+            return "failed:" + str(
+                failed.get("date") or backup.get("broken_since") or ""
+            )
+        try:
+            snapshots = int(backup.get("snapshots") or 0)
+            invalid = int(backup.get("invalid") or 0)
+            age = float(backup.get("age_days"))
+            seuil = int(backup.get("max_age_days") or 7)
+        except (TypeError, ValueError):
+            return ""
+        if snapshots <= 0 or invalid > 0 or age <= seuil:
+            return ""
+        return "stale:" + str(
+            backup.get("last") or backup.get("last_name") or ""
+        )
+
+    def _mark_backup_alert_seen(self, observations):
+        backup = dict((observations or {}).get("backup") or {})
+        signature = str(backup.get("alert_signature") or "")
+        if signature and not backup.get("acknowledged"):
+            self.state["backup_alert_seen"] = signature
+            self._save_config()
+
     def _repair_observations(self):
         """Toutes les lectures du moteur, sans aucune action."""
         remote_dir = self._resolve_remote_dir()
@@ -8514,11 +8728,21 @@ exit 0
             disk = self._maintenance_disk(remote_dir)
         except Exception as exc:  # une lecture ponctuelle, pas une coupure
             disk = {"error": str(exc)[:200]}
+        try:
+            backup = self._repair_backup(remote_dir, env)
+        except Exception as exc:  # une lecture ponctuelle, pas une coupure
+            backup = {"error": str(exc)[:200]}
+        signature = self._backup_alert_signature(backup)
+        backup["alert_signature"] = signature
+        backup["acknowledged"] = bool(
+            signature and signature == self.state.get("backup_alert_seen")
+        )
         return {
             "docker": docker,
             "containers": details,
             "apps": apps,
             "disk": disk,
+            "backup": backup,
             "port_conflicts": port_conflicts,
             "domain": domain,
             "certificate": certificate,
@@ -8957,6 +9181,32 @@ exit 0
             f"{secondes:.0f} secondes.",
         )
 
+    def _repair_run_backup(self, observations):
+        """Lance une sauvegarde depuis le mode simple, une seule fois.
+
+        Aucun snapshot n'est supprime, aucun horaire n'est reecrit et rien
+        n'est restaure. Le helper fait le snapshot et sa verification.
+        """
+        self._log("[réparation] Sauvegarde demandée depuis le mode simple.")
+        try:
+            code, sortie = self._run_helper_action_capture("backup")
+        except ConnexionSSHPerdue as exc:
+            return False, f"La connexion a été perdue pendant la sauvegarde : {exc.detail}"
+        except Exception as exc:
+            return False, f"La sauvegarde n'a pas pu être lancée : {exc}"
+        if code == 0:
+            return True, "La sauvegarde a été créée et vérifiée."
+        detail = self._helper_error_detail(
+            sortie, "[backup] ERREUR:"
+        ) or self._helper_error_detail(sortie, "[backup] ECHEC:")
+        if detail:
+            return False, f"La sauvegarde n'a pas abouti : {detail[:200]}"
+        return (
+            False,
+            "La sauvegarde n'a pas abouti. Le mode avancé, onglet Sauvegardes, "
+            "donne le journal complet.",
+        )
+
     def _executer_reparation(self, action, observations):
         nom = str(action.get("action") or "")
         if nom == "install-docker":
@@ -9043,6 +9293,7 @@ exit 0
             for problem_id in list(self._repair_attempted):
                 if problem_id not in restants:
                     self._repair_attempted.discard(problem_id)
+            self._mark_backup_alert_seen(observations)
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
         except NonConnecte as exc:
@@ -9072,6 +9323,7 @@ exit 0
             "restart-router",
             "renew-cert",
             "resync-time",
+            "run-backup",
         ):
             return {"error": "Action de réparation inconnue."}
         try:
@@ -9080,7 +9332,15 @@ exit 0
                 observations, attempted=self._repair_attempted
             )
             repaired = []
-            if action in ("restart-router", "renew-cert", "resync-time"):
+            if action == "run-backup":
+                ok, message = self._repair_run_backup(observations)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                if ok:
+                    repaired.append(
+                        {"id": "backup", "message": message, "kind": "backup"}
+                    )
+            elif action in ("restart-router", "renew-cert", "resync-time"):
                 if action == "restart-router":
                     ok, message = self._repair_restart_router(observations)
                     ident = problem_id or "router-stopped"
@@ -9200,6 +9460,7 @@ exit 0
             for problem_id in list(self._repair_attempted):
                 if problem_id not in restants:
                     self._repair_attempted.discard(problem_id)
+            self._mark_backup_alert_seen(observations)
             return build_repair_report(
                 observations,
                 attempted=self._repair_attempted,
