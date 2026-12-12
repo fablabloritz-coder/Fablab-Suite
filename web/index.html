@@ -4,10 +4,71 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FabSuite Installer</title>
+  <!-- Evite un affichage du mode simple pour qui a choisi l'interface avancee :
+       le choix est lu avant la peinture de la page, puis app.js pose l'etat. -->
+  <script>
+    try {
+      if (localStorage.getItem("fabsuite.modeAvance") === "1") {
+        document.documentElement.classList.add("mode-avance");
+      }
+    } catch (e) {
+      /* stockage indisponible : le mode simple reste affiche */
+    }
+  </script>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <link rel="stylesheet" href="/css/app.css">
 </head>
-<body>
+<body class="mode-simple">
+
+  <!-- ═══ MODE SIMPLE (affiché par défaut) ═══
+       Couche d'affichage seule : mêmes appels Eel que l'interface avancée.
+       La case « Interface avancée » rend la coquille ci-dessous telle quelle. -->
+  <div class="simple-shell" id="simpleShell">
+    <header class="simple-top">
+      <div class="simple-brand">
+        <span class="simple-mark" aria-hidden="true">&#x2692;</span>
+        <span>FabLab Suite</span>
+      </div>
+      <div class="simple-meta">
+        <span class="simple-channel" id="simpleChannel">Canal non lu</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.26 &middot; 12/12/2026</span>
+      </div>
+    </header>
+
+    <main class="simple-main">
+      <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
+      <div class="simple-alert d-none" id="simpleAlert" role="alert"></div>
+
+      <section class="simple-status" id="simpleStatus" aria-live="polite">
+        <span class="simple-status-ico" id="simpleStatusIcon" aria-hidden="true">&#x25CF;</span>
+        <div class="simple-status-body">
+          <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
+          <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
+        </div>
+      </section>
+
+      <div class="simple-actions">
+        <button type="button" class="btn btn-primary simple-action action-btn" id="simpleUpdate"><span aria-hidden="true">&#x21BB;</span> Mettre &agrave; jour</button>
+        <button type="button" class="btn btn-success simple-action simple-action--save action-btn ssh-btn" id="simpleBackup"><span aria-hidden="true">&#x21A7;</span> Sauvegarder</button>
+      </div>
+
+      <section class="simple-journal" aria-labelledby="simpleJournalTitle">
+        <div class="simple-journal-head">
+          <h2 class="simple-journal-title" id="simpleJournalTitle">&#x25B8; Journal &mdash; les 5 derni&egrave;res lignes</h2>
+          <button type="button" class="simple-link" id="simpleJournalToggle" aria-expanded="false" aria-controls="simpleJournalFull">tout afficher</button>
+        </div>
+        <div class="simple-journal-lines" id="simpleJournalLines">Aucune ligne pour l'instant.</div>
+        <div class="simple-journal-full d-none" id="simpleJournalFull"></div>
+      </section>
+
+      <div class="simple-foot">
+        <label class="simple-advanced" for="simpleAdvanced">
+          <input type="checkbox" id="simpleAdvanced">
+          <span>Interface avanc&eacute;e</span>
+        </label>
+      </div>
+    </main>
+  </div>
 
   <div class="app-shell" id="appShell">
 
@@ -16,7 +77,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.25</span>
+        <span class="badge bg-accent ms-auto">v2.26</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -31,6 +92,14 @@
         <button type="button" class="sidebar-link" data-view="beta"><span class="sidebar-ico">&#x1F9EA;</span>Canal b&ecirc;ta</button>
         <button type="button" class="sidebar-link" data-view="journal"><span class="sidebar-ico">&#x25A4;</span>Journal</button>
       </nav>
+      <!-- Bascule visible aussi depuis l'interface avancée : décocher ramène au
+           mode simple, sans rien retirer du menu ni des vues. -->
+      <div class="sidebar-foot">
+        <label class="sidebar-advanced" for="sidebarAdvanced">
+          <input type="checkbox" id="sidebarAdvanced" checked>
+          <span>Interface avanc&eacute;e</span>
+        </label>
+      </div>
     </aside>
 
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>

@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Captures Playwright du centre de controle (mode simple et interface avancee).
+
+Le GUI est une page statique (`web/`) pilotee par Eel. Le script la sert avec un
+petit serveur local et un faux `/eel.js`, injecte un journal de sante reel
+(`build_health_report`) puis ecrit les captures dans
+`docs/captures/gui-mode-simple/`.
+
+Prerequis : `pip install playwright==1.65.3` puis `playwright install chromium`.
+
+    python3 tools/gui_capture/capture_gui.py
+
+Aucune connexion SSH n'est utilisee : les donnees viennent de
+`build_health_report`, comme la vraie lecture du GUI.
+"""
+
+from __future__ import annotations
+
+import http.server
+import socket
+import sys
+import threading
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[2]
+WEB = ROOT / "web"
+OUT = ROOT / "docs" / "captures" / "gui-mode-simple"
+sys.path.insert(0, str(ROOT))
+
+from fabsuite_health import build_health_report  # noqa: E402
+
+APPS = ("FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory")
+
+# Le GUI appelle `eel.expose` au chargement puis `eel.xxx()` pour chaque appel.
+# Ce faux module repond a tout sans backend.
+EEL_STUB = """
+window.eel = new Proxy({}, {
+  get(_cible, nom) {
+    if (nom === "then") return undefined;
+    if (nom === "expose") return () => {};
+    return (...args) => () => Promise.resolve({});
+  },
+});
+"""
+
+# Meme gel que les captures FabHome : aucune animation ni curseur dans l'image.
+FREEZE_CSS = """
+*, *::before, *::after {
+  animation: none !important;
+  transition: none !important;
+  caret-color: transparent !important;
+}
+"""
+
+JOURNAL_SAIN = [
+    ("18h04 sauvegarde suite-2026-12-12-180400 verifiee (sha256 OK)", "log_ok"),
+    ("18h05 audit serveur : 0 erreur", "log_ok"),
+    ("18h05 sauvegarde ok", "log_ok"),
+    ("18h06 controle sante : 0 blocage", "log_info"),
+    ("18h06 canal stable : rien a faire", "log_normal"),
+]
+
+JOURNAL_PROBLEME = [
+    ("18h05 audit serveur : fabtrack ne repond pas", "log_warn"),
+    ("[ERREUR] fabsuite-fabtrack-1 est arrete (Exited (1))", "log_err"),
+    ("[ERREUR] sauvegarde impossible : aucun snapshot valide", "log_err"),
+]
+
+
+def _conteneur(app: str, state: str = "running", status: str = "Up 3 hours (healthy)"):
+    return {
+        "name": f"fabsuite-{app.lower()}-1",
+        "state": state,
+        "status": status,
+        "image": f"fabsuite-{app.lower()}:latest",
+    }
+
+
+def _timer(next_run: str = "Sat 2026-12-13 03:30:00 CET"):
+    return {
+        "installed": True,
+        "active": "active (waiting)",
+        "enabled": "enabled",
+        "next": next_run,
+        "marker": "",
+        "last_code": "0",
+        "last_at": "Fri 2026-12-12 03:30:00 CET",
+        "manual": "",
+        "schedule": "tous les jours a 03:30",
+    }
+
+
+def _notify():
+    return {
+        "backup_dir": "/home/fablab/backups",
+        "webhook": True,
+        "email": True,
+        "backup": {"state": "", "present": False, "symlink": False, "alert_at": ""},
+        "verify": {"state": "", "present": False, "symlink": False, "alert_at": ""},
+    }
+
+
+def _apps():
+    return [
+        {"app_id": "fabtrack", "name": "Fabtrack", "url": "http://srv:5555", "status": "running"},
+        {"app_id": "pretgo", "name": "PretGo", "url": "http://srv:5000", "status": "running"},
+        {"app_id": "fabboard", "name": "FabBoard", "url": "http://srv:5580", "status": "running"},
+        {"app_id": "fabinventory", "name": "FabInventory", "url": "http://srv:5590", "status": "running"},
+    ]
+
+
+def rapport_sain() -> dict:
+    return build_health_report(
+        env_text="FABSUITE_DOMAINE=fablab.example\nFABSUITE_OIDC_ENABLED=0\n",
+        env_file="/home/fablab/fablab-suite/fabsuite-ubuntu.env",
+        containers=[_conteneur(app) for app in APPS],
+        backup={
+            "snapshots": 4,
+            "valid": 4,
+            "invalid": 0,
+            "quarantined": 0,
+            "stale": "0",
+            "age_days": 0.1,
+            "last": "/home/fablab/backups/suite-2026-12-12-180400",
+        },
+        backup_timer=_timer(),
+        verify_timer=_timer("Sat 2026-12-13 04:30:00 CET"),
+        notify=_notify(),
+        apps=_apps(),
+        offsite={
+            "dest": "D:\\copies-fabsuite",
+            "freshness": {"state": "ok", "jours": 0, "snapshot": "suite-2026-12-12-180400"},
+        },
+        pretgo_logs="pretgo demarre, aucun refus",
+        icons_count=8,
+        generated_at="2026-12-12T18:06:00+01:00",
+    )
+
+
+def rapport_probleme() -> dict:
+    return build_health_report(
+        env_text="FABSUITE_DOMAINE=fablab.example\nFABSUITE_OIDC_ENABLED=0\n",
+        env_file="/home/fablab/fablab-suite/fabsuite-ubuntu.env",
+        containers=[
+            _conteneur("FabHome"),
+            _conteneur("Fabtrack", "exited", "Exited (1) 2 hours ago"),
+            _conteneur("PretGo"),
+            _conteneur("FabBoard"),
+            _conteneur("FabInventory"),
+        ],
+        backup={"snapshots": 0, "valid": 0, "invalid": 0, "stale": "", "last": ""},
+        backup_timer=_timer(),
+        verify_timer=_timer("Sat 2026-12-13 04:30:00 CET"),
+        notify=_notify(),
+        apps=_apps(),
+        offsite={
+            "dest": "D:\\copies-fabsuite",
+            "freshness": {"state": "attention", "jours": 9, "snapshot": "suite-2026-12-03-180000"},
+        },
+        pretgo_logs="pretgo demarre, aucun refus",
+        icons_count=8,
+        generated_at="2026-12-12T18:06:00+01:00",
+    )
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def servir(port: int) -> http.server.ThreadingHTTPServer:
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(WEB), **kwargs)
+
+        def do_GET(self):
+            if urlparse(self.path).path == "/eel.js":
+                body = EEL_STUB.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    return http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def injecter(page, journal, rapport) -> None:
+    # Etat « serveur connecte » : les deux actions sont actives, comme apres une
+    # connexion SSH reelle. Aucun appel Eel n'est fait par ces deux fonctions.
+    page.evaluate(
+        """() => {
+            if (typeof window.applyBackendState === "function") {
+                window.applyBackendState({ run_mode: "ssh" });
+            }
+            if (typeof window.set_actions_enabled === "function") {
+                window.set_actions_enabled(true);
+            }
+        }"""
+    )
+    lignes = [ligne for ligne, _tag in journal]
+    tags = [tag for _ligne, tag in journal]
+    page.evaluate(
+        """([lignes, tags, rapport]) => {
+            for (let i = 0; i < lignes.length; i += 1) {
+                if (typeof window.log_append === "function") {
+                    window.log_append(lignes[i], tags[i]);
+                }
+            }
+            if (typeof window.setSimpleChannel === "function") {
+                window.setSimpleChannel("bêta");
+            }
+            if (typeof window.renderHealthReport === "function") {
+                window.renderHealthReport(rapport);
+            }
+        }""",
+        [lignes, tags, rapport],
+    )
+
+
+def capturer(page, fichier: str) -> None:
+    page.wait_for_timeout(120)
+    page.screenshot(path=str(OUT / fichier))
+    print(f"ecrit {OUT / fichier}")
+
+
+def main() -> int:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("playwright est requis : pip install playwright==1.65.3", file=sys.stderr)
+        return 2
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    port = _free_port()
+    serveur = servir(port)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}/index.html"
+    sain = rapport_sain()
+    probleme = rapport_probleme()
+    print(f"etat sain : {sain['state']} · etat simule : {probleme['state']}")
+
+    with sync_playwright() as p:
+        navigateur = p.chromium.launch()
+
+        def page_pour(largeur: int, hauteur: int):
+            contexte = navigateur.new_context(
+                viewport={"width": largeur, "height": hauteur},
+                device_scale_factor=1,
+                locale="fr-FR",
+            )
+            page = contexte.new_page()
+            page.goto(url)
+            page.wait_for_function("() => document.fonts.status === 'loaded'")
+            page.add_style_tag(content=FREEZE_CSS)
+            return contexte, page
+
+        # Mode simple, etat normal : 1440, portable, telephone.
+        for largeur, hauteur, nom in (
+            (1440, 900, "apres-mode-simple-1440.png"),
+            (1280, 800, "apres-mode-simple-1280.png"),
+            (390, 844, "apres-mode-simple-390.png"),
+        ):
+            contexte, page = page_pour(largeur, hauteur)
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain)
+            capturer(page, nom)
+            contexte.close()
+
+        # Mode simple, probleme simule : app arretee, sauvegarde en echec.
+        contexte, page = page_pour(1440, 900)
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_PROBLEME, probleme)
+        capturer(page, "apres-mode-simple-probleme-1440.png")
+        contexte.close()
+
+        # Retour a l'interface avancee, identique a aujourd'hui.
+        contexte, page = page_pour(1440, 900)
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(true, false)")
+        injecter(page, JOURNAL_SAIN, sain)
+        capturer(page, "apres-interface-avancee-1440.png")
+        contexte.close()
+
+        navigateur.close()
+
+    serveur.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
