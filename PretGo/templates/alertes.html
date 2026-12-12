@@ -5,7 +5,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h1 class="page-title mb-0">
         <i class="bi bi-exclamation-triangle-fill text-danger"></i> Alertes
-        {% set total_alertes = alertes|length + reservation_risks|length %}
+        {% set total_alertes = alertes|length + sans_echeance|length + reservation_risks|length %}
         {% if total_alertes %}
         <span class="badge bg-danger ms-2">{{ total_alertes }}</span>
         {% endif %}
@@ -121,12 +121,61 @@
 {% endfor %}
 
 {% else %}
-{% if not reservation_risks %}
+{% if not reservation_risks and not sans_echeance %}
 <div class="empty-state">
     <i class="bi bi-check-circle text-success" style="font-size: 4rem;"></i>
     <p class="mt-3 fs-5">Aucune alerte en cours</p>
     <p class="text-muted">Tous les prêts sont dans les délais autorisés ({{ duree_defaut }} {{ unite_defaut if unite_defaut else 'jour(s)' }} par défaut).</p>
 </div>
 {% endif %}
+{% endif %}
+
+{% if sans_echeance %}
+<div class="alert alert-secondary d-flex align-items-center mb-4">
+    <i class="bi bi-infinity me-2 fs-4"></i>
+    <div>
+        <strong>{{ sans_echeance|length }} prêt(s) sans échéance.</strong>
+        Ils ne sont pas en retard. Fais le point avec l'élève quand tu peux.
+    </div>
+</div>
+
+{% for pret in sans_echeance %}
+<div class="alerte-card alerte-card--sans-echeance border-secondary">
+    <div class="alerte-depassement bg-secondary text-white">
+        <i class="bi bi-infinity"></i>
+        Sans échéance
+    </div>
+    <div class="pret-header">
+        <div>
+            <div class="pret-name">{{ pret.nom }} {{ pret.prenom }}</div>
+            <span class="cat-badge" style="{{ pret.categorie | style_categorie }}">{{ pret.categorie | label_categorie }}</span>
+            {% if pret.classe_snapshot or pret.classe %}
+                <span class="text-muted ms-2">{{ pret.classe_snapshot or pret.classe }}</span>
+            {% endif %}
+        </div>
+        <div class="text-end">
+            <small class="text-muted">
+                Durée : {{ pret | format_duree }}
+            </small>
+        </div>
+    </div>
+    <div class="pret-objects">
+        <i class="bi bi-box text-secondary"></i> {{ pret.descriptif_objets }}
+    </div>
+    <div class="d-flex justify-content-between align-items-center mt-2">
+        <div class="pret-date">
+            <i class="bi bi-calendar"></i> Emprunté le {{ pret.date_emprunt | format_date }}
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('prets.detail_pret', pret_id=pret.id) }}" class="btn btn-outline-secondary">
+                <i class="bi bi-eye"></i> Détail
+            </a>
+            <a href="{{ url_for('prets.retour') }}?q={{ pret.nom|urlencode }}" class="btn btn-success btn-lg">
+                <i class="bi bi-check-lg"></i> Enregistrer le retour
+            </a>
+        </div>
+    </div>
+</div>
+{% endfor %}
 {% endif %}
 {% endblock %}

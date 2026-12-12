@@ -1,7 +1,7 @@
 """PretGo — Blueprint : export"""
 from flask import Blueprint, render_template
 from database import get_setting
-from utils import get_app_db, admin_required, calcul_depassement_heures, csv_response, get_champs_personnalises
+from utils import get_app_db, admin_required, retard_pret, csv_response, get_champs_personnalises
 import csv
 import io
 
@@ -20,18 +20,12 @@ def export_page():
     }
     # Compter alertes
     prets_actifs = conn.execute(
-        'SELECT date_emprunt, duree_pret_jours, duree_pret_heures, date_retour_prevue FROM prets WHERE retour_confirme = 0'
+        'SELECT date_emprunt, duree_pret_jours, duree_pret_heures, '
+        'date_retour_prevue, type_duree FROM prets WHERE retour_confirme = 0'
     ).fetchall()
     nb_alertes = 0
-    duree_def = float(get_setting('duree_alerte_defaut', '7'))
-    unite_def = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
     for p in prets_actifs:
-        depasse, _ = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_def, _unite_defaut=unite_def,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        depasse, _ = retard_pret(p)
         if depasse:
             nb_alertes += 1
     counts['alertes'] = nb_alertes
@@ -118,16 +112,9 @@ def export_alertes():
         ORDER BY p.date_emprunt ASC
     ''').fetchall()
 
-    duree_def = float(get_setting('duree_alerte_defaut', '7'))
-    unite_def = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
     alertes_list = []
     for pret in prets_actifs:
-        depasse, heures_dep = calcul_depassement_heures(
-            pret['date_emprunt'], pret['duree_pret_heures'], pret['duree_pret_jours'],
-            _duree_defaut=duree_def, _unite_defaut=unite_def,
-            date_retour_prevue=pret['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        depasse, heures_dep = retard_pret(pret)
         if depasse:
             if heures_dep < 24:
                 dep_texte = f"{int(heures_dep)}h{int((heures_dep % 1) * 60):02d}"

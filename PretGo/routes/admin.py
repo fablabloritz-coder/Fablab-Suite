@@ -1,7 +1,7 @@
 """PretGo — Blueprint : admin"""
 from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, send_file, session, url_for, current_app
 from database import init_db, reset_db, get_setting, set_setting, DATA_DIR, DOCUMENTS_DIR, BACKUP_DIR
-from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, calcul_depassement_heures, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
+from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, retard_pret, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
 from fabsuite_core.auth import change_current_password
 from pronote_config import (
     PronoteConfigError,
@@ -1536,20 +1536,14 @@ def statistiques():
     duree_moy_heures = round(duree_moyenne['duree_moy_h'] or 0, 1)
 
     # ── Taux de retour à l'heure ──
-    duree_def = float(get_setting('duree_alerte_defaut', '7'))
-    unite_def = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
     prets_retournes_list = conn.execute('''
-        SELECT date_emprunt, date_retour, duree_pret_heures, duree_pret_jours, date_retour_prevue
+        SELECT date_emprunt, date_retour, duree_pret_heures, duree_pret_jours,
+               date_retour_prevue, type_duree
         FROM prets WHERE retour_confirme = 1 AND date_retour IS NOT NULL
     ''').fetchall()
     retours_a_lheure = 0
     for p in prets_retournes_list:
-        depasse, _ = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_def, _unite_defaut=unite_def,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        depasse, _ = retard_pret(p)
         if not depasse:
             retours_a_lheure += 1
     taux_ponctualite = round((retours_a_lheure / len(prets_retournes_list) * 100) if prets_retournes_list else 0, 1)

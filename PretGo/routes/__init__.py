@@ -3,11 +3,11 @@ PretGo v1.10.2 — Enregistrement des blueprints.
 """
 
 from database import get_setting
-from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
+from utils import get_app_db, retard_pret, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.33.8"
+APP_VERSION = "1.33.9"
 
 
 # ── Callbacks FabSuite widgets ──
@@ -33,24 +33,16 @@ def _widget_overdue_loans():
     conn = get_app_db()
     prets = conn.execute('''
         SELECT p.id, p.date_emprunt, p.duree_pret_heures, p.duree_pret_jours,
-               p.date_retour_prevue, p.descriptif_objets,
+               p.date_retour_prevue, p.descriptif_objets, p.type_duree,
                pe.nom, pe.prenom
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
     ''').fetchall()
 
-    duree_defaut = float(get_setting('duree_alerte_defaut', '7'))
-    unite_defaut = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
-
     items = []
     for p in prets:
-        est_depasse, heures = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_defaut, _unite_defaut=unite_defaut,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        est_depasse, heures = retard_pret(p)
         if est_depasse:
             jours = int(heures // 24)
             label = p['descriptif_objets'] or "Matériel"
@@ -93,24 +85,16 @@ def _get_notifications():
     conn = get_app_db()
     prets = conn.execute('''
         SELECT p.id, p.date_emprunt, p.duree_pret_heures, p.duree_pret_jours,
-               p.date_retour_prevue, p.descriptif_objets,
+               p.date_retour_prevue, p.descriptif_objets, p.type_duree,
                pe.nom, pe.prenom
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
     ''').fetchall()
 
-    duree_defaut = float(get_setting('duree_alerte_defaut', '7'))
-    unite_defaut = get_setting('duree_alerte_unite', 'jours')
-    heure_fin = get_setting('heure_fin_journee', '17:45')
-
     notifs = []
     for p in prets:
-        est_depasse, heures = calcul_depassement_heures(
-            p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-            _duree_defaut=duree_defaut, _unite_defaut=unite_defaut,
-            date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        est_depasse, heures = retard_pret(p)
         if est_depasse:
             jours = int(heures // 24)
             notifs.append(notification(

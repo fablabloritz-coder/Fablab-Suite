@@ -966,6 +966,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.9 — 2026-12-12
+
+#### La page des alertes suit le retard réel
+
+- La page Alertes ne signale plus un prêt sans échéance comme en retard : plus de « +33 jour(s) de dépassement » sur un prêt qui n'a pas de date de retour, et plus de « Retour prévu : — » suivi d'un retard.
+- Ces prêts restent visibles dans une ligne neutre « Sans échéance », sans rouge, comme sur l'accueil et la page des retours. Le compte du badge ne change pas.
+- Les widgets FabBoard, les notifications, l'export des alertes et le taux de ponctualité suivent la même règle, celle de retard_pret().
+- Nouveau test PretGo/tests/test_alertes_sans_echeance.py : prêt en retard toujours signalé, prêt sans échéance et longue durée jamais en dépassement, accueil et alertes d'accord entre eux.
+
+---
+
 ### v1.33.8 — 2026-12-11
 
 #### Le retard affiché est le vrai retard

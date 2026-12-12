@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, request
 from datetime import datetime
 from database import get_setting
 from reservations_logic import get_reservation_risks, get_upcoming_reservations
-from utils import get_app_db, calcul_depassement_heures, TYPE_LONGUE_DUREE
+from utils import get_app_db, retard_pret, TYPE_LONGUE_DUREE
 
 bp = Blueprint('core', __name__)
 
@@ -193,16 +193,15 @@ def alertes():
 
     duree_defaut = get_setting('duree_alerte_defaut', '7')
     unite_defaut = get_setting('duree_alerte_unite', 'jours')
-    duree_def = float(duree_defaut)
-    heure_fin = get_setting('heure_fin_journee', '17:45')
 
+    # Même règle que l'accueil et la page des retours : seul `retard_pret()`
+    # décide du retard, sur l'échéance réelle. Un prêt sans échéance (type
+    # « aucune », longue durée) n'est jamais en retard ; il garde une ligne
+    # neutre pour rester visible, sans mention de dépassement.
     alertes_list = []
+    sans_echeance = []
     for pret in prets_actifs:
-        depasse, heures_dep = calcul_depassement_heures(
-            pret['date_emprunt'], pret['duree_pret_heures'], pret['duree_pret_jours'],
-            _duree_defaut=duree_def, _unite_defaut=unite_defaut,
-            date_retour_prevue=pret['date_retour_prevue'], _heure_fin=heure_fin
-        )
+        depasse, heures_dep = retard_pret(pret)
         if depasse:
             # Formater le dépassement lisiblement
             if heures_dep < 24:
@@ -216,10 +215,13 @@ def alertes():
                 'depassement_heures': heures_dep,
                 'depassement_texte': dep_texte,
             })
+        elif (pret['type_duree'] or '') in ('aucune', TYPE_LONGUE_DUREE):
+            sans_echeance.append(pret)
 
     reservation_risks = get_reservation_risks(conn)
 
     return render_template('alertes.html', alertes=alertes_list,
+                           sans_echeance=sans_echeance,
                            reservation_risks=reservation_risks,
                            duree_defaut=duree_defaut, unite_defaut=unite_defaut)
 
