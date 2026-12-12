@@ -383,7 +383,7 @@ def _port_problems(
             deja = ident in attempted
             libre = conflit.get("free_port")
             action = (
-                "L'arrêt a déjà été tenté. Ouvre le mode avancé pour voir ce qui tient le port."
+                "Le changement a déjà été tenté. Ouvre le mode avancé pour voir ce qui tient le port."
                 if deja
                 else (
                     f"Je peux choisir le port libre {libre} et mettre à jour les adresses. "
