@@ -23,24 +23,9 @@ if str(E2E) not in sys.path:
 from apps import SPECS  # noqa: E402
 from support import AppServer  # noqa: E402
 
-DB_FILES = {
-    "pretgo": "gestion_prets.db",
-    "fabtrack": "fabtrack.db",
-    "fabhome": "fabhome.db",
-    "fabboard": "fabboard.db",
-    "fabinventory": "fabinventory.db",
-}
+from constantes import BRUIT_RESEAU, DB_FILES  # noqa: E402
 
 ORDRE_GRAVITE = {"bloquant": 0, "genant": 1, "cosmetique": 2}
-
-# Bruit réseau du bac à sable : les CDN ne répondent pas hors ligne. Ce n'est
-# pas un bug de l'application, donc on ne le signale pas.
-BRUIT_RESEAU = re.compile(
-    r"(favicon"
-    r"|net::ERR_(NAME_NOT_RESOLVED|CONNECTION|INTERNET_DISCONNECTED"
-    r"|ADDRESS_UNREACHABLE|CONNECTION_REFUSED)"
-    r"|Failed to load resource)"
-)
 
 
 class LimiteAtteinte(Exception):
@@ -62,6 +47,7 @@ class Finding:
     fichier: str = ""
     correctif: str = ""
     cle: str = ""
+    commande: str = ""
 
 
 @dataclass
@@ -77,6 +63,8 @@ class Passage:
     limites: list[str] = field(default_factory=list)
     scenarios: list[str] = field(default_factory=list)
     comparaison: dict = field(default_factory=dict)
+    pannes: list[str] = field(default_factory=list)
+    commande: str = ""
 
 
 class Hunter:
@@ -168,7 +156,7 @@ class Hunter:
     # ── constats ─────────────────────────────────────────────
     def add(self, gravite: str, titre: str, attendu: str, obtenu: str,
             fichier: str = "", correctif: str = "", capture: bool = True,
-            cle: str | None = None) -> None:
+            cle: str | None = None, commande: str = "") -> None:
         """Ajoute un bug. Lève LimiteAtteinte au-delà du plafond."""
         if len(self.findings) >= self.max_bugs:
             raise LimiteAtteinte()
@@ -189,6 +177,7 @@ class Hunter:
             fichier=fichier,
             correctif=correctif,
             cle=cle,
+            commande=commande,
         ))
 
     def capture(self, nom: str) -> str:
