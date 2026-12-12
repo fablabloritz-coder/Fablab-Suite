@@ -992,6 +992,9 @@ def api_update_consommation_surface(id):
     Utilise par le bouton « Corriger » du tableau des plus grosses saisies :
     quand la surface stockee vaut 10, 100 ou 10 000 fois longueur x largeur,
     la correction proposee est la surface deduite des dimensions.
+
+    La surface est la quantite consommee pour un article de stock en m² : la
+    correction applique donc l'ecart au stock, comme toute modification.
     """
     data = request.get_json(silent=True) or {}
     surface = _to_float(data.get('surface_m2'))
@@ -1001,15 +1004,22 @@ def api_update_consommation_surface(id):
     db = get_db()
     try:
         row = db.execute(
-            'SELECT id, surface_m2 FROM consommations WHERE id=?', (id,)
+            'SELECT * FROM consommations WHERE id=?', (id,)
         ).fetchone()
         if not row:
             return jsonify({'success': False, 'error': 'Saisie introuvable'}), 404
 
+        ancien = dict(row)
+        nouveau = dict(ancien, surface_m2=round(surface, 4))
+
         db.execute(
-            'UPDATE consommations SET surface_m2=? WHERE id=?',
-            (round(surface, 4), id),
+            "UPDATE consommations SET surface_m2=?, "
+            "updated_at=datetime('now','localtime') WHERE id=?",
+            (nouveau['surface_m2'], id),
         )
+        # La surface corrigée change la matière consommée : le stock suit
+        # l'écart, avec la même règle que la modification (PR #307).
+        _apply_stock_delta(db, id, ancien, nouveau)
         db.commit()
         return jsonify({
             'success': True,

@@ -633,6 +633,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.24.4 — 2026-12-12
+
+#### Corriger la surface met le stock à jour
+
+- Le bouton « Corriger » du tableau des plus grosses saisies applique l'écart de surface au stock de la matière, au lieu de modifier la seule surface enregistrée.
+- La surface corrigée reste la quantité consommée pour un article en m² : l'écart est rendu ou retiré avec la même règle que la modification d'une consommation (2.24.3).
+
+---
+
 ### v2.24.3 — 2026-12-12
 
 #### Modifier une consommation garde la quantité et le stock
