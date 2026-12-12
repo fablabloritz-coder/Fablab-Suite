@@ -1803,6 +1803,9 @@ function simpleRepairBadgeText(problemes) {
   if (attentions) {
     parties.push(`${attentions} point${attentions > 1 ? "s" : ""} à surveiller`);
   }
+  if (!bloques && !attentions && problemes.length) {
+    return "Information";
+  }
   return parties.join(" · ") || "Vérification terminée";
 }
 
@@ -1941,12 +1944,14 @@ function renderSimpleRepair(rapport) {
       note.textContent = principal.confirm;
       main.appendChild(note);
     }
-    const libelle =
-      principal.repair === "stop-old-suite"
-        ? "Arrêter l'ancienne installation"
-        : principal.repair === "change-port"
-          ? "Choisir un port libre"
-          : "Redémarrer les applications";
+    const libelles = {
+      "stop-old-suite": "Arrêter l'ancienne installation",
+      "change-port": "Choisir un port libre",
+      "restart-router": "Relancer le routeur",
+      "renew-cert": "Renouveler le certificat",
+      "resync-time": "Resynchroniser l'heure",
+    };
+    const libelle = libelles[principal.repair] || "Redémarrer les applications";
     actions.appendChild(
       simpleRepairButton(libelle, () => confirmerReparation(principal), true)
     );
@@ -2046,22 +2051,27 @@ async function confirmerReparation(probleme) {
   repairBusy = true;
   const actions = document.getElementById("simpleRepairActions");
   const action =
-    probleme.repair === "stop-old-suite"
-      ? "stop-old-suite"
-      : probleme.repair === "change-port"
-        ? "change-port"
-        : "restart-apps";
+    probleme.repair === "restart-app"
+      ? "restart-apps"
+      : probleme.repair || "restart-apps";
+  const progress = {
+    "stop-old-suite": "Arrêt en cours…",
+    "change-port": "Changement de port en cours…",
+    "restart-router": "Relance du routeur en cours…",
+    "renew-cert": "Renouvellement du certificat en cours…",
+    "resync-time": "Resynchronisation de l'heure en cours…",
+  };
   if (actions) {
     actions.textContent =
-      action === "stop-old-suite"
-        ? "Arrêt en cours…"
-        : action === "change-port"
-          ? "Changement de port en cours…"
-          : "Redémarrage en cours… Cela peut prendre une minute.";
+      progress[action] || "Redémarrage en cours… Cela peut prendre une minute.";
   }
   let rapport;
   try {
-    rapport = await eel.simple_repair_action(action, probleme.app || "")();
+    rapport = await eel.simple_repair_action(
+      action,
+      probleme.app || "",
+      probleme.id || ""
+    )();
   } catch (e) {
     rapport = { error: "La réparation n'a pas pu être faite : " + e };
   }

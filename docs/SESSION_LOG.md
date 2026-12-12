@@ -6,6 +6,61 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.34 : acces, certificat et heure
+
+**Objectif** : les trois familles demandees par Steven pour la phase 5c —
+le domaine qui ne repond pas, le certificat HTTPS et l'heure du serveur —
+plus Pronote injoignable comme information.
+
+**Fait**
+- `fabsuite_repairs.py` : nouveaux cas dans le meme classement. Domaine non
+  regle : renvoi au champ du centre de controle, sans reparation. Domaine
+  vers une autre adresse : l'adresse est ecrite, rien n'est touche. Routeur
+  NPM arrete : relance proposee avec accord. Routeur qui tourne mais suite
+  absente : dit sans action. Certificat bientot perime ou expire :
+  renouvellement propose avec accord, jamais d'office ; l'expiration est
+  expliquee comme « pas une attaque ». Heure decalee de plus d'une minute :
+  ecart et consequence dits, resynchronisation proposee. Pronote injoignable :
+  information, dernier etat connu, aucune boucle de reessai.
+- `fabsuite_ssh_gui.py` : lecture du domaine, de l'IP du serveur, de la
+  resolution DNS, du routeur port 81, du conteneur NPM et de la suite
+  derriere lui. Le certificat est lu uniquement par `openssl s_client` et
+  `openssl x509` : aucune cle privee n'est lue, affichee ni journalisee.
+  L'heure est lue par `timedatectl` ou `chronyc`. Pronote est detecte par
+  motifs dans les journaux PretGo des dernieres 24 h, sans recopier les
+  lignes brutes. Trois reparations avec accord : `restart-router`,
+  `renew-cert` (certbot puis relance du routeur en secours) et
+  `resync-time` (NTP puis nouvel ecart affiche).
+- `web/js/app.js` : boutons « Relancer le routeur », « Renouveler le
+  certificat » et « Resynchroniser l'heure », textes de progression adaptes,
+  et l'identifiant du probleme transmis au backend.
+- Tests : `tests/test_simple_repairs.py` (62 tests) couvre chaque cas, dont
+  l'absence de cle privee et de mot de passe dans le journal, et la
+  non-repetition d'une reparation echouee. Suite complete a relancer.
+  Version GUI 2.33 -> 2.34, cache 36 -> 37.
+- Captures : domaine non regle, domaine vers une autre adresse, routeur
+  arrete, certificat bientot perime, certificat expire, heure decalee avant
+  et apres, Pronote injoignable.
+
+**Limite assumee**
+- Aucun serveur SSH, Docker, NPM, domaine public ni Pronote reel : les
+  lectures et les commandes sont construites et verifiees par les tests,
+  pas executees. Le renouvellement certbot et la resynchronisation d'heure
+  restent a essayer sur le serveur.
+- Le certificat HTTPS local automatique et les sauvegardes restent hors
+  perimetre.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 37), puis ouvrir le mode simple.
+- Sur le serveur : verifier le domaine non regle, un domaine qui pointe
+  ailleurs, le routeur arrete, puis un certificat bientot perime ou expire.
+- Decaler l'heure de plus d'une minute, verifier l'ecart affiche, accepter la
+  resynchronisation et lire le nouvel ecart.
+- Couper Pronote et verifier que le bandeau parle d'une information, pas
+  d'une panne du serveur.
+
+---
+
 ## 2026-12-12 — GUI 2.33 : moteur absent et port deja pris
 
 **Objectif** : les deux cas demandes par Steven pour la phase 5b — le moteur

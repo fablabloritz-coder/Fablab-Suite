@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.33)
+# Captures — centre de contrôle (GUI 2.34)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -58,6 +58,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-reparation-port-autre-decision-1440.png` | Port tenu par Apache : le port libre 4001 proposé, l'accord demandé avant le changement. |
 | `apres-reparation-port-autre-adresses-1440.png` | Après le changement : FabHome écoute sur 4001 et « Vos adresses » est à jour. |
 | `apres-reparation-port-inconnu-1440.png` | Port tenu par un programme inconnu : rien n'est touché, renvoi au mode avancé. |
+| `apres-reparation-domaine-non-regle-1440.png` | Domaine non réglé : renvoi au champ du centre de contrôle, et « pas de certificat à surveiller ». |
+| `apres-reparation-domaine-autre-adresse-1440.png` | Domaine qui pointe vers 203.0.113.9 au lieu du serveur : l'adresse est écrite, rien n'est touché. |
+| `apres-reparation-routeur-arrete-1440.png` | Routeur du domaine arrêté : accord demandé avant la relance. |
+| `apres-reparation-certificat-bientot-1440.png` | Certificat bientôt périmé : date, jours restants, renouvellement proposé. |
+| `apres-reparation-certificat-expire-1440.png` | Certificat expiré : « ce n'est pas une attaque », renouvellement proposé. |
+| `apres-reparation-heure-decalee-1440.png` | Heure décalée de 2 minutes : l'écart, ce que ça casse, resynchronisation proposée. |
+| `apres-reparation-heure-resynchronisee-1440.png` | Après accord : heure resynchronisée, nouvel écart de 12 secondes affiché. |
+| `apres-reparation-pronote-injoignable-1440.png` | Pronote injoignable : information, pas une panne du serveur, dernier état connu. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer

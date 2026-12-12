@@ -442,6 +442,281 @@ def _port_problems(
     return problemes
 
 
+def _domain_problems(
+    domain: dict[str, Any], attempted: set[str]
+) -> list[dict[str, Any]]:
+    if not domain.get("configured"):
+        return [
+            _problem(
+                "domain-not-set",
+                "attention",
+                45,
+                "Le domaine n'est pas réglé.",
+                "Aucun nom de domaine n'est enregistré dans le centre de contrôle.",
+                "Le site n'est joignable que par l'adresse IP du serveur.",
+                "Renseigne le domaine dans le centre de contrôle, onglet Accès. Je ne touche à rien.",
+                auto=False,
+            ),
+            _problem(
+                "cert-none",
+                "info",
+                20,
+                "Pas de certificat à surveiller.",
+                "Pas de domaine réglé, donc pas de certificat à surveiller.",
+                "Le HTTPS public n'est pas actif.",
+                "Renseigne le domaine si tu veux HTTPS.",
+                auto=False,
+            ),
+        ]
+
+    nom = str(domain.get("domain") or "").strip()
+    resolved = [str(a) for a in (domain.get("resolved") or []) if str(a).strip()]
+    serveur = str(domain.get("server_ip") or "").strip()
+    if not resolved:
+        return [
+            _problem(
+                "domain-no-resolution",
+                "blocked",
+                93,
+                "Le domaine ne répond pas.",
+                f"Le domaine {nom} ne résout vers aucune adresse.",
+                "Le site ne s'ouvre pas.",
+                "Vérifie le domaine chez l'hébergeur. Je ne touche à rien.",
+                auto=False,
+                details=[
+                    "Vérifie que le domaine existe et que son adresse est bien publiée."
+                ],
+            )
+        ]
+    if not domain.get("resolves_here"):
+        return [
+            _problem(
+                "domain-other-address",
+                "blocked",
+                94,
+                "Le domaine pointe vers une autre adresse.",
+                (
+                    f"Le domaine {nom} résout vers {', '.join(resolved)}, "
+                    f"pas vers ce serveur ({serveur or 'adresse inconnue'})."
+                ),
+                "Le site ne s'ouvre pas sur ce serveur.",
+                "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+                auto=False,
+                details=[
+                    f"Adresse du serveur : {serveur or 'inconnue'}.",
+                    f"Adresse du domaine : {', '.join(resolved)}.",
+                ],
+            )
+        ]
+
+    problemes: list[dict[str, Any]] = []
+    if not domain.get("router_running"):
+        deja = "router-stopped" in attempted
+        problemes.append(
+            _problem(
+                "router-stopped",
+                "blocked",
+                90,
+                "Le routeur du domaine est arrêté.",
+                "Le routeur du domaine (NPM, port 81) ne répond pas.",
+                "Le site ne s'ouvre pas, même si la suite tourne.",
+                (
+                    "La relance a déjà été tentée. Ouvre le mode avancé pour voir le routeur."
+                    if deja
+                    else "Je peux relancer le routeur. Rien n'est relancé sans ton accord."
+                ),
+                auto=False,
+                repair="restart-router",
+                confirm="" if deja else "Relancer le routeur du domaine ? Ça prend une minute.",
+                details=[
+                    "Le routeur est le programme qui reçoit le domaine et dirige vers la suite."
+                ],
+                exhausted=deja,
+            )
+        )
+    elif not domain.get("suite_ok"):
+        problemes.append(
+            _problem(
+                "router-suite-missing",
+                "blocked",
+                88,
+                "Le routeur ne voit plus la suite.",
+                (
+                    "Le routeur répond, mais la suite ne répond pas sur son "
+                    f"port {domain.get('suite_port') or '?'}."
+                ),
+                "Le site ne s'ouvre pas.",
+                "Ouvre le mode avancé pour vérifier la suite. Je ne touche à rien.",
+                auto=False,
+                details=[
+                    "Le routeur tourne : le problème est entre le routeur et la suite."
+                ],
+            )
+        )
+    return problemes
+
+
+def _certificate_problems(
+    cert: dict[str, Any], attempted: set[str]
+) -> list[dict[str, Any]]:
+    if not cert.get("configured") or cert.get("skipped"):
+        return []
+    if cert.get("error"):
+        return [
+            _problem(
+                "cert-unknown",
+                "attention",
+                50,
+                "Le certificat n'a pas pu être vérifié.",
+                str(cert.get("error")),
+                "Le navigateur peut afficher un avertissement.",
+                "Ouvre le mode avancé pour vérifier le certificat. Je ne touche à rien.",
+                auto=False,
+            )
+        ]
+    try:
+        jours = int(cert.get("days_left"))
+    except (TypeError, ValueError):
+        return []
+    date = str(cert.get("end_date_label") or "")
+    if jours <= 0:
+        deja = "cert-expired" in attempted
+        return [
+            _problem(
+                "cert-expired",
+                "blocked",
+                86,
+                "Le certificat HTTPS a expiré.",
+                f"Le certificat a expiré le {date}." if date else "Le certificat a expiré.",
+                (
+                    "Le navigateur affiche un avertissement. Ce n'est pas une attaque : "
+                    "le certificat doit être renouvelé."
+                ),
+                (
+                    "Le renouvellement a déjà été tenté. Ouvre le mode avancé pour le routeur."
+                    if deja
+                    else "Je peux lancer le renouvellement. Rien n'est touché sans ton accord."
+                ),
+                auto=False,
+                repair="renew-cert",
+                confirm="" if deja else "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+                details=["Aucune clé privée n'est lue ni affichée."],
+                exhausted=deja,
+            )
+        ]
+    if jours <= 14:
+        deja = "cert-soon" in attempted
+        return [
+            _problem(
+                "cert-soon",
+                "attention",
+                84,
+                "Le certificat HTTPS expire bientôt.",
+                f"Il expire dans {jours} jour{'s' if jours > 1 else ''}, le {date}." if date else f"Il expire dans {jours} jour{'s' if jours > 1 else ''}.",
+                "Le navigateur affichera un avertissement après cette date.",
+                (
+                    "Le renouvellement a déjà été tenté. Ouvre le mode avancé pour le routeur."
+                    if deja
+                    else "Le routeur le renouvelle seul. Je peux lancer le renouvellement maintenant."
+                ),
+                auto=False,
+                repair="renew-cert",
+                confirm="" if deja else "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+                details=["Aucune clé privée n'est lue ni affichée."],
+                exhausted=deja,
+            )
+        ]
+    return []
+
+
+def _time_problems(
+    temps: dict[str, Any], attempted: set[str]
+) -> list[dict[str, Any]]:
+    offset = temps.get("offset_seconds")
+    synchronise = temps.get("synchronized")
+    try:
+        secondes = float(offset) if offset is not None else None
+    except (TypeError, ValueError):
+        secondes = None
+    if secondes is not None and abs(secondes) > 60:
+        deja = "time-drift" in attempted
+        minutes = max(1, round(abs(secondes) / 60))
+        sens = "en avance" if secondes > 0 else "en retard"
+        return [
+            _problem(
+                "time-drift",
+                "attention",
+                76,
+                "L'heure du serveur est décalée.",
+                (
+                    f"Le serveur est {sens} de {minutes} minute{'s' if minutes > 1 else ''} "
+                    f"par rapport à l'heure de référence ({abs(secondes):.0f} secondes)."
+                ),
+                (
+                    "Les certificats et les connexions peuvent refuser une machine "
+                    "dont l'heure est fausse."
+                ),
+                (
+                    "La resynchronisation a déjà été tentée. Ouvre le mode avancé pour l'heure."
+                    if deja
+                    else "Je peux resynchroniser l'heure. Rien n'est changé sans ton accord."
+                ),
+                auto=False,
+                repair="resync-time",
+                confirm="" if deja else "Resynchroniser l'heure du serveur ?",
+                details=["C'est le problème le plus souvent invisible."],
+                exhausted=deja,
+            )
+        ]
+    if synchronise is False and secondes is None:
+        deja = "time-unsynced" in attempted
+        return [
+            _problem(
+                "time-unsynced",
+                "attention",
+                74,
+                "L'heure du serveur n'est pas synchronisée.",
+                "Le serveur ne suit pas une horloge de référence.",
+                (
+                    "Les certificats et les connexions peuvent refuser une machine "
+                    "dont l'heure est fausse."
+                ),
+                (
+                    "La resynchronisation a déjà été tentée. Ouvre le mode avancé pour l'heure."
+                    if deja
+                    else "Je peux resynchroniser l'heure. Rien n'est changé sans ton accord."
+                ),
+                auto=False,
+                repair="resync-time",
+                confirm="" if deja else "Resynchroniser l'heure du serveur ?",
+                exhausted=deja,
+            )
+        ]
+    return []
+
+
+def _pronote_problems(
+    pronote: dict[str, Any], attempted: set[str]
+) -> list[dict[str, Any]]:
+    if not pronote.get("unreachable"):
+        return []
+    return [
+        _problem(
+            "pronote-unreachable",
+            "info",
+            10,
+            "Pronote ne répond pas en ce moment.",
+            "Pronote ne répond pas en ce moment, ce n'est pas votre installation.",
+            "Les synchros Pronote de PretGo sont en attente.",
+            "Rien à faire sur le serveur. Réessaie plus tard dans PretGo.",
+            auto=False,
+            details=[
+                "Dernier état connu : injoignable (journal des dernières 24 h)."
+            ],
+        )
+    ]
+
+
 def build_repair_report(
     observations: dict[str, Any],
     *,
@@ -456,6 +731,10 @@ def build_repair_report(
     docker = dict(observations.get("docker") or {})
     disk = dict(observations.get("disk") or {})
     port_conflicts = list(observations.get("port_conflicts") or [])
+    domain = dict(observations.get("domain") or {})
+    cert = dict(observations.get("certificate") or {})
+    temps = dict(observations.get("time") or {})
+    pronote = dict(observations.get("pronote") or {})
     uptime = observations.get("uptime_days")
     try:
         uptime_days = float(uptime) if uptime is not None else None
@@ -464,6 +743,10 @@ def build_repair_report(
 
     problemes: list[dict[str, Any]] = []
     problemes.extend(_docker_problems(docker, deja))
+    problemes.extend(_domain_problems(domain, deja))
+    problemes.extend(_certificate_problems(cert, deja))
+    problemes.extend(_time_problems(temps, deja))
+    problemes.extend(_pronote_problems(pronote, deja))
     problemes.extend(_disk_problem(disk))
     port_problemes = _port_problems(port_conflicts, deja)
     problemes.extend(port_problemes)
