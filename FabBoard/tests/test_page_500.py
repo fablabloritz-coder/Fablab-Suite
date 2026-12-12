@@ -37,13 +37,6 @@ class Page500Tests(unittest.TestCase):
             cls.app = app_module.app
             cls.client = app_module.app.test_client()
 
-        # Route de test : elle leve une erreur pour verifier le gestionnaire
-        # 500 sans dependre d'une base illisible (les pages FabBoard lisent
-        # leurs donnees par API, pas au rendu).
-        @cls.app.route('/_test_erreur_500')
-        def _test_erreur_500():
-            raise RuntimeError('panne simulee')
-
         with cls.client.session_transaction() as session:
             session['admin_logged_in'] = True
             session['admin_username'] = 'admin'
@@ -56,7 +49,23 @@ class Page500Tests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def test_page_500_en_francais(self):
-        reponse = self.client.get('/_test_erreur_500')
+        # Remplacer la vue du dashboard evite d'ajouter une route apres le
+        # premier appel : Flask 3.1 refuse alors toute modification du routage.
+        endpoint = next(
+            nom for nom, vue in self.app.view_functions.items()
+            if getattr(vue, '__module__', '') == 'routes.pages'
+            and getattr(vue, '__name__', '') == 'dashboard'
+        )
+        vue_originale = self.app.view_functions[endpoint]
+
+        def _panne():
+            raise RuntimeError('panne simulee')
+
+        self.app.view_functions[endpoint] = _panne
+        try:
+            reponse = self.client.get('/')
+        finally:
+            self.app.view_functions[endpoint] = vue_originale
 
         self.assertEqual(reponse.status_code, 500)
         texte = reponse.get_data(as_text=True)

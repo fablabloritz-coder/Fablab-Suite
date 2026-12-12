@@ -26,7 +26,32 @@
         return dt.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     }
 
-    function render(items, fabtrackError, colorMap) {
+    // Palette d'information de la Suite. Le symbole devant le libellé porte
+    // la même couleur : la couleur ne porte jamais l'information seule.
+    const TYPE_COLORS = {
+        'impression 3d': '#75c4ed',
+        'decoupe laser': '#fea087',
+        'impression papier': '#f9dd70',
+        'atelier bois': '#caade5',
+    };
+    const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+
+    function normaliserNom(value) {
+        return String(value || '').trim().toLocaleLowerCase('fr-FR')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function typeColor(name) {
+        const cle = normaliserNom(name);
+        if (TYPE_COLORS[cle]) return TYPE_COLORS[cle];
+        let hash = 0;
+        for (let i = 0; i < cle.length; i += 1) {
+            hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
+        }
+        return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+    }
+
+    function render(items, fabtrackError) {
         if (fabtrackError && !items.length) {
             list.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#64748b;">
                 <div style="font-size:2rem; margin-bottom:0.5rem;">📋</div>
@@ -41,16 +66,15 @@
             return;
         }
 
-        colorMap = colorMap || {};
         list.innerHTML = items.slice(0, maxItems).map((item) => {
             const typeName = item.type_activite_nom || item.nom_type_activite || 'Activite';
-            const typeColor = colorMap[typeName] || '#818cf8';
+            const couleur = typeColor(typeName);
             const projet = item.projet_nom || item.nom_projet || '';
             return `
-            <div class="activite-item" style="border-left: 3px solid ${esc(typeColor)}; padding-left: 0.6rem;">
-                <div class="activite-titre">${esc(typeName)}${projet ? ` <span style="color:#94a3b8; font-weight:400;">${esc(projet)}</span>` : ''}</div>
+            <div class="activite-item" style="--activite-color:${couleur};">
+                <div class="activite-titre"><span class="activite-type-dot" style="background:${couleur};" aria-hidden="true"></span>${esc(typeName)}${projet ? ` <span style="color:#94a3b8; font-weight:400;">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
-                    <span class="badge" style="background:${esc(typeColor)}22; color:${esc(typeColor)};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
+                    <span class="badge" style="background:${couleur}22; color:${couleur};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
                     <span>${esc(item.preparateur_nom || item.nom_preparateur || 'Preparateur n/a')}</span>
                     <span style="color:#475569;">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
@@ -65,7 +89,6 @@
     async function refresh() {
         let items = [];
         let errorMsg = '';
-        let colorMap = {};
         let periodeLabel = '';
 
         try {
@@ -75,9 +98,6 @@
             const body = await resp.json();
             if (body.success) {
                 items = body.data || [];
-                (body.by_type || []).forEach(t => {
-                    if (t.nom && t.couleur) colorMap[t.nom] = t.couleur;
-                });
                 periodeLabel = body.periode_label || '';
             } else {
                 errorMsg = body.error || 'Fabtrack indisponible';
@@ -88,7 +108,7 @@
 
         const periodeEl = root.querySelector('.js-periode');
         if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
-        render(items, errorMsg, colorMap);
+        render(items, errorMsg);
     }
 
     function onDashboardRefresh() {
