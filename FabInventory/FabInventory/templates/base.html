@@ -79,6 +79,54 @@
   </div>
 </header>
 
+{# Message global : une réponse JSON illisible ne laisse plus les cartes
+   vides. Le bouton relance le chargement sans recharger la page. #}
+<div id="dataUnavailable" class="container-fluid fi-page pt-3 d-none">
+  <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-0" role="alert">
+    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+    <span class="flex-grow-1"><strong>Données indisponibles.</strong> <span id="dataUnavailableMessage">Les données de cette page ne peuvent pas être chargées pour le moment.</span></span>
+    <button type="button" id="dataUnavailableRetry" class="btn btn-sm btn-outline-dark">Réessayer</button>
+  </div>
+</div>
+
+<script>
+let _dataUnavailableRetry = null;
+
+function showDataUnavailable(retry, message) {
+  const box = document.getElementById('dataUnavailable');
+  if (!box) return;
+  _dataUnavailableRetry = retry;
+  const text = document.getElementById('dataUnavailableMessage');
+  if (text && message) text.textContent = message;
+  box.classList.remove('d-none');
+}
+
+function hideDataUnavailable() {
+  const box = document.getElementById('dataUnavailable');
+  if (box) box.classList.add('d-none');
+  _dataUnavailableRetry = null;
+}
+
+async function retryDataUnavailable() {
+  const retry = _dataUnavailableRetry;
+  const button = document.getElementById('dataUnavailableRetry');
+  if (!retry || !button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Chargement…';
+  try {
+    await retry();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Réessayer';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const button = document.getElementById('dataUnavailableRetry');
+  if (button) button.addEventListener('click', retryDataUnavailable);
+});
+</script>
+
 <div class="container-fluid fi-page py-4">
   {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
