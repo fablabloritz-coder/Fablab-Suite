@@ -36,7 +36,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-11-moteur-ecrit-v34"
+HELPER_VERSION="2026-12-12-audit-socket-v35"
 
 usage() {
   cat <<'EOF'
@@ -339,8 +339,116 @@ run_privileged() {
   fi
 }
 
+# Socket Docker de l'audit : meme source que les autres actions du helper.
+# Une surcharge explicite gagne ; sinon le fichier d'environnement, puis les
+# sockets presents, puis le contexte du CLI Docker. Le chemin par defaut
+# /var/run/docker.sock n'est jamais prefere a un socket reel.
+AUDIT_DOCKER_HOST=""
+AUDIT_DOCKER_SOURCE=""
+
+normaliser_socket_docker() {
+  local hote="${1:-}"
+  case "$hote" in
+    "") ;;
+    unix://*) printf '%s\n' "$hote" ;;
+    /*) printf 'unix://%s\n' "$hote" ;;
+    *) printf '%s\n' "$hote" ;;
+  esac
+}
+
+socket_docker_est_defaut() {
+  case "${1:-}" in
+    ""|"unix:///var/run/docker.sock"|"/var/run/docker.sock") return 0 ;;
+  esac
+  return 1
+}
+
+socket_docker_depuis_contexte() {
+  command -v docker >/dev/null 2>&1 || return 1
+  local hote=""
+  hote="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+  if [[ -z "$hote" ]]; then
+    hote="$(docker context inspect 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d[0] if isinstance(d,list) else d; print((((d.get("Endpoints") or {}).get("docker") or {}).get("Host") or ""))' 2>/dev/null || true)"
+  fi
+  hote="$(printf '%s' "$hote" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  hote="$(normaliser_socket_docker "$hote")"
+  case "$hote" in
+    unix://*) printf '%s\n' "$hote" ; return 0 ;;
+  esac
+  return 1
+}
+
+resoudre_socket_docker_audit() {
+  local processus="${1:-}" fichier="${2:-}" hote="" source="" candidat="" chemin=""
+  AUDIT_DOCKER_HOST=""
+  AUDIT_DOCKER_SOURCE=""
+
+  if [[ -n "$fichier" ]]; then
+    :
+  else
+    fichier="$(valeur_env_fichier DOCKER_HOST)"
+  fi
+
+  if [[ -n "$processus" ]] && ! socket_docker_est_defaut "$processus"; then
+    hote="$(normaliser_socket_docker "$processus")"
+    source="variable DOCKER_HOST"
+  fi
+
+  if [[ -z "$hote" && -n "$fichier" ]] && ! socket_docker_est_defaut "$fichier"; then
+    hote="$(normaliser_socket_docker "$fichier")"
+    source="fichier ${ENV_FILE}"
+  fi
+
+  if [[ -z "$hote" ]]; then
+    for candidat in ${FABSUITE_DOCKER_SOCKETS:-unix:///run/snap.docker/docker.sock unix:///var/run/docker.sock}; do
+      chemin="${candidat#unix://}"
+      if [[ "$chemin" == /* && -S "$chemin" ]]; then
+        hote="unix://${chemin}"
+        source="socket présent ${chemin}"
+        break
+      fi
+    done
+  fi
+
+  if [[ -z "$hote" && -n "${XDG_RUNTIME_DIR:-}" && -S "${XDG_RUNTIME_DIR}/docker.sock" ]]; then
+    hote="unix://${XDG_RUNTIME_DIR}/docker.sock"
+    source="socket présent ${XDG_RUNTIME_DIR}/docker.sock"
+  fi
+
+  if [[ -z "$hote" ]]; then
+    hote="$(socket_docker_depuis_contexte || true)"
+    if [[ -n "$hote" ]]; then
+      source="contexte docker"
+    fi
+  fi
+
+  if [[ -z "$hote" ]]; then
+    hote="unix:///var/run/docker.sock"
+    source="repli par defaut"
+  fi
+
+  AUDIT_DOCKER_HOST="$hote"
+  AUDIT_DOCKER_SOURCE="$source"
+}
+
+cause_docker_injoignable() {
+  local erreur="${1:-}" hote="${2:-}"
+  if [[ "$erreur" == *"permission denied"* ]]; then
+    printf "votre compte n'a pas le droit de lire le socket %s" "$hote"
+  elif [[ "$erreur" == *"no such file"* || "$erreur" == *"Cannot connect"* || "$erreur" == *"connection refused"* ]]; then
+    printf "le socket %s n'existe pas ou le démon Docker ne répond pas" "$hote"
+  else
+    printf "le moteur Docker ne répond pas sur %s" "$hote"
+  fi
+}
+
+afficher_reparation_docker() {
+  echo "[audit] Réparation : vérifiez que le moteur Docker tourne (lecture seule : « snap services docker » ou « systemctl status docker »)."
+  echo "[audit]              puis mettez DOCKER_HOST=unix:///run/snap.docker/docker.sock dans ${ENV_FILE} et relancez « Audit server »."
+  echo "[audit]              sans changer de moteur : le socket du snap est celui des conteneurs de la suite."
+}
+
 run_audit() {
-  require_docker_compose
 
   local audit_fabhome_port=3001
   local audit_fabtrack_port=5555
@@ -349,6 +457,12 @@ run_audit() {
   local audit_fabinventory_port=5590
   local audit_fabtrack_url=""
   local audit_fabtrack_url_host=""
+  local audit_docker_ok=0
+  local audit_docker_host_processus="${DOCKER_HOST:-}"
+  local audit_docker_host_fichier=""
+  # audit ne charge pas load_env : donner le meme defaut que les autres
+  # actions pour que le rapport de sauvegarde puisse chercher suite_backup.py.
+  INSTALL_DIR="${INSTALL_DIR:-${HOME:-/root}/fablab-suite}"
 
   # Charger la config si disponible (audit n'exige pas l'env, mais l'utilise si présent).
   if [[ -f "$ENV_FILE" ]]; then
@@ -360,6 +474,7 @@ run_audit() {
       audit_fabboard_port="${FABBOARD_PORT:-$audit_fabboard_port}"
       audit_fabinventory_port="${FABINVENTORY_PORT:-$audit_fabinventory_port}"
       audit_fabtrack_url="${FABTRACK_URL:-}"
+      audit_docker_host_fichier="${DOCKER_HOST:-}"
     else
       echo "[audit] Warning: impossible de charger $ENV_FILE, valeurs par défaut utilisées"
     fi
@@ -386,11 +501,42 @@ run_audit() {
   }
 
   echo "===== Docker containers ====="
-  docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+  resoudre_socket_docker_audit "$audit_docker_host_processus" "$audit_docker_host_fichier"
+  export DOCKER_HOST="$AUDIT_DOCKER_HOST"
+  echo "[audit] socket Docker retenu: ${AUDIT_DOCKER_HOST} (${AUDIT_DOCKER_SOURCE})."
+
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "[KO] Moteur Docker injoignable."
+    echo "[audit] Cause : la commande docker est absente ; le client Docker n'est pas installé ou n'est pas dans le PATH."
+    echo "[audit] Réparation : installez le client Docker ou utilisez le GUI avec le helper fourni, puis relancez « Audit server »."
+  else
+    local audit_docker_erreur=""
+    if moteur_docker_repond; then
+      audit_docker_ok=1
+      local audit_docker_ps=""
+      if ! audit_docker_ps="$(docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" 2>&1)"; then
+        audit_docker_ok=0
+        echo "[KO] Moteur Docker injoignable."
+        echo "[audit] Cause : $(cause_docker_injoignable "$audit_docker_ps" "$AUDIT_DOCKER_HOST")."
+        afficher_reparation_docker
+      else
+        printf '%s\n' "$audit_docker_ps"
+      fi
+    else
+      audit_docker_erreur="$(docker info --format '{{.ServerVersion}}' 2>&1 >/dev/null | tail -n 3 || true)"
+      echo "[KO] Moteur Docker injoignable."
+      echo "[audit] Cause : $(cause_docker_injoignable "$audit_docker_erreur" "$AUDIT_DOCKER_HOST")."
+      afficher_reparation_docker
+    fi
+  fi
 
   echo
   echo "===== Docker compose projects ====="
-  docker compose ls || true
+  if [[ "$audit_docker_ok" -eq 1 ]]; then
+    docker compose ls || true
+  else
+    echo "[INFO] Section ignorée : moteur Docker injoignable."
+  fi
 
   echo
   echo "===== FabSuite ports ====="
@@ -491,7 +637,7 @@ PY
         echo "[INFO] Réponse: $(head -c 220 "$_worker_tmp" | tr '\n' ' ')"
       fi
 
-      if docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
+      if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
         if docker exec -i fabboard python - <<'PY'
 import urllib.request
 import sys
@@ -542,7 +688,7 @@ PY
 
   echo
   echo "===== Inter-app connectivity (FabBoard container -> Fabtrack) ====="
-  if docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
+  if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
     if ! docker exec -i fabboard python - <<'PY'
 import os
 import sys
@@ -575,8 +721,39 @@ PY
     then
       echo "[audit] Vérifie Paramètres > Sources dans FabBoard (URL source Fabtrack + bouton Test)."
     fi
-  else
+  elif [[ "$audit_docker_ok" -eq 1 ]]; then
     echo "[INFO] FabBoard non démarré: test intra-conteneur ignoré"
+  else
+    echo "[INFO] Test intra-conteneur ignoré : moteur Docker injoignable"
+  fi
+
+  # Ces trois lectures ne dependent pas de Docker : elles doivent rester
+  # visibles dans un rapport degrade. Leurs erreurs sont affichees, jamais
+  # propagees, pour ne pas interrompre le reste de l'audit.
+  echo
+  echo "===== Sauvegardes ====="
+  if command -v python3 >/dev/null 2>&1; then
+    if ! run_suite_report; then
+      echo "[audit] Sauvegardes : rapport indisponible (suite_backup.py absent ou snapshot illisible)."
+      echo "[audit] Réparation : lancez « ./fabsuite-ubuntu.sh update », puis relancez l'audit."
+    fi
+  else
+    echo "[INFO] python3 absent : rapport de sauvegarde ignoré"
+  fi
+
+  echo
+  echo "===== Timers ====="
+  if ! run_verify_timer_status; then
+    echo "[audit] Timer de verification : etat illisible (voir le message ci-dessus)."
+  fi
+  if ! run_backup_timer_status; then
+    echo "[audit] Timer de sauvegarde : etat illisible (voir le message ci-dessus)."
+  fi
+
+  echo
+  echo "===== Notifications ====="
+  if ! run_notify_status; then
+    echo "[audit] Notifications : etat illisible (voir le message ci-dessus)."
   fi
 }
 

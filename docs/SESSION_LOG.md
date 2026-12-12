@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-12 — L'audit serveur suit le socket Docker de la suite
+
+**Objectif** : l'audit visait `/var/run/docker.sock` alors que la suite tourne
+sur le socket snap. Le rapport s'arretait sur `docker ps` avant les autres
+sections.
+
+**Fait**
+- `fabsuite-ubuntu.sh` : `resoudre_socket_docker_audit` lit d'abord
+  `DOCKER_HOST` (variable puis fichier), ignore le chemin par defaut, puis
+  cherche `/run/snap.docker/docker.sock`, `/var/run/docker.sock`,
+  `$XDG_RUNTIME_DIR/docker.sock` et le contexte du CLI Docker. Le socket
+  retenu et sa source sont affiches une fois.
+- Un moteur injoignable affiche « Moteur Docker injoignable », la cause en
+  francais et la reparation (fichier d'environnement, commande de lecture,
+  sans sudo). L'audit continue avec les ports, les liens inter-apps, les
+  sauvegardes, les timers et les notifications, puis sort en code 0.
+- `HELPER_VERSION` -> `2026-12-12-audit-socket-v35`. Aucun tag ni release.
+- Tests : `tests/test_audit_docker_socket.py` (6 : variable, fichier, socket
+  present, chemin par defaut remplace, contexte Docker, rapport degrade).
+  Aucun vrai moteur Docker n'est requis.
+
+**Non verifie**
+- Aucun acces au serveur `servlefchr` : le socket snap et le rendu reel sur
+  la machine de Steven restent a confirmer apres deploiement du helper v35.
+
+**Prochaine action** : fusionner la PR vers `beta`, puis relancer
+« Audit server » sur `servlefchr`.
+
 ## 2026-12-12 — Flux beta -> main : la beta installe beta et refuse une branche decalee
 
 **Objectif** : depuis la PR #300, le canal beta installait le `main` du moment ;
