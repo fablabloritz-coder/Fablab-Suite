@@ -151,7 +151,7 @@ Gestion Docker Compose depuis votre poste Windows :
 1. **Audit** — vérifie l'état des services locaux
 2. **Installer** — `docker compose up -d --build`
 3. **Mettre à jour** — `git pull --ff-only` puis rebuild (`docker compose up -d --build`) ; le jeton PretGo/FabBoard manquant est généré automatiquement
-4. **Redémarrer** — relance rapide sans pull Git ni rebuild (`docker compose restart`)
+4. **Relancer la suite** — relance rapide sans pull Git ni rebuild (`docker compose restart`)
 5. **Status** — état en cours de chaque conteneur
 6. **Logs** — logs de toutes les apps ou d'une app spécifique
 
@@ -186,7 +186,7 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 4. Mettre à jour — sync GitHub + rebuild des apps
 
 **③ Monitoring**
-- Redémarrer (sans pull/rebuild), Status, Logs (toutes apps ou app spécifique)
+- Relancer la suite (sans pull/rebuild), Status, Logs (toutes apps ou app spécifique)
 
 **Sauvegarde & restauration**
 - **Sauvegarder** : lance `backup` via le helper (snapshot vérifié, rotation incluse).

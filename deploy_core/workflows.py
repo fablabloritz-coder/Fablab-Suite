@@ -89,7 +89,7 @@ def _build_ssh_workflow(op: Operation, ctx: WorkflowContext) -> List[StepSpec]:
         ]
     if op == Operation.RESTART:
         return [
-            StepSpec("restart", "Restart suite", _helper_cmd(ctx, "restart")),
+            StepSpec("restart", "Relancer la suite", _helper_cmd(ctx, "restart")),
         ]
     if op == Operation.AUDIT:
         return [

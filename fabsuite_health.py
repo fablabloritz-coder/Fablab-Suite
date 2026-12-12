@@ -820,7 +820,7 @@ MEMORY_LIMIT_VARS = {
 
 
 def _restart_check(ident, label, nom, *, cause, action):
-    """Controle bloquant d'un conteneur arrete, avec le bouton Relancer."""
+    """Controle bloquant d'un conteneur arrete, avec le bouton Redémarrer."""
     return _check(
         ident,
         f"Conteneur {label}",
@@ -830,8 +830,8 @@ def _restart_check(ident, label, nom, *, cause, action):
         buttons=[
             _button(
                 "restart-container",
-                f"Relancer {label}",
-                confirm=f"Relancer le conteneur {nom} ?",
+                f"Redémarrer {label}",
+                confirm=f"Redémarrer le conteneur {nom} ?",
                 arg=nom,
             )
         ],
@@ -901,9 +901,10 @@ def _check_containers(
                         "peut être atteinte."
                     ),
                     action=(
-                        f"Relance {label}. Si le code 137 revient, augmente "
-                        f"{variable} dans fabsuite-ubuntu.env (par exemple "
-                        "1024m), puis clique sur « Mettre a jour » et « Relancer »."
+                        f"Clique sur « Redémarrer {label} ». Si le code 137 "
+                        f"revient, augmente {variable} dans fabsuite-ubuntu.env "
+                        "(par exemple 1024m), puis clique sur « Mettre a jour » "
+                        "et « Relancer la suite »."
                     ),
                 )
             )
@@ -937,12 +938,12 @@ def _check_containers(
                     f"Conteneur {label}",
                     "blocked",
                     cause=f"Le conteneur {nom} tourne mais Docker le signale « unhealthy » ({statut}).",
-                    action=f"Clique sur « Relancer » : Docker redémarre {nom} sans reconstruire l'image.",
+                    action=f"Clique sur « Redémarrer » : Docker redémarre {nom} sans reconstruire l'image.",
                     buttons=[
                         _button(
                             "restart-container",
-                            f"Relancer {label}",
-                            confirm=f"Relancer le conteneur {nom} ? Il sera brievement indisponible.",
+                            f"Redémarrer {label}",
+                            confirm=f"Redémarrer le conteneur {nom} ? Il sera brièvement indisponible.",
                             arg=nom,
                         )
                     ],
@@ -968,15 +969,15 @@ def _check_containers(
                 "blocked",
                 cause=f"Le conteneur {nom} n'est pas démarré (état « {etat or 'inconnu'} », {statut or 'sans détail'}).",
                 action=(
-                    f"Clique sur « Relancer {label} » : le conteneur repart avec "
+                    f"Clique sur « Redémarrer {label} » : le conteneur repart avec "
                     "sa configuration actuelle. S'il ne redémarre pas, consulte "
                     "ses journaux dans « Espace & maintenance »."
                 ),
                 buttons=[
                     _button(
                         "restart-container",
-                        f"Relancer {label}",
-                        confirm=f"Relancer le conteneur {nom} ?",
+                        f"Redémarrer {label}",
+                        confirm=f"Redémarrer le conteneur {nom} ?",
                         arg=nom,
                     )
                 ],

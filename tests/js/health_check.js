@@ -107,14 +107,14 @@ const fixtureParDefaut = {
       state: "blocked",
       label_state: "Bloque",
       cause: "Le conteneur fabsuite-fabtrack-1 n'est pas demarre.",
-      action: "Clique sur Relancer Fabtrack.",
+      action: "Clique sur Redémarrer Fabtrack.",
       detail: "",
       buttons: [
         {
           id: "restart-container",
-          label: "Relancer Fabtrack",
+          label: "Redémarrer Fabtrack",
           danger: false,
-          confirm: "Relancer le conteneur ?",
+          confirm: "Redémarrer le conteneur ?",
           arg: "fabsuite-fabtrack-1",
         },
       ],

@@ -83,7 +83,7 @@ toucher aux autres lignes ni aux commentaires. Il affiche la valeur actuelle
 quand elle a pu être lue. Pendant la saisie, l'aperçu montre les cinq adresses ;
 un `http://`, un `https://`, un `/` ou un espace est refusé avec la correction
 à faire. Un champ vidé puis enregistré revient aux adresses locales : c'est un
-cas normal, pas une erreur. Le bouton « Redemarrer » applique la valeur.
+cas normal, pas une erreur. Le bouton « Relancer la suite » applique la valeur.
 
 ### Une clé pour le mode d'exposition
 
@@ -141,7 +141,7 @@ Priorités, pour éviter les surprises :
   main). Elle ne sert plus de lien quand le domaine est renseigné.
 
 Changer de domaine = changer cette ligne dans `fabsuite-ubuntu.env`, puis
-redémarrer la suite ; aucune réinstallation. Le bouton « Redemarrer » du GUI
+redémarrer la suite ; aucune réinstallation. Le bouton « Relancer la suite » du GUI
 SSH et `./fabsuite-ubuntu.sh restart` recréent les conteneurs avec le fichier
 courant (`docker compose up -d`), donc la nouvelle valeur s'applique.
 

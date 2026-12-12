@@ -74,7 +74,7 @@ que les bases et leurs fichiers `-wal`/`-shm` appartiennent a l'utilisateur
   n'est validee.
 - Si le conteneur est arrete ou si `app` ne peut pas ecrire dans le dossier de
   la base, le snapshot est refuse avec le nom de la base, du conteneur et du
-  dossier. Dans le GUI : **Status** pour verifier le conteneur, **Redemarrer**
+  dossier. Dans le GUI : **Status** pour verifier le conteneur, **Relancer la suite**
   s'il est arrete, puis **Sauvegarder**.
 
 Un snapshot produit avant ce correctif peut etre valide mais ne pas contenir
