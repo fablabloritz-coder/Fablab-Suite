@@ -81,6 +81,7 @@ def _problem(
     confirm: str = "",
     details: list[str] | None = None,
     exhausted: bool = False,
+    command: str = "",
 ) -> dict[str, Any]:
     return {
         "id": ident,
@@ -97,6 +98,7 @@ def _problem(
         "confirm": confirm,
         "details": list(details or []),
         "exhausted": bool(exhausted),
+        "command": str(command or ""),
     }
 
 
@@ -110,6 +112,29 @@ def _candidate(docker: dict[str, Any], hote: str) -> dict[str, Any] | None:
 def _docker_problems(
     docker: dict[str, Any], attempted: set[str]
 ) -> list[dict[str, Any]]:
+    if docker.get("installed") is False:
+        deja = "docker-missing" in attempted
+        return [
+            _problem(
+                "docker-missing",
+                "blocked",
+                99,
+                "Le moteur des applications n'est pas installé.",
+                "Le moteur des applications (Docker) n'est pas présent sur ce serveur.",
+                "Les applications ne peuvent pas tourner.",
+                (
+                    "L'installation a déjà été tentée. Demande à une personne qui a les droits "
+                    "d'administrateur de lancer la ligne affichée, puis reviens vérifier."
+                    if deja
+                    else "On installe le moteur des applications, ça prend deux minutes. Puis je revérifie."
+                ),
+                auto=not deja,
+                repair="install-docker",
+                exhausted=deja,
+                command=str(docker.get("install_command") or ""),
+            )
+        ]
+
     candidats = [c for c in (docker.get("candidates") or []) if c.get("reachable")]
     if not candidats:
         deja = "docker-engine" in attempted
@@ -171,10 +196,15 @@ def _app_problems(
     containers: list[dict[str, Any]],
     apps: list[dict[str, Any]],
     attempted: set[str],
+    blocked_apps: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     sante = {str(app.get("id") or ""): app for app in apps}
     problemes: list[dict[str, Any]] = []
     for app_id in APP_IDS:
+        if app_id in (blocked_apps or set()):
+            # Le port est deja explique par un probleme plus precis : ne pas
+            # doubler avec « l'application est arretee ».
+            continue
         conteneur = _find_container(containers, app_id)
         if not conteneur:
             continue
@@ -309,39 +339,107 @@ def _boot_problem(
     ]
 
 
-def _ports_problem(ports: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    conflits = []
-    details = []
-    for entree in ports:
-        conteneurs = entree.get("containers") or []
-        if len(conteneurs) < 2:
-            continue
-        port = str(entree.get("port") or "")
-        noms = []
-        for conteneur in conteneurs:
-            nom = str(conteneur.get("name") or "")
-            projet = str(conteneur.get("project") or "").strip()
-            etat = str(conteneur.get("state") or "").strip()
+def _port_problems(
+    conflicts: list[dict[str, Any]], attempted: set[str]
+) -> list[dict[str, Any]]:
+    problemes: list[dict[str, Any]] = []
+    for conflit in conflicts:
+        app_id = str(conflit.get("app") or "")
+        label = _app_label(app_id)
+        port = str(conflit.get("port") or "")
+        kind = str(conflit.get("kind") or "unknown")
+        nom = str(conflit.get("name") or "").strip()
+        projet = str(conflit.get("project") or "").strip()
+        details = list(conflit.get("details") or [])
+        if kind == "old-suite":
+            ident = f"port-old-suite-{app_id}"
+            deja = ident in attempted
             morceau = f"{nom} ({projet})" if projet else nom
-            if etat:
-                morceau += f", {etat}"
-            noms.append(morceau)
-        conflits.append(port)
-        details.append(f"Port {port} : " + " ; ".join(noms) + ".")
-    if not conflits:
-        return []
-    return [
-        _problem(
-            "ports-conflict",
-            "attention",
-            50,
-            "Deux installations veulent le même port.",
-            "Les ports " + ", ".join(conflits) + " sont demandés par plusieurs installations.",
-            "Une des deux installations peut ne pas démarrer, ou démarrer à la place de l'autre.",
-            "Ouvre le mode avancé pour arrêter l'installation en trop. Je ne touche à rien.",
-            details=details,
+            problemes.append(
+                _problem(
+                    ident,
+                    "blocked",
+                    85,
+                    f"Le port {port} est déjà pris par une ancienne installation.",
+                    f"Le conteneur {morceau} utilise le port {port}.",
+                    f"{label} ne peut pas démarrer sur ce port.",
+                    (
+                        "L'arrêt a déjà été tenté. Ouvre le mode avancé pour voir l'ancienne installation."
+                        if deja
+                        else "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord."
+                    ),
+                    auto=False,
+                    repair="stop-old-suite",
+                    app=app_id,
+                    container=nom,
+                    confirm="" if deja else "Arrêter l'ancienne installation ? Ses données restent en place.",
+                    details=details,
+                    exhausted=deja,
+                )
+            )
+            continue
+        if kind == "other":
+            ident = f"port-other-{app_id}"
+            deja = ident in attempted
+            libre = conflit.get("free_port")
+            action = (
+                "Le changement a déjà été tenté. Ouvre le mode avancé pour voir ce qui tient le port."
+                if deja
+                else (
+                    f"Je peux choisir le port libre {libre} et mettre à jour les adresses. "
+                    "Rien n'est supprimé."
+                    if libre
+                    else "Ouvre le mode avancé pour choisir un port libre. Je ne touche à rien."
+                )
+            )
+            problemes.append(
+                _problem(
+                    ident,
+                    "blocked",
+                    78,
+                    f"Le port {port} est utilisé par {nom or 'un autre logiciel'}.",
+                    f"Le port {port} est déjà pris par {nom or 'un autre logiciel'}.",
+                    f"{label} ne peut pas démarrer sur ce port.",
+                    action,
+                    auto=False,
+                    repair="change-port" if libre and not deja else "",
+                    app=app_id,
+                    container=str(conflit.get("container") or ""),
+                    confirm=(
+                        ""
+                        if deja or not libre
+                        else f"Changer le port de {label} ? Les adresses changeront."
+                    ),
+                    details=details,
+                    exhausted=deja,
+                )
+            )
+            continue
+        ident = f"port-unknown-{app_id}"
+        deja = ident in attempted
+        cause = f"Le port {port} est occupé, mais le programme qui le tient n'est pas connu."
+        if nom:
+            cause = f"Le port {port} est occupé par {nom}, mais son rôle n'est pas connu."
+        problemes.append(
+            _problem(
+                ident,
+                "attention",
+                55,
+                f"Le port {port} est déjà pris.",
+                cause,
+                f"{label} ne peut pas démarrer sur ce port.",
+                (
+                    "L'arrêt a déjà été tenté. Ouvre le mode avancé pour voir ce qui tient le port."
+                    if deja
+                    else "Ouvre le mode avancé pour voir ce qui tient le port. Je ne touche à rien."
+                ),
+                auto=False,
+                app=app_id,
+                details=details,
+                exhausted=deja,
+            )
         )
-    ]
+    return problemes
 
 
 def build_repair_report(
@@ -357,7 +455,7 @@ def build_repair_report(
     apps = list(observations.get("apps") or [])
     docker = dict(observations.get("docker") or {})
     disk = dict(observations.get("disk") or {})
-    ports = list(observations.get("ports") or [])
+    port_conflicts = list(observations.get("port_conflicts") or [])
     uptime = observations.get("uptime_days")
     try:
         uptime_days = float(uptime) if uptime is not None else None
@@ -367,9 +465,13 @@ def build_repair_report(
     problemes: list[dict[str, Any]] = []
     problemes.extend(_docker_problems(docker, deja))
     problemes.extend(_disk_problem(disk))
-    problemes.extend(_app_problems(containers, apps, deja))
+    port_problemes = _port_problems(port_conflicts, deja)
+    problemes.extend(port_problemes)
+    blocked_apps = {
+        str(p.get("app") or "") for p in port_problemes if p.get("app")
+    }
+    problemes.extend(_app_problems(containers, apps, deja, blocked_apps))
     problemes.extend(_boot_problem(containers, uptime_days, deja))
-    problemes.extend(_ports_problem(ports))
     problemes.sort(key=lambda p: (SEVERITY_ORDER.get(p["severity"], 9), -p["priority"], p["id"]))
 
     bloques = sum(1 for p in problemes if p["severity"] == "blocked")

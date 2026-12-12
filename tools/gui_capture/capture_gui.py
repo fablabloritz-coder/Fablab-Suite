@@ -199,6 +199,14 @@ PLAN_DOMAINE = dict(PLAN_A_JOUR, exposition="domaine", addresses=ADRESSES_DOMAIN
 PLAN_LOCAL_ONLY = dict(
     PLAN_A_JOUR, exposition="local-only", addresses=ADRESSES_LOCAL_ONLY
 )
+ADRESSES_PORT_4001 = [
+    {"nom": "FabHome", "url": "http://192.168.1.50:4001", "note": ""},
+    {"nom": "Fabtrack", "url": "http://192.168.1.50:5555", "note": ""},
+    {"nom": "PretGo", "url": "http://192.168.1.50:5000", "note": ""},
+    {"nom": "FabBoard", "url": "http://192.168.1.50:5580", "note": ""},
+    {"nom": "FabInventory", "url": "http://192.168.1.50:5590", "note": ""},
+]
+PLAN_PORT_4001 = dict(PLAN_A_JOUR, addresses=ADRESSES_PORT_4001)
 
 # Reponses du moteur de reparation, telles que le backend les rend.
 REPAIR_REPARE = {
@@ -242,6 +250,160 @@ REPAIR_DECISION = {
     "journal": [],
     "counts": {"total": 1, "blocked": 1, "attention": 0},
 }
+REPAIR_MOTEUR_INSTALLE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [],
+    "main": None,
+    "others": [],
+    "repaired": [
+        {
+            "id": "docker-missing",
+            "message": "Le moteur des applications est installé.",
+            "kind": "",
+        }
+    ],
+    "journal": ["Le moteur des applications est installé."],
+    "counts": {"total": 0, "blocked": 0, "attention": 0},
+}
+REPAIR_MOTEUR_SANS_DROITS = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "docker-missing",
+            "severity": "blocked",
+            "title": "Le moteur des applications n'est pas installé.",
+            "cause": "Le moteur des applications (Docker) n'est pas présent sur ce serveur.",
+            "consequence": "Les applications ne peuvent pas tourner.",
+            "action": (
+                "L'installation a déjà été tentée. Demande à une personne qui a "
+                "les droits d'administrateur de lancer la ligne affichée, puis "
+                "reviens vérifier."
+            ),
+            "auto": False,
+            "repair": "install-docker",
+            "confirm": "",
+            "exhausted": True,
+            "command": (
+                "cd /home/fablab/fablab-suite && NON_INTERACTIVE=1 "
+                "./fabsuite-ubuntu.sh prepare-host"
+            ),
+            "details": [],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_PORT_ANCIENNE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "port-old-suite-fabhome",
+            "severity": "blocked",
+            "title": "Le port 3001 est déjà pris par une ancienne installation.",
+            "cause": (
+                "Le conteneur fabhome-beta (projet fabsuite-beta) utilise le "
+                "port 3001."
+            ),
+            "consequence": "FabHome ne peut pas démarrer sur ce port.",
+            "action": (
+                "Je peux arrêter proprement l'ancienne installation. Rien n'est "
+                "arrêté sans ton accord."
+            ),
+            "auto": False,
+            "repair": "stop-old-suite",
+            "confirm": (
+                "Arrêter l'ancienne installation ? Ses données restent en place."
+            ),
+            "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_PORT_AUTRE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "port-other-fabhome",
+            "severity": "blocked",
+            "title": "Le port 3001 est utilisé par Apache.",
+            "cause": "Le port 3001 est déjà pris par Apache.",
+            "consequence": "FabHome ne peut pas démarrer sur ce port.",
+            "action": (
+                "Je peux choisir le port libre 4001 et mettre à jour les "
+                "adresses. Rien n'est supprimé."
+            ),
+            "auto": False,
+            "repair": "change-port",
+            "confirm": "Changer le port de FabHome ? Les adresses changeront.",
+            "details": ["Programme : Apache (pid 1234)."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_PORT_AUTRE_REPARE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [],
+    "main": None,
+    "others": [],
+    "repaired": [
+        {
+            "id": "port-other-fabhome",
+            "message": (
+                "Le port de FabHome est maintenant 4001. Les adresses sont "
+                "mises à jour."
+            ),
+            "kind": "port",
+        }
+    ],
+    "journal": ["Le port de FabHome est maintenant 4001."],
+    "counts": {"total": 0, "blocked": 0, "attention": 0},
+}
+REPAIR_PORT_INCONNU = {
+    "ok": True,
+    "state": "attention",
+    "problems": [
+        {
+            "id": "port-unknown-fabhome",
+            "severity": "attention",
+            "title": "Le port 3001 est déjà pris.",
+            "cause": (
+                "Le port 3001 est occupé, mais le programme qui le tient n'est "
+                "pas connu."
+            ),
+            "consequence": "FabHome ne peut pas démarrer sur ce port.",
+            "action": (
+                "Ouvre le mode avancé pour voir ce qui tient le port. Je ne "
+                "touche à rien."
+            ),
+            "auto": False,
+            "confirm": "",
+            "details": [
+                "Le programme qui tient le port 3001 n'a pas pu être identifié."
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 1},
+}
 REPAIR_PLUSIEURS = {
     "ok": True,
     "state": "blocked",
@@ -276,16 +438,16 @@ REPAIR_PLUSIEURS = {
             "details": [],
         },
         {
-            "id": "ports-conflict",
+            "id": "port-unknown-fabhome",
             "severity": "attention",
-            "title": "Deux installations veulent le même port.",
-            "cause": "Le port 3001 est demandé par deux installations.",
-            "consequence": "Une des deux installations peut ne pas démarrer.",
-            "action": "Ouvre le mode avancé pour arrêter l'installation en trop. Je ne touche à rien.",
+            "title": "Le port 3001 est déjà pris.",
+            "cause": "Le programme qui tient le port 3001 n'est pas connu.",
+            "consequence": "FabHome ne peut pas démarrer.",
+            "action": "Ouvre le mode avancé. Je ne touche à rien.",
             "auto": False,
             "confirm": "",
             "details": [
-                "Port 3001 : fabhome (fabsuite) ; fabhome-beta (fabsuite-beta)."
+                "Le programme qui tient le port 3001 n'a pas pu être identifié."
             ],
         },
     ],
@@ -298,6 +460,10 @@ REPAIR_PLUSIEURS = {
 REPAIR_PLUSIEURS["main"] = REPAIR_PLUSIEURS["problems"][0]
 REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
 REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
+REPAIR_MOTEUR_SANS_DROITS["main"] = REPAIR_MOTEUR_SANS_DROITS["problems"][0]
+REPAIR_PORT_ANCIENNE["main"] = REPAIR_PORT_ANCIENNE["problems"][0]
+REPAIR_PORT_AUTRE["main"] = REPAIR_PORT_AUTRE["problems"][0]
+REPAIR_PORT_INCONNU["main"] = REPAIR_PORT_INCONNU["problems"][0]
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -883,14 +1049,20 @@ def main() -> int:
 
         # Moteur de reparation : un probleme repare tout seul, un probleme qui
         # demande une decision, plusieurs problemes, puis le telephone.
-        for repair, nom, largeur, hauteur in (
-            (REPAIR_REPARE, "apres-reparation-automatique-1440.png", 1440, 900),
-            (REPAIR_DECISION, "apres-reparation-decision-1440.png", 1440, 900),
-            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-1440.png", 1440, 900),
-            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-390.png", 390, 844),
+        for repair, nom, largeur, hauteur, plan, cible in (
+            (REPAIR_REPARE, "apres-reparation-automatique-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_DECISION, "apres-reparation-decision-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PLUSIEURS, "apres-reparation-plusieurs-390.png", 390, 844, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_MOTEUR_INSTALLE, "apres-reparation-moteur-installe-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_MOTEUR_SANS_DROITS, "apres-reparation-moteur-sans-droits-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PORT_ANCIENNE, "apres-reparation-port-ancienne-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PORT_AUTRE, "apres-reparation-port-autre-decision-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PORT_AUTRE_REPARE, "apres-reparation-port-autre-adresses-1440.png", 1440, 900, PLAN_PORT_4001, "#simpleAddresses"),
+            (REPAIR_PORT_INCONNU, "apres-reparation-port-inconnu-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
         ):
             contexte, page = page_pour(
-                largeur, hauteur, plan=PLAN_A_JOUR, repair=repair
+                largeur, hauteur, plan=plan, repair=repair
             )
             page.wait_for_selector("#firstRun.d-none", state="attached")
             page.evaluate(
@@ -902,7 +1074,8 @@ def main() -> int:
                 "() => document.getElementById('simpleRepairBadge').textContent !== 'Vérification…'"
             )
             page.evaluate(
-                "() => document.getElementById('simpleRepair').scrollIntoView({ block: 'center' })"
+                "(selecteur) => document.querySelector(selecteur).scrollIntoView({ block: 'center' })",
+                cible,
             )
             capturer(page, nom)
             contexte.close()

@@ -6,6 +6,59 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.33 : moteur absent et port deja pris
+
+**Objectif** : les deux cas demandes par Steven pour la phase 5b — le moteur
+des applications n'est pas installe, et un port est deja occupe.
+
+**Fait**
+- `fabsuite_repairs.py` : deux nouveaux cas dans le meme classement de
+  gravite. `docker-missing` est auto : le moteur est installe, puis la
+  verification reprend. Si les droits manquent, le probleme devient une
+  ligne exacte a lancer par un administrateur, jamais une erreur brute.
+  Les ports sont classes en trois : ancienne installation de la suite
+  (arret propose, jamais d'office), autre logiciel (port libre choisi et
+  ecrit, adresses mises a jour), ou programme inconnu (rien n'est touche).
+- `fabsuite_ssh_gui.py` : lecture de `docker ps -a` pour tous les conteneurs,
+  lecture de `ss -ltnp` pour les processus de l'hote, choix d'un port libre
+  qui n'est ni configure ni deja en ecoute, arret propre par `docker stop`,
+  changement de port dans `fabsuite-ubuntu.env` puis recreation de
+  l'application par `docker compose up -d --no-build`. Aucune suppression,
+  aucune base touchee. `simple_repair_scan(force=True)` permet de relancer
+  l'installation apres avoir lance la ligne a la main.
+- `web/js/app.js`, `web/css/app.css` : bouton adapte a chaque reparation
+  (« Arreter l'ancienne installation », « Choisir un port libre »), ligne de
+  commande lisible, bouton « J'ai lance la ligne, reverifier », et mise a jour
+  de « Vos adresses » apres un changement de port.
+- Tests : `tests/test_simple_repairs.py` (38 tests, dont le port choisi jamais
+  deja pris, l'absence de `rm`/`down` dans les commandes, et l'installation
+  qui ne tourne pas deux fois). Suite complete : 1232 tests OK (5 ignores).
+  Version GUI 2.32 -> 2.33, cache 35 -> 36.
+- Captures : moteur installe, moteur sans droits, port tenu par une ancienne
+  installation, port tenu par Apache avec adresses sur 4001, port inconnu.
+
+**Limite assumee**
+- Aucun serveur SSH reel ni Docker reel : les commandes sont construites et
+  verifiees par les tests, pas executees sur un serveur. L'installation
+  `prepare-host` et la recreation `docker compose` restent a essayer.
+- Le port libre est choisi a partir du port d'origine + 1000, puis 20000, en
+  evitant les ports configures, les ports Docker et les ports en ecoute. Un
+  port tenu par un programme invisible sans droits administrateur reste
+  « inconnu » et n'est pas touche.
+- Reseau, domaine, certificat HTTPS local, sauvegardes, heure du serveur et
+  Pronote restent hors perimetre.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 36), puis ouvrir le mode simple.
+- Sur un serveur sans Docker : verifier l'installation automatique, puis le
+  cas sans droits avec la ligne exacte.
+- Occuper le port 3001 avec Apache, puis verifier que le bandeau propose 4001,
+  que FabHome redemarre sur 4001 et que « Vos adresses » change.
+- Laisser une ancienne installation sur le port 3001 : verifier que le
+  conteneur est nomme et que l'arret attend l'accord.
+
+---
+
 ## 2026-12-12 — GUI 2.32 : le mode simple repare ce qui est sur
 
 **Objectif** : quand quelque chose ne va pas, reparer tout seul ce qui est

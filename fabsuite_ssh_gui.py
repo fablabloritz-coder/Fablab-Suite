@@ -441,6 +441,7 @@ class FabSuiteBackend:
         # pas retente tant qu'il n'a pas disparu. Le jeu est vide a chaque
         # nouvelle connexion.
         self._repair_attempted: set[str] = set()
+        self._repair_install_command = ""
         self._docker_host_override = ""
 
         # State dict (replaces tk.StringVar)
@@ -744,8 +745,8 @@ class FabSuiteBackend:
             return self.health_report()
 
         @eel.expose
-        def simple_repair_scan():
-            return self.simple_repair_scan()
+        def simple_repair_scan(force=False):
+            return self.simple_repair_scan(force)
 
         @eel.expose
         def simple_repair_action(action, app_id=""):
@@ -7782,6 +7783,8 @@ exit 0
         hosts = self._repair_hosts(env)
         liste = " ".join(shlex.quote(hote) for hote in hosts)
         script = (
+            "if ! command -v docker >/dev/null 2>&1; then echo 'DOCKER|0'; exit 0; fi; "
+            "echo 'DOCKER|1'; "
             f"for h in {liste}; do "
             'p="${h#unix://}"; '
             'if [ -S "$p" ]; then '
@@ -7796,8 +7799,12 @@ exit 0
             script, timeout_sec=30, log_output=False
         )
         candidats = []
+        installed = None
         for ligne in sortie.splitlines():
             morceaux = ligne.strip().split("|", 4)
+            if len(morceaux) == 2 and morceaux[0] == "DOCKER":
+                installed = morceaux[1] == "1"
+                continue
             if len(morceaux) != 5 or morceaux[0] != "CAND":
                 continue
             noms = [nom for nom in morceaux[4].split(",") if nom]
@@ -7845,6 +7852,7 @@ exit 0
         return {
             "current": courant,
             "candidates": candidats,
+            "installed": installed,
             "error": "" if code == 0 else (sortie or "lecture impossible").strip()[:200],
         }
 
@@ -7934,6 +7942,312 @@ exit 0
         ]
         return details, ports
 
+    def _repair_all_container_ports(self):
+        """Ports publies par tous les conteneurs, meme hors de la suite."""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant("docker ps -a --format '{{json .}}'"),
+            timeout_sec=30,
+            log_output=False,
+        )
+        if code != 0:
+            return []
+        ports = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(donnees, dict):
+                continue
+            nom = str(donnees.get("Names") or "")
+            if not nom:
+                continue
+            labels = {}
+            for morceau in str(donnees.get("Labels") or "").split(","):
+                if "=" in morceau:
+                    cle, valeur = morceau.split("=", 1)
+                    labels[cle] = valeur
+            projet = str(labels.get("com.docker.compose.project") or "")
+            etat = str(donnees.get("State") or "")
+            for port in re.findall(
+                r"(?:^|,)\s*(?:[0-9.]+|\[::\]|:::)?:?(\d+)->",
+                str(donnees.get("Ports") or ""),
+            ):
+                ports.append(
+                    {
+                        "port": port,
+                        "name": nom,
+                        "project": projet,
+                        "state": etat,
+                    }
+                )
+        return ports
+
+    def _repair_listening_ports(self):
+        """Ports en ecoute sur l'hote, avec le programme quand il est lisible."""
+        script = (
+            "if command -v ss >/dev/null 2>&1; then "
+            "sudo -n ss -ltnp 2>/dev/null || ss -ltnp 2>/dev/null || ss -ltn 2>/dev/null; "
+            "elif command -v netstat >/dev/null 2>&1; then "
+            "sudo -n netstat -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null || netstat -ltn 2>/dev/null; "
+            "fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=30, log_output=False
+        )
+        if code != 0:
+            return []
+        ports = []
+        for ligne in sortie.splitlines():
+            if "LISTEN" not in ligne:
+                continue
+            morceaux = ligne.split()
+            if len(morceaux) < 4:
+                continue
+            local = morceaux[3]
+            port = local.rsplit(":", 1)[-1]
+            if not port.isdigit():
+                continue
+            process = ""
+            pid = ""
+            marqueur = 'users:(("'
+            debut = ligne.find(marqueur)
+            if debut >= 0:
+                process = ligne[debut + len(marqueur):].split('"', 1)[0]
+            trouve = re.search(r"pid=(\d+)", ligne)
+            if trouve:
+                pid = trouve.group(1)
+            if not process and len(morceaux) >= 7 and "/" in morceaux[-1]:
+                pid, process = morceaux[-1].split("/", 1)
+            ports.append(
+                {"port": port, "process": process, "pid": pid}
+            )
+        return ports
+
+    def _repair_current_project(self, details, env=None):
+        """Projet de la suite active, jamais celui d'une ancienne installation."""
+        explicite = str((env or {}).get("COMPOSE_PROJECT_NAME") or "").strip()
+        if explicite:
+            return explicite
+        ports = self._repair_app_ports(env or {})
+        scores = {}
+        for conteneur in details:
+            projet = str(conteneur.get("project") or "")
+            if not conteneur.get("app") or not projet:
+                continue
+            score = 1
+            if str(ports.get(conteneur.get("app"))) in (
+                conteneur.get("ports") or []
+            ):
+                # Le projet qui publie les ports du fichier d'environnement
+                # est la suite active, meme s'il n'a qu'une application.
+                score += 10
+            scores[projet] = scores.get(projet, 0) + score
+        if not scores:
+            return ""
+        return max(scores, key=scores.get)
+
+    def _repair_current_container_names(self, details, env=None):
+        projet = self._repair_current_project(details, env)
+        if projet:
+            return {
+                str(c.get("name") or "")
+                for c in details
+                if str(c.get("project") or "") == projet
+            }
+        attendus = {f"fabsuite-{app}-1" for app in REPAIR_APP_IDS}
+        attendus.update(REPAIR_APP_IDS)
+        return {
+            str(c.get("name") or "")
+            for c in details
+            if str(c.get("name") or "") in attendus
+        }
+
+    @staticmethod
+    def _repair_choisir_port_libre(port, used):
+        """Premier port libre, jamais un port deja vu ou deja configure."""
+        try:
+            depart = int(port)
+        except (TypeError, ValueError):
+            depart = 3000
+        for base in (depart + 1000, 20000):
+            for candidat in range(max(base, 1024), 65536):
+                if candidat not in used:
+                    return candidat
+        return 0
+
+    def _repair_port_conflicts(self, env, details, all_ports, listeners):
+        """Un conflit par port configure, avec son origine et un port libre."""
+        ports = self._repair_app_ports(env)
+        projet_courant = self._repair_current_project(details, env)
+        noms_courants = self._repair_current_container_names(details, env)
+        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        ports_routeur = {
+            str(env.get("TLS_HTTP_PORT") or "80"),
+            str(env.get("TLS_HTTPS_PORT") or "443"),
+            str(env.get("TLS_PORT_FABHOME") or "3443"),
+            str(env.get("TLS_PORT_FABTRACK") or "3444"),
+            str(env.get("TLS_PORT_PRETGO") or "3445"),
+            str(env.get("TLS_PORT_FABBOARD") or "3446"),
+            str(env.get("TLS_PORT_FABINVENTORY") or "3447"),
+        }
+        used = set(ports.values())
+        for port_routeur in ports_routeur:
+            if port_routeur.isdigit():
+                used.add(int(port_routeur))
+        for entree in all_ports:
+            try:
+                used.add(int(entree.get("port")))
+            except (TypeError, ValueError):
+                pass
+        for entree in listeners:
+            try:
+                used.add(int(entree.get("port")))
+            except (TypeError, ValueError):
+                pass
+        ports_actifs = [
+            p
+            for p in all_ports
+            if str(p.get("state") or "").lower() in ("running", "")
+        ]
+        conflits = []
+        for app_id, port in ports.items():
+            port_s = str(port)
+            hits = [
+                p
+                for p in ports_actifs
+                if str(p.get("port")) == port_s
+                and str(p.get("name") or "") not in noms_courants
+            ]
+            if not hits:
+                if any(
+                    str(p.get("port")) == port_s
+                    and str(p.get("name") or "") in noms_courants
+                    for p in ports_actifs
+                ):
+                    continue
+                proc_hits = [
+                    l for l in listeners if str(l.get("port")) == port_s
+                ]
+                if not proc_hits:
+                    continue
+                process = next(
+                    (
+                        str(l.get("process") or "")
+                        for l in proc_hits
+                        if l.get("process")
+                    ),
+                    "",
+                )
+                pid = next(
+                    (str(l.get("pid") or "") for l in proc_hits if l.get("pid")),
+                    "",
+                )
+                moteur = process.lower() in (
+                    "docker-proxy",
+                    "containerd-shim",
+                    "dockerd",
+                )
+                kind = "other" if process and not moteur else "unknown"
+                details_port = []
+                if process:
+                    details_port.append(
+                        f"Programme : {process}"
+                        + (f" (pid {pid})" if pid else "")
+                        + "."
+                    )
+                else:
+                    details_port.append(
+                        f"Le programme qui tient le port {port_s} n'a pas pu être identifié."
+                    )
+                if domaine and port_s in ports_routeur:
+                    details_port.append(
+                        "Ce port est publié par le routeur du domaine : change-le aussi dans le routeur."
+                    )
+                libre = (
+                    self._repair_choisir_port_libre(port, used)
+                    if kind == "other"
+                    else 0
+                )
+                if libre:
+                    used.add(libre)
+                conflits.append(
+                    {
+                        "app": app_id,
+                        "port": port_s,
+                        "kind": kind,
+                        "name": process,
+                        "pid": pid,
+                        "project": projet_courant,
+                        "container": "",
+                        "free_port": libre,
+                        "details": details_port,
+                    }
+                )
+                continue
+            anciens = [
+                p
+                for p in hits
+                if any(
+                    container_pattern(app).search(
+                        str(p.get("name") or "").lower()
+                    )
+                    for app in REPAIR_APP_IDS
+                )
+            ]
+            if anciens:
+                hit = anciens[0]
+                nom = str(hit.get("name") or "")
+                projet = str(hit.get("project") or "")
+                conflits.append(
+                    {
+                        "app": app_id,
+                        "port": port_s,
+                        "kind": "old-suite",
+                        "name": nom,
+                        "project": projet,
+                        "container": nom,
+                        "free_port": 0,
+                        "details": [
+                            f"Conteneur : {nom}"
+                            + (f" (projet {projet})" if projet else "")
+                            + "."
+                        ],
+                    }
+                )
+                continue
+            hit = hits[0]
+            nom = str(hit.get("name") or "")
+            projet = str(hit.get("project") or "")
+            libre = self._repair_choisir_port_libre(port, used)
+            if libre:
+                used.add(libre)
+            details_port = [
+                f"Conteneur : {nom}"
+                + (f" (projet {projet})" if projet else "")
+                + "."
+            ]
+            if domaine and port_s in ports_routeur:
+                details_port.append(
+                    "Ce port est publié par le routeur du domaine : change-le aussi dans le routeur."
+                )
+            conflits.append(
+                {
+                    "app": app_id,
+                    "port": port_s,
+                    "kind": "other",
+                    "name": nom,
+                    "project": projet_courant,
+                    "container": nom,
+                    "free_port": libre,
+                    "details": details_port,
+                }
+            )
+        return conflits
+
     def _repair_app_health(self, env, conteneurs):
         """Reponse HTTP locale de chaque application qui tourne."""
         ports = self._repair_app_ports(env)
@@ -7995,8 +8309,14 @@ exit 0
         )
         env = parse_env(sortie if code == 0 else "")
         docker = self._repair_docker_candidates(env)
+        docker["install_command"] = self._repair_install_command
         conteneurs, _ = self._health_containers()
-        details, ports = self._repair_container_details(conteneurs)
+        details, _ = self._repair_container_details(conteneurs)
+        all_ports = self._repair_all_container_ports()
+        listeners = self._repair_listening_ports()
+        port_conflicts = self._repair_port_conflicts(
+            env, details, all_ports, listeners
+        )
         apps = self._repair_app_health(env, details)
         try:
             disk = self._maintenance_disk(remote_dir)
@@ -8007,7 +8327,7 @@ exit 0
             "containers": details,
             "apps": apps,
             "disk": disk,
-            "ports": ports,
+            "port_conflicts": port_conflicts,
             "uptime_days": self._repair_uptime_days(),
         }
 
@@ -8174,8 +8494,150 @@ exit 0
         )
         return True, f"{label} a été redémarrée."
 
+    def _repair_progress(self, texte):
+        """Montre l'etape en cours dans le bandeau, sans bloquer la reparation."""
+        try:
+            eel.simple_repair_progress(str(texte))()
+        except Exception:
+            pass
+
+    def _repair_install_docker(self, observations):
+        """Installe le moteur, ou donne la ligne exacte si les droits manquent."""
+        remote_dir = self._resolve_remote_dir()
+        commande = (
+            f"cd {shlex.quote(remote_dir)} && "
+            "NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh prepare-host"
+        )
+        self._repair_install_command = commande
+        self._repair_progress(
+            "On installe le moteur des applications, ça prend deux minutes."
+        )
+        self._log(
+            "[réparation] On installe le moteur des applications, ça prend deux minutes."
+        )
+        try:
+            self._ensure_remote_helper_ready()
+        except Exception:
+            self._repair_install_command = (
+                "sudo apt-get update && "
+                "sudo apt-get install -y docker.io docker-compose-plugin"
+            )
+            return (
+                False,
+                "L'installation demande les droits d'administrateur. Demande à une "
+                "personne qui les a de lancer la ligne affichée, puis reviens vérifier.",
+            )
+        try:
+            commande_helper = self._helper_command("prepare-host")
+        except Exception:
+            return (
+                False,
+                "L'installation n'a pas abouti. Demande à une personne qui a les "
+                "droits d'administrateur de lancer la ligne affichée, puis reviens "
+                "vérifier.",
+            )
+        code, _ = self._exec_remote_capture(commande_helper, timeout_sec=900)
+        if code != 0:
+            return (
+                False,
+                "L'installation n'a pas abouti. Demande à une personne qui a les "
+                "droits d'administrateur de lancer la ligne affichée, puis reviens "
+                "vérifier.",
+            )
+        self._repair_progress(
+            "Le moteur des applications est installé. Je revérifie."
+        )
+        return True, "Le moteur des applications est installé."
+
+    def _repair_stop_old_suite(self, noms):
+        """Arrete proprement des conteneurs de l'ancienne suite, sans rien supprimer."""
+        noms = [str(nom).strip() for nom in noms if str(nom).strip()]
+        if not noms:
+            return False, "Aucune ancienne installation n'a été trouvée."
+        commande = self._docker_distant(
+            "docker stop " + " ".join(shlex.quote(nom) for nom in noms)
+        )
+        code, _ = self._exec_remote_capture(commande, timeout_sec=120)
+        if code != 0:
+            return (
+                False,
+                "L'ancienne installation n'a pas pu être arrêtée. Ouvre le mode "
+                "avancé pour voir son état.",
+            )
+        return (
+            True,
+            "L'ancienne installation a été arrêtée. Ses données restent en place.",
+        )
+
+    def _repair_change_port(self, app_id, port, project=""):
+        """Ecrit le nouveau port, recree l'application, puis attend son ecoute."""
+        try:
+            nouveau_port = int(port)
+        except (TypeError, ValueError):
+            return False, "Aucun port libre n'a été trouvé. Ouvre le mode avancé."
+        remote_dir = self._resolve_remote_dir()
+        env_path = self._health_env_path(remote_dir)
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+        )
+        if code != 0:
+            return False, "Le fichier de configuration n'a pas pu être lu."
+        cle = f"{app_id.upper()}_PORT"
+        lignes = [
+            ligne
+            for ligne in sortie.splitlines()
+            if not re.match(rf"^\s*{re.escape(cle)}\s*=", ligne)
+        ]
+        lignes.append(f"{cle}={nouveau_port}")
+        try:
+            self._write_remote_env(env_path, "\n".join(lignes) + "\n")
+        except Exception:
+            return False, "Le fichier de configuration n'a pas pu être enregistré."
+        compose = (
+            f"cd {shlex.quote(remote_dir)} && docker compose "
+            f"--env-file {shlex.quote(env_path)}"
+        )
+        if project:
+            compose += f" -p {shlex.quote(project)}"
+        compose += f" up -d --no-build {shlex.quote(app_id)}"
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(compose), timeout_sec=300
+        )
+        if code != 0:
+            try:
+                self._write_remote_env(env_path, sortie)
+            except Exception:
+                pass
+            return (
+                False,
+                "Le port a été choisi, mais l'application n'a pas pu redémarrer. "
+                "Ouvre le mode avancé pour la relancer.",
+            )
+        attendre = (
+            "i=0; while [ $i -lt 30 ]; do "
+            f"ss -ltn 2>/dev/null | grep -qE '[:.]{nouveau_port}[[:space:]]' && exit 0; "
+            "sleep 2; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            attendre, timeout_sec=75, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                f"Le port {nouveau_port} est choisi, mais l'application n'a pas "
+                "encore démarré. Ouvre le mode avancé pour la relancer.",
+            )
+        label = REPAIR_APP_LABELS.get(app_id, app_id)
+        return (
+            True,
+            f"Le port de {label} est maintenant {nouveau_port}. "
+            "Les adresses sont mises à jour.",
+        )
+
     def _executer_reparation(self, action, observations):
         nom = str(action.get("action") or "")
+        if nom == "install-docker":
+            return self._repair_install_docker(observations)
         if nom == "start-docker":
             return self._repair_start_docker(observations)
         if nom == "switch-docker":
@@ -8186,7 +8648,7 @@ exit 0
             return self._repair_fix_restart_policy(observations)
         return False, "Réparation inconnue : rien n'a été fait."
 
-    def simple_repair_scan(self):
+    def simple_repair_scan(self, force=False):
         """Verifie, repare ce qui est sur, et rend un seul probleme principal."""
         if self._is_local_mode():
             return {
@@ -8198,6 +8660,11 @@ exit 0
             return {"error": str(exc)}
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
+
+        if force:
+            # Relance demandee par l'operateur apres avoir lance la ligne
+            # d'installation a la main : ce n'est pas une relance automatique.
+            self._repair_attempted.discard("docker-missing")
 
         repaired = []
         journal = []
@@ -8226,7 +8693,17 @@ exit 0
                 if ok and not any(
                     p["id"] == problem_id for p in apres.get("problems") or []
                 ):
-                    repaired.append({"id": problem_id, "message": message})
+                    repaired.append(
+                        {
+                            "id": problem_id,
+                            "message": message,
+                            "kind": (
+                                "port"
+                                if action.get("action") == "change-port"
+                                else ""
+                            ),
+                        }
+                    )
             rapport = build_repair_report(
                 observations,
                 attempted=self._repair_attempted,
@@ -8258,51 +8735,114 @@ exit 0
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
         action = str(action or "").strip()
-        if action not in ("restart-app", "restart-apps"):
+        if action not in (
+            "restart-app",
+            "restart-apps",
+            "stop-old-suite",
+            "change-port",
+        ):
             return {"error": "Action de réparation inconnue."}
         try:
             observations = self._repair_observations()
             rapport = build_repair_report(
                 observations, attempted=self._repair_attempted
             )
-            ids = [
-                p.get("app")
-                for p in rapport.get("problems") or []
-                if p.get("confirm") and p.get("app")
-            ]
-            if app_id:
-                ids = [str(app_id)]
-            for ident in ids:
-                conteneur = next(
+            repaired = []
+            if action in ("stop-old-suite", "change-port"):
+                conflits = observations.get("port_conflicts") or []
+                cible = next(
                     (
                         c
-                        for c in observations.get("containers") or []
-                        if c.get("app") == ident
+                        for c in conflits
+                        if str(c.get("app") or "") == str(app_id)
                     ),
                     None,
                 )
-                if not conteneur:
-                    continue
-                ok, message = self._repair_restart_app(
-                    conteneur.get("name", ""), observations
-                )
-                problem_id = (
-                    f"app-unresponsive-{ident}"
-                    if str(conteneur.get("state")).lower() == "running"
-                    else f"app-stopped-{ident}"
-                )
+                if not cible:
+                    return build_repair_report(
+                        observations, attempted=self._repair_attempted
+                    )
+                if action == "stop-old-suite":
+                    noms = [
+                        str(c.get("container") or "")
+                        for c in conflits
+                        if str(c.get("app") or "") == str(app_id)
+                        and str(c.get("kind") or "") == "old-suite"
+                    ]
+                    ok, message = self._repair_stop_old_suite(noms)
+                    problem_id = f"port-old-suite-{app_id}"
+                    kind = "stop"
+                else:
+                    if str(cible.get("kind") or "") != "other" or not cible.get(
+                        "free_port"
+                    ):
+                        return {
+                            "error": "Aucun port libre n'a été trouvé. Ouvre le mode avancé."
+                        }
+                    ok, message = self._repair_change_port(
+                        str(app_id),
+                        cible.get("free_port"),
+                        str(cible.get("project") or ""),
+                    )
+                    problem_id = f"port-other-{app_id}"
+                    kind = "port"
                 self._repair_attempted.add(problem_id)
                 self._log(f"[réparation] {message}")
-            observations = self._repair_observations()
+                observations = self._repair_observations()
+                apres = build_repair_report(
+                    observations, attempted=self._repair_attempted
+                )
+                if ok and not any(
+                    p["id"] == problem_id for p in apres.get("problems") or []
+                ):
+                    repaired.append(
+                        {"id": problem_id, "message": message, "kind": kind}
+                    )
+            else:
+                ids = [
+                    p.get("app")
+                    for p in rapport.get("problems") or []
+                    if p.get("confirm")
+                    and p.get("app")
+                    and p.get("repair") == "restart-app"
+                ]
+                if app_id:
+                    ids = [str(app_id)]
+                for ident in ids:
+                    conteneur = next(
+                        (
+                            c
+                            for c in observations.get("containers") or []
+                            if c.get("app") == ident
+                        ),
+                        None,
+                    )
+                    if not conteneur:
+                        continue
+                    ok, message = self._repair_restart_app(
+                        conteneur.get("name", ""), observations
+                    )
+                    problem_id = (
+                        f"app-unresponsive-{ident}"
+                        if str(conteneur.get("state")).lower() == "running"
+                        else f"app-stopped-{ident}"
+                    )
+                    self._repair_attempted.add(problem_id)
+                    self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
             rapport = build_repair_report(
-                observations, attempted=self._repair_attempted
+                observations,
+                attempted=self._repair_attempted,
+                repaired=repaired,
             )
             restants = {p["id"] for p in rapport.get("problems") or []}
             for problem_id in list(self._repair_attempted):
                 if problem_id not in restants:
                     self._repair_attempted.discard(problem_id)
             return build_repair_report(
-                observations, attempted=self._repair_attempted
+                observations,
+                attempted=self._repair_attempted,
+                repaired=repaired,
             )
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}

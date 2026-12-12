@@ -2209,6 +2209,18 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 0.76rem;
   line-height: 1.4;
 }
+.simple-repair-command {
+  margin: 7px 0 0;
+  padding: 7px 9px;
+  background: #f6f8fa;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .simple-repair-others {
   margin-top: 9px;
   padding-top: 7px;
