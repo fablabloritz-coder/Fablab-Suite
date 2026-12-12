@@ -1135,7 +1135,13 @@ def _split_materiel(value: str) -> list[str]:
 
 
 def read_pretgo_loans(path: Path, now: dt.datetime) -> list[Loan]:
-    """Lit les prets ouverts en retard dans PretGo, sans ecrire dans la base."""
+    """Lit les prets ouverts en retard, sans ecrire dans la base.
+
+    Un pret sans echeance (type « aucune » ou longue duree) ne cree jamais de
+    ligne de tournee : la page reste une liste de retards. Si l'eleve est deja
+    retenu pour un vrai retard, son materiel sans echeance s'ajoute a sa ligne,
+    sans heures de retard ni `retard_heures` cote FabBoard.
+    """
     if not path.is_file():
         raise DataError(f"Base PretGo introuvable : {path}")
 
@@ -1153,11 +1159,18 @@ def read_pretgo_loans(path: Path, now: dt.datetime) -> list[Loan]:
         unite_defaut = _setting(conn, "duree_alerte_unite", DEFAULT_UNITE_ALERTE)
         heure_fin = _setting(conn, "heure_fin_journee", DEFAULT_HEURE_FIN_JOURNEE)
 
+        # Bases anciennes (sauvegardes .pretgo) : la colonne peut manquer.
+        colonnes = {
+            str(info["name"])
+            for info in conn.execute("PRAGMA table_info(prets)").fetchall()
+        }
+        type_expr = "p.type_duree" if "type_duree" in colonnes else "''"
         rows = conn.execute(
-            """
+            f"""
             SELECT p.id AS pret_id, p.personne_id, p.descriptif_objets,
                    p.date_emprunt, p.duree_pret_heures, p.duree_pret_jours,
-                   p.date_retour_prevue, p.classe_snapshot,
+                   p.date_retour_prevue, {type_expr} AS type_duree,
+                   p.classe_snapshot,
                    pe.nom, pe.prenom, pe.classe AS personne_classe
             FROM prets p
             JOIN personnes pe ON pe.id = p.personne_id
@@ -1177,19 +1190,26 @@ def read_pretgo_loans(path: Path, now: dt.datetime) -> list[Loan]:
         except sqlite3.Error:
             items_by_loan = {}
 
-        loans: list[Loan] = []
+        prepares: list[tuple[sqlite3.Row, list[str], bool, float | None]] = []
         for row in rows:
-            echeance = _retour_theorique(
-                date_emprunt=row["date_emprunt"],
-                duree_heures=row["duree_pret_heures"],
-                duree_jours=row["duree_pret_jours"],
-                date_retour_prevue=row["date_retour_prevue"],
-                duree_defaut=duree_defaut,
-                unite_defaut=unite_defaut,
-                heure_fin=heure_fin,
+            # Meme regle que retard_pret() / pret_sans_echeance().
+            sans_echeance = str(row["type_duree"] or "").strip().lower() in (
+                "aucune", "longue_duree",
             )
-            if echeance is None or now <= echeance:
-                continue
+            overdue_hours: float | None = None
+            if not sans_echeance:
+                echeance = _retour_theorique(
+                    date_emprunt=row["date_emprunt"],
+                    duree_heures=row["duree_pret_heures"],
+                    duree_jours=row["duree_pret_jours"],
+                    date_retour_prevue=row["date_retour_prevue"],
+                    duree_defaut=duree_defaut,
+                    unite_defaut=unite_defaut,
+                    heure_fin=heure_fin,
+                )
+                if echeance is None or now <= echeance:
+                    continue
+                overdue_hours = (now - echeance).total_seconds() / 3600.0
 
             items = items_by_loan.get(int(row["pret_id"]), [])
             if items:
@@ -1209,7 +1229,22 @@ def read_pretgo_loans(path: Path, now: dt.datetime) -> list[Loan]:
             else:
                 materiel = _split_materiel(str(row["descriptif_objets"] or ""))
 
-            classe = str(row["classe_snapshot"] or row["personne_classe"] or "").strip()
+            prepares.append((row, materiel, sans_echeance, overdue_hours))
+
+        # Une ligne de tournee = un vrai retard. Le materiel sans echeance ne
+        # s'ajoute qu'aux eleves deja retenus, pour ne pas gonfler les retards.
+        retenus = {
+            row["personne_id"]
+            for row, _, sans_echeance, _ in prepares
+            if not sans_echeance
+        }
+        loans: list[Loan] = []
+        for row, materiel, sans_echeance, overdue_hours in prepares:
+            if sans_echeance and row["personne_id"] not in retenus:
+                continue
+            classe = str(
+                row["classe_snapshot"] or row["personne_classe"] or ""
+            ).strip()
             loans.append(
                 Loan(
                     person_key=f"pretgo:{row['personne_id']}",
@@ -1218,7 +1253,7 @@ def read_pretgo_loans(path: Path, now: dt.datetime) -> list[Loan]:
                     classe=classe,
                     materiel=materiel,
                     date_pret=str(row["date_emprunt"] or "").strip(),
-                    overdue_hours=(now - echeance).total_seconds() / 3600.0,
+                    overdue_hours=overdue_hours,
                 )
             )
         return loans

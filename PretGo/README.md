@@ -966,6 +966,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.12 — 2026-12-12
+
+#### La tournée ne marque plus un prêt sans échéance en retard
+
+- La tournée ne crée plus de ligne pour un prêt sans échéance ou longue durée : seuls les vrais retards comptent.
+- Quand un élève est déjà retenu pour un vrai retard, son matériel sans échéance reste visible sur sa ligne, sans retard_heures côté FabBoard.
+- Les bases anciennes sans colonne type_duree restent lisibles.
+
+---
+
 ### v1.33.11 — 2026-12-12
 
 #### Le retard est le même sur toutes les pages
