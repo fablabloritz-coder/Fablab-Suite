@@ -628,6 +628,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.20.4 — 2026-12-12
+
+#### Numérotation des slides sans trou
+
+- La liste des slides numérote de 1 à N sans trou après une suppression ; le numéro vient de la position affichée, plus du champ ordre stocké.
+- La suppression recale le champ ordre de 1 à N : l'API des slides et l'écran TV ne renvoient plus de suite 1, 3, 4.
+
+---
+
 ### v3.20.3 — 2026-12-11
 
 #### Résolution d'adresses partagée
