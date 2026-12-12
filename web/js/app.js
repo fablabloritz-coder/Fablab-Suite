@@ -33,6 +33,8 @@ function renderJournalPreview() {
   if (hint) {
     hint.textContent = logLines.length ? `${logLines.length} ligne(s)` : "Aucune ligne";
   }
+  // Le mode simple lit les memes lignes, sans seconde source de journal.
+  renderSimpleJournal();
   if (!pre) return;
   pre.innerHTML = "";
   if (!logLines.length) {
@@ -1148,6 +1150,361 @@ async function refreshOffsiteState() {
   }
 }
 
+/* ─── Mode simple : couche d'affichage au-dessus du GUI existant ─── */
+
+// Le choix est memorise dans le navigateur : "1" = interface avancee.
+const SIMPLE_MODE_KEY = "fabsuite.modeAvance";
+const SIMPLE_JOURNAL_PREVIEW = 5;
+const SIMPLE_ALERT_MAX = 3;
+let simpleJournalOpen = false;
+let simpleChannel = "";
+let simpleUnknownMessage = "";
+
+function simpleStorageRead() {
+  try {
+    return window.localStorage.getItem(SIMPLE_MODE_KEY);
+  } catch (e) {
+    return null;
+  }
+}
+
+function simpleStorageWrite(valeur) {
+  try {
+    window.localStorage.setItem(SIMPLE_MODE_KEY, valeur);
+  } catch (e) {
+    // Stockage indisponible (navigation privee, fichier local) : le choix
+    // vaut pour la session, sans bloquer l'interface.
+  }
+}
+
+// Bascule unique : la case du mode simple et celle du menu partagent le meme
+// etat. L'interface avancee n'est ni simplifiee ni amputee.
+function setInterfaceMode(advanced, persist) {
+  const avance = !!advanced;
+  document.body.classList.toggle("mode-simple", !avance);
+  const simpleBox = document.getElementById("simpleAdvanced");
+  const sidebarBox = document.getElementById("sidebarAdvanced");
+  if (simpleBox) simpleBox.checked = avance;
+  if (sidebarBox) sidebarBox.checked = avance;
+  if (persist) simpleStorageWrite(avance ? "1" : "0");
+  if (avance) {
+    showView(currentView || "sante");
+  } else {
+    renderSimpleMode(lastHealthReport);
+  }
+}
+
+function setSimpleChannel(valeur) {
+  simpleChannel = valeur || "";
+  renderSimpleChannel();
+  renderSimpleActions();
+}
+
+function renderSimpleChannel() {
+  const el = document.getElementById("simpleChannel");
+  if (!el) return;
+  el.textContent = simpleChannel ? `Canal ${simpleChannel}` : "Canal non lu";
+  el.title = simpleChannel
+    ? "Canal installé sur le serveur."
+    : "Connecte-toi en SSH pour lire le canal installé.";
+}
+
+// Heure du dernier snapshot valide, lue dans son nom (`...-180400`).
+function simpleBackupHour(controle) {
+  if (!controle || controle.state !== "ok") return "";
+  const nom = `${controle.detail || ""} ${controle.label || ""}`;
+  const correspondance = /-(\d{2})(\d{2})(\d{2})(?!\d)/.exec(nom);
+  if (!correspondance) return "";
+  return `${correspondance[1]}h${correspondance[2]}`;
+}
+
+function simpleStateLabel(rapport) {
+  if (!rapport || !rapport.state) return "unknown";
+  if (rapport.state === "ok") return "ok";
+  if (rapport.state === "attention") return "attention";
+  if (rapport.state === "blocked") return "blocked";
+  return "unknown";
+}
+
+// Trois informations au plus : est-ce que ca marche, combien d'apps, quelle
+// sauvegarde. Aucune valeur inventee : une lecture absente est dite absente.
+function analyseSimple(rapport) {
+  const analyse = {
+    state: "unknown",
+    icon: "\u25CF",
+    text: "",
+    hint: "",
+    problems: [],
+    totalProblems: 0,
+    blockedCount: 0,
+    attentionCount: 0,
+  };
+  if (!rapport) {
+    analyse.text = simpleUnknownMessage || "État non lu.";
+    analyse.hint = sshConnected
+      ? "Clique sur « Vérifier » dans l'interface avancée."
+      : "Connecte-toi au serveur en SSH depuis l'interface avancée.";
+    return analyse;
+  }
+
+  const controles = Array.isArray(rapport.checks) ? rapport.checks : [];
+  const conteneurs = controles.filter(c => String(c.id || "").startsWith("container-"));
+  const containersLus = !controles.some(c => c.id === "containers");
+  const enMarche = conteneurs.filter(c => c.state === "ok").length;
+  const heureBackup = simpleBackupHour(controles.find(c => c.id === "backup"));
+  const bloques = controles.filter(c => c.state === "blocked");
+  // Un blocage ne doit pas cacher les avertissements : les deux sont comptes
+  // et listes, les blocages d'abord.
+  const attentions = controles.filter(c => c.state === "attention");
+  const problemes = bloques.concat(attentions);
+
+  analyse.state = simpleStateLabel(rapport);
+  analyse.totalProblems = problemes.length;
+  analyse.blockedCount = bloques.length;
+  analyse.attentionCount = attentions.length;
+  analyse.problems = problemes.slice(0, SIMPLE_ALERT_MAX);
+  analyse.icon = analyse.state === "ok" ? "\u2713" : analyse.state === "unknown" ? "\u25CF" : "!";
+
+  const parties = [];
+  if (analyse.state === "ok") {
+    parties.push("Tout va bien");
+  } else if (analyse.state === "unknown") {
+    parties.push("État inconnu");
+  }
+  if (bloques.length) {
+    parties.push(simplePlural(bloques.length, "problème à régler", "problèmes à régler"));
+  }
+  if (attentions.length) {
+    parties.push(simplePlural(attentions.length, "point à surveiller", "points à surveiller"));
+  }
+  if (!containersLus) {
+    parties.push("Docker injoignable");
+  } else if (conteneurs.length) {
+    parties.push(`${enMarche} app${enMarche > 1 ? "s" : ""} en marche`);
+  }
+  if (heureBackup) parties.push(`sauvegarde de ${heureBackup} vérifiée`);
+  analyse.text = parties.join(" \u00b7 ");
+
+  if (analyse.state !== "ok") {
+    analyse.hint = "Un problème est signalé ci-dessus, avec l'action à faire.";
+  } else if (rapport.generated_at) {
+    analyse.hint = `Dernier contrôle : ${rapport.generated_at.slice(11, 16)}.`;
+  } else {
+    analyse.hint = "Tous les contrôles sont au vert.";
+  }
+  // La beta vit a cote : l'etat et la sauvegarde lus ici sont ceux du stable.
+  // Le dire evite de faire croire que la beta elle-meme est sauvegardee.
+  if (simpleChannel === "bêta") {
+    analyse.hint +=
+      " La bêta tourne à côté : l'état et la sauvegarde concernent le stable.";
+  }
+  return analyse;
+}
+
+function simplePlural(nombre, singulier, pluriel) {
+  return `${nombre} ${nombre > 1 ? pluriel : singulier}`;
+}
+
+function renderSimpleStatus(analyse) {
+  const bloc = document.getElementById("simpleStatus");
+  const icone = document.getElementById("simpleStatusIcon");
+  const texte = document.getElementById("simpleStatusText");
+  const aide = document.getElementById("simpleStatusHint");
+  if (bloc) {
+    bloc.className = "simple-status" + (analyse.state === "unknown" ? "" : ` simple-status--${analyse.state}`);
+  }
+  if (icone) icone.textContent = analyse.icon;
+  if (texte) texte.textContent = analyse.text;
+  if (aide) aide.textContent = analyse.hint;
+}
+
+// L'action complete reste dans l'interface avancee : le bandeau garde la
+// premiere phrase, celle qui dit quoi faire tout de suite.
+function simpleActionSentence(texte) {
+  const complet = String(texte || "").trim();
+  if (!complet) return "";
+  const fin = complet.indexOf(". ");
+  return fin > 0 ? complet.slice(0, fin + 1) : complet;
+}
+
+function simpleLogEntry(entree) {
+  const ligne = document.createElement("div");
+  ligne.className = "log-line " + String(entree.tag || "log-normal").replace(/_/g, "-");
+  ligne.textContent = entree.text;
+  return ligne;
+}
+
+// Les dernieres lignes d'erreur ou d'avertissement : elles accompagnent le
+// bandeau avec sa cause, jamais seules. Le tag vient deja du backend ; aucune
+// ligne n'est inventee ni reformulee.
+function simpleProblemLines() {
+  return logLines.filter(e => /^log_(err|warn)$/.test(String(e.tag || ""))).slice(-3);
+}
+
+function renderSimpleAlert(analyse) {
+  const zone = document.getElementById("simpleAlert");
+  if (!zone) return;
+  zone.innerHTML = "";
+  zone.className = "simple-alert d-none";
+  if (!analyse.problems.length) return;
+
+  zone.className =
+    "simple-alert" + (analyse.state === "attention" ? " simple-alert--attention" : "");
+
+  const titre = document.createElement("div");
+  titre.className = "simple-alert-title";
+  const titres = [];
+  if (analyse.blockedCount) {
+    titres.push(simplePlural(analyse.blockedCount, "problème à régler", "problèmes à régler"));
+  }
+  if (analyse.attentionCount) {
+    titres.push(simplePlural(analyse.attentionCount, "point à surveiller", "points à surveiller"));
+  }
+  titre.textContent = titres.join(" \u00b7 ");
+  zone.appendChild(titre);
+
+  analyse.problems.forEach(controle => {
+    const item = document.createElement("div");
+    item.className = "simple-alert-item";
+    const nom = document.createElement("strong");
+    nom.textContent = controle.label || controle.id || "Contrôle";
+    item.appendChild(nom);
+    item.appendChild(
+      document.createTextNode(
+        " — " + (controle.cause || controle.detail || "Ce contrôle n'est pas au vert.")
+      )
+    );
+    if (controle.action) {
+      const action = document.createElement("div");
+      action.className = "simple-alert-action";
+      action.textContent = "À faire : " + simpleActionSentence(controle.action);
+      item.appendChild(action);
+    }
+    zone.appendChild(item);
+  });
+
+  const lignes = simpleProblemLines();
+  if (lignes.length) {
+    const pre = document.createElement("pre");
+    pre.className = "simple-alert-log";
+    lignes.forEach(entree => pre.appendChild(simpleLogEntry(entree)));
+    zone.appendChild(pre);
+  } else {
+    const note = document.createElement("div");
+    note.className = "simple-alert-more";
+    note.textContent =
+      "Le journal n'a pas encore de ligne pour ce problème. " +
+      "Ouvre les contrôles pour relancer la lecture.";
+    zone.appendChild(note);
+  }
+
+  if (analyse.totalProblems > analyse.problems.length) {
+    const reste = document.createElement("div");
+    reste.className = "simple-alert-more";
+    reste.textContent =
+      `Et ${analyse.totalProblems - analyse.problems.length} autre(s) dans l'interface avancée.`;
+    zone.appendChild(reste);
+  }
+
+  const lien = document.createElement("a");
+  lien.href = "#";
+  lien.className = "simple-alert-link";
+  lien.textContent = "Voir le détail et agir dans l'interface avancée";
+  lien.addEventListener("click", evenement => {
+    evenement.preventDefault();
+    // Agir demande l'interface complete : ce choix est memorise, et la case
+    // du menu permet de revenir au mode simple.
+    setInterfaceMode(true, true);
+  });
+  zone.appendChild(lien);
+}
+
+function renderSimpleActions() {
+  const miseAJour = document.getElementById("simpleUpdate");
+  const sauvegarde = document.getElementById("simpleBackup");
+  if (miseAJour) {
+    miseAJour.title =
+      simpleChannel === "bêta"
+        ? "Installe la dernière version bêta (le stable n'est pas modifié)."
+        : "Met à jour la suite sans perdre les données.";
+  }
+  if (sauvegarde) {
+    sauvegarde.title = "Crée un snapshot daté des bases et des fichiers, vérifié avant validation.";
+  }
+}
+
+function renderSimpleJournal() {
+  const zone = document.getElementById("simpleJournalLines");
+  if (!zone) return;
+  zone.innerHTML = "";
+  if (!logLines.length) {
+    const vide = document.createElement("span");
+    vide.className = "simple-journal-empty";
+    vide.textContent = "Aucune ligne pour l'instant.";
+    zone.appendChild(vide);
+  } else {
+    logLines.slice(-SIMPLE_JOURNAL_PREVIEW).forEach(entree => {
+      zone.appendChild(simpleLogEntry(entree));
+    });
+  }
+
+  const plein = document.getElementById("simpleJournalFull");
+  if (plein) {
+    plein.innerHTML = "";
+    if (!logLines.length) {
+      plein.textContent = "Aucune ligne.";
+    } else {
+      logLines.forEach(entree => plein.appendChild(simpleLogEntry(entree)));
+    }
+    plein.classList.toggle("d-none", !simpleJournalOpen);
+  }
+
+  const bascule = document.getElementById("simpleJournalToggle");
+  if (bascule) {
+    bascule.textContent = simpleJournalOpen ? "réduire" : "tout afficher";
+    bascule.setAttribute("aria-expanded", String(simpleJournalOpen));
+  }
+}
+
+function toggleSimpleJournal() {
+  simpleJournalOpen = !simpleJournalOpen;
+  renderSimpleJournal();
+}
+
+function renderSimpleMode(rapport) {
+  renderSimpleChannel();
+  renderSimpleActions();
+  const analyse = analyseSimple(rapport);
+  renderSimpleStatus(analyse);
+  renderSimpleAlert(analyse);
+  renderSimpleJournal();
+}
+
+// Reutilise le bouton de l'interface avancee quand il existe : confirmation,
+// aide et action restent definies a un seul endroit.
+function simpleAdvancedButton(action) {
+  const boutons = document.querySelectorAll(`[data-action="${action}"]`);
+  return boutons.length ? boutons[0] : null;
+}
+
+function runSimpleAction(action, bouton) {
+  const cible = simpleAdvancedButton(action) || bouton;
+  dispatchAction(action, cible).catch(e =>
+    show_alert("Erreur", "Action interrompue: " + e)
+  );
+}
+
+function runSimpleUpdate() {
+  runSimpleAction(
+    simpleChannel === "bêta" ? "action_install_beta" : "action_update",
+    document.getElementById("simpleUpdate")
+  );
+}
+
+function runSimpleBackup() {
+  runSimpleAction("action_backup", document.getElementById("simpleBackup"));
+}
+
 /* ─── Sante de la suite (centre de controle) ─── */
 
 const HEALTH_STATE_LABELS = {
@@ -1330,6 +1687,8 @@ function resetHealthPanel(texte) {
     lu.className = "health-last" + (texte.startsWith("Lecture impossible") ? " health-last--blocked" : "");
   }
   lastHealthReport = null;
+  simpleUnknownMessage = texte;
+  renderSimpleMode(null);
   renderGlobalState(null);
   resetHealthCards();
 }
@@ -1502,6 +1861,8 @@ function renderHealthReport(rapport) {
   resume.textContent = HEALTH_STATE_LABELS[rapport.state] || rapport.label_state || rapport.state;
   renderGlobalState(rapport);
   renderBetaApps(rapport);
+  // Le mode simple reprend ce rapport tel quel : aucune lecture en plus.
+  renderSimpleMode(rapport);
   if (lu) {
     const heure = rapport.generated_at ? rapport.generated_at.slice(11, 19) : "";
     lu.textContent = `${rapport.summary || ""}${heure ? ` (lu a ${heure})` : ""}`;
@@ -1533,6 +1894,8 @@ async function refreshHealthPanel() {
     resume.className = "badge health-summary";
     resume.textContent = "Lecture...";
   }
+  simpleUnknownMessage = "Lecture de l'état en cours…";
+  renderSimpleMode(null);
   const lu = document.getElementById("healthLastRead");
   if (lu) lu.textContent = "Lecture des controles...";
 
@@ -1560,6 +1923,7 @@ let betaStatusLoaded = false;
 
 function resetBetaCard() {
   betaStatusLoaded = false;
+  setSimpleChannel("");
   const badge = document.getElementById("betaStateBadge");
   if (badge) {
     badge.className = "badge maintenance-badge";
@@ -1614,6 +1978,7 @@ async function refreshBetaStatus() {
   }
   if (!etat || etat.error) {
     const message = (etat && etat.error) || "Lecture impossible.";
+    setSimpleChannel("");
     setActionCard("healthBetaValue", "healthBetaDetail", "Indisponible", message);
     maintenanceSet("betaCommit", "Commit d\u00e9ploy\u00e9 : " + message);
     if (badge) {
@@ -1624,6 +1989,7 @@ async function refreshBetaStatus() {
   }
   betaStatusLoaded = true;
   const actif = Number(etat.beta_containers) > 0;
+  setSimpleChannel(actif ? "bêta" : "stable");
   setActionCard(
     "healthBetaValue", "healthBetaDetail",
     actif ? "B\u00eata active" : "Stable",
@@ -3818,6 +4184,25 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   resetMaintenanceDisplay();
   setMaintenanceTab("apps");
+
+  // Mode simple : choix memorise, bascule sans rechargement. Le mode simple
+  // est affiche par defaut tant que l'interface avancee n'a pas ete choisie.
+  const simpleBox = document.getElementById("simpleAdvanced");
+  if (simpleBox) {
+    simpleBox.addEventListener("change", e => setInterfaceMode(e.target.checked, true));
+  }
+  const sidebarBox = document.getElementById("sidebarAdvanced");
+  if (sidebarBox) {
+    sidebarBox.addEventListener("change", e => setInterfaceMode(e.target.checked, true));
+  }
+  const simpleUpdateBtn = document.getElementById("simpleUpdate");
+  if (simpleUpdateBtn) simpleUpdateBtn.addEventListener("click", runSimpleUpdate);
+  const simpleBackupBtn = document.getElementById("simpleBackup");
+  if (simpleBackupBtn) simpleBackupBtn.addEventListener("click", runSimpleBackup);
+  const simpleJournalBtn = document.getElementById("simpleJournalToggle");
+  if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
+  setInterfaceMode(simpleStorageRead() === "1", false);
+  renderSimpleJournal();
 
   // Initial UI state
   showView("sante");

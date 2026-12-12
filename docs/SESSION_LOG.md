@@ -6,6 +6,40 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.26 : mode simple par defaut, journal visible, interface avancee intacte
+
+**Objectif** : un collegue qui n'a jamais vu la suite doit comprendre le centre
+de controle. Le journal quitte son onglet : les cinq dernieres lignes restent
+visibles et un probleme s'affiche en haut, en clair, avec l'action a faire.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : mode simple affiche par
+  defaut (nom, canal, version ; ligne d'etat ; « Mettre a jour » et
+  « Sauvegarder » ; cinq lignes de journal et « tout afficher »).
+- Bandeau de probleme : cause et action en une phrase, lignes d'erreur du
+  journal, lien vers l'interface avancee. Jamais une ligne de journal seule.
+- Case « Interface avancee » dans le mode simple et au bas du menu : sept
+  rubriques et tous les boutons inchanges. Choix memorise dans `localStorage`
+  (`fabsuite.modeAvance`).
+- Aucun appel backend ajoute : le mode simple lit `health_report`,
+  `beta_status` et le journal deja en memoire, et declenche les actions
+  existantes (`action_update` ou `action_install_beta`, `action_backup`).
+- Captures Playwright et script de regeneration :
+  `docs/captures/gui-mode-simple/`, `tools/gui_capture/capture_gui.py`.
+- Tests : `tests/test_gui_simple_mode.py` (14 tests, pilote Node) ;
+  `tests/js/fake_dom.js` synchronise `className`/`classList` et `innerHTML`,
+  ajoute `localStorage`. Version GUI 2.25 -> 2.26, cache du lanceur 28 -> 29.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (le cache passe en schema 29) et ouvrir une
+  connexion SSH : le mode simple lit l'etat une fois connecte.
+- La « date de version » affichee est celle de l'interface (v2.26, 12/12/2026).
+  La date de la version installee sur le serveur n'est pas exposee par les
+  appels actuels : elle demande une lecture serveur, hors de cette couche.
+
+**Prochaine action** : valider le mode simple sur le serveur, puis passer a la
+phase 2 (commande unique d'installation).
+
 ## 2026-12-12 — L'audit serveur suit le socket Docker de la suite
 
 **Objectif** : l'audit visait `/var/run/docker.sock` alors que la suite tourne

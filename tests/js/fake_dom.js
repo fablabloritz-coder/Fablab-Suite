@@ -6,16 +6,15 @@
  * et de modales sont fournies par le pilote, et les événements sont déclenchables
  * à la main.
  */
-function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
+function createFakeDom({ sshButtons = [], modals = new Set(), storage = {} } = {}) {
   const elements = new Map();
+  const stockage = Object.assign({}, storage);
 
   function makeElement(id) {
     const ecouteurs = {};
     const classes = new Set();
     const element = {
       id,
-      innerHTML: "",
-      className: "",
       value: "",
       disabled: false,
       selectedOptions: [],
@@ -72,6 +71,30 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
         }
       },
     };
+    // `className` et `classList` partagent le meme ensemble, comme le DOM.
+    Object.defineProperty(element, "className", {
+      get() {
+        return Array.from(classes).join(" ");
+      },
+      set(value) {
+        classes.clear();
+        String(value || "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .forEach((nom) => classes.add(nom));
+      },
+    });
+    // Affecter `innerHTML` remplace le contenu : les enfants deja ajoutes
+    // disparaissent (le HTML fourni n'est pas analyse, il est seulement lu).
+    Object.defineProperty(element, "innerHTML", {
+      get() {
+        return this._html || "";
+      },
+      set(value) {
+        this._html = String(value);
+        this.children.length = 0;
+      },
+    });
     Object.defineProperty(element, "textContent", {
       get() {
         return this._text || "";
@@ -98,7 +121,9 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
     return makeElement("");
   }
 
+  const body = makeElement("body");
   const document = {
+    body,
     getElementById: getElement,
     createElement,
     createTextNode(texte) {
@@ -117,9 +142,23 @@ function createFakeDom({ sshButtons = [], modals = new Set() } = {}) {
     addEventListener(type, fonction) {
       windowHandlers[type] = fonction;
     },
+    // Meme contrat que le navigateur : le choix du mode est relu au demarrage.
+    localStorage: {
+      getItem(cle) {
+        return Object.prototype.hasOwnProperty.call(stockage, String(cle))
+          ? stockage[String(cle)]
+          : null;
+      },
+      setItem(cle, valeur) {
+        stockage[String(cle)] = String(valeur);
+      },
+      removeItem(cle) {
+        delete stockage[String(cle)];
+      },
+    },
   };
 
-  return { document, window, windowHandlers, getElement, sshButtons };
+  return { document, window, windowHandlers, getElement, sshButtons, stockage };
 }
 
 module.exports = { createFakeDom };

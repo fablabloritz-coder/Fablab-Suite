@@ -877,7 +877,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.25<", self.html)
+        self.assertIn(">v2.26<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)
@@ -905,7 +905,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 28)
+        self.assertEqual(int(schema.group(1)), 29)
 
     def test_le_script_beta_suit_beta(self):
         script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
