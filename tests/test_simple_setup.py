@@ -105,7 +105,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.30", self.html)
+        self.assertIn("interface v2.31", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -215,6 +215,32 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertIn("ne répondent que sur le serveur", etat["lead"])
         self.assertEqual(etat["lignes"][0]["url"], "http://127.0.0.1:3001")
         self.assertEqual(len(etat["lignes"]), 5)
+
+    def test_raccourci_propose_sur_windows(self):
+        etat = self.mesures["raccourciPropose"]
+        self.assertTrue(etat["visible"])
+        self.assertEqual(etat["bouton"], "Poser un raccourci sur le bureau")
+        self.assertIn("dernière version", etat["texte"])
+
+    def test_raccourci_cree_et_memorise(self):
+        etat = self.mesures["raccourciCree"]
+        self.assertIn("C'est fait", etat["texte"])
+        self.assertTrue(etat["boutonMasque"])
+        self.assertEqual(etat["memorise"], "1")
+
+    def test_raccourci_existant_propose_mise_a_jour(self):
+        etat = self.mesures["raccourciExistant"]
+        self.assertTrue(etat["visible"])
+        self.assertIn("déjà sur le bureau", etat["texte"])
+        self.assertIn("Mettre à jour", etat["bouton"])
+
+    def test_raccourci_absent_sur_non_windows(self):
+        self.assertFalse(self.mesures["raccourciNonWindows"]["visible"])
+
+    def test_plus_tard_masque_et_memorise(self):
+        etat = self.mesures["raccourciPlusTard"]
+        self.assertFalse(etat["visible"])
+        self.assertEqual(etat["memorise"], "1")
 
     def test_encart_vert_avec_la_date(self):
         encart = self.mesures["encartVert"]

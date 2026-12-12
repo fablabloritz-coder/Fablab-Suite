@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.31 : cle SSH automatique et raccourci du bureau
+
+**Objectif** : ne plus ressaisir le mot de passe, et ouvrir la fenetre en
+double-clic sans retenir de commande.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : apres une premiere connexion par mot de passe, le
+  GUI cree une cle Ed25519 dediee dans le profil du poste, puis ajoute sa
+  moitie publique a `~/.ssh/authorized_keys` du serveur. Le script distant
+  utilise `grep -qxF` et `>>` : aucune ligne existante n'est ecrasee, aucune
+  cle n'est dupliquee. La moitie privee ne quitte jamais le poste.
+- Si la cle est posee (ou deja presente), la connexion suivante utilise la
+  cle. Si elle ne peut pas etre posee, la session continue avec le mot de
+  passe et l'ecran le dit sans alarmer. Le mot de passe reste accepte cote
+  serveur.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : phrase de confort sur
+  l'ecran de succes, puis proposition unique « Poser un raccourci sur le
+  bureau » dans le mode simple. Sur Windows seulement, avec « Plus tard ».
+  Le raccourci met a jour le meme fichier `.lnk` et lance le lanceur avec
+  `-Update` : il va toujours chercher la derniere version.
+- Tests : `tests/test_ssh_key_install.py` (12 tests, dont un vrai `bash` qui
+  prouve qu'une cle existante n'est jamais ecrasee et qu'un fichier sans
+  saut de ligne final reste lisible), `tests/test_first_run.py` et
+  `tests/test_simple_setup.py` etendus. Version GUI 2.30 -> 2.31, cache du
+  lanceur 33 -> 34.
+- Captures : cle posee, cle impossible, raccourci propose, raccourci existant,
+  telephone.
+
+**Limite assumee**
+- Aucun serveur SSH reel : la pose de cle est testee avec un faux client et
+  un vrai `bash` local. Aucun `.lnk` n'est cree sur un vrai Windows ; le
+  script PowerShell est verifie par lecture et par test.
+- La cle est dediee au GUI (`fabsuite_ed25519`), pas la cle personnelle de
+  l'utilisateur : aucune cle existante n'est modifiee.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 34), se connecter une fois par
+  mot de passe, verifier la phrase, puis fermer et rouvrir : la connexion
+  doit se faire sans mot de passe.
+- Cliquer « Poser un raccourci sur le bureau », puis double-cliquer l'icone.
+  Verifier que la fenetre s'ouvre et que le lanceur recupere la derniere
+  version.
+
+---
+
 ## 2026-12-12 — GUI 2.30 : adresses, encart d'etat et mode local honnete
 
 **Objectif** : apres la mise en route, voir les cinq adresses de la suite et

@@ -176,6 +176,118 @@ function set_connection_status(text, connected) {
   // Mise en route : l'etat du serveur (installe, a jour, SSO) est relu a
   // chaque connexion. Sans connexion, le bouton reste inactif.
   refreshSimpleSetup();
+  refreshShortcutProposal();
+}
+
+const SHORTCUT_KEY = "fabsuite.raccourciPropose";
+let shortcutBusy = false;
+
+function masquerRaccourci() {
+  const bloc = document.getElementById("simpleShortcut");
+  if (bloc) bloc.classList.add("d-none");
+}
+
+// Proposition unique : sur Windows seulement, apres une connexion reussie.
+function refreshShortcutProposal() {
+  const bloc = document.getElementById("simpleShortcut");
+  if (!bloc) return;
+  let deja = false;
+  try {
+    deja = localStorage.getItem(SHORTCUT_KEY) === "1";
+  } catch (e) {
+    deja = false;
+  }
+  if (!sshConnected || deja) {
+    masquerRaccourci();
+    return;
+  }
+  eel.desktop_shortcut_status()()
+    .then(etat => {
+      if (!etat || !etat.available) {
+        masquerRaccourci();
+        return;
+      }
+      const bouton = document.getElementById("simpleShortcutCreate");
+      const texte = document.getElementById("simpleShortcutText");
+      if (etat.exists) {
+        if (texte) {
+          texte.textContent =
+            "Le raccourci est déjà sur le bureau. Tu peux le mettre à jour.";
+        }
+        if (bouton) {
+          bouton.textContent = "Mettre à jour le raccourci sur le bureau";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      } else {
+        if (texte) {
+          texte.textContent =
+            "Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.";
+        }
+        if (bouton) {
+          bouton.textContent = "Poser un raccourci sur le bureau";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      }
+      bloc.classList.remove("d-none");
+    })
+    .catch(() => masquerRaccourci());
+}
+
+function creerRaccourciBureau() {
+  if (shortcutBusy) return;
+  const bouton = document.getElementById("simpleShortcutCreate");
+  const texte = document.getElementById("simpleShortcutText");
+  shortcutBusy = true;
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Création…";
+  }
+  eel.create_desktop_shortcut()()
+    .then(rep => {
+      if (rep && rep.ok) {
+        if (texte) texte.textContent = "C'est fait. Le raccourci est sur le bureau.";
+        if (bouton) bouton.classList.add("d-none");
+        try {
+          localStorage.setItem(SHORTCUT_KEY, "1");
+        } catch (e) {
+          /* stockage indisponible : la proposition reviendra */
+        }
+      } else {
+        if (texte) {
+          texte.textContent =
+            (rep && rep.error) ||
+            "Le raccourci n'a pas pu être posé. Tu peux réessayer plus tard.";
+        }
+        if (bouton) {
+          bouton.disabled = false;
+          bouton.textContent = "Réessayer";
+        }
+      }
+    })
+    .catch(() => {
+      if (texte) {
+        texte.textContent =
+          "Le raccourci n'a pas pu être posé. Tu peux réessayer plus tard.";
+      }
+      if (bouton) {
+        bouton.disabled = false;
+        bouton.textContent = "Réessayer";
+      }
+    })
+    .finally(() => {
+      shortcutBusy = false;
+    });
+}
+
+function plusTardRaccourci() {
+  masquerRaccourci();
+  try {
+    localStorage.setItem(SHORTCUT_KEY, "1");
+  } catch (e) {
+    /* stockage indisponible : rien a faire */
+  }
 }
 
 eel.expose(set_dir_rows);
@@ -2193,12 +2305,31 @@ function planifierFinPremierEcran() {
   firstRunTimer = setTimeout(terminerPremierEcran, 1400);
 }
 
+function afficherMessageCle(resultat) {
+  const bloc = document.getElementById("firstRunKeyMessage");
+  if (!bloc) return;
+  const message = String(resultat.key_message || "");
+  const erreur = String(resultat.key_error || "");
+  if (message) {
+    bloc.textContent = message;
+    bloc.className = "first-run-key first-run-key--ok";
+  } else if (erreur) {
+    bloc.textContent =
+      "La clé n'a pas pu être posée. Le mot de passe reste disponible, rien ne bloque.";
+    bloc.className = "first-run-key first-run-key--note";
+  } else {
+    bloc.textContent = "";
+    bloc.className = "first-run-key d-none";
+  }
+}
+
 function afficherConnexionReussie(resultat) {
   const donnees = resultat || {};
   const serveur = document.getElementById("firstRunSuccessServer");
   if (serveur) {
     serveur.textContent = donnees.message || "Serveur enregistré.";
   }
+  afficherMessageCle(donnees);
   afficherVuePremierEcran("firstRunSuccess");
 }
 
@@ -2241,7 +2372,10 @@ function testerConnexionPremierEcran() {
     .then(resultat => {
       if (resultat && resultat.ok) {
         afficherConnexionReussie(resultat);
-        planifierFinPremierEcran();
+        // Une phrase sur la cle doit rester lisible : on attend « Continuer ».
+        if (!resultat.key_message && !resultat.key_error) {
+          planifierFinPremierEcran();
+        }
         return true;
       }
       afficherErreurPremierEcran(resultat || {});
@@ -4980,6 +5114,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const simpleCopyBtn = document.getElementById("simpleCopyAddresses");
   if (simpleCopyBtn) simpleCopyBtn.addEventListener("click", copierAdresses);
+  const shortcutCreateBtn = document.getElementById("simpleShortcutCreate");
+  if (shortcutCreateBtn) {
+    shortcutCreateBtn.addEventListener("click", creerRaccourciBureau);
+  }
+  const shortcutLaterBtn = document.getElementById("simpleShortcutLater");
+  if (shortcutLaterBtn) shortcutLaterBtn.addEventListener("click", plusTardRaccourci);
   const simpleStatusBtn = document.getElementById("simpleStatusAction");
   if (simpleStatusBtn) {
     simpleStatusBtn.addEventListener("click", () => {

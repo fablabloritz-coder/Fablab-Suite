@@ -178,6 +178,16 @@ class PremierEcranJsTest(unittest.TestCase):
         self.assertEqual(len(titres), 4, "un titre different par cas")
         self.assertEqual(len(messages), 4, "une phrase differente par cas")
 
+    def test_cle_installee_affiche_la_phrase_de_confort(self):
+        etat = self.mesures["cleInstallee"]
+        self.assertIn("prochaine fois", etat["texte"])
+        self.assertIn("first-run-key--ok", etat["className"])
+
+    def test_cle_impossible_reste_non_bloquant(self):
+        etat = self.mesures["cleEchec"]
+        self.assertIn("mot de passe reste disponible", etat["texte"])
+        self.assertIn("first-run-key--note", etat["className"])
+
     def test_succes_et_appel_eel(self):
         succes = self.mesures["succes"]
         self.assertTrue(succes["vue"])
@@ -223,11 +233,13 @@ class _ConnexionFictive:
 class _FauxClientPremierEcran:
     """Client paramiko minimal : connexion, sortie de commande, fermeture."""
 
-    def __init__(self, sortie=b"OK\n", erreur=None):
+    def __init__(self, sortie=b"OK\n", erreur=None, sortie_cle=b"AJOUTEE\n"):
         self.sortie = sortie
+        self.sortie_cle = sortie_cle
         self.erreur = erreur
         self.kwargs = None
         self.ferme = False
+        self.commandes = []
 
     def set_missing_host_key_policy(self, politique):
         self.politique = politique
@@ -244,7 +256,9 @@ class _FauxClientPremierEcran:
         def flux(donnees):
             return types.SimpleNamespace(read=lambda: donnees)
 
-        return flux(b""), flux(self.sortie), flux(b"")
+        self.commandes.append(commande)
+        donnees = self.sortie_cle if "authorized_keys" in commande else self.sortie
+        return flux(b""), flux(donnees), flux(b"")
 
     def close(self):
         self.ferme = True
@@ -257,6 +271,13 @@ class PremierEcranBackendTest(unittest.TestCase):
         self.backend._set_connection_status = lambda texte: None
         self.backend._refresh_actions_state = lambda: None
         self.backend._exec_remote_simple = lambda commande: "/home/fablab\n"
+        self.dossier_cle = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier_cle.cleanup)
+        self.cle_privee = Path(self.dossier_cle.name) / "fabsuite_ed25519"
+        self.backend._cle_locale = lambda: (
+            self.cle_privee,
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITEST fabsuite",
+        )
         self.enregistre = []
         self.backend._save_config = lambda: self.enregistre.append(
             dict(self.backend.state)
@@ -375,6 +396,36 @@ class PremierEcranBackendTest(unittest.TestCase):
         self.assertEqual(self.backend.state["target"], "fablab@192.168.1.50")
         self.assertEqual(self.backend.state["run_mode"], "ssh")
         self.assertEqual(self.enregistre[-1]["host"], "192.168.1.50")
+
+    def test_succes_installe_la_cle_et_bascule_sur_elle(self):
+        client = _FauxClientPremierEcran(sortie_cle=b"AJOUTEE\n")
+        self._brancher(client)
+        resultat = self._tester()
+        self.assertTrue(resultat["ok"])
+        self.assertIn("prochaine fois", resultat["key_message"])
+        self.assertEqual(self.backend.state["auth"], "key")
+        self.assertEqual(self.backend.state["key_path"], str(self.cle_privee))
+        self.assertEqual(self.backend.state["password"], "")
+        self.assertTrue(any("authorized_keys" in c for c in client.commandes))
+
+    def test_cle_deja_presente_ne_propose_rien(self):
+        client = _FauxClientPremierEcran(sortie_cle=b"DEJA\n")
+        self._brancher(client)
+        resultat = self._tester()
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["key_message"], "")
+        self.assertEqual(resultat["key_error"], "")
+        self.assertEqual(self.backend.state["auth"], "key")
+
+    def test_cle_impossible_garde_le_mot_de_passe_et_la_session(self):
+        client = _FauxClientPremierEcran(sortie_cle=b"ERREUR\n")
+        self._brancher(client)
+        resultat = self._tester()
+        self.assertTrue(resultat["ok"])
+        self.assertIn("pas confirmé", resultat["key_error"])
+        self.assertEqual(self.backend.state["auth"], "password")
+        self.assertEqual(self.backend.state["password"], "secret")
+        self.assertIs(self.backend.client, client)
 
     def test_succes_avec_cle_ne_garde_pas_de_mot_de_passe(self):
         client = _FauxClientPremierEcran()

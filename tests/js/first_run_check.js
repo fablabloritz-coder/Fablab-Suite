@@ -187,6 +187,29 @@ scenarios.succes = {
   choix: visible("firstRunChoice"),
 };
 
+// Cle posee : phrase de confort, jamais alarmante.
+contexte.afficherConnexionReussie({
+  ok: true,
+  message: "Serveur fablab@192.168.1.50 enregistre.",
+  key_message:
+    "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe.",
+});
+scenarios.cleInstallee = {
+  texte: getElement("firstRunKeyMessage").textContent,
+  className: getElement("firstRunKeyMessage").className,
+};
+
+// Cle impossible : la connexion reste bonne et le mot de passe reste la.
+contexte.afficherConnexionReussie({
+  ok: true,
+  message: "Serveur fablab@192.168.1.50 enregistre.",
+  key_error: "Le serveur n'a pas accepte la cle.",
+});
+scenarios.cleEchec = {
+  texte: getElement("firstRunKeyMessage").textContent,
+  className: getElement("firstRunKeyMessage").className,
+};
+
 // 6. Appel Eel : les champs partent tels quels, un succes enchaine.
 (async () => {
   contexte.afficherPremierEcran({});
