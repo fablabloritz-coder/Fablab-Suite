@@ -23,24 +23,9 @@ if str(E2E) not in sys.path:
 from apps import SPECS  # noqa: E402
 from support import AppServer  # noqa: E402
 
-DB_FILES = {
-    "pretgo": "gestion_prets.db",
-    "fabtrack": "fabtrack.db",
-    "fabhome": "fabhome.db",
-    "fabboard": "fabboard.db",
-    "fabinventory": "fabinventory.db",
-}
+from constantes import BRUIT_RESEAU, DB_FILES  # noqa: E402
 
 ORDRE_GRAVITE = {"bloquant": 0, "genant": 1, "cosmetique": 2}
-
-# Bruit réseau du bac à sable : les CDN ne répondent pas hors ligne. Ce n'est
-# pas un bug de l'application, donc on ne le signale pas.
-BRUIT_RESEAU = re.compile(
-    r"(favicon"
-    r"|net::ERR_(NAME_NOT_RESOLVED|CONNECTION|INTERNET_DISCONNECTED"
-    r"|ADDRESS_UNREACHABLE|CONNECTION_REFUSED)"
-    r"|Failed to load resource)"
-)
 
 
 class LimiteAtteinte(Exception):

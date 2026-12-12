@@ -15,7 +15,12 @@ import time
 import traceback
 from pathlib import Path
 
-from core import BRUIT_RESEAU, DB_FILES, Hunter
+from typing import TYPE_CHECKING
+
+from constantes import BRUIT_RESEAU, DB_FILES
+
+if TYPE_CHECKING:
+    from core import Hunter
 
 PANNES = (
     "base_injoignable",
