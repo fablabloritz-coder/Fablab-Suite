@@ -17,6 +17,7 @@ Aucune connexion SSH n'est utilisee : les donnees viennent de
 from __future__ import annotations
 
 import http.server
+import json
 import socket
 import sys
 import threading
@@ -39,7 +40,13 @@ window.eel = new Proxy({}, {
   get(_cible, nom) {
     if (nom === "then") return undefined;
     if (nom === "expose") return () => {};
-    return (...args) => () => Promise.resolve({});
+    return (...args) => () => {
+      if (nom === "get_state") return Promise.resolve(window.__eelState || {});
+      if (nom === "test_ssh_connection") {
+        return Promise.resolve(window.__eelConnexion || {});
+      }
+      return Promise.resolve({});
+    };
   },
 });
 """
@@ -84,6 +91,53 @@ VERSIONS_BETA = {
     "beta_ahead": 3,
     "stable_ahead": 0,
 }
+# Reponses du test de connexion du premier ecran (memes textes que le backend).
+ECHECS_CONNEXION = {
+    "injoignable": {
+        "ok": False,
+        "code": "injoignable",
+        "titre": "Serveur injoignable",
+        "message": "Le serveur 192.168.1.50 ne répond pas.",
+        "action": "Vérifie que la machine est allumée, branchée au réseau, et que l'adresse IP est la bonne.",
+    },
+    "ssh-ferme": {
+        "ok": False,
+        "code": "ssh_ferme",
+        "titre": "SSH n'est pas ouvert",
+        "message": "Le serveur 192.168.1.50 répond, mais rien n'écoute en SSH sur le port 22.",
+        "action": "Active le service SSH sur le serveur (voir le tutoriel), puis réessaie.",
+    },
+    "identifiants": {
+        "ok": False,
+        "code": "identifiants",
+        "titre": "Identifiants refusés",
+        "message": "Le serveur 192.168.1.50 a refusé l'utilisateur « fablab » ou le mot de passe.",
+        "action": "Vérifie l'identifiant et le mot de passe, puis réessaie. Une clé SSH évite de ressaisir le mot de passe.",
+    },
+    "droits": {
+        "ok": False,
+        "code": "droits",
+        "titre": "Droits insuffisants",
+        "message": "La connexion à 192.168.1.50 a réussi, mais le compte « fablab » n'a pas les droits nécessaires.",
+        "action": "Utilise un compte du groupe sudo (administrateur), puis réessaie.",
+    },
+}
+CONNEXION_REUSSIE = {
+    "ok": True,
+    "code": "ok",
+    "titre": "Connexion réussie",
+    "message": "Serveur fablab@192.168.1.50 enregistré.",
+    "action": "",
+}
+ETAT_SERVEUR_CONNU = {
+    "host": "192.168.1.50",
+    "user": "fablab",
+    "target": "fablab@192.168.1.50",
+    "port": "22",
+    "auth": "password",
+    "run_mode": "ssh",
+}
+
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
     "stable_date": "2026-12-12",
@@ -290,17 +344,75 @@ def main() -> int:
     with sync_playwright() as p:
         navigateur = p.chromium.launch()
 
-        def page_pour(largeur: int, hauteur: int):
+        def page_pour(largeur: int, hauteur: int, etat=None, connexion=None):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
                 device_scale_factor=1,
                 locale="fr-FR",
+            )
+            # Reponse de `get_state` et du test SSH, avant le chargement du script.
+            contexte.add_init_script(
+                "window.__eelState = %s; window.__eelConnexion = %s;"
+                % (
+                    json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
+                    json.dumps(connexion or {}, ensure_ascii=False),
+                )
             )
             page = contexte.new_page()
             page.goto(url)
             page.wait_for_function("() => document.fonts.status === 'loaded'")
             page.add_style_tag(content=FREEZE_CSS)
             return contexte, page
+
+        # Premier ecran : deux choix, connexion, quatre echecs, guide.
+        for largeur, hauteur, nom in (
+            (1440, 900, "apres-premier-ecran-choix-1440.png"),
+            (390, 844, "apres-premier-ecran-choix-390.png"),
+        ):
+            contexte, page = page_pour(largeur, hauteur, etat={})
+            page.wait_for_selector("#firstRun:not(.d-none)")
+            capturer(page, nom)
+            contexte.close()
+
+        contexte, page = page_pour(1440, 900, etat={})
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunHasServer")
+        page.fill("#firstRunHost", "192.168.1.50")
+        page.fill("#firstRunUser", "fablab")
+        page.fill("#firstRunPassword", "mot-de-passe-de-test")
+        capturer(page, "apres-premier-ecran-connexion-1440.png")
+        contexte.close()
+
+        for cle, reponse in ECHECS_CONNEXION.items():
+            contexte, page = page_pour(1440, 900, etat={}, connexion=reponse)
+            page.wait_for_selector("#firstRun:not(.d-none)")
+            page.click("#firstRunHasServer")
+            page.fill("#firstRunHost", "192.168.1.50")
+            page.fill("#firstRunUser", "fablab")
+            page.fill("#firstRunPassword", "mot-de-passe-de-test")
+            page.click("#firstRunTest")
+            page.wait_for_selector("#firstRunError:not(.d-none)")
+            capturer(page, f"apres-premier-ecran-echec-{cle}-1440.png")
+            contexte.close()
+
+        contexte, page = page_pour(1440, 900, etat={}, connexion=CONNEXION_REUSSIE)
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunHasServer")
+        page.fill("#firstRunHost", "192.168.1.50")
+        page.fill("#firstRunUser", "fablab")
+        page.fill("#firstRunPassword", "mot-de-passe-de-test")
+        page.click("#firstRunTest")
+        page.wait_for_selector("#firstRunSuccess:not(.d-none)")
+        capturer(page, "apres-premier-ecran-succes-1440.png")
+        contexte.close()
+
+        contexte, page = page_pour(1440, 900, etat={})
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunNoServer")
+        capturer(page, "apres-premier-ecran-tutoriel-1440.png")
+        page.evaluate("window.scrollTo(0, 560)")
+        capturer(page, "apres-premier-ecran-tutoriel-etapes-1440.png")
+        contexte.close()
 
         # Mode simple, etat normal : 1440, portable, telephone.
         for largeur, hauteur, nom in (
@@ -309,6 +421,7 @@ def main() -> int:
             (390, 844, "apres-mode-simple-390.png"),
         ):
             contexte, page = page_pour(largeur, hauteur)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
             page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
             injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
             capturer(page, nom)
@@ -316,6 +429,7 @@ def main() -> int:
 
         # Mode simple, probleme simule : app arretee, sauvegarde en echec.
         contexte, page = page_pour(1440, 900)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
         page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
         injecter(page, JOURNAL_PROBLEME, probleme, VERSIONS_STABLE)
         capturer(page, "apres-mode-simple-probleme-1440.png")
@@ -329,6 +443,7 @@ def main() -> int:
             (VERSIONS_IDENTIQUES, "apres-mode-simple-version-identiques-1440.png"),
         ):
             contexte, page = page_pour(1440, 900)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
             page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
             injecter(page, JOURNAL_SAIN, sain, versions)
             capturer(page, nom)
@@ -336,6 +451,7 @@ def main() -> int:
 
         # Retour a l'interface avancee, identique a aujourd'hui.
         contexte, page = page_pour(1440, 900)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
         page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(true, false)")
         injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
         capturer(page, "apres-interface-avancee-1440.png")

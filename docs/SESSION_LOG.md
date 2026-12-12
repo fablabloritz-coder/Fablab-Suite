@@ -6,6 +6,41 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.28 : premier ecran, serveur existant ou guide
+
+**Objectif** : le centre de controle devient la seule porte d'entree, meme
+sans serveur. Au premier lancement, deux choix seulement.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : premier ecran affiche
+  seulement si aucun serveur n'est enregistre. « J'ai deja un serveur » ouvre
+  l'ecran de connexion ; « Je n'en ai pas encore » ouvre un guide en quatre
+  etapes (Ubuntu, adresse IP, SSH, noter l'adresse), avec « ce que tu dois
+  voir » et « ou verifier » a chaque etape, puis retour a la connexion avec
+  l'adresse notee.
+- `fabsuite_ssh_gui.py` : `test_ssh_connection` (lecture seule) classe quatre
+  echecs distincts : injoignable, SSH ferme, identifiants refuses, droits
+  insuffisants. Au succes seulement, l'adresse et le compte sont enregistres
+  et la session s'ouvre.
+- Identite SSH (hote, utilisateur, port, methode, chemin de cle) desormais
+  enregistree dans `~/.fabsuite_ssh_gui.json`. Le mot de passe n'y est
+  jamais ecrit : il reste en memoire pour la session ; l'ecran propose la cle
+  SSH et le dit.
+- Mode simple et interface avancee inchanges : le premier ecran s'ajoute
+  devant.
+- Captures : dix nouveaux etats dans `docs/captures/gui-mode-simple/`.
+- Tests : `tests/test_first_run.py` (21 tests : balisage, pilote Node,
+  classement des echecs, config sans mot de passe). Version GUI 2.27 -> 2.28,
+  cache du lanceur 30 -> 31.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 31), puis essayer le
+  premier ecran sur une machine sans configuration : adresse, identifiant,
+  mot de passe ou cle.
+
+**Prochaine action** : valider la connexion reelle et le guide sur le serveur,
+puis passer a la phase suivante (exposition des applications).
+
 ## 2026-12-12 — GUI 2.27 : quelle version est active, et laquelle est la plus recente
 
 **Objectif** : dans le mode simple, comprendre d'un coup d'oeil quelle version

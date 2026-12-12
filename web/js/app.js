@@ -1677,6 +1677,205 @@ function runSimpleBackup() {
   runSimpleAction("action_backup", document.getElementById("simpleBackup"));
 }
 
+/* ─── Premier ecran : serveur existant ou guide pas a pas ─── */
+
+// Une seule couche devant le mode simple. Chaque vue est un bloc du HTML ;
+// aucune vue existante n'est reecrite. Le mot de passe ne quitte pas la page.
+const FIRST_RUN_VIEWS = [
+  "firstRunChoice",
+  "firstRunConnect",
+  "firstRunTutorial",
+  "firstRunSuccess",
+];
+let firstRunTimer = null;
+
+function firstRunInfos(state) {
+  const donnees = state || {};
+  const cible = String(donnees.target || "").trim();
+  const hoteCible = cible.includes("@") ? cible.split("@").pop().trim() : cible;
+  const utilisateurCible = cible.includes("@") ? cible.split("@")[0].trim() : "";
+  return {
+    hote: String(donnees.host || "").trim() || hoteCible,
+    utilisateur: String(donnees.user || "").trim() || utilisateurCible,
+    port: String(donnees.port || "22").trim() || "22",
+    auth: donnees.auth === "key" ? "key" : "password",
+    cle: String(donnees.key_path || "").trim(),
+  };
+}
+
+// Serveur deja enregistre : le premier ecran ne s'affiche pas.
+function premierEcranNecessaire(state) {
+  return !firstRunInfos(state).hote;
+}
+
+function afficherVuePremierEcran(id) {
+  FIRST_RUN_VIEWS.forEach(nom => {
+    const vue = document.getElementById(nom);
+    if (vue) vue.classList.toggle("d-none", nom !== id);
+  });
+}
+
+function choisirMethodePremierEcran(methode) {
+  const avecCle = methode === "key";
+  const radioCle = document.getElementById("firstRunAuthKey");
+  const radioMotDePasse = document.getElementById("firstRunAuthPassword");
+  if (radioCle) radioCle.checked = avecCle;
+  if (radioMotDePasse) radioMotDePasse.checked = !avecCle;
+  const blocCle = document.getElementById("firstRunKeyRow");
+  const blocMotDePasse = document.getElementById("firstRunPasswordRow");
+  if (blocCle) blocCle.classList.toggle("d-none", !avecCle);
+  if (blocMotDePasse) blocMotDePasse.classList.toggle("d-none", avecCle);
+}
+
+function masquerErreurPremierEcran() {
+  const zone = document.getElementById("firstRunError");
+  if (!zone) return;
+  zone.classList.add("d-none");
+  zone.innerHTML = "";
+}
+
+// Une phrase simple + l'action a faire. Aucun message technique brut.
+function afficherErreurPremierEcran(resultat) {
+  const zone = document.getElementById("firstRunError");
+  if (!zone) return;
+  const donnees = resultat || {};
+  zone.innerHTML = "";
+  zone.classList.remove("d-none");
+  const titre = document.createElement("strong");
+  titre.className = "first-run-error-title";
+  titre.textContent = donnees.titre || "Connexion impossible";
+  zone.appendChild(titre);
+  zone.appendChild(document.createTextNode(" — "));
+  zone.appendChild(
+    document.createTextNode(donnees.message || "La connexion n'a pas abouti.")
+  );
+  if (donnees.action) {
+    const action = document.createElement("div");
+    action.className = "first-run-error-action";
+    action.textContent = "À faire : " + donnees.action;
+    zone.appendChild(action);
+  }
+}
+
+function afficherPremierEcran(state) {
+  const racine = document.getElementById("firstRun");
+  if (!racine) return;
+  const infos = firstRunInfos(state);
+  const valeurs = {
+    firstRunHost: infos.hote,
+    firstRunUser: infos.utilisateur,
+    firstRunPort: infos.port,
+    firstRunKeyPath: infos.cle,
+  };
+  Object.keys(valeurs).forEach(id => {
+    const champ = document.getElementById(id);
+    if (champ) champ.value = valeurs[id];
+  });
+  const motDePasse = document.getElementById("firstRunPassword");
+  if (motDePasse) motDePasse.value = "";
+  const adresseTutoriel = document.getElementById("tutorialHost");
+  if (adresseTutoriel) adresseTutoriel.value = "";
+  masquerErreurPremierEcran();
+  choisirMethodePremierEcran(infos.auth);
+  afficherVuePremierEcran("firstRunChoice");
+  racine.classList.remove("d-none");
+  document.body.classList.add("premier-ecran");
+}
+
+function masquerPremierEcran() {
+  const racine = document.getElementById("firstRun");
+  if (racine) racine.classList.add("d-none");
+  document.body.classList.remove("premier-ecran");
+  if (firstRunTimer) {
+    clearTimeout(firstRunTimer);
+    firstRunTimer = null;
+  }
+}
+
+function terminerPremierEcran() {
+  masquerPremierEcran();
+  setInterfaceMode(false, false);
+}
+
+function planifierFinPremierEcran() {
+  if (firstRunTimer) return;
+  firstRunTimer = setTimeout(terminerPremierEcran, 1400);
+}
+
+function afficherConnexionReussie(resultat) {
+  const donnees = resultat || {};
+  const serveur = document.getElementById("firstRunSuccessServer");
+  if (serveur) {
+    serveur.textContent = donnees.message || "Serveur enregistré.";
+  }
+  afficherVuePremierEcran("firstRunSuccess");
+}
+
+function testerConnexionPremierEcran() {
+  const champHote = document.getElementById("firstRunHost");
+  const champUtilisateur = document.getElementById("firstRunUser");
+  const champPort = document.getElementById("firstRunPort");
+  const champCle = document.getElementById("firstRunKeyPath");
+  const champMotDePasse = document.getElementById("firstRunPassword");
+  const radioCle = document.getElementById("firstRunAuthKey");
+  const bouton = document.getElementById("firstRunTest");
+  const hote = champHote ? champHote.value.trim() : "";
+  const utilisateur = champUtilisateur ? champUtilisateur.value.trim() : "";
+  const port = champPort && champPort.value.trim() ? champPort.value.trim() : "22";
+  const auth = radioCle && radioCle.checked ? "key" : "password";
+  const cle = champCle ? champCle.value.trim() : "";
+  const motDePasse = champMotDePasse ? champMotDePasse.value : "";
+
+  masquerErreurPremierEcran();
+  if (!hote || !utilisateur) {
+    afficherErreurPremierEcran({
+      titre: "Il manque une information",
+      message: "Écris l'adresse du serveur et l'identifiant.",
+      action: "Remplis les deux champs, puis réessaie.",
+    });
+    return Promise.resolve(false);
+  }
+
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Test en cours…";
+  }
+  const rendreBouton = () => {
+    if (bouton) {
+      bouton.disabled = false;
+      bouton.textContent = "Tester la connexion";
+    }
+  };
+  return eel.test_ssh_connection(hote, utilisateur, port, auth, motDePasse, cle)()
+    .then(resultat => {
+      if (resultat && resultat.ok) {
+        afficherConnexionReussie(resultat);
+        planifierFinPremierEcran();
+        return true;
+      }
+      afficherErreurPremierEcran(resultat || {});
+      return false;
+    })
+    .catch(() => {
+      afficherErreurPremierEcran({
+        titre: "Test impossible",
+        message: "Le test de connexion n'a pas pu se lancer.",
+        action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+      });
+      return false;
+    })
+    .finally(rendreBouton);
+}
+
+// Au demarrage : premier ecran seulement si aucun serveur n'est enregistre.
+function demarrerPremierEcran(state) {
+  if (premierEcranNecessaire(state)) {
+    afficherPremierEcran(state);
+    return;
+  }
+  masquerPremierEcran();
+}
+
 /* ─── Sante de la suite (centre de controle) ─── */
 
 const HEALTH_STATE_LABELS = {
@@ -4119,8 +4318,15 @@ document.addEventListener("DOMContentLoaded", () => {
   // Chargement de l'etat Python sans bloquer l'initialisation : les boutons
   // restent utilisables meme si le backend repond lentement ou pas du tout.
   eel.get_state()()
-    .then(applyBackendState)
-    .catch((e) => console.error("Failed to load state:", e));
+    .then((state) => {
+      applyBackendState(state);
+      demarrerPremierEcran(state);
+    })
+    .catch((e) => {
+      console.error("Failed to load state:", e);
+      // Etat illisible : mieux vaut demander le serveur que rester muet.
+      demarrerPremierEcran(null);
+    });
 
   // Voyant de copie hors-site : lecture locale, sans SSH.
   refreshOffsiteState();
@@ -4378,6 +4584,67 @@ document.addEventListener("DOMContentLoaded", () => {
   if (simpleBackupBtn) simpleBackupBtn.addEventListener("click", runSimpleBackup);
   const simpleJournalBtn = document.getElementById("simpleJournalToggle");
   if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
+
+  // Premier ecran : deux choix, connexion testee, guide pas a pas.
+  const firstRunHasServer = document.getElementById("firstRunHasServer");
+  if (firstRunHasServer) {
+    firstRunHasServer.addEventListener("click", () => {
+      masquerErreurPremierEcran();
+      afficherVuePremierEcran("firstRunConnect");
+    });
+  }
+  const firstRunNoServer = document.getElementById("firstRunNoServer");
+  if (firstRunNoServer) {
+    firstRunNoServer.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunTutorial")
+    );
+  }
+  const firstRunConnectBack = document.getElementById("firstRunConnectBack");
+  if (firstRunConnectBack) {
+    firstRunConnectBack.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunChoice")
+    );
+  }
+  const firstRunTutorialBack = document.getElementById("firstRunTutorialBack");
+  if (firstRunTutorialBack) {
+    firstRunTutorialBack.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunChoice")
+    );
+  }
+  const firstRunTutorialContinue = document.getElementById("firstRunTutorialContinue");
+  if (firstRunTutorialContinue) {
+    firstRunTutorialContinue.addEventListener("click", () => {
+      // L'adresse notee a l'etape 4 evite de la retaper.
+      const notee = document.getElementById("tutorialHost");
+      const champHote = document.getElementById("firstRunHost");
+      if (notee && champHote && notee.value.trim()) {
+        champHote.value = notee.value.trim();
+      }
+      masquerErreurPremierEcran();
+      afficherVuePremierEcran("firstRunConnect");
+    });
+  }
+  const firstRunForm = document.getElementById("firstRunForm");
+  if (firstRunForm) {
+    firstRunForm.addEventListener("submit", evenement => {
+      evenement.preventDefault();
+      testerConnexionPremierEcran();
+    });
+  }
+  const firstRunAuthKey = document.getElementById("firstRunAuthKey");
+  if (firstRunAuthKey) {
+    firstRunAuthKey.addEventListener("change", () =>
+      choisirMethodePremierEcran("key")
+    );
+  }
+  const firstRunAuthPassword = document.getElementById("firstRunAuthPassword");
+  if (firstRunAuthPassword) {
+    firstRunAuthPassword.addEventListener("change", () =>
+      choisirMethodePremierEcran("password")
+    );
+  }
+  const firstRunContinue = document.getElementById("firstRunContinue");
+  if (firstRunContinue) firstRunContinue.addEventListener("click", terminerPremierEcran);
   setInterfaceMode(simpleStorageRead() === "1", false);
   renderSimpleJournal();
 

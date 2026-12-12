@@ -1300,6 +1300,297 @@ html, body {
   .install-step:nth-child(even) .install-tip::before { left: 18px; right: auto; }
 }
 
+/* ═══ PREMIER ÉCRAN — deux choix, puis connexion ou guide ═══
+   Même charte que le mode simple : encre, accent #75c4ed, 140 ms. */
+
+body.premier-ecran { overflow: hidden; }
+.first-run {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--body-bg);
+  color: var(--text-primary);
+  animation: first-run-in 140ms ease-out;
+}
+@keyframes first-run-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.first-run-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 24px;
+  background: var(--header-bg);
+  border-bottom: 3px solid #75c4ed;
+}
+.first-run-top .simple-version { color: #cfd8df; }
+.first-run-main {
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 34px 20px 48px;
+}
+.first-run-view { animation: first-run-view-in 140ms ease-out; }
+@keyframes first-run-view-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.first-run-eyebrow {
+  margin: 0 0 4px;
+  color: #335b7d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.first-run-title {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.first-run-lead {
+  max-width: 62ch;
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Les deux choix, côte à côte sur un écran large, l'un sous l'autre sinon. */
+.first-run-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+.first-run-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px 16px;
+  text-align: left;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.first-run-choice:hover,
+.first-run-choice:focus-visible {
+  border-color: #75c4ed;
+  box-shadow: 0 4px 14px rgba(20, 40, 60, 0.1);
+  transform: translateY(-1px);
+  outline: none;
+}
+.first-run-choice-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(117, 196, 237, 0.18);
+  color: #2a6f96;
+  font-weight: 700;
+}
+.first-run-choice-title { font-size: 1rem; font-weight: 700; }
+.first-run-choice-sub {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.first-run-foot {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+/* Formulaire de connexion. */
+.first-run-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 480px;
+}
+.first-run-field { display: flex; flex-direction: column; gap: 4px; }
+.first-run-field--narrow { max-width: 220px; }
+.first-run-field--ip { max-width: 340px; }
+.first-run-field--ip input { max-width: 220px; }
+.first-run-field label { font-size: 0.82rem; font-weight: 600; }
+.first-run-field input {
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #c9d1da;
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+}
+.first-run-field input:focus {
+  border-color: #75c4ed;
+  outline: 2px solid rgba(117, 196, 237, 0.35);
+  outline-offset: 0;
+}
+.first-run-field small {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+.first-run-details summary {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.first-run-auth { margin: 2px 0 0; padding: 0; border: 0; }
+.first-run-auth legend {
+  margin-bottom: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.first-run-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 14px;
+  font-size: 0.84rem;
+}
+.first-run-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #dff1fb;
+  color: #255e7c;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.first-run-error {
+  padding: 10px 12px;
+  background: #fff7f6;
+  border: 1px solid #f3c6c1;
+  border-left: 4px solid #c0392b;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  animation: simple-alert-in 140ms ease-out;
+}
+.first-run-error-title { color: #a02c20; }
+.first-run-error-action { margin-top: 4px; color: var(--text-secondary); }
+.first-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.first-run-submit {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.first-run-link {
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: var(--tab-active);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+.first-run-link:hover { color: var(--text-primary); }
+
+/* Guide : chaque étape dit ce qu'on doit voir et où vérifier. */
+.first-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.first-run-step {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+.first-run-step-num {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #1f3b52;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.first-run-step-body h2 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.first-run-step-see { margin: 0; font-size: 0.8rem; }
+.first-run-step-see span { color: #1e6b3a; }
+.first-run-step-where {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+.first-run-step code {
+  padding: 0 4px;
+  background: #f1f4f7;
+  border-radius: 4px;
+  color: #2f3d4c;
+  font-size: 0.76rem;
+}
+.first-run-success {
+  max-width: 480px;
+  margin: 28px auto 0;
+  padding: 24px 22px;
+  text-align: center;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-top: 4px solid #2e8b57;
+  border-radius: 10px;
+}
+.first-run-success-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: #e3f4e9;
+  color: #1e6b3a;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.first-run-success .first-run-lead { margin: 0 auto 10px; }
+
+@media (max-width: 700px) {
+  .first-run-top { padding: 12px 16px; }
+  .first-run-main { padding: 24px 16px 40px; }
+  .first-run-choices { grid-template-columns: 1fr; }
+  .first-run-title { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .first-run, .first-run-view, .first-run-error { animation: none; }
+}
+
 /* ═══ MODE SIMPLE — couche d'affichage au-dessus de la coquille ═══
    Le mode simple masque la coquille avancée ; il ne modifie aucune de ses
    règles. Accent #75c4ed sur le bandeau encre, mouvement de 140 ms. */

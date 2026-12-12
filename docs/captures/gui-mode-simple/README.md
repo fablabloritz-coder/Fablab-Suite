@@ -1,11 +1,13 @@
-# Captures — mode simple du centre de contrôle (GUI 2.27)
+# Captures — centre de contrôle (GUI 2.28)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
 `/eel.js`, simule un serveur connecté (`run_mode: ssh`, actions actives) et
 injecte un journal de santé réel (`build_health_report`) : aucune connexion SSH
 n'est utilisée. Les versions des deux canaux viennent d'une réponse
-`beta_status` figée (mêmes champs que la lecture serveur réelle).
+`beta_status` figée (mêmes champs que la lecture serveur réelle). Pour le
+premier écran, `get_state` et `test_ssh_connection` reçoivent aussi des réponses
+figées, avec les mêmes textes que le backend.
 
 | Fichier | Ce qu'il montre |
 |---|---|
@@ -17,6 +19,16 @@ n'est utilisée. Les versions des deux canaux viennent d'une réponse
 | `apres-mode-simple-version-stable-1440.png` | Stable actif, deux changements d'avance sur la bêta. |
 | `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
+| `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
+| `apres-premier-ecran-choix-390.png` | Les deux choix sur téléphone. |
+| `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion : adresse, identifiant, mot de passe jamais enregistré. |
+| `apres-premier-ecran-echec-injoignable-1440.png` | Échec : serveur injoignable, avec l'action à faire. |
+| `apres-premier-ecran-echec-ssh-ferme-1440.png` | Échec : SSH fermé. |
+| `apres-premier-ecran-echec-identifiants-1440.png` | Échec : identifiants refusés. |
+| `apres-premier-ecran-echec-droits-1440.png` | Échec : droits insuffisants. |
+| `apres-premier-ecran-succes-1440.png` | Connexion réussie, avant le mode simple. |
+| `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
+| `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer
