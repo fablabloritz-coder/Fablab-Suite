@@ -2092,17 +2092,16 @@ def register_context_processors(app):
                 'duree_alerte_unite': unite_def,
                 'heure_fin_journee': heure_fin,
             }
-            # Compter les alertes directement en SQL pour les dates précises
-            # et ne charger que les prêts nécessitant un calcul Python
+            # Compter les alertes avec la même règle que l'accueil et la page
+            # des alertes : seul `retard_pret()` décide du retard. Un prêt sans
+            # échéance (type « aucune », longue durée) n'est jamais en retard,
+            # donc il ne compte pas dans le badge, même s'il reste visible
+            # dans la page Alertes avec son propre type.
             prets_actifs = conn.execute(
                 'SELECT date_emprunt, duree_pret_jours, duree_pret_heures, date_retour_prevue, type_duree FROM prets WHERE retour_confirme = 0'
             ).fetchall()
             for p in prets_actifs:
-                depasse, _ = calcul_depassement_heures(
-                    p['date_emprunt'], p['duree_pret_heures'], p['duree_pret_jours'],
-                    _duree_defaut=duree_def, _unite_defaut=unite_def,
-                    date_retour_prevue=p['date_retour_prevue'], _heure_fin=heure_fin
-                )
+                depasse, _ = retard_pret(p)
                 if depasse:
                     nb_alertes += 1
             nb_alertes += _nombre_alertes_reservations(conn)

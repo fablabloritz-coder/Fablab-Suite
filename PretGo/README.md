@@ -966,6 +966,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.10 — 2026-12-12
+
+#### Le badge d'alertes ignore les prêts sans échéance
+
+- Le badge d'alertes ne compte plus les prêts sans échéance : un prêt de type « aucune » ne peut pas être en retard, il ne gonfle donc plus le compteur de la barre, même emprunté depuis 40 jours.
+- Ces prêts restent visibles dans la page Alertes, dans leur section « Sans échéance » qui garde son propre compte ; le badge de la page suit la même règle que celui de la barre : seuls les prêts réellement en retard et les réservations à risque comptent.
+- Les prêts vraiment en retard continuent de compter et la page des alertes les liste toujours en rouge. Le calcul vient de retard_pret(), déjà utilisé par l'accueil, les retours et les notifications.
+- Nouveau test PretGo/tests/test_badge_alertes_sans_echeance.py : un retard et un prêt sans échéance donnent un badge à 1, aucun badge sans retard réel, deux retards comptent deux, la page Alertes liste toujours les deux types.
+
+---
+
 ### v1.33.9 — 2026-12-12
 
 #### La page des alertes suit le retard réel
