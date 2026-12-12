@@ -596,7 +596,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" id="missionId">
+                <input type="hidden" id="missionId" data-draft-keep>
+                <input type="hidden" id="missionRequestToken" data-draft-keep>
                 <div class="row g-4">
                 <div class="col-12" id="missionFormCol">
                 <div class="mb-3">
@@ -673,7 +674,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-success" onclick="saveMission()">
+                <button type="button" class="btn btn-success" id="missionSaveBtn" onclick="saveMission()">
                     <i class="bi bi-check-lg me-1"></i>Enregistrer
                 </button>
             </div>
@@ -775,9 +776,12 @@ let historyPage = 1;
 let historyPagination = { page: 1, page_size: HISTORY_PAGE_SIZE, total: 0, total_pages: 1 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    modal = new bootstrap.Modal(document.getElementById('modalMission'));
-    categoriesModal = new bootstrap.Modal(document.getElementById('modalCategories'));
-    servicesModal = new bootstrap.Modal(document.getElementById('modalServices'));
+    // getOrCreateInstance garde l'instance ouverte par la restauration du
+    // brouillon : une seconde instance croirait la fenêtre fermée et
+    // laisserait la popup ouverte après Enregistrer.
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalMission'));
+    categoriesModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCategories'));
+    servicesModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalServices'));
     Promise.all([loadCategories(), loadServices()]).then(() => loadMissions());
 });
 
@@ -1354,8 +1358,16 @@ function formatDateTime(value) {
 
 // ── CRUD ──
 
+function newMissionRequestToken() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+    }
+    return `mission-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function openCreateModal() {
     document.getElementById('missionId').value = '';
+    document.getElementById('missionRequestToken').value = newMissionRequestToken();
     document.getElementById('missionTitre').value = '';
     document.getElementById('missionDesc').value = '';
     document.getElementById('missionStatut').value = 'a_faire';
@@ -1377,6 +1389,7 @@ function openEditModal(id) {
     const m = missions.find(x => x.id === id);
     if (!m) return;
     document.getElementById('missionId').value = m.id;
+    document.getElementById('missionRequestToken').value = '';
     document.getElementById('missionTitre').value = m.titre;
     document.getElementById('missionDesc').value = m.description || '';
     document.getElementById('missionStatut').value = m.statut;
@@ -1517,6 +1530,10 @@ async function deleteStep(stepId) {
 }
 
 async function saveMission() {
+    const btn = document.getElementById('missionSaveBtn');
+    // Un double clic ne doit jamais envoyer deux créations.
+    if (btn.disabled) return;
+
     const id = document.getElementById('missionId').value;
     const titre = document.getElementById('missionTitre').value.trim();
     if (!titre) { showToast('Le titre est requis', 'warning'); return; }
@@ -1528,6 +1545,11 @@ async function saveMission() {
         return;
     }
 
+    const requestToken = id
+        ? ''
+        : (document.getElementById('missionRequestToken').value || newMissionRequestToken());
+    if (!id) document.getElementById('missionRequestToken').value = requestToken;
+
     const payload = {
         titre,
         description: document.getElementById('missionDesc').value.trim(),
@@ -1537,6 +1559,11 @@ async function saveMission() {
         priorite: parseInt(document.getElementById('missionPriorite').value),
         date_echeance: document.getElementById('missionEcheance').value || null,
     };
+    if (requestToken) payload.request_token = requestToken;
+
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enregistrement…';
 
     try {
         const url = id ? `${API}/${id}` : `${API}/create`;
@@ -1552,8 +1579,22 @@ async function saveMission() {
         }
     } catch(e) {
         showToast('Erreur réseau', 'danger');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = label;
     }
 }
+
+// La restauration du brouillon remplit l'identifiant caché : la fenêtre doit
+// rester en mode modification, pas redevenir une création.
+document.addEventListener('fabsuite:brouillon-restaure', function (ev) {
+    const data = (ev.detail && ev.detail.data) || {};
+    const id = data.missionId || document.getElementById('missionId').value;
+    if (!id) return;
+    document.getElementById('modalMissionTitle').textContent = 'Modifier la mission';
+    setStepsLayout(true);
+    loadSteps(id);
+});
 
 async function moveStatus(id, newStatut) {
     try {

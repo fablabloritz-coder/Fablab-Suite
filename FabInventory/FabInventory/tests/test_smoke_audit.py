@@ -24,7 +24,7 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
-from tests.support import ouvrir_parametres, reset_temp_db  # noqa: E402
+from tests.support import reset_temp_db  # noqa: E402
 from app import (  # noqa: E402
     APP_VERSION,
     _invalidate_counts_cache,
@@ -86,9 +86,7 @@ class SmokeAuditTests(unittest.TestCase):
             data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]},
         )
         self.assertEqual(response.status_code, 302)
-        # Ce module ne teste pas le verrou : on ouvre les reglages pour garder
-        # le parcours connexion -> pages inchange.
-        ouvrir_parametres(client)
+        # Les reglages s'ouvrent avec la meme connexion que le reste.
         return client
 
     def _upload(self, payload, filename="scan.html"):

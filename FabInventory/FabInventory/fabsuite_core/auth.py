@@ -730,7 +730,11 @@ _CSRF_SCRIPT = Markup(r"""<script>
     if (el.disabled || el.readOnly) return false;
     if (!el.id && !el.name) return false;
     if (el.hasAttribute('data-no-draft')) return false;
-    if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) return false;
+    if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) {
+      // Un champ caché ne peut entrer dans le brouillon que sur demande
+      // explicite : un identifiant de fiche doit survivre à la reconnexion.
+      if (!(el.type === 'hidden' && el.hasAttribute('data-draft-keep'))) return false;
+    }
     return true;
   }
   function collect() {
@@ -888,6 +892,11 @@ _CSRF_SCRIPT = Markup(r"""<script>
     // Un champ peut être dans une fenêtre fermée : on la rouvre.
     openHost(first);
     notice(first);
+    try {
+      document.dispatchEvent(new CustomEvent('fabsuite:brouillon-restaure', {
+        detail: {data: entry.data, first: first}
+      }));
+    } catch (e) {}
     // Les listes sont parfois remplies après coup (catégories, services).
     setTimeout(function () { fill(entry, true); }, 1200);
     setTimeout(function () { fill(entry, true); }, 3000);
