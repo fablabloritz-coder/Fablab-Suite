@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "2.24.5",
+      "date": "2026-12-12",
+      "title": "Les couleurs de Fabtrack passent au vert propre",
+      "notes": [
+        "La page Nouvelle saisie ne mélange plus trois verts : « Enregistrer » est un bouton plein vert foncé #0E7C5A, « Enregistrer & Nouveau » un bouton contour vert (#16A34A en bordure, texte vert foncé) sur fond clair. La hiérarchie entre les deux reste visible.",
+        "Les surfaces teintées — en-têtes de tableau, survol des lignes, champs dynamiques, aperçus — passent au vert pâle #EDF3EF. L'onglet actif et les petits accents prennent #8FD9B6.",
+        "Les boutons, tableaux et onglets verts des autres pages suivent la même palette : Saisie, Historique, Statistiques, Paramètres, Calculateur, État machines, Import/Export, Stock, Missions, modales. Aucune mise en page, aucun libellé, aucune icône ne change.",
+        "Le vert secondaire plein est assombri d'un cran (#15803D) pour que le texte blanc garde 4,5:1 ; #16A34A reste la bordure du bouton contour. Les messages de réussite et les états de succès gardent leur vert d'information.",
+        "La palette est documentée dans docs/STYLE-FABSUITE.md ; les jetons partagés fabsuite_core restent inchangés pour les autres applications."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.24.5"
+    },
+    {
       "version": "2.24.4",
       "date": "2026-12-12",
       "title": "Corriger la surface met le stock à jour",

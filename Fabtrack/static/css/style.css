@@ -1,13 +1,18 @@
 /* ==============================================
    FABTRACK — Suivi de Consommation Fablab
    CSS personnalisé (Bootstrap 5.3 override)
-   Theme: Orange industriel
+   Thème : vert FabTrack (« vert propre »)
    ============================================== */
 
 :root {
-    --ft-primary: #3f6212;
-    --ft-primary-dark: #2f4a0d;
-    --ft-primary-light: #eef8e9;
+    /* Palette « vert propre » de FabTrack (maquette validée) :
+       action principale #0E7C5A, action secondaire #16A34A,
+       surfaces teintées #EDF3EF, accents #8FD9B6. */
+    --ft-primary: #0E7C5A;
+    --ft-primary-dark: #0A5F45;
+    --ft-primary-light: #EDF3EF;
+    --ft-action-secondaire: #16A34A;
+    --ft-action-secondaire-fort: #15803D;
     --ft-secondary: #5f6368;
     --ft-success: #0d904f;
     --ft-warning: #ea8600;
@@ -74,7 +79,6 @@ main.ft-contenu {
    NAVBAR — Gradient orange/rouge
    ============================================ */
 .navbar-fabtrack {
-    background: linear-gradient(135deg, #c0392b 0%, #e67e22 100%) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     padding-top: 0.6rem;
     padding-bottom: 0.6rem;
@@ -210,7 +214,7 @@ main.ft-contenu {
 .form-control:focus,
 .form-select:focus {
     border-color: var(--ft-primary) !important;
-    box-shadow: 0 0 0 4px rgba(230,126,34,0.15) !important;
+    box-shadow: 0 0 0 4px rgba(14,124,90,0.15) !important;
 }
 
 .form-label {
@@ -269,7 +273,7 @@ main.ft-contenu {
 .lookup-suggestion-item:hover,
 .lookup-suggestion-item.active {
     background: var(--ft-primary-light);
-    color: #8f4d0c;
+    color: var(--ft-primary);
 }
 
 .lookup-suggestion-item:focus-visible {
@@ -303,32 +307,50 @@ main.ft-contenu {
     padding: 0.65rem 1.75rem;
 }
 
-/* Boutons d'action verts (Enregistrer, Enregistrer & Nouveau, Ajouter…) :
-   accent clair #99e38a en fond, encre #3f6212 en texte (4,62:1).
-   Remplace le vert olive terne sur tous les boutons verts de l'app. */
-.btn-primary,
-.btn-success {
-    background-color: var(--ft-accent, #99e38a) !important;
-    border-color: var(--ft-accent-fort, #3f6212) !important;
-    color: var(--ft-accent-fort, #3f6212) !important;
+/* Boutons d'action verts — palette « vert propre » :
+   action principale en vert foncé plein, action secondaire en vert plein,
+   actions douces en contour vert. */
+.btn-primary {
+    background-color: var(--ft-primary) !important;
+    border-color: var(--ft-primary) !important;
+    color: #fff !important;
 }
 
 .btn-primary:hover,
-.btn-primary:focus-visible,
-.btn-success:hover,
-.btn-success:focus-visible {
-    background-color: #b0eda2 !important;
-    border-color: var(--ft-accent-fort, #3f6212) !important;
-    color: var(--ft-accent-fort, #3f6212) !important;
+.btn-primary:focus-visible {
+    background-color: var(--ft-primary-dark) !important;
+    border-color: var(--ft-primary-dark) !important;
+    color: #fff !important;
 }
 
 .btn-primary:active,
-.btn-primary.active,
+.btn-primary.active {
+    background-color: var(--ft-primary-dark) !important;
+    border-color: var(--ft-primary-dark) !important;
+    color: #fff !important;
+}
+
+/* Le vert secondaire #16A34A ne donne que 3,3:1 avec un texte blanc.
+   Les boutons pleins prennent donc un cran plus foncé (#15803D, 5,0:1) ;
+   #16A34A reste la bordure du bouton contour. */
+.btn-success {
+    background-color: var(--ft-action-secondaire-fort) !important;
+    border-color: var(--ft-action-secondaire-fort) !important;
+    color: #fff !important;
+}
+
+.btn-success:hover,
+.btn-success:focus-visible {
+    background-color: #166534 !important;
+    border-color: #166534 !important;
+    color: #fff !important;
+}
+
 .btn-success:active,
 .btn-success.active {
-    background-color: #a7e898 !important;
-    border-color: var(--ft-accent-fort, #3f6212) !important;
-    color: var(--ft-accent-fort, #3f6212) !important;
+    background-color: #14532D !important;
+    border-color: #14532D !important;
+    color: #fff !important;
 }
 
 .btn-outline-primary {
@@ -336,22 +358,40 @@ main.ft-contenu {
     border-color: var(--ft-primary) !important;
 }
 
-.btn-outline-primary:hover {
+.btn-outline-primary:hover,
+.btn-outline-primary:focus-visible,
+.btn-outline-primary:active {
     background-color: var(--ft-primary) !important;
+    border-color: var(--ft-primary) !important;
     color: #fff !important;
 }
 
+/* Action secondaire : contour vert, sans concurrencer l'action principale.
+   Le texte prend le vert foncé pour rester lisible (4,6:1) ; la bordure
+   garde le vert secondaire #16A34A. */
 .btn-outline-success {
-    color: var(--ft-accent-fort, #3f6212) !important;
-    border-color: var(--ft-accent-fort, #3f6212) !important;
+    color: var(--ft-primary) !important;
+    border-color: var(--ft-action-secondaire) !important;
 }
 
 .btn-outline-success:hover,
 .btn-outline-success:focus-visible,
 .btn-outline-success:active {
-    background-color: var(--ft-accent-fort, #3f6212) !important;
-    border-color: var(--ft-accent-fort, #3f6212) !important;
+    background-color: var(--ft-action-secondaire-fort) !important;
+    border-color: var(--ft-action-secondaire-fort) !important;
     color: #fff !important;
+}
+
+/* Seul « Enregistrer & Nouveau » garde un fond clair : les autres
+   contours restent transparents pour ne pas paraître sélectionnés. */
+#submitAndNewBtn {
+    background-color: var(--ft-primary-light) !important;
+}
+
+#submitAndNewBtn:hover,
+#submitAndNewBtn:focus-visible,
+#submitAndNewBtn:active {
+    background-color: var(--ft-action-secondaire-fort) !important;
 }
 
 .btn-sm {
@@ -386,14 +426,14 @@ main.ft-contenu {
 .activity-type-btn:hover {
     border-color: var(--ft-primary);
     background: var(--ft-primary-light);
-    box-shadow: 0 4px 12px rgba(230,126,34,0.15);
+    box-shadow: 0 4px 12px rgba(14,124,90,0.15);
     transform: translateY(-1px);
 }
 
 .activity-type-btn.selected {
     border-color: var(--ft-primary);
     background: var(--ft-primary-light);
-    box-shadow: 0 0 0 3px rgba(230,126,34,0.18);
+    box-shadow: 0 0 0 3px rgba(14,124,90,0.18);
 }
 
 .activity-type-btn .icon {
@@ -419,11 +459,11 @@ main.ft-contenu {
 }
 
 .activity-type-btn.selected .label {
-    color: #92400e;
+    color: #0E7C5A;
 }
 
 .activity-type-btn:hover .label {
-    color: #92400e;
+    color: #0E7C5A;
 }
 
 /* ============================================
@@ -457,9 +497,9 @@ main.ft-contenu {
 }
 
 .filter-tab.active {
-    background-color: var(--ft-primary);
-    color: #fff;
-    border-color: var(--ft-primary);
+    background-color: var(--ft-accent);
+    color: #0E2A20;
+    border-color: var(--ft-accent);
 }
 
 /* ============================================
@@ -491,7 +531,7 @@ main.ft-contenu {
 }
 
 .table-touch > thead > tr > th {
-    background-color: #f5f3f0;
+    background-color: #EDF3EF;
     font-weight: 700;
     padding: 0.75rem;
     border-bottom: 2px solid var(--ft-border);
@@ -512,14 +552,21 @@ main.ft-contenu {
 }
 
 .table-touch > tbody > tr:hover {
-    background-color: #fef3e2 !important;
+    background-color: #EDF3EF !important;
+}
+
+/* En-têtes Bootstrap « table-light » : même surface teintée que les
+   tableaux de l'application. */
+.table-light {
+    --bs-table-bg: #EDF3EF;
+    --bs-table-color: var(--ft-text-muted);
 }
 
 /* ============================================
    DYNAMIC FIELDS
    ============================================ */
 .dynamic-fields {
-    background: #faf8f5;
+    background: #EDF3EF;
     border: 2px dashed var(--ft-border);
     border-radius: 12px;
     padding: 1.15rem;
@@ -585,7 +632,7 @@ main.ft-contenu {
 .action-card i { font-size: 2.5rem; margin-bottom: 0.75rem; }
 
 .action-card.bg-saisie { background: linear-gradient(135deg, #d35400, #e67e22); }
-.action-card.bg-historique { background: linear-gradient(135deg, #0a7c42, #34a853); }
+.action-card.bg-historique { background: linear-gradient(135deg, #0E7C5A, #16A34A); }
 .action-card.bg-stats { background: linear-gradient(135deg, #1557b0, #4285f4); }
 
 /* ============================================
@@ -624,7 +671,7 @@ main.ft-contenu {
 }
 
 .list-group-item:hover {
-    background-color: #fef3e2 !important;
+    background-color: #EDF3EF !important;
 }
 
 .material-thumb {
@@ -632,7 +679,7 @@ main.ft-contenu {
     height: var(--ft-icon-size, 38px);
     border-radius: 8px;
     object-fit: contain;
-    background: #f5f3f0;
+    background: #EDF3EF;
     padding: 3px;
 }
 
@@ -719,9 +766,9 @@ main.ft-contenu {
     animation: ftBtnPulse 0.6s ease;
 }
 @keyframes ftBtnPulse {
-    0% { box-shadow: 0 0 0 0 rgba(230,126,34,0.5); }
-    70% { box-shadow: 0 0 0 10px rgba(230,126,34,0); }
-    100% { box-shadow: 0 0 0 0 rgba(230,126,34,0); }
+    0% { box-shadow: 0 0 0 0 rgba(14,124,90,0.5); }
+    70% { box-shadow: 0 0 0 10px rgba(14,124,90,0); }
+    100% { box-shadow: 0 0 0 0 rgba(14,124,90,0); }
 }
 
 /* ============================================
@@ -796,8 +843,10 @@ main.ft-contenu {
    ============================================================ */
 :root {
     --ft-ink: var(--fs-ink, #292d30);
-    --ft-accent: var(--fs-app-track, #99e38a);
-    --ft-accent-fort: var(--fs-app-track-strong, #3f6212);
+    /* Palette « vert propre » propre à FabTrack : elle remplace les jetons
+       partagés sans modifier les copies de fabsuite_core des autres apps. */
+    --ft-accent: #8FD9B6;
+    --ft-accent-fort: #0E7C5A;
     --ft-border-clair: var(--fs-border, #e3e5ea);
 }
 
@@ -855,7 +904,7 @@ main.ft-contenu {
 .navbar-fabtrack .nav-link:hover,
 .navbar-fabtrack .nav-link.active {
     color: #fff !important;
-    background: rgba(153, 227, 138, 0.16);
+    background: rgba(143, 217, 182, 0.18);
 }
 
 .navbar-fabtrack .nav-link i {
@@ -872,7 +921,7 @@ main.ft-contenu {
 }
 
 .navbar-fabtrack .navbar-toggler:focus {
-    box-shadow: 0 0 0 3px rgba(153, 227, 138, 0.35);
+    box-shadow: 0 0 0 3px rgba(143, 217, 182, 0.35);
 }
 
 .ft-droite {
@@ -914,7 +963,7 @@ main.ft-contenu {
 
 .ft-droite.ft-droite--invite .fs-profil-bouton:hover,
 .ft-droite.ft-droite--invite .fs-profil-bouton:focus-visible {
-    background: #b4efa6 !important;
+    background: #A8E5C8 !important;
     color: #1d2a1b !important;
 }
 
@@ -1013,7 +1062,7 @@ main.ft-contenu {
 .ft-utilisateur select:focus {
     outline: none;
     border-color: var(--ft-primary);
-    box-shadow: 0 0 0 3px rgba(63, 98, 18, 0.16);
+    box-shadow: 0 0 0 3px rgba(14, 124, 90, 0.16);
 }
 
 /* ── Titres ──────────────────────────────────────────────── */
@@ -1162,13 +1211,13 @@ main.ft-contenu {
 [data-bs-theme="dark"] .btn-outline-primary,
 [data-bs-theme="dark"] .btn-outline-secondary,
 [data-bs-theme="dark"] .btn-outline-dark {
-    color: #c8f0bd !important;
-    border-color: #5f7f4a !important;
+    color: #A8E5C8 !important;
+    border-color: #2F7A5F !important;
 }
 
 [data-bs-theme="dark"] .btn-outline-primary:hover,
 [data-bs-theme="dark"] .btn-outline-secondary:hover {
-    background: #3f6212 !important;
+    background: #0E7C5A !important;
     color: #fff !important;
 }
 

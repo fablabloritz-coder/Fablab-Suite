@@ -11,7 +11,7 @@ import logging
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.24.4"
+APP_VERSION = "2.24.5"
 
 
 def register_blueprints(app):
@@ -109,7 +109,7 @@ def register_blueprints(app):
         notifications_fn=_get_notifications,
         health_fn=_health_check,
         icon='bi-printer',
-        color='#198754',
+        color='#0E7C5A',
     )
     app.register_blueprint(fabsuite_bp)
 

@@ -633,6 +633,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.24.5 — 2026-12-12
+
+#### Les couleurs de Fabtrack passent au vert propre
+
+- La page Nouvelle saisie ne mélange plus trois verts : « Enregistrer » est un bouton plein vert foncé #0E7C5A, « Enregistrer & Nouveau » un bouton contour vert #16A34A sur fond clair. La hiérarchie entre les deux reste visible.
+- Les surfaces teintées — en-têtes de tableau, survol des lignes, champs dynamiques, aperçus — passent au vert pâle #EDF3EF. L'onglet actif et les petits accents prennent #8FD9B6.
+- Les autres pages suivent la même palette : Saisie, Historique, Statistiques, Paramètres, Calculateur, État machines, Import/Export, Stock, Missions, modales et tableaux. Aucune mise en page, aucun libellé, aucune icône ne change.
+- Les messages de réussite et les états de succès gardent leur vert d'information. Les couleurs de données (types d'activité, priorités, statuts) ne changent pas.
+- La palette est documentée dans docs/STYLE-FABSUITE.md ; les jetons partagés fabsuite_core restent inchangés pour les autres applications.
+
+---
+
 ### v2.24.4 — 2026-12-12
 
 #### Corriger la surface met le stock à jour

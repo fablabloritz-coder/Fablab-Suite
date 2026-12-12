@@ -9,7 +9,7 @@
     --ft-text: #e5e7eb;
     --ft-text-muted: #9ca3af;
     --ft-border: #374151;
-    --ft-primary-light: #3d2510;
+    --ft-primary-light: #16332A;
 }
 
 [data-bs-theme="dark"] body {
@@ -57,7 +57,7 @@
 
 [data-bs-theme="dark"] .activity-type-btn:hover,
 [data-bs-theme="dark"] .activity-type-btn.selected {
-    background: #3d2510;
+    background: #16332A;
     border-color: var(--ft-primary);
 }
 
@@ -67,7 +67,7 @@
 
 [data-bs-theme="dark"] .activity-type-btn.selected .label,
 [data-bs-theme="dark"] .activity-type-btn:hover .label {
-    color: #fcd9b6;
+    color: #A8E5C8;
 }
 
 [data-bs-theme="dark"] .filter-tab {
@@ -165,8 +165,28 @@
 
 [data-bs-theme="dark"] .lookup-suggestion-item:hover,
 [data-bs-theme="dark"] .lookup-suggestion-item.active {
-    background: #3d2510;
-    color: #fcd9b6;
+    background: #16332A;
+    color: #A8E5C8;
+}
+
+/* Le bouton secondaire garde un fond sombre, pas le vert pâle du thème clair. */
+[data-bs-theme="dark"] #submitAndNewBtn {
+    background-color: #16332A !important;
+    color: #A8E5C8 !important;
+    border-color: #2F7A5F !important;
+}
+
+[data-bs-theme="dark"] #submitAndNewBtn:hover,
+[data-bs-theme="dark"] #submitAndNewBtn:focus-visible,
+[data-bs-theme="dark"] #submitAndNewBtn:active {
+    background-color: #0E7C5A !important;
+    color: #fff !important;
+}
+
+/* En-têtes « table-light » : surface sombre, pas le vert pâle du thème clair. */
+[data-bs-theme="dark"] .table-light {
+    --bs-table-bg: #1a2332;
+    --bs-table-color: #9ca3af;
 }
 
 [data-bs-theme="dark"] ::-webkit-scrollbar-track {
