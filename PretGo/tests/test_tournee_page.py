@@ -27,6 +27,7 @@ if _APP_DIR not in sys.path:
 os.environ["TESTING"] = "1"
 
 import database  # noqa: E402
+import tournee_service  # noqa: E402
 
 
 class TourneePageTests(unittest.TestCase):
@@ -69,8 +70,13 @@ class TourneePageTests(unittest.TestCase):
         conn = database.get_db()
         try:
             conn.execute(
-                "DELETE FROM parametres WHERE cle IN (?, ?)",
-                (LAYOUT_DB_KEY, "tournee_lieu_repli"),
+                "DELETE FROM parametres WHERE cle IN (?, ?, ?, ?)",
+                (
+                    LAYOUT_DB_KEY,
+                    "tournee_lieu_repli",
+                    "tournee_derniere_donnee",
+                    "tournee_derniere_erreur",
+                ),
             )
             conn.commit()
         finally:
@@ -263,8 +269,8 @@ class TourneePageTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn("tombe pendant la pause méridienne", body)
         self.assertIn("Reprendre à 13:00", body)
-        self.assertIn("time=13:00", body)
-        self.assertIn("duree=45", body)
+        self.assertIn('name="reprendre" value="13:00"', body)
+        self.assertIn("tournee-refresh-form", body)
 
     def test_page_makes_a_partial_selection_visible(self):
         from routes import tournee as tournee_route
@@ -1312,6 +1318,261 @@ class TourneePageTests(unittest.TestCase):
         self.assertEqual(simple_again, ["L99", "L115", "L205"])
         self.assertEqual(layout.rules[3].ordre, 2)
         self.assertEqual(tournee_lib.layout_to_dict(layout)["version"], 3)
+
+
+    # ── Bouton unique : lecture du cache, puis interrogation Pronote ──────
+
+    def _save_fixture(self):
+        from tournee_snapshot import save_snapshot
+
+        save_snapshot(
+            self._fixture(),
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            tournee_minutes=45,
+        )
+
+    def test_page_load_only_reads_the_saved_snapshot(self):
+        """Aucun appel Pronote au chargement, même avec un cache mémoire vide."""
+        self._save_fixture()
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Pronote ne doit pas partir au chargement."),
+        ):
+            response = self.admin.get(self._url())
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("DUPONT Marie", body)
+        self.assertIn("Dernières données enregistrées", body)
+        self.assertNotIn("Aucune tournée n'est encore enregistrée", body)
+
+    def test_empty_page_explains_how_to_fetch_the_tournee(self):
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Pronote ne doit pas partir au chargement."),
+        ):
+            response = self.admin.get(self._url())
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Aucune tournée n'est encore enregistrée", body)
+        self.assertIn("Interroger Pronote", body)
+        self.assertIn('action="/tournee/rafraichir"', body)
+        self.assertIn("Interrogation de Pronote…", body)
+
+    def test_refresh_button_queries_pronote_then_displays_and_saves(self):
+        from tournee_snapshot import read_snapshot
+
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            return_value=self._fixture(),
+        ) as compute:
+            response = self.admin.post(
+                "/tournee/rafraichir",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "duree": "45",
+                    "tri": "heure_salle",
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(compute.call_count, 1)
+        body = response.get_data(as_text=True)
+        self.assertIn("DUPONT Marie", body)
+        self.assertIn("Dernières données enregistrées", body)
+        snapshot = read_snapshot()
+        self.assertIsNotNone(snapshot)
+        self.assertEqual(snapshot["request"]["date"], "2026-12-07")
+        self.assertEqual(snapshot["data"]["stops"][0]["room"], "L120")
+
+    def test_pronote_failure_keeps_the_old_data_and_shows_a_message(self):
+        from pronote_tournee import PronoteUnavailable
+        from tournee_snapshot import read_snapshot
+
+        self._save_fixture()
+        before = read_snapshot()
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=PronoteUnavailable(
+                "Identifiants refusés par Pronote. Vérifiez la connexion."
+            ),
+        ):
+            response = self.admin.post(
+                "/tournee/rafraichir",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "duree": "45",
+                    "tri": "heure_salle",
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Identifiants refusés par Pronote", body)
+        self.assertIn("Réessayer", body)
+        self.assertIn("DUPONT Marie", body)
+        self.assertIn("Les données précédentes restent affichées", body)
+        self.assertEqual(read_snapshot(), before)
+
+    def test_saved_tournee_survives_a_restart_without_pronote(self):
+        """Cache mémoire vidé et nouveau client : la base suffit."""
+        self._save_fixture()
+        tournee_service.clear_cache()
+        restarted = self.app.test_client()
+        with restarted.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["must_change_password"] = False
+
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Pronote ne doit pas être appelé."),
+        ):
+            response = restarted.get(self._url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("DUPONT Marie", response.get_data(as_text=True))
+
+    def test_other_date_shows_the_saved_context_without_a_stale_error(self):
+        from tournee_snapshot import request_payload, save_error
+
+        self._save_fixture()
+        save_error(
+            "Ancienne erreur du 7 décembre.",
+            request=request_payload(
+                day=dt.date(2026, 12, 7),
+                at=dt.time(10, 30),
+                tournee_minutes=45,
+            ),
+        )
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Pronote ne doit pas partir au chargement."),
+        ):
+            response = self.admin.get(
+                "/tournee?date=2026-12-08&time=13:00&duree=45&tri=heure_salle"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertNotIn("Ancienne erreur du 7 décembre", body)
+        self.assertIn("07/12/2026", body)
+        self.assertIn("départ 10:30", body)
+        self.assertNotIn("08/12/2026", body)
+
+    def test_second_refresh_replaces_the_snapshot_without_duplicate(self):
+        from tournee_snapshot import SNAPSHOT_KEY, read_snapshot
+
+        first = self._fixture()
+        second = self._fixture()
+        second["stops"][0]["room"] = "B2"
+        for payload in (first, second):
+            with mock.patch.object(
+                tournee_service,
+                "_compute_with_timeout",
+                return_value=payload,
+            ):
+                response = self.admin.post(
+                    "/tournee/rafraichir",
+                    data={
+                        "date": "2026-12-07",
+                        "time": "10:30",
+                        "duree": "45",
+                        "tri": "heure_salle",
+                    },
+                    follow_redirects=True,
+                )
+            self.assertEqual(response.status_code, 200)
+
+        snapshot = read_snapshot()
+        self.assertEqual(snapshot["data"]["stops"][0]["room"], "B2")
+        conn = database.get_db()
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM parametres WHERE cle = ?",
+                (SNAPSHOT_KEY,),
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(count, 1)
+
+    def test_pause_resume_button_triggers_a_real_refresh(self):
+        from tournee_snapshot import read_snapshot
+
+        fixture = self._fixture()
+        fixture["pause_notice"] = {
+            "active": True,
+            "message": "Pause méridienne en cours.",
+            "resume_at": "13:00",
+        }
+        from tournee_snapshot import save_snapshot
+
+        save_snapshot(
+            fixture,
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            tournee_minutes=45,
+        )
+
+        page = self.admin.get(self._url()).get_data(as_text=True)
+        self.assertIn('name="reprendre" value="13:00"', page)
+
+        with mock.patch.object(
+            tournee_service, "_compute_with_timeout", return_value=fixture
+        ) as compute:
+            response = self.admin.post(
+                "/tournee/rafraichir",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "duree": "45",
+                    "tri": "heure_salle",
+                    "reprendre": "13:00",
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(compute.call_args[0][2], dt.time(13, 0))
+        self.assertEqual(read_snapshot()["request"]["time"], "13:00")
+        self.assertIn("départ 13:00", response.get_data(as_text=True))
+
+    def test_back_to_now_button_triggers_a_real_refresh(self):
+        from tournee_snapshot import read_snapshot
+
+        self._save_fixture()
+        with mock.patch.object(
+            tournee_service, "_compute_with_timeout", return_value=self._fixture()
+        ):
+            response = self.admin.post(
+                "/tournee/rafraichir",
+                data={
+                    "date": "2026-12-07",
+                    "time": "10:30",
+                    "duree": "45",
+                    "tri": "heure_salle",
+                    "maintenant": "1",
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Revenir à maintenant", response.get_data(as_text=True))
+        self.assertEqual(
+            read_snapshot()["request"]["date"],
+            dt.datetime.now().date().isoformat(),
+        )
 
 
 if __name__ == "__main__":
