@@ -493,21 +493,56 @@ def _consumed_qty_for_unit(action, stock_unit):
     return 0.0
 
 
-def _decrease_stock_from_action(db, consommation_id, action):
-    """Décrémente le stock lié au matériau consommé; ne bloque jamais la saisie."""
-    materiau_id = action.get('materiau_id')
+def _stock_article_for_material(db, materiau_id):
+    """Article de stock suivi pour ce matériau, ou None s'il n'y en a pas."""
     try:
         materiau_id = int(materiau_id)
     except (ValueError, TypeError):
-        return False
+        return None
 
-    article = db.execute('''
+    return db.execute('''
         SELECT id, nom, unite, quantite_actuelle
         FROM stock_articles
         WHERE actif=1 AND materiau_id=?
         ORDER BY quantite_actuelle DESC, id ASC
         LIMIT 1
     ''', (materiau_id,)).fetchone()
+
+
+def _stock_note(consommation_id, action, suffixe=''):
+    note = f"Consommation #{consommation_id}"
+    commentaire = (action.get('commentaire') or '').strip()
+    if commentaire:
+        note += f" — {commentaire[:120]}"
+    return note + suffixe
+
+
+def _write_stock_movement(db, article, mouvement, qty, note):
+    """Écrit un mouvement de stock et met l'article à jour.
+
+    Seul point d'écriture du stock d'une consommation : création, modification
+    et suppression passent par ici, pour que le stock et l'historique des
+    mouvements restent d'accord.
+    """
+    avant = float(article['quantite_actuelle'] or 0)
+    apres = avant - qty if mouvement == 'sortie' else avant + qty
+
+    db.execute('''
+        INSERT INTO stock_mouvements
+        (article_id, type, quantite, quantite_avant, quantite_apres, source, notes)
+        VALUES (?, ?, ?, ?, ?, 'consommation', ?)
+    ''', (article['id'], mouvement, qty, avant, apres, note))
+
+    db.execute(
+        "UPDATE stock_articles SET quantite_actuelle=?, date_modification=datetime('now','localtime') WHERE id=?",
+        (apres, article['id'])
+    )
+    return apres
+
+
+def _decrease_stock_from_action(db, consommation_id, action):
+    """Décrémente le stock lié au matériau consommé; ne bloque jamais la saisie."""
+    article = _stock_article_for_material(db, action.get('materiau_id'))
     if not article:
         return False
 
@@ -515,24 +550,49 @@ def _decrease_stock_from_action(db, consommation_id, action):
     if qty <= 0:
         return False
 
-    avant = float(article['quantite_actuelle'] or 0)
-    apres = avant - qty
-    note = f"Consommation #{consommation_id}"
-    commentaire = (action.get('commentaire') or '').strip()
-    if commentaire:
-        note += f" — {commentaire[:120]}"
-
-    db.execute('''
-        INSERT INTO stock_mouvements
-        (article_id, type, quantite, quantite_avant, quantite_apres, source, notes)
-        VALUES (?, 'sortie', ?, ?, ?, 'consommation', ?)
-    ''', (article['id'], qty, avant, apres, note))
-
-    db.execute(
-        "UPDATE stock_articles SET quantite_actuelle=?, date_modification=datetime('now','localtime') WHERE id=?",
-        (apres, article['id'])
-    )
+    _write_stock_movement(
+        db, article, 'sortie', qty, _stock_note(consommation_id, action))
     return True
+
+
+def _apply_stock_delta(db, consommation_id, ancien, nouveau):
+    """Ajuste le stock à l'écart entre l'ancienne et la nouvelle saisie.
+
+    Même règle que la création : ce qui est consommé sort du stock. Passer de
+    5 à 7 retire 2 de plus, passer de 5 à 3 rend 2, et changer de matériau
+    rend l'ancien puis retire le nouveau. `nouveau` vaut None pour une
+    suppression : tout est rendu.
+    """
+    article_ancien = (_stock_article_for_material(db, ancien.get('materiau_id'))
+                      if ancien else None)
+    article_nouveau = (_stock_article_for_material(db, nouveau.get('materiau_id'))
+                       if nouveau else None)
+    qty_ancienne = (_consumed_qty_for_unit(ancien, article_ancien['unite'])
+                    if article_ancien else 0.0)
+    qty_nouvelle = (_consumed_qty_for_unit(nouveau, article_nouveau['unite'])
+                    if article_nouveau else 0.0)
+
+    if (article_ancien and article_nouveau
+            and article_ancien['id'] == article_nouveau['id']):
+        delta = qty_nouvelle - qty_ancienne
+        if delta > 0:
+            _write_stock_movement(
+                db, article_nouveau, 'sortie', delta,
+                _stock_note(consommation_id, nouveau, ' (correction)'))
+        elif delta < 0:
+            _write_stock_movement(
+                db, article_nouveau, 'entree', -delta,
+                _stock_note(consommation_id, nouveau, ' (correction)'))
+        return
+
+    if article_ancien and qty_ancienne > 0:
+        _write_stock_movement(
+            db, article_ancien, 'entree', qty_ancienne,
+            _stock_note(consommation_id, ancien, ' (correction)'))
+    if article_nouveau and qty_nouvelle > 0:
+        _write_stock_movement(
+            db, article_nouveau, 'sortie', qty_nouvelle,
+            _stock_note(consommation_id, nouveau, ' (correction)'))
 
 
 DUPLICATE_WINDOW_SECONDS = 120
@@ -966,6 +1026,11 @@ def api_update_consommation_surface(id):
 def api_delete_consommation(id):
     db = get_db()
     try:
+        row = db.execute('SELECT * FROM consommations WHERE id=?', (id,)).fetchone()
+        if not row:
+            return jsonify({'success': False, 'error': 'Saisie introuvable'}), 404
+        # Même règle que la création, à l'envers : ce qui était sorti revient.
+        _apply_stock_delta(db, id, dict(row), None)
         db.execute('DELETE FROM consommations WHERE id=?',(id,)); db.commit()
         return jsonify({'success':True})
     except Exception as e:
@@ -979,6 +1044,11 @@ def api_delete_consommation(id):
 def api_update_consommation(id):
     data = request.get_json(); db = get_db()
     try:
+        ancien = db.execute(
+            'SELECT * FROM consommations WHERE id=?', (id,)).fetchone()
+        if not ancien:
+            return jsonify({'success': False, 'error': 'Saisie introuvable'}), 404
+
         payload = dict(data or {})
         payload['materiau_id'] = _resolve_effective_material_id(db, payload)
         payload = _apply_occurrence_multiplier(db, payload)
@@ -1031,6 +1101,7 @@ def api_update_consommation(id):
             id,
         ))
         _replace_consumption_referents(db, id, referent_links)
+        _apply_stock_delta(db, id, dict(ancien), payload)
         db.commit(); return jsonify({'success':True})
     except Exception as e:
         db.rollback(); return jsonify({'success':False,'error':str(e)}), 400

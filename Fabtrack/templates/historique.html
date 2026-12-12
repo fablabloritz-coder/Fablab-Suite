@@ -147,6 +147,15 @@
                         </div>
                     </div>
                     <div class="col-md-3">
+                        <label class="form-label small fw-bold">Quantité</label>
+                        <input type="number" step="0.01" min="0" id="editQuantite" class="form-control">
+                        <div class="form-text">Vide si la quantité n'est pas suivie.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Unité</label>
+                        <input type="text" id="editUnite" class="form-control" placeholder="pièce, g, m²…">
+                    </div>
+                    <div class="col-md-3">
                         <label class="form-label small fw-bold">Poids (g)</label>
                         <input type="number" step="0.01" min="0" id="editPoidsGrammes" class="form-control">
                     </div>
@@ -417,6 +426,8 @@ async function openEditEntry(id) {
         document.getElementById('editClasse').value = data.classe_id || '';
         document.getElementById('editProjetNom').value = data.projet_nom || '';
         document.getElementById('editProjetPersonnel').checked = Boolean(data.projet_personnel);
+        document.getElementById('editQuantite').value = data.quantite ?? '';
+        document.getElementById('editUnite').value = data.unite || '';
         document.getElementById('editPoidsGrammes').value = data.poids_grammes ?? '';
         document.getElementById('editLongueurMm').value = data.longueur_mm ?? '';
         document.getElementById('editLargeurMm').value = data.largeur_mm ?? '';
@@ -475,8 +486,10 @@ async function submitEditEntry() {
         nb_feuilles_plastique: maybeNumber(document.getElementById('editNbFeuillesPlastique').value),
         type_feuille: document.getElementById('editTypeFeuille').value.trim(),
         commentaire: document.getElementById('editCommentaire').value.trim(),
-        quantite: 0,
-        unite: '',
+        // La quantité et l'unité sont pré-remplies : les envoyer à 0 effaçait
+        // la saisie d'origine à chaque modification.
+        quantite: maybeNumber(document.getElementById('editQuantite').value) ?? 0,
+        unite: document.getElementById('editUnite').value.trim(),
     };
 
     const res = await fetch(`/api/consommations/${id}`, {
