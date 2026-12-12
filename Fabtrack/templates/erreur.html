@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Erreur serveur{% endblock %}
+{% block content %}
+<div class="container py-5 text-center">
+    <div class="mb-4">
+        <i class="bi bi-exclamation-triangle" style="font-size: 4rem; color: #dc3545;"></i>
+    </div>
+    <h1 class="page-title mb-3">Erreur interne</h1>
+    <p class="lead text-muted mb-4">
+        Une erreur interne s'est produite. Veuillez réessayer dans un instant.
+    </p>
+    <p class="text-muted">
+        Si le problème continue, contactez l'administrateur du FabLab.
+    </p>
+    <a href="/" class="btn btn-primary">
+        <i class="bi bi-house-door me-1"></i> Retour à l'accueil
+    </a>
+</div>
+{% endblock %}
