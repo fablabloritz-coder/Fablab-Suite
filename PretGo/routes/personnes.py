@@ -6,6 +6,10 @@ import csv
 import io
 import unicodedata
 
+import personnes_import
+from pronote_annuaire import AnnuaireUnavailable, fetch_students
+from pronote_config import PRONOTE_SETTINGS_PATH
+
 bp = Blueprint('personnes', __name__)
 
 @bp.route('/personnes')
@@ -190,6 +194,46 @@ def supprimer_personne(personne_id):
 
 
 
+def _import_preview(
+    conn,
+    diff,
+    *,
+    source,
+    token=None,
+    custom_fields=(),
+):
+    """Affiche l'aperçu sans rien appliquer."""
+    return render_template(
+        'importer_apercu.html',
+        diff=diff,
+        token=token,
+        source=source,
+        custom_fields=list(custom_fields),
+        journal=personnes_import.read_log(conn),
+        config_url=PRONOTE_SETTINGS_PATH,
+    )
+
+
+def _import_summary(result) -> str:
+    parts = []
+    if result.additions:
+        parts.append(f"{result.additions} ajout(s)")
+    if result.modifications:
+        parts.append(f"{result.modifications} modification(s)")
+    if result.deactivations:
+        parts.append(f"{result.deactivations} désactivation(s)")
+    if result.blocked:
+        parts.append(f"{result.blocked} départ(s) bloqué(s)")
+    if result.total == 0:
+        if result.blocked:
+            return (
+                f"Aucune ligne appliquée : {result.blocked} départ(s) "
+                "bloqué(s) par un prêt ou une réservation."
+            )
+        return 'Aucune ligne appliquée : tous les choix étaient sur « garder ».'
+    return 'Import appliqué : ' + ', '.join(parts) + '.'
+
+
 @bp.route('/personnes/importer', methods=['GET', 'POST'])
 @admin_required
 def importer_personnes():
@@ -227,10 +271,40 @@ def importer_personnes():
             lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiter)
 
             conn = get_app_db()
+            if mode == 'synchroniser':
+                try:
+                    records = personnes_import.parse_csv(
+                        contenu,
+                        custom_fields=champs_custom,
+                        categories=get_categories_personnes(),
+                    )
+                except personnes_import.ImportVideError as exc:
+                    flash(str(exc), 'warning')
+                    return render_template(
+                        'importer.html',
+                        champs_custom=champs_custom,
+                        journal=personnes_import.read_log(conn),
+                        config_url=PRONOTE_SETTINGS_PATH,
+                    )
+                diff = personnes_import.build_import_diff(
+                    conn, records, custom_fields=champs_custom
+                )
+                token = None
+                if diff.has_difference:
+                    token = personnes_import.save_draft(
+                        conn, fichier.filename or 'Fichier Pronote', records
+                    )
+                conn.commit()
+                return _import_preview(
+                    conn,
+                    diff,
+                    source=fichier.filename or 'Fichier Pronote',
+                    token=token,
+                    custom_fields=champs_custom,
+                )
+
             ajoutes = 0
-            mis_a_jour = 0
             ignores = 0
-            ids_importes = set()
 
             # Pré-charger les catégories (hors boucle pour performance)
             cats_db = get_categories_personnes()
@@ -295,88 +369,15 @@ def importer_personnes():
                     ).fetchone()
 
                 if existant:
-                    ids_importes.add(existant['id'])
-                    if mode == 'synchroniser':
-                        # Mettre à jour la classe, l'email et réactiver si désactivée
-                        conn.execute(
-                            'UPDATE personnes SET classe = ?, email = ?, actif = 1 WHERE id = ?',
-                            (classe, email, existant['id'])
-                        )
-                        sauver_valeurs_champs(existant['id'], 'personne', custom_form_data)
-                        mis_a_jour += 1
-                    else:
-                        ignores += 1
+                    # Le mode « ajouter » ignore toujours un doublon.
+                    ignores += 1
                 else:
-                    # Vérifier aussi par nom + prénom seul (personne existante
-                    # qui aurait changé de catégorie)
-                    existant_autre = conn.execute(
-                        'SELECT id FROM personnes WHERE nom = ? AND prenom = ? AND actif = 1',
-                        (nom, prenom)
-                    ).fetchone()
-
-                    if existant_autre and mode == 'synchroniser':
-                        # Mettre à jour catégorie + classe + email
-                        conn.execute(
-                            'UPDATE personnes SET categorie = ?, classe = ?, email = ?, actif = 1 WHERE id = ?',
-                            (categorie, classe, email, existant_autre['id'])
-                        )
-                        ids_importes.add(existant_autre['id'])
-                        sauver_valeurs_champs(existant_autre['id'], 'personne', custom_form_data)
-                        mis_a_jour += 1
-                    else:
-                        cursor = conn.execute(
-                            'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
-                            (nom, prenom, categorie, classe, email)
-                        )
-                        ids_importes.add(cursor.lastrowid)
-                        sauver_valeurs_champs(cursor.lastrowid, 'personne', custom_form_data)
-                        ajoutes += 1
-
-            # Mode synchroniser : désactiver les absents (sauf prêts en cours)
-            desactives = 0
-            proteges = 0
-            if mode == 'synchroniser' and ids_importes:
-                placeholders = ','.join('?' * len(ids_importes))
-                absentes = conn.execute(f'''
-                    SELECT p.id, p.nom, p.prenom,
-                           (SELECT COUNT(*) FROM prets
-                            WHERE personne_id = p.id AND retour_confirme = 0) as prets_actifs,
-                           (SELECT COUNT(*) FROM reservations r
-                            WHERE r.personne_id = p.id
-                              AND r.statut IN ('demande', 'confirmee')
-                              AND datetime(REPLACE(COALESCE(NULLIF(r.date_fin_reservation, ''),
-                                                           r.date_reservation), 'T', ' ')) >= datetime('now', 'localtime')) as reservations_actives
-                    FROM personnes p
-                    WHERE p.actif = 1 AND p.id NOT IN ({placeholders})
-                ''', list(ids_importes)).fetchall()
-
-                noms_proteges = []
-                for absente in absentes:
-                    motifs = []
-                    if absente['prets_actifs'] > 0:
-                        motifs.append(f"{absente['prets_actifs']} prêt(s) en cours")
-                    if absente['reservations_actives'] > 0:
-                        motifs.append(f"{absente['reservations_actives']} réservation(s) à venir")
-                    if motifs:
-                        proteges += 1
-                        noms_proteges.append(
-                            f"{absente['prenom']} {absente['nom']} "
-                            f"({', '.join(motifs)})"
-                        )
-                    else:
-                        conn.execute(
-                            'UPDATE personnes SET actif = 0 WHERE id = ?',
-                            (absente['id'],)
-                        )
-                        desactives += 1
-
-                if noms_proteges:
-                    flash(
-                        f'⚠️ Personne(s) absente(s) du fichier mais conservée(s) '
-                        f'car elles ont des prêts en cours ou des réservations à venir : '
-                        f'{", ".join(noms_proteges)}',
-                        'warning'
+                    cursor = conn.execute(
+                        'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
+                        (nom, prenom, categorie, classe, email)
                     )
+                    sauver_valeurs_champs(cursor.lastrowid, 'personne', custom_form_data)
+                    ajoutes += 1
 
             conn.commit()
 
@@ -384,12 +385,8 @@ def importer_personnes():
             parts = []
             if ajoutes > 0:
                 parts.append(f'{ajoutes} ajoutée(s)')
-            if mis_a_jour > 0:
-                parts.append(f'{mis_a_jour} mise(s) à jour')
             if ignores > 0:
                 parts.append(f'{ignores} doublon(s) ignoré(s)')
-            if desactives > 0:
-                parts.append(f'{desactives} désactivée(s) car absente(s) du fichier')
 
             if parts:
                 flash(f'Import terminé : {", ".join(parts)}.', 'success')
@@ -402,8 +399,143 @@ def importer_personnes():
             flash(f"Erreur lors de l'import : {str(e)}", 'danger')
             return redirect(request.url)
 
-    return render_template('importer.html', champs_custom=champs_custom)
+    conn = get_app_db()
+    rapport = None
+    rapport_id = request.args.get('rapport', type=int)
+    if rapport_id:
+        rapport = personnes_import.read_log_entry(conn, rapport_id)
+    return render_template(
+        'importer.html',
+        champs_custom=champs_custom,
+        journal=personnes_import.read_log(conn),
+        rapport=rapport,
+        config_url=PRONOTE_SETTINGS_PATH,
+    )
 
+
+@bp.route('/personnes/importer/pronote', methods=['POST'])
+@admin_required
+def preparer_import_pronote():
+    """Lit Pronote, puis montre le même aperçu que pour un CSV."""
+    conn = get_app_db()
+    try:
+        eleves = fetch_students()
+    except AnnuaireUnavailable as exc:
+        flash(str(exc), 'danger')
+        return redirect(url_for('personnes.importer_personnes'))
+    except Exception as exc:  # noqa: BLE001
+        flash(
+            "La lecture Pronote a échoué : "
+            f"{str(exc) or 'cause inconnue'}. Aucune ligne n'a été appliquée.",
+            'danger',
+        )
+        return redirect(url_for('personnes.importer_personnes'))
+
+    echecs = list(getattr(eleves, 'echecs', []) or [])
+    if echecs:
+        details = ', '.join(
+            str(getattr(echec, 'classe', echec)) for echec in echecs
+        )
+        flash(
+            "Import non préparé : la lecture Pronote est incomplète pour "
+            f"{details}. Aucune ligne n'a été appliquée.",
+            'danger',
+        )
+        return redirect(url_for('personnes.importer_personnes'))
+
+    try:
+        records = personnes_import.records_from_pronote(eleves)
+    except personnes_import.ImportVideError as exc:
+        flash(str(exc), 'warning')
+        return redirect(url_for('personnes.importer_personnes'))
+
+    custom_fields = [dict(ch) for ch in get_champs_personnalises('personne')]
+    diff = personnes_import.build_import_diff(
+        conn, records, custom_fields=custom_fields
+    )
+    token = None
+    if diff.has_difference:
+        token = personnes_import.save_draft(conn, 'Pronote', records)
+    conn.commit()
+    return _import_preview(
+        conn,
+        diff,
+        source='Pronote',
+        token=token,
+        custom_fields=custom_fields,
+    )
+
+
+@bp.route('/personnes/importer/appliquer', methods=['POST'])
+@admin_required
+def appliquer_import():
+    """Applique uniquement les choix « prendre » de l'aperçu."""
+    conn = get_app_db()
+    token = (request.form.get('token') or '').strip()
+    draft = personnes_import.load_draft(conn, token) if token else None
+    if draft is None:
+        flash(
+            "Aperçu expiré ou introuvable. Importez de nouveau le fichier : "
+            "rien n'a été appliqué.",
+            'danger',
+        )
+        return redirect(url_for('personnes.importer_personnes'))
+
+    source, records = draft
+    custom_fields = [dict(ch) for ch in get_champs_personnalises('personne')]
+    diff = personnes_import.build_import_diff(
+        conn, records, custom_fields=custom_fields
+    )
+    choices = {
+        row.key: request.form.get(f'choix_{row.key}') == personnes_import.CHOIX_PRENDRE
+        for row in diff.rows
+    }
+    if not any(choices.values()):
+        flash(
+            'Aucune ligne choisie : toutes les valeurs actuelles restent en '
+            "place. Cochez « Prendre la valeur proposée » sur les lignes à "
+            'modifier.',
+            'info',
+        )
+        return _import_preview(
+            conn,
+            diff,
+            source=source,
+            token=token,
+            custom_fields=custom_fields,
+        )
+
+    try:
+        result = personnes_import.apply_import(
+            conn, diff, choices, source=source or 'Fichier Pronote'
+        )
+        personnes_import.delete_draft(conn, token)
+        conn.commit()
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+        flash(
+            "L'import n'a pas pu être appliqué : aucune ligne n'a été "
+            "modifiée. Vérifiez l'accès à la base puis réessayez.",
+            'danger',
+        )
+        return _import_preview(
+            conn,
+            diff,
+            source=source,
+            token=token,
+            custom_fields=custom_fields,
+        )
+
+    flash(_import_summary(result), 'success' if result.total else 'info')
+    if result.blocked:
+        flash(
+            f"{result.blocked} départ(s) bloqué(s) : un prêt en cours ou une "
+            "réservation à venir empêche la désactivation.",
+            'warning',
+        )
+    return redirect(
+        url_for('personnes.importer_personnes', rapport=result.log_id)
+    )
 
 
 @bp.route('/telecharger-gabarit')

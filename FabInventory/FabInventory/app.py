@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.19.2"
+APP_VERSION = "2.19.3"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -207,7 +207,6 @@ from fabsuite_core.auth import (  # noqa: E402
     LOGIN_MAX_FAILURES,
     LOGIN_WINDOW_SECONDS,
     SESSION_IDLE_MESSAGE,
-    admin_unlock_minutes,
     init_proxy_support,
     init_session_policy,
     mark_draft_saved,
@@ -222,21 +221,16 @@ app.config["LOGIN_WINDOW_SECONDS"] = LOGIN_WINDOW_SECONDS
 app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
 
 # Politique de session commune aux cinq applications : expiration après
-# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut) et verrou
-# court des réglages d'administration (`FABSUITE_ADMIN_UNLOCK_MINUTES`,
-# 30 minutes par défaut). FabInventory garde son propre compte en base : seule
-# l'identité change, la règle vient de `fabsuite_core.auth`. Le verrou ne vise
-# que l'administrateur : un technicien recoit deja 403 sur ces pages.
+# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut).
+# FabInventory garde son propre compte en base : seule l'identité change, la
+# règle vient de `fabsuite_core.auth`. Une seule connexion administrateur
+# ouvre toutes les pages /admin de la session : aucun verrou court ne
+# redemande le mot de passe page par page.
 init_session_policy(
     app,
     login_endpoint="admin_login",
     unlock_endpoint="admin_unlock",
     logout_endpoint="admin_logout",
-    admin_zone_paths=("/admin/settings",),
-    zone_applies=lambda: (
-        session.get("admin_role") == ROLE_ADMIN
-        and not session.get("force_password_change")
-    ),
 )
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
@@ -2759,7 +2753,7 @@ def admin_wiki_save(logiciel_id):
 @app.route("/admin/export-pdf")
 @admin_required
 def admin_export_pdf():
-    """Page HTML pour impression PDF."""
+    """Export imprimable des demandes d'installation (pas un export général)."""
     db = get_db()
     filtre_statut = request.args.get("statut") or "Validé"
     query = """
@@ -2783,53 +2777,22 @@ def admin_export_pdf():
         filtre_statut=filtre_statut,
         STATUTS_DEMANDE=STATUTS_DEMANDE,
         admin_user=_get_admin_user(),
+        now=lambda: datetime.now().strftime("%d/%m/%Y à %H:%M"),
     )
 
 
 @app.route("/admin/unlock", methods=["GET", "POST"])
 def admin_unlock():
-    """Redemande le mot de passe avant d'entrer dans les parametres.
+    """Ancien lien de deverrouillage : ouvre directement les reglages.
 
-    Meme regle que les quatre autres applications : la session normale reste
-    ouverte, seul l'acces aux reglages redemande le mot de passe, puis expire
-    apres ``FABSUITE_ADMIN_UNLOCK_MINUTES`` (30 minutes par defaut).
+    Une seule connexion administrateur suffit. Les favoris et les anciens
+    liens qui passent encore par /admin/unlock ne redemandent plus rien.
     """
-    next_url = _safe_internal_next(request.values.get("next")) or url_for(
-        "admin_settings"
-    )
     if not session.get("admin_logged_in"):
-        return redirect(url_for("admin_login", next=next_url))
+        return redirect(url_for("admin_login", next=url_for("admin_settings")))
     if _current_role() != ROLE_ADMIN:
         abort(403)
-    error = None
-    if request.method == "POST":
-        client_ip = _client_ip()
-        retry_after = _login_retry_after(client_ip)
-        if retry_after:
-            return _login_rate_limit_response(retry_after)
-        db = get_db()
-        user = db.execute(
-            "SELECT * FROM admin_users WHERE id = ?",
-            (session.get("admin_user_id"),),
-        ).fetchone()
-        password = request.form.get("password") or ""
-        if user and user["is_active"] and check_password_hash(
-            user["password_hash"], password
-        ):
-            _clear_login_failures(client_ip)
-            session["admin_unlocked_at"] = time.time()
-            session["last_activity"] = time.time()
-            return redirect(next_url)
-        retry_after = _record_login_failure(client_ip)
-        if retry_after:
-            return _login_rate_limit_response(retry_after)
-        error = "Mot de passe incorrect."
-    return render_template(
-        "admin/unlock.html",
-        error=error,
-        minutes=admin_unlock_minutes(),
-        next_url=next_url,
-    )
+    return redirect(url_for("admin_settings"))
 
 
 @app.route("/admin/settings", methods=["GET", "POST"])

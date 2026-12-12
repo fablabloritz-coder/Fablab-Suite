@@ -65,7 +65,12 @@ class ApiPronoteTests(unittest.TestCase):
         conn = database.get_db()
         try:
             conn.execute(
-                "DELETE FROM parametres WHERE cle = ?", (LAYOUT_DB_KEY,)
+                "DELETE FROM parametres WHERE cle IN (?, ?, ?)",
+                (
+                    LAYOUT_DB_KEY,
+                    "tournee_derniere_donnee",
+                    "tournee_derniere_erreur",
+                ),
             )
             conn.commit()
         finally:
@@ -197,6 +202,7 @@ class ApiPronoteTests(unittest.TestCase):
             dt.date(2026, 12, 7),
             dt.time(10, 30),
             tournee_minutes=45,
+            cache_only=True,
         )
 
     def test_tournee_accepts_an_explicit_day_window(self):
@@ -217,6 +223,7 @@ class ApiPronoteTests(unittest.TestCase):
             dt.date(2026, 12, 7),
             dt.time(10, 30),
             tournee_minutes=45,
+            cache_only=True,
             day_start=dt.time(8, 0),
             day_end=dt.time(12, 0),
         )
@@ -443,6 +450,45 @@ class ApiPronoteTests(unittest.TestCase):
     def test_menus_requires_the_shared_token(self):
         response = self.client.get("/api/fabsuite/menus")
         self.assertEqual(response.status_code, 401)
+
+    def test_tournee_api_reads_the_saved_snapshot_without_pronote(self):
+        from tournee_snapshot import save_snapshot
+
+        save_snapshot(
+            self._report(),
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            tournee_minutes=45,
+        )
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Le widget ne doit pas appeler Pronote."),
+        ):
+            response = self.client.get(
+                "/api/fabsuite/tournee?date=2026-12-07&time=10:30",
+                headers=self.headers,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["date"], "2026-12-07")
+        self.assertEqual(payload["stops"][0]["room"], "B2")
+
+    def test_tournee_api_without_snapshot_does_not_call_pronote(self):
+        with mock.patch.object(
+            tournee_service,
+            "_compute_with_timeout",
+            side_effect=AssertionError("Le widget ne doit pas appeler Pronote."),
+        ):
+            response = self.client.get(
+                "/api/fabsuite/tournee", headers=self.headers
+            )
+
+        self.assertEqual(response.status_code, 503)
+        payload = response.get_json()
+        self.assertEqual(payload["code"], "tournee_unavailable")
+        self.assertIn("Aucune tournée enregistrée", payload["error"])
 
 
 class MenusServiceTests(unittest.TestCase):

@@ -135,14 +135,6 @@ class AdminRolesTests(unittest.TestCase):
     def _login_admin(self):
         return self._login("admin-test", "admin-pass")
 
-    def _unlock_admin(self, password="admin-pass"):
-        """Ressaisit le mot de passe pour ouvrir /admin/settings."""
-        response = self.client.post(
-            "/admin/unlock",
-            data={"password": password, "next": "/admin/settings"},
-        )
-        self.assertEqual(response.status_code, 302)
-
     def _master_id(self, pc_name="PC-TECH"):
         with app.app_context():
             row = get_db().execute(
@@ -196,7 +188,6 @@ class AdminRolesTests(unittest.TestCase):
         )
         self.assertEqual(autre.get("/admin/logiciels").status_code, 200)
 
-        self._unlock_admin()
         response = self.client.post(
             "/admin/settings",
             data={
@@ -390,13 +381,6 @@ class AdminRolesTests(unittest.TestCase):
         self._login_admin()
         for path in ADMIN_GET:
             with self.subTest(path=path):
-                if path == "/admin/settings":
-                    # Les reglages redemandent le mot de passe a la premiere
-                    # entree, puis la page repond normalement.
-                    locked = self.client.get(path)
-                    self.assertEqual(locked.status_code, 302)
-                    self.assertIn("/admin/unlock", locked.headers["Location"])
-                    self._unlock_admin()
                 self.assertEqual(self.client.get(path).status_code, 200)
 
         response = self.client.post(
@@ -410,6 +394,33 @@ class AdminRolesTests(unittest.TestCase):
                     "SELECT id FROM logiciels WHERE nom = 'Outil-Test'"
                 ).fetchone()
             )
+
+    def test_une_connexion_ouvre_toutes_les_entrees_du_menu_admin(self):
+        """Après une seule connexion, chaque lien du menu admin répond 200."""
+        self._login_admin()
+        html = self.client.get("/admin/").get_data(as_text=True)
+        liens = sorted(set(re.findall(r'href="(/admin/[^"#?]*)"', html)))
+        liens = [
+            lien for lien in liens
+            if lien not in ("/admin/login", "/admin/logout")
+        ]
+        self.assertIn("/admin/settings", liens)
+        self.assertGreaterEqual(len(liens), 8)
+        for lien in liens:
+            with self.subTest(lien=lien):
+                response = self.client.get(lien)
+                self.assertEqual(response.status_code, 200, lien)
+                self.assertNotIn(
+                    "/admin/unlock", response.headers.get("Location", "")
+                )
+
+    def test_export_pdf_annonce_les_demandes_d_installation(self):
+        self._login_admin()
+        menu = self.client.get("/admin/").get_data(as_text=True)
+        self.assertIn("Export des demandes d'installation", menu)
+        page = self.client.get("/admin/export-pdf").get_data(as_text=True)
+        self.assertIn("Export des demandes d'installation", page)
+        self.assertIn("uniquement les demandes d'installation", page)
 
     def test_admin_peut_toujours_ecrire_dans_linventaire(self):
         self._login_admin()

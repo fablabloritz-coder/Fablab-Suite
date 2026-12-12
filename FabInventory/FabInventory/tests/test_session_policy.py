@@ -1,11 +1,10 @@
-"""Politique de session FabInventory : 2 h d'inactivité et verrou des réglages.
+"""Politique de session FabInventory : 2 h d'inactivité, sans verrou par page.
 
-C'est exactement la règle des quatre autres applications, fournie par
-`fabsuite_core.auth.init_session_policy` :
+C'est la règle commune fournie par `fabsuite_core.auth.init_session_policy` :
 
 - `FABSUITE_SESSION_IDLE_MINUTES` (120 minutes par défaut, `0` désactive) ;
-- `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 minutes par défaut, `0` désactive) pour
-  la seule zone `/admin/settings`.
+- une seule connexion administrateur ouvre toutes les pages `/admin`, y
+  compris `/admin/settings` : aucun mot de passe n'est redemandé en route.
 
 Les pages courantes, les lectures d'API et les écritures normales ne demandent
 rien. Le brouillon de saisie commun est servi sur les pages FabInventory.
@@ -33,7 +32,6 @@ from tests.support import reset_temp_db  # noqa: E402
 from app import SESSION_IDLE_MESSAGE, app, get_db, init_db  # noqa: E402
 
 IDLE_ENV = "FABSUITE_SESSION_IDLE_MINUTES"
-UNLOCK_ENV = "FABSUITE_ADMIN_UNLOCK_MINUTES"
 PASSWORD = "policy-password"
 
 
@@ -60,11 +58,6 @@ class SessionPolicyTests(unittest.TestCase):
         """Recule l'heure de dernière activité du cookie de test."""
         with self.client.session_transaction() as session:
             session["last_activity"] = time.time() - seconds
-
-    def _age_unlock(self, seconds):
-        """Recule l'heure de déverrouillage des réglages."""
-        with self.client.session_transaction() as session:
-            session["admin_unlocked_at"] = time.time() - seconds
 
     # ── inactivité de la session normale ────────────────────────────────────
 
@@ -103,68 +96,46 @@ class SessionPolicyTests(unittest.TestCase):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/sante").status_code, 200)
         self.assertEqual(self.client.get("/master/new").status_code, 200)
-        # Les réglages sont la seule page qui redemande le mot de passe.
-        locked = self.client.get("/admin/settings")
-        self.assertEqual(locked.status_code, 302)
-        self.assertIn("/admin/unlock", locked.headers["Location"])
-
-    # ── verrou court des réglages ───────────────────────────────────────────
-
-    def test_entree_dans_les_reglages_redemande_le_mot_de_passe(self):
-        response = self.client.get("/admin/settings")
-
-        self.assertEqual(response.status_code, 302)
-        location = response.headers["Location"]
-        self.assertIn("/admin/unlock", location)
-        self.assertIn("next=/admin/settings", location)
-
-        page = self.client.get(location)
-        self.assertEqual(page.status_code, 200)
-        self.assertIn(
-            "Paramètres d'administration", page.get_data(as_text=True)
-        )
-
-    def test_mot_de_passe_incorrect_laisse_la_zone_fermee(self):
-        response = self.client.post(
-            "/admin/unlock", data={"password": "faux", "next": "/admin/settings"}
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Mot de passe incorrect.", response.get_data(as_text=True))
-        self.assertEqual(self.client.get("/admin/settings").status_code, 302)
-
-    def test_mot_de_passe_correct_ouvre_la_zone(self):
-        response = self.client.post(
-            "/admin/unlock",
-            data={"password": PASSWORD, "next": "/admin/settings"},
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/settings", response.headers["Location"])
+        # Les réglages s'ouvrent avec la même connexion que le reste.
         self.assertEqual(self.client.get("/admin/settings").status_code, 200)
 
-    def test_deverrouillage_expire_apres_30_minutes(self):
-        self.client.post(
-            "/admin/unlock",
-            data={"password": PASSWORD, "next": "/admin/settings"},
-        )
-        with mock.patch.dict(os.environ, {UNLOCK_ENV: ""}):
-            self._age_unlock(29 * 60)
-            self.assertEqual(self.client.get("/admin/settings").status_code, 200)
+    # ── toutes les pages admin ouvertes après une seule connexion ───────────
 
-            self._age_unlock(31 * 60)
-            response = self.client.get("/admin/settings")
+    def test_parametres_ouverts_apres_une_seule_connexion(self):
+        response = self.client.get("/admin/settings")
 
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Changer le mot de passe", response.get_data(as_text=True))
+
+    def test_ancien_lien_deverrouillage_ouvre_les_parametres(self):
+        response = self.client.get("/admin/unlock")
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/unlock", response.headers["Location"])
-        # La session normale reste ouverte après le reverrouillage.
-        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(response.headers["Location"], "/admin/settings")
+        page = self.client.get(response.headers["Location"])
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("Mot de passe incorrect.", page.get_data(as_text=True))
 
-    def test_valeur_zero_desactive_le_verrou(self):
-        with mock.patch.dict(os.environ, {UNLOCK_ENV: "0"}):
-            self.assertEqual(self.client.get("/admin/settings").status_code, 200)
+    def test_aucune_page_admin_ne_renvoie_au_deverrouillage(self):
+        for path in (
+            "/admin/",
+            "/admin/masters",
+            "/admin/demandes",
+            "/admin/logiciels",
+            "/admin/profs",
+            "/admin/wiki",
+            "/admin/settings",
+            "/admin/journal",
+            "/admin/export-pdf",
+            "/admin/backup",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, path)
+                self.assertNotIn(
+                    "/admin/unlock", response.headers.get("Location", "")
+                )
 
-    def test_technicien_ne_voit_pas_l_ecran_de_deverrouillage(self):
+    def test_technicien_ne_voit_pas_les_parametres(self):
         with app.app_context():
             db = get_db()
             db.execute(
@@ -184,10 +155,8 @@ class SessionPolicyTests(unittest.TestCase):
 
     # ── lectures et écritures normales ──────────────────────────────────────
 
-    def test_lecture_api_normale_ouverte_apres_verrouillage(self):
+    def test_lecture_api_normale_reste_ouverte(self):
         """Un écran courant qui lit son API reste utilisable."""
-        self._age_unlock(31 * 60)
-
         self.assertEqual(self.client.get("/api/category-stats").status_code, 200)
         self.assertEqual(self.client.get("/api/software").status_code, 200)
         # Une écriture d'inventaire (hors zone) reste ouverte aussi.

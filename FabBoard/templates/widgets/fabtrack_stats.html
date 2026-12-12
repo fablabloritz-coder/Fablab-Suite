@@ -93,6 +93,31 @@
         return Number(value).toLocaleString('fr-FR');
     }
 
+    // Palette d'information de la Suite, commune aux catégories Fabtrack.
+    // L'icône de la ligne est le symbole qui accompagne toujours la couleur.
+    const TYPE_COLORS = {
+        'impression 3d': '#75c4ed',
+        'decoupe laser': '#fea087',
+        'impression papier': '#f9dd70',
+        'atelier bois': '#caade5',
+    };
+    const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+
+    function normaliserNom(value) {
+        return String(value || '').trim().toLocaleLowerCase('fr-FR')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function typeColor(name) {
+        const cle = normaliserNom(name);
+        if (TYPE_COLORS[cle]) return TYPE_COLORS[cle];
+        let hash = 0;
+        for (let i = 0; i < cle.length; i += 1) {
+            hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
+        }
+        return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+    }
+
     function render(stats, fabtrackError) {
         if (fabtrackError) {
             grid.innerHTML = `
@@ -123,15 +148,15 @@
 
         let html = types.map(t => {
             const pct = Math.round((t.count / maxCount) * 100);
-            const color = t.couleur || '#818cf8';
+            const color = typeColor(t.nom);
             return `
-                <div class="type-row" style="border-left-color: ${esc(color)};">
+                <div class="type-row" style="border-left-color: ${color};">
                     <div class="type-icon">${t.icone || '📊'}</div>
                     <div class="type-info">
                         <div class="type-name">${esc(t.nom)}</div>
-                        <div class="type-bar"><div class="type-bar-fill" style="width:${pct}%; background:${esc(color)};"></div></div>
+                        <div class="type-bar"><div class="type-bar-fill" style="width:${pct}%; background:${color};"></div></div>
                     </div>
-                    <div class="type-count">${n(t.count)}</div>
+                    <div class="type-count" style="color:${color};">${n(t.count)}</div>
                 </div>
             `;
         }).join('');

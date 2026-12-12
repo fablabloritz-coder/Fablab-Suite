@@ -628,6 +628,23 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.20.6 — 2026-12-12
+
+#### Données indisponibles avec retour sur place
+
+- Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.
+- Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent.
+
+---
+
+### v3.20.5 — 2026-12-12
+
+#### Page 500 avec message
+
+- La page 500 affiche un message au lieu d'une coquille vide
+
+---
+
 ### v3.20.4 — 2026-12-12
 
 #### Numérotation des slides sans trou

@@ -282,13 +282,16 @@ lieu d'être ignorée.
 | `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
 | `FABSUITE_SESSION_IDLE_MINUTES` | `120` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Les fichiers statiques ne comptent pas comme une activité. |
-| `FABSUITE_ADMIN_UNLOCK_MINUTES` | `30` | Minutes pendant lesquelles les paramètres d'administration restent ouverts après la ressaisie du mot de passe. `0` désactive le verrou. Les pages courantes ne demandent rien. |
 
 ### Limitation des tentatives de connexion
 
 Au cinquième échec depuis la même adresse IP en 15 minutes, la réponse est
 `429` avec `Retry-After` et les tentatives suivantes sont bloquées pendant
 15 minutes. Un succès remet le compteur à zéro.
+
+Une seule connexion administrateur ouvre toutes les pages `/admin`, y compris
+`/admin/settings`. Aucun mot de passe n'est redemandé en cours de session ;
+`FABSUITE_ADMIN_UNLOCK_MINUTES` n'a plus d'effet dans FabInventory.
 
 Par défaut, l'adresse utilisée est celle du pair TCP et `X-Forwarded-For` est
 ignoré. Derrière un reverse proxy, renseigner `TRUSTED_PROXIES` avec l'IP ou le
@@ -302,6 +305,15 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.19.3 — 2026-12-12
+
+#### Données indisponibles avec retour sur place
+
+- Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.
+- Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent.
+
+---
 
 ### v2.19.2 — 2026-12-11
 
@@ -623,7 +635,7 @@ liste, sinon un client peut usurper son adresse.
 - Plugins/options par logiciel : sélectionnables par le professeur lors de la demande.
 - Guides / Wiki : éditeur Markdown par logiciel (guide principal, comptes/licences, dépannage JSON).
 - Gestion des professeurs : création, révocation, régénération de token, lien copiable.
-- Export PDF des demandes pour préparer les installations masters.
+- Export des demandes d'installation (page imprimable) pour préparer les installations masters.
 - Anti-doublon : pas de deuxième demande en cours pour le même logiciel.
 - Données de départ : compte admin par défaut et pack de base (VLC, 7-Zip, SumatraPDF).
 - Migrations SQLite idempotentes : 8 nouvelles tables sans rupture de la base existante.

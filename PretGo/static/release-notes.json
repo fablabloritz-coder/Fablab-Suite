@@ -1,6 +1,29 @@
 {
   "history": [
     {
+      "version": "1.33.15",
+      "date": "2026-12-12",
+      "title": "Tournée et import Pronote",
+      "notes": [
+        "La page Tournée s'affiche immédiatement avec le dernier résultat enregistré, sans appel Pronote au chargement",
+        "Le bouton Interroger Pronote / Rafraîchir la tournée lance la requête, remplace les données et conserve les anciennes en cas d'erreur",
+        "Le widget FabBoard lit uniquement les données enregistrées ; aucune tâche de fond n'interroge Pronote",
+        "L'import CSV ou Pronote prépare un aperçu : chaque différence est une ligne avec la valeur actuelle et la valeur proposée.",
+        "La valeur actuelle reste choisie par défaut ; les actions de masse permettent de tout garder ou de tout prendre, pour toute la liste ou la sélection.",
+        "Un départ avec un prêt en cours ou une réservation à venir reste bloqué et la liste des prêts concernés est affichée.",
+        "Après application, un compte rendu et une trace détaillée sont conservés ; la classe historique des prêts n'est pas modifiée.",
+        "Si Pronote est illisible, aucune ligne n'est appliquée et la cause est affichée."
+      ]
+    },
+    {
+      "version": "1.33.14",
+      "date": "2026-12-12",
+      "title": "Page 500 lisible sans base",
+      "notes": [
+        "Page 500 lisible quand la base est injoignable"
+      ]
+    },
+    {
       "version": "1.33.13",
       "date": "2026-12-12",
       "title": "L'historique affiche la catégorie longue durée",
@@ -763,5 +786,5 @@
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.2"
     }
   ],
-  "_source": "manuel"
+  "_source": "git"
 }

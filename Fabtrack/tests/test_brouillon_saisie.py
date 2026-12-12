@@ -52,6 +52,17 @@ class BrouillonSaisieTests(unittest.TestCase):
         self.assertIn("Saisie restauree", page.replace("é", "e"))
         self.assertIn("FabSuiteBrouillon", page)
 
+    def test_l_identifiant_de_mission_survit_au_brouillon(self):
+        """Après reconnexion, le formulaire reste en modification."""
+        page = self.client.get("/missions/").get_data(as_text=True)
+        self.assertIn('id="missionId" data-draft-keep', page)
+        self.assertIn('id="missionRequestToken" data-draft-keep', page)
+        self.assertIn("fabsuite:brouillon-restaure", page)
+        # Un seul envoi à la fois, et un jeton stable pour le serveur.
+        self.assertIn('id="missionSaveBtn"', page)
+        self.assertIn("btn.disabled", page)
+        self.assertIn("request_token", page)
+
     def test_le_brouillon_ne_garde_pas_les_mots_de_passe(self):
         page = self.client.get("/missions/").get_data(as_text=True)
         # La liste d'exclusion du script couvre le champ mot de passe.

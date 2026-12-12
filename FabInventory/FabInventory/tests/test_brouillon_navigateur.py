@@ -1,9 +1,9 @@
-"""Preuve navigateur : saisie restaurée et réglages verrouillés.
+"""Preuve navigateur : saisie restaurée et administration ouverte d'un coup.
 
 Ce test démarre un vrai serveur FabInventory puis pilote Chromium. Il remplit
 une fiche master, provoque l'expiration de la session, se reconnecte, vérifie
-que la saisie revient, puis entre dans les paramètres et vérifie que le mot de
-passe est redemandé.
+que la saisie revient, puis ouvre les paramètres et l'export sans redemander le
+mot de passe.
 
 Il n'est pas lancé par défaut :
 
@@ -29,8 +29,9 @@ os.environ["ADMIN_PASSWORD"] = "e2e-password"
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
-_ROOT = os.path.dirname(os.path.dirname(_APP_DIR))
-CAPTURES = os.path.join(_ROOT, "captures", "brouillon-fabinventory")
+CAPTURES = os.path.join(
+    _APP_DIR, "docs", "captures", "beta-2026-12-12"
+)
 
 try:
     from playwright.sync_api import sync_playwright
@@ -53,9 +54,12 @@ def _chromium_du_cache():
     if not os.path.isdir(base):
         return None
     for nom in sorted(os.listdir(base), reverse=True):
-        chemin = os.path.join(base, nom, "chrome-linux", "chrome")
-        if nom.startswith("chromium-") and os.path.exists(chemin):
-            return chemin
+        if not nom.startswith("chromium-"):
+            continue
+        for sous_dossier in ("chrome-linux", "chrome-linux64"):
+            chemin = os.path.join(base, nom, sous_dossier, "chrome")
+            if os.path.exists(chemin):
+                return chemin
     return None
 
 
@@ -84,9 +88,15 @@ class BrouillonFabInventoryTests(unittest.TestCase):
             if not chrome:
                 cls._playwright.stop()
                 raise unittest.SkipTest("chromium introuvable")
-            cls.browser = cls._playwright.chromium.launch(
-                executable_path=chrome, args=["--no-sandbox"]
-            )
+            try:
+                cls.browser = cls._playwright.chromium.launch(
+                    executable_path=chrome, args=["--no-sandbox"]
+                )
+            except Exception:
+                cls._playwright.stop()
+                raise unittest.SkipTest(
+                    "chromium introuvable (bibliothèques système manquantes)"
+                )
 
     @classmethod
     def tearDownClass(cls):
@@ -166,27 +176,24 @@ class BrouillonFabInventoryTests(unittest.TestCase):
                 full_page=True,
             )
 
-            # La zone des réglages redemande le mot de passe.
+            # La même connexion ouvre les réglages, sans ressaisie.
             page.goto(self.base + "/admin/settings")
-            page.wait_for_url("**/admin/unlock**", timeout=20000)
-            self.assertIn("Paramètres d'administration", page.content())
+            page.wait_for_load_state("networkidle")
+            self.assertNotIn("/admin/unlock", page.url)
+            self.assertIn("Changer le mot de passe", page.content())
             page.screenshot(
-                path=os.path.join(CAPTURES, "3-verrou-parametres.png"),
+                path=os.path.join(CAPTURES, "05-fabinventory-parametres-ouverts.png"),
                 full_page=True,
             )
 
-            # Mauvais mot de passe : la zone reste fermée.
-            page.fill('input[name="password"]', "faux")
-            page.click("button[type=submit]")
+            # L'export annonce clairement qu'il ne traite que les demandes.
+            page.goto(self.base + "/admin/export-pdf")
             page.wait_for_load_state("networkidle")
-            self.assertIn("Mot de passe incorrect.", page.content())
-            self.assertIn("/admin/unlock", page.url)
-
-            # Bon mot de passe : la page demandée revient.
-            page.fill('input[name="password"]', PASSWORD)
-            page.click("button[type=submit]")
-            page.wait_for_url("**/admin/settings", timeout=20000)
-            self.assertIn("Changer le mot de passe", page.content())
+            self.assertIn("Export des demandes d'installation", page.content())
+            page.screenshot(
+                path=os.path.join(CAPTURES, "06-fabinventory-export-demandes.png"),
+                full_page=True,
+            )
 
             # Une écriture pleine page réussie efface son brouillon.
             page.goto(self.base + "/master/new")

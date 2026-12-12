@@ -112,8 +112,9 @@ liste ce qui reste à faire, pas l'historique du matin.
 Elle affiche les quatre rubriques utiles sur téléphone : **Tournée** (groupée
 par créneau puis par salle), **Hors tournée — pause**, **Hors tournée — EPS**
 et **Personnel**. Le compteur de requêtes Pronote reste discret en haut de
-page. Le bouton **Rafraîchir** recharge la même date et la même plage ;
-« Revenir à maintenant » reprend l'heure courante.
+page. Le bouton **Interroger Pronote** (ou **Rafraîchir la tournée** quand des
+données existent) lance la requête pour la date, l'heure et la plage affichées,
+puis remplace les données ; « Revenir à maintenant » reprend l'heure courante.
 
 **Pause méridienne et EPS** ne rendent plus une case vide : la fiche propose
 un lieu **déduit**, jamais une certitude. Une pause avec une salle indiquée
@@ -177,11 +178,17 @@ salle, le lieu de repli du personnel, et **l'export ou l'import** du JSON
 standard (validé puis enregistré, sans aucune écriture Pronote). Le fichier de
 repli reste modifiable à la main pour un dépôt/versionnement.
 
-Le résultat est gardé **5 minutes en mémoire** (`CACHE_TTL_SECONDS` dans
-`tournee_service.py`) avec la date et l'heure dans la clé. Une erreur Pronote
-est conservée 30 secondes pour éviter de relancer une connexion bloquée à
-chaque clic. Un seul calcul Pronote est exécuté à la fois ; les autres
-requêtes attendent le cache.
+La page **ne déclenche aucun appel Pronote au chargement** : elle lit le
+dernier résultat enregistré dans la table `parametres` (clé
+`tournee_derniere_donnee`, module `tournee_snapshot.py`) et s'affiche
+immédiatement. Sans résultat, elle explique qu'il faut appuyer sur le bouton.
+Seul le bouton interroge Pronote, pour la date, l'heure et la plage du
+formulaire ; un seul calcul à la fois, borné à 25 secondes. Le nouveau
+résultat **remplace** l'ancien, sans doublon, et reste disponible après un
+redémarrage. En cas d'échec, le message est conservé
+(`tournee_derniere_erreur`) et les anciennes données restent affichées
+jusqu'au prochain succès. Le widget FabBoard lit uniquement cet instantané via
+`/api/fabsuite/tournee` ; aucune tâche de fond ne lance Pronote.
 
 La connexion se configure désormais dans **Réglages → Connexion Pronote**
 (`/admin/reglages#section-pronote`), accessible aux administrateurs : URL,
@@ -227,13 +234,14 @@ PRONOTE_SPACE=viescolaire
 `pronotepy` et ses dépendances sont dans `PretGo/requirements.txt` ; après une
 mise à jour, reconstruire l'image (`docker compose up -d --build pretgo`).
 
-**Si Pronote est absent, mal configuré ou injoignable**, la page répond toujours
-(HTTP 200) avec le message « Pronote injoignable, tournée indisponible. » ;
-le reste de PretGo continue de fonctionner. La tournée lit la base PretGo en
-SQLite **`mode=ro`** et n'écrit aucune trace, aucun audit et aucune ligne dans
-la base. Le calcul de la tournée ne fait que lire ; seuls les réglages
-explicitement enregistrés depuis la page (disposition, lieu de repli) écrivent
-dans `parametres`, sans modifier le schéma.
+**Si Pronote est absent, mal configuré ou injoignable**, le bouton affiche un
+message compréhensible (cause et action possible) et les données déjà
+enregistrées restent visibles ; la page, elle, répond toujours (HTTP 200)
+sans appeler Pronote. Le reste de PretGo continue de fonctionner. Le calcul de
+la tournée lit la base PretGo en SQLite **`mode=ro`** et n'écrit aucune trace,
+aucun audit. Seuls le bouton (dernier résultat et dernière erreur), les
+réglages explicitement enregistrés depuis la page (disposition, lieu de
+repli) écrivent dans `parametres`, sans modifier le schéma.
 
 ### Annuaire et synchro Pronote
 
@@ -965,6 +973,32 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.33.15 — 2026-12-12
+
+#### Tournée affichée depuis la base
+
+- La page Tournée s'affiche immédiatement avec le dernier résultat enregistré, sans appel Pronote au chargement
+- Le bouton Interroger Pronote / Rafraîchir la tournée lance la requête, remplace les données et conserve les anciennes en cas d'erreur
+- Le widget FabBoard lit uniquement les données enregistrées ; aucune tâche de fond n'interroge Pronote
+
+#### L'import Pronote ne remplace plus rien sans accord
+
+- L'import CSV ou Pronote prépare un aperçu : chaque différence est une ligne avec la valeur actuelle et la valeur proposée.
+- La valeur actuelle reste choisie par défaut ; les actions de masse permettent de tout garder ou de tout prendre, pour toute la liste ou la sélection.
+- Un départ avec un prêt en cours ou une réservation à venir reste bloqué et la liste des prêts concernés est affichée.
+- Après application, un compte rendu et une trace détaillée sont conservés ; la classe historique des prêts n'est pas modifiée.
+- Si Pronote est illisible, aucune ligne n'est appliquée et la cause est affichée.
+
+---
+
+### v1.33.14 — 2026-12-12
+
+#### Page 500 lisible sans base
+
+- Page 500 lisible quand la base est injoignable
+
+---
 
 ### v1.33.13 — 2026-12-12
 

@@ -11,6 +11,13 @@
     padding: 0;
     overflow: hidden;
     font-family: var(--app-font-family, 'Inter'), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+    /* Couleurs d'information de la Suite. Contraste sur l'encre :
+       bleu 9,50:1, violet 9,28:1, corail 9,26:1, jaune 13,64:1. */
+    --fb-info-blue: #75c4ed;
+    --fb-info-violet: #caade5;
+    --fb-info-coral: #fea087;
+    --fb-info-yellow: #f9dd70;
 }
 
 /* ========== CONTENEUR PRINCIPAL ========== */
@@ -65,6 +72,58 @@
 
 .dashboard-tv.status-banner-active #dashboard-container {
     padding-top: var(--status-banner-height, 0px);
+}
+
+/* ========== DONNÉES INDISPONIBLES ========== */
+/*
+ * Message global au-dessus des slides, sous l'overlay prioritaire. Il reste
+ * visible tant que le chargement échoue et propose de réessayer sur place.
+ */
+.data-unavailable {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 950;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.1rem;
+    background: rgba(120, 53, 15, 0.97);
+    border-bottom: 2px solid #f59e0b;
+    color: #fffbeb;
+    font-size: clamp(0.9rem, calc(1.5 * var(--lw, 1vw)), 1.4rem);
+    line-height: 1.3;
+}
+
+.data-unavailable[hidden] {
+    display: none;
+}
+
+.data-unavailable i {
+    color: #fbbf24;
+    flex: 0 0 auto;
+}
+
+.data-unavailable span {
+    flex: 1 1 20rem;
+}
+
+.data-unavailable-retry {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid #fffbeb;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: #fffbeb;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.data-unavailable-retry:disabled {
+    opacity: 0.6;
+    cursor: progress;
 }
 
 /* ========== ORIENTATION PAR ÉCRAN ========== */
@@ -368,7 +427,16 @@ html {
 /* ========== COMPTEURS ========== */
 .widget-compteurs { padding: 0; }
 
-.compteurs-grid,
+.compteurs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+    padding: 0.9rem 1.1rem;
+    flex: 1;
+    align-content: stretch;
+}
+
 .fabtrack-stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
@@ -384,15 +452,28 @@ html {
     border-radius: 8px;
     padding: 0.9rem 0.5rem;
     text-align: center;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    container-type: inline-size;
 }
+
+/* Une couleur par information, toujours accompagnée d'une icône. */
+.compteur-item--interventions { --compteur-color: var(--fb-info-blue); }
+.compteur-item--filament { --compteur-color: var(--fb-info-violet); }
+.compteur-item--surface { --compteur-color: var(--fb-info-coral); }
+.compteur-item--feuilles { --compteur-color: var(--fb-info-yellow); }
 
 .compteur-value {
     font-size: 1.7rem;
     font-weight: 700;
-    color: #818cf8;
+    color: var(--compteur-color, var(--fb-info-blue));
     line-height: 1.1;
     margin-bottom: 0.35rem;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .compteur-label {
@@ -401,6 +482,19 @@ html {
     text-transform: uppercase;
     letter-spacing: 0.04em;
     font-weight: 600;
+    line-height: 1.35;
+}
+
+.compteur-label i {
+    color: var(--compteur-color, var(--fb-info-blue));
+    margin-right: 0.15rem;
+}
+
+.compteur-sub {
+    font-size: 0.6rem;
+    color: #64748b;
+    margin-top: 0.2rem;
+    line-height: 1.3;
 }
 
 /* ========== LISTES ========== */
@@ -422,7 +516,7 @@ html {
 .activite-item {
     background: #0f172a;
     border: 1px solid #1e293b;
-    border-left: 3px solid #818cf8;
+    border-left: 3px solid var(--activite-color, var(--fb-info-blue));
     border-radius: 6px;
     padding: 0.7rem 0.9rem;
 }
@@ -432,6 +526,16 @@ html {
     color: #e2e8f0;
     font-size: 0.82rem;
     margin-bottom: 0.25rem;
+}
+
+/* Symbole de catégorie : la couleur ne porte jamais l'information seule. */
+.activite-type-dot {
+    display: inline-block;
+    width: 0.46rem;
+    height: 0.46rem;
+    border-radius: 50%;
+    margin-right: 0.4rem;
+    vertical-align: 0.05em;
 }
 
 .activite-meta {
@@ -608,39 +712,39 @@ html {
 }
 
 /* ========== SLIDE INDICATORS ========== */
+/* Points de position : toujours visibles, sans barre ni fond. */
 .slide-indicator {
     position: fixed;
     bottom: 1rem;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 0.5rem;
+    align-items: center;
+    gap: 0.4rem;
     z-index: 1000;
-    padding: 0.4rem 0.8rem;
-    background: rgba(11, 17, 32, 0.85);
-    backdrop-filter: blur(8px);
-    border: 1px solid #1e293b;
-    border-radius: 16px;
+    padding: 0.35rem 0.5rem;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    pointer-events: none;
 }
 
 .slide-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #1e293b;
-    border: 1px solid #334155;
-    transition: all 0.3s ease;
-    cursor: pointer;
-}
-
-.slide-dot:hover {
-    background: #334155;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(226, 232, 240, 0.4);
+    border: 1px solid rgba(226, 232, 240, 0.28);
+    /* Anneau sombre : les points restent visibles sur un fond de slide clair. */
+    box-shadow: 0 0 0 1px rgba(11, 17, 32, 0.62);
+    transition: width 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .slide-dot.active {
-    background: #818cf8;
-    border-color: #818cf8;
-    box-shadow: 0 0 6px rgba(129, 140, 248, 0.5);
+    width: 18px;
+    background: var(--fb-info-violet);
+    border-color: var(--fb-info-violet);
+    box-shadow: 0 0 0 1px rgba(11, 17, 32, 0.62);
 }
 
 /* ========== SCROLLBAR ========== */
@@ -695,9 +799,11 @@ html {
 
 /* --- Tailles texte (uniquement quand --ws est défini) --- */
 .dashboard-widget[class*="widget-scale-"] h3 { font-size: calc(0.85rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .compteur-value { font-size: calc(1.7rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .compteur-label { font-size: calc(0.68rem * var(--ws)); }
-.dashboard-widget[class*="widget-scale-"] .compteur-sub { font-size: calc(0.6rem * var(--ws)); }
+/* 2×2 + échelle : plafonner les textes à la largeur de la carte évite le
+   chevauchement des valeurs longues (3,184 m²) aux échelles 2× à 4×. */
+.dashboard-widget[class*="widget-scale-"] .compteur-value { font-size: min(calc(1.7rem * var(--ws)), 19cqw); }
+.dashboard-widget[class*="widget-scale-"] .compteur-label { font-size: min(calc(0.68rem * var(--ws)), 7.5cqw); }
+.dashboard-widget[class*="widget-scale-"] .compteur-sub { font-size: min(calc(0.6rem * var(--ws)), 6.5cqw); }
 .dashboard-widget[class*="widget-scale-"] .activite-titre { font-size: calc(0.82rem * var(--ws)); }
 .dashboard-widget[class*="widget-scale-"] .activite-meta { font-size: calc(0.75rem * var(--ws)); }
 .dashboard-widget[class*="widget-scale-"] .machine-name { font-size: clamp(0.7rem, calc(0.8rem * var(--ws)), 1.4rem); }
@@ -997,7 +1103,7 @@ html {
 @media (max-width: 768px) {
     .slide-indicator {
         bottom: 0.5rem;
-        padding: 0.3rem 0.6rem;
+        padding: 0.3rem 0.5rem;
     }
 }
 
