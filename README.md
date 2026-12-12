@@ -349,22 +349,25 @@ pip install eel paramiko
 python fabsuite_ssh_gui.py
 ```
 
-### Canal beta (test a cote du stable)
+### Flux de branches : `beta` avant `main`
 
-Le GUI (2.17) propose **Installer la beta** et **Revenir au stable** dans la
-vue **Canal beta** du menu lateral. La beta vit dans
-`$HOME/fablab-suite-beta`, sur les ports du stable + 100, avec sa propre copie
-des bases. Le dossier stable, ses donnees et ses services ne sont pas modifies.
-La vue affiche aussi le commit deploye dans chaque dossier et l'etat des cinq
-apps, repris des controles de conteneurs du journal de sante.
+`main` est la version stable. `beta` est la branche d'integration ou l'on
+teste avant de livrer.
 
-GitHub supprime la branche `beta` apres chaque fusion de PR. Le canal beta ne
-se bloque plus pour autant : quand elle manque, le GUI demande « la branche
-beta n'existe pas, installer depuis `main` ? ». S'il accepte, l'operateur
-obtient le code de `main` dans le dossier beta, sur les ports +100, sans
-toucher au stable. Le fichier beta indique alors `GIT_BRANCH=main`.
+```
+chantier -> PR vers beta -> la beta installe beta -> Steven valide
+         -> PR beta -> main -> tag et release sur main
+```
 
-| | Stable | Beta |
+- Une PR de travail vise `beta`, jamais `main`.
+- Le canal beta installe la branche `beta` (ports +100, donnees separees).
+- Apres validation, `beta` remonte dans `main` par une PR `beta -> main`.
+- Les versions, tags et releases se posent uniquement sur `main`.
+- **Avant un chantier**, remettre `beta` sur le `main` a jour (avance rapide).
+  Une beta en retard ou divergente est refusee : le GUI donne la cause et
+  l'action « mettre beta a jour », sans rien installer.
+
+| | Stable (`main`) | Beta (`beta`) |
 |---|---|---|
 | Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
 | Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) ou bouton GUI |

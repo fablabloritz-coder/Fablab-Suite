@@ -1,6 +1,6 @@
 """Canal beta FabLab Suite — logique pure, testable hors serveur.
 
-Le canal beta installe le code de ``main`` dans ``$HOME/fablab-suite-beta``.
+Le canal beta installe le code de ``beta`` dans ``$HOME/fablab-suite-beta``.
 Le dossier stable ``$HOME/fablab-suite`` n'est jamais modifie : la beta a sa
 propre copie des donnees, ses ports (ceux du stable + 100) et ses conteneurs.
 ``fabsuite_beta.sh`` execute les operations Docker sur le serveur ; ce module
@@ -12,10 +12,10 @@ import secrets
 
 BETA_DIRNAME = "fablab-suite-beta"
 BETA_BRANCH = "beta"
-# Source unique du code beta : `main`, mise a jour par les fusions de PR. La
-# branche distante `beta` n'est plus lue : elle se figeait entre deux fusions,
-# et la beta installait du code plus ancien que le stable (panne du 11/12/2026).
-BRANCHE_SOURCE = "main"
+# Source du code beta : la branche `beta`, integration des PR. `main` reste
+# la version stable. Une beta en retard ou divergente est refusee avant toute
+# installation (voir ``refus``).
+BRANCHE_SOURCE = "beta"
 PORT_OFFSET = 100
 
 # Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
@@ -153,7 +153,7 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
     Les valeurs partagees (jeton PretGo, fuseau, secret Flask) sont reprises.
     Les ports, les chemins de donnees, les URLs inter-apps et le SSO sont
     remplaces : la beta ne doit jamais ecrire dans le stable ni s'y connecter.
-    ``branche`` est celle reellement installee (``main``) : le GUI affiche
+    ``branche`` est celle reellement installee (``beta``) : le GUI affiche
     ainsi la vraie source.
     """
     ports = beta_ports(texte_env_stable)
@@ -209,11 +209,9 @@ def parse_preflight(sortie):
 
 
 def branche_a_installer(faits):
-    """Branche dont part la beta : toujours ``main``, source unique du code.
+    """Branche dont part la beta : toujours ``beta``, integration des PR.
 
-    La branche distante `beta` n'est plus lue. Son retard ne peut donc plus
-    faire installer du code plus ancien que le stable, et son absence ne
-    change rien. ``faits`` reste dans la signature pour les appelants.
+    ``faits`` reste dans la signature pour les appelants.
     """
     return BRANCHE_SOURCE
 
@@ -264,7 +262,7 @@ def refus(faits):
         return (
             "Bêta impossible : réseau ou branche inaccessible",
             "CAUSE : le serveur ne joint pas le dépôt GitHub, ou la branche "
-            "main n'existe pas sur le dépôt.\n\n"
+            "beta n'existe pas sur le dépôt.\n\n"
             "ACTION : vérifie la connexion Internet du serveur, puis relance "
             "« Installer la bêta ». Rien n'a été modifié.",
         )
@@ -287,6 +285,33 @@ def refus(faits):
             "dépôt git ni de docker-compose.yml reconnu.\n\n"
             "ACTION : choisis un autre dossier dans « Dossiers ». Ce dossier "
             "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
+        )
+    etat_branche = faits.get("beta_branche_etat", "")
+    if etat_branche in ("en_retard", "divergente", "beta_absente"):
+        retard = faits.get("beta_retard_commits") or "?"
+        avance = faits.get("beta_avance_commits") or "?"
+        if etat_branche == "beta_absente":
+            return (
+                "Bêta impossible : la branche beta n'existe pas",
+                "CAUSE : la branche beta n'existe pas sur le dépôt GitHub.\n\n"
+                "ACTION : crée la branche beta depuis main sur GitHub, puis "
+                "relance « Installer la bêta ». Rien n'a été installé.",
+            )
+        if etat_branche == "divergente":
+            return (
+                "Bêta impossible : beta a divergé de main",
+                f"CAUSE : beta contient {avance} commit(s) absents de main et "
+                f"il lui manque {retard} commit(s) de main.\n\n"
+                "ACTION : sur GitHub, ouvre une PR de main vers beta et "
+                "fusionne-la (ou fusionne main dans beta), puis relance "
+                "« Installer la bêta ». Rien n'a été installé.",
+            )
+        return (
+            "Bêta impossible : beta est en retard sur main",
+            f"CAUSE : il manque {retard} commit(s) de main dans beta.\n\n"
+            "ACTION : sur GitHub, ouvre une PR de main vers beta et "
+            "fusionne-la, puis relance « Installer la bêta ». "
+            "Rien n'a été installé.",
         )
     ports = faits.get("beta_ports", "ok")
     if str(ports).startswith("injoignable"):
