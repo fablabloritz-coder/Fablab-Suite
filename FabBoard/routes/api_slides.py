@@ -304,6 +304,18 @@ def update_slide(id):
         db.close()
 
 
+def _compacter_ordre(db):
+    """Renumérote les slides de 1 à N dans l'ordre courant.
+
+    `ordre` sert au tri : sans ce compactage, supprimer la slide du milieu
+    laissait la suite 1, 3, 4 dans l'API et dans l'écran.
+    """
+    lignes = db.execute('SELECT id FROM slides ORDER BY ordre, id').fetchall()
+    for index, ligne in enumerate(lignes, start=1):
+        db.execute(
+            'UPDATE slides SET ordre = ? WHERE id = ?', (index, ligne['id']))
+
+
 @bp.route('/api/slides/<int:id>', methods=['DELETE'])
 def delete_slide(id):
     """Supprime une slide."""
@@ -320,6 +332,7 @@ def delete_slide(id):
             }), 400
 
         db.execute('DELETE FROM slides WHERE id = ?', (id,))
+        _compacter_ordre(db)
         # Supprimer une slide de repli ne doit pas laisser un identifiant mort.
         db.execute(
             "UPDATE parametres SET valeur = '0' "

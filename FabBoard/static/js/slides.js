@@ -353,7 +353,9 @@ function renderSlidesList() {
                 const nom = safeEscape(slide.nom || 'Sans nom');
                 const layoutNom = slide.layout_nom || 'Gabarit';
                 const temps = slide.temps_affichage || 30;
-                const ordre = slide.ordre || '';
+                // Le numéro suit la position affichée : un champ stocké
+                // gardait un trou (1, 3) après une suppression.
+                const ordre = index + 1;
                 const ecran = ecranDeSlide(slide);
                 const planningBadge = planningConfigure(slide)
                     ? '<span><i class="bi bi-calendar-check"></i> Planifiée</span>'
