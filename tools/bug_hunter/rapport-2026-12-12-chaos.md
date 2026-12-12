@@ -133,20 +133,20 @@ python3 tools/bug_hunter/hunter.py --apps fabtrack --modes chaos --chaos base_in
 python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_injoignable --graine 20261213 --largeurs 1366
 ```
 
-## En attente d'une décision de Steven
+## Suites décidées
 
-- **Import Pronote** : un réimport écrase la classe modifiée à la main (B1). Choisir la règle : garder la valeur manuelle, ou la remplacer seulement si Pronote change. Non corrigé.
-- **JSON corrompu (FabTrack, FabInventory, FabBoard)** : les pages continuent de s'afficher, mais une erreur console reste visible (B2 à B5). Décider si un message global « données indisponibles » doit être ajouté, ou si l'erreur console suffit au diagnostic.
-- **Réponse lente FabBoard** : six appels API finissent en HTTP 500 quand la réponse est retardée de 4 s (B6). À confirmer sur le serveur réel avant de corriger : cela peut venir de l'injection du chasseur, pas de l'application.
-- **Protection de `beta`** : la commande de protection n'est pas encore passée (le jeton de cette mission ne modifie pas les protections). Les PR vers `beta` sont donc contrôlées par la CI, sans blocage de fusion.
-- **Notes de version** : les correctifs ne changent ni `APP_VERSION` ni les notes, comme demandé. La CI « Notes de version en attente » peut donc rester rouge tant que Steven n'a pas décidé la version de sortie.
+- **Import Pronote** : un réimport écrase la classe modifiée à la main (B1). Steven a tranché la règle : un choix par différence détectée, valeur manuelle conservée par défaut. Non corrigé ici ; c'est l'objet du chantier suivant.
+- **JSON corrompu (FabTrack, FabInventory, FabBoard)** : corrigé (B2 à B5). Un message global « Données indisponibles » en français et un bouton « Réessayer » relancent le chargement sans recharger la page. Une PR dédiée vise `beta`, avec un test par application et une capture.
+- **Réponse lente FabBoard** : rien n'est corrigé pour l'instant (B6). À vérifier sur le vrai serveur avant de conclure : les six HTTP 500 peuvent venir de l'injection du chasseur, pas de l'application.
+- **Protection de `beta`** : elle est active depuis le matin. Elle exige « unittest (racine) », « unittest FabInventory » et « Cinq scénarios Playwright », plus la condition d'être à jour sur `main`. Si le jeton de la mission ne la lit pas, c'est une limite de droits, pas une absence.
+- **Notes de version** : chaque application corrigée reçoit un bump patch et sa note (PretGo 1.33.14, FabTrack 2.24.6, FabBoard 3.20.5). Aucun tag et aucune release ne sont posés : la publication reste à la validation de Steven.
 
 ## Flux `beta` vu de l'intérieur
 
 - `beta` était à `e924639`, identique à `main` au départ. Les quatre PR visent bien `beta` : #316 (chasseur), #317, #318 et #319 (pages 500).
 - Obstacle : le clone local n'avait pas de branche `beta` (seulement `origin/main`) ; il a fallu `git fetch origin beta:beta`. À prévoir dans le poste qui ouvre les PR.
-- La protection de `beta` n'est pas active : le jeton de cette mission ne modifie pas les protections. Rien ne bloque une fusion hors CI.
-- CI des PR de correction : `unittest (racine)` échoue sur le contrôle « Notes de version en attente », car les correctifs ne changent ni version ni notes (consigne de la mission). Les autres contrôles passent.
+- La protection de `beta` est active : trois contrôles obligatoires et la condition d'être à jour sur `main`. Le jeton de la mission ne lit pas cette configuration (limite de droits), mais elle bloque bien les fusions tant que les contrôles ne sont pas verts.
+- CI des PR de correction : le contrôle « Notes de version en attente » a exigé un bump patch par application. Après le bump et les notes, `unittest (racine)`, `unittest FabInventory`, PowerShell, Parc 500 et Playwright passent.
 - CI de la PR chasseur : `unittest (racine)`, `unittest FabInventory` et le contrôle PowerShell passent ; les scénarios Playwright restent à confirmer.
 - Les tests des trois applications ont été lancés localement (ils ne font pas partie de la CI de ces applications) ; voir la section « Corrigés ».
 
@@ -163,9 +163,9 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - **Obtenu** : Classe après réimport : 990 DNM3.
 - **Capture** : [01-un-import-pronote-crase-une-classe-chang-e-la-main.png](captures/2026-12-12-chaos/01-un-import-pronote-crase-une-classe-chang-e-la-main.png)
 - **Fichier probable** : `routes/personnes.py`
-- **Correctif noté (non appliqué)** : Ne pas écraser une valeur modifiée manuellement.
+- **Suivi** : non corrigé ici. Steven a tranché la règle (un choix par différence détectée, valeur manuelle conservée par défaut) ; le correctif ouvre le chantier suivant.
 
-### B2 — Panne json_corrompu : erreur console non gérée
+### B2 — Panne json_corrompu : message « Données indisponibles » ajouté
 
 - **Application** : fabtrack
 - **Écran** : Chaos — JSON corrompu
@@ -176,10 +176,10 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - **Obtenu** : Première erreur : Erreur: SyntaxError: Unexpected end of JSON input
 - **Capture** : [02-panne-json-corrompu-erreur-console-non-g-r-e.png](captures/2026-12-12-chaos/02-panne-json-corrompu-erreur-console-non-g-r-e.png)
 - **Fichier probable** : `static/js/`
-- **Correctif noté (non appliqué)** : Traiter l'échec de parse JSON et prévenir l'utilisateur.
+- **Correctif appliqué** : bandeau « Données indisponibles » et bouton « Réessayer » qui relance le chargement sans recharger la page.
 - **Commande** : `python3 tools/bug_hunter/hunter.py --apps fabtrack --modes chaos --chaos json_corrompu --graine 20261213 --largeurs 1366`
 
-### B3 — Panne json_corrompu : erreur console non gérée
+### B3 — Panne json_corrompu : message « Données indisponibles » ajouté
 
 - **Application** : fabinventory
 - **Écran** : Chaos — JSON corrompu
@@ -190,10 +190,10 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - **Obtenu** : Première erreur : Failed to load category stats: SyntaxError: Unexpected end of JSON input
 - **Capture** : [03-panne-json-corrompu-erreur-console-non-g-r-e.png](captures/2026-12-12-chaos/03-panne-json-corrompu-erreur-console-non-g-r-e.png)
 - **Fichier probable** : `static/js/`
-- **Correctif noté (non appliqué)** : Traiter l'échec de parse JSON et prévenir l'utilisateur.
+- **Correctif appliqué** : bandeau « Données indisponibles » et bouton « Réessayer » qui relance le chargement sans recharger la page.
 - **Commande** : `python3 tools/bug_hunter/hunter.py --apps fabinventory --modes chaos --chaos json_corrompu --graine 20261213 --largeurs 1366`
 
-### B4 — Panne json_corrompu : erreur console non gérée
+### B4 — Panne json_corrompu : message « Données indisponibles » ajouté
 
 - **Application** : fabboard
 - **Écran** : Chaos — JSON corrompu
@@ -206,10 +206,10 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
     at async loadThemeSettings (http://127.0.0.1:60305/static/js/dashboard.js?v=3.
 - **Capture** : [04-panne-json-corrompu-erreur-console-non-g-r-e.png](captures/2026-12-12-chaos/04-panne-json-corrompu-erreur-console-non-g-r-e.png)
 - **Fichier probable** : `static/js/`
-- **Correctif noté (non appliqué)** : Traiter l'échec de parse JSON et prévenir l'utilisateur.
+- **Correctif appliqué** : bandeau « Données indisponibles » et bouton « Réessayer » qui relance le chargement sans recharger la page.
 - **Commande** : `python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos json_corrompu --graine 20261213 --largeurs 1366`
 
-### B5 — Panne json_corrompu : erreur console non gérée
+### B5 — Panne json_corrompu : message « Données indisponibles » ajouté
 
 - **Application** : fabboard
 - **Écran** : Chaos — JSON corrompu
@@ -220,7 +220,7 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - **Obtenu** : Première erreur : Erreur API /api/theme: SyntaxError: Unexpected end of JSON input
 - **Capture** : [05-panne-json-corrompu-erreur-console-non-g-r-e.png](captures/2026-12-12-chaos/05-panne-json-corrompu-erreur-console-non-g-r-e.png)
 - **Fichier probable** : `static/js/`
-- **Correctif noté (non appliqué)** : Traiter l'échec de parse JSON et prévenir l'utilisateur.
+- **Correctif appliqué** : bandeau « Données indisponibles » et bouton « Réessayer » qui relance le chargement sans recharger la page.
 - **Commande** : `python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos json_corrompu --graine 20261213 --largeurs 1024`
 
 ### B6 — Panne reponse_lente : erreurs dans la console
@@ -236,6 +236,7 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
     at async loadThemeSettings (http://127.0.0.1:53661/static/js/dashboard.js?v=3.
 - **Capture** : [06-panne-reponse-lente-erreurs-dans-la-console.png](captures/2026-12-12-chaos/06-panne-reponse-lente-erreurs-dans-la-console.png)
 - **Fichier probable** : `static/js/`
+- **Suivi** : rien n'est corrigé pour l'instant. À confirmer sur le vrai serveur : le retard de 4 s vient peut-être du chasseur, pas de FabBoard.
 - **Commande** : `python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos reponse_lente --graine 20261213 --largeurs 1024`
 
 ## Ce qui n'a pas pu être testé
