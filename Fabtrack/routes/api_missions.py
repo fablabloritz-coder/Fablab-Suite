@@ -34,6 +34,16 @@ def _parse_int(value, default, min_value=None, max_value=None):
     return parsed
 
 
+def _normalize_request_token(value):
+    """Jeton de soumission client : chaîne courte, ou None si absent."""
+    if not isinstance(value, str):
+        return None
+    token = value.strip()
+    if not token or len(token) > 128:
+        return None
+    return token
+
+
 def _parse_color(value, default='#6b7280'):
     """Normalise une couleur hexadécimale #RRGGBB."""
     if not isinstance(value, str):
@@ -204,6 +214,13 @@ def _normalize_step_datetime(value):
     return None
 
 
+def _mission_dict(row):
+    """Mission publique : le jeton interne d'idempotence ne sort jamais."""
+    data = dict(row)
+    data.pop('request_token', None)
+    return data
+
+
 def _fetch_mission_with_timeline(db, mission_id):
     """Retourne une mission enrichie avec ses dates de timeline."""
     return db.execute(
@@ -236,7 +253,7 @@ def _history_filter(query):
 def _fetch_completed_missions(db, query=''):
     """Retourne les missions terminées (tri récentes d'abord), filtrées par recherche optionnelle."""
     where, params = _history_filter(query)
-    rows = [dict(r) for r in db.execute(
+    rows = [_mission_dict(r) for r in db.execute(
         f'''
         SELECT m.*, mc.nom AS categorie_nom, mc.couleur AS categorie_couleur, {_timeline_select_sql()}
         FROM missions m
@@ -582,7 +599,7 @@ def api_list():
                 m.id
             '''
         ).fetchall()
-        return jsonify({'success': True, 'data': [dict(r) for r in rows]})
+        return jsonify({'success': True, 'data': [_mission_dict(r) for r in rows]})
     finally:
         db.close()
 
@@ -880,7 +897,7 @@ def api_history():
 
         return jsonify({
             'success': True,
-            'data': [dict(r) for r in rows],
+            'data': [_mission_dict(r) for r in rows],
             'pagination': {
                 'page': page,
                 'page_size': page_size,
@@ -1034,6 +1051,7 @@ def api_create():
     category_id = _normalize_category_id(data.get('category_id'))
     service_id, service_invalide = _parse_service_id(data.get('service_id'))
     date_echeance = data.get('date_echeance') or None
+    request_token = _normalize_request_token(data.get('request_token'))
 
     if statut not in STATUTS_VALIDES:
         return jsonify({'success': False, 'error': "Statut invalide"}), 400
@@ -1055,14 +1073,37 @@ def api_create():
         if not _service_disponible(db, service_id):
             return jsonify({'success': False, 'error': 'Service invalide'}), 400
 
-        c = db.execute(
-            '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, ordre, date_echeance, date_creation)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-            (
-                titre, description, category_id, service_id, statut, priorite, ordre, date_echeance,
-                datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        # Rejeu de la même soumission : renvoyer la mission déjà créée.
+        if request_token:
+            existing = db.execute(
+                'SELECT id FROM missions WHERE request_token = ?',
+                (request_token,),
+            ).fetchone()
+            if existing:
+                mission = _fetch_mission_with_timeline(db, existing['id'])
+                return jsonify({'success': True, 'data': _mission_dict(mission)}), 200
+
+        try:
+            c = db.execute(
+                '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, ordre, date_echeance, date_creation, request_token)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (
+                    titre, description, category_id, service_id, statut, priorite, ordre, date_echeance,
+                    datetime.now().strftime('%Y-%m-%d %H:%M:%S'), request_token,
+                )
             )
-        )
+        except sqlite3.IntegrityError:
+            # Deux envois concurrents du même jeton : le second récupère la
+            # mission du premier au lieu de créer un doublon.
+            db.rollback()
+            existing = db.execute(
+                'SELECT id FROM missions WHERE request_token = ?',
+                (request_token,),
+            ).fetchone()
+            if not existing:
+                raise
+            mission = _fetch_mission_with_timeline(db, existing['id'])
+            return jsonify({'success': True, 'data': _mission_dict(mission)}), 200
         mission_id = c.lastrowid
         _log_mission_event(db, mission_id, 'created', None, 'a_faire')
 
@@ -1075,7 +1116,7 @@ def api_create():
 
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
-        return jsonify({'success': True, 'data': dict(mission)}), 201
+        return jsonify({'success': True, 'data': _mission_dict(mission)}), 201
     finally:
         db.close()
 
@@ -1145,7 +1186,7 @@ def api_update(mission_id):
 
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
-        return jsonify({'success': True, 'data': dict(mission)})
+        return jsonify({'success': True, 'data': _mission_dict(mission)})
     finally:
         db.close()
 
