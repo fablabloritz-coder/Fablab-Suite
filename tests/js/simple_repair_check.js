@@ -148,12 +148,12 @@ contexte.renderSimpleRepair({
       details: [],
     },
     {
-      id: "ports-conflict",
+      id: "port-unknown-fabhome",
       severity: "attention",
-      title: "Deux installations veulent le même port.",
-      cause: "Le port 3001 est demandé deux fois.",
-      consequence: "Une installation peut ne pas démarrer.",
-      action: "Ouvre le mode avancé.",
+      title: "Le port 3001 est déjà pris.",
+      cause: "Le programme qui tient le port n'est pas connu.",
+      consequence: "FabHome ne peut pas démarrer.",
+      action: "Ouvre le mode avancé. Je ne touche à rien.",
       auto: false,
       confirm: "",
       details: [],
@@ -190,6 +190,117 @@ contexte.renderSimpleRepair({
   repaired: [],
 });
 scenarios.confirmation = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 5. Moteur absent, installation refusee faute de droits : la ligne exacte.
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [
+    {
+      id: "docker-missing",
+      severity: "blocked",
+      title: "Le moteur des applications n'est pas installé.",
+      cause: "Le moteur des applications (Docker) n'est pas présent sur ce serveur.",
+      consequence: "Les applications ne peuvent pas tourner.",
+      action:
+        "L'installation a déjà été tentée. Demande à une personne qui a les droits d'administrateur de lancer la ligne affichée, puis reviens vérifier.",
+      auto: false,
+      confirm: "",
+      exhausted: true,
+      command:
+        "cd /srv/fablab-suite && NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh prepare-host",
+      details: [],
+    },
+  ],
+  main: null,
+  others: [],
+  repaired: [],
+});
+scenarios.moteur_sans_droits = {
+  main: texte("simpleRepairMain"),
+  commande: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 6. Port tenu par une ancienne installation : accord avant arret.
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [
+    {
+      id: "port-old-suite-fabhome",
+      severity: "blocked",
+      title: "Le port 3001 est déjà pris par une ancienne installation.",
+      cause: "Le conteneur fabhome-beta (projet fabsuite-beta) utilise le port 3001.",
+      consequence: "FabHome ne peut pas démarrer sur ce port.",
+      action:
+        "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord.",
+      auto: false,
+      repair: "stop-old-suite",
+      confirm: "Arrêter l'ancienne installation ? Ses données restent en place.",
+      details: ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
+    },
+  ],
+  main: null,
+  others: [],
+  repaired: [],
+});
+scenarios.port_ancienne = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 7. Port tenu par un autre logiciel : port libre propose, adresses a jour.
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [
+    {
+      id: "port-other-fabhome",
+      severity: "blocked",
+      title: "Le port 3001 est utilisé par Apache.",
+      cause: "Le port 3001 est déjà pris par Apache.",
+      consequence: "FabHome ne peut pas démarrer sur ce port.",
+      action:
+        "Je peux choisir le port libre 4001 et mettre à jour les adresses. Rien n'est supprimé.",
+      auto: false,
+      repair: "change-port",
+      confirm: "Changer le port de FabHome ? Les adresses changeront.",
+      details: ["Programme : Apache (pid 123)."],
+    },
+  ],
+  main: null,
+  others: [],
+  repaired: [],
+});
+scenarios.port_autre = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 8. Port inconnu : rien touche, mode avance.
+contexte.renderSimpleRepair({
+  state: "attention",
+  problems: [
+    {
+      id: "port-unknown-fabhome",
+      severity: "attention",
+      title: "Le port 3001 est déjà pris.",
+      cause: "Le port 3001 est occupé, mais le programme qui le tient n'est pas connu.",
+      consequence: "FabHome ne peut pas démarrer sur ce port.",
+      action: "Ouvre le mode avancé pour voir ce qui tient le port. Je ne touche à rien.",
+      auto: false,
+      confirm: "",
+      details: [
+        "Le programme qui tient le port 3001 n'a pas pu être identifié.",
+      ],
+    },
+  ],
+  main: null,
+  others: [],
+  repaired: [],
+});
+scenarios.port_inconnu = {
   main: texte("simpleRepairMain"),
   boutons: lignes("simpleRepairActions"),
 };

@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.32)
+# Captures — centre de contrôle (GUI 2.33)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -50,8 +50,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-raccourci-propose-390.png` | La proposition du raccourci sur téléphone. |
 | `apres-reparation-automatique-1440.png` | Le moteur a relancé le moteur des applications : bandeau vert « Réparé tout seul ». |
 | `apres-reparation-decision-1440.png` | Disque presque plein : une phrase, la place restante, et le bouton « Voir le mode avancé ». |
-| `apres-reparation-plusieurs-1440.png` | Trois problèmes : Fabtrack en grand, le disque et les ports en une ligne chacun. |
+| `apres-reparation-plusieurs-1440.png` | Trois problèmes : Fabtrack en grand, le disque et le port inconnu en une ligne chacun. |
 | `apres-reparation-plusieurs-390.png` | Les trois problèmes sur téléphone, un seul en grand. |
+| `apres-reparation-moteur-installe-1440.png` | Moteur absent : installation faite, bandeau vert « Réparé tout seul ». |
+| `apres-reparation-moteur-sans-droits-1440.png` | Moteur absent sans droits : la ligne exacte à lancer et le bouton « J'ai lancé la ligne, revérifier ». |
+| `apres-reparation-port-ancienne-1440.png` | Port tenu par une ancienne installation : le conteneur nommé, l'accord demandé avant l'arrêt. |
+| `apres-reparation-port-autre-decision-1440.png` | Port tenu par Apache : le port libre 4001 proposé, l'accord demandé avant le changement. |
+| `apres-reparation-port-autre-adresses-1440.png` | Après le changement : FabHome écoute sur 4001 et « Vos adresses » est à jour. |
+| `apres-reparation-port-inconnu-1440.png` | Port tenu par un programme inconnu : rien n'est touché, renvoi au mode avancé. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer

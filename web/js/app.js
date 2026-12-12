@@ -1927,6 +1927,13 @@ function renderSimpleRepair(rapport) {
     main.appendChild(detail);
   });
 
+  if (principal.command) {
+    const commande = document.createElement("pre");
+    commande.className = "simple-repair-command";
+    commande.textContent = principal.command;
+    main.appendChild(commande);
+  }
+
   if (principal.confirm) {
     if (principal.confirm !== principal.action) {
       const note = document.createElement("p");
@@ -1934,11 +1941,24 @@ function renderSimpleRepair(rapport) {
       note.textContent = principal.confirm;
       main.appendChild(note);
     }
+    const libelle =
+      principal.repair === "stop-old-suite"
+        ? "Arrêter l'ancienne installation"
+        : principal.repair === "change-port"
+          ? "Choisir un port libre"
+          : "Redémarrer les applications";
     actions.appendChild(
-      simpleRepairButton("Redémarrer les applications", () => confirmerReparation(principal), true)
+      simpleRepairButton(libelle, () => confirmerReparation(principal), true)
     );
     actions.appendChild(
       simpleRepairButton("Pas maintenant", () => setInterfaceMode(true, true), false)
+    );
+  } else if (principal.exhausted && principal.command) {
+    actions.appendChild(
+      simpleRepairButton("J'ai lancé la ligne, revérifier", () => relancerVerificationDocker(), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
     );
   } else if (principal.exhausted || !principal.auto) {
     actions.appendChild(
@@ -1997,23 +2017,79 @@ async function refreshSimpleRepairs() {
   lastRepairReport = rapport;
   renderSimpleRepair(rapport);
   renderSimpleStatus(analyseSimple(lastHealthReport));
+  if (
+    Array.isArray(rapport.repaired) &&
+    rapport.repaired.some(item => item.kind === "port")
+  ) {
+    refreshSimpleSetup();
+  }
+}
+
+async function relancerVerificationDocker() {
+  if (repairBusy) return;
+  repairBusy = true;
+  renderSimpleRepair({ loading: true });
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_scan(true)();
+  } catch (e) {
+    rapport = { error: "La vérification n'a pas pu être faite : " + e };
+  }
+  repairBusy = false;
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
+  renderSimpleStatus(analyseSimple(lastHealthReport));
 }
 
 async function confirmerReparation(probleme) {
   if (repairBusy) return;
   repairBusy = true;
   const actions = document.getElementById("simpleRepairActions");
-  if (actions) actions.textContent = "Redémarrage en cours… Cela peut prendre une minute.";
+  const action =
+    probleme.repair === "stop-old-suite"
+      ? "stop-old-suite"
+      : probleme.repair === "change-port"
+        ? "change-port"
+        : "restart-apps";
+  if (actions) {
+    actions.textContent =
+      action === "stop-old-suite"
+        ? "Arrêt en cours…"
+        : action === "change-port"
+          ? "Changement de port en cours…"
+          : "Redémarrage en cours… Cela peut prendre une minute.";
+  }
   let rapport;
   try {
-    rapport = await eel.simple_repair_action("restart-apps", probleme.app || "")();
+    rapport = await eel.simple_repair_action(action, probleme.app || "")();
   } catch (e) {
-    rapport = { error: "Le redémarrage n'a pas pu être fait : " + e };
+    rapport = { error: "La réparation n'a pas pu être faite : " + e };
   }
   repairBusy = false;
   lastRepairReport = rapport;
   renderSimpleRepair(rapport);
+  if (
+    rapport &&
+    Array.isArray(rapport.repaired) &&
+    rapport.repaired.some(item => item.kind === "port")
+  ) {
+    refreshSimpleSetup();
+  }
 }
+
+function simple_repair_progress(texte) {
+  const badge = document.getElementById("simpleRepairBadge");
+  const count = document.getElementById("simpleRepairCount");
+  const main = document.getElementById("simpleRepairMain");
+  if (badge) {
+    badge.className = "simple-repair-badge";
+    badge.textContent = "Réparation en cours…";
+  }
+  if (count) count.textContent = "";
+  if (main) main.textContent = texte || "Je répare tout seul ce qui peut l'être.";
+}
+
+eel.expose(simple_repair_progress);
 
 function renderSimpleActions() {
   const sauvegarde = document.getElementById("simpleBackup");

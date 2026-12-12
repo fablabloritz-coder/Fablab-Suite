@@ -62,12 +62,13 @@ def _observations(**surcharges):
                     "names": [c["name"] for c in conteneurs],
                 }
             ],
+            "installed": True,
             "error": "",
         },
         "containers": conteneurs,
         "apps": apps,
         "disk": {"free_bytes": 50 * 1024**3, "total_bytes": 100 * 1024**3},
-        "ports": [],
+        "port_conflicts": [],
         "uptime_days": 2,
     }
     base.update(surcharges)
@@ -206,24 +207,103 @@ class DetectionTest(unittest.TestCase):
         self.assertIn("154", principal["cause"])
         self.assertIn("Aucune application n'est redémarrée", principal["action"])
 
-    def test_ports_partages_sont_dits_sans_toucher(self):
-        ports = [
+    def test_ancienne_installation_demande_l_accord_avant_arret(self):
+        conflits = [
             {
+                "app": "fabhome",
                 "port": "3001",
-                "containers": [
-                    {"name": "fabhome", "project": "fabsuite", "state": "running"},
-                    {"name": "fabhome-beta", "project": "fabsuite-beta", "state": "running"},
+                "kind": "old-suite",
+                "name": "fabhome-beta",
+                "project": "fabsuite-beta",
+                "container": "fabhome-beta",
+                "free_port": 0,
+                "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
+            }
+        ]
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "port-old-suite-fabhome")
+        self.assertFalse(principal["auto"])
+        self.assertEqual(principal["repair"], "stop-old-suite")
+        self.assertIn("fabhome-beta", " ".join(principal["details"]))
+        self.assertIn("fabsuite-beta", " ".join(principal["details"]))
+        self.assertIn("Rien n'est arrêté sans ton accord", principal["action"])
+        self.assertIn("Ses données restent en place", principal["confirm"])
+
+    def test_autre_logiciel_propose_un_port_libre(self):
+        conflits = [
+            {
+                "app": "fabhome",
+                "port": "3001",
+                "kind": "other",
+                "name": "Apache",
+                "project": "fabsuite",
+                "container": "",
+                "free_port": 4001,
+                "details": ["Programme : Apache (pid 123)."],
+            }
+        ]
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "port-other-fabhome")
+        self.assertFalse(principal["auto"])
+        self.assertEqual(principal["repair"], "change-port")
+        self.assertIn("Apache", principal["title"])
+        self.assertIn("4001", principal["action"])
+        self.assertIn("Les adresses changeront", principal["confirm"])
+
+    def test_port_inconnu_ne_touche_a_rien(self):
+        conflits = [
+            {
+                "app": "fabhome",
+                "port": "3001",
+                "kind": "unknown",
+                "name": "",
+                "project": "fabsuite",
+                "container": "",
+                "free_port": 0,
+                "details": [
+                    "Le programme qui tient le port 3001 n'a pas pu être identifié."
                 ],
             }
         ]
-        rapport = build_repair_report(_observations(ports=ports))
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
 
         principal = rapport["main"]
-        self.assertEqual(principal["id"], "ports-conflict")
+        self.assertEqual(principal["id"], "port-unknown-fabhome")
         self.assertFalse(principal["auto"])
-        self.assertIn("fabhome", " ".join(principal["details"]))
-        self.assertIn("fabsuite-beta", " ".join(principal["details"]))
+        self.assertEqual(principal["repair"], "")
+        self.assertEqual(principal["confirm"], "")
         self.assertIn("Je ne touche à rien", principal["action"])
+
+    def test_moteur_absent_installe_et_donne_la_ligne_si_droits_manquent(self):
+        docker = {
+            "installed": False,
+            "candidates": [],
+            "install_command": (
+                "cd /srv/fablab-suite && NON_INTERACTIVE=1 "
+                "./fabsuite-ubuntu.sh prepare-host"
+            ),
+            "error": "",
+        }
+        rapport = build_repair_report(_observations(docker=docker))
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "docker-missing")
+        self.assertTrue(principal["auto"])
+        self.assertEqual(principal["repair"], "install-docker")
+        self.assertIn("deux minutes", principal["action"])
+        self.assertIn("prepare-host", principal["command"])
+
+        deja = build_repair_report(
+            _observations(docker=docker), attempted={"docker-missing"}
+        )
+        self.assertFalse(deja["main"]["auto"])
+        self.assertTrue(deja["main"]["exhausted"])
+        self.assertIn("ligne affichée", deja["main"]["action"])
+        self.assertIn("prepare-host", deja["main"]["command"])
 
     def test_un_seul_probleme_principal_et_les_autres_en_ligne(self):
         docker = {
@@ -244,28 +324,34 @@ class DetectionTest(unittest.TestCase):
         ]
         conteneurs.append(_conteneur("fabtrack", etat="exited"))
         disque = {"free_bytes": 1 * 1024**3, "total_bytes": 100 * 1024**3}
-        ports = [
+        conflits = [
             {
+                "app": "fabhome",
                 "port": "3001",
-                "containers": [
-                    {"name": "fabhome", "project": "fabsuite", "state": "running"},
-                    {"name": "fabhome-beta", "project": "fabsuite-beta", "state": "running"},
-                ],
+                "kind": "old-suite",
+                "name": "fabhome-beta",
+                "project": "fabsuite-beta",
+                "container": "fabhome-beta",
+                "free_port": 0,
+                "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
             }
         ]
         rapport = build_repair_report(
             _observations(
-                docker=docker, containers=conteneurs, disk=disque, ports=ports
+                docker=docker,
+                containers=conteneurs,
+                disk=disque,
+                port_conflicts=conflits,
             )
         )
 
         self.assertEqual(rapport["main"]["id"], "docker-engine")
         self.assertEqual(len(rapport["others"]), 3)
-        self.assertEqual(rapport["others"][0]["id"], "app-stopped-fabtrack")
-        self.assertEqual(rapport["others"][1]["id"], "disk-full")
-        self.assertEqual(rapport["others"][2]["id"], "ports-conflict")
-        self.assertEqual(rapport["counts"]["blocked"], 3)
-        self.assertEqual(rapport["counts"]["attention"], 1)
+        self.assertEqual(rapport["others"][0]["id"], "port-old-suite-fabhome")
+        self.assertEqual(rapport["others"][1]["id"], "app-stopped-fabtrack")
+        self.assertEqual(rapport["others"][2]["id"], "disk-full")
+        self.assertEqual(rapport["counts"]["blocked"], 4)
+        self.assertEqual(rapport["counts"]["attention"], 0)
 
 
 class BackendRepairTest(unittest.TestCase):
@@ -369,6 +455,274 @@ class BackendRepairTest(unittest.TestCase):
         self.assertEqual(rapport["state"], "ok")
         self.assertEqual(rapport["problems"], [])
 
+    def test_lecture_d_un_serveur_sans_docker(self):
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (0, "DOCKER|0\n")
+
+        docker = self.backend._repair_docker_candidates({})
+
+        self.assertFalse(docker["installed"])
+        self.assertFalse(any(c["reachable"] for c in docker["candidates"]))
+
+    def test_lecture_des_ports_de_tous_les_conteneurs(self):
+        sortie = (
+            '{"Names":"apache","Ports":"0.0.0.0:3001->80/tcp, '
+            ':::3001->80/tcp","State":"running",'
+            '"Labels":"com.docker.compose.project=web"}\n'
+        )
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (0, sortie)
+
+        ports = self.backend._repair_all_container_ports()
+
+        self.assertEqual(len(ports), 2)
+        self.assertEqual(ports[0]["port"], "3001")
+        self.assertEqual(ports[0]["name"], "apache")
+        self.assertEqual(ports[0]["project"], "web")
+
+    def test_lecture_du_programme_qui_tient_le_port(self):
+        sortie = (
+            'LISTEN 0 4096 0.0.0.0:3001 0.0.0.0:* '
+            'users:(("apache2",pid=123,fd=4))\n'
+        )
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (0, sortie)
+
+        ports = self.backend._repair_listening_ports()
+
+        self.assertEqual(
+            ports, [{"port": "3001", "process": "apache2", "pid": "123"}]
+        )
+
+    def test_port_libre_choisi_n_est_jamais_deja_pris(self):
+        used = {3001, 4001, 4002, 5000, 5555, 5580, 5590}
+        choix = self.backend._repair_choisir_port_libre(3001, used)
+
+        self.assertNotIn(choix, used)
+        self.assertGreater(choix, 1023)
+
+    def test_conflit_autre_logiciel_choisit_un_port_libre(self):
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        details = [_conteneur("fabhome", etat="exited")]
+        all_ports = [
+            {"port": "3001", "name": "apache", "project": "", "state": "running"}
+        ]
+        listeners = [
+            {"port": "3001", "process": "apache2", "pid": "123"},
+            {"port": "4001", "process": "nginx", "pid": "456"},
+        ]
+
+        conflits = self.backend._repair_port_conflicts(
+            env, details, all_ports, listeners
+        )
+
+        self.assertEqual(len(conflits), 1)
+        self.assertEqual(conflits[0]["kind"], "other")
+        self.assertEqual(conflits[0]["name"], "apache")
+        self.assertNotIn(conflits[0]["free_port"], {3001, 4001, 5000, 5555, 5580, 5590})
+
+    def test_port_du_routeur_du_domaine_est_dit(self):
+        env = {
+            "FABHOME_PORT": "80",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+            "FABSUITE_DOMAINE": "fablab.example",
+            "TLS_HTTP_PORT": "80",
+        }
+        details = [_conteneur("fabhome", etat="exited")]
+        all_ports = [
+            {"port": "80", "name": "caddy", "project": "", "state": "running"}
+        ]
+        listeners = [{"port": "80", "process": "caddy", "pid": "10"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            env, details, all_ports, listeners
+        )
+
+        self.assertEqual(len(conflits), 1)
+        self.assertIn("routeur du domaine", " ".join(conflits[0]["details"]))
+
+    def test_arret_ancienne_installation_ne_supprime_rien(self):
+        commandes = []
+        self.backend._docker_distant = lambda commande: commande
+        self.backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande) or (0, "")
+        )
+
+        ok, message = self.backend._repair_stop_old_suite(["fabhome-beta"])
+
+        self.assertTrue(ok)
+        self.assertIn("données restent en place", message)
+        self.assertEqual(len(commandes), 1)
+        self.assertIn("docker stop fabhome-beta", commandes[0])
+        self.assertNotIn("rm", commandes[0])
+        self.assertNotIn("down", commandes[0])
+
+    def test_changement_de_port_ecrit_le_port_et_recree_sans_supprimer(self):
+        ecritures = []
+        commandes = []
+        self.backend._resolve_remote_dir = lambda: "/srv/fabsuite"
+        self.backend._docker_distant = lambda commande: commande
+        self.backend._write_remote_env = lambda chemin, contenu: ecritures.append(
+            (chemin, contenu)
+        )
+
+        def capture(commande, **kwargs):
+            commandes.append(commande)
+            if commande.startswith("cat "):
+                return 0, "FABHOME_PORT=3001\nFABTRACK_PORT=5555\n"
+            return 0, ""
+
+        self.backend._exec_remote_capture = capture
+
+        ok, message = self.backend._repair_change_port("fabhome", 4001, "fabsuite")
+
+        self.assertTrue(ok)
+        self.assertIn("4001", message)
+        self.assertEqual(len(ecritures), 1)
+        self.assertIn("FABHOME_PORT=4001", ecritures[0][1])
+        self.assertIn("FABTRACK_PORT=5555", ecritures[0][1])
+        self.assertTrue(any("up -d --no-build fabhome" in c for c in commandes))
+        self.assertFalse(any("rm " in c or "down" in c for c in commandes))
+
+    def test_scan_installe_le_moteur_une_seule_fois(self):
+        avant = _observations(
+            docker={
+                "installed": False,
+                "candidates": [],
+                "install_command": "cd /srv/fabsuite && ./fabsuite-ubuntu.sh prepare-host",
+                "error": "",
+            },
+            containers=[],
+            apps=[],
+        )
+        apres = _observations()
+        lectures = iter([avant, apres, apres])
+        self.backend._repair_observations = lambda: next(lectures)
+
+        def installer(action, obs):
+            self.appels.append(action["problem_id"])
+            return True, "Le moteur des applications est installé."
+
+        self.backend._executer_reparation = installer
+        rapport = self.backend.simple_repair_scan()
+
+        self.assertEqual(self.appels, ["docker-missing"])
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(rapport["repaired"][0]["id"], "docker-missing")
+
+    def test_installation_echouee_n_est_pas_relancee_sans_demande(self):
+        observations = _observations(
+            docker={
+                "installed": False,
+                "candidates": [],
+                "install_command": "cd /srv/fabsuite && ./fabsuite-ubuntu.sh prepare-host",
+                "error": "",
+            },
+            containers=[],
+            apps=[],
+        )
+        self.backend._repair_observations = lambda: observations
+
+        def echouer(action, obs):
+            self.appels.append(action["problem_id"])
+            return False, "L'installation n'a pas abouti."
+
+        self.backend._executer_reparation = echouer
+        premier = self.backend.simple_repair_scan()
+        second = self.backend.simple_repair_scan()
+
+        self.assertEqual(self.appels, ["docker-missing"])
+        self.assertTrue(premier["main"]["exhausted"])
+        self.assertIn("prepare-host", premier["main"]["command"])
+        self.assertTrue(second["main"]["exhausted"])
+
+    def test_relance_manuelle_apres_installation_est_permise(self):
+        observations = _observations(
+            docker={
+                "installed": False,
+                "candidates": [],
+                "install_command": "cd /srv/fabsuite && ./fabsuite-ubuntu.sh prepare-host",
+                "error": "",
+            },
+            containers=[],
+            apps=[],
+        )
+        self.backend._repair_observations = lambda: observations
+        self.backend._repair_attempted = {"docker-missing"}
+
+        def echouer(action, obs):
+            self.appels.append(action["problem_id"])
+            return False, "L'installation n'a pas abouti."
+
+        self.backend._executer_reparation = echouer
+        self.backend.simple_repair_scan(force=True)
+
+        self.assertEqual(self.appels, ["docker-missing"])
+
+    def test_action_arrete_l_ancienne_installation_apres_accord(self):
+        conflits = [
+            {
+                "app": "fabhome",
+                "port": "3001",
+                "kind": "old-suite",
+                "name": "fabhome-beta",
+                "project": "fabsuite-beta",
+                "container": "fabhome-beta",
+                "free_port": 0,
+                "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
+            }
+        ]
+        avant = _observations(port_conflicts=conflits)
+        apres = _observations()
+        lectures = iter([avant, apres, apres])
+        self.backend._repair_observations = lambda: next(lectures)
+
+        def arreter(noms):
+            self.appels.append(list(noms))
+            return True, "L'ancienne installation a été arrêtée."
+
+        self.backend._repair_stop_old_suite = arreter
+        rapport = self.backend.simple_repair_action("stop-old-suite", "fabhome")
+
+        self.assertEqual(self.appels, [["fabhome-beta"]])
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(rapport["repaired"][0]["kind"], "stop")
+
+    def test_action_change_le_port_apres_accord(self):
+        conflits = [
+            {
+                "app": "fabhome",
+                "port": "3001",
+                "kind": "other",
+                "name": "Apache",
+                "project": "fabsuite",
+                "container": "",
+                "free_port": 4001,
+                "details": ["Programme : Apache (pid 123)."],
+            }
+        ]
+        avant = _observations(port_conflicts=conflits)
+        apres = _observations()
+        lectures = iter([avant, apres, apres])
+        self.backend._repair_observations = lambda: next(lectures)
+
+        def changer(app_id, port, project):
+            self.appels.append((app_id, port, project))
+            return True, "Le port de FabHome est maintenant 4001."
+
+        self.backend._repair_change_port = changer
+        rapport = self.backend.simple_repair_action("change-port", "fabhome")
+
+        self.assertEqual(self.appels, [("fabhome", 4001, "fabsuite")])
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(rapport["repaired"][0]["kind"], "port")
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVER = ROOT / "tests" / "js" / "simple_repair_check.js"
@@ -425,6 +779,35 @@ class RenduRepairJsTest(unittest.TestCase):
         self.assertEqual(
             mesure["boutons"], ["Redémarrer les applications", "Pas maintenant"]
         )
+
+    def test_moteur_absent_sans_droits_affiche_la_ligne_et_reverifie(self):
+        mesure = self.mesures["moteur_sans_droits"]
+        self.assertIn("prepare-host", mesure["commande"])
+        self.assertEqual(
+            mesure["boutons"],
+            ["J'ai lancé la ligne, revérifier", "Voir le mode avancé"],
+        )
+
+    def test_port_ancienne_installation_demande_l_accord(self):
+        mesure = self.mesures["port_ancienne"]
+        self.assertIn("fabhome-beta", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"],
+            ["Arrêter l'ancienne installation", "Pas maintenant"],
+        )
+
+    def test_port_autre_logiciel_propose_un_port_libre(self):
+        mesure = self.mesures["port_autre"]
+        self.assertIn("Apache", mesure["main"])
+        self.assertIn("4001", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"], ["Choisir un port libre", "Pas maintenant"]
+        )
+
+    def test_port_inconnu_ne_propose_aucune_action_dangereuse(self):
+        mesure = self.mesures["port_inconnu"]
+        self.assertIn("Je ne touche à rien", mesure["main"])
+        self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 
 
 if __name__ == "__main__":
