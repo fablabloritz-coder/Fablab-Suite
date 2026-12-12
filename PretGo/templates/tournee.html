@@ -73,6 +73,13 @@
             {% endif %}
             · ordre : {{ tri_labels[tri_effectif] }}
         </div>
+        {% if snapshot %}
+        <div class="text-muted small mt-1" id="tournee-cache-info">
+            <i class="bi bi-database-check"></i>
+            Dernières données enregistrées le {{ snapshot.fetched_at_label }}
+            {% if snapshot.date_label %}pour la tournée du {{ snapshot.date_label }} à {{ snapshot.at }}{% endif %}.
+        </div>
+        {% endif %}
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
         {# « Longue durée » n'est plus un onglet : la liste des prets sans date
@@ -99,7 +106,12 @@
 
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
-        <form method="get" action="{{ url_for('tournee.index') }}" class="row g-2 align-items-end">
+        <form method="post" action="{{ url_for('tournee.rafraichir') }}"
+              id="tournee-refresh-form" class="row g-2 align-items-end">
+            {% if window_mode %}
+            <input type="hidden" name="debut" value="{{ day_start.strftime('%H:%M') }}">
+            <input type="hidden" name="fin" value="{{ day_end.strftime('%H:%M') }}">
+            {% endif %}
             <div class="col-6 col-md-2">
                 <label for="tournee-date" class="form-label small mb-1">Date</label>
                 <input type="date" class="form-control" id="tournee-date" name="date"
@@ -132,22 +144,27 @@
                 </select>
             </div>
             <div class="col-12 col-md-auto">
-                <button type="submit" class="btn btn-primary w-100">
-                    <i class="bi bi-arrow-clockwise"></i> Rafraîchir
+                <button type="submit" class="btn btn-primary w-100"
+                        id="tournee-refresh" aria-describedby="tournee-refresh-status">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    {% if data %}Rafraîchir la tournée{% else %}Interroger Pronote{% endif %}
                 </button>
             </div>
             <div class="col-12 col-md text-md-end">
-                <a class="btn btn-link btn-sm text-muted px-0" href="{{ url_for('tournee.index') }}">
+                <button type="submit" name="maintenant" value="1"
+                        class="btn btn-link btn-sm text-muted px-0">
                     Revenir à maintenant
-                </a>
+                </button>
             </div>
         </form>
         <div class="small text-muted mt-2">
             <i class="bi bi-signpost-split"></i>
             Une seule salle par personne à cet instant : le parcours se fait à pied,
             sans doublon. La durée signale les changements de salle et les cours qui
-            se terminent pendant la tournée. Résultat conservé {{ cache_minutes }} minutes.
+            se terminent pendant la tournée. Les données restent enregistrées jusqu'au
+            prochain rafraîchissement, même après un redémarrage.
         </div>
+        <div class="small text-muted mt-1" id="tournee-refresh-status" role="status" aria-live="polite"></div>
     </div>
 </div>
 
@@ -156,22 +173,48 @@
     <i class="bi bi-cup-hot-fill"></i>
     <span class="flex-grow-1">{{ data.pause_notice.message }}</span>
     {% if data.pause_notice.resume_at %}
-    <a class="btn btn-sm btn-dark"
-       href="{{ url_for('tournee.index', date=day.isoformat(), time=data.pause_notice.resume_at, duree=tournee_minutes, tri=tri) }}">
+    <button type="submit" form="tournee-refresh-form"
+            name="reprendre" value="{{ data.pause_notice.resume_at }}"
+            class="btn btn-sm btn-dark">
         <i class="bi bi-arrow-clockwise"></i> Reprendre à {{ data.pause_notice.resume_at }}
-    </a>
+    </button>
     {% endif %}
 </div>
 {% endif %}
 
 {% if error %}
 <div class="alert alert-warning" role="alert">
-    <i class="bi bi-cloud-slash me-2"></i>{{ error }}
-    <div class="mt-2">
+    <div>
+        <i class="bi bi-cloud-slash me-2"></i><strong>La tournée n'a pas pu être récupérée.</strong>
+        <div class="mt-1">{{ error }}</div>
+        <div class="small mt-1">
+            {% if error_kind == 'base' %}
+            Vérifiez l'espace disque et l'accès à la base PretGo, puis cliquez sur « Réessayer ».
+            {% else %}
+            Vérifiez la connexion Pronote, puis cliquez sur « Réessayer ».
+            {% endif %}
+            {% if data %}Les données précédentes restent affichées ci-dessous.{% endif %}
+        </div>
+    </div>
+    <div class="mt-2 d-flex flex-wrap gap-2">
+        <button type="submit" form="tournee-refresh-form" class="btn btn-sm btn-dark">
+            <i class="bi bi-arrow-clockwise"></i> Réessayer
+        </button>
+        {% if error_kind != 'base' %}
         <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.admin_reglages') }}#section-pronote">
             <i class="bi bi-sliders"></i> Configurer la connexion Pronote
         </a>
+        {% endif %}
     </div>
+</div>
+{% endif %}
+
+{% if not data %}
+<div class="alert alert-info" role="alert" id="tournee-empty">
+    <i class="bi bi-info-circle me-2"></i>
+    <strong>Aucune tournée n'est encore enregistrée.</strong>
+    Appuyez sur « Interroger Pronote » pour récupérer la tournée.
+    La page reste utilisable entre-temps.
 </div>
 {% endif %}
 
@@ -398,4 +441,24 @@
 </div>
 {% endif %}
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const form = document.getElementById('tournee-refresh-form');
+    const button = document.getElementById('tournee-refresh');
+    if (!form || !button) return;
+
+    form.addEventListener('submit', function () {
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Interrogation de Pronote…';
+        const status = document.getElementById('tournee-refresh-status');
+        if (status) {
+            status.textContent = 'Interrogation de Pronote en cours. La page reste affichée.';
+        }
+    });
+})();
+</script>
 {% endblock %}

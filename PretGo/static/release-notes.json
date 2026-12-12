@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.33.15",
+      "date": "2026-12-12",
+      "title": "Tournée affichée depuis la base",
+      "notes": [
+        "La page Tournée s'affiche immédiatement avec le dernier résultat enregistré, sans appel Pronote au chargement",
+        "Le bouton Interroger Pronote / Rafraîchir la tournée lance la requête, remplace les données et conserve les anciennes en cas d'erreur",
+        "Le widget FabBoard lit uniquement les données enregistrées ; aucune tâche de fond n'interroge Pronote"
+      ]
+    },
+    {
       "version": "1.33.14",
       "date": "2026-12-12",
       "title": "Page 500 lisible sans base",
