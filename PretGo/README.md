@@ -966,6 +966,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.11 — 2026-12-12
+
+#### Le retard est le même sur toutes les pages
+
+- L'historique, la fiche d'un prêt, la recherche et l'historique d'une personne n'affichent plus « En retard » pour un prêt sans échéance ou en longue durée.
+- Les rappels email écartent aussi ces prêts sans échéance, sans toucher au rappel « Retour < 24h ».
+- Un vrai retard reste signalé comme avant ; la mise en page et les libellés ne changent pas.
+
+---
+
 ### v1.33.10 — 2026-12-12
 
 #### Le badge d'alertes ignore les prêts sans échéance

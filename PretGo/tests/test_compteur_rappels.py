@@ -64,7 +64,8 @@ class CompteurRappelsTests(unittest.TestCase):
                 retour_confirme INTEGER DEFAULT 0,
                 duree_pret_jours INTEGER DEFAULT NULL,
                 duree_pret_heures REAL DEFAULT NULL,
-                date_retour_prevue TEXT DEFAULT NULL
+                date_retour_prevue TEXT DEFAULT NULL,
+                type_duree TEXT DEFAULT NULL
             );
             CREATE TABLE parametres (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
             CREATE TABLE rappels_email_log (

@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.33.11",
+      "date": "2026-12-12",
+      "title": "Le retard est le même sur toutes les pages",
+      "notes": [
+        "L'historique, la fiche d'un prêt, la recherche et l'historique d'une personne n'affichent plus « En retard » pour un prêt sans échéance ou en longue durée.",
+        "Les rappels email écartent aussi ces prêts sans échéance, sans toucher au rappel « Retour < 24h ».",
+        "Un vrai retard reste signalé comme avant ; la mise en page et les libellés ne changent pas."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.11"
+    },
+    {
       "version": "1.33.10",
       "date": "2026-12-12",
       "title": "Le badge d'alertes ignore les prêts sans échéance",
