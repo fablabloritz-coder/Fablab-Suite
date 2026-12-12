@@ -1209,6 +1209,177 @@ function renderSimpleChannel() {
     : "Connecte-toi en SSH pour lire le canal installé.";
 }
 
+// Versions installees des deux canaux : lues une fois avec le canal beta.
+// `beta_status` les renvoie deja ; aucune deduction depuis une date d'ecran.
+let simpleChannels = null;
+const SIMPLE_CHANNEL_NAMES = { stable: "Stable", beta: "Bêta" };
+
+function simpleChannelInfo(canal) {
+  return simpleChannels && simpleChannels[canal] ? simpleChannels[canal] : null;
+}
+
+// Date ISO du commit de la version installee, ecrite en jour/mois.
+function simpleDateCourte(iso) {
+  const correspondance = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+  if (!correspondance) return "";
+  return `${correspondance[3]}/${correspondance[2]}`;
+}
+
+// Jamais de date inventee : sans date, seule la version est affichee.
+function simpleChannelLabel(canal) {
+  const nom = SIMPLE_CHANNEL_NAMES[canal];
+  const info = simpleChannelInfo(canal);
+  if (!info) return { texte: `${nom} non lue`, complet: "Canal non lu." };
+  if (!info.installed) {
+    return {
+      texte: `${nom} non installée`,
+      complet: `Aucune installation ${nom.toLowerCase()} sur le serveur.`,
+    };
+  }
+  const date = simpleDateCourte(info.date);
+  if (date) {
+    return {
+      texte: `${nom} du ${date}`,
+      complet: (info.date || "") + (info.commit ? ` · commit ${info.commit}` : ""),
+    };
+  }
+  if (info.commit) {
+    return {
+      texte: `${nom} · ${info.commit}`,
+      complet: "Date de version inconnue : seule la version est affichée.",
+    };
+  }
+  return { texte: `${nom} non lue`, complet: "Version non lue." };
+}
+
+// Enregistre la lecture serveur. L'actif vient des conteneurs beta en marche,
+// comme la carte avancee ; un echec de lecture ne laisse aucune valeur devinee.
+function setSimpleChannelsFromStatus(etat) {
+  if (!etat || etat.error) {
+    simpleChannels = null;
+    renderSimpleVersions();
+    return;
+  }
+  const actif = Number(etat.beta_containers) > 0;
+  const lire = prefixe => {
+    const commit = etat[prefixe + "_commit"] || "";
+    const date = etat[prefixe + "_date"] || "";
+    const drapeau = etat[prefixe + "_installed"];
+    return {
+      installed: drapeau === false ? false : Boolean(commit || date || drapeau === true),
+      commit,
+      date,
+      ahead: Number(etat[prefixe + "_ahead"]) || 0,
+    };
+  };
+  simpleChannels = {
+    active: actif ? "beta" : "stable",
+    stable: lire("stable"),
+    beta: lire("beta"),
+  };
+  renderSimpleVersions();
+}
+
+// "same" : les deux revisions sont identiques ; "differ" : chacune a des
+// changements que l'autre n'a pas (aucune affirmation sur la plus recente).
+function simpleNewestChannel() {
+  const stable = simpleChannelInfo("stable");
+  const beta = simpleChannelInfo("beta");
+  if (!stable || !beta) return "";
+  // Une installation absente n'a pas de date : aucune comparaison.
+  if (!stable.installed || !beta.installed) return "";
+  if (stable.ahead === 0 && beta.ahead === 0) return "same";
+  if (beta.ahead === 0) return "stable";
+  if (stable.ahead === 0) return "beta";
+  if (stable.date && beta.date && stable.date !== beta.date) {
+    return stable.date > beta.date ? "stable" : "beta";
+  }
+  return "differ";
+}
+
+function renderSimpleVersions() {
+  const texteActif = document.getElementById("simpleActiveText");
+  const point = document.getElementById("simpleActiveDot");
+  const compare = document.getElementById("simpleCompare");
+  const ecart = document.getElementById("simpleGap");
+  const explication = document.getElementById("simpleExplain");
+  if (!texteActif || !compare) return;
+
+  const actif = simpleChannels ? simpleChannels.active : "";
+  if (actif) {
+    const libelle = simpleChannelLabel(actif);
+    texteActif.textContent = libelle.texte;
+    texteActif.title = libelle.complet;
+    if (point) point.className = `simple-active-dot simple-active-dot--${actif}`;
+  } else {
+    texteActif.textContent = "non lue";
+    texteActif.title = "Connectez-vous en SSH pour lire quelle version est active.";
+    if (point) point.className = "simple-active-dot simple-active-dot--unread";
+  }
+
+  compare.innerHTML = "";
+  if (!simpleChannels) {
+    compare.textContent = "Stable et bêta non lues.";
+  } else {
+    ["stable", "beta"].forEach((canal, index) => {
+      if (index) compare.appendChild(document.createTextNode(" · "));
+      const libelle = simpleChannelLabel(canal);
+      const span = document.createElement("span");
+      span.className =
+        "simple-version" +
+        (canal === actif ? " simple-version--active" : " simple-version--inactive");
+      span.textContent = libelle.texte;
+      span.title = libelle.complet;
+      compare.appendChild(span);
+    });
+    const recente = simpleNewestChannel();
+    if (recente === "stable" || recente === "beta") {
+      compare.appendChild(document.createTextNode(" → la plus récente : "));
+      const nom = document.createElement("strong");
+      nom.textContent = SIMPLE_CHANNEL_NAMES[recente];
+      compare.appendChild(nom);
+    }
+  }
+
+  if (ecart) {
+    const recente = simpleNewestChannel();
+    if (!simpleChannels) {
+      ecart.textContent = "";
+    } else if (!simpleChannels.beta.installed && simpleChannels.stable.installed) {
+      ecart.textContent = "La bêta n'est pas installée.";
+    } else if (!simpleChannels.stable.installed && simpleChannels.beta.installed) {
+      ecart.textContent = "Le stable n'est pas installé.";
+    } else if (recente === "same") {
+      ecart.textContent = "Les deux versions sont identiques.";
+    } else if (recente === "beta") {
+      ecart.textContent =
+        `La bêta a ${simplePlural(simpleChannels.beta.ahead, "nouveauté", "nouveautés")} ` +
+        "que le stable n'a pas encore.";
+    } else if (recente === "stable") {
+      ecart.textContent =
+        `Le stable a ${simplePlural(simpleChannels.stable.ahead, "changement", "changements")} ` +
+        "que la bêta n'a pas encore.";
+    } else if (recente === "differ") {
+      ecart.textContent = "Les deux canaux ont des changements différents.";
+    } else {
+      ecart.textContent = "Aucune version installée n'est lisible.";
+    }
+  }
+
+  if (explication) {
+    if (actif === "stable") {
+      explication.textContent =
+        "Vous êtes sur le stable. C'est la version que vous gardez au lycée.";
+    } else if (actif === "beta") {
+      explication.textContent =
+        "Vous êtes sur la bêta. Elle peut casser, elle sert à tester les nouveautés.";
+    } else {
+      explication.textContent =
+        "Connectez-vous en SSH pour savoir quelle version est active.";
+    }
+  }
+}
+
 // Heure du dernier snapshot valide, lue dans son nom (`...-180400`).
 function simpleBackupHour(controle) {
   if (!controle || controle.state !== "ok") return "";
@@ -1473,6 +1644,7 @@ function toggleSimpleJournal() {
 
 function renderSimpleMode(rapport) {
   renderSimpleChannel();
+  renderSimpleVersions();
   renderSimpleActions();
   const analyse = analyseSimple(rapport);
   renderSimpleStatus(analyse);
@@ -1923,7 +2095,9 @@ let betaStatusLoaded = false;
 
 function resetBetaCard() {
   betaStatusLoaded = false;
+  simpleChannels = null;
   setSimpleChannel("");
+  renderSimpleVersions();
   const badge = document.getElementById("betaStateBadge");
   if (badge) {
     badge.className = "badge maintenance-badge";
@@ -1978,7 +2152,9 @@ async function refreshBetaStatus() {
   }
   if (!etat || etat.error) {
     const message = (etat && etat.error) || "Lecture impossible.";
+    simpleChannels = null;
     setSimpleChannel("");
+    renderSimpleVersions();
     setActionCard("healthBetaValue", "healthBetaDetail", "Indisponible", message);
     maintenanceSet("betaCommit", "Commit d\u00e9ploy\u00e9 : " + message);
     if (badge) {
@@ -1989,6 +2165,7 @@ async function refreshBetaStatus() {
   }
   betaStatusLoaded = true;
   const actif = Number(etat.beta_containers) > 0;
+  setSimpleChannelsFromStatus(etat);
   setSimpleChannel(actif ? "bêta" : "stable");
   setActionCard(
     "healthBetaValue", "healthBetaDetail",

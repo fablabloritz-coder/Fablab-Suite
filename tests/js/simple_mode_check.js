@@ -278,6 +278,52 @@ scenarios.mixte = {
   alerteVisible: !getElement("simpleAlert").classList.contains("d-none"),
 };
 
+// 3 ter. Versions : quelle version est active, laquelle est la plus
+// recente, et ce que cela implique. Memes champs que `beta_status`.
+function lireVersions() {
+  return {
+    actif: getElement("simpleActiveText").textContent,
+    point: getElement("simpleActiveDot").className,
+    compare: texteDe(getElement("simpleCompare")),
+    ecart: getElement("simpleGap").textContent,
+    explication: getElement("simpleExplain").textContent,
+    classes: (getElement("simpleCompare").children || [])
+      .map(noeud => noeud.className)
+      .filter(classe => typeof classe === "string" && classe),
+  };
+}
+
+contexte.setSimpleChannelsFromStatus({
+  stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
+  beta_commit: "4f2a9c1", beta_date: "2026-12-11", beta_installed: true,
+  beta_containers: 0, beta_ahead: 0, stable_ahead: 1,
+});
+scenarios.versionsStable = lireVersions();
+
+contexte.setSimpleChannelsFromStatus({
+  stable_commit: "0f0fa3d", stable_date: "2026-12-09", stable_installed: true,
+  beta_commit: "4f2a9c1", beta_date: "2026-12-12", beta_installed: true,
+  beta_containers: 2, beta_ahead: 3, stable_ahead: 0,
+});
+scenarios.versionsBeta = lireVersions();
+
+contexte.setSimpleChannelsFromStatus({
+  stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
+  beta_commit: "0f0fa3d", beta_date: "2026-12-12", beta_installed: true,
+  beta_containers: 0, beta_ahead: 0, stable_ahead: 0,
+});
+scenarios.versionsIdentiques = lireVersions();
+
+contexte.setSimpleChannelsFromStatus({
+  stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
+  beta_commit: "", beta_date: "", beta_installed: false,
+  beta_containers: 0, beta_ahead: 0, stable_ahead: 0,
+});
+scenarios.versionsSansBeta = lireVersions();
+
+contexte.setSimpleChannelsFromStatus({ error: "Connexion SSH requise." });
+scenarios.versionsNonLues = lireVersions();
+
 // 4. Memoire du choix : cocher puis decocher, sans rechargement.
 contexte.setInterfaceMode(true, true);
 scenarios.avance = {

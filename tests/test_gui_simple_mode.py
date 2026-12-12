@@ -66,6 +66,21 @@ class SimpleModeMarkupTest(unittest.TestCase):
         self.assertRegex(entete, r"interface v\d+\.\d+")
         self.assertRegex(entete, r"\d{2}/\d{2}/\d{4}")
 
+    def test_quelle_version_est_active(self):
+        debut = self.html.index('id="simpleShell"')
+        fin = self.html.index('id="appShell"', debut)
+        bloc = self.html[debut:fin]
+        # Une seule phrase affirmative, pas de tableau de versions.
+        self.assertIn("Version active en ce moment", html_module.unescape(bloc))
+        self.assertIn('id="simpleActiveText"', bloc)
+        self.assertIn('id="simpleActiveDot"', bloc)
+        self.assertIn('id="simpleCompare"', bloc)
+        self.assertIn('id="simpleGap"', bloc)
+        self.assertIn('id="simpleExplain"', bloc)
+        self.assertNotIn("<table", bloc)
+        self.assertLess(bloc.index('id="simpleCompare"'), bloc.index('id="simpleAlert"'))
+        self.assertIn(".simple-version--inactive", self.css)
+
     def test_deux_actions_seulement(self):
         debut = self.html.index('id="simpleShell"')
         fin = self.html.index('id="appShell"', debut)
@@ -174,6 +189,73 @@ class SimpleModeJsTest(unittest.TestCase):
         self.assertEqual(ouvert["titreBoutonJournal"], "réduire")
         self.assertEqual(ouvert["aria"], "true")
         self.assertTrue(self.mesure("journalReferme")["ferme"])
+
+    def test_version_active_et_la_plus_recente(self):
+        """Stable actif : la ligne l'affirme, l'ecart est dit en clair."""
+        stable = self.mesure("versionsStable")
+        self.assertEqual(stable["actif"], "Stable du 12/12")
+        self.assertEqual(
+            stable["point"], "simple-active-dot simple-active-dot--stable"
+        )
+        self.assertEqual(
+            stable["compare"],
+            "Stable du 12/12 · Bêta du 11/12 → la plus récente : Stable",
+        )
+        self.assertEqual(
+            stable["ecart"],
+            "Le stable a 1 changement que la bêta n'a pas encore.",
+        )
+        self.assertEqual(
+            stable["explication"],
+            "Vous êtes sur le stable. C'est la version que vous gardez au lycée.",
+        )
+        # La version non active est plus discrete, jamais cachee.
+        self.assertEqual(
+            stable["classes"],
+            ["simple-version simple-version--active",
+             "simple-version simple-version--inactive"],
+        )
+
+    def test_beta_active_et_en_avance(self):
+        beta = self.mesure("versionsBeta")
+        self.assertEqual(beta["actif"], "Bêta du 12/12")
+        self.assertEqual(beta["point"], "simple-active-dot simple-active-dot--beta")
+        self.assertEqual(
+            beta["compare"],
+            "Stable du 09/12 · Bêta du 12/12 → la plus récente : Bêta",
+        )
+        self.assertEqual(
+            beta["ecart"],
+            "La bêta a 3 nouveautés que le stable n'a pas encore.",
+        )
+        self.assertEqual(
+            beta["explication"],
+            "Vous êtes sur la bêta. Elle peut casser, elle sert à tester les nouveautés.",
+        )
+
+    def test_versions_identiques_ou_beta_absente(self):
+        identiques = self.mesure("versionsIdentiques")
+        self.assertEqual(identiques["compare"], "Stable du 12/12 · Bêta du 12/12")
+        self.assertNotIn("la plus récente", identiques["compare"])
+        self.assertEqual(identiques["ecart"], "Les deux versions sont identiques.")
+
+        sans_beta = self.mesure("versionsSansBeta")
+        self.assertEqual(sans_beta["actif"], "Stable du 12/12")
+        self.assertEqual(sans_beta["compare"], "Stable du 12/12 · Bêta non installée")
+        self.assertEqual(sans_beta["ecart"], "La bêta n'est pas installée.")
+
+    def test_versions_non_lues_ne_sont_pas_devinees(self):
+        non_lues = self.mesure("versionsNonLues")
+        self.assertEqual(non_lues["actif"], "non lue")
+        self.assertEqual(
+            non_lues["point"], "simple-active-dot simple-active-dot--unread"
+        )
+        self.assertEqual(non_lues["compare"], "Stable et bêta non lues.")
+        self.assertEqual(non_lues["ecart"], "")
+        self.assertEqual(
+            non_lues["explication"],
+            "Connectez-vous en SSH pour savoir quelle version est active.",
+        )
 
     def test_probleme_visible_en_clair_avec_action_et_journal(self):
         probleme = self.mesure("probleme")

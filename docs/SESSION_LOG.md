@@ -6,6 +6,38 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.27 : quelle version est active, et laquelle est la plus recente
+
+**Objectif** : dans le mode simple, comprendre d'un coup d'oeil quelle version
+est active et laquelle des deux (stable ou beta) est la plus recente.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : sous le nom de la
+  suite, « Version active en ce moment : ● Stable du 12/12 » (pastille verte ou
+  ambre), puis « Stable du 12/12 · Beta du 11/12 -> la plus recente : Stable »,
+  puis une phrase qui dit ce que cela implique. La version non active reste
+  lisible mais plus discrete. Aucun tableau.
+- Ecart dit en clair : « La beta a 3 nouveautes que le stable n'a pas encore »,
+  « Les deux versions sont identiques » ou « La beta n'est pas installee ».
+  Sans date lisible, la version seule est affichee ; rien n'est invente.
+- `fabsuite_ssh_gui.py` : `beta_status` lit, dans le meme appel SSH et sans
+  ecrire, la date du commit installe et le nombre de commits d'avance de chaque
+  cote (`rev-list --count`), plus la presence de chaque installation. Une
+  installation absente n'a pas de date.
+- Le mode simple informe seulement : changer de canal reste dans l'onglet
+  « Canal beta », inchange.
+- Captures : trois nouveaux etats dans `docs/captures/gui-mode-simple/`.
+- Tests : date et ecart couverts par le pilote Node et par
+  `GuiBetaStatusTest` (dont « la lecture ne modifie rien »). Version GUI
+  2.26 -> 2.27, cache du lanceur 29 -> 30.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 30), puis se connecter en
+  SSH : les dates des deux canaux viennent du serveur.
+
+**Prochaine action** : verifier sur le serveur que le stable et la beta sont
+bien dates, puis passer a la phase 2.
+
 ## 2026-12-12 — GUI 2.26 : mode simple par defaut, journal visible, interface avancee intacte
 
 **Objectif** : un collegue qui n'a jamais vu la suite doit comprendre le centre

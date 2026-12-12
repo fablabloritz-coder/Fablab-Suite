@@ -187,6 +187,14 @@ BETA_PREPARE_TIMEOUT = 900
 BETA_INSTALL_TIMEOUT = 1800
 BETA_STOP_TIMEOUT = 300
 
+
+def _entier_ou_zero(valeur):
+    """Entier lu dans une sortie shell ; toute valeur absente ou illisible vaut 0."""
+    try:
+        return int(str(valeur or "0").strip())
+    except ValueError:
+        return 0
+
 # Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
 # moment ou le poste de l'AED est generalement allume.
@@ -3146,6 +3154,16 @@ exit 0
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
+            # Dates et ecarts lus dans les deux copies deja presentes. Aucune
+            # commande n'ecrit : pas de fetch, checkout ni reset.
+            'echo "beta_date=$(git -C "$beta" log -1 --format=%cs 2>/dev/null)"; '
+            'echo "stable_date=$(git -C "$stable" log -1 --format=%cs 2>/dev/null)"; '
+            'echo "beta_ahead=$(git -C "$beta" rev-list --count '
+            '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
+            'echo "stable_ahead=$(git -C "$stable" rev-list --count '
+            '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
+            'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
+            'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
             'true'
         )
         try:
@@ -3165,16 +3183,18 @@ exit 0
                 valeurs[cle.strip()] = valeur.strip()
         if code != 0 and not valeurs.get("beta_dir"):
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
-        try:
-            conteneurs = int(valeurs.get("beta_containers") or 0)
-        except ValueError:
-            conteneurs = 0
         return {
             "beta_dir": valeurs.get("beta_dir", ""),
             "beta_commit": valeurs.get("beta_commit", ""),
             "beta_branch": valeurs.get("beta_branch", ""),
+            "beta_date": valeurs.get("beta_date", ""),
             "stable_commit": valeurs.get("stable_commit", ""),
-            "beta_containers": conteneurs,
+            "stable_date": valeurs.get("stable_date", ""),
+            "stable_installed": valeurs.get("stable_installed") == "1",
+            "beta_installed": valeurs.get("beta_installed") == "1",
+            "beta_ahead": _entier_ou_zero(valeurs.get("beta_ahead")),
+            "stable_ahead": _entier_ou_zero(valeurs.get("stable_ahead")),
+            "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
             "error": "",
         }
 

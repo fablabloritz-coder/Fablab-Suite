@@ -1,10 +1,11 @@
-# Captures — mode simple du centre de contrôle (GUI 2.26)
+# Captures — mode simple du centre de contrôle (GUI 2.27)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
 `/eel.js`, simule un serveur connecté (`run_mode: ssh`, actions actives) et
 injecte un journal de santé réel (`build_health_report`) : aucune connexion SSH
-n'est utilisée.
+n'est utilisée. Les versions des deux canaux viennent d'une réponse
+`beta_status` figée (mêmes champs que la lecture serveur réelle).
 
 | Fichier | Ce qu'il montre |
 |---|---|
@@ -13,6 +14,9 @@ n'est utilisée.
 | `apres-mode-simple-1280.png` | Mode simple, état normal, portable 1280 px. |
 | `apres-mode-simple-390.png` | Mode simple, état normal, téléphone 390 px. |
 | `apres-mode-simple-probleme-1440.png` | Problème simulé : sauvegarde en échec et Fabtrack arrêté. |
+| `apres-mode-simple-version-stable-1440.png` | Stable actif, deux changements d'avance sur la bêta. |
+| `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
+| `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer
