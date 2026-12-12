@@ -966,6 +966,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.14 — 2026-12-12
+
+#### Page 500 lisible sans base
+
+- Page 500 lisible quand la base est injoignable
+
+---
+
 ### v1.33.13 — 2026-12-12
 
 #### L'historique affiche la catégorie longue durée
