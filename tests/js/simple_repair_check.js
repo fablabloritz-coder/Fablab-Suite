@@ -305,4 +305,196 @@ scenarios.port_inconnu = {
   boutons: lignes("simpleRepairActions"),
 };
 
+// 9. Domaine non regle : renvoi au champ du centre de controle.
+const domaineNonRegle = {
+  id: "domain-not-set",
+  severity: "attention",
+  title: "Le domaine n'est pas réglé.",
+  cause: "Aucun nom de domaine n'est enregistré dans le centre de contrôle.",
+  consequence: "Le site n'est joignable que par l'adresse IP du serveur.",
+  action:
+    "Renseigne le domaine dans le centre de contrôle, onglet Accès. Je ne touche à rien.",
+  auto: false,
+  confirm: "",
+  details: [],
+};
+contexte.renderSimpleRepair({
+  state: "attention",
+  problems: [
+    domaineNonRegle,
+    {
+      id: "cert-none",
+      severity: "info",
+      title: "Pas de certificat à surveiller.",
+      cause: "Pas de domaine réglé, donc pas de certificat à surveiller.",
+      consequence: "Le HTTPS public n'est pas actif.",
+      action: "Renseigne le domaine si tu veux HTTPS.",
+      auto: false,
+      confirm: "",
+      details: [],
+    },
+  ],
+  main: domaineNonRegle,
+  others: [],
+  repaired: [],
+});
+scenarios.domaine_non_regle = {
+  main: texte("simpleRepairMain"),
+  autres: lignes("simpleRepairOthers"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 10. Domaine vers une autre adresse : ecrit, rien touche.
+const domaineAutre = {
+  id: "domain-other-address",
+  severity: "blocked",
+  title: "Le domaine pointe vers une autre adresse.",
+  cause:
+    "Le domaine fablab.example résout vers 203.0.113.9, pas vers ce serveur (192.0.2.10).",
+  consequence: "Le site ne s'ouvre pas sur ce serveur.",
+  action: "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+  auto: false,
+  confirm: "",
+  details: ["Adresse du serveur : 192.0.2.10."],
+};
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [domaineAutre],
+  main: domaineAutre,
+  others: [],
+  repaired: [],
+});
+scenarios.domaine_autre = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 11. Routeur du domaine arrete : accord avant relance.
+const routeurArrete = {
+  id: "router-stopped",
+  severity: "blocked",
+  title: "Le routeur du domaine est arrêté.",
+  cause: "Le routeur du domaine (NPM, port 81) ne répond pas.",
+  consequence: "Le site ne s'ouvre pas, même si la suite tourne.",
+  action: "Je peux relancer le routeur. Rien n'est relancé sans ton accord.",
+  auto: false,
+  repair: "restart-router",
+  confirm: "Relancer le routeur du domaine ? Ça prend une minute.",
+  details: [],
+};
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [routeurArrete],
+  main: routeurArrete,
+  others: [],
+  repaired: [],
+});
+scenarios.routeur_arrete = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 12. Certificat bientot perime : renouvellement propose.
+const certBientot = {
+  id: "cert-soon",
+  severity: "attention",
+  title: "Le certificat HTTPS expire bientôt.",
+  cause: "Il expire dans 5 jours, le 17/12/2026.",
+  consequence: "Le navigateur affichera un avertissement après cette date.",
+  action: "Le routeur le renouvelle seul. Je peux lancer le renouvellement maintenant.",
+  auto: false,
+  repair: "renew-cert",
+  confirm: "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+  details: ["Aucune clé privée n'est lue ni affichée."],
+};
+contexte.renderSimpleRepair({
+  state: "attention",
+  problems: [certBientot],
+  main: certBientot,
+  others: [],
+  repaired: [],
+});
+scenarios.cert_bientot = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 13. Certificat expire : ce n'est pas une attaque, renouvellement propose.
+const certExpire = {
+  id: "cert-expired",
+  severity: "blocked",
+  title: "Le certificat HTTPS a expiré.",
+  cause: "Le certificat a expiré le 01/12/2026.",
+  consequence:
+    "Le navigateur affiche un avertissement. Ce n'est pas une attaque : le certificat doit être renouvelé.",
+  action: "Je peux lancer le renouvellement. Rien n'est touché sans ton accord.",
+  auto: false,
+  repair: "renew-cert",
+  confirm: "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+  details: ["Aucune clé privée n'est lue ni affichée."],
+};
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [certExpire],
+  main: certExpire,
+  others: [],
+  repaired: [],
+});
+scenarios.cert_expire = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 14. Heure decalee : ecart dit, resynchronisation proposee.
+const heureDecalee = {
+  id: "time-drift",
+  severity: "attention",
+  title: "L'heure du serveur est décalée.",
+  cause:
+    "Le serveur est en retard de 2 minutes par rapport à l'heure de référence (125 secondes).",
+  consequence:
+    "Les certificats et les connexions peuvent refuser une machine dont l'heure est fausse.",
+  action: "Je peux resynchroniser l'heure. Rien n'est changé sans ton accord.",
+  auto: false,
+  repair: "resync-time",
+  confirm: "Resynchroniser l'heure du serveur ?",
+  details: ["C'est le problème le plus souvent invisible."],
+};
+contexte.renderSimpleRepair({
+  state: "attention",
+  problems: [heureDecalee],
+  main: heureDecalee,
+  others: [],
+  repaired: [],
+});
+scenarios.heure_decalee = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
+// 15. Pronote injoignable : information, pas panne du serveur.
+const pronote = {
+  id: "pronote-unreachable",
+  severity: "info",
+  title: "Pronote ne répond pas en ce moment.",
+  cause: "Pronote ne répond pas en ce moment, ce n'est pas votre installation.",
+  consequence: "Les synchros Pronote de PretGo sont en attente.",
+  action: "Rien à faire sur le serveur. Réessaie plus tard dans PretGo.",
+  auto: false,
+  confirm: "",
+  details: ["Dernier état connu : injoignable (journal des dernières 24 h)."],
+};
+contexte.renderSimpleRepair({
+  state: "ok",
+  problems: [pronote],
+  main: pronote,
+  others: [],
+  repaired: [],
+});
+scenarios.pronote = {
+  badge: getElement("simpleRepairBadge").textContent,
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
 process.stdout.write(JSON.stringify({ scenarios }));

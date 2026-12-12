@@ -15,6 +15,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # Le backend expose des fonctions Eel : un stub evite le doublon quand le
 # module de test cree plusieurs backends dans le meme processus.
@@ -69,6 +70,25 @@ def _observations(**surcharges):
         "apps": apps,
         "disk": {"free_bytes": 50 * 1024**3, "total_bytes": 100 * 1024**3},
         "port_conflicts": [],
+        "domain": {
+            "configured": True,
+            "domain": "fablab.example",
+            "server_ip": "192.0.2.10",
+            "resolved": ["192.0.2.10"],
+            "resolves_here": True,
+            "router_running": True,
+            "router_container": "npm",
+            "suite_ok": True,
+            "suite_port": 3001,
+        },
+        "certificate": {
+            "configured": True,
+            "days_left": 90,
+            "expired": False,
+            "end_date_label": "01/01/2027",
+        },
+        "time": {"synchronized": True, "offset_seconds": 0.2},
+        "pronote": {"unreachable": False},
         "uptime_days": 2,
     }
     base.update(surcharges)
@@ -354,6 +374,176 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(rapport["counts"]["attention"], 0)
 
 
+class AccesEtHeureTest(unittest.TestCase):
+    def _domaine(self, **surcharges):
+        base = {
+            "configured": True,
+            "domain": "fablab.example",
+            "server_ip": "192.0.2.10",
+            "resolved": ["192.0.2.10"],
+            "resolves_here": True,
+            "router_running": True,
+            "router_container": "npm",
+            "suite_ok": True,
+            "suite_port": 3001,
+        }
+        base.update(surcharges)
+        return base
+
+    def test_domaine_non_regle_renvoie_au_champ_du_centre_de_controle(self):
+        rapport = build_repair_report(
+            _observations(
+                domain={"configured": False}, certificate={"configured": False}
+            )
+        )
+
+        ids = [p["id"] for p in rapport["problems"]]
+        self.assertIn("domain-not-set", ids)
+        self.assertIn("cert-none", ids)
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "domain-not-set")
+        self.assertEqual(principal["repair"], "")
+        self.assertIn("centre de contrôle", principal["action"])
+        self.assertIn("pas de certificat", " ".join(
+            p["cause"] for p in rapport["problems"] if p["id"] == "cert-none"
+        ))
+
+    def test_domaine_vers_une_autre_adresse_est_ecrit_et_rien_n_est_touche(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["203.0.113.9"], resolves_here=False
+                )
+            )
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "domain-other-address")
+        self.assertIn("203.0.113.9", principal["cause"])
+        self.assertIn("192.0.2.10", principal["cause"])
+        self.assertIn("hébergeur", principal["action"])
+        self.assertEqual(principal["repair"], "")
+        self.assertEqual(rapport["auto_actions"], [])
+
+    def test_routeur_arrete_demande_l_accord_et_ne_se_repete_pas(self):
+        observations = _observations(
+            domain=self._domaine(router_running=False)
+        )
+        rapport = build_repair_report(observations)
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "router-stopped")
+        self.assertEqual(principal["repair"], "restart-router")
+        self.assertFalse(principal["auto"])
+        self.assertIn("Relancer le routeur", principal["confirm"])
+
+        deja = build_repair_report(observations, attempted={"router-stopped"})
+        self.assertTrue(deja["main"]["exhausted"])
+        self.assertEqual(deja["main"]["confirm"], "")
+        self.assertIn("déjà été tentée", deja["main"]["action"])
+
+    def test_routeur_tourne_mais_suite_absente_est_dit(self):
+        rapport = build_repair_report(
+            _observations(domain=self._domaine(suite_ok=False))
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "router-suite-missing")
+        self.assertIn("3001", principal["cause"])
+        self.assertEqual(principal["repair"], "")
+
+    def test_certificat_bientot_perime_propose_le_renouvellement(self):
+        observations = _observations(
+            certificate={
+                "configured": True,
+                "days_left": 5,
+                "expired": False,
+                "end_date_label": "17/12/2026",
+            }
+        )
+        rapport = build_repair_report(observations)
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "cert-soon")
+        self.assertEqual(principal["repair"], "renew-cert")
+        self.assertIn("5 jours", principal["cause"])
+        self.assertIn("routeur le renouvelle seul", principal["action"])
+        self.assertIn("Aucune clé privée", " ".join(principal["details"]))
+
+        deja = build_repair_report(observations, attempted={"cert-soon"})
+        self.assertTrue(deja["main"]["exhausted"])
+        self.assertEqual(deja["main"]["confirm"], "")
+
+    def test_certificat_expire_explique_que_ce_n_est_pas_une_attaque(self):
+        rapport = build_repair_report(
+            _observations(
+                certificate={
+                    "configured": True,
+                    "days_left": 0,
+                    "expired": True,
+                    "end_date_label": "01/12/2026",
+                }
+            )
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "cert-expired")
+        self.assertEqual(principal["repair"], "renew-cert")
+        self.assertIn("pas une attaque", principal["consequence"])
+        self.assertIn("Renouveler le certificat", principal["confirm"])
+
+    def test_heure_decalee_dit_l_ecart_et_propose_la_resynchronisation(self):
+        observations = _observations(
+            time={"synchronized": False, "offset_seconds": 125}
+        )
+        rapport = build_repair_report(observations)
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "time-drift")
+        self.assertEqual(principal["repair"], "resync-time")
+        self.assertIn("2 minutes", principal["cause"])
+        self.assertIn("125 secondes", principal["cause"])
+        self.assertIn("certificats", principal["consequence"])
+        self.assertIn("Resynchroniser l'heure", principal["confirm"])
+
+        deja = build_repair_report(observations, attempted={"time-drift"})
+        self.assertTrue(deja["main"]["exhausted"])
+        self.assertEqual(deja["main"]["confirm"], "")
+
+    def test_heure_non_synchronisee_est_signalee(self):
+        rapport = build_repair_report(
+            _observations(time={"synchronized": False, "offset_seconds": None})
+        )
+
+        self.assertEqual(rapport["main"]["id"], "time-unsynced")
+        self.assertEqual(rapport["main"]["repair"], "resync-time")
+
+    def test_pronote_injoignable_est_une_information_pas_une_panne(self):
+        rapport = build_repair_report(
+            _observations(pronote={"unreachable": True, "last_state": "injoignable"})
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "pronote-unreachable")
+        self.assertEqual(principal["severity"], "info")
+        self.assertIn("ce n'est pas votre installation", principal["cause"])
+        self.assertIn("Rien à faire sur le serveur", principal["action"])
+        self.assertEqual(rapport["auto_actions"], [])
+
+    def test_un_acces_casse_passe_avant_un_disque_plein(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["203.0.113.9"], resolves_here=False
+                ),
+                disk={"free_bytes": 1 * 1024**3, "total_bytes": 100 * 1024**3},
+            )
+        )
+
+        self.assertEqual(rapport["main"]["id"], "domain-other-address")
+        self.assertIn("disk-full", [p["id"] for p in rapport["others"]])
+
+
 class BackendRepairTest(unittest.TestCase):
     def setUp(self):
         self.backend = fabsuite_ssh_gui.FabSuiteBackend()
@@ -454,6 +644,118 @@ class BackendRepairTest(unittest.TestCase):
         self.assertEqual(self.appels, ["fabsuite-fabtrack-1"])
         self.assertEqual(rapport["state"], "ok")
         self.assertEqual(rapport["problems"], [])
+
+    def test_lecture_du_routeur_du_domaine(self):
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (
+            0,
+            "fabsuite-fabhome-1\nnginx-proxy-manager-app-1\n",
+        )
+
+        nom = self.backend._repair_router_container()
+
+        self.assertEqual(nom, "nginx-proxy-manager-app-1")
+
+    def test_lecture_du_certificat_ne_lit_ni_ne_montre_la_cle_privee(self):
+        sortie = (
+            "notAfter=Dec 20 12:00:00 2026 GMT\n"
+            "-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----\n"
+        )
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (0, sortie)
+        domaine = {
+            "configured": True,
+            "domain": "fablab.example",
+            "resolves_here": True,
+            "router_running": True,
+        }
+
+        cert = self.backend._repair_certificate({}, domaine)
+
+        self.assertGreater(cert["days_left"], 0)
+        self.assertNotIn("PRIVATE", json.dumps(cert))
+        self.assertNotIn("secret", json.dumps(cert))
+
+    def test_lecture_de_l_heure_donne_l_ecart_en_secondes(self):
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (
+            0,
+            "TIME|yes|90000000\n",
+        )
+
+        temps = self.backend._repair_time_offset()
+
+        self.assertTrue(temps["synchronized"])
+        self.assertEqual(temps["offset_seconds"], 90.0)
+
+    def test_lecture_de_pronote_ne_recopie_pas_les_journaux(self):
+        self.backend._health_pretgo_logs = lambda conteneurs: (
+            "login=secret password=secret Pronote injoignable"
+        )
+
+        pronote = self.backend._repair_pronote([])
+
+        self.assertTrue(pronote["unreachable"])
+        self.assertNotIn("secret", json.dumps(pronote))
+
+    def test_relance_du_routeur_echouee_ne_se_relance_pas(self):
+        observations = _observations(
+            domain={
+                "configured": True,
+                "domain": "fablab.example",
+                "server_ip": "192.0.2.10",
+                "resolved": ["192.0.2.10"],
+                "resolves_here": True,
+                "router_running": False,
+                "router_container": "npm",
+                "suite_ok": True,
+                "suite_port": 3001,
+            }
+        )
+        self.backend._repair_observations = lambda: observations
+        self.backend._repair_restart_router = lambda obs: (
+            False,
+            "Le routeur ne répond pas encore.",
+        )
+
+        rapport = self.backend.simple_repair_action(
+            "restart-router", problem_id="router-stopped"
+        )
+
+        self.assertIn("router-stopped", self.backend._repair_attempted)
+        self.assertEqual(rapport["main"]["id"], "router-stopped")
+        self.assertTrue(rapport["main"]["exhausted"])
+        self.assertEqual(rapport["auto_actions"], [])
+
+    def test_renouvellement_ne_journalise_aucun_secret(self):
+        observations = _observations(
+            certificate={
+                "configured": True,
+                "days_left": 0,
+                "expired": True,
+                "end_date_label": "01/12/2026",
+            }
+        )
+        self.backend._repair_observations = lambda: observations
+        self.backend._repair_router_container = lambda: "npm"
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (
+            0,
+            "PRIVATE KEY password=secret",
+        )
+
+        self.backend.simple_repair_action("renew-cert", problem_id="cert-expired")
+
+        journal = " ".join(self.logs)
+        self.assertIn("certificat", journal)
+        self.assertNotIn("PRIVATE", journal)
+        self.assertNotIn("secret", journal)
+
+    def test_resynchronisation_affiche_le_nouvel_ecart(self):
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (0, "")
+        self.backend._repair_time_offset = lambda: {"offset_seconds": 12}
+
+        with mock.patch.object(fabsuite_ssh_gui.time, "sleep", lambda _: None):
+            ok, message = self.backend._repair_resync_time({})
+
+        self.assertTrue(ok)
+        self.assertIn("12 secondes", message)
 
     def test_lecture_d_un_serveur_sans_docker(self):
         self.backend._exec_remote_capture = lambda *args, **kwargs: (0, "DOCKER|0\n")
@@ -829,6 +1131,52 @@ class RenduRepairJsTest(unittest.TestCase):
     def test_port_inconnu_ne_propose_aucune_action_dangereuse(self):
         mesure = self.mesures["port_inconnu"]
         self.assertIn("Je ne touche à rien", mesure["main"])
+        self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_domaine_non_regle_renvoie_au_centre_de_controle(self):
+        mesure = self.mesures["domaine_non_regle"]
+        self.assertIn("centre de contrôle", mesure["main"])
+        self.assertIn("Pas de certificat à surveiller", " ".join(mesure["autres"]))
+        self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_domaine_autre_adresse_est_ecrit_sans_action(self):
+        mesure = self.mesures["domaine_autre"]
+        self.assertIn("203.0.113.9", mesure["main"])
+        self.assertIn("192.0.2.10", mesure["main"])
+        self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_routeur_arrete_demande_l_accord(self):
+        mesure = self.mesures["routeur_arrete"]
+        self.assertIn("routeur du domaine", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"], ["Relancer le routeur", "Pas maintenant"]
+        )
+
+    def test_certificat_bientot_perime_demande_l_accord(self):
+        mesure = self.mesures["cert_bientot"]
+        self.assertIn("5 jours", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"], ["Renouveler le certificat", "Pas maintenant"]
+        )
+
+    def test_certificat_expire_explique_et_demande_l_accord(self):
+        mesure = self.mesures["cert_expire"]
+        self.assertIn("pas une attaque", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"], ["Renouveler le certificat", "Pas maintenant"]
+        )
+
+    def test_heure_decalee_dit_l_ecart_et_demande_l_accord(self):
+        mesure = self.mesures["heure_decalee"]
+        self.assertIn("125 secondes", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"], ["Resynchroniser l'heure", "Pas maintenant"]
+        )
+
+    def test_pronote_injoignable_est_une_information(self):
+        mesure = self.mesures["pronote"]
+        self.assertEqual(mesure["badge"], "Information")
+        self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 
 

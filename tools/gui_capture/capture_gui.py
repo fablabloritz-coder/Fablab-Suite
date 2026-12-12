@@ -457,6 +457,241 @@ REPAIR_PLUSIEURS = {
     "journal": [],
     "counts": {"total": 3, "blocked": 2, "attention": 1},
 }
+REPAIR_DOMAINE_NON_REGLE = {
+    "ok": True,
+    "state": "attention",
+    "problems": [
+        {
+            "id": "domain-not-set",
+            "severity": "attention",
+            "title": "Le domaine n'est pas réglé.",
+            "cause": (
+                "Aucun nom de domaine n'est enregistré dans le centre de "
+                "contrôle."
+            ),
+            "consequence": "Le site n'est joignable que par l'adresse IP du serveur.",
+            "action": (
+                "Renseigne le domaine dans le centre de contrôle, onglet Accès. "
+                "Je ne touche à rien."
+            ),
+            "auto": False,
+            "confirm": "",
+            "details": [],
+        },
+        {
+            "id": "cert-none",
+            "severity": "info",
+            "title": "Pas de certificat à surveiller.",
+            "cause": "Pas de domaine réglé, donc pas de certificat à surveiller.",
+            "consequence": "Le HTTPS public n'est pas actif.",
+            "action": "Renseigne le domaine si tu veux HTTPS.",
+            "auto": False,
+            "confirm": "",
+            "details": [],
+        },
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 2, "blocked": 0, "attention": 1},
+}
+REPAIR_DOMAINE_AUTRE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "domain-other-address",
+            "severity": "blocked",
+            "title": "Le domaine pointe vers une autre adresse.",
+            "cause": (
+                "Le domaine fablab.example résout vers 203.0.113.9, pas vers "
+                "ce serveur (192.0.2.10)."
+            ),
+            "consequence": "Le site ne s'ouvre pas sur ce serveur.",
+            "action": "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+            "auto": False,
+            "confirm": "",
+            "details": [
+                "Adresse du serveur : 192.0.2.10.",
+                "Adresse du domaine : 203.0.113.9.",
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_ROUTEUR_ARRETE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "router-stopped",
+            "severity": "blocked",
+            "title": "Le routeur du domaine est arrêté.",
+            "cause": "Le routeur du domaine (NPM, port 81) ne répond pas.",
+            "consequence": "Le site ne s'ouvre pas, même si la suite tourne.",
+            "action": (
+                "Je peux relancer le routeur. Rien n'est relancé sans ton accord."
+            ),
+            "auto": False,
+            "repair": "restart-router",
+            "confirm": "Relancer le routeur du domaine ? Ça prend une minute.",
+            "details": [
+                "Le routeur est le programme qui reçoit le domaine et dirige "
+                "vers la suite."
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_CERT_BIENTOT = {
+    "ok": True,
+    "state": "attention",
+    "problems": [
+        {
+            "id": "cert-soon",
+            "severity": "attention",
+            "title": "Le certificat HTTPS expire bientôt.",
+            "cause": "Il expire dans 5 jours, le 17/12/2026.",
+            "consequence": (
+                "Le navigateur affichera un avertissement après cette date."
+            ),
+            "action": (
+                "Le routeur le renouvelle seul. Je peux lancer le renouvellement "
+                "maintenant."
+            ),
+            "auto": False,
+            "repair": "renew-cert",
+            "confirm": (
+                "Renouveler le certificat ? Le routeur peut redémarrer une minute."
+            ),
+            "details": ["Aucune clé privée n'est lue ni affichée."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 1},
+}
+REPAIR_CERT_EXPIRE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "cert-expired",
+            "severity": "blocked",
+            "title": "Le certificat HTTPS a expiré.",
+            "cause": "Le certificat a expiré le 01/12/2026.",
+            "consequence": (
+                "Le navigateur affiche un avertissement. Ce n'est pas une "
+                "attaque : le certificat doit être renouvelé."
+            ),
+            "action": (
+                "Je peux lancer le renouvellement. Rien n'est touché sans ton "
+                "accord."
+            ),
+            "auto": False,
+            "repair": "renew-cert",
+            "confirm": (
+                "Renouveler le certificat ? Le routeur peut redémarrer une minute."
+            ),
+            "details": ["Aucune clé privée n'est lue ni affichée."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
+REPAIR_HEURE_DECALEE = {
+    "ok": True,
+    "state": "attention",
+    "problems": [
+        {
+            "id": "time-drift",
+            "severity": "attention",
+            "title": "L'heure du serveur est décalée.",
+            "cause": (
+                "Le serveur est en retard de 2 minutes par rapport à l'heure "
+                "de référence (125 secondes)."
+            ),
+            "consequence": (
+                "Les certificats et les connexions peuvent refuser une machine "
+                "dont l'heure est fausse."
+            ),
+            "action": (
+                "Je peux resynchroniser l'heure. Rien n'est changé sans ton "
+                "accord."
+            ),
+            "auto": False,
+            "repair": "resync-time",
+            "confirm": "Resynchroniser l'heure du serveur ?",
+            "details": ["C'est le problème le plus souvent invisible."],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 1},
+}
+REPAIR_HEURE_APRES = {
+    "ok": True,
+    "state": "ok",
+    "problems": [],
+    "main": None,
+    "others": [],
+    "repaired": [
+        {
+            "id": "time-drift",
+            "message": (
+                "L'heure est resynchronisée. L'écart est maintenant de 12 "
+                "secondes."
+            ),
+            "kind": "time",
+        }
+    ],
+    "journal": ["L'heure est resynchronisée."],
+    "counts": {"total": 0, "blocked": 0, "attention": 0},
+}
+REPAIR_PRONOTE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [
+        {
+            "id": "pronote-unreachable",
+            "severity": "info",
+            "title": "Pronote ne répond pas en ce moment.",
+            "cause": (
+                "Pronote ne répond pas en ce moment, ce n'est pas votre "
+                "installation."
+            ),
+            "consequence": "Les synchros Pronote de PretGo sont en attente.",
+            "action": "Rien à faire sur le serveur. Réessaie plus tard dans PretGo.",
+            "auto": False,
+            "confirm": "",
+            "details": [
+                "Dernier état connu : injoignable (journal des dernières 24 h)."
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 0},
+}
+
 REPAIR_PLUSIEURS["main"] = REPAIR_PLUSIEURS["problems"][0]
 REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
 REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
@@ -464,6 +699,14 @@ REPAIR_MOTEUR_SANS_DROITS["main"] = REPAIR_MOTEUR_SANS_DROITS["problems"][0]
 REPAIR_PORT_ANCIENNE["main"] = REPAIR_PORT_ANCIENNE["problems"][0]
 REPAIR_PORT_AUTRE["main"] = REPAIR_PORT_AUTRE["problems"][0]
 REPAIR_PORT_INCONNU["main"] = REPAIR_PORT_INCONNU["problems"][0]
+REPAIR_DOMAINE_NON_REGLE["main"] = REPAIR_DOMAINE_NON_REGLE["problems"][0]
+REPAIR_DOMAINE_NON_REGLE["others"] = REPAIR_DOMAINE_NON_REGLE["problems"][1:]
+REPAIR_DOMAINE_AUTRE["main"] = REPAIR_DOMAINE_AUTRE["problems"][0]
+REPAIR_ROUTEUR_ARRETE["main"] = REPAIR_ROUTEUR_ARRETE["problems"][0]
+REPAIR_CERT_BIENTOT["main"] = REPAIR_CERT_BIENTOT["problems"][0]
+REPAIR_CERT_EXPIRE["main"] = REPAIR_CERT_EXPIRE["problems"][0]
+REPAIR_HEURE_DECALEE["main"] = REPAIR_HEURE_DECALEE["problems"][0]
+REPAIR_PRONOTE["main"] = REPAIR_PRONOTE["problems"][0]
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -1060,6 +1303,14 @@ def main() -> int:
             (REPAIR_PORT_AUTRE, "apres-reparation-port-autre-decision-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_AUTRE_REPARE, "apres-reparation-port-autre-adresses-1440.png", 1440, 900, PLAN_PORT_4001, "#simpleAddresses"),
             (REPAIR_PORT_INCONNU, "apres-reparation-port-inconnu-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_DOMAINE_NON_REGLE, "apres-reparation-domaine-non-regle-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_DOMAINE_AUTRE, "apres-reparation-domaine-autre-adresse-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_ROUTEUR_ARRETE, "apres-reparation-routeur-arrete-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_CERT_BIENTOT, "apres-reparation-certificat-bientot-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_CERT_EXPIRE, "apres-reparation-certificat-expire-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_HEURE_DECALEE, "apres-reparation-heure-decalee-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_HEURE_APRES, "apres-reparation-heure-resynchronisee-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PRONOTE, "apres-reparation-pronote-injoignable-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
         ):
             contexte, page = page_pour(
                 largeur, hauteur, plan=plan, repair=repair

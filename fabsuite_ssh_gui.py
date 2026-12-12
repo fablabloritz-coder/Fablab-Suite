@@ -17,7 +17,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import fabsuite_beta
@@ -749,8 +749,8 @@ class FabSuiteBackend:
             return self.simple_repair_scan(force)
 
         @eel.expose
-        def simple_repair_action(action, app_id=""):
-            return self.simple_repair_action(action, app_id)
+        def simple_repair_action(action, app_id="", problem_id=""):
+            return self.simple_repair_action(action, app_id, problem_id)
 
         @eel.expose
         def action_health_restart_container(name):
@@ -8300,6 +8300,194 @@ exit 0
         except (AttributeError, IndexError, TypeError, ValueError):
             return None
 
+    def _repair_server_ip(self):
+        """Adresse IPv4 du serveur, pour comparer avec le domaine."""
+        code, sortie = self._exec_remote_capture(
+            "hostname -I 2>/dev/null || true", timeout_sec=10, log_output=False
+        )
+        if code == 0:
+            for morceau in sortie.split():
+                if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", morceau) and not morceau.startswith(
+                    "127."
+                ):
+                    return morceau
+        code, sortie = self._exec_remote_capture(
+            "ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}'",
+            timeout_sec=10,
+            log_output=False,
+        )
+        if code == 0:
+            for morceau in sortie.split():
+                if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", morceau):
+                    return morceau
+        return ""
+
+    def _repair_router_container(self):
+        """Nom du conteneur du routeur du domaine, s'il existe."""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant("docker ps -a --format '{{.Names}}'"),
+            timeout_sec=20,
+            log_output=False,
+        )
+        if code != 0:
+            return ""
+        motif = re.compile(
+            r"nginx[-_]?proxy[-_]?manager|proxy[-_]?manager|(^|[-_])npm($|[-_])"
+        )
+        for nom in sortie.splitlines():
+            nom = nom.strip()
+            if nom and motif.search(nom.lower()):
+                return nom
+        return ""
+
+    def _repair_domain(self, env):
+        """Domaine, resolution, routeur NPM et suite derriere le routeur."""
+        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        if not domaine:
+            return {"configured": False}
+        serveur = self._repair_server_ip()
+        script = (
+            "if command -v getent >/dev/null 2>&1; then "
+            f"getent ahostsv4 {shlex.quote(domaine)} 2>/dev/null | awk '{{print $1}}' | sort -u; "
+            "elif command -v dig >/dev/null 2>&1; then "
+            f"dig +short A {shlex.quote(domaine)} 2>/dev/null; fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=15, log_output=False
+        )
+        resolved = (
+            [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
+            if code == 0
+            else []
+        )
+        router_container = self._repair_router_container()
+        code_http, http = self._exec_remote_capture(
+            "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
+            "http://127.0.0.1:81/ 2>/dev/null || true",
+            timeout_sec=10,
+            log_output=False,
+        )
+        http_code = http.strip()
+        router_running = code_http == 0 and http_code not in ("", "000")
+        port = self._repair_app_ports(env)["fabhome"]
+        code_suite, _ = self._exec_remote_capture(
+            f"curl -fsS --max-time 5 http://127.0.0.1:{port}/api/fabsuite/health "
+            ">/dev/null 2>&1 || curl -fsS --max-time 5 "
+            f"http://127.0.0.1:{port}/api/health >/dev/null 2>&1",
+            timeout_sec=15,
+            log_output=False,
+        )
+        return {
+            "configured": True,
+            "domain": domaine,
+            "server_ip": serveur,
+            "resolved": resolved,
+            "resolves_here": bool(serveur and serveur in resolved),
+            "router_running": router_running,
+            "router_http": http_code,
+            "router_container": router_container,
+            "suite_ok": code_suite == 0,
+            "suite_port": port,
+        }
+
+    def _repair_certificate(self, env, domain):
+        """Date d'expiration du certificat public, sans lire la cle privee."""
+        if not domain.get("configured"):
+            return {"configured": False}
+        if not domain.get("resolves_here") or not domain.get("router_running"):
+            return {"configured": True, "skipped": True}
+        nom = str(domain.get("domain") or "")
+        commande = (
+            "timeout 10 sh -c "
+            f"'echo | openssl s_client -servername {shlex.quote(nom)} "
+            f"-connect {shlex.quote(nom)}:443 2>/dev/null' | "
+            "openssl x509 -noout -enddate 2>/dev/null"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=20, log_output=False
+        )
+        if code != 0 or "notAfter=" not in sortie:
+            return {"configured": True, "error": "Le certificat n'a pas pu être lu."}
+        valeur = sortie.split("notAfter=", 1)[1].strip().splitlines()[0]
+        try:
+            expiration = datetime.strptime(
+                valeur, "%b %d %H:%M:%S %Y %Z"
+            ).replace(tzinfo=timezone.utc)
+        except ValueError:
+            return {
+                "configured": True,
+                "error": "La date du certificat n'a pas pu être lue.",
+            }
+        maintenant = datetime.now(timezone.utc)
+        secondes = (expiration - maintenant).total_seconds()
+        jours = max(1, int((secondes + 86399) // 86400)) if secondes > 0 else 0
+        return {
+            "configured": True,
+            "days_left": jours,
+            "expired": secondes <= 0,
+            "soon": 0 < secondes <= 14 * 86400,
+            "end_date_label": expiration.strftime("%d/%m/%Y"),
+        }
+
+    def _repair_time_offset(self):
+        """Ecart de l'heure du serveur avec l'horloge de reference."""
+        script = (
+            "if command -v timedatectl >/dev/null 2>&1; then "
+            "sync=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true); "
+            "off=$(timedatectl timesync-status --property=OffsetUSec --value "
+            "2>/dev/null || true); "
+            'echo "TIME|$sync|$off"; fi; '
+            "if command -v chronyc >/dev/null 2>&1; then "
+            "chronyc tracking 2>/dev/null | awk '/System time/ {print \"CHRONY|\"$3}'; fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=20, log_output=False
+        )
+        if code != 0:
+            return {"synchronized": None, "offset_seconds": None}
+        synchronise = None
+        offset = None
+        for ligne in sortie.splitlines():
+            if ligne.startswith("TIME|"):
+                morceaux = ligne.split("|", 2)
+                if len(morceaux) == 3:
+                    if morceaux[1] in ("yes", "no"):
+                        synchronise = morceaux[1] == "yes"
+                    if morceaux[2].strip():
+                        try:
+                            offset = int(morceaux[2].strip()) / 1_000_000
+                        except ValueError:
+                            pass
+            elif ligne.startswith("CHRONY|"):
+                try:
+                    offset = float(ligne.split("|", 1)[1])
+                except (IndexError, ValueError):
+                    pass
+        return {"synchronized": synchronise, "offset_seconds": offset}
+
+    def _repair_pronote(self, conteneurs):
+        """Dernier etat Pronote, sans jamais recopier les journaux bruts."""
+        logs = self._health_pretgo_logs(conteneurs)
+        if not logs:
+            return {"unreachable": False}
+        texte = logs.lower()
+        motifs = (
+            "pronote injoignable",
+            "serveur pronote injoignable",
+            "pronote_unavailable",
+            "connexion pronote impossible",
+            "pronote est injoignable",
+            "pronote indisponible",
+            "pronote inaccessible",
+            "pronote timeout",
+            "pronote: timeout",
+            "pronote : connexion impossible",
+            "pronote: connexion impossible",
+        )
+        if any(motif in texte for motif in motifs):
+            return {"unreachable": True, "last_state": "injoignable"}
+        return {"unreachable": False}
+
     def _repair_observations(self):
         """Toutes les lectures du moteur, sans aucune action."""
         remote_dir = self._resolve_remote_dir()
@@ -8318,6 +8506,10 @@ exit 0
             env, details, all_ports, listeners
         )
         apps = self._repair_app_health(env, details)
+        domain = self._repair_domain(env)
+        certificate = self._repair_certificate(env, domain)
+        temps = self._repair_time_offset()
+        pronote = self._repair_pronote(conteneurs)
         try:
             disk = self._maintenance_disk(remote_dir)
         except Exception as exc:  # une lecture ponctuelle, pas une coupure
@@ -8328,6 +8520,10 @@ exit 0
             "apps": apps,
             "disk": disk,
             "port_conflicts": port_conflicts,
+            "domain": domain,
+            "certificate": certificate,
+            "time": temps,
+            "pronote": pronote,
             "uptime_days": self._repair_uptime_days(),
         }
 
@@ -8634,6 +8830,133 @@ exit 0
             "Les adresses sont mises à jour.",
         )
 
+    def _repair_restart_router(self, observations):
+        """Relance le routeur du domaine, puis attend le port 81."""
+        domaine = observations.get("domain") or {}
+        conteneur = str(domaine.get("router_container") or "").strip()
+        if not conteneur:
+            conteneur = self._repair_router_container()
+        if not conteneur:
+            return (
+                False,
+                "Le routeur du domaine n'a pas été trouvé. Ouvre le mode avancé.",
+            )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(f"docker restart {shlex.quote(conteneur)}"),
+            timeout_sec=120,
+            log_output=False,
+        )
+        if code != 0:
+            return (
+                False,
+                "Le routeur n'a pas pu être relancé. Ouvre le mode avancé.",
+            )
+        attendre = (
+            "i=0; while [ $i -lt 30 ]; do "
+            "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
+            "http://127.0.0.1:81/ 2>/dev/null || true); "
+            '[ -n "$code" ] && [ "$code" != "000" ] && exit 0; '
+            "sleep 2; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            attendre, timeout_sec=75, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                "Le routeur ne répond pas encore. Ouvre le mode avancé.",
+            )
+        return True, "Le routeur du domaine a été relancé."
+
+    def _repair_renew_certificate(self, observations):
+        """Lance le renouvellement, sans lire ni afficher la cle privee."""
+        domaine = observations.get("domain") or {}
+        conteneur = str(domaine.get("router_container") or "").strip()
+        if not conteneur:
+            conteneur = self._repair_router_container()
+        if not conteneur:
+            return (
+                False,
+                "Le routeur du domaine n'a pas été trouvé. Ouvre le mode avancé.",
+            )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(
+                f"docker exec {shlex.quote(conteneur)} certbot renew --quiet"
+            ),
+            timeout_sec=300,
+            log_output=False,
+        )
+        if code != 0:
+            code, _ = self._exec_remote_capture(
+                self._docker_distant(f"docker restart {shlex.quote(conteneur)}"),
+                timeout_sec=120,
+                log_output=False,
+            )
+            if code != 0:
+                return (
+                    False,
+                    "Le certificat n'a pas pu être renouvelé. Ouvre le mode avancé.",
+                )
+            return (
+                True,
+                "Le routeur a été relancé pour renouveler le certificat. "
+                "Vérifie dans quelques minutes.",
+            )
+        return (
+            True,
+            "Le renouvellement du certificat est lancé. Vérifie dans quelques minutes.",
+        )
+
+    def _repair_resync_time(self, observations):
+        """Remet l'heure sur une horloge de reference, puis redit l'ecart."""
+        script = (
+            "read -r SUDO_PASS || true; "
+            'run() { if [ -n "$SUDO_PASS" ]; then '
+            'printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' "$@"; '
+            'else sudo -n "$@"; fi; }; '
+            "ok=0; "
+            "if command -v timedatectl >/dev/null 2>&1; then "
+            "run timedatectl set-ntp true && ok=1; fi; "
+            "if command -v systemctl >/dev/null 2>&1; then "
+            "run systemctl restart systemd-timesyncd && ok=1; fi; "
+            "if command -v chronyc >/dev/null 2>&1; then "
+            "run chronyc makestep && ok=1; fi; "
+            '[ "$ok" = 1 ] && exit 0; exit 1'
+        )
+        mdp = str(self.state.get("sudo_password") or "")
+        code, _ = self._exec_remote_capture(
+            script,
+            timeout_sec=90,
+            stdin_data=(mdp + "\n") if mdp else "",
+            log_output=False,
+        )
+        if code != 0:
+            return (
+                False,
+                "L'heure n'a pas pu être resynchronisée. Ouvre le mode avancé.",
+            )
+        time.sleep(3)
+        temps = self._repair_time_offset()
+        offset = temps.get("offset_seconds")
+        if offset is None:
+            return (
+                True,
+                "L'heure a été resynchronisée. La vérification reprendra au "
+                "prochain contrôle.",
+            )
+        secondes = abs(float(offset))
+        if secondes > 60:
+            return (
+                True,
+                f"L'heure a été resynchronisée, mais l'écart reste de "
+                f"{secondes:.0f} secondes. Ouvre le mode avancé.",
+            )
+        return (
+            True,
+            f"L'heure est resynchronisée. L'écart est maintenant de "
+            f"{secondes:.0f} secondes.",
+        )
+
     def _executer_reparation(self, action, observations):
         nom = str(action.get("action") or "")
         if nom == "install-docker":
@@ -8646,6 +8969,12 @@ exit 0
             return self._repair_restart_app(action.get("container", ""), observations)
         if nom == "fix-restart-policy":
             return self._repair_fix_restart_policy(observations)
+        if nom == "restart-router":
+            return self._repair_restart_router(observations)
+        if nom == "renew-cert":
+            return self._repair_renew_certificate(observations)
+        if nom == "resync-time":
+            return self._repair_resync_time(observations)
         return False, "Réparation inconnue : rien n'a été fait."
 
     def simple_repair_scan(self, force=False):
@@ -8722,7 +9051,7 @@ exit 0
             return {"error": f"Vérification impossible : {exc}"}
         return rapport
 
-    def simple_repair_action(self, action, app_id=""):
+    def simple_repair_action(self, action, app_id="", problem_id=""):
         """Execute une reparation qui demandait l'accord de l'operateur."""
         if self._is_local_mode():
             return {
@@ -8740,6 +9069,9 @@ exit 0
             "restart-apps",
             "stop-old-suite",
             "change-port",
+            "restart-router",
+            "renew-cert",
+            "resync-time",
         ):
             return {"error": "Action de réparation inconnue."}
         try:
@@ -8748,7 +9080,36 @@ exit 0
                 observations, attempted=self._repair_attempted
             )
             repaired = []
-            if action in ("stop-old-suite", "change-port"):
+            if action in ("restart-router", "renew-cert", "resync-time"):
+                if action == "restart-router":
+                    ok, message = self._repair_restart_router(observations)
+                    ident = problem_id or "router-stopped"
+                    kind = "router"
+                elif action == "renew-cert":
+                    ok, message = self._repair_renew_certificate(observations)
+                    ident = problem_id or "cert-expired"
+                    kind = "cert"
+                    self._repair_attempted.add("cert-soon")
+                    self._repair_attempted.add("cert-expired")
+                else:
+                    ok, message = self._repair_resync_time(observations)
+                    ident = problem_id or "time-drift"
+                    kind = "time"
+                    self._repair_attempted.add("time-drift")
+                    self._repair_attempted.add("time-unsynced")
+                self._repair_attempted.add(ident)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                apres = build_repair_report(
+                    observations, attempted=self._repair_attempted
+                )
+                if ok and not any(
+                    p["id"] == ident for p in apres.get("problems") or []
+                ):
+                    repaired.append(
+                        {"id": ident, "message": message, "kind": kind}
+                    )
+            elif action in ("stop-old-suite", "change-port"):
                 conflits = observations.get("port_conflicts") or []
                 cible = next(
                     (
