@@ -20,6 +20,151 @@
 </head>
 <body class="mode-simple">
 
+  <!-- ═══ PREMIER ÉCRAN ═══
+       Affiché seulement si aucun serveur n'est enregistré. Il s'ajoute devant
+       le mode simple et l'interface avancée, sans rien y retirer. -->
+  <div class="first-run d-none" id="firstRun" role="dialog" aria-modal="true" aria-labelledby="firstRunTitle">
+    <header class="first-run-top">
+      <div class="simple-brand">
+        <span class="simple-mark" aria-hidden="true">&#x2692;</span>
+        <span>FabLab Suite</span>
+      </div>
+      <span class="simple-version">interface v2.28 &middot; 12/12/2026</span>
+    </header>
+
+    <main class="first-run-main">
+      <!-- 1. Deux choix, rien de plus. -->
+      <section class="first-run-view" id="firstRunChoice">
+        <p class="first-run-eyebrow">Première ouverture</p>
+        <h1 class="first-run-title" id="firstRunTitle">Bienvenue dans le centre de contrôle</h1>
+        <p class="first-run-lead">Il installe et surveille la suite sur une machine Ubuntu. Dis-nous où en est ton serveur.</p>
+        <div class="first-run-choices">
+          <button type="button" class="first-run-choice" id="firstRunHasServer">
+            <span class="first-run-choice-ico" aria-hidden="true">&#x25B8;</span>
+            <span class="first-run-choice-title">J'ai déjà un serveur</span>
+            <span class="first-run-choice-sub">Il est allumé et tu connais son adresse.</span>
+          </button>
+          <button type="button" class="first-run-choice" id="firstRunNoServer">
+            <span class="first-run-choice-ico" aria-hidden="true">?</span>
+            <span class="first-run-choice-title">Je n'en ai pas encore</span>
+            <span class="first-run-choice-sub">Un guide t'accompagne pas à pas.</span>
+          </button>
+        </div>
+        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée.</p>
+      </section>
+
+      <!-- 2. Connexion à un serveur existant. -->
+      <section class="first-run-view d-none" id="firstRunConnect">
+        <p class="first-run-eyebrow">Serveur existant</p>
+        <h1 class="first-run-title">Se connecter au serveur</h1>
+        <p class="first-run-lead">Le centre de contrôle a besoin de l'adresse de la machine et d'un compte Ubuntu qui administre la suite.</p>
+        <form class="first-run-form" id="firstRunForm" autocomplete="off">
+          <div class="first-run-field">
+            <label for="firstRunHost">Adresse du serveur</label>
+            <input type="text" id="firstRunHost" placeholder="192.168.1.50" autocapitalize="none" spellcheck="false">
+            <small>Une adresse IP, ou un nom de machine.</small>
+          </div>
+          <div class="first-run-field">
+            <label for="firstRunUser">Identifiant</label>
+            <input type="text" id="firstRunUser" placeholder="fablab" autocapitalize="none" spellcheck="false">
+            <small>Le compte Ubuntu qui administre la suite.</small>
+          </div>
+          <details class="first-run-details">
+            <summary>Options avancées</summary>
+            <div class="first-run-field first-run-field--narrow">
+              <label for="firstRunPort">Port SSH</label>
+              <input type="text" id="firstRunPort" value="22" inputmode="numeric">
+            </div>
+          </details>
+
+          <fieldset class="first-run-auth">
+            <legend>Connexion</legend>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH <span class="first-run-tag">recommandé</span></label>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthPassword" value="password" checked> Mot de passe</label>
+          </fieldset>
+          <div class="first-run-field d-none" id="firstRunKeyRow">
+            <label for="firstRunKeyPath">Fichier de la clé privée</label>
+            <input type="text" id="firstRunKeyPath" placeholder="C:\Users\toi\.ssh\id_ed25519" spellcheck="false">
+            <small>Ton fichier de clé privée, sur ce poste.</small>
+          </div>
+          <div class="first-run-field" id="firstRunPasswordRow">
+            <label for="firstRunPassword">Mot de passe</label>
+            <input type="password" id="firstRunPassword" autocomplete="off">
+            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. Pour ne plus le ressaisir, utilise une clé SSH.</small>
+          </div>
+
+          <div class="first-run-error d-none" id="firstRunError" role="alert"></div>
+
+          <div class="first-run-actions">
+            <button type="submit" class="btn btn-primary first-run-submit" id="firstRunTest">Tester la connexion</button>
+            <button type="button" class="first-run-link" id="firstRunConnectBack">Retour</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 3. Guide pour qui n'a pas encore de serveur. -->
+      <section class="first-run-view d-none" id="firstRunTutorial">
+        <p class="first-run-eyebrow">Pas encore de serveur</p>
+        <h1 class="first-run-title">Préparer la machine, étape par étape</h1>
+        <p class="first-run-lead">Le centre de contrôle ne peut pas agir à distance tant que la machine n'est pas prête. Fais ces étapes sur la machine Ubuntu, puis reviens ici.</p>
+        <ol class="first-run-steps">
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">1</span>
+            <div class="first-run-step-body">
+              <h2>Installer Ubuntu sur la machine</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : Ubuntu démarre et affiche son bureau.</p>
+              <p class="first-run-step-where">Où vérifier : sur l'écran de la machine, une fois l'installation terminée.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">2</span>
+            <div class="first-run-step-body">
+              <h2>Fixer son adresse IP</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse fixe, par exemple 192.168.1.50.</p>
+              <p class="first-run-step-where">Où vérifier : Réglages &rarr; Réseau dans Ubuntu, ou l'interface de ta box.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">3</span>
+            <div class="first-run-step-body">
+              <h2>Activer SSH</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : « active (running) » à côté du service ssh.</p>
+              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>sudo systemctl status ssh</code>.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">4</span>
+            <div class="first-run-step-body">
+              <h2>Noter l'adresse IP</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse du type 192.168.1.50.</p>
+              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>hostname -I</code>.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="first-run-field first-run-field--ip">
+          <label for="tutorialHost">Adresse IP notée à l'étape 4 (facultatif)</label>
+          <input type="text" id="tutorialHost" placeholder="192.168.1.50" spellcheck="false">
+          <small>Elle sera reprise dans l'écran de connexion.</small>
+        </div>
+        <div class="first-run-actions">
+          <button type="button" class="btn btn-primary first-run-submit" id="firstRunTutorialContinue">C'est fait, je continue</button>
+          <button type="button" class="first-run-link" id="firstRunTutorialBack">Retour</button>
+        </div>
+      </section>
+
+      <!-- 4. Connexion réussie, avant le mode simple. -->
+      <section class="first-run-view d-none" id="firstRunSuccess">
+        <div class="first-run-success">
+          <span class="first-run-success-ico" aria-hidden="true">&#x2713;</span>
+          <h1 class="first-run-title">Connexion réussie</h1>
+          <p class="first-run-lead" id="firstRunSuccessServer">Serveur enregistré.</p>
+          <p class="first-run-lead">Tu arrives sur le centre de contrôle.</p>
+          <button type="button" class="btn btn-primary first-run-submit" id="firstRunContinue">Continuer</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
   <!-- ═══ MODE SIMPLE (affiché par défaut) ═══
        Couche d'affichage seule : mêmes appels Eel que l'interface avancée.
        La case « Interface avancée » rend la coquille ci-dessous telle quelle. -->
@@ -31,7 +176,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.27 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.28 &middot; 12/12/2026</span>
       </div>
     </header>
 
@@ -91,7 +236,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.27</span>
+        <span class="badge bg-accent ms-auto">v2.28</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

@@ -202,8 +202,11 @@ OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
 OFFSITE_HEURE_DEFAUT = "12:30"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
-# Privacy by default: do not persist SSH target identity in local config.
-PERSIST_SSH_IDENTITY = False
+# Identite du serveur (hote, utilisateur, port, methode et chemin de cle)
+# enregistree dans la configuration locale : le premier ecran ne revient pas
+# quand un serveur est deja connu. Le mot de passe n'est JAMAIS ecrit sur le
+# disque : `_save_config` ne le connait pas, seule la session le garde.
+PERSIST_SSH_IDENTITY = True
 
 
 def _dossier_parent_distant(chemin):
@@ -482,6 +485,10 @@ class FabSuiteBackend:
         @eel.expose
         def connect_ssh():
             self.connect_ssh()
+
+        @eel.expose
+        def test_ssh_connection(host, user, port, auth, password, key_path):
+            return self.test_ssh_connection(host, user, port, auth, password, key_path)
 
         @eel.expose
         def disconnect_ssh():
@@ -867,11 +874,17 @@ class FabSuiteBackend:
             return
 
         self.state["host"] = ""
-        self.state["port"] = str(data.get("port", "22"))
+        self.state["port"] = str(data.get("port", "22") or "22")
         self.state["user"] = ""
         self.state["target"] = ""
         self.state["auth"] = data.get("auth", "password")
         self.state["key_path"] = ""
+        if PERSIST_SSH_IDENTITY:
+            # Adresse deja connue : le premier ecran ne s'affiche plus.
+            self.state["host"] = str(data.get("host", "") or "").strip()
+            self.state["user"] = str(data.get("user", "") or "").strip()
+            self.state["target"] = str(data.get("target", "") or "").strip()
+            self.state["key_path"] = str(data.get("key_path", "") or "").strip()
         self.state["remote_dir"] = data.get("remote_dir", DEFAULT_REMOTE_DIR)
         saved_repo_url = (data.get("git_repo_url") or "").strip()
         if not saved_repo_url or "OWNER_OR_ORG" in saved_repo_url or "<owner>" in saved_repo_url:
@@ -1050,6 +1063,231 @@ class FabSuiteBackend:
             self._log("Reconnexion refusee: action en cours.")
             return
         self._run_async("Connect SSH", self._connect_worker)
+
+    # ─── Premier ecran : test de connexion guide ───
+
+    @staticmethod
+    def _resultat_connexion(code, titre, message, action):
+        """Reponse du test de connexion. Le front affiche titre, phrase, action."""
+        return {
+            "ok": False,
+            "code": code,
+            "titre": titre,
+            "message": message,
+            "action": action,
+        }
+
+    @staticmethod
+    def _classer_echec_connexion(exc, host, user, port):
+        """Traduit une erreur SSH en l'un des quatre cas de l'ecran de depart."""
+        authentification = getattr(paramiko, "AuthenticationException", ())
+        if authentification and isinstance(exc, authentification):
+            return FabSuiteBackend._resultat_connexion(
+                "identifiants",
+                "Identifiants refusés",
+                f"Le serveur {host} a refusé l'utilisateur « {user} » ou le mot de passe.",
+                "Vérifie l'identifiant et le mot de passe, puis réessaie. "
+                "Une clé SSH évite de ressaisir le mot de passe.",
+            )
+        if isinstance(exc, (socket.timeout, TimeoutError)):
+            return FabSuiteBackend._resultat_connexion(
+                "injoignable",
+                "Serveur injoignable",
+                f"Le serveur {host} ne répond pas.",
+                "Vérifie que la machine est allumée, branchée au réseau, et que "
+                "l'adresse IP est la bonne.",
+            )
+        if isinstance(exc, socket.gaierror):
+            return FabSuiteBackend._resultat_connexion(
+                "injoignable",
+                "Adresse introuvable",
+                f"Le nom « {host} » n'est pas reconnu sur le réseau.",
+                "Écris l'adresse IP du serveur (par exemple 192.168.1.50), puis réessaie.",
+            )
+        if isinstance(exc, getattr(paramiko, "BadHostKeyException", ())):
+            return FabSuiteBackend._resultat_connexion(
+                "securite",
+                "Serveur différent de la dernière fois",
+                "La clé du serveur a changé : ce n'est peut-être pas la même machine.",
+                "Vérifie que l'adresse est la bonne. Si le serveur a été réinstallé, "
+                "recommence la connexion depuis l'interface avancée.",
+            )
+        message = str(exc or "").lower()
+        if "banner" in message or "protocol" in message or isinstance(
+            exc, getattr(paramiko, "SSHException", ())
+        ):
+            return FabSuiteBackend._resultat_connexion(
+                "ssh_ferme",
+                "SSH ne répond pas",
+                f"Le serveur {host} répond sur le port {port}, mais pas en SSH.",
+                "Active le service SSH sur le serveur (voir le tutoriel), puis réessaie.",
+            )
+        return FabSuiteBackend._resultat_connexion(
+            "inconnu",
+            "Connexion impossible",
+            f"Le centre de contrôle n'a pas pu se connecter à {host}.",
+            "Vérifie l'adresse et réessaie. Si cela continue, utilise une clé SSH.",
+        )
+
+    def test_ssh_connection(self, host, user, port, auth, password, key_path):
+        """Teste une connexion sans rien enregistrer en cas d'echec.
+
+        Quatre cas distincts : injoignable, SSH ferme, identifiants refuses,
+        droits insuffisants. Au succes seulement, l'adresse est enregistree et
+        la session remplace celle en cours ; le mot de passe reste en memoire.
+        """
+        host = str(host or "").strip()
+        user = str(user or "").strip()
+        port_brut = str(port or "22").strip() or "22"
+        try:
+            port_num = int(port_brut)
+        except ValueError:
+            port_num = 0
+        if not host or not user:
+            return self._resultat_connexion(
+                "saisie",
+                "Il manque une information",
+                "Écris l'adresse du serveur et l'identifiant.",
+                "Remplis les deux champs, puis clique sur « Tester la connexion ».",
+            )
+        if not 1 <= port_num <= 65535:
+            return self._resultat_connexion(
+                "saisie",
+                "Port invalide",
+                f"Le port « {port_brut} » n'est pas un numéro valide.",
+                "Laisse 22, sauf si ton serveur utilise un autre port.",
+            )
+        auth = "key" if str(auth or "").strip() == "key" else "password"
+        key_path = str(key_path or "").strip()
+        password = str(password or "")
+        if auth == "key" and not key_path:
+            return self._resultat_connexion(
+                "saisie",
+                "Clé SSH manquante",
+                "Indique le fichier de ta clé privée.",
+                "Écris le chemin de la clé (par exemple ~/.ssh/id_ed25519), puis réessaie.",
+            )
+        if auth == "password" and not password:
+            return self._resultat_connexion(
+                "saisie",
+                "Mot de passe manquant",
+                "Écris le mot de passe du serveur.",
+                "Le mot de passe n'est pas enregistré : il sert seulement à ouvrir la session.",
+            )
+        if paramiko is None:
+            return self._resultat_connexion(
+                "inconnu",
+                "Module SSH absent",
+                "Le module SSH (paramiko) n'est pas installé sur ce poste.",
+                "Installe les dépendances du lanceur, puis réessaie.",
+            )
+        if self._action_running:
+            return self._resultat_connexion(
+                "action",
+                "Action en cours",
+                "Une sauvegarde ou une mise à jour tourne déjà.",
+                "Attends la fin de l'action, puis teste la connexion.",
+            )
+
+        # 1. Le serveur repond-il sur le reseau ?
+        try:
+            socket.getaddrinfo(host, port_num, type=socket.SOCK_STREAM)
+        except socket.gaierror:
+            return self._classer_echec_connexion(
+                socket.gaierror("nom introuvable"), host, user, port_num
+            )
+        try:
+            with socket.create_connection((host, port_num), timeout=6):
+                pass
+        except ConnectionRefusedError:
+            return self._resultat_connexion(
+                "ssh_ferme",
+                "SSH n'est pas ouvert",
+                f"Le serveur {host} répond, mais rien n'écoute en SSH sur le port {port_num}.",
+                "Active le service SSH sur le serveur (voir le tutoriel), puis réessaie.",
+            )
+        except (socket.timeout, TimeoutError, OSError) as exc:
+            return self._classer_echec_connexion(exc, host, user, port_num)
+
+        # 2. Les identifiants sont-ils acceptes ?
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        kwargs = {
+            "hostname": host,
+            "port": port_num,
+            "username": user,
+            "timeout": 15,
+            "allow_agent": False,
+            "look_for_keys": False,
+        }
+        if auth == "key":
+            kwargs["key_filename"] = key_path
+            if password:
+                kwargs["passphrase"] = password
+        else:
+            kwargs["password"] = password
+        try:
+            client.connect(**kwargs)
+        except Exception as exc:
+            try:
+                client.close()
+            except Exception:
+                pass
+            return self._classer_echec_connexion(exc, host, user, port_num)
+
+        # 3. Ce compte peut-il installer la suite ? Lecture seule : on verifie
+        #    que son dossier personnel est inscriptible, sans rien y creer.
+        try:
+            transport = client.get_transport()
+            if transport is not None:
+                transport.set_keepalive(30)
+            _, sortie, _ = client.exec_command(
+                'bash -lc \'test -w "$HOME" && echo OK\'', timeout=15
+            )
+            droits = sortie.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            droits = ""
+        if droits != "OK":
+            try:
+                client.close()
+            except Exception:
+                pass
+            return self._resultat_connexion(
+                "droits",
+                "Droits insuffisants",
+                f"La connexion à {host} a réussi, mais le compte « {user} » "
+                "n'a pas les droits nécessaires.",
+                "Utilise un compte du groupe sudo (administrateur), puis réessaie.",
+            )
+
+        # 4. Succes : la session remplace l'ancienne et l'adresse est gardee.
+        self.disconnect_ssh(silent=True)
+        self.client = client
+        try:
+            self.remote_home = self._exec_remote_simple("echo $HOME").strip()
+        except Exception:
+            self.remote_home = None
+        self.state["host"] = host
+        self.state["user"] = user
+        self.state["target"] = f"{user}@{host}"
+        self.state["port"] = str(port_num)
+        self.state["auth"] = auth
+        self.state["key_path"] = key_path
+        self.state["run_mode"] = "ssh"
+        # En memoire pour la session seulement (mot de passe ou phrase de
+        # passe de la cle) : jamais ecrit dans le fichier local.
+        self.state["password"] = password
+        self._save_config()
+        self._set_connection_status(f"Connecte: {user}@{host}:{port_num}")
+        self._refresh_actions_state()
+        self._log(f"Connexion testee et ouverte: {user}@{host}:{port_num}")
+        return {
+            "ok": True,
+            "code": "ok",
+            "titre": "Connexion réussie",
+            "message": f"Serveur {user}@{host} enregistré.",
+            "action": "",
+        }
 
     def _connect_worker(self):
         if paramiko is None:
