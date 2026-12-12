@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Canal beta FabLab Suite.
 #
-# Installe le code de `main` dans $HOME/fablab-suite-beta, sur les ports du
+# Installe le code de `beta` dans $HOME/fablab-suite-beta, sur les ports du
 # stable +100, avec une copie des donnees du stable. Le dossier stable, ses
 # donnees et ses services ne sont JAMAIS modifies par ce script.
 #
 # Actions :
 #   ./fabsuite_beta.sh preflight   etat du serveur (lignes beta_cle=valeur)
-#   ./fabsuite_beta.sh prepare     clone ou met a jour le code de main
+#   ./fabsuite_beta.sh prepare     clone ou met a jour le code de beta
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
 #   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
@@ -25,11 +25,10 @@ STABLE_DIR="${FABSUITE_STABLE_DIR:-$HOME_DIR/fablab-suite}"
 STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
 BETA_ENV="$BETA_DIR/.env"
 BETA_BRANCH="beta"
-# Source unique du code beta : `main`, mise a jour par les fusions de PR.
-# La branche distante `beta` n'est plus lue : elle se figeait entre deux
-# fusions, et la beta installait alors du code plus ancien que le stable
-# (panne de sous-reseau FabHome du 11/12/2026).
-BRANCHE_SOURCE="main"
+# Source unique du code beta : la branche `beta`, integration des PR.
+# `main` reste la version stable ; une beta en retard ou divergente est
+# refusee avant toute modification (garde-fou ci-dessous).
+BRANCHE_SOURCE="beta"
 DEFAULT_REPO="https://github.com/fablabloritz-coder/FabLab-Suite.git"
 APPS=(FabHome Fabtrack PretGo FabBoard FabInventory)
 DATA_KEYS=(FABHOME_DATA_PATH FABHOME_ICONS_PATH FABTRACK_DATA_PATH FABTRACK_UPLOADS_PATH PRETGO_DATA_PATH PRETGO_UPLOADS_PATH FABBOARD_DATA_PATH FABBOARD_UPLOADS_PATH FABINVENTORY_DATA_PATH)
@@ -363,6 +362,92 @@ classer_dossier_beta() {
   esac
 }
 
+# Compare `beta` a `main` sur le depot, sans toucher au dossier beta.
+# Publie ETAT_BETA, RETARD_BETA et AVANCE_BETA.
+etat_beta_vs_main() {
+  local repo="$1" tmp beta main
+  ETAT_BETA="inconnue"
+  RETARD_BETA=""
+  AVANCE_BETA=""
+  # D'abord les tetes : une branche absente est reconnue sans fetch.
+  code=0
+  sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" \
+      refs/heads/main refs/heads/beta 2>/dev/null)" || code=$?
+  if [[ $code -ne 0 ]]; then
+    ETAT_BETA="reseau"
+    return 0
+  fi
+  beta="$(printf '%s\n' "$sortie" | awk '$2 == "refs/heads/beta" {print $1; exit}')"
+  main="$(printf '%s\n' "$sortie" | awk '$2 == "refs/heads/main" {print $1; exit}')"
+  if [[ -z "$beta" ]]; then
+    ETAT_BETA="beta_absente"
+    return 0
+  fi
+  if [[ -z "$main" ]]; then
+    ETAT_BETA="main_absente"
+    return 0
+  fi
+  if [[ "$beta" == "$main" ]]; then
+    ETAT_BETA="a_jour"
+    return 0
+  fi
+
+  tmp="$(mktemp -d 2>/dev/null)" || return 0
+  if ! GIT_TERMINAL_PROMPT=0 git -C "$tmp" init --bare -q 2>/dev/null; then
+    rm -rf "$tmp"
+    return 0
+  fi
+  # Les deux branches divergent : l'historique est necessaire pour l'ancetre.
+  for ref in main beta; do
+    if ! GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$tmp" fetch --quiet "$repo" \
+        "+refs/heads/$ref:refs/remotes/origin/$ref" 2>/dev/null; then
+      rm -rf "$tmp"
+      ETAT_BETA="reseau"
+      return 0
+    fi
+  done
+  if git -C "$tmp" merge-base --is-ancestor "$main" "$beta"; then
+    ETAT_BETA="beta_en_avance"
+    AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
+  elif git -C "$tmp" merge-base --is-ancestor "$beta" "$main"; then
+    ETAT_BETA="en_retard"
+    RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+  else
+    ETAT_BETA="divergente"
+    RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+    AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
+  fi
+  rm -rf "$tmp"
+}
+
+# Garde-fou : la beta n'installe que si `beta` est a jour ou en avance sur
+# `main`. En retard ou divergente, rien n'est copie, construit ni demarre.
+refuser_si_beta_decalee() {
+  local repo="$1"
+  etat_beta_vs_main "$repo"
+  case "$ETAT_BETA" in
+    a_jour|beta_en_avance) return 0 ;;
+    en_retard)
+      echec "la branche beta est en retard de ${RETARD_BETA:-?} commit(s) sur main. Rien n'a ete modifie. Sur GitHub, ouvre une PR de main vers beta et fusionne-la, puis relance « Installer la beta »."
+      return 6 ;;
+    divergente)
+      echec "la branche beta a diverge de main (${AVANCE_BETA:-?} commit(s) en avance, ${RETARD_BETA:-?} en retard). Rien n'a ete modifie. Fusionne main dans beta sur GitHub, puis relance « Installer la beta »."
+      return 6 ;;
+    beta_absente)
+      echec "la branche beta n'existe pas sur le depot. Rien n'a ete modifie. Cree beta depuis main sur GitHub, puis relance « Installer la beta »."
+      return 6 ;;
+    main_absente)
+      echec "la branche main n'existe pas sur le depot. Rien n'a ete modifie. Verifie le depot GitHub."
+      return 6 ;;
+    reseau)
+      echec "le serveur ne joint pas le depot pour comparer beta et main. Rien n'a ete modifie. Verifie la connexion Internet, puis relance."
+      return 6 ;;
+    *)
+      echec "impossible de comparer beta et main sur le depot. Rien n'a ete modifie. Relance apres avoir verifie le depot GitHub."
+      return 6 ;;
+  esac
+}
+
 cmd_preflight() {
   charger_stable
   choisir_demon_suite
@@ -404,10 +489,13 @@ cmd_preflight() {
   echo "beta_dossier=$(classer_dossier_beta "$BETA_DIR")"
 
   if command -v git >/dev/null 2>&1; then
-    # Source unique du code beta : la branche `main` du moment. La branche
-    # distante `beta` n'est plus lue, donc son retard ne peut plus faire
-    # installer du code plus ancien que le stable.
+    # Source du code beta : la branche `beta`. Son etat par rapport a `main`
+    # est publie pour que le GUI explique un refus avant toute action.
     echo "beta_branche_cible=$BRANCHE_SOURCE"
+    etat_beta_vs_main "$repo"
+    echo "beta_branche_etat=$ETAT_BETA"
+    echo "beta_retard_commits=$RETARD_BETA"
+    echo "beta_avance_commits=$AVANCE_BETA"
     sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
     code=$?
     if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
@@ -480,17 +568,18 @@ cmd_prepare() {
   local repo branche actuelle sha
   repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
   [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
-  # La beta part toujours de `main`, la source unique du code. L'argument
-  # `beta` reste accepte pour une ancienne copie du GUI : il designe la meme
-  # source. Toute autre valeur est refusee avant le moindre appel git.
+  # La beta part de la branche `beta`, integration des PR. L'argument `main`
+  # reste accepte pour une ancienne copie du GUI : il designe la meme source.
+  # Toute autre valeur est refusee avant le moindre appel git.
   case "${1:-}" in
-    ""|"$BETA_BRANCH"|"$BRANCHE_SOURCE") ;;
+    ""|"$BETA_BRANCH"|main) ;;
     *)
       echec "branche inconnue : '$1' (attendu : $BRANCHE_SOURCE). Rien n'a ete modifie."
       return 2
       ;;
   esac
   branche="$BRANCHE_SOURCE"
+  refuser_si_beta_decalee "$repo" || return $?
 
   if [[ -d "$BETA_DIR/.git" ]]; then
     actuelle="$(git -C "$BETA_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
@@ -828,11 +917,14 @@ cmd_repair_env() {
 }
 
 cmd_install() {
-  local app bloque="" sauvegarde
+  local app bloque="" sauvegarde repo
   charger_stable
   choisir_demon_suite
   verifier_moteur_docker || return 2
   refuser_si_pas_beta
+  repo="$(env_value "$STABLE_ENV" GIT_REPO_URL)"
+  [[ -n "$repo" ]] || repo="$DEFAULT_REPO"
+  refuser_si_beta_decalee "$repo" || return $?
   if [[ ! -f "$BETA_ENV" ]]; then
     echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
     return 2

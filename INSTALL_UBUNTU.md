@@ -95,6 +95,13 @@ l'environnement de l'autre.
 | Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
 | Réparation de l'environnement | `./fabsuite-ubuntu.sh repair-env` | `./fabsuite_beta.sh repair-env` |
 
+`main` est la version stable ; `beta` est l'intégration. Une PR de travail vise
+`beta`, la bêta installe `beta`, puis une PR `beta -> main` livre le stable.
+Avant un chantier, remettez `beta` sur le `main` à jour. Si `beta` est en retard
+ou divergente, la préparation est refusée : rien n'est copié ni démarré, et le
+centre de contrôle indique l'action « mettre beta à jour ». Les tags et
+releases restent sur `main`. Détail : `docs/CANAL_BETA.md`.
+
 `fabsuite-ubuntu.sh` refuse un environnement bêta (`FABSUITE_CHANNEL=beta`) :
 sans ce refus, il recréerait les conteneurs stables avec les réglages de la
 bêta. `fabsuite_beta.sh` refuse l'inverse (dossier ou environnement stable).

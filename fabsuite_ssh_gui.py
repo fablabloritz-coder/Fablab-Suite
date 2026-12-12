@@ -522,7 +522,7 @@ class FabSuiteBackend:
         @eel.expose
         def action_install_beta(depuis_main=False):
             # `depuis_main` reste accepte pour un ancien app.js en cache : la
-            # beta suit deja `main`, donc l'argument est sans effet.
+            # beta suit la branche `beta`, donc l'argument est sans effet.
             self.action_install_beta(bool(depuis_main))
 
         @eel.expose
@@ -2893,7 +2893,7 @@ exit 0
     # ─── Canal beta (branche beta, dossier separe) ───
 
     def action_install_beta(self, depuis_main=False):
-        """Installe le code de `main` a cote du stable, sans le modifier.
+        """Installe le code de `beta` a cote du stable, sans le modifier.
 
         `depuis_main` est conserve pour un ancien app.js en cache ; sans effet.
         """

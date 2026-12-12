@@ -26,30 +26,93 @@ stable. Aucune action Docker n'est lancee avant ce refus.
 
 | Bouton | Effet |
 |---|---|
-| **Installer la beta** | Clone (ou met a jour) le code de `main` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. |
+| **Installer la beta** | Clone (ou met a jour) le code de `beta` dans `$HOME/fablab-suite-beta`, copie les bases du stable, construit et demarre les cinq applications sur les ports du stable + 100. |
 | **Revenir au stable** | Arrete les conteneurs beta (`docker compose down`), garde leurs donnees, puis relance le stable avec son helper. |
 
 Le GUI affiche une confirmation avant chaque action. Chaque refus donne une
 **cause** et une **action** faisable depuis la fenetre (pas de ligne de shell).
 
-## Source du code : `main`
+## Flux de branches et source du code : `beta`
 
-La beta installe toujours le `main` du moment. `fabsuite_beta.sh prepare`
-fait `git fetch origin main`, puis place le dossier beta sur ce commit :
-`merge --ff-only` quand le dossier est deja sur `main`, sinon
-`checkout -B main FETCH_HEAD`. Le journal donne la source et le SHA de
-depart, par exemple : `code: beta sur main, commit 746964e`.
+`main` est la version stable. `beta` est l'integration : une PR de travail
+vise `beta`, la beta installe `beta`, Steven valide, puis une PR `beta ->
+main` livre le stable. Les tags et releases restent sur `main`.
 
-La branche distante `beta` n'est plus lue. Elle n'a donc plus a etre
-maintenue a la main : son retard ne peut plus faire installer du code plus
-ancien que le stable, ce qui avait casse FabHome le 11/12/2026. Si GitHub
-supprime `beta`, rien ne change pour le canal beta.
+```
+chantier -> PR vers beta -> beta installe beta -> validation -> PR beta -> main
+```
 
-`prepare` accepte encore l'argument `beta` pour une ancienne copie du GUI :
-il designe la meme source. `main` est aussi accepte. Toute autre valeur est
-refusee avant tout appel git. `GIT_BRANCH=main` figure dans le `.env` beta ;
-le canal reste beta : conteneurs `-beta`, ports +100, bandeau « version
-beta », donnees separees.
+**Regle de depart** : avant un chantier, remettre `beta` sur le `main` a jour
+(avance rapide). On part ainsi d'une integration propre, sans restes du
+chantier precedent.
+
+La beta installe la branche `beta`. `fabsuite_beta.sh prepare` fait
+`git fetch origin beta`, puis place le dossier beta sur ce commit :
+`merge --ff-only` quand le dossier est deja sur `beta`, sinon
+`checkout -B beta FETCH_HEAD`. Le journal donne la source et le SHA de
+depart, par exemple : `code: beta sur beta, commit 746964e`.
+
+## Garde-fou beta / main
+
+Avant toute modification, `prepare` et `install` comparent `beta` et `main`
+sur le depot :
+
+| Etat | Effet |
+|---|---|
+| `beta` egale `main`, ou `beta` en avance (commits d'integration) | installation autorisee |
+| `beta` en retard sur `main` | refus, rien n'est copie, construit ni demarre |
+| `beta` divergente (commits des deux cotes) | refus, rien n'est installe |
+| `beta` absente | refus, creation de la branche demandee |
+| depot injoignable | refus, verification de la connexion demandee |
+
+Le GUI affiche la cause en francais et l'action : mettre `beta` a jour sur
+GitHub (ouvrir une PR de `main` vers `beta` et la fusionner), puis relancer
+« Installer la
+beta ». Il ne montre pas de ligne de shell. Le controle est refait par le
+script, donc une ancienne copie du GUI ne peut pas contourner le refus.
+
+`prepare` accepte encore l'argument `main` pour une ancienne copie du GUI :
+il designe la meme source (`beta`). Toute autre valeur est refusee avant tout
+appel git. `GIT_BRANCH=beta` figure dans le `.env` beta ; le canal reste
+beta : conteneurs `-beta`, ports +100, bandeau « version beta », donnees
+separees.
+
+## Proteger `beta` comme `main`
+
+`main` exige trois controles : `unittest (racine)`, `unittest FabInventory`,
+`Cinq scénarios Playwright`. Le jeton disponible pour cette mission ne modifie
+pas la protection des branches. A lancer une fois avec un compte administrateur
+(`gh` authentifie) :
+
+```bash
+gh api --method PUT repos/fablabloritz-coder/Fablab-Suite/branches/beta/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "checks": [
+      {"context": "unittest (racine)"},
+      {"context": "unittest FabInventory"},
+      {"context": "Cinq scénarios Playwright"}
+    ]
+  },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+JSON
+```
+
+Verifier ensuite : `gh api repos/fablabloritz-coder/Fablab-Suite/branches/beta`
+→ `"protected": true` et les trois contextes.
+
+Pour mettre `beta` a jour sans le GUI, depuis un clone du depot :
+
+```bash
+git fetch origin
+git checkout beta
+git merge --ff-only origin/main
+git push origin beta
+```
 
 ## Dossier, ports et conteneurs
 
@@ -183,7 +246,7 @@ au chemin stable.
 
 Les cinq applications beta affichent un bandeau **« version beta »** en haut de
 page. Il est pilote par `FABSUITE_CHANNEL=beta`, present dans l'environnement
-beta uniquement. Le bandeau vient du code de `main`, comme le reste de la
+beta uniquement. Le bandeau vient du code de `beta`, comme le reste de la
 beta : le stable ne l'affiche pas, parce que son environnement n'a pas cette
 variable.
 
@@ -191,7 +254,9 @@ variable.
 
 | Situation | Cause affichee | Action proposee |
 |---|---|---|
-| Pas de reseau, ou `main` absent | le serveur ne joint pas le depot, ou la branche `main` n'existe pas | verifier Internet puis relancer |
+| Pas de reseau, ou `beta` absente | le serveur ne joint pas le depot, ou la branche `beta` n'existe pas | verifier Internet ou creer `beta` depuis `main`, puis relancer |
+| `beta` en retard sur `main` | il manque N commits de `main` dans `beta` | mettre `beta` a jour sur GitHub, puis relancer |
+| `beta` divergente | commits des deux cotes | fusionner `main` dans `beta` sur GitHub, puis relancer |
 | Dossier du stable dans le dossier beta | c'est une installation du canal stable | choisir un autre dossier ; ne pas renommer |
 | Dossier non reconnu | pas de depot git ni de `docker-compose.yml` | choisir un autre dossier |
 | Ports occupes par un autre service | ports 3101… pris par une application hors suite | liberer les ports, puis relancer |
@@ -236,7 +301,7 @@ Sur `servlefchr`, le demon du snap ecoute sur
 `/var/snap/docker/current/config/daemon.json`) ; apt garde
 `/var/run/docker.sock` pour Nginx Proxy Manager et frigoscan.
 
-## Fichiers du mecanisme (sur `main`)
+## Fichiers du mecanisme (sur `beta`)
 
 - `fabsuite_beta.py` : logique pure (ports, environnement beta, refus, URLs).
 - `scripts/docker_suite_host.sh` : choix du demon Docker qui fait tourner la suite.

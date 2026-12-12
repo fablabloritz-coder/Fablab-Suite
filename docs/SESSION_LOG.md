@@ -6,6 +6,36 @@ action imperative.
 
 ---
 
+## 2026-12-12 — Flux beta -> main : la beta installe beta et refuse une branche decalee
+
+**Objectif** : depuis la PR #300, le canal beta installait le `main` du moment ;
+la beta doublait le stable au lieu de le precéder. `main` redevient le stable,
+`beta` devient l'integration.
+
+**Fait**
+- Branche `beta` remise sur `main` (avance rapide) : elle n'avait aucun commit
+  propre, aucun contenu perdu.
+- `fabsuite_beta.sh` et `fabsuite_beta.py` : source `beta` ; le preflight publie
+  `beta_branche_etat`, le retard et l'avance ; `prepare` et `install` refusent
+  une beta en retard, divergente ou absente avant toute copie (code 6).
+- Messages du GUI en francais : cause (N commits) et action « ouvrir une PR
+  main -> beta et la fusionner » sur GitHub, sans ligne de shell. Une ancienne copie du GUI ne contourne pas
+  le refus : le script refait le controle.
+- Docs : README (schema PR -> beta -> main), `docs/CANAL_BETA.md` (flux,
+  garde-fou, commande de mise a jour), `INSTALL_UBUNTU.md` (deux canaux).
+- Tests : 107 tests du canal beta, dont beta a jour, en retard, divergente,
+  absente, et un depot git local reel pour les deux cas de refus.
+- Tags et releases restent sur `main`. Aucune installation, aucun redemarrage
+  sur le serveur.
+
+**Reste a faire (Steven)**
+- Viser `beta` pour les PR de travail ; avant un chantier, remettre `beta` sur
+  le `main` a jour.
+- Proteger `beta` avec les memes controles que `main` : commande dans
+  `docs/CANAL_BETA.md` (le jeton disponible ne modifie pas la protection).
+
+**Prochaine action** : ouvrir une PR vers `beta`, puis « Installer la beta ».
+
 ## 2026-12-11 — PretGo 1.33.8 : le retard affiché est le vrai retard
 
 **Objectif** : l'accueil affichait « 17j » en rouge pour le prêt #423, en retard
