@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FabBoard — avant (existant redessiné)</title>
+<link rel="stylesheet" href="../../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="board.css">
+</head>
+<body class="board board--avant">
+<main class="board__grid" aria-label="Tableau de bord FabBoard, avant">
+
+    <section class="cell" style="--i:0">
+        <div class="widget">
+            <h3><i class="bi bi-bar-chart" aria-hidden="true"></i> Compteurs Fabtrack <span class="period">— Année scolaire 2026-2027</span></h3>
+            <div class="counters">
+                <div class="counter">
+                    <div class="counter__value">128</div>
+                    <div class="counter__label"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Interventions</div>
+                </div>
+                <div class="counter">
+                    <div class="counter__value">2,46 kg</div>
+                    <div class="counter__label"><i class="bi bi-filetype-stl" aria-hidden="true"></i> Filament 3D</div>
+                </div>
+                <div class="counter">
+                    <div class="counter__value">3,184 m²</div>
+                    <div class="counter__label"><i class="bi bi-scissors" aria-hidden="true"></i> Surface découpe</div>
+                </div>
+                <div class="counter">
+                    <div class="counter__value">412</div>
+                    <div class="counter__label"><i class="bi bi-file-earmark" aria-hidden="true"></i> Feuilles imprimées</div>
+                    <div class="counter__sub">36 couleur · 376 N&amp;B</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cell" style="--i:1">
+        <div class="widget">
+            <h3><i class="bi bi-list-check" aria-hidden="true"></i> Activites recentes <span class="period">— Année scolaire 2026-2027</span></h3>
+            <div class="activity-list">
+                <div class="activity" style="--row-color:#818cf8">
+                    <div class="activity__title">Découpe laser <span>Signalétique accueil</span></div>
+                    <div class="activity__meta">
+                        <span class="badge badge--machine">Trotec Speedy 400</span>
+                        <span>Camille D.</span>
+                        <span class="activity__date">12/12 09:42</span>
+                    </div>
+                </div>
+                <div class="activity" style="--row-color:#34d399">
+                    <div class="activity__title">Impression 3D <span>Support téléphone</span></div>
+                    <div class="activity__meta">
+                        <span class="badge badge--machine">Prusa MK4</span>
+                        <span>Nabil R.</span>
+                        <span class="activity__date">12/12 09:15</span>
+                    </div>
+                </div>
+                <div class="activity" style="--row-color:#fb923c">
+                    <div class="activity__title">Impression papier <span>Affiches atelier</span></div>
+                    <div class="activity__meta">
+                        <span class="badge badge--machine">Canon iR</span>
+                        <span>Sophie M.</span>
+                        <span class="activity__date">11/12 16:28</span>
+                    </div>
+                </div>
+                <div class="activity" style="--row-color:#60a5fa">
+                    <div class="activity__title">Atelier bois <span>Établi mobile</span></div>
+                    <div class="activity__meta">
+                        <span class="badge badge--machine">CNC ShopBot</span>
+                        <span>Yanis B.</span>
+                        <span class="activity__date">11/12 14:05</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cell" style="--i:2">
+        <div class="widget">
+            <h3><i class="bi bi-graph-up" aria-hidden="true"></i> Répartition activités <span class="period">— Année scolaire 2026-2027</span></h3>
+            <div class="stats">
+                <div class="type-row" style="--row-color:#818cf8">
+                    <div class="type-icon">🖨️</div>
+                    <div class="type-info">
+                        <div class="type-name">Impression 3D</div>
+                        <div class="type-bar"><div class="type-bar__fill" style="width:100%"></div></div>
+                    </div>
+                    <div class="type-count">48</div>
+                </div>
+                <div class="type-row" style="--row-color:#fb923c">
+                    <div class="type-icon">✂️</div>
+                    <div class="type-info">
+                        <div class="type-name">Découpe laser</div>
+                        <div class="type-bar"><div class="type-bar__fill" style="width:85%"></div></div>
+                    </div>
+                    <div class="type-count">41</div>
+                </div>
+                <div class="type-row" style="--row-color:#60a5fa">
+                    <div class="type-icon">📄</div>
+                    <div class="type-info">
+                        <div class="type-name">Impression papier</div>
+                        <div class="type-bar"><div class="type-bar__fill" style="width:54%"></div></div>
+                    </div>
+                    <div class="type-count">26</div>
+                </div>
+                <div class="type-row" style="--row-color:#34d399">
+                    <div class="type-icon">🪚</div>
+                    <div class="type-info">
+                        <div class="type-name">Atelier bois</div>
+                        <div class="type-bar"><div class="type-bar__fill" style="width:27%"></div></div>
+                    </div>
+                    <div class="type-count">13</div>
+                </div>
+                <div class="total-row"><span>Total interventions</span><strong>128</strong></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cell" style="--i:3">
+        <div class="widget">
+            <h3><i class="bi bi-printer" aria-hidden="true"></i> Imprimantes 3D</h3>
+            <div class="printers">
+                <div class="printer">
+                    <div class="printer__name">Prusa MK4</div>
+                    <span class="badge badge--success">Prête</span>
+                </div>
+                <div class="printer">
+                    <div class="printer__name">Bambu P1S</div>
+                    <span class="badge badge--info">Impression 63%</span>
+                </div>
+                <div class="printer">
+                    <div class="printer__name">Prusa MINI</div>
+                    <span class="badge badge--danger">Erreur</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cell" style="--i:4">
+        <div class="widget">
+            <h3><i class="bi bi-check2-square" aria-hidden="true"></i> Missions</h3>
+            <div class="missions">
+                <div class="mission-col mission-col--todo">
+                    <div class="mission-col__head"><i class="bi bi-circle" aria-hidden="true"></i> À faire <span class="mission-count">3</span></div>
+                    <div class="mission-col__body">
+                        <div class="mission mission--haute">
+                            <div class="mission__category"><span class="mission__dot" style="--cat-color:#f59e0b"></span>Maintenance</div>
+                            <div class="mission__title">Réparer la porte du local bois</div>
+                            <div class="mission__desc">Charnière cassée — accès atelier à sécuriser.</div>
+                            <div class="mission__footer"><span class="mission__due mission__due--late"><i class="bi bi-calendar3" aria-hidden="true"></i> En retard (2j)</span></div>
+                        </div>
+                        <div class="mission">
+                            <div class="mission__category"><span class="mission__dot" style="--cat-color:#a78bfa"></span>Pédagogie</div>
+                            <div class="mission__title">Préparer les kits atelier 4e</div>
+                            <div class="mission__desc">12 kits pour jeudi 14 h, matériel découpe laser.</div>
+                            <div class="mission__footer"><span class="mission__due mission__due--soon"><i class="bi bi-calendar3" aria-hidden="true"></i> Dans 3j</span></div>
+                        </div>
+                        <div class="mission">
+                            <div class="mission__title">Ranger le stock de filament</div>
+                            <div class="mission__desc">PLA et PETG, étagère B.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mission-col mission-col--doing">
+                    <div class="mission-col__head"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours <span class="mission-count">2</span></div>
+                    <div class="mission-col__body">
+                        <div class="mission mission--urgente">
+                            <div class="mission__category"><span class="mission__dot" style="--cat-color:#ef4444"></span>Maintenance</div>
+                            <div class="mission__title">Imprimante 3D — buse bouchée</div>
+                            <div class="mission__desc">Diagnostic en cours sur la Prusa MINI.</div>
+                        </div>
+                        <div class="mission">
+                            <div class="mission__category"><span class="mission__dot" style="--cat-color:#60a5fa"></span>Communication</div>
+                            <div class="mission__title">Signalétique FabLab</div>
+                            <div class="mission__desc">Découpe et pose des panneaux d’entrée.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cell cell--empty" aria-hidden="true"></section>
+</main>
+
+<div class="slide-dots" aria-hidden="true">
+    <span class="slide-dot slide-dot--active"></span>
+    <span class="slide-dot"></span>
+    <span class="slide-dot"></span>
+    <span class="slide-dot"></span>
+</div>
+</body>
+</html>
