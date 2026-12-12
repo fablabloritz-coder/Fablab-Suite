@@ -1,6 +1,7 @@
 """Liste rouge : signalement, confirmation admin et continuité à la rentrée."""
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -127,13 +128,27 @@ class ListeRougeTests(unittest.TestCase):
         return self.client.post('/nouveau-pret', data=donnees)
 
     def _importer(self, contenu):
-        return self.admin.post(
+        apercu = self.admin.post(
             '/personnes/importer',
             data={
                 'fichier_csv': (io.BytesIO(contenu.encode('utf-8')), 'liste.csv'),
                 'mode': 'synchroniser',
             },
             content_type='multipart/form-data',
+            follow_redirects=True,
+        )
+        html = apercu.get_data(as_text=True)
+        token = re.search(r'name="token" value="([^"]+)"', html)
+        if not token:
+            return apercu
+        choix = {
+            nom: 'prendre'
+            for nom in set(re.findall(r'name="(choix_[^"]+)"', html))
+        }
+        choix['token'] = token.group(1)
+        return self.admin.post(
+            '/personnes/importer/appliquer',
+            data=choix,
             follow_redirects=True,
         )
 

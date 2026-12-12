@@ -453,6 +453,29 @@ def init_db():
         )
     ''')
 
+    # Aperçu d'import CSV/ Pronote : les lignes lues restent en base le temps
+    # de la validation, puis disparaissent. Une trace lisible est conservée.
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS personnes_import_drafts (
+            token TEXT PRIMARY KEY,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            source TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}'
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS personnes_import_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            source TEXT NOT NULL DEFAULT '',
+            ajouts INTEGER DEFAULT 0,
+            modifications INTEGER DEFAULT 0,
+            desactivations INTEGER DEFAULT 0,
+            bloques INTEGER DEFAULT 0,
+            detail_json TEXT DEFAULT '[]'
+        )
+    ''')
+
     # Remplissage des formes normalisées pour les bases existantes. Le
     # rapprochement les recalcule de toute façon ; ces colonnes gardent une
     # trace lisible et servent aux exports futurs.
@@ -526,6 +549,8 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_prets_retour_confirme ON prets(retour_confirme);
         CREATE INDEX IF NOT EXISTS idx_liste_rouge_personne ON liste_rouge(personne_id);
         CREATE INDEX IF NOT EXISTS idx_annuaire_sync_log_date ON annuaire_sync_log(applied_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_personnes_import_log_date ON personnes_import_log(applied_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_personnes_import_drafts_date ON personnes_import_drafts(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_pret_id ON pret_materiels(pret_id);
         CREATE INDEX IF NOT EXISTS idx_pret_materiels_materiel_id ON pret_materiels(materiel_id);
         CREATE INDEX IF NOT EXISTS idx_reservations_materiel_date ON reservations(materiel_id, date_reservation);

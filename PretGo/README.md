@@ -966,6 +966,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v1.33.15 — 2026-12-12
+
+#### L'import Pronote ne remplace plus rien sans accord
+
+- L'import CSV ou Pronote prépare un aperçu : chaque différence est une ligne avec la valeur actuelle et la valeur proposée.
+- La valeur actuelle reste choisie par défaut ; les actions de masse permettent de tout garder ou de tout prendre, pour toute la liste ou la sélection.
+- Un départ avec un prêt en cours ou une réservation à venir reste bloqué et la liste des prêts concernés est affichée.
+- Après application, un compte rendu et une trace détaillée sont conservés ; la classe historique des prêts n'est pas modifiée.
+- Si Pronote est illisible, aucune ligne n'est appliquée et la cause est affichée.
+
+---
+
 ### v1.33.14 — 2026-12-12
 
 #### Page 500 lisible sans base
