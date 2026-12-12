@@ -628,6 +628,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.20.5 — 2026-12-12
+
+#### Page 500 avec message
+
+- La page 500 affiche un message au lieu d'une coquille vide
+
+---
+
 ### v3.20.4 — 2026-12-12
 
 #### Numérotation des slides sans trou
