@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.24.4",
+      "date": "2026-12-12",
+      "title": "Corriger la surface met le stock à jour",
+      "notes": [
+        "Le bouton « Corriger » du tableau des plus grosses saisies applique l'écart de surface au stock de la matière, au lieu de modifier la seule surface enregistrée.",
+        "La surface corrigée reste la quantité consommée pour un article en m² : l'écart est rendu ou retiré avec la même règle que la modification d'une consommation (2.24.3)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.24.4"
+    },
+    {
       "version": "2.24.3",
       "date": "2026-12-12",
       "title": "Modifier une consommation garde la quantité et le stock",
