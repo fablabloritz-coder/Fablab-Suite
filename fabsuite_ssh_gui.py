@@ -34,8 +34,10 @@ from fabsuite_health import (
     EXPOSITION_KEY,
     NOTIFY_FORMATS,
     NOTIFY_MENTIONS,
+    OIDC_REQUIRED,
     build_health_report,
     container_pattern,
+    deduce_exposition,
     parse_env,
     validate_domain_setting,
     validate_exposition_setting,
@@ -533,6 +535,14 @@ class FabSuiteBackend:
         @eel.expose
         def action_update():
             self.action_update()
+
+        @eel.expose
+        def simple_plan():
+            return self.simple_plan()
+
+        @eel.expose
+        def simple_install_update(exposition, connexion):
+            return self.simple_install_update(exposition, connexion)
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -3135,6 +3145,310 @@ exit 0
 
     def action_update(self):
         self._run_async("Update suite", self._update_worker)
+
+    # ─── Mode simple : mise en route en un seul geste ───
+
+    SIMPLE_EXPOSITIONS = ("local", "https-local", "domaine")
+
+    @staticmethod
+    def _simple_progress(pourcentage, texte, etape=""):
+        """Envoie l'etape en cours au mode simple. Sans page, rien ne casse."""
+        try:
+            eel.simple_progress(
+                {
+                    "etape": etape,
+                    "pourcentage": max(0, min(100, int(pourcentage))),
+                    "texte": texte,
+                }
+            )()
+        except Exception:
+            pass
+
+    @staticmethod
+    def _simple_done(ok, titre, message, action=""):
+        """Resultat final, en une phrase et une action. Jamais un code brut."""
+        try:
+            eel.simple_done(
+                {
+                    "ok": bool(ok),
+                    "titre": titre,
+                    "message": message,
+                    "action": action,
+                }
+            )()
+        except Exception:
+            pass
+
+    @staticmethod
+    def _simple_failure(exc):
+        """Traduit un echec en une phrase simple et l'action a faire."""
+        texte = str(exc or "").lower()
+        if isinstance(exc, (NonConnecte, ConnexionSSHPerdue)) or "connexion" in texte:
+            return (
+                "La connexion au serveur a été coupée.",
+                "Vérifie le réseau, reconnecte-toi, puis réessaie.",
+            )
+        if "snapshot" in texte or "sauvegarde" in texte:
+            return (
+                "La sauvegarde de sécurité n'a pas pu être faite, donc rien n'a été modifié.",
+                "Vérifie l'espace disque du serveur, puis réessaie.",
+            )
+        if "donnee" in texte or "data" in texte or "chemin" in texte:
+            return (
+                "Le contrôle des données a bloqué l'action pour protéger vos fichiers.",
+                "Ouvre l'interface avancée, corrige le chemin signalé, puis réessaie.",
+            )
+        if "sudo" in texte or "permission" in texte or "droit" in texte:
+            return (
+                "Le serveur a refusé les droits nécessaires.",
+                "Vérifie le mot de passe administrateur dans les options avancées, puis réessaie.",
+            )
+        return (
+            "Une étape n'a pas abouti.",
+            "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
+        )
+
+    def simple_plan(self):
+        """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
+        if self._is_local_mode():
+            return {"error": "La mise en route se fait en mode Serveur SSH."}
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"error": str(exc)}
+
+        etat = self.beta_status()
+        if etat.get("error"):
+            return {"error": etat["error"]}
+
+        env = {}
+        env_error = ""
+        try:
+            texte = self._read_remote_text(
+                self._health_env_path(self._resolve_remote_dir())
+            )
+            env = parse_env(texte)
+        except Exception as exc:
+            env_error = str(exc)
+
+        exposition, _ = deduce_exposition(env)
+        oidc = str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        manquantes = [
+            cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
+        ]
+        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
+        ecart = int(etat.get(f"{actif}_ahead") or 0)
+
+        # Version distante : lecture seule (`ls-remote`), sans fetch ni
+        # modification. Sans reponse, l'ecran ne pretend pas que tout est a
+        # jour : il propose la mise a jour et le dit.
+        remote_commit = ""
+        remote_error = ""
+        try:
+            dossier = self._resolve_remote_dir()
+            code, sortie = self._exec_remote_capture(
+                "cd %s && b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && "
+                'git ls-remote origin "refs/heads/$b" 2>/dev/null | cut -c1-7'
+                % shlex.quote(dossier),
+                timeout_sec=20,
+                log_output=False,
+            )
+            if code == 0 and (sortie or "").strip():
+                remote_commit = (sortie or "").strip().splitlines()[0].strip()
+            else:
+                remote_error = "La version distante n'a pas pu etre lue."
+        except Exception as exc:
+            remote_error = str(exc)
+
+        local_commit = etat.get(
+            "stable_commit" if actif == "stable" else "beta_commit", ""
+        )
+        return {
+            "ok": True,
+            "installed": installe,
+            "active": actif,
+            "update_available": bool(
+                installe
+                and remote_commit
+                and local_commit
+                and remote_commit != local_commit
+            ),
+            "remote_error": remote_error,
+            "ahead": ecart,
+            "exposition": exposition,
+            "connexion": "sso" if oidc else "local",
+            "sso_available": not manquantes,
+            "sso_missing": manquantes,
+            "env_error": env_error,
+        }
+
+    def simple_install_update(self, exposition, connexion):
+        """Un seul geste : choix, fichiers, audit, puis install ou update."""
+        exposition = str(exposition or "").strip().lower()
+        connexion = str(connexion or "").strip().lower()
+        if exposition not in self.SIMPLE_EXPOSITIONS:
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis comment la suite est jointe.",
+                "action": "Sélectionne une des trois options, puis réessaie.",
+            }
+        if connexion not in ("local", "sso"):
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis comment on se connecte.",
+                "action": "Sélectionne le compte admin local ou le SSO, puis réessaie.",
+            }
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La mise en route se fait sur un serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": str(exc),
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+
+        try:
+            env = parse_env(
+                self._read_remote_text(
+                    self._health_env_path(self._resolve_remote_dir())
+                )
+            )
+        except Exception:
+            env = {}
+
+        if exposition == "domaine" and not str(
+            env.get(adresses.ENV_DOMAINE, "")
+        ).strip():
+            return {
+                "ok": False,
+                "titre": "Nom de domaine manquant",
+                "message": "Le mode « Nom de domaine » demande un nom public.",
+                "action": "Renseigne le domaine dans l'interface avancée "
+                "(Centre de contrôle → configuration), puis reviens.",
+            }
+
+        if connexion == "sso":
+            manquantes = [
+                cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
+            ]
+            if manquantes:
+                return {
+                    "ok": False,
+                    "titre": "SSO pas encore disponible",
+                    "message": "Le SSO n'est pas configuré sur ce serveur.",
+                    "action": "Choisis « Compte admin local ». Pour activer le SSO, "
+                    "renseigne-le dans l'interface avancée, puis reviens.",
+                }
+
+        if self._action_running:
+            return {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+
+        self._run_async(
+            "Installer / mettre à jour",
+            lambda: self._simple_install_update_worker(exposition, connexion),
+        )
+        return {"ok": True, "started": True}
+
+    def _simple_install_update_worker(self, exposition, connexion):
+        """Ordre impose : choix, fichiers, audit, puis install ou update."""
+        try:
+            self._simple_progress(4, "On enregistre vos choix…", "choix")
+            env_avant = {}
+            try:
+                env_avant = parse_env(
+                    self._read_remote_text(
+                        self._health_env_path(self._resolve_remote_dir())
+                    )
+                )
+            except Exception:
+                pass
+            exposition_avant, _ = deduce_exposition(env_avant)
+            oidc_avant = str(
+                env_avant.get("FABSUITE_OIDC_ENABLED", "")
+            ).strip().lower() in ("1", "true", "yes", "on")
+
+            resultat = self.health_save_env(
+                {
+                    EXPOSITION_KEY: exposition,
+                    "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
+                }
+            )
+            if resultat.get("error"):
+                raise RuntimeError(resultat["error"])
+
+            self._simple_progress(
+                14, "On envoie les fichiers d'installation…", "fichiers"
+            )
+            self._action_upload_files_worker()
+
+            self._simple_progress(32, "On vérifie le serveur…", "audit")
+            self._audit_worker()
+
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            actif = (
+                "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            )
+            installe = bool(
+                etat.get("stable_installed") or etat.get("beta_installed")
+            )
+            ecart = int(etat.get(f"{actif}_ahead") or 0)
+            choix_change = (exposition != exposition_avant) or (
+                (connexion == "sso") != oidc_avant
+            )
+
+            if not installe:
+                self._simple_progress(50, "On installe la suite…", "suite")
+                self._install_worker()
+                resume = "La suite est installée."
+            elif ecart > 0:
+                self._simple_progress(50, "On met à jour la suite…", "suite")
+                if actif == "beta":
+                    # La beta tourne : c'est elle qu'on met a jour, pas le stable.
+                    self._install_beta_worker()
+                else:
+                    self._update_worker()
+                resume = "La suite est à jour."
+            else:
+                self._simple_progress(50, "La suite est déjà à jour.", "suite")
+                resume = "La suite était déjà à jour."
+                if choix_change:
+                    self._simple_progress(
+                        78,
+                        "On redémarre les applications pour appliquer vos choix…",
+                        "redemarrage",
+                    )
+                    self._run_operation_via_core(Operation.RESTART)
+                    resume = "Vos choix sont appliqués."
+
+            self._simple_progress(100, "C'est prêt.", "fin")
+            self._simple_done(True, "C'est prêt", resume, "")
+        except Exception as exc:
+            message, action = self._simple_failure(exc)
+            self._simple_done(False, "L'action n'a pas abouti", message, action)
+            raise
 
     # ─── Canal beta (branche beta, dossier separe) ───
 
