@@ -633,6 +633,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.24.7 — 2026-12-12
+
+#### Données indisponibles avec retour sur place
+
+- Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.
+- Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent.
+
+---
+
 ### v2.24.6 — 2026-12-12
 
 #### Page 500 avec message

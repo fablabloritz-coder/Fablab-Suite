@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.20.6",
+      "date": "2026-12-12",
+      "title": "Données indisponibles avec retour sur place",
+      "notes": [
+        "Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.",
+        "Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent."
+      ]
+    },
+    {
       "version": "3.20.5",
       "date": "2026-12-12",
       "title": "Page 500 avec message",
@@ -302,18 +311,7 @@
         "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.10.0"
-    },
-    {
-      "version": "3.9.1",
-      "date": "2026-11-26",
-      "title": "Missions : masquer celles qui dépendent d'un service",
-      "notes": [
-        "Widget « Missions Fabtrack » : une nouvelle option « Afficher les missions dépendantes d'un service », cochée par défaut, permet de masquer les missions rattachées à un service Fabtrack — celles que présente aussi le widget « Dépendances externes ».",
-        "Sur une installation à un seul écran, les deux widgets peuvent désormais coexister sans doublon : les dépendances restent dans leur widget dédié, ou dans la liste des missions si l'option est laissée active.",
-        "La détection reprend celle des dépendances externes (service_id, puis depend_service_externe, puis service_nom) : les configurations existantes, sans la clé, et les payloads anciens gardent exactement l'affichage actuel. Le filtre s'applique aussi à la colonne « Terminé » et aux compteurs."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.9.1"
     }
   ],
-  "_source": "git"
+  "_source": "manuel"
 }
