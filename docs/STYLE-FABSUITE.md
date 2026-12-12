@@ -77,12 +77,19 @@ réduit l'écart plutôt qu'une autre marge.
 | Application | Accent clair | Accent fort | Texte de pastille |
 |---|---|---|---|
 | FabHome | `#f9dd70` | `#a16207` | `#8a5205` |
-| FabTrack | `#99e38a` | `#3f6212` | `#3f6212` |
+| FabTrack | `#8FD9B6` | `#0E7C5A` | `#0A5F45` |
 | FabBoard | `#caade5` | `#6b21a8` | `#5b1a8f` |
 | PretGo | `#75c4ed` | `#0369a1` | `#0b3d55` |
 | FabInventory | `#fea087` | `#9a3412` | `#7a2a0e` |
 
 5.4. L'accent clair sert aux fonds doux. L'accent fort sert au texte et aux liens.
+
+FabTrack (2.24.5) porte sa palette « vert propre » dans
+`Fabtrack/static/css/style.css` : accent clair `#8FD9B6`, accent fort `#0E7C5A`,
+surfaces teintées `#EDF3EF`, action secondaire `#16A34A`. Les boutons pleins à
+texte blanc prennent `#15803D` (5,0:1) ; `#16A34A` reste la bordure du bouton
+contour. Les jetons `--fs-app-track*` de `fabsuite_core` restent inchangés pour
+les autres applications.
 5.5. Le **texte de pastille** est un ton foncé du même accent, réservé aux pastilles :
 posé sur l'accent clair de la même application, il atteint au moins **4,5:1**.
 Les cinq valeurs sont dans `fabsuite-tokens.css` (`--fs-app-*-pastille`).
@@ -123,7 +130,7 @@ icône de raccourci) atteint **3:1** sur le fond qui l'entoure.
 | Application | Avant | Après |
 |---|---|---|
 | FabHome | 3,66:1 | 4,74:1 |
-| FabTrack | 4,62:1 | 4,62:1 |
+| FabTrack | 4,62:1 | 4,73:1 |
 | FabBoard | 4,41:1 | 5,34:1 |
 | PretGo | 3,07:1 | 6,00:1 |
 | FabInventory | 3,69:1 | 4,89:1 |
@@ -139,7 +146,8 @@ atteint au moins 3:1 : bleu 4,64:1, vert 4,56:1, violet 4,67:1, orange 4,82:1, c
 
 ## 10. Où trouver les valeurs
 
-Les valeurs ci-dessus sont aussi des variables CSS dans `fabsuite_core/static/fabsuite-tokens.css`.
+Les valeurs ci-dessus sont aussi des variables CSS dans `fabsuite_core/static/fabsuite-tokens.css`,
+sauf la palette propre à FabTrack (voir 5.4), portée par `Fabtrack/static/css/style.css`.
 Une application les charge avec une seule ligne :
 
 ```html
