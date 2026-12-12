@@ -251,6 +251,7 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - Chaos disque plein non testé sur fabhome : aucune action d'écriture ne peut être déclenchée sans préparer une session.
 - Le glisser-déposer de FabBoard vient d'un CDN : si le réseau du lycée le bloque, le geste ne peut pas être rejoué et il n'existe aucun bouton monter/descendre.
 - Chaos disque plein non testé sur fabboard : aucune action d'écriture ne peut être déclenchée sans préparer une session.
+- FabHome et FabBoard : la page d'accueil ne lit pas la base au rendu. La panne `base_injoignable` y est donc « propre » pour la coquille statique, mais elle ne prouve pas que les données affichées résistent : cela reste à vérifier sur une page qui lit la base au chargement.
 
 ## Comment relancer
 
