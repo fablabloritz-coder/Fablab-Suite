@@ -1308,6 +1308,10 @@ def _ordre_ecran(h: Hunter) -> list[int]:
 def slides_fabboard(h: Hunter) -> None:
     """Créer, réordonner et supprimer un slide, puis recharger la page."""
     h.connexion_admin()
+    h.note_limite(
+        "Le glisser-déposer de FabBoard vient d'un CDN : si le réseau du "
+        "lycée le bloque, le geste ne peut pas être rejoué et il n'existe "
+        "aucun bouton monter/descendre.")
 
     h.etape("Créer deux slides", "Ouvrir /slides", "Cliquer « Ajouter »",
             "Nommer le slide", "Choisir un gabarit", "Enregistrer")
@@ -1448,6 +1452,10 @@ def cycle_master_fabinventory(h: Hunter) -> None:
     """
     master = _master_inventory(h, "CHASSEUR-PC")
     h.connexion_admin()
+    h.note_limite(
+        "FabInventory ne gère pas d'exemplaire à sortir ou à rentrer : le "
+        "cycle vérifié est master → corbeille → restauration. Le prêt "
+        "d'objet se vérifie dans PretGo.")
 
     h.etape("Compteurs avant suppression", "Ouvrir /",
             "Lire la carte « Masters »")
