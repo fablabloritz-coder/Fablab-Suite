@@ -76,6 +76,7 @@ class Passage:
     fin: str = ""
     limites: list[str] = field(default_factory=list)
     scenarios: list[str] = field(default_factory=list)
+    comparaison: dict = field(default_factory=dict)
 
 
 class Hunter:

@@ -82,6 +82,33 @@ def ecrire_rapport(h: Hunter, chemin: Path) -> Path:
     if not bugs:
         lignes += ["Aucun bug trouvé sur ce passage.", ""]
 
+    comparaison = h.passage.comparaison or {}
+    if comparaison:
+        lignes += [
+            "## Comparaison avec le passage précédent",
+            "",
+            f"Référence : {comparaison.get('reference', '?')}.",
+            "",
+        ]
+        for cle, titre in (
+            ("corriges", "Corrigés (ou plus reproduits)"),
+            ("restent", "Toujours là"),
+            ("nouveaux", "Nouveaux"),
+        ):
+            entrees = comparaison.get(cle) or []
+            lignes.append(f"### {titre}")
+            lignes.append("")
+            if entrees:
+                lignes += [f"- {entree}" for entree in entrees]
+            else:
+                lignes.append("- aucun")
+            lignes.append("")
+        lignes += [
+            "Un bug absent du passage n'est pas forcément corrigé : il peut "
+            "simplement ne plus se reproduire.",
+            "",
+        ]
+
     numero = 0
     for gravite in ("bloquant", "genant", "cosmetique"):
         selection = [b for b in bugs if b.gravite == gravite]

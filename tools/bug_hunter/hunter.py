@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -46,14 +47,46 @@ SCENARIOS_PRETGO = [
 
 SCENARIOS_PAR_APP = {
     "fabhome": [scenarios.raccourci_fabhome],
-    "fabinventory": [scenarios.master_fabinventory],
+    "fabinventory": [
+        scenarios.master_fabinventory,
+        scenarios.cycle_master_fabinventory,
+    ],
+    "fabtrack": [scenarios.consommations_fabtrack],
+    "fabboard": [scenarios.slides_fabboard],
 }
 
-LARGEURS_PRETGO = (1366, 1920)
+LARGEURS_DEFAUT = (1366, 1920, 1024)
+
+
+def _scenarios_app(app: str) -> list:
+    """Les scénarios d'une application : balayage commun puis gestes propres."""
+    if app == "pretgo":
+        return SCENARIOS_PRETGO
+    return [scenarios.balayage] + SCENARIOS_PAR_APP.get(app, [])
 
 
 def _liste(valeur: str) -> list[str]:
     return [element.strip() for element in valeur.split(",") if element.strip()]
+
+
+TITRE_RAPPORT = re.compile(r"^### B\d+ — (.+)$", re.MULTILINE)
+
+
+def _titres(chemin: Path) -> list[str]:
+    return [titre.strip() for titre in TITRE_RAPPORT.findall(
+        Path(chemin).read_text(encoding="utf-8"))]
+
+
+def comparer(chemin: str, h: Hunter) -> dict:
+    """Classe les bugs : corrigés (absents), toujours là, nouveaux."""
+    anciens = _titres(Path(chemin))
+    actuels = [bug.titre for bug in h.findings]
+    return {
+        "reference": Path(chemin).name,
+        "corriges": [titre for titre in anciens if titre not in actuels],
+        "restent": [titre for titre in anciens if titre in actuels],
+        "nouveaux": [titre for titre in actuels if titre not in anciens],
+    }
 
 
 def main() -> int:
@@ -78,9 +111,14 @@ def main() -> int:
         help="Graine du singe, pour un passage reproductible.",
     )
     parser.add_argument(
-        "--largeurs", default="1366,1920",
-        help="Largeurs PretGo testées, séparées par des virgules "
-             "(défaut : 1366,1920).",
+        "--largeurs", default="1366,1920,1024",
+        help="Largeurs d'écran testées pour chaque application, séparées "
+             "par des virgules (défaut : 1366,1920,1024).",
+    )
+    parser.add_argument(
+        "--comparer", default=None,
+        help="Rapport Markdown d'un passage précédent, pour lister ce qui "
+             "reste, ce qui est corrigé et ce qui est nouveau.",
     )
     parser.add_argument(
         "--out", default=None,
@@ -88,8 +126,9 @@ def main() -> int:
              "tools/bug_hunter/rapport-AAAA-MM-JJ.md).",
     )
     parser.add_argument(
-        "--captures", default=str(HERE / "captures"),
-        help="Dossier des captures d'écran.",
+        "--captures", default=None,
+        help="Dossier des captures d'écran (défaut : "
+             "tools/bug_hunter/captures/AAAA-MM-JJ, un dossier par passage).",
     )
     args = parser.parse_args()
 
@@ -100,12 +139,14 @@ def main() -> int:
     modes = _liste(args.modes)
     if not apps:
         parser.error("aucune application à parcourir")
-    largeurs = [int(v) for v in _liste(args.largeurs)] or list(LARGEURS_PRETGO)
+    largeurs = [int(v) for v in _liste(args.largeurs)] or list(LARGEURS_DEFAUT)
 
+    date_du_jour = datetime.now().strftime("%Y-%m-%d")
     sortie = Path(args.out) if args.out else (
-        HERE / f"rapport-{datetime.now().strftime('%Y-%m-%d')}.md")
+        HERE / f"rapport-{date_du_jour}.md")
 
-    captures = Path(args.captures)
+    captures = Path(args.captures) if args.captures else (
+        HERE / "captures" / date_du_jour)
     if captures.is_dir():
         # Les captures d'un passage précédent ne doivent pas rester dans le
         # dossier : le rapport ne pointe que sur les bugs de ce passage. On ne
@@ -125,53 +166,15 @@ def main() -> int:
             h.ouvrir_navigateur(playwright)
             try:
                 for app in apps:
-                    if app == "pretgo":
-                        for largeur in largeurs:
-                            if largeur not in h.passage.viewports:
-                                h.passage.viewports.append(largeur)
-                            h.demarrer(app, {"width": largeur, "height": 900})
-                            try:
-                                if "utilisateur" in modes:
-                                    for scenario in SCENARIOS_PRETGO:
-                                        h.passage.scenarios.append(
-                                            f"pretgo@{largeur}:{scenario.__name__}")
-                                        try:
-                                            scenario(h)
-                                        except LimiteAtteinte:
-                                            raise
-                                        except Exception as erreur:
-                                            h.note_limite(
-                                                f"Scénario {scenario.__name__} "
-                                                f"interrompu : {erreur}")
-                                if "singe" in modes:
-                                    h.passage.scenarios.append(
-                                        f"pretgo@{largeur}:singe")
-                                    try:
-                                        scenarios.singe(
-                                            h, random.Random(
-                                                args.graine + largeur))
-                                    except LimiteAtteinte:
-                                        raise
-                                    except Exception as erreur:
-                                        h.note_limite(
-                                            f"Singe pretgo interrompu : {erreur}")
-                            finally:
-                                h.fermer_app()
-                    else:
-                        h.demarrer(app, SPECS[app].viewport)
+                    for largeur in largeurs:
+                        if largeur not in h.passage.viewports:
+                            h.passage.viewports.append(largeur)
+                        h.demarrer(app, {"width": largeur, "height": 900})
                         try:
                             if "utilisateur" in modes:
-                                h.passage.scenarios.append(f"{app}:balayage")
-                                try:
-                                    scenarios.balayage(h)
-                                except LimiteAtteinte:
-                                    raise
-                                except Exception as erreur:
-                                    h.note_limite(
-                                        f"Balayage {app} interrompu : {erreur}")
-                                for scenario in SCENARIOS_PAR_APP.get(app, []):
+                                for scenario in _scenarios_app(app):
                                     h.passage.scenarios.append(
-                                        f"{app}:{scenario.__name__}")
+                                        f"{app}@{largeur}:{scenario.__name__}")
                                     try:
                                         scenario(h)
                                     except LimiteAtteinte:
@@ -179,12 +182,15 @@ def main() -> int:
                                     except Exception as erreur:
                                         h.note_limite(
                                             f"Scénario {scenario.__name__} "
-                                            f"interrompu : {erreur}")
+                                            f"({app}@{largeur}) interrompu : "
+                                            f"{erreur}")
                             if "singe" in modes:
-                                h.passage.scenarios.append(f"{app}:singe")
+                                h.passage.scenarios.append(
+                                    f"{app}@{largeur}:singe")
+                                graine = (args.graine + largeur
+                                          if app == "pretgo" else args.graine)
                                 try:
-                                    scenarios.singe(
-                                        h, random.Random(args.graine))
+                                    scenarios.singe(h, random.Random(graine))
                                 except LimiteAtteinte:
                                     raise
                                 except Exception as erreur:
@@ -204,6 +210,8 @@ def main() -> int:
     finally:
         h.fermer_app()
         h.passage.fin = h.horodatage()
+        if args.comparer:
+            h.passage.comparaison = comparer(args.comparer, h)
         chemin = ecrire_rapport(h, sortie)
         print(f"[chasseur] {len(h.findings)} bug(s) — rapport : {chemin}")
         for bug in h.findings:
