@@ -420,6 +420,16 @@ def format_retard(heures_dep):
     return f'{int(heures // 24)}j'
 
 
+def pret_sans_echeance(pret):
+    """Vrai pour un prêt sans échéance : longue durée ou type « aucune »."""
+    if pret is None:
+        return False
+    try:
+        return pret['type_duree'] in ('aucune', TYPE_LONGUE_DUREE)
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
 def retard_pret(pret):
     """Retard réel d'un prêt : (est_en_retard, heures_de_retard).
 
@@ -428,13 +438,7 @@ def retard_pret(pret):
     n'est pas en retard. Les prêts sans échéance — longue durée et type
     « aucune » — ne sont jamais en retard, et une ligne incomplète non plus.
     """
-    if pret is None:
-        return False, 0.0
-    try:
-        type_duree = pret['type_duree']
-    except (KeyError, IndexError, TypeError):
-        type_duree = None
-    if type_duree in ('aucune', TYPE_LONGUE_DUREE):
+    if pret is None or pret_sans_echeance(pret):
         return False, 0.0
     try:
         date_emprunt = pret['date_emprunt']
@@ -993,7 +997,7 @@ def lister_prets_pour_rappel_mail(conn, now=None, pret_ids=None, inclure_retour_
     prets = conn.execute('''
         SELECT p.id, p.personne_id, p.descriptif_objets, p.date_emprunt,
                p.duree_pret_jours, p.duree_pret_heures, p.date_retour_prevue,
-               pe.nom, pe.prenom, pe.email
+               p.type_duree, pe.nom, pe.prenom, pe.email
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.retour_confirme = 0
@@ -1009,6 +1013,10 @@ def lister_prets_pour_rappel_mail(conn, now=None, pret_ids=None, inclure_retour_
     result = []
     for pret in prets:
         if ids_filtre is not None and pret['id'] not in ids_filtre:
+            continue
+
+        # Meme regle que retard_pret() : sans echeance, jamais en retard.
+        if pret_sans_echeance(pret):
             continue
 
         retour_theorique = _calculer_retour_theorique_datetime(
@@ -2157,7 +2165,6 @@ def register_context_processors(app):
             'is_admin': is_admin,
             'cats_personnes': cats_personnes,
             'mode_scanner': _parametre('mode_scanner', 'les_deux'),
-            'calcul_depassement_heures': calcul_depassement_heures,
             'retard_pret': retard_pret,
             'theme': theme,
             'backup_alerte': _check_backup_alerte(conn),

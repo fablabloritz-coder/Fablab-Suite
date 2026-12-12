@@ -22,7 +22,7 @@
                             <i class="bi bi-check-circle"></i> RETOURNÉ
                         </span>
                     {% else %}
-                        {% set depasse, _ = calcul_depassement_heures(pret.date_emprunt, pret.duree_pret_heures, pret.duree_pret_jours, date_retour_prevue=pret.date_retour_prevue) %}
+                        {% set depasse, _ = retard_pret(pret) %}
                         {% if depasse %}
                             <span class="badge bg-danger fs-5 px-4 py-2">
                                 <i class="bi bi-exclamation-triangle"></i> EN RETARD
