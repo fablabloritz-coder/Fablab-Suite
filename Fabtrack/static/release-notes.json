@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.24.7",
+      "date": "2026-12-12",
+      "title": "Données indisponibles avec retour sur place",
+      "notes": [
+        "Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.",
+        "Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent."
+      ]
+    },
+    {
       "version": "2.24.6",
       "date": "2026-12-12",
       "title": "Page 500 avec message",
@@ -304,17 +313,7 @@
         "Le raccourci de periode actif est retire pour ne plus afficher une annee scolaire qui ne correspond pas aux dates"
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.11.1"
-    },
-    {
-      "version": "2.11.0",
-      "date": "2026-11-16",
-      "title": "Periodes de seuil cliquables",
-      "notes": [
-        "Historique des seuils : un clic sur une periode applique ses dates aux statistiques et au tableau des plus grosses saisies",
-        "On voit ainsi les saisies qui ont produit les alertes de cette configuration, y compris pendant les periodes desactivees ; la periode en cours s'arrete a aujourd'hui"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.11.0"
     }
   ],
-  "_source": "git"
+  "_source": "manuel"
 }

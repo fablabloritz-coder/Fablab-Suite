@@ -310,7 +310,9 @@ async function loadHistorique(page) {
 
     try {
         const res = await fetch(`/api/consommations?${params}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const result = await res.json();
+        hideDataUnavailable();
 
         document.getElementById('totalInfo').textContent =
             `${result.total} enregistrement${result.total > 1 ? 's' : ''} — Page ${result.page}/${result.pages}`;
@@ -352,8 +354,8 @@ async function loadHistorique(page) {
 
         buildPagination(result.page, result.pages);
     } catch (err) {
-        console.error('Erreur:', err);
-        showToast('Erreur de chargement', 'error');
+        showDataUnavailable(() => loadHistorique(currentPage),
+            'L’historique ne peut pas être chargé pour le moment.');
     }
 }
 

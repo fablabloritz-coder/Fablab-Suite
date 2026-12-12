@@ -142,6 +142,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Charger le thème
     await loadThemeSettings();
 
+    const boutonReessayer = document.getElementById('data-unavailable-retry');
+    if (boutonReessayer) boutonReessayer.addEventListener('click', retryDataUnavailable);
+
     // Charger les slides
     await loadSlides();
 
@@ -210,7 +213,9 @@ async function loadThemeSettings() {
         root.style.setProperty('--info-color', theme.couleur_info);
         
     } catch (error) {
-        console.error('Erreur chargement thème:', error);
+        // Le thème est cosmétique : les slides restent la source de vérité.
+        // Pas de message global ici, sinon une seule réponse abîmée masquerait
+        // un tableau de bord qui fonctionne.
     }
 
     // Charger les paramètres (police, etc.)
@@ -259,13 +264,45 @@ async function loadSlides() {
         // de repli de cet écran : le cycle reçu est directement affichable.
         const response = await apiCall(`/api/display/slides?ecran=${currentEcran}`);
         slides = (response.data || []).filter(s => s.actif === 1);
-        
-        if (slides.length === 0) {
-            console.warn('Aucune slide active pour l\'écran ' + currentEcran);
-        }
+        hideDataUnavailable();
+        return true;
     } catch (error) {
-        console.error('Erreur chargement slides:', error);
-        showToast('Impossible de charger les slides', 'error');
+        showDataUnavailable();
+        return false;
+    }
+}
+
+// ========== DONNÉES INDISPONIBLES ==========
+function showDataUnavailable() {
+    const box = document.getElementById('data-unavailable');
+    if (box) box.hidden = false;
+}
+
+function hideDataUnavailable() {
+    const box = document.getElementById('data-unavailable');
+    if (box) box.hidden = true;
+}
+
+async function retryDataUnavailable() {
+    const bouton = document.getElementById('data-unavailable-retry');
+    if (!bouton || bouton.disabled) return;
+    bouton.disabled = true;
+    bouton.textContent = 'Chargement…';
+    try {
+        await loadThemeSettings();
+        const ok = await loadSlides();
+        if (!ok) return;
+        if (slides.length === 0) {
+            showEmptyState();
+            return;
+        }
+        // Reprise sur place : mêmes slides, même écran, aucun rechargement.
+        FabBoardStore.collectFromSlides(slides);
+        await FabBoardStore.init();
+        if (!isOverrideActive) await startSlideCycle();
+    } finally {
+        bouton.disabled = false;
+        bouton.textContent = 'Réessayer';
     }
 }
 
