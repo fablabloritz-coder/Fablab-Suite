@@ -95,6 +95,9 @@
                             {% else %}
                                 <span class="fw-semibold">{{ pret.descriptif_objets }}</span>
                             {% endif %}
+                            {% if pret.type_duree == 'longue_duree' %}
+                            <div class="mt-1"><span class="badge bg-primary" title="Prêt sans date de fin"><i class="bi bi-infinity"></i> Longue durée</span></div>
+                            {% endif %}
                         </td>
                         <td>
                             <span class="text-nowrap">{{ pret.date_emprunt | format_date_court }}</span>
