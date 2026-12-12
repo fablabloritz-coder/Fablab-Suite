@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.30)
+# Captures — centre de contrôle (GUI 2.31)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -26,7 +26,8 @@ figées, avec les mêmes textes que le backend.
 | `apres-premier-ecran-echec-ssh-ferme-1440.png` | Échec : SSH fermé. |
 | `apres-premier-ecran-echec-identifiants-1440.png` | Échec : identifiants refusés. |
 | `apres-premier-ecran-echec-droits-1440.png` | Échec : droits insuffisants. |
-| `apres-premier-ecran-succes-1440.png` | Connexion réussie, avant le mode simple. |
+| `apres-premier-ecran-succes-1440.png` | Connexion réussie, avec la phrase de la clé posée. |
+| `apres-premier-ecran-cle-echec-1440.png` | Clé impossible : la connexion reste bonne et le mot de passe reste disponible. |
 | `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
 | `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
 | `apres-mise-en-route-a-jour-1440.png` | Mise en route : réseau HTTP, compte admin, bouton « Tout est à jour ». |
@@ -43,6 +44,10 @@ figées, avec les mêmes textes que le backend.
 | `apres-etat-a-jour-1440.png` | Encart vert : « Tout va bien, la suite est à jour. » avec la date de la version active. |
 | `apres-etat-mise-a-jour-1440.png` | Encart ambre : mise à jour disponible, ce qu'elle apporte et le lien vers le bouton. |
 | `apres-adresses-390.png` | Les cinq adresses sur téléphone : une ligne par app, bouton tapable. |
+| `apres-raccourci-propose-1440.png` | Proposition du raccourci du bureau, avec « Plus tard ». |
+| `apres-raccourci-existant-1440.png` | Raccourci déjà présent : le bouton propose de le mettre à jour. |
+| `apres-raccourci-propose-1280.png` | La proposition du raccourci sur portable 1280 px. |
+| `apres-raccourci-propose-390.png` | La proposition du raccourci sur téléphone. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer
@@ -76,3 +81,7 @@ est conservée telle quelle dans ce dossier.
   `127.0.0.1`. La preuve que les ports ne sont plus ouverts est le test
   `tests/test_simple_addresses.py` (compose + `FABSUITE_BIND_IP`), pas la
   capture : aucun Docker réel n'est lancé ici.
+- La clé SSH est testée avec un faux client et un vrai `bash` local pour le
+  script `authorized_keys`. Aucun serveur SSH réel n'est joint.
+- Le raccourci est simulé : aucun fichier `.lnk` n'est créé sur un vrai
+  Windows. Le script PowerShell est vérifié par lecture et par test.

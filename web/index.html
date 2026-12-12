@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.30 &middot; 12/12/2026</span>
+      <span class="simple-version">interface v2.31 &middot; 12/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -158,6 +158,7 @@
           <span class="first-run-success-ico" aria-hidden="true">&#x2713;</span>
           <h1 class="first-run-title">Connexion réussie</h1>
           <p class="first-run-lead" id="firstRunSuccessServer">Serveur enregistré.</p>
+          <p class="first-run-key d-none" id="firstRunKeyMessage"></p>
           <p class="first-run-lead">Tu arrives sur le centre de contrôle.</p>
           <button type="button" class="btn btn-primary first-run-submit" id="firstRunContinue">Continuer</button>
         </div>
@@ -176,7 +177,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.30 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.31 &middot; 12/12/2026</span>
       </div>
     </header>
 
@@ -205,6 +206,18 @@
           <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
           <p class="simple-status-extra" id="simpleStatusExtra"></p>
           <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
+        </div>
+      </section>
+
+      <!-- Raccourci du bureau : propose une fois, sur Windows seulement. -->
+      <section class="simple-shortcut d-none" id="simpleShortcut" aria-labelledby="simpleShortcutTitle">
+        <div class="simple-shortcut-body">
+          <h2 class="simple-shortcut-title" id="simpleShortcutTitle">Un raccourci pour ouvrir cette fenêtre ?</h2>
+          <p class="simple-shortcut-text" id="simpleShortcutText">Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.</p>
+        </div>
+        <div class="simple-shortcut-actions">
+          <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
+          <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
         </div>
       </section>
 
@@ -329,7 +342,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.30</span>
+        <span class="badge bg-accent ms-auto">v2.31</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

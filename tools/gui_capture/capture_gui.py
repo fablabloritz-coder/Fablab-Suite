@@ -48,6 +48,12 @@ window.eel = new Proxy({}, {
       if (nom === "simple_plan") {
         return Promise.resolve(window.__eelPlan || {});
       }
+      if (nom === "desktop_shortcut_status") {
+        return Promise.resolve(window.__eelRaccourci || { available: false });
+      }
+      if (nom === "create_desktop_shortcut") {
+        return Promise.resolve({ ok: true, path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk" });
+      }
       return Promise.resolve({});
     };
   },
@@ -131,7 +137,15 @@ CONNEXION_REUSSIE = {
     "titre": "Connexion réussie",
     "message": "Serveur fablab@192.168.1.50 enregistré.",
     "action": "",
+    "key_message": (
+        "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
+    ),
 }
+CONNEXION_CLE_ECHEC = dict(
+    CONNEXION_REUSSIE,
+    key_message="",
+    key_error="Le serveur n'a pas accepté la clé.",
+)
 ETAT_SERVEUR_CONNU = {
     "host": "192.168.1.50",
     "user": "fablab",
@@ -392,7 +406,14 @@ def main() -> int:
     with sync_playwright() as p:
         navigateur = p.chromium.launch()
 
-        def page_pour(largeur: int, hauteur: int, etat=None, connexion=None, plan=None):
+        def page_pour(
+            largeur: int,
+            hauteur: int,
+            etat=None,
+            connexion=None,
+            plan=None,
+            raccourci=None,
+        ):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
                 device_scale_factor=1,
@@ -400,11 +421,15 @@ def main() -> int:
             )
             # Reponse de `get_state` et du test SSH, avant le chargement du script.
             contexte.add_init_script(
-                "window.__eelState = %s; window.__eelConnexion = %s; window.__eelPlan = %s;"
+                "window.__eelState = %s; window.__eelConnexion = %s; "
+                "window.__eelPlan = %s; window.__eelRaccourci = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
                     json.dumps(plan or PLAN_A_JOUR, ensure_ascii=False),
+                    json.dumps(
+                        raccourci or {"available": False}, ensure_ascii=False
+                    ),
                 )
             )
             page = contexte.new_page()
@@ -453,6 +478,20 @@ def main() -> int:
         page.click("#firstRunTest")
         page.wait_for_selector("#firstRunSuccess:not(.d-none)")
         capturer(page, "apres-premier-ecran-succes-1440.png")
+        contexte.close()
+
+        # Cle impossible : la connexion reste bonne, le message n'alarme pas.
+        contexte, page = page_pour(
+            1440, 900, etat={}, connexion=CONNEXION_CLE_ECHEC
+        )
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunHasServer")
+        page.fill("#firstRunHost", "192.168.1.50")
+        page.fill("#firstRunUser", "fablab")
+        page.fill("#firstRunPassword", "mot-de-passe-de-test")
+        page.click("#firstRunTest")
+        page.wait_for_selector("#firstRunSuccess:not(.d-none)")
+        capturer(page, "apres-premier-ecran-cle-echec-1440.png")
         contexte.close()
 
         contexte, page = page_pour(1440, 900, etat={})
@@ -633,6 +672,108 @@ def main() -> int:
             "() => document.getElementById('simpleAddresses').scrollIntoView({ block: 'start' })"
         )
         capturer(page, "apres-adresses-390.png")
+        contexte.close()
+
+        # Raccourci du bureau : proposition, puis cas ou il existe deja.
+        for raccourci, nom in (
+            (
+                {
+                    "available": True,
+                    "exists": False,
+                    "path": "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
+                },
+                "apres-raccourci-propose-1440.png",
+            ),
+            (
+                {
+                    "available": True,
+                    "exists": True,
+                    "path": "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
+                },
+                "apres-raccourci-existant-1440.png",
+            ),
+        ):
+            contexte, page = page_pour(
+                1440, 900, plan=PLAN_A_JOUR, raccourci=raccourci
+            )
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+            )
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.evaluate(
+                """() => {
+                    localStorage.removeItem('fabsuite.raccourciPropose');
+                    window.refreshShortcutProposal();
+                }"""
+            )
+            page.wait_for_function(
+                "() => !document.getElementById('simpleShortcut').classList.contains('d-none')"
+            )
+            page.evaluate(
+                "() => document.getElementById('simpleShortcut').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        contexte, page = page_pour(
+            1280,
+            800,
+            plan=PLAN_A_JOUR,
+            raccourci={
+                "available": True,
+                "exists": False,
+                "path": "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
+            },
+        )
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate(
+            "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+        )
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.evaluate(
+            """() => {
+                localStorage.removeItem('fabsuite.raccourciPropose');
+                window.refreshShortcutProposal();
+            }"""
+        )
+        page.wait_for_function(
+            "() => !document.getElementById('simpleShortcut').classList.contains('d-none')"
+        )
+        page.evaluate(
+            "() => document.getElementById('simpleShortcut').scrollIntoView({ block: 'center' })"
+        )
+        capturer(page, "apres-raccourci-propose-1280.png")
+        contexte.close()
+
+        contexte, page = page_pour(
+            390,
+            844,
+            plan=PLAN_A_JOUR,
+            raccourci={
+                "available": True,
+                "exists": False,
+                "path": "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
+            },
+        )
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate(
+            "() => window.setInterfaceMode && window.setInterfaceMode(false, false)"
+        )
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.evaluate(
+            """() => {
+                localStorage.removeItem('fabsuite.raccourciPropose');
+                window.refreshShortcutProposal();
+            }"""
+        )
+        page.wait_for_function(
+            "() => !document.getElementById('simpleShortcut').classList.contains('d-none')"
+        )
+        page.evaluate(
+            "() => document.getElementById('simpleShortcut').scrollIntoView({ block: 'start' })"
+        )
+        capturer(page, "apres-raccourci-propose-390.png")
         contexte.close()
 
         # Retour a l'interface avancee, identique a aujourd'hui.

@@ -24,6 +24,12 @@ const { document, window, getElement } = fauxDom;
 const appels = [];
 let planActuel = { ok: true };
 let copieTexte = "";
+let raccourciActuel = {
+  available: true,
+  exists: false,
+  path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
+};
+let raccourciCreation = { ok: true, path: raccourciActuel.path };
 
 const eel = new Proxy(
   {},
@@ -34,6 +40,12 @@ const eel = new Proxy(
       return (...args) => {
         appels.push([String(nom), args]);
         if (nom === "simple_plan") return () => Promise.resolve(planActuel);
+        if (nom === "desktop_shortcut_status") {
+          return () => Promise.resolve(raccourciActuel);
+        }
+        if (nom === "create_desktop_shortcut") {
+          return () => Promise.resolve(raccourciCreation);
+        }
         return () => Promise.resolve({});
       };
     },
@@ -62,6 +74,7 @@ const contexte = vm.createContext({
   console,
   document,
   window,
+  localStorage: window.localStorage,
   eel,
   bootstrap,
   navigator: {
@@ -150,6 +163,55 @@ async function main() {
     note: getElement("simpleSetupNote").textContent,
   };
   contexte.set_connection_status("Connecté", true);
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciPropose = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+    texte: getElement("simpleShortcutText").textContent,
+    bouton: getElement("simpleShortcutCreate").textContent,
+  };
+  contexte.creerRaccourciBureau();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciCree = {
+    texte: getElement("simpleShortcutText").textContent,
+    boutonMasque: getElement("simpleShortcutCreate").classList.contains("d-none"),
+    memorise: contexte.localStorage.getItem("fabsuite.raccourciPropose"),
+  };
+
+  // Raccourci deja present : le bouton propose de le mettre a jour.
+  contexte.localStorage.removeItem("fabsuite.raccourciPropose");
+  raccourciActuel = { ...raccourciActuel, exists: true };
+  contexte.refreshShortcutProposal();
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciExistant = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+    texte: getElement("simpleShortcutText").textContent,
+    bouton: getElement("simpleShortcutCreate").textContent,
+  };
+
+  // Poste non Windows : aucune proposition.
+  contexte.localStorage.removeItem("fabsuite.raccourciPropose");
+  raccourciActuel = { ...raccourciActuel, available: false };
+  contexte.refreshShortcutProposal();
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciNonWindows = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+  };
+
+  // « Plus tard » masque la proposition et la memorise.
+  raccourciActuel = { ...raccourciActuel, available: true, exists: false };
+  contexte.refreshShortcutProposal();
+  await Promise.resolve();
+  await Promise.resolve();
+  contexte.plusTardRaccourci();
+  resultat.raccourciPlusTard = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+    memorise: contexte.localStorage.getItem("fabsuite.raccourciPropose"),
+  };
 
   resultat.rienInstalle = await appliquerPlan({
     ok: true,

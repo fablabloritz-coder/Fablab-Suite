@@ -4,6 +4,7 @@ import base64
 import json
 import importlib
 import os
+import platform
 import re
 import shutil
 import socket
@@ -548,6 +549,14 @@ class FabSuiteBackend:
         @eel.expose
         def simple_open_url(url):
             return self.simple_open_url(url)
+
+        @eel.expose
+        def desktop_shortcut_status():
+            return self.desktop_shortcut_status()
+
+        @eel.expose
+        def create_desktop_shortcut():
+            return self.create_desktop_shortcut()
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -1144,6 +1153,124 @@ class FabSuiteBackend:
             "Vérifie l'adresse et réessaie. Si cela continue, utilise une clé SSH.",
         )
 
+    def _dossier_cle_locale(self):
+        """Dossier de la cle dediee au GUI, dans le profil du poste."""
+        return Path.home() / ".ssh"
+
+    def _cle_locale(self):
+        """Cle Ed25519 du poste : creee une fois, jamais ecrasee.
+
+        La moitie privee reste dans le profil. Elle n'est relue que si le
+        fichier public manque, pour le reconstruire.
+        """
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+
+        dossier = self._dossier_cle_locale()
+        dossier.mkdir(mode=0o700, parents=True, exist_ok=True)
+        privee = dossier / "fabsuite_ed25519"
+        publique = dossier / "fabsuite_ed25519.pub"
+        if privee.exists():
+            if publique.exists():
+                ligne = publique.read_text(encoding="utf-8").strip()
+                if ligne:
+                    return privee, ligne
+            cle = serialization.load_ssh_private_key(
+                privee.read_bytes(), password=None
+            )
+            ligne = cle.public_key().public_bytes(
+                encoding=serialization.Encoding.OpenSSH,
+                format=serialization.PublicFormat.OpenSSH,
+            ).decode("ascii").strip()
+            publique.write_text(ligne + "\n", encoding="utf-8")
+            return privee, ligne
+
+        cle = ed25519.Ed25519PrivateKey.generate()
+        privee.write_bytes(
+            cle.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.OpenSSH,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+        )
+        try:
+            os.chmod(privee, 0o600)
+        except OSError:
+            pass
+        ligne = cle.public_key().public_bytes(
+            encoding=serialization.Encoding.OpenSSH,
+            format=serialization.PublicFormat.OpenSSH,
+        ).decode("ascii").strip()
+        publique.write_text(ligne + "\n", encoding="utf-8")
+        return privee, ligne
+
+    @staticmethod
+    def _script_cle_publique(ligne):
+        """Script distant : ajoute la ligne si absente, ne remplace rien."""
+        import base64 as _base64
+
+        encodee = _base64.b64encode(ligne.encode("utf-8")).decode("ascii")
+        return (
+            "key=$(printf %s " + shlex.quote(encodee) + " | base64 -d) || exit 3\n"
+            'mkdir -p "$HOME/.ssh" || exit 4\n'
+            'chmod 700 "$HOME/.ssh" || exit 5\n'
+            'touch "$HOME/.ssh/authorized_keys" || exit 6\n'
+            'chmod 600 "$HOME/.ssh/authorized_keys" || exit 7\n'
+            'if grep -qxF -- "$key" "$HOME/.ssh/authorized_keys" 2>/dev/null; then echo DEJA; exit 0; fi\n'
+            'if [ -s "$HOME/.ssh/authorized_keys" ] && [ "$(tail -c1 "$HOME/.ssh/authorized_keys" | wc -l)" -eq 0 ]; then printf "\\n" >> "$HOME/.ssh/authorized_keys"; fi\n'
+            'printf "%s\\n" "$key" >> "$HOME/.ssh/authorized_keys" || exit 8\n'
+            "echo AJOUTEE\n"
+        )
+
+    def _installer_cle_publique(self, client):
+        """Pose la cle publique dans `authorized_keys`, sans bloquer la session."""
+        try:
+            privee, ligne = self._cle_locale()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La clé du poste n'a pas pu être préparée : {exc}",
+            }
+        try:
+            script = self._script_cle_publique(ligne)
+            _, stdout, stderr = client.exec_command(
+                "bash -c " + shlex.quote(script), timeout=15
+            )
+            sortie = stdout.read().decode("utf-8", errors="replace").strip()
+            canal = getattr(stdout, "channel", None)
+            code = canal.recv_exit_status() if canal is not None else 0
+            if code != 0:
+                detail = ""
+                try:
+                    detail = stderr.read().decode("utf-8", errors="replace").strip()[:160]
+                except Exception:
+                    detail = ""
+                return {
+                    "ok": False,
+                    "error": "Le serveur n'a pas accepté la clé."
+                    + (f" {detail}" if detail else ""),
+                }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La clé n'a pas pu être posée : {exc}",
+            }
+        if "AJOUTEE" in sortie:
+            return {
+                "ok": True,
+                "installed": True,
+                "already": False,
+                "private_path": str(privee),
+            }
+        if "DEJA" in sortie:
+            return {
+                "ok": True,
+                "installed": False,
+                "already": True,
+                "private_path": str(privee),
+            }
+        return {"ok": False, "error": "Le serveur n'a pas confirmé la clé."}
+
     def test_ssh_connection(self, host, user, port, auth, password, key_path):
         """Teste une connexion sans rien enregistrer en cas d'echec.
 
@@ -1282,6 +1409,19 @@ class FabSuiteBackend:
             self.remote_home = self._exec_remote_simple("echo $HOME").strip()
         except Exception:
             self.remote_home = None
+
+        # Confort : avec un mot de passe, on pose la cle publique du poste.
+        # Un echec ne ferme pas la session et ne change pas la connexion.
+        if auth == "password":
+            resultat_cle = self._installer_cle_publique(client)
+        else:
+            resultat_cle = {
+                "ok": True,
+                "installed": False,
+                "already": True,
+                "private_path": key_path,
+            }
+
         self.state["host"] = host
         self.state["user"] = user
         self.state["target"] = f"{user}@{host}"
@@ -1292,6 +1432,12 @@ class FabSuiteBackend:
         # En memoire pour la session seulement (mot de passe ou phrase de
         # passe de la cle) : jamais ecrit dans le fichier local.
         self.state["password"] = password
+        if resultat_cle.get("ok"):
+            # La cle est posee (ou deja presente) : la prochaine connexion
+            # l'utilise. Le mot de passe reste accepte cote serveur.
+            self.state["auth"] = "key"
+            self.state["key_path"] = resultat_cle.get("private_path", "")
+            self.state["password"] = ""
         self._save_config()
         self._set_connection_status(f"Connecte: {user}@{host}:{port_num}")
         self._refresh_actions_state()
@@ -1302,6 +1448,13 @@ class FabSuiteBackend:
             "titre": "Connexion réussie",
             "message": f"Serveur {user}@{host} enregistré.",
             "action": "",
+            "key": resultat_cle,
+            "key_message": (
+                "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
+                if resultat_cle.get("installed")
+                else ""
+            ),
+            "key_error": resultat_cle.get("error", ""),
         }
 
     def _connect_worker(self):
@@ -3256,6 +3409,95 @@ exit 0
                 "ok": False,
                 "error": f"Le navigateur n'a pas pu s'ouvrir : {exc}",
             }
+
+    def _dossier_bureau(self):
+        """Dossier Bureau du poste, y compris quand OneDrive le deplace."""
+        home = Path.home()
+        candidats = []
+        onedrive = os.environ.get("OneDrive")
+        if onedrive:
+            candidats.append(Path(onedrive) / "Desktop")
+        candidats.append(home / "Desktop")
+        for candidat in candidats:
+            if candidat.is_dir():
+                return candidat
+        return candidats[-1]
+
+    def _raccourci_path(self):
+        return self._dossier_bureau() / "FabLab Suite.lnk"
+
+    def desktop_shortcut_status(self):
+        chemin = self._raccourci_path()
+        return {
+            "available": platform.system() == "Windows",
+            "exists": chemin.is_file(),
+            "path": str(chemin),
+        }
+
+    @staticmethod
+    def _script_raccourci(chemin):
+        """Script PowerShell qui cree ou met a jour le meme raccourci."""
+        url = (
+            "https://raw.githubusercontent.com/fablabloritz-coder/"
+            "Fablab-Suite/main/run_fabsuite_ssh.ps1"
+        )
+        arguments = (
+            '-NoProfile -ExecutionPolicy Bypass -Command "& '
+            "([scriptblock]::Create((Invoke-RestMethod '" + url + "'))) -Update\""
+        )
+
+        def ps(valeur):
+            return "'" + str(valeur).replace("'", "''") + "'"
+
+        return (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            f"$lnk = $ws.CreateShortcut({ps(chemin)})\n"
+            "$lnk.TargetPath = 'powershell.exe'\n"
+            f"$lnk.Arguments = {ps(arguments)}\n"
+            f"$lnk.WorkingDirectory = {ps(Path.home())}\n"
+            "$lnk.Description = 'Ouvrir le centre de controle FabLab Suite'\n"
+            "$lnk.IconLocation = 'powershell.exe,0'\n"
+            "$lnk.Save()\n"
+        )
+
+    def create_desktop_shortcut(self):
+        """Cree le raccourci, ou met a jour celui qui existe deja."""
+        if platform.system() != "Windows":
+            return {
+                "ok": False,
+                "error": "Le raccourci n'est disponible que sur Windows.",
+            }
+        chemin = self._raccourci_path()
+        try:
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            script = self._script_raccourci(chemin)
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le raccourci n'a pas pu être posé : {exc}",
+            }
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[:200]
+            return {
+                "ok": False,
+                "error": "Windows n'a pas pu créer le raccourci."
+                + (f" {detail}" if detail else ""),
+            }
+        return {"ok": True, "path": str(chemin)}
 
     def simple_plan(self):
         """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
