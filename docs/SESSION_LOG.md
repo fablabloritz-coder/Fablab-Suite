@@ -6,6 +6,55 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.30 : adresses, encart d'etat et mode local honnete
+
+**Objectif** : apres la mise en route, voir les cinq adresses de la suite et
+savoir en un coup d'oeil si tout va bien ou si une mise a jour attend.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : bloc « Vos adresses »
+  dans le mode simple, cinq lignes dans l'ordre FabHome, Fabtrack, PretGo,
+  FabBoard, FabInventory. Chaque ligne donne le nom, l'adresse et un bouton
+  « Ouvrir » qui passe par `simple_open_url` (navigateur du poste, pas la
+  fenetre du centre de controle). Bouton « Copier la liste » : une adresse par
+  ligne, en texte simple.
+- Encart d'etat en haut : vert « Tout va bien, la suite est a jour. » avec la
+  date de la version active ; ambre « Une mise a jour est disponible. » avec
+  ce qu'elle apporte et un lien vers le bouton unique ; rouge avec la raison
+  en une phrase, le detail restant dans le bandeau existant. Un blocage passe
+  avant une mise a jour.
+- Mode local honnete : nouvelle valeur `local-only`. Le GUI ecrit
+  `FABSUITE_BIND_IP=127.0.0.1` et les cinq ports de `docker-compose.yml`
+  suivent `${FABSUITE_BIND_IP:-0.0.0.0}`. Les autres postes ne joignent plus
+  la suite. Le mode reseau (`local`) garde le comportement precedent. Un
+  serveur neuf sans cle ni domaine propose `local-only` ; une installation
+  existante sans cle reste en reseau pour ne pas changer son fichier.
+- `fabsuite_ssh_gui.py` : `simple_addresses` (local-only, reseau, HTTPS local,
+  domaine) et `simple_open_url` (http/https seulement). `simple_plan` renvoie
+  les adresses.
+- Tests : `tests/test_simple_addresses.py` (11 tests : adresses des quatre
+  modes, refus des URL non http, navigateur, bind IP, compose, ecriture du
+  fichier) et `tests/test_simple_setup.py` etendu (52 tests au total avec le
+  pilote Node : adresses, copie, ouverture, encarts vert/ambre/rouge). Version
+  GUI 2.29 -> 2.30, cache du lanceur 32 -> 33.
+- Captures : six nouveaux etats (adresses local, domaine, local seulement,
+  encart vert, encart mise a jour, telephone).
+
+**Limite assumee**
+- Aucun Docker ni SSH reel ici : la preuve « local-only » est le rendu du
+  compose et l'ecriture de `FABSUITE_BIND_IP`, pas une execution sur le
+  serveur.
+- En mode local-only, les liens ne repondent que sur le serveur. Le GUI le dit
+  dans le bloc ; ouvrir l'adresse depuis un autre poste echouera.
+- Le certificat HTTPS local et le routeur du domaine restent manuels.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 33), puis essayer le mode
+  local sur le serveur : depuis un autre poste, les cinq adresses doivent
+  refuser la connexion. Revenir ensuite en reseau pour les collegues.
+
+---
+
 ## 2026-12-12 — GUI 2.29 : mise en route en un seul geste
 
 **Objectif** : apres la connexion, un debutant choisit l'exposition et la

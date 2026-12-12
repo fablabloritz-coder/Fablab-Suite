@@ -35,6 +35,7 @@ from fabsuite_health import (
     NOTIFY_FORMATS,
     NOTIFY_MENTIONS,
     OIDC_REQUIRED,
+    bind_ip_for_exposition,
     build_health_report,
     container_pattern,
     deduce_exposition,
@@ -543,6 +544,10 @@ class FabSuiteBackend:
         @eel.expose
         def simple_install_update(exposition, connexion):
             return self.simple_install_update(exposition, connexion)
+
+        @eel.expose
+        def simple_open_url(url):
+            return self.simple_open_url(url)
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -3148,7 +3153,16 @@ exit 0
 
     # ─── Mode simple : mise en route en un seul geste ───
 
-    SIMPLE_EXPOSITIONS = ("local", "https-local", "domaine")
+    SIMPLE_EXPOSITIONS = ("local-only", "local", "https-local", "domaine")
+
+    # Nom affiche, sous-domaine, cle de port, port HTTP par defaut, port TLS.
+    SIMPLE_APPS = (
+        ("FabHome", "fabhome", "FABHOME_PORT", "3001", "3443"),
+        ("Fabtrack", "fabtrack", "FABTRACK_PORT", "5555", "3444"),
+        ("PretGo", "pretgo", "PRETGO_PORT", "5000", "3445"),
+        ("FabBoard", "fabboard", "FABBOARD_PORT", "5580", "3446"),
+        ("FabInventory", "fabinventory", "FABINVENTORY_PORT", "5590", "3447"),
+    )
 
     @staticmethod
     def _simple_progress(pourcentage, texte, etape=""):
@@ -3208,6 +3222,41 @@ exit 0
             "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
         )
 
+    def simple_addresses(self, env, exposition=None):
+        """Les cinq adresses reelles, selon le mode d'exposition."""
+        if exposition is None:
+            exposition, _ = deduce_exposition(env)
+        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        hote = str(self.state.get("host") or "").strip() or "127.0.0.1"
+        lignes = []
+        for nom, sous_domaine, cle_port, port_defaut, port_tls in self.SIMPLE_APPS:
+            port = str(env.get(cle_port, "")).strip() or port_defaut
+            if exposition == "local-only":
+                url = f"http://127.0.0.1:{port}"
+            elif exposition == "domaine" and domaine:
+                url = f"https://{sous_domaine}.{domaine}"
+            elif exposition == "https-local":
+                url = f"https://{hote}:{port_tls}"
+            else:
+                url = f"http://{hote}:{port}"
+            lignes.append({"nom": nom, "url": url, "note": ""})
+        return lignes
+
+    @staticmethod
+    def simple_open_url(url):
+        """Ouvre une adresse dans le navigateur du poste, pas dans le GUI."""
+        adresse = str(url or "").strip()
+        if not re.match(r"^https?://[^\s]+", adresse):
+            return {"ok": False, "error": "Adresse invalide."}
+        try:
+            webbrowser.open(adresse)
+            return {"ok": True}
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le navigateur n'a pas pu s'ouvrir : {exc}",
+            }
+
     def simple_plan(self):
         """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
         if self._is_local_mode():
@@ -3231,7 +3280,7 @@ exit 0
         except Exception as exc:
             env_error = str(exc)
 
-        exposition, _ = deduce_exposition(env)
+        exposition, explicite = deduce_exposition(env)
         oidc = str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower() in (
             "1",
             "true",
@@ -3243,6 +3292,15 @@ exit 0
         ]
         actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
         installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
+        # Serveur neuf sans cle ni domaine : le choix le plus sur est « local
+        # seulement ». Une installation existante sans cle reste en reseau,
+        # son fichier n'a pas change.
+        if (
+            not explicite
+            and not installe
+            and not str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        ):
+            exposition = "local-only"
         ecart = int(etat.get(f"{actif}_ahead") or 0)
 
         # Version distante : lecture seule (`ls-remote`), sans fetch ni
@@ -3282,6 +3340,7 @@ exit 0
             "remote_error": remote_error,
             "ahead": ecart,
             "exposition": exposition,
+            "addresses": self.simple_addresses(env, exposition),
             "connexion": "sso" if oidc else "local",
             "sso_available": not manquantes,
             "sso_missing": manquantes,
@@ -7718,6 +7777,13 @@ exit 0
                     return {"error": erreur}
                 texte = texte.lower()
             propres[cle] = texte
+        if EXPOSITION_KEY in propres:
+            # Le mode local n'ecoute que sur la boucle locale du serveur. La
+            # valeur est derivee, jamais saisie : elle ne peut pas contredire
+            # le mode choisi.
+            propres["FABSUITE_BIND_IP"] = bind_ip_for_exposition(
+                propres[EXPOSITION_KEY]
+            )
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
         if not propres:
