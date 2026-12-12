@@ -141,6 +141,15 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 - **Protection de `beta`** : la commande de protection n'est pas encore passée (le jeton de cette mission ne modifie pas les protections). Les PR vers `beta` sont donc contrôlées par la CI, sans blocage de fusion.
 - **Notes de version** : les correctifs ne changent ni `APP_VERSION` ni les notes, comme demandé. La CI « Notes de version en attente » peut donc rester rouge tant que Steven n'a pas décidé la version de sortie.
 
+## Flux `beta` vu de l'intérieur
+
+- `beta` était à `e924639`, identique à `main` au départ. Les quatre PR visent bien `beta` : #316 (chasseur), #317, #318 et #319 (pages 500).
+- Obstacle : le clone local n'avait pas de branche `beta` (seulement `origin/main`) ; il a fallu `git fetch origin beta:beta`. À prévoir dans le poste qui ouvre les PR.
+- La protection de `beta` n'est pas active : le jeton de cette mission ne modifie pas les protections. Rien ne bloque une fusion hors CI.
+- CI des PR de correction : `unittest (racine)` échoue sur le contrôle « Notes de version en attente », car les correctifs ne changent ni version ni notes (consigne de la mission). Les autres contrôles passent.
+- CI de la PR chasseur : `unittest (racine)`, `unittest FabInventory` et le contrôle PowerShell passent ; les scénarios Playwright restent à confirmer.
+- Les tests des trois applications ont été lancés localement (ils ne font pas partie de la CI de ces applications) ; voir la section « Corrigés ».
+
 ## Gênants
 
 ### B1 — Un import Pronote écrase une classe changée à la main
