@@ -61,6 +61,41 @@ JOURNAL_SAIN = [
     ("18h06 canal stable : rien a faire", "log_normal"),
 ]
 
+# Reponses de `beta_status` : versions installees lues sur le serveur.
+VERSIONS_STABLE = {
+    "stable_commit": "0f0fa3d",
+    "stable_date": "2026-12-12",
+    "stable_installed": True,
+    "beta_commit": "d72fc30",
+    "beta_date": "2026-12-10",
+    "beta_installed": True,
+    "beta_containers": 0,
+    "beta_ahead": 0,
+    "stable_ahead": 2,
+}
+VERSIONS_BETA = {
+    "stable_commit": "0f0fa3d",
+    "stable_date": "2026-12-09",
+    "stable_installed": True,
+    "beta_commit": "d72fc30",
+    "beta_date": "2026-12-12",
+    "beta_installed": True,
+    "beta_containers": 2,
+    "beta_ahead": 3,
+    "stable_ahead": 0,
+}
+VERSIONS_IDENTIQUES = {
+    "stable_commit": "d72fc30",
+    "stable_date": "2026-12-12",
+    "stable_installed": True,
+    "beta_commit": "d72fc30",
+    "beta_date": "2026-12-12",
+    "beta_installed": True,
+    "beta_containers": 0,
+    "beta_ahead": 0,
+    "stable_ahead": 0,
+}
+
 JOURNAL_PROBLEME = [
     ("18h05 audit serveur : fabtrack ne repond pas", "log_warn"),
     ("[ERREUR] fabsuite-fabtrack-1 est arrete (Exited (1))", "log_err"),
@@ -192,7 +227,7 @@ def servir(port: int) -> http.server.ThreadingHTTPServer:
     return http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-def injecter(page, journal, rapport) -> None:
+def injecter(page, journal, rapport, versions=None) -> None:
     # Etat « serveur connecte » : les deux actions sont actives, comme apres une
     # connexion SSH reelle. Aucun appel Eel n'est fait par ces deux fonctions.
     page.evaluate(
@@ -208,20 +243,25 @@ def injecter(page, journal, rapport) -> None:
     lignes = [ligne for ligne, _tag in journal]
     tags = [tag for _ligne, tag in journal]
     page.evaluate(
-        """([lignes, tags, rapport]) => {
+        """([lignes, tags, rapport, versions]) => {
             for (let i = 0; i < lignes.length; i += 1) {
                 if (typeof window.log_append === "function") {
                     window.log_append(lignes[i], tags[i]);
                 }
             }
+            if (typeof window.setSimpleChannelsFromStatus === "function" && versions) {
+                window.setSimpleChannelsFromStatus(versions);
+            }
             if (typeof window.setSimpleChannel === "function") {
-                window.setSimpleChannel("bêta");
+                window.setSimpleChannel(
+                    versions && versions.beta_containers > 0 ? "bêta" : "stable"
+                );
             }
             if (typeof window.renderHealthReport === "function") {
                 window.renderHealthReport(rapport);
             }
         }""",
-        [lignes, tags, rapport],
+        [lignes, tags, rapport, versions],
     )
 
 
@@ -270,21 +310,34 @@ def main() -> int:
         ):
             contexte, page = page_pour(largeur, hauteur)
             page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
-            injecter(page, JOURNAL_SAIN, sain)
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
             capturer(page, nom)
             contexte.close()
 
         # Mode simple, probleme simule : app arretee, sauvegarde en echec.
         contexte, page = page_pour(1440, 900)
         page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
-        injecter(page, JOURNAL_PROBLEME, probleme)
+        injecter(page, JOURNAL_PROBLEME, probleme, VERSIONS_STABLE)
         capturer(page, "apres-mode-simple-probleme-1440.png")
         contexte.close()
+
+        # Trois etats de versions : stable actif, beta active et en avance,
+        # puis les deux canaux identiques.
+        for versions, nom in (
+            (VERSIONS_STABLE, "apres-mode-simple-version-stable-1440.png"),
+            (VERSIONS_BETA, "apres-mode-simple-version-beta-1440.png"),
+            (VERSIONS_IDENTIQUES, "apres-mode-simple-version-identiques-1440.png"),
+        ):
+            contexte, page = page_pour(1440, 900)
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain, versions)
+            capturer(page, nom)
+            contexte.close()
 
         # Retour a l'interface avancee, identique a aujourd'hui.
         contexte, page = page_pour(1440, 900)
         page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(true, false)")
-        injecter(page, JOURNAL_SAIN, sain)
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
         capturer(page, "apres-interface-avancee-1440.png")
         contexte.close()
 

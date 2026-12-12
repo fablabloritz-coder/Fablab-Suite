@@ -1371,6 +1371,56 @@ html.mode-avance .app-shell { display: flex; }
   padding: 22px 20px 30px;
 }
 
+/* Bandeau des versions : quelle version est active, laquelle est la plus
+   récente, et ce que cela implique. Aucun tableau : une ligne par idée. */
+.simple-versions {
+  padding: 12px 16px 13px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.simple-active {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.simple-active-label { color: var(--text-secondary); }
+.simple-active-dot {
+  margin: 0 2px 0 4px;
+  font-size: 0.78rem;
+  vertical-align: 1px;
+}
+.simple-active-dot--stable { color: #1e6b3a; }
+.simple-active-dot--beta { color: #a35f00; }
+.simple-active-dot--unread { color: #8b95a1; }
+.simple-active-value { color: var(--text-primary); font-weight: 600; }
+.simple-compare {
+  margin: 6px 0 0;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+/* La version qui n'est pas active reste lisible (contraste 4.7:1) mais plus
+   discrète que la version active, écrite en gras. */
+.simple-version--inactive { color: var(--text-secondary); }
+.simple-version--active { font-weight: 600; }
+.simple-gap {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.simple-explain {
+  margin: 7px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
 /* Ligne d'état : réponse directe à « est-ce que ça marche ? ». */
 .simple-status {
   display: flex;
@@ -1591,6 +1641,9 @@ html.mode-avance .app-shell { display: flex; }
   .simple-brand { font-size: 1.05rem; }
   .simple-meta { font-size: 0.76rem; }
   .simple-actions { grid-template-columns: 1fr; }
+  .simple-versions { padding: 10px 12px 11px; }
+  .simple-active { font-size: 0.86rem; }
+  .simple-compare, .simple-explain { font-size: 0.78rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .simple-alert { animation: none; }

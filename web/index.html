@@ -31,11 +31,25 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.26 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.27 &middot; 12/12/2026</span>
       </div>
     </header>
 
     <main class="simple-main">
+      <!-- Quelle version est active, et laquelle des deux est la plus récente.
+           Le mode simple informe seulement : changer de canal reste une action
+           de l'interface avancée. -->
+      <section class="simple-versions" aria-label="Versions installées">
+        <p class="simple-active">
+          <span class="simple-active-label">Version active en ce moment :</span>
+          <span class="simple-active-dot" id="simpleActiveDot" aria-hidden="true">&#x25CF;</span>
+          <strong class="simple-active-value" id="simpleActiveText">non lue</strong>
+        </p>
+        <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
+        <p class="simple-gap" id="simpleGap"></p>
+        <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
       <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
       <div class="simple-alert d-none" id="simpleAlert" role="alert"></div>
 
@@ -77,7 +91,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.26</span>
+        <span class="badge bg-accent ms-auto">v2.27</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
