@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.33.9",
+      "date": "2026-12-12",
+      "title": "La page des alertes suit le retard réel",
+      "notes": [
+        "La page Alertes ne signale plus un prêt sans échéance comme en retard : plus de « +33 jour(s) de dépassement » sur un prêt qui n'a pas de date de retour, et plus de « Retour prévu : — » suivi d'un retard.",
+        "Ces prêts restent visibles dans une ligne neutre « Sans échéance », sans rouge, comme sur l'accueil et la page des retours. Le compte du badge ne change pas.",
+        "Les widgets FabBoard, les notifications, l'export des alertes et le taux de ponctualité suivent la même règle, celle de retard_pret().",
+        "Nouveau test PretGo/tests/test_alertes_sans_echeance.py : prêt en retard toujours signalé, prêt sans échéance et longue durée jamais en dépassement, accueil et alertes d'accord entre eux."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.9"
+    },
+    {
       "version": "1.33.8",
       "date": "2026-12-11",
       "title": "Le retard affiché est le vrai retard",
