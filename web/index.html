@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.29 &middot; 12/12/2026</span>
+      <span class="simple-version">interface v2.30 &middot; 12/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -176,7 +176,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.29 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.30 &middot; 12/12/2026</span>
       </div>
     </header>
 
@@ -203,6 +203,8 @@
         <div class="simple-status-body">
           <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
           <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
+          <p class="simple-status-extra" id="simpleStatusExtra"></p>
+          <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
         </div>
       </section>
 
@@ -217,10 +219,17 @@
         <fieldset class="simple-choice-group">
           <legend class="simple-choice-legend">Comment la suite est-elle jointe ?</legend>
           <label class="simple-choice">
-            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal" checked>
+            <input type="radio" name="simpleExposition" value="local-only" id="simpleExpoLocalOnly" checked>
             <span class="simple-choice-body">
-              <span class="simple-choice-title">Local (r&eacute;seau du FabLab)</span>
-              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Rien n'est publi&eacute; sur Internet. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
+              <span class="simple-choice-title">Local (ce serveur seulement)</span>
+              <span class="simple-choice-text">Les applications n'&eacute;coutent que sur le serveur. Les autres postes du r&eacute;seau ne les joignent plus.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">R&eacute;seau, sans chiffrement (http)</span>
+              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
             </span>
           </label>
           <label class="simple-choice">
@@ -239,7 +248,7 @@
           </label>
           <details class="simple-more">
             <summary>En savoir plus</summary>
-            <p>Le mode local reste joignable sur le r&eacute;seau du FabLab : le centre de contr&ocirc;le ne sait pas encore limiter la suite &agrave; un seul poste. Le mode chiffr&eacute; local demande un certificat &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le enregistre le choix ; le certificat et le routeur restent &agrave; r&eacute;gler dans l'interface avanc&eacute;e.</p>
+            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local demande un certificat &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le enregistre le choix ; le certificat et le routeur restent &agrave; r&eacute;gler dans l'interface avanc&eacute;e.</p>
           </details>
         </fieldset>
 
@@ -280,6 +289,17 @@
         <div class="simple-result d-none" id="simpleResult" role="status"></div>
       </section>
 
+      <!-- Les cinq adresses reelles, une ligne par application. Le bouton
+           ouvre le navigateur du poste, pas la fenetre du centre de controle. -->
+      <section class="simple-addresses" id="simpleAddresses" aria-labelledby="simpleAddressesTitle">
+        <div class="simple-addresses-head">
+          <h2 class="simple-addresses-title" id="simpleAddressesTitle">Vos adresses</h2>
+          <button type="button" class="simple-copy" id="simpleCopyAddresses">Copier la liste</button>
+        </div>
+        <p class="simple-addresses-lead" id="simpleAddressesLead">Connecte-toi au serveur pour voir les adresses.</p>
+        <ul class="simple-addresses-list" id="simpleAddressesList"></ul>
+      </section>
+
       <div class="simple-actions">
         <button type="button" class="btn btn-success simple-action simple-action--save action-btn ssh-btn" id="simpleBackup"><span aria-hidden="true">&#x21A7;</span> Sauvegarder</button>
       </div>
@@ -309,7 +329,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.29</span>
+        <span class="badge bg-accent ms-auto">v2.30</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.29)
+# Captures — centre de contrôle (GUI 2.30)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -29,7 +29,7 @@ figées, avec les mêmes textes que le backend.
 | `apres-premier-ecran-succes-1440.png` | Connexion réussie, avant le mode simple. |
 | `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
 | `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
-| `apres-mise-en-route-a-jour-1440.png` | Mise en route : local par défaut, compte admin, bouton « Tout est à jour ». |
+| `apres-mise-en-route-a-jour-1440.png` | Mise en route : réseau HTTP, compte admin, bouton « Tout est à jour ». |
 | `apres-mise-en-route-installer-1440.png` | Rien n'est installé : le bouton propose « Installer la suite ». |
 | `apres-mise-en-route-mise-a-jour-1440.png` | Une version plus récente existe : « Mettre à jour la suite ». |
 | `apres-mise-en-route-https-1440.png` | Choix « Chiffré (HTTPS local) », à appliquer. |
@@ -37,6 +37,12 @@ figées, avec les mêmes textes que le backend.
 | `apres-mise-en-route-en-cours-1440.png` | Action en cours : étapes en français et barre à 32 %. |
 | `apres-mise-en-route-echec-1440.png` | Échec : une phrase et l'action à faire. |
 | `apres-mise-en-route-390.png` | La mise en route sur téléphone. |
+| `apres-adresses-local-1440.png` | Les cinq adresses en réseau : IP du serveur et port, bouton « Ouvrir ». |
+| `apres-adresses-domaine-1440.png` | Les cinq adresses en domaine : `fabhome.<domaine>`, etc. |
+| `apres-adresses-local-seulement-1440.png` | Mode local : `127.0.0.1` et la phrase qui dit que les autres postes ne joignent plus la suite. |
+| `apres-etat-a-jour-1440.png` | Encart vert : « Tout va bien, la suite est à jour. » avec la date de la version active. |
+| `apres-etat-mise-a-jour-1440.png` | Encart ambre : mise à jour disponible, ce qu'elle apporte et le lien vers le bouton. |
+| `apres-adresses-390.png` | Les cinq adresses sur téléphone : une ligne par app, bouton tapable. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer
@@ -66,3 +72,7 @@ est conservée telle quelle dans ce dossier.
   serveur SSH réel.
 - Les captures montrent le rendu Chromium. Elles ne remplacent pas un essai sur
   le poste de Steven (Windows, police emoji et zoom système différents).
+- La capture « local seulement » montre l'interface et les adresses
+  `127.0.0.1`. La preuve que les ports ne sont plus ouverts est le test
+  `tests/test_simple_addresses.py` (compose + `FABSUITE_BIND_IP`), pas la
+  capture : aucun Docker réel n'est lancé ici.

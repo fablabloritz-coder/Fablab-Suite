@@ -1751,6 +1751,113 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 0.78rem;
   line-height: 1.4;
 }
+.simple-status-extra {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+.simple-status-action {
+  margin-top: 5px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: #2f6f92;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Les cinq adresses : une ligne par application, jamais un tableau. */
+.simple-addresses {
+  padding: 14px 16px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.simple-addresses-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.simple-addresses-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.simple-copy {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  background: none;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: #2f6f92;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.simple-copy:hover { border-color: var(--accent); background: #f4fafd; }
+.simple-copy:disabled { opacity: 0.5; cursor: not-allowed; }
+.simple-addresses-lead {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.simple-addresses-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.simple-address {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid #eef0f3;
+}
+.simple-address:first-child { border-top: 0; }
+.simple-address-name {
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.simple-address-url {
+  min-width: 0;
+  color: #2f6f92;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.simple-address-open {
+  padding: 4px 10px;
+  background: #f4fafd;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: #2f6f92;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.simple-address-open:hover { background: #e8f5fc; }
+.simple-address-note {
+  grid-column: 2 / -1;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+@media (max-width: 700px) {
+  .simple-address {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .simple-address-url { grid-column: 1 / -1; }
+  .simple-address-note { grid-column: 1 / -1; }
+}
 
 /* Mise en route : deux choix, puis un seul bouton. Une carte par choix,
    cochee d'un clic sur toute la ligne. */

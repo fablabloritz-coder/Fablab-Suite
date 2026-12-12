@@ -51,7 +51,7 @@ services:
         fabsuite: .
     container_name: fabhome
     ports:
-      - "${FABHOME_PORT:-3001}:3000"
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABHOME_PORT:-3001}:3000"
     volumes:
       - ./FabHome/data:/app/data
       - ./FabHome/icons:/app/static/icons
@@ -123,7 +123,7 @@ services:
         fabsuite: .
     container_name: fabtrack
     ports:
-      - "${FABTRACK_PORT:-5555}:5555"
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABTRACK_PORT:-5555}:5555"
     volumes:
       - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/app/data
       - ${FABTRACK_UPLOADS_PATH:-./Fabtrack/docker-data/uploads}:/app/static/uploads
@@ -191,7 +191,7 @@ services:
         fabsuite: .
     container_name: pretgo
     ports:
-      - "${PRETGO_PORT:-5000}:5000"
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${PRETGO_PORT:-5000}:5000"
     volumes:
       - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/app/data
       - ${PRETGO_UPLOADS_PATH:-./PretGo/docker-data/uploads/materiel}:/app/static/uploads/materiel
@@ -268,7 +268,7 @@ services:
         fabsuite: .
     container_name: fabboard
     ports:
-      - "${FABBOARD_PORT:-5580}:5580"
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABBOARD_PORT:-5580}:5580"
     volumes:
       - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/app/data
       # Les médias de la TV s'écrivent dans l'image : ce dossier doit rester
@@ -354,7 +354,7 @@ services:
         fabsuite: .
     container_name: fabinventory
     ports:
-      - "${FABINVENTORY_PORT:-5590}:5590"
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABINVENTORY_PORT:-5590}:5590"
     volumes:
       - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/data
     init: true

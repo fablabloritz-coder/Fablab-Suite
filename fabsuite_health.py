@@ -65,12 +65,23 @@ NOTIFY_LIMIT = 200
 # anterieure n'a pas cette cle : le mode est alors deduit de FABSUITE_DOMAINE,
 # sans erreur et sans ecriture.
 EXPOSITION_KEY = "FABSUITE_EXPOSITION"
-EXPOSITION_MODES = ("local", "https-local", "domaine")
+EXPOSITION_MODES = ("local-only", "local", "https-local", "domaine")
 EXPOSITION_LABELS = {
+    "local-only": "Local (serveur seulement)",
     "local": "Réseau local (HTTP)",
     "https-local": "HTTPS local (certificat maison)",
     "domaine": "Nom de domaine",
 }
+
+
+def bind_ip_for_exposition(exposition: str) -> str:
+    """Adresse d'ecoute des ports publies, selon le mode d'exposition.
+
+    `local-only` n'ecoute que sur la boucle locale du serveur : les autres
+    postes du reseau ne joignent plus les applications. Tous les autres modes
+    gardent le comportement historique (toutes les interfaces).
+    """
+    return "127.0.0.1" if (exposition or "").strip().lower() == "local-only" else "0.0.0.0"
 
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
@@ -103,8 +114,9 @@ def validate_exposition_setting(valeur: str) -> str:
     if (valeur or "").strip().lower() in EXPOSITION_MODES:
         return ""
     return (
-        "Mode d'exposition inconnu : choisis « Réseau local (HTTP) », "
-        "« HTTPS local (certificat maison) » ou « Nom de domaine »."
+        "Mode d'exposition inconnu : choisis « Local (serveur seulement) », "
+        "« Réseau local (HTTP) », « HTTPS local (certificat maison) » ou "
+        "« Nom de domaine »."
     )
 
 

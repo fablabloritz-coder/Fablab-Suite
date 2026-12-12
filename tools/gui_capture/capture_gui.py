@@ -141,6 +141,31 @@ ETAT_SERVEUR_CONNU = {
     "run_mode": "ssh",
 }
 
+ADRESSES_LOCAL = [
+    {"nom": "FabHome", "url": "http://192.168.1.50:3001", "note": ""},
+    {"nom": "Fabtrack", "url": "http://192.168.1.50:5555", "note": ""},
+    {"nom": "PretGo", "url": "http://192.168.1.50:5000", "note": ""},
+    {"nom": "FabBoard", "url": "http://192.168.1.50:5580", "note": ""},
+    {"nom": "FabInventory", "url": "http://192.168.1.50:5590", "note": ""},
+]
+ADRESSES_DOMAINE = [
+    {"nom": "FabHome", "url": "https://fabhome.fablab.example", "note": ""},
+    {"nom": "Fabtrack", "url": "https://fabtrack.fablab.example", "note": ""},
+    {"nom": "PretGo", "url": "https://pretgo.fablab.example", "note": ""},
+    {"nom": "FabBoard", "url": "https://fabboard.fablab.example", "note": ""},
+    {"nom": "FabInventory", "url": "https://fabinventory.fablab.example", "note": ""},
+]
+ADRESSES_LOCAL_ONLY = [
+    {"nom": nom, "url": f"http://127.0.0.1:{port}", "note": ""}
+    for nom, port in (
+        ("FabHome", 3001),
+        ("Fabtrack", 5555),
+        ("PretGo", 5000),
+        ("FabBoard", 5580),
+        ("FabInventory", 5590),
+    )
+]
+
 PLAN_A_JOUR = {
     "ok": True,
     "installed": True,
@@ -148,10 +173,15 @@ PLAN_A_JOUR = {
     "exposition": "local",
     "connexion": "local",
     "sso_available": False,
+    "addresses": ADRESSES_LOCAL,
 }
-PLAN_MISE_A_JOUR = dict(PLAN_A_JOUR, update_available=True)
+PLAN_MISE_A_JOUR = dict(PLAN_A_JOUR, update_available=True, ahead=3)
 PLAN_RIEN_INSTALLE = dict(PLAN_A_JOUR, installed=False)
 PLAN_SSO = dict(PLAN_A_JOUR, sso_available=True)
+PLAN_DOMAINE = dict(PLAN_A_JOUR, exposition="domaine", addresses=ADRESSES_DOMAINE)
+PLAN_LOCAL_ONLY = dict(
+    PLAN_A_JOUR, exposition="local-only", addresses=ADRESSES_LOCAL_ONLY
+)
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -553,6 +583,56 @@ def main() -> int:
             "() => { const el = document.querySelector('.simple-shell'); if (el) el.scrollTop = 420; }"
         )
         capturer(page, "apres-mise-en-route-390.png")
+        contexte.close()
+
+        # Adresses : local (IP du serveur), domaine, local seul. L'encart vert
+        # et l'encart mise a jour sont visibles en haut.
+        for plan, nom in (
+            (PLAN_A_JOUR, "apres-adresses-local-1440.png"),
+            (PLAN_DOMAINE, "apres-adresses-domaine-1440.png"),
+            (PLAN_LOCAL_ONLY, "apres-adresses-local-seulement-1440.png"),
+        ):
+            contexte, page = page_pour(1440, 900, plan=plan)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.wait_for_function(
+                "() => document.getElementById('simpleAddressesList').children.length === 5"
+            )
+            page.evaluate(
+                "() => document.getElementById('simpleAddresses').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        for plan, nom in (
+            (PLAN_A_JOUR, "apres-etat-a-jour-1440.png"),
+            (PLAN_MISE_A_JOUR, "apres-etat-mise-a-jour-1440.png"),
+        ):
+            contexte, page = page_pour(1440, 900, plan=plan)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.wait_for_function(
+                "() => document.getElementById('simpleStatusExtra').textContent.length > 0"
+            )
+            page.evaluate(
+                "() => { const el = document.querySelector('.simple-shell'); if (el) el.scrollTop = 0; }"
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        contexte, page = page_pour(390, 844, plan=PLAN_A_JOUR)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleAddressesList').children.length === 5"
+        )
+        page.evaluate(
+            "() => document.getElementById('simpleAddresses').scrollIntoView({ block: 'start' })"
+        )
+        capturer(page, "apres-adresses-390.png")
         contexte.close()
 
         # Retour a l'interface avancee, identique a aujourd'hui.

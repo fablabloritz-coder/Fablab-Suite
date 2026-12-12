@@ -2,7 +2,7 @@
 
 Trois familles de controles :
 
-- le balisage : trois choix d'exposition, deux choix de connexion, un seul
+- le balisage : quatre choix d'exposition, deux choix de connexion, un seul
   bouton, une barre de progression et un resultat, sans toucher au mode
   avance ni aux boutons existants ;
 - le pilote `tests/js/simple_setup_check.js` : libelles du bouton selon l'etat,
@@ -65,15 +65,17 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         )
         self.assertIn('id="simpleInstallUpdate"', self.html)
 
-    def test_trois_expositions_et_deux_connexions(self):
+    def test_quatre_expositions_et_deux_connexions(self):
         bloc = self._bloc()
         expositions = re.findall(
             r'name="simpleExposition" value="([^"]+)"', bloc
         )
-        self.assertEqual(expositions, ["local", "https-local", "domaine"])
+        self.assertEqual(
+            expositions, ["local-only", "local", "https-local", "domaine"]
+        )
         connexions = re.findall(r'name="simpleConnexion" value="([^"]+)"', bloc)
         self.assertEqual(connexions, ["local", "sso"])
-        self.assertIn("checked", bloc.split('value="local"', 1)[1][:40])
+        self.assertIn("checked", bloc.split('value="local-only"', 1)[1][:40])
 
     def test_phrases_simples_et_sans_jargon(self):
         texte = " ".join(html_module.unescape(self._bloc()).split())
@@ -103,7 +105,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.29", self.html)
+        self.assertIn("interface v2.30", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -186,6 +188,55 @@ class MiseEnRouteJsTest(unittest.TestCase):
     def test_appel_eel_avec_les_deux_choix(self):
         self.assertEqual(self.mesures["appel"], ["https-local", "local"])
 
+    def test_cinq_adresses_dans_l_ordre(self):
+        adresses = self.mesures["adresses"]
+        self.assertEqual(
+            [ligne["nom"] for ligne in adresses["lignes"]],
+            ["FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory"],
+        )
+        self.assertEqual(adresses["lignes"][0]["url"], "http://192.168.1.50:3001")
+        self.assertEqual(adresses["lignes"][0]["bouton"], "Ouvrir")
+        self.assertIn("navigateur du poste", adresses["lead"])
+
+    def test_ouvrir_passe_par_le_navigateur_du_poste(self):
+        self.assertEqual(
+            self.mesures["ouverture"],
+            ["simple_open_url", ["http://192.168.1.50:3001"]],
+        )
+
+    def test_copier_la_liste_donne_une_adresse_par_ligne(self):
+        lignes = self.mesures["copie"].splitlines()
+        self.assertEqual(len(lignes), 5)
+        self.assertEqual(lignes[0], "FabHome : http://192.168.1.50:3001")
+        self.assertEqual(lignes[4], "FabInventory : http://192.168.1.50:5590")
+
+    def test_local_seulement_montre_la_boucle_locale(self):
+        etat = self.mesures["adressesLocalSeulement"]
+        self.assertIn("ne répondent que sur le serveur", etat["lead"])
+        self.assertEqual(etat["lignes"][0]["url"], "http://127.0.0.1:3001")
+        self.assertEqual(len(etat["lignes"]), 5)
+
+    def test_encart_vert_avec_la_date(self):
+        encart = self.mesures["encartVert"]
+        self.assertIn("simple-status--ok", encart["className"])
+        self.assertEqual(encart["texte"], "Tout va bien, la suite est à jour.")
+        self.assertEqual(encart["extra"], "Version active : 12/12/2026.")
+        self.assertFalse(encart["action"])
+
+    def test_encart_ambre_invite_au_bouton(self):
+        encart = self.mesures["encartMiseAJour"]
+        self.assertIn("simple-status--attention", encart["className"])
+        self.assertEqual(encart["texte"], "Une mise à jour est disponible.")
+        self.assertIn("plus récente", encart["hint"])
+        self.assertTrue(encart["action"])
+
+    def test_encart_rouge_garde_la_raison_et_renvoie_au_bandeau(self):
+        encart = self.mesures["encartRouge"]
+        self.assertIn("simple-status--blocked", encart["className"])
+        self.assertIn("2 problèmes", encart["texte"])
+        self.assertIn("bandeau", encart["hint"])
+        self.assertFalse(encart["action"])
+
 
 class MiseEnRouteBackendTest(unittest.TestCase):
     def _backend(self, env="FABSUITE_EXPOSITION='local'\nFABSUITE_OIDC_ENABLED='0'\n"):
@@ -223,6 +274,22 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertEqual(plan["exposition"], "local")
         self.assertEqual(plan["connexion"], "local")
         self.assertFalse(plan["sso_available"])
+
+    def test_serveur_neuf_sans_cle_propose_local_seulement(self):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend.beta_status = lambda: self._etat(
+            stable_installed=False, beta_installed=False
+        )
+        plan = backend.simple_plan()
+        self.assertEqual(plan["exposition"], "local-only")
+        self.assertEqual(plan["addresses"][0]["url"], "http://127.0.0.1:3001")
+
+    def test_installation_existante_sans_cle_reste_en_reseau(self):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend.beta_status = lambda: self._etat()
+        plan = backend.simple_plan()
+        self.assertEqual(plan["exposition"], "local")
+        self.assertEqual(plan["addresses"][0]["url"], "http://127.0.0.1:3001")
 
     def test_plan_a_jour_quand_la_version_distante_est_identique(self):
         backend = self._backend()

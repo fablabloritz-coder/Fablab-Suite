@@ -23,6 +23,7 @@ const fauxDom = createFakeDom();
 const { document, window, getElement } = fauxDom;
 const appels = [];
 let planActuel = { ok: true };
+let copieTexte = "";
 
 const eel = new Proxy(
   {},
@@ -63,7 +64,14 @@ const contexte = vm.createContext({
   window,
   eel,
   bootstrap,
-  navigator: { clipboard: { writeText: () => Promise.resolve() } },
+  navigator: {
+    clipboard: {
+      writeText: (texte) => {
+        copieTexte = texte;
+        return Promise.resolve();
+      },
+    },
+  },
   setTimeout: () => 0,
   clearTimeout: () => {},
   setInterval: () => 0,
@@ -99,6 +107,25 @@ function etatChoix() {
     exposition: contexte.simpleChoixExposition(),
     connexion: contexte.simpleChoixConnexion(),
   };
+}
+
+function etatEncart() {
+  return {
+    className: getElement("simpleStatus").className,
+    texte: getElement("simpleStatusText").textContent,
+    hint: getElement("simpleStatusHint").textContent,
+    extra: getElement("simpleStatusExtra").textContent,
+    action: !getElement("simpleStatusAction").classList.contains("d-none"),
+  };
+}
+
+function lignesAdresses() {
+  return (getElement("simpleAddressesList").children || []).map(ligne => ({
+    nom: ligne.children[0].textContent,
+    url: ligne.children[1].textContent,
+    bouton: ligne.children[2].textContent,
+    note: ligne.children[3] ? ligne.children[3].textContent : "",
+  }));
 }
 
 async function appliquerPlan(plan) {
@@ -149,9 +176,93 @@ async function main() {
     exposition: "local",
     connexion: "local",
     sso_available: false,
+    addresses: [
+      { nom: "FabHome", url: "http://192.168.1.50:3001", note: "" },
+      { nom: "Fabtrack", url: "http://192.168.1.50:5555", note: "" },
+      { nom: "PretGo", url: "http://192.168.1.50:5000", note: "" },
+      { nom: "FabBoard", url: "http://192.168.1.50:5580", note: "" },
+      { nom: "FabInventory", url: "http://192.168.1.50:5590", note: "" },
+    ],
   });
+  resultat.adresses = {
+    lead: getElement("simpleAddressesLead").textContent,
+    lignes: lignesAdresses(),
+  };
+  getElement("simpleAddressesList").children[0].children[2].declencher("click");
+  resultat.ouverture = appels.filter(([nom]) => nom === "simple_open_url").pop();
+  contexte.copierAdresses();
+  await Promise.resolve();
+  resultat.copie = copieTexte;
+
+  // Mode local seul : l'adresse est la boucle locale et la phrase le dit.
+  await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local-only",
+    connexion: "local",
+    sso_available: false,
+    addresses: [
+      { nom: "FabHome", url: "http://127.0.0.1:3001", note: "" },
+      { nom: "Fabtrack", url: "http://127.0.0.1:5555", note: "" },
+      { nom: "PretGo", url: "http://127.0.0.1:5000", note: "" },
+      { nom: "FabBoard", url: "http://127.0.0.1:5580", note: "" },
+      { nom: "FabInventory", url: "http://127.0.0.1:5590", note: "" },
+    ],
+  });
+  resultat.adressesLocalSeulement = {
+    lead: getElement("simpleAddressesLead").textContent,
+    lignes: lignesAdresses(),
+  };
+
+  // Encart vert : date de la version active, aucun bouton d'action.
+  contexte.setSimpleChannelsFromStatus({
+    stable_commit: "abc1234",
+    stable_date: "2026-12-12",
+    beta_containers: 0,
+  });
+  contexte.renderSimpleStatus({
+    state: "ok",
+    icon: "✓",
+    text: "Tout va bien · 5 apps en marche",
+    hint: "Dernier contrôle : 18:06.",
+  });
+  resultat.encartVert = etatEncart();
+
+  // Encart ambre : mise a jour disponible, bouton d'action visible.
+  resultat.miseAJour = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: true,
+    ahead: 3,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+    addresses: [
+      { nom: "FabHome", url: "http://192.168.1.50:3001", note: "" },
+    ],
+  });
+  resultat.encartMiseAJour = etatEncart();
+
+  // Encart rouge : la raison reste dans l'encart, le detail dans le bandeau.
+  contexte.renderSimpleStatus({
+    state: "blocked",
+    icon: "!",
+    text: "2 problèmes à régler · 4 apps en marche",
+    hint: "Ouvre le journal pour la cause.",
+  });
+  resultat.encartRouge = etatEncart();
 
   // Changer l'exposition sans enregistrer : le bouton propose d'appliquer.
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    sso_available: false,
+  };
+  await contexte.refreshSimpleSetup();
   getElement("simpleExpoDomaine").checked = true;
   contexte.renderSimpleSetup();
   resultat.choixModifie = {

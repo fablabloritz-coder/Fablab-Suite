@@ -1479,17 +1479,70 @@ function simplePlural(nombre, singulier, pluriel) {
   return `${nombre} ${nombre > 1 ? pluriel : singulier}`;
 }
 
+function simpleActiveDateLabel() {
+  if (!simpleChannels) return "";
+  const actif = simpleChannels.active;
+  const info = simpleChannelInfo(actif);
+  if (!info || !info.date) return "";
+  const [annee, mois, jour] = String(info.date).split("-");
+  if (!annee || !mois || !jour) return "";
+  return `${jour}/${mois}/${annee}`;
+}
+
+// Encart d'etat : vert (a jour), ambre (mise a jour ou point a surveiller),
+// rouge (blocage). Le bandeau de probleme reste la reference pour le detail :
+// l'encart ne le double pas.
 function renderSimpleStatus(analyse) {
   const bloc = document.getElementById("simpleStatus");
   const icone = document.getElementById("simpleStatusIcon");
   const texte = document.getElementById("simpleStatusText");
   const aide = document.getElementById("simpleStatusHint");
+  const extra = document.getElementById("simpleStatusExtra");
+  const action = document.getElementById("simpleStatusAction");
+  const plan = simplePlan;
+  const date = simpleActiveDateLabel();
+  let etat = analyse.state;
+  let titre = analyse.text;
+  let hint = analyse.hint;
+  let complement = date ? `Version active : ${date}.` : "";
+  let montrerAction = false;
+
+  if (analyse.state === "blocked") {
+    // Un vrai probleme passe avant une mise a jour : on ne propose pas de
+    // mettre a jour une suite qui ne tourne pas.
+    etat = "blocked";
+    titre = analyse.text;
+    hint = "La raison et l'action sont dans le bandeau ci-dessous.";
+  } else if (sshConnected && plan && plan.ok && plan.update_available) {
+    etat = "attention";
+    titre = "Une mise à jour est disponible.";
+    hint =
+      "La version publiée est plus récente que celle du serveur. Le bouton « Mettre à jour la suite » est actif plus bas.";
+    montrerAction = true;
+  } else if (sshConnected && plan && plan.ok && plan.remote_error) {
+    etat = "attention";
+    titre = "La version distante n'a pas pu être vérifiée.";
+    hint = "Tu peux quand même mettre à jour avec le bouton plus bas.";
+    montrerAction = true;
+  } else if (analyse.state === "attention") {
+    etat = "attention";
+    titre = analyse.text;
+    hint = "Le détail est dans le bandeau ci-dessous.";
+  } else if (sshConnected && plan && plan.ok) {
+    etat = "ok";
+    titre = "Tout va bien, la suite est à jour.";
+    hint = analyse.hint;
+  }
+
   if (bloc) {
-    bloc.className = "simple-status" + (analyse.state === "unknown" ? "" : ` simple-status--${analyse.state}`);
+    bloc.className =
+      "simple-status" + (etat === "unknown" ? "" : ` simple-status--${etat}`);
   }
   if (icone) icone.textContent = analyse.icon;
-  if (texte) texte.textContent = analyse.text;
-  if (aide) aide.textContent = analyse.hint;
+  if (texte) texte.textContent = titre;
+  if (aide) aide.textContent = hint;
+  if (extra) extra.textContent = complement;
+  if (action) action.classList.toggle("d-none", !montrerAction);
 }
 
 // L'action complete reste dans l'interface avancee : le bandeau garde la
@@ -1671,6 +1724,7 @@ function runSimpleBackup() {
 // Les trois modes reels du serveur. Les phrases disent ce que chacun change,
 // sans jargon : le detail reste dans « En savoir plus ».
 const SIMPLE_EXPOSITION_IDS = {
+  "local-only": "simpleExpoLocalOnly",
   local: "simpleExpoLocal",
   "https-local": "simpleExpoHttpsLocal",
   domaine: "simpleExpoDomaine",
@@ -1818,6 +1872,84 @@ async function refreshSimpleSetup() {
     simplePlanLoaded = true;
   }
   renderSimpleSetup();
+  renderSimpleAddresses();
+  renderSimpleStatus(analyseSimple(lastHealthReport));
+}
+
+// Les cinq adresses, une ligne par application. Le bouton ouvre le vrai
+// navigateur du poste via Eel : jamais une fenetre du centre de controle.
+function renderSimpleAddresses() {
+  const liste = document.getElementById("simpleAddressesList");
+  const lead = document.getElementById("simpleAddressesLead");
+  const copie = document.getElementById("simpleCopyAddresses");
+  if (!liste) return;
+  liste.innerHTML = "";
+  const plan = simplePlan;
+  const adresses = plan && plan.ok && Array.isArray(plan.addresses) ? plan.addresses : [];
+  if (!adresses.length) {
+    if (lead) {
+      lead.textContent = sshConnected
+        ? "Les adresses n'ont pas pu être lues. Réessaie dans un instant."
+        : "Connecte-toi au serveur pour voir les adresses.";
+    }
+    if (copie) copie.disabled = true;
+    return;
+  }
+  if (lead) {
+    if (plan.exposition === "local-only") {
+      lead.textContent =
+        "Ces adresses ne répondent que sur le serveur. Les autres postes du réseau ne les joignent plus.";
+    } else if (plan.exposition === "https-local") {
+      lead.textContent =
+        "Une ligne par application. Accepte le certificat une fois par poste.";
+    } else {
+      lead.textContent = "Une ligne par application. Le bouton ouvre le navigateur du poste.";
+    }
+  }
+  if (copie) copie.disabled = false;
+  adresses.forEach(app => {
+    const ligne = document.createElement("li");
+    ligne.className = "simple-address";
+    const nom = document.createElement("span");
+    nom.className = "simple-address-name";
+    nom.textContent = app.nom;
+    const url = document.createElement("span");
+    url.className = "simple-address-url";
+    url.textContent = app.url;
+    const ouvrir = document.createElement("button");
+    ouvrir.type = "button";
+    ouvrir.className = "simple-address-open";
+    ouvrir.textContent = "Ouvrir";
+    ouvrir.addEventListener("click", () => {
+      eel.simple_open_url(app.url)().catch(() => {});
+    });
+    ligne.append(nom, url, ouvrir);
+    if (app.note) {
+      const note = document.createElement("span");
+      note.className = "simple-address-note";
+      note.textContent = app.note;
+      ligne.appendChild(note);
+    }
+    liste.appendChild(ligne);
+  });
+}
+
+function copierAdresses() {
+  const plan = simplePlan;
+  const adresses = plan && plan.ok && Array.isArray(plan.addresses) ? plan.addresses : [];
+  if (!adresses.length) return;
+  const texte = adresses.map(app => `${app.nom} : ${app.url}`).join("\n");
+  const bouton = document.getElementById("simpleCopyAddresses");
+  const confirmer = () => {
+    if (!bouton) return;
+    bouton.textContent = "Copié";
+    setTimeout(() => {
+      bouton.textContent = "Copier la liste";
+    }, 1600);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texte).then(confirmer).catch(() => {});
+  }
 }
 
 function afficherSimpleProgress(donnees) {
@@ -2185,6 +2317,7 @@ const NOTIFY_FORMAT_DETAILS = {
 
 // Les trois facons d'exposer les applications, dans l'ordre de la maquette.
 const EXPOSITION_CHOICES = [
+  ["local-only", "Local (serveur seulement)"],
   ["local", "Réseau local (HTTP)"],
   ["https-local", "HTTPS local (certificat maison)"],
   ["domaine", "Nom de domaine"],
@@ -4845,6 +4978,16 @@ document.addEventListener("DOMContentLoaded", () => {
   if (simpleInstallBtn) {
     simpleInstallBtn.addEventListener("click", runSimpleInstallUpdate);
   }
+  const simpleCopyBtn = document.getElementById("simpleCopyAddresses");
+  if (simpleCopyBtn) simpleCopyBtn.addEventListener("click", copierAdresses);
+  const simpleStatusBtn = document.getElementById("simpleStatusAction");
+  if (simpleStatusBtn) {
+    simpleStatusBtn.addEventListener("click", () => {
+      const cible = document.getElementById("simpleInstallUpdate");
+      if (cible && cible.scrollIntoView) cible.scrollIntoView({ block: "center" });
+      if (cible && cible.focus) cible.focus();
+    });
+  }
   Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
     const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
     if (el) el.addEventListener("change", renderSimpleSetup);
@@ -4854,6 +4997,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (el) el.addEventListener("change", renderSimpleSetup);
   });
   renderSimpleSetup();
+  renderSimpleAddresses();
   const simpleJournalBtn = document.getElementById("simpleJournalToggle");
   if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
 
