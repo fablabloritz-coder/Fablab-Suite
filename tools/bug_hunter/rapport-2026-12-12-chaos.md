@@ -136,7 +136,7 @@ python3 tools/bug_hunter/hunter.py --apps fabboard --modes chaos --chaos base_in
 ## Suites décidées
 
 - **Import Pronote** : un réimport écrase la classe modifiée à la main (B1). Steven a tranché la règle : un choix par différence détectée, valeur manuelle conservée par défaut. Non corrigé ici ; c'est l'objet du chantier suivant.
-- **JSON corrompu (FabTrack, FabInventory, FabBoard)** : corrigé (B2 à B5). Un message global « Données indisponibles » en français et un bouton « Réessayer » relancent le chargement sans recharger la page. Une PR dédiée vise `beta`, avec un test par application et une capture.
+- **JSON corrompu (FabTrack, FabInventory, FabBoard)** : corrigé (B2 à B5). Un message global « Données indisponibles » en français et un bouton « Réessayer » relancent le chargement sans recharger la page. La PR [#320](https://github.com/fablabloritz-coder/Fablab-Suite/pull/320) vise `beta`, avec un test par application et une capture.
 - **Réponse lente FabBoard** : rien n'est corrigé pour l'instant (B6). À vérifier sur le vrai serveur avant de conclure : les six HTTP 500 peuvent venir de l'injection du chasseur, pas de l'application.
 - **Protection de `beta`** : elle est active depuis le matin. Elle exige « unittest (racine) », « unittest FabInventory » et « Cinq scénarios Playwright », plus la condition d'être à jour sur `main`. Si le jeton de la mission ne la lit pas, c'est une limite de droits, pas une absence.
 - **Notes de version** : chaque application corrigée reçoit un bump patch et sa note (PretGo 1.33.14, FabTrack 2.24.6, FabBoard 3.20.5). Aucun tag et aucune release ne sont posés : la publication reste à la validation de Steven.
