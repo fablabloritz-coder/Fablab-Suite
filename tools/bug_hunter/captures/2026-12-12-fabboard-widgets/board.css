@@ -584,10 +584,11 @@ h3 .period {
 .board--apres .counters {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 0.7rem;
     padding: 0.9rem 1rem;
-    align-content: center;
+    align-content: stretch;
 }
 
 .board--apres .counter {
@@ -595,10 +596,18 @@ h3 .period {
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 0.9rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     text-align: center;
     min-width: 0;
     transition: border-color 140ms ease, background-color 140ms ease;
 }
+
+.board--apres .counter:nth-child(1) { --counter-color: #75c4ed; }
+.board--apres .counter:nth-child(2) { --counter-color: #caade5; }
+.board--apres .counter:nth-child(3) { --counter-color: #fea087; }
+.board--apres .counter:nth-child(4) { --counter-color: #f9dd70; }
 
 .board--apres .counter:hover {
     border-color: var(--accent-line);
@@ -606,8 +615,8 @@ h3 .period {
 }
 
 .board--apres .counter__value {
-    color: var(--accent);
-    font-size: 1.64rem;
+    color: var(--counter-color, var(--accent));
+    font-size: 1.8rem;
     white-space: nowrap;
     font-weight: 700;
     line-height: 1.1;
@@ -653,9 +662,35 @@ h3 .period {
 }
 
 .board--apres .activity:hover {
-    border-color: var(--accent-line);
-    border-left-color: var(--accent);
+    border-top-color: var(--accent-line);
+    border-right-color: var(--accent-line);
+    border-bottom-color: var(--accent-line);
     background: #131a20;
+}
+
+.board--apres .activity:nth-child(1) { border-left-color: #fea087; }
+.board--apres .activity:nth-child(2) { border-left-color: #75c4ed; }
+.board--apres .activity:nth-child(3) { border-left-color: #f9dd70; }
+.board--apres .activity:nth-child(4) { border-left-color: #caade5; }
+
+.board--apres .activity:nth-child(1) .badge--machine {
+    background: rgba(254, 160, 135, 0.12);
+    color: #fea087;
+}
+
+.board--apres .activity:nth-child(2) .badge--machine {
+    background: rgba(117, 196, 237, 0.12);
+    color: #75c4ed;
+}
+
+.board--apres .activity:nth-child(3) .badge--machine {
+    background: rgba(249, 221, 112, 0.10);
+    color: #f9dd70;
+}
+
+.board--apres .activity:nth-child(4) .badge--machine {
+    background: rgba(202, 173, 229, 0.12);
+    color: #caade5;
 }
 
 .board--apres .activity__title {
@@ -718,9 +753,14 @@ h3 .period {
     padding: 0.5rem 0.7rem;
     background: var(--surface-2);
     border: 1px solid transparent;
-    border-left: 3px solid var(--accent);
+    border-left: 3px solid var(--row-color, var(--accent));
     border-radius: 9px;
 }
+
+.board--apres .type-row:nth-child(1) { --row-color: #75c4ed; }
+.board--apres .type-row:nth-child(2) { --row-color: #fea087; }
+.board--apres .type-row:nth-child(3) { --row-color: #f9dd70; }
+.board--apres .type-row:nth-child(4) { --row-color: #caade5; }
 
 .board--apres .type-icon {
     min-width: 1.8rem;
@@ -748,12 +788,12 @@ h3 .period {
 .board--apres .type-bar__fill {
     height: 100%;
     border-radius: 999px;
-    background: var(--accent);
+    background: var(--row-color, var(--accent));
 }
 
 .board--apres .type-count {
     min-width: 2.5rem;
-    color: var(--accent);
+    color: var(--row-color, var(--accent));
     font-size: 1.08rem;
     font-weight: 700;
     text-align: right;
@@ -915,8 +955,12 @@ h3 .period {
     height: 0.52em;
     flex: 0 0 0.52em;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--cat-color, var(--accent));
 }
+
+.board--apres .mission--maintenance .mission__dot { background: #f9dd70; }
+.board--apres .mission--pedagogie .mission__dot { background: #caade5; }
+.board--apres .mission--communication .mission__dot { background: #75c4ed; }
 
 .board--apres .mission__title {
     color: var(--text);
@@ -960,8 +1004,34 @@ h3 .period {
     background: rgba(251, 191, 36, 0.11);
 }
 
-/* Pas de barre, pas de points : le board TV reste plein écran. */
-.board--apres .slide-dots { display: none; }
+/* Points de slide discrets : une information de carrousel, pas une barre. */
+.board--apres .slide-dots {
+    display: flex;
+    gap: 0.38rem;
+    bottom: 0.85rem;
+    padding: 0.25rem 0.4rem;
+    background: transparent;
+    opacity: 0.92;
+}
+
+.board--apres .slide-dot {
+    width: 6px;
+    height: 6px;
+    border: 0;
+    background: rgba(242, 243, 245, 0.28);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.55);
+    transition:
+        width 140ms ease,
+        background-color 140ms ease,
+        opacity 140ms ease;
+}
+
+.board--apres .slide-dot--active {
+    width: 18px;
+    border-radius: 999px;
+    background: #caade5;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.55);
+}
 
 @media (prefers-reduced-motion: reduce) {
     .board--apres .cell,
