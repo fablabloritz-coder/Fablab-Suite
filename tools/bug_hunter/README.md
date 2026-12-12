@@ -11,7 +11,8 @@ python3 tools/bug_hunter/hunter.py
 ```
 
 Le rapport s'écrit dans `tools/bug_hunter/rapport-AAAA-MM-JJ.md`, les captures
-dans `tools/bug_hunter/captures/`.
+dans `tools/bug_hunter/captures/AAAA-MM-JJ/`. Un dossier daté par passage :
+les captures d'un ancien rapport restent lisibles.
 
 ## Prérequis
 
@@ -35,11 +36,12 @@ Puis lancer avec `.venv/bin/python tools/bug_hunter/hunter.py`.
 |---|---|---|
 | `--apps` | les cinq | Applications à parcourir, séparées par des virgules. Ordre conseillé : `pretgo,fabtrack,fabinventory,fabhome,fabboard`. |
 | `--modes` | `utilisateur,singe` | `utilisateur` rejoue les gestes, `singe` envoie des saisies absurdes. |
-| `--largeurs` | `1366,1920` | Largeurs d'écran pour PretGo (l'écran du lycée est en 1366). |
+| `--largeurs` | `1366,1920,1024` | Largeurs d'écran testées pour chaque application. 1366 est l'écran du lycée, 1920 le grand écran, 1024 une largeur étroite. |
 | `--max-bugs` | `20` | Le passage s'arrête au plafond. |
 | `--graine` | `20261211` | Graine du singe : un passage se rejoue à l'identique. |
 | `--out` | `rapport-AAAA-MM-JJ.md` | Fichier du rapport. |
-| `--captures` | `tools/bug_hunter/captures` | Dossier des captures. |
+| `--comparer` | aucun | Rapport d'un passage précédent. Le nouveau rapport liste alors ce qui est corrigé, ce qui reste et ce qui est nouveau. |
+| `--captures` | `tools/bug_hunter/captures/AAAA-MM-JJ` | Dossier des captures. |
 
 Exemple court, pour ne parcourir que PretGo à 1366 px :
 
@@ -87,12 +89,18 @@ Scénarios PretGo, rejoués à 1366 et 1920 px :
 9. compteurs de /statistiques comparés à la base, tri de l'accueil ;
 10. mise en page (débordement horizontal).
 
+Tous les scénarios tournent à chaque largeur demandée.
+
 Les autres applications ont un balayage commun (pages publiques, connexion
 admin, page d'administration), puis :
 
 - FabHome : ajouter un raccourci et le retrouver sur le lanceur ;
-- FabInventory : créer un master ;
-- Fabtrack et FabBoard : balayage et singe seulement.
+- FabInventory : créer un master ; sortir un master (corbeille), le rentrer,
+  puis comparer le compteur et le journal ;
+- Fabtrack : saisir une consommation, en saisir une deuxième le même jour,
+  modifier une ligne existante, puis comparer le stock avant et après ;
+- FabBoard : créer deux slides, glisser le dernier en tête, recharger la page
+  et l'écran TV, puis supprimer un slide.
 
 ### Singe (`singe`)
 
@@ -111,7 +119,19 @@ Une entrée par bug, triée en **bloquant / gênant / cosmétique**, avec :
 - fichier probable quand le code le suggère ;
 - correctif noté en une ligne, jamais appliqué.
 
+Avec `--comparer`, une section compare le passage à un ancien rapport :
+corrigés (absents), toujours là, nouveaux. Un bug absent n'est pas forcément
+corrigé : il peut ne plus se reproduire.
+
 En fin de rapport, une section dit ce qui n'a pas pu être testé et pourquoi.
+
+## Ce que l'outil ne peut pas faire
+
+- FabInventory ne gère pas d'exemplaire à sortir ou à rentrer : le seul cycle
+  réel est master → corbeille → restauration. Le vrai prêt d'objet se vérifie
+  dans PretGo (prêt, retour, retour partiel).
+- Le glisser-déposer de FabBoard vient d'un CDN : sans réseau, le geste ne
+  peut pas être rejoué.
 
 ## Ajouter un scénario
 

@@ -6,7 +6,9 @@ et une base neuve. Il ne corrige rien : il ajoute des constats.
 
 from __future__ import annotations
 
+import json
 import random
+import re
 from datetime import datetime, timedelta
 
 from core import Hunter, SPECS
@@ -362,11 +364,18 @@ def coherence_alertes(h: Hunter) -> None:
              fichier="templates/index.html")
     h.goto("/alertes")
     contenu = h.page.content()
-    h.exiger("TAB-00100" not in contenu, "genant",
+    # Depuis le correctif B1 (1.33.9), un prêt sans échéance peut rester
+    # visible dans /alertes, mais jamais avec la mention « dépassement ».
+    # Seule cette mention est un bug : la présence de la ligne, non.
+    en_depassement = "TAB-00100" in contenu and (
+        "dépassement" in _carte(h, "TAB-00100")
+    )
+    h.exiger(not en_depassement, "bloquant",
              "Prêt sans échéance annoncé en retard sur /alertes",
-             "L'accueil, les retours et les alertes disent la même chose.",
-             "TAB-00100 (type « aucune ») figure dans /alertes alors que "
-             "l'accueil ne le signale pas.",
+             "L'accueil, les retours et les alertes disent la même chose : "
+             "aucune mention « dépassement » pour un prêt sans échéance.",
+             "TAB-00100 (type « aucune ») figure en dépassement dans /alertes "
+             "alors que l'accueil ne le signale pas.",
              fichier="routes/core.py")
 
 
@@ -1061,13 +1070,454 @@ def _singe_fabtrack(h: Hunter) -> None:
     bouton = h.page.locator("#submitBtn").first
     if bouton.count():
         bouton.click()
-        h.page.wait_for_timeout(800)
-        texte = h.page.inner_text("body")
+        # Le message peut être un toast qui s'efface : on le guette un instant.
+        texte = ""
+        for _ in range(10):
+            h.page.wait_for_timeout(200)
+            texte = (h.page.inner_text("body") + " " + " ".join(h.dialogs))
+            if any(mot in texte.lower() for mot in (
+                    "préparateur", "preparateur", "sélectionner",
+                    "erreur")):
+                break
         h.exiger(
-            any(mot in texte for mot in ("préparateur", "preparateur",
-                                         "sélectionner", "Erreur")),
+            any(mot in texte.lower() for mot in (
+                "préparateur", "preparateur", "sélectionner", "erreur")),
             "genant",
             "Saisie sans préparateur : aucun message",
             "Un message demande de choisir un préparateur.",
-            "Aucun message visible après le clic.",
-            fichier="static/js/")
+            "Aucun message visible dans les deux secondes après le clic.",
+            fichier="Fabtrack/templates/index.html")
+
+
+# ── scénarios Fabtrack ───────────────────────────────────────
+def _fabtrack_preparation(h: Hunter) -> dict[str, int]:
+    """Prépare un préparateur, un type, une machine, un matériau et un stock.
+
+    Une base Fabtrack neuve ne contient pas de machine ni de stock : sans
+    cette préparation, la page de saisie n'a rien à proposer.
+    """
+    conn = h.db(ecriture=True)
+    try:
+        prep = conn.execute(
+            "INSERT INTO preparateurs (nom) VALUES ('Chasseur Prep')"
+        ).lastrowid
+        type_id = conn.execute(
+            "INSERT INTO types_activite (nom, unite_defaut) "
+            "VALUES ('Impression 3D', 'g')"
+        ).lastrowid
+        machine = conn.execute(
+            "INSERT INTO machines (nom, type_activite_id, statut) "
+            "VALUES ('Bambu A1', ?, 'disponible')", (type_id,)
+        ).lastrowid
+        materiau = conn.execute(
+            "INSERT INTO materiaux (nom, unite) VALUES ('Filament PLA', 'g')"
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO machine_type_activite (machine_id, type_activite_id) "
+            "VALUES (?, ?)", (machine, type_id))
+        conn.execute(
+            "INSERT INTO machine_type_materiau "
+            "(machine_id, type_activite_id, materiau_id) VALUES (?, ?, ?)",
+            (machine, type_id, materiau))
+        conn.execute(
+            "INSERT INTO stock_articles "
+            "(nom, materiau_id, unite, quantite_actuelle, actif) "
+            "VALUES ('Bobine PLA', ?, 'g', 1000, 1)", (materiau,))
+        # Ligne déjà saisie, avec une quantité : elle sert à l'édition.
+        conn.execute(
+            "INSERT INTO consommations (date_saisie, preparateur_id, "
+            "type_activite_id, materiau_id, nom_preparateur, "
+            "nom_type_activite, nom_materiau, quantite, unite, commentaire) "
+            "VALUES (?, ?, ?, ?, 'Chasseur Prep', 'Impression 3D', "
+            "'Filament PLA', 5, 'pièce', 'ligne de reference')",
+            (_horodatage(_maintenant()), prep, type_id, materiau))
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "prep": prep, "type": type_id, "machine": machine,
+        "materiau": materiau,
+    }
+
+
+def _attendre_lignes(h: Hunter, attendu: int, essais: int = 20) -> bool:
+    """Attend que la base contienne le nombre de consommations attendu."""
+    for _ in range(essais):
+        if h.valeur("SELECT COUNT(*) FROM consommations") == attendu:
+            return True
+        h.page.wait_for_timeout(400)
+    return False
+
+
+def consommations_fabtrack(h: Hunter) -> None:
+    """Deux saisies le même jour, puis modification d'une ligne existante."""
+    ids = _fabtrack_preparation(h)
+    h.connexion_admin()
+
+    def saisir(poids: float, commentaire: str) -> None:
+        h.page.locator(
+            f'.activity-type-btn[data-type-id="{ids["type"]}"]').first.click()
+        h.page.wait_for_timeout(300)
+        h.page.select_option("[data-action-id] .f-machine", str(ids["machine"]))
+        h.page.wait_for_timeout(300)
+        h.page.select_option(
+            "[data-action-id] .f-materiau", str(ids["materiau"]))
+        h.page.fill("[data-action-id] .f-poids", str(poids))
+        h.page.fill("[data-action-id] .f-commentaire", commentaire)
+
+    h.etape("Saisie d'une consommation", "Ouvrir /",
+            "Choisir le préparateur", "Choisir Impression 3D",
+            "Choisir la machine et le filament", "Saisir 100 g",
+            "Cliquer « Enregistrer »")
+    h.goto("/")
+    h.page.select_option("#currentUser", str(ids["prep"]))
+    stock_avant = h.valeur(
+        "SELECT quantite_actuelle FROM stock_articles LIMIT 1")
+    saisir(100, "chasseur-1")
+    h.page.locator("#submitBtn").click()
+    _attendre_lignes(h, 2)
+    lignes = h.valeur("SELECT COUNT(*) FROM consommations")
+    h.exiger(lignes == 2, "bloquant",
+             "La consommation saisie n'est pas enregistrée",
+             "Une ligne de consommation est créée.",
+             f"{lignes} ligne(s) en base (1 de référence + 1 saisie attendue).",
+             fichier="Fabtrack/routes/api_consommations.py")
+    stock = h.valeur("SELECT quantite_actuelle FROM stock_articles LIMIT 1")
+    h.exiger(stock == 900, "genant",
+             "Le stock ne baisse pas après une consommation",
+             f"Le stock passe de {stock_avant} g à 900 g.",
+             f"Stock après la saisie : {stock} g.",
+             fichier="Fabtrack/routes/api_consommations.py")
+
+    h.etape("Deuxième saisie identique le même jour",
+            "Répéter la même saisie", "Cliquer « Enregistrer »")
+    saisir(100, "chasseur-2")
+    h.page.locator("#submitBtn").click()
+    # La deuxième saisie passe par une confirmation : on laisse le POST finir.
+    _attendre_lignes(h, 3)
+    lignes = h.valeur("SELECT COUNT(*) FROM consommations")
+    h.exiger(lignes == 3, "bloquant",
+             "La deuxième saisie du jour est perdue",
+             "Deux lignes de consommation le même jour.",
+             f"{lignes} ligne(s) en base au lieu de 3 (1 référence + 2).",
+             fichier="Fabtrack/routes/api_consommations.py",
+             correctif="Signaler le doublon sans jeter la saisie.")
+    stock = h.valeur("SELECT quantite_actuelle FROM stock_articles LIMIT 1")
+    h.exiger(stock == 800, "genant",
+             "Le stock ne compte pas la deuxième saisie",
+             "Le stock passe à 800 g après deux saisies de 100 g.",
+             f"Stock après deux saisies : {stock} g.",
+             fichier="Fabtrack/routes/api_consommations.py")
+
+    h.etape("Modifier une ligne existante", "Ouvrir /historique",
+            "Cliquer « Modifier » sur la ligne saisie",
+            "Remplacer 100 g par 250 g", "Enregistrer")
+    h.goto("/historique")
+    ligne = h.page.locator("tbody tr", has_text="chasseur-1").first
+    try:
+        ligne.locator("button[title='Modifier']").click()
+        h.page.wait_for_selector("#editEntryModal.show", timeout=5000)
+    except Exception:
+        h.add("genant", "La modification d'une ligne de consommation est "
+              "impossible",
+              "Le bouton « Modifier » ouvre la fenêtre d'édition.",
+              "La fenêtre d'édition ne s'ouvre pas.",
+              fichier="Fabtrack/templates/historique.html")
+        return
+    h.page.fill("#editPoidsGrammes", "250")
+    h.page.locator(
+        "#editEntryModal button", has_text="Enregistrer").first.click()
+    h.page.wait_for_timeout(2000)
+    poids = h.valeur(
+        "SELECT poids_grammes FROM consommations "
+        "WHERE commentaire = 'chasseur-1'")
+    h.exiger(poids == 250, "bloquant",
+             "La modification d'une ligne n'enregistre pas la quantité",
+             "La ligne modifiée porte 250 g.",
+             f"Poids en base après modification : {poids}.",
+             fichier="Fabtrack/routes/api_consommations.py")
+    stock = h.valeur("SELECT quantite_actuelle FROM stock_articles LIMIT 1")
+    h.exiger(stock == 650, "genant",
+             "Le stock ne suit pas la modification d'une ligne",
+             "Après passage de 100 g à 250 g, le stock vaut 650 g.",
+             f"Stock après modification : {stock} g.",
+             fichier="Fabtrack/routes/api_consommations.py",
+             correctif="Ajuster le stock et journaliser un mouvement à l'édition.")
+
+    h.etape("Modifier une ligne qui portait une quantité",
+            "Ouvrir /historique", "Modifier « ligne de reference »",
+            "Enregistrer sans toucher à la quantité")
+    h.goto("/historique")
+    ligne = h.page.locator("tbody tr", has_text="ligne de reference").first
+    if ligne.count():
+        ligne.locator("button[title='Modifier']").click()
+        h.page.wait_for_selector("#editEntryModal.show", timeout=5000)
+        h.page.locator(
+            "#editEntryModal button", has_text="Enregistrer").first.click()
+        h.page.wait_for_timeout(1800)
+        quantite = h.valeur(
+            "SELECT quantite FROM consommations "
+            "WHERE commentaire = 'ligne de reference'")
+        h.exiger(quantite == 5, "genant",
+                 "Une modification efface la quantité de la ligne",
+                 "La quantité 5 est conservée après édition.",
+                 f"Quantité en base après édition : {quantite}.",
+                 fichier="Fabtrack/templates/historique.html",
+                 correctif="Envoyer la quantité et l'unité existantes dans le "
+                           "PUT d'édition.")
+
+
+# ── scénarios FabBoard ──────────────────────────────────────
+def _creer_slide(h: Hunter, nom: str) -> None:
+    h.page.locator("#btnAddSlide").click()
+    h.page.wait_for_selector("#slideModal.show", timeout=5000)
+    h.page.wait_for_timeout(400)
+    h.page.fill("#slideName", nom)
+    h.page.fill("#slideDuration", "10")
+    h.page.locator(".layout-option").first.click()
+    h.page.locator("#btnSaveSlide").click()
+    h.page.wait_for_timeout(1200)
+
+
+def _ordre_slides(h: Hunter) -> list[int]:
+    conn = h.db()
+    try:
+        return [ligne[0] for ligne in conn.execute(
+            "SELECT id FROM slides ORDER BY ordre")]
+    finally:
+        conn.close()
+
+
+def _ordre_ecran(h: Hunter) -> list[int]:
+    """Ordre réellement diffusé sur la TV, lu par l'API publique."""
+    h.page.goto(h.base + "/api/display/slides?ecran=1",
+                wait_until="domcontentloaded")
+    texte = h.page.inner_text("body")
+    try:
+        donnees = json.loads(texte)
+    except ValueError:
+        return []
+    # Réponse : {"success": true, "data": [...], "planning_actif": ...}.
+    if isinstance(donnees, list):
+        slides = donnees
+    else:
+        slides = donnees.get("data") or donnees.get("slides") or []
+    return [slide.get("id") for slide in slides]
+
+
+def slides_fabboard(h: Hunter) -> None:
+    """Créer, réordonner et supprimer un slide, puis recharger la page."""
+    h.connexion_admin()
+    h.note_limite(
+        "Le glisser-déposer de FabBoard vient d'un CDN : si le réseau du "
+        "lycée le bloque, le geste ne peut pas être rejoué et il n'existe "
+        "aucun bouton monter/descendre.")
+
+    h.etape("Créer deux slides", "Ouvrir /slides", "Cliquer « Ajouter »",
+            "Nommer le slide", "Choisir un gabarit", "Enregistrer")
+    h.goto("/slides")
+    _creer_slide(h, "Chasseur A")
+    _creer_slide(h, "Chasseur B")
+    ordre = _ordre_slides(h)
+    noms = h.valeur("SELECT COUNT(*) FROM slides")
+    h.exiger(noms >= 3, "bloquant",
+             "Les slides créés ne sont pas enregistrés",
+             "Deux slides de plus qu'au départ.",
+             f"{noms} slide(s) en base après deux créations.",
+             fichier="FabBoard/app.py")
+    if len(ordre) < 3:
+        return
+
+    h.etape("Réordonner un slide", "Ouvrir /slides",
+            "Glisser le dernier slide au-dessus du premier")
+    ordre_apres = ordre
+    for essai in range(2):
+        h.goto("/slides")
+        poignees = h.page.locator(".slide-item-handle")
+        cible = h.page.locator(".slide-item").first
+        if poignees.count() < 2:
+            break
+        poignee = poignees.nth(poignees.count() - 1)
+        poignee.scroll_into_view_if_needed()
+        h.page.wait_for_timeout(300)
+        depart = poignee.bounding_box()
+        arrivee = cible.bounding_box()
+        if not depart or not arrivee:
+            continue
+        h.page.mouse.move(depart["x"] + depart["width"] / 2,
+                          depart["y"] + depart["height"] / 2)
+        h.page.mouse.down()
+        h.page.wait_for_timeout(250)
+        h.page.mouse.move(depart["x"] + depart["width"] / 2,
+                          depart["y"] - 20, steps=6)
+        h.page.mouse.move(arrivee["x"] + arrivee["width"] / 2,
+                          arrivee["y"] + 4, steps=15)
+        h.page.wait_for_timeout(250)
+        h.page.mouse.up()
+        h.page.wait_for_timeout(1800)
+        ordre_apres = _ordre_slides(h)
+        if ordre_apres != ordre:
+            break
+
+    h.exiger(ordre_apres != ordre, "genant",
+             "Le glisser-déposer ne réordonne pas les slides",
+             "Le slide glissé prend la première place.",
+             f"Ordre en base inchangé après deux essais : {ordre_apres}.",
+             fichier="FabBoard/templates/slides.html",
+             correctif="Prévoir aussi des boutons monter/descendre quand le "
+                       "glisser ne charge pas (CDN bloqué).")
+
+    h.etape("Recharger /slides après réordonnancement", "Ouvrir /slides",
+            "Relire l'ordre affiché")
+    h.goto("/slides")
+    dom = [int(valeur) for valeur in h.page.locator(
+        ".slide-item").evaluate_all(
+            "els => els.map(e => e.getAttribute('data-slide-id'))")]
+    h.exiger(dom == ordre_apres, "genant",
+             "L'ordre des slides n'est pas gardé après rechargement",
+             "La page relue montre le même ordre qu'en base.",
+             f"Ordre affiché : {dom}, ordre en base : {ordre_apres}.",
+             fichier="FabBoard/templates/slides.html")
+    ecran = _ordre_ecran(h)
+    h.exiger(ecran == ordre_apres, "genant",
+             "L'écran TV ne suit pas l'ordre des slides",
+             "L'API de l'écran renvoie le même ordre qu'en base.",
+             f"Ordre diffusé : {ecran}, ordre en base : {ordre_apres}.",
+             fichier="FabBoard/routes/api_slides.py")
+
+    h.etape("Supprimer un slide", "Ouvrir /slides",
+            "Sélectionner le deuxième slide", "Cliquer « Supprimer »",
+            "Confirmer")
+    h.goto("/slides")
+    avant = _ordre_slides(h)
+    h.page.locator(".slide-item").nth(1).click()
+    h.page.wait_for_timeout(400)
+    try:
+        h.page.locator("#btnDeleteSlide").click()
+        h.page.wait_for_timeout(1500)
+    except Exception:
+        h.add("genant", "Le bouton « Supprimer » d'un slide ne répond pas",
+              "Le slide sélectionné est supprimé.",
+              "Le clic ne fait rien.",
+              fichier="FabBoard/templates/slides.html")
+        return
+    apres = _ordre_slides(h)
+    h.exiger(len(apres) == len(avant) - 1, "genant",
+             "Le slide supprimé reste en base",
+             "Un slide de moins après la suppression.",
+             f"{len(apres)} slide(s) en base avant {len(avant)}.",
+             fichier="FabBoard/app.py")
+    h.goto("/slides")
+    numeros = h.page.locator(".slide-item-order").all_inner_texts()
+    attendus = [str(index) for index in range(1, len(apres) + 1)]
+    h.exiger([n.strip() for n in numeros] == attendus, "cosmetique",
+             "La numérotation des slides garde un trou après suppression",
+             f"La liste affiche les numéros {', '.join(attendus)}.",
+             f"La liste affiche les numéros {', '.join(numeros)}.",
+             fichier="FabBoard/routes/api_slides.py",
+             correctif="Renuméroter les ordres après une suppression.")
+
+
+# ── scénarios FabInventory ───────────────────────────────────
+def _master_inventory(h: Hunter, nom: str) -> int:
+    conn = h.db(ecriture=True)
+    try:
+        identifiant = conn.execute(
+            "INSERT INTO masters (pc_name, pc_name_key, label, workflow_type) "
+            "VALUES (?, ?, ?, 'inventory')", (nom, nom.lower(), nom)
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO snapshots (master_id, scan_date, software_json, "
+            "total_software) VALUES (?, ?, '[]', 0)",
+            (identifiant, _horodatage(_maintenant())))
+        conn.commit()
+        return identifiant
+    finally:
+        conn.close()
+
+
+def _compteur(h: Hunter, libelle: str) -> int:
+    carte = h.page.locator(".stat-card", has_text=libelle).first
+    texte = carte.inner_text() if carte.count() else ""
+    chiffres = re.findall(r"\d+", texte)
+    return int(chiffres[0]) if chiffres else -1
+
+
+def cycle_master_fabinventory(h: Hunter) -> None:
+    """Sortir un master (corbeille) puis le rentrer : compteur et journal.
+
+    FabInventory ne gère pas d'exemplaire à sortir ou à rentrer : le seul
+    cycle réel est master → corbeille → restauration. Le vrai prêt d'objet
+    est vérifié par les scénarios PretGo.
+    """
+    master = _master_inventory(h, "CHASSEUR-PC")
+    h.connexion_admin()
+    h.note_limite(
+        "FabInventory ne gère pas d'exemplaire à sortir ou à rentrer : le "
+        "cycle vérifié est master → corbeille → restauration. Le prêt "
+        "d'objet se vérifie dans PretGo.")
+
+    h.etape("Compteurs avant suppression", "Ouvrir /",
+            "Lire la carte « Masters »")
+    h.goto("/")
+    avant = _compteur(h, "Masters")
+    h.exiger(avant >= 2, "genant",
+             "Le compteur des masters est faux au départ",
+             "Le tableau de bord compte le master de test.",
+             f"Compteur « Masters » : {avant}.",
+             fichier="FabInventory/FabInventory/app.py")
+
+    h.etape("Sortir un master", f"Ouvrir /master/{master}",
+            "Cliquer « Supprimer »", "Confirmer")
+    h.goto(f"/master/{master}")
+    try:
+        h.page.locator(f"form[action='/master/{master}/delete'] button").click()
+        h.page.wait_for_load_state("domcontentloaded")
+        h.page.wait_for_timeout(800)
+    except Exception:
+        h.add("genant", "Le bouton « Supprimer » d'un master ne répond pas",
+              "Le master part à la corbeille.",
+              "Le clic ne mène nulle part.",
+              fichier="FabInventory/FabInventory/app.py")
+        return
+    h.goto("/")
+    pendant = _compteur(h, "Masters")
+    h.exiger(pendant == avant - 1, "genant",
+             "Le compteur des masters ne suit pas la suppression",
+             f"Le compteur passe de {avant} à {avant - 1}.",
+             f"Compteur après suppression : {pendant}.",
+             fichier="FabInventory/FabInventory/app.py")
+
+    h.etape("Corbeille", "Ouvrir /admin/trash", "Vérifier le master supprimé")
+    h.goto("/admin/trash")
+    h.exiger("CHASSEUR-PC" in h.page.content(), "genant",
+             "Le master supprimé n'est pas dans la corbeille",
+             "La corbeille liste le master supprimé.",
+             "Le master est absent de la corbeille.",
+             fichier="FabInventory/FabInventory/app.py")
+
+    h.etape("Rentrer le master", "Ouvrir /admin/trash",
+            "Cliquer « Restaurer »")
+    formulaire = h.page.locator(
+        "form[action^='/admin/trash/'][action$='/restore']").first
+    if formulaire.count():
+        formulaire.locator("button").click()
+        h.page.wait_for_load_state("domcontentloaded")
+        h.page.wait_for_timeout(800)
+    h.goto("/")
+    apres = _compteur(h, "Masters")
+    h.exiger(apres == avant, "bloquant",
+             "La restauration ne rend pas le master",
+             f"Le compteur revient à {avant}.",
+             f"Compteur après restauration : {apres}.",
+             fichier="FabInventory/FabInventory/app.py")
+
+    h.etape("Journal", "Ouvrir /admin/journal",
+            "Chercher la suppression et la restauration")
+    h.goto("/admin/journal")
+    contenu = h.page.content()
+    h.exiger("CHASSEUR-PC" in contenu, "genant",
+             "Le journal ne garde pas la trace du master",
+             "Le journal cite la suppression et la restauration.",
+             "Aucune ligne « CHASSEUR-PC » dans le journal.",
+             fichier="FabInventory/FabInventory/app.py")
