@@ -2440,7 +2440,7 @@ async function saveHealthConfig() {
           ((resultat && resultat.changed) || []).some(cle =>
             ["FABSUITE_DOMAINE", "FABSUITE_EXPOSITION"].includes(cle)
           )
-        ? "Mode ou domaine enregistré. Clique sur « Redemarrer » pour appliquer, " +
+        ? "Mode ou domaine enregistré. Clique sur « Relancer la suite » pour appliquer, " +
           "puis sur « Vérifier maintenant »."
         : "Clique sur « Relancer la suite » pour appliquer, puis sur « Vérifier maintenant ».";
     const enregistre = (resultat && resultat.saved) || {};

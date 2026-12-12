@@ -246,7 +246,7 @@ class HealthReportCasesTest(unittest.TestCase):
         conteneurs[1] = _conteneur("fabsuite-fabtrack-1", "exited", "Exited (1) 5 minutes ago")
         controle = _controle(_rapport(containers=conteneurs), "container-fabtrack")
 
-        self.assert_blocage(controle, "fabtrack", "Relancer", "restart-container")
+        self.assert_blocage(controle, "fabtrack", "Redémarrer", "restart-container")
         bouton = next(b for b in controle["buttons"] if b["id"] == "restart-container")
         self.assertEqual(bouton["arg"], "fabsuite-fabtrack-1")
         self.assertIn("n'est pas demarre", _normalise(controle["cause"]))
@@ -256,7 +256,7 @@ class HealthReportCasesTest(unittest.TestCase):
         conteneurs[2] = _conteneur("pretgo", "running", "Up 3 minutes (unhealthy)")
         controle = _controle(_rapport(containers=conteneurs), "container-pretgo")
 
-        self.assert_blocage(controle, "unhealthy", "Relancer", "restart-container")
+        self.assert_blocage(controle, "unhealthy", "Redémarrer", "restart-container")
 
     def test_conteneurs_illisibles_ne_deviennent_pas_absents(self):
         controle = _controle(

@@ -3119,7 +3119,7 @@ exit 0
                 "Bêta arrêtée, stable non relancé",
                 "CAUSE : la relance du stable a échoué "
                 f"({exc}).\n\n"
-                "ACTION : clique sur « Redémarrer » puis vérifie l'état avec "
+                "ACTION : clique sur « Relancer la suite » puis vérifie l'état avec "
                 "« Status ». Les données du stable et de la beta sont intactes.",
             )
             return
@@ -3180,9 +3180,9 @@ exit 0
 
     def action_restart(self):
         if self._is_local_mode():
-            self._run_async("Restart local", lambda: self._run_operation_local_via_core(Operation.RESTART))
+            self._run_async("Relancer la suite (local)", lambda: self._run_operation_local_via_core(Operation.RESTART))
             return
-        self._run_async("Restart suite", lambda: self._run_operation_via_core(Operation.RESTART))
+        self._run_async("Relancer la suite (serveur)", lambda: self._run_operation_via_core(Operation.RESTART))
 
     def action_status(self):
         if self._is_local_mode():
@@ -3394,7 +3394,7 @@ exit 0
         if detail and "SQLite" in detail and "conteneur" in detail:
             conseil = (
                 "ACTION : clique sur « Status » pour vérifier que le conteneur "
-                "indiqué tourne. S'il est arrêté, clique sur « Redémarrer », puis "
+                "indiqué tourne. S'il est arrêté, clique sur « Relancer la suite », puis "
                 "de nouveau sur « Sauvegarder ». Le journal [backup] donne la "
                 "base et le conteneur en cause."
             )
@@ -6919,17 +6919,17 @@ exit 0
 
     def action_health_restart_container(self, name):
         if self._is_local_mode():
-            self._show_ssh_only_info("Relancer un conteneur")
+            self._show_ssh_only_info("Redémarrer un conteneur")
             return
         nom = (name or "").strip()
         if not nom:
             self._show_alert(
-                "Relance impossible",
+                "Redémarrage impossible",
                 "CAUSE : aucun conteneur n'a ete transmis.\n\n"
-                "ACTION : rafraichis le journal de sante puis reclique sur Relancer.",
+                "ACTION : rafraichis le journal de sante puis reclique sur Redémarrer.",
             )
             return
-        self._run_async(f"Relance {nom}", lambda: self._health_restart_worker(nom))
+        self._run_async(f"Redémarrer {nom}", lambda: self._health_restart_worker(nom))
 
     def _health_restart_worker(self, nom):
         try:
@@ -6939,7 +6939,7 @@ exit 0
             raise RuntimeError(f"relance interrompue: {exc}") from exc
         if erreur:
             self._show_alert(
-                "Relance impossible",
+                "Redémarrage impossible",
                 f"CAUSE : l'etat des conteneurs n'a pas pu etre lu ({erreur}).\n\n"
                 "ACTION : clique sur Audit serveur, puis relance.",
             )
@@ -6948,7 +6948,7 @@ exit 0
         cible = next((c for c in conteneurs if c.get("name") == nom), None)
         if cible is None:
             self._show_alert(
-                "Relance impossible",
+                "Redémarrage impossible",
                 f"CAUSE : le conteneur {nom} n'existe plus sur le serveur.\n\n"
                 "ACTION : clique sur « Installer la suite » ou « Rafraichir l'etat ».",
             )
@@ -6958,7 +6958,7 @@ exit 0
         # depuis ce bouton, jamais un conteneur arbitraire du serveur.
         if not any(container_pattern(motif).search(nom.lower()) for motif, _ in APP_CONTAINERS):
             self._show_alert(
-                "Relance refusee",
+                "Redémarrage refusé",
                 f"CAUSE : {nom} n'est pas un conteneur FabSuite reconnu.\n\n"
                 "ACTION : utilise le bouton correspondant dans la carte Sante.",
             )
@@ -6975,17 +6975,17 @@ exit 0
         if code != 0:
             detail = (sortie or "docker a echoue").strip()[:300]
             self._show_alert(
-                "Relance impossible",
+                "Redémarrage impossible",
                 f"CAUSE : {detail}\n\n"
                 f"ACTION : ouvre « Espace & maintenance » et lis les journaux de {nom}, "
                 "puis relance. Si le conteneur reste arrete, utilise « Mettre a jour ».",
             )
             raise RuntimeError(f"relance echouee: {nom}")
 
-        self._log(f"[health] conteneur {nom} relance.")
+        self._log(f"[health] conteneur {nom} redémarré.")
         self._show_alert(
-            "Conteneur relance",
-            f"{nom} a ete relance. Le journal de sante est relu automatiquement.",
+            "Conteneur redémarré",
+            f"{nom} a été redémarré. Le journal de sante est relu automatiquement.",
         )
 
     def action_register_apps(self):

@@ -325,7 +325,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertIn("fabtrack.db", message)
         self.assertIn("conteneur fabtrack", message)
         self.assertIn("« Status »", message)
-        self.assertIn("« Redémarrer »", message)
+        self.assertIn("« Relancer la suite »", message)
         self.assertNotIn("Verifie la connexion SSH", message)
 
     def test_backup_worker_signale_une_erreur_ssh(self):
