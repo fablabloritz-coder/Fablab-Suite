@@ -45,6 +45,9 @@ window.eel = new Proxy({}, {
       if (nom === "test_ssh_connection") {
         return Promise.resolve(window.__eelConnexion || {});
       }
+      if (nom === "simple_plan") {
+        return Promise.resolve(window.__eelPlan || {});
+      }
       return Promise.resolve({});
     };
   },
@@ -137,6 +140,18 @@ ETAT_SERVEUR_CONNU = {
     "auth": "password",
     "run_mode": "ssh",
 }
+
+PLAN_A_JOUR = {
+    "ok": True,
+    "installed": True,
+    "update_available": False,
+    "exposition": "local",
+    "connexion": "local",
+    "sso_available": False,
+}
+PLAN_MISE_A_JOUR = dict(PLAN_A_JOUR, update_available=True)
+PLAN_RIEN_INSTALLE = dict(PLAN_A_JOUR, installed=False)
+PLAN_SSO = dict(PLAN_A_JOUR, sso_available=True)
 
 VERSIONS_IDENTIQUES = {
     "stable_commit": "d72fc30",
@@ -292,6 +307,9 @@ def injecter(page, journal, rapport, versions=None) -> None:
             if (typeof window.set_actions_enabled === "function") {
                 window.set_actions_enabled(true);
             }
+            if (typeof window.set_connection_status === "function") {
+                window.set_connection_status("Connecté", true);
+            }
         }"""
     )
     lignes = [ligne for ligne, _tag in journal]
@@ -344,7 +362,7 @@ def main() -> int:
     with sync_playwright() as p:
         navigateur = p.chromium.launch()
 
-        def page_pour(largeur: int, hauteur: int, etat=None, connexion=None):
+        def page_pour(largeur: int, hauteur: int, etat=None, connexion=None, plan=None):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
                 device_scale_factor=1,
@@ -352,10 +370,11 @@ def main() -> int:
             )
             # Reponse de `get_state` et du test SSH, avant le chargement du script.
             contexte.add_init_script(
-                "window.__eelState = %s; window.__eelConnexion = %s;"
+                "window.__eelState = %s; window.__eelConnexion = %s; window.__eelPlan = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
+                    json.dumps(plan or PLAN_A_JOUR, ensure_ascii=False),
                 )
             )
             page = contexte.new_page()
@@ -448,6 +467,93 @@ def main() -> int:
             injecter(page, JOURNAL_SAIN, sain, versions)
             capturer(page, nom)
             contexte.close()
+
+        # Mise en route : les trois expositions, l'etat a jour, la mise a jour
+        # disponible, l'action en cours et un echec.
+        for plan, nom in (
+            (PLAN_A_JOUR, "apres-mise-en-route-a-jour-1440.png"),
+            (PLAN_MISE_A_JOUR, "apres-mise-en-route-mise-a-jour-1440.png"),
+            (PLAN_RIEN_INSTALLE, "apres-mise-en-route-installer-1440.png"),
+        ):
+            contexte, page = page_pour(1440, 900, plan=plan)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.wait_for_function(
+                "() => document.getElementById('simpleSetupNote').textContent.length > 0"
+            )
+            capturer(page, nom)
+            contexte.close()
+
+        for choix, nom in (
+            ("#simpleExpoHttpsLocal", "apres-mise-en-route-https-1440.png"),
+            ("#simpleExpoDomaine", "apres-mise-en-route-domaine-1440.png"),
+        ):
+            contexte, page = page_pour(1440, 900, plan=PLAN_A_JOUR)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+            injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+            page.wait_for_function(
+                "() => document.getElementById('simpleSetupNote').textContent.length > 0"
+            )
+            page.click(choix)
+            capturer(page, nom)
+            contexte.close()
+
+        contexte, page = page_pour(1440, 900, plan=PLAN_MISE_A_JOUR)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleSetupNote').textContent.length > 0"
+        )
+        page.evaluate(
+            """() => {
+                window.simple_progress({ etape: "choix", pourcentage: 4, texte: "On enregistre vos choix…" });
+                window.simple_progress({ etape: "fichiers", pourcentage: 14, texte: "On envoie les fichiers d'installation…" });
+                window.simple_progress({ etape: "audit", pourcentage: 32, texte: "On vérifie le serveur…" });
+            }"""
+        )
+        page.evaluate(
+            "() => { const el = document.querySelector('.simple-shell'); if (el) el.scrollTop = 360; }"
+        )
+        capturer(page, "apres-mise-en-route-en-cours-1440.png")
+        contexte.close()
+
+        contexte, page = page_pour(1440, 900, plan=PLAN_MISE_A_JOUR)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleSetupNote').textContent.length > 0"
+        )
+        page.evaluate(
+            """() => window.simple_done({
+                ok: false,
+                titre: "L'action n'a pas abouti",
+                message: "La connexion au serveur a été coupée.",
+                action: "Vérifie le réseau, reconnecte-toi, puis réessaie.",
+            })"""
+        )
+        page.evaluate("(rapport) => window.renderHealthReport(rapport)", sain)
+        page.evaluate(
+            "() => { const el = document.querySelector('.simple-shell'); if (el) el.scrollTop = 360; }"
+        )
+        capturer(page, "apres-mise-en-route-echec-1440.png")
+        contexte.close()
+
+        contexte, page = page_pour(390, 844, plan=PLAN_A_JOUR)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_function(
+            "() => document.getElementById('simpleSetupNote').textContent.length > 0"
+        )
+        page.evaluate(
+            "() => { const el = document.querySelector('.simple-shell'); if (el) el.scrollTop = 420; }"
+        )
+        capturer(page, "apres-mise-en-route-390.png")
+        contexte.close()
 
         # Retour a l'interface avancee, identique a aujourd'hui.
         contexte, page = page_pour(1440, 900)

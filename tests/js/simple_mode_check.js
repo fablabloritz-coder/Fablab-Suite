@@ -340,14 +340,8 @@ scenarios.retourSimple = {
   menuCase: getElement("sidebarAdvanced").checked,
 };
 
-// 5. Les deux boutons appellent les fonctions Eel existantes (canal stable).
+// 5. La sauvegarde appelle la fonction Eel existante (canal stable).
 contexte.setSimpleChannel("stable");
-appels.length = 0;
-contexte.runSimpleUpdate();
-scenarios.miseAJour = {
-  appels: appels.map(([nom]) => nom),
-  titre: getElement("simpleUpdate").title,
-};
 appels.length = 0;
 contexte.runSimpleBackup();
 scenarios.sauvegarde = { appels: appels.map(([nom]) => nom) };

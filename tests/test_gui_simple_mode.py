@@ -81,18 +81,19 @@ class SimpleModeMarkupTest(unittest.TestCase):
         self.assertLess(bloc.index('id="simpleCompare"'), bloc.index('id="simpleAlert"'))
         self.assertIn(".simple-version--inactive", self.css)
 
-    def test_deux_actions_seulement(self):
+    def test_une_action_et_une_sauvegarde(self):
         debut = self.html.index('id="simpleShell"')
         fin = self.html.index('id="appShell"', debut)
         bloc = self.html[debut:fin]
         boutons = re.findall(r'<button[^>]*class="[^"]*action-btn[^"]*"[^>]*id="([^"]+)"', bloc)
-        self.assertEqual(boutons, ["simpleUpdate", "simpleBackup"])
+        self.assertEqual(boutons, ["simpleBackup"])
+        # Installer et mettre a jour sont un seul geste, dans la mise en route.
+        self.assertIn('id="simpleInstallUpdate"', bloc)
+        self.assertNotIn('id="simpleUpdate"', bloc)
         # Sauvegarder est une action serveur, comme le bouton avance : elle est
         # inactive en mode Local (classe ssh-btn).
         sauvegarde = re.search(r'<button[^>]*id="simpleBackup"', bloc).group(0)
         self.assertIn("ssh-btn", sauvegarde)
-        # Ils executent les actions existantes, sans en inventer une.
-        self.assertIn('simpleChannel === "bêta" ? "action_install_beta" : "action_update"', self.js)
         self.assertIn('runSimpleAction("action_backup"', self.js)
 
     def test_journal_visible_avec_detail_a_un_clic(self):
@@ -296,8 +297,7 @@ class SimpleModeJsTest(unittest.TestCase):
         self.assertEqual(retour["corps"], "mode-simple")
         self.assertFalse(retour["simpleCase"] or retour["menuCase"])
 
-    def test_les_deux_boutons_appellent_les_fonctions_existantes(self):
-        self.assertEqual(self.mesure("miseAJour")["appels"], ["action_update"])
+    def test_la_sauvegarde_appelle_la_fonction_existante(self):
         self.assertEqual(self.mesure("sauvegarde")["appels"], ["action_backup"])
 
 
