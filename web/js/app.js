@@ -1306,6 +1306,7 @@ function setInterfaceMode(advanced, persist) {
     showView(currentView || "sante");
   } else {
     renderSimpleMode(lastHealthReport);
+    refreshSimpleRepairs();
   }
 }
 
@@ -1618,8 +1619,29 @@ function renderSimpleStatus(analyse) {
   let hint = analyse.hint;
   let complement = date ? `Version active : ${date}.` : "";
   let montrerAction = false;
+  const problemesRepair =
+    lastRepairReport && Array.isArray(lastRepairReport.problems)
+      ? lastRepairReport.problems
+      : [];
 
-  if (analyse.state === "blocked") {
+  if (lastRepairReport && lastRepairReport.error) {
+    etat = "attention";
+    titre = "La vérification n'a pas pu être faite.";
+    hint = lastRepairReport.error;
+    montrerAction = false;
+  } else if (lastRepairReport && !problemesRepair.length) {
+    etat = "ok";
+    titre = "Tout va bien.";
+    hint = "Le contrôle est terminé.";
+    montrerAction = false;
+  } else if (problemesRepair.length) {
+    // Le bandeau de reparation porte deja la cause et l'action : l'encart
+    // d'etat reste un resume, sans recompter les memes problemes.
+    etat = lastRepairReport.state === "attention" ? "attention" : "blocked";
+    titre = "Un problème est signalé.";
+    hint = "La cause et l'action sont dans le bandeau ci-dessus.";
+    montrerAction = false;
+  } else if (analyse.state === "blocked") {
     // Un vrai probleme passe avant une mise a jour : on ne propose pas de
     // mettre a jour une suite qui ne tourne pas.
     etat = "blocked";
@@ -1650,7 +1672,11 @@ function renderSimpleStatus(analyse) {
     bloc.className =
       "simple-status" + (etat === "unknown" ? "" : ` simple-status--${etat}`);
   }
-  if (icone) icone.textContent = analyse.icon;
+  let iconeTexte = analyse.icon;
+  if (lastRepairReport) {
+    iconeTexte = lastRepairReport.error || problemesRepair.length ? "!" : "✓";
+  }
+  if (icone) icone.textContent = iconeTexte;
   if (texte) texte.textContent = titre;
   if (aide) aide.textContent = hint;
   if (extra) extra.textContent = complement;
@@ -1685,6 +1711,11 @@ function renderSimpleAlert(analyse) {
   if (!zone) return;
   zone.innerHTML = "";
   zone.className = "simple-alert d-none";
+  // Le moteur de reparation a deja la main : son bandeau montre un probleme
+  // principal et les autres en une ligne. L'ancien bandeau ne le double pas.
+  if (lastRepairReport) {
+    return;
+  }
   if (!analyse.problems.length) return;
 
   zone.className =
@@ -1756,6 +1787,232 @@ function renderSimpleAlert(analyse) {
     setInterfaceMode(true, true);
   });
   zone.appendChild(lien);
+}
+
+let lastRepairReport = null;
+let repairRequest = 0;
+let repairBusy = false;
+
+function simpleRepairBadgeText(problemes) {
+  const bloques = problemes.filter(p => p.severity === "blocked").length;
+  const attentions = problemes.filter(p => p.severity === "attention").length;
+  const parties = [];
+  if (bloques) {
+    parties.push(`${bloques} problème${bloques > 1 ? "s" : ""} à régler`);
+  }
+  if (attentions) {
+    parties.push(`${attentions} point${attentions > 1 ? "s" : ""} à surveiller`);
+  }
+  return parties.join(" · ") || "Vérification terminée";
+}
+
+function simpleRepairButton(texte, action, principal) {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className =
+    "simple-repair-button" + (principal ? " simple-repair-button--primary" : "");
+  bouton.textContent = texte;
+  bouton.addEventListener("click", evenement => {
+    evenement.preventDefault();
+    action();
+  });
+  return bouton;
+}
+
+// Un seul probleme en grand : le plus grave. Les autres restent visibles en
+// une ligne, pour ne pas noyer la premiere action.
+function renderSimpleRepair(rapport) {
+  const zone = document.getElementById("simpleRepair");
+  if (!zone) return;
+  const alerte = document.getElementById("simpleAlert");
+  const main = document.getElementById("simpleRepairMain");
+  const others = document.getElementById("simpleRepairOthers");
+  const repaired = document.getElementById("simpleRepairRepaired");
+  const actions = document.getElementById("simpleRepairActions");
+  const badge = document.getElementById("simpleRepairBadge");
+  const count = document.getElementById("simpleRepairCount");
+  if (!main || !others || !repaired || !actions || !badge || !count) return;
+
+  main.innerHTML = "";
+  others.innerHTML = "";
+  repaired.innerHTML = "";
+  actions.innerHTML = "";
+  others.classList.add("d-none");
+  repaired.classList.add("d-none");
+
+  zone.classList.remove("simple-repair--ok");
+
+  if (!rapport || rapport.loading) {
+    zone.classList.remove("d-none");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge";
+    badge.textContent = "Vérification…";
+    count.textContent = "Je regarde le moteur, les applications et le disque.";
+    main.textContent = "Je répare tout seul ce qui peut l'être sans risque.";
+    return;
+  }
+
+  if (rapport.error) {
+    zone.classList.remove("d-none");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge simple-repair-badge--attention";
+    badge.textContent = "Vérification impossible";
+    count.textContent = "";
+    main.textContent = rapport.error;
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+    return;
+  }
+
+  const problemes = Array.isArray(rapport.problems) ? rapport.problems : [];
+  if (!problemes.length && rapport.repaired && rapport.repaired.length) {
+    zone.classList.remove("d-none");
+    zone.classList.add("simple-repair--ok");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge simple-repair-badge--ok";
+    badge.textContent = "Réparé tout seul";
+    count.textContent = "";
+    main.textContent = "Le problème est réglé. Tu peux continuer.";
+    repaired.classList.remove("d-none");
+    repaired.textContent =
+      "Réparé tout seul : " + rapport.repaired.map(item => item.message).join(" ");
+    return;
+  }
+
+  if (!problemes.length) {
+    zone.classList.add("d-none");
+    if (alerte && alerte.children.length) alerte.classList.remove("d-none");
+    return;
+  }
+
+  zone.classList.remove("d-none");
+  if (alerte) alerte.classList.add("d-none");
+  const principal = rapport.main || problemes[0];
+  const bloques = problemes.filter(p => p.severity === "blocked").length;
+  badge.className =
+    "simple-repair-badge simple-repair-badge--" + (bloques ? "blocked" : "attention");
+  badge.textContent = simpleRepairBadgeText(problemes);
+  count.textContent =
+    problemes.length > 1 ? `+ ${problemes.length - 1} autre${problemes.length > 2 ? "s" : ""}` : "";
+
+  const titre = document.createElement("h3");
+  titre.className = "simple-repair-title";
+  titre.textContent = principal.title || "Un problème est signalé.";
+  main.appendChild(titre);
+
+  const cause = document.createElement("p");
+  cause.className = "simple-repair-cause";
+  cause.textContent = principal.cause || "";
+  main.appendChild(cause);
+
+  if (principal.consequence) {
+    const consequence = document.createElement("p");
+    consequence.className = "simple-repair-consequence";
+    consequence.textContent = principal.consequence;
+    main.appendChild(consequence);
+  }
+
+  if (principal.action) {
+    const action = document.createElement("p");
+    action.className = "simple-repair-action";
+    action.textContent = principal.action;
+    main.appendChild(action);
+  }
+
+  (principal.details || []).forEach(texte => {
+    const detail = document.createElement("div");
+    detail.className = "simple-repair-detail";
+    detail.textContent = texte;
+    main.appendChild(detail);
+  });
+
+  if (principal.confirm) {
+    if (principal.confirm !== principal.action) {
+      const note = document.createElement("p");
+      note.className = "simple-repair-confirm";
+      note.textContent = principal.confirm;
+      main.appendChild(note);
+    }
+    actions.appendChild(
+      simpleRepairButton("Redémarrer les applications", () => confirmerReparation(principal), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Pas maintenant", () => setInterfaceMode(true, true), false)
+    );
+  } else if (principal.exhausted || !principal.auto) {
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  }
+
+  const autres =
+    Array.isArray(rapport.others) && rapport.others.length
+      ? rapport.others
+      : problemes.slice(1);
+  if (autres.length) {
+    others.classList.remove("d-none");
+    autres.forEach(probleme => {
+      const ligne = document.createElement("div");
+      ligne.className =
+        "simple-repair-other simple-repair-other--" + (probleme.severity || "attention");
+      ligne.textContent = probleme.title || "Autre problème";
+      others.appendChild(ligne);
+    });
+  }
+
+  if (rapport.repaired && rapport.repaired.length) {
+    repaired.classList.remove("d-none");
+    repaired.textContent =
+      "Réparé tout seul : " + rapport.repaired.map(item => item.message).join(" ");
+  }
+}
+
+async function refreshSimpleRepairs() {
+  const zone = document.getElementById("simpleRepair");
+  if (!zone) return;
+  if (
+    !sshConnected ||
+    currentMode === "local" ||
+    !document.body.classList.contains("mode-simple")
+  ) {
+    zone.classList.add("d-none");
+    lastRepairReport = null;
+    return;
+  }
+  const request = ++repairRequest;
+  renderSimpleRepair({ loading: true });
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_scan()();
+  } catch (e) {
+    rapport = { error: "La vérification n'a pas pu être faite : " + e };
+  }
+  if (request !== repairRequest) return;
+  // Une reponse vide (ancien cache, test sans backend) ne doit pas effacer
+  // l'ancien bandeau : seul un vrai rapport prend la main.
+  if (!rapport || (!rapport.problems && !rapport.error && !rapport.repaired)) {
+    return;
+  }
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
+  renderSimpleStatus(analyseSimple(lastHealthReport));
+}
+
+async function confirmerReparation(probleme) {
+  if (repairBusy) return;
+  repairBusy = true;
+  const actions = document.getElementById("simpleRepairActions");
+  if (actions) actions.textContent = "Redémarrage en cours… Cela peut prendre une minute.";
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_action("restart-apps", probleme.app || "")();
+  } catch (e) {
+    rapport = { error: "Le redémarrage n'a pas pu être fait : " + e };
+  }
+  repairBusy = false;
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
 }
 
 function renderSimpleActions() {
@@ -2811,6 +3068,7 @@ async function refreshHealthPanel() {
   }
   lastHealthReport = rapport;
   renderHealthReport(rapport);
+  if (document.body.classList.contains("mode-simple")) refreshSimpleRepairs();
 }
 
 /* ─── Canal beta : commit deploye et etat des cinq apps ─── */

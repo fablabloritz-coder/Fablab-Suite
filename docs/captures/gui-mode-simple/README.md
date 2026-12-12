@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.31)
+# Captures — centre de contrôle (GUI 2.32)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -48,6 +48,10 @@ figées, avec les mêmes textes que le backend.
 | `apres-raccourci-existant-1440.png` | Raccourci déjà présent : le bouton propose de le mettre à jour. |
 | `apres-raccourci-propose-1280.png` | La proposition du raccourci sur portable 1280 px. |
 | `apres-raccourci-propose-390.png` | La proposition du raccourci sur téléphone. |
+| `apres-reparation-automatique-1440.png` | Le moteur a relancé le moteur des applications : bandeau vert « Réparé tout seul ». |
+| `apres-reparation-decision-1440.png` | Disque presque plein : une phrase, la place restante, et le bouton « Voir le mode avancé ». |
+| `apres-reparation-plusieurs-1440.png` | Trois problèmes : Fabtrack en grand, le disque et les ports en une ligne chacun. |
+| `apres-reparation-plusieurs-390.png` | Les trois problèmes sur téléphone, un seul en grand. |
 | `apres-interface-avancee-1440.png` | Interface avancée retrouvée : sept rubriques, tous les boutons, plus la case de bascule au bas du menu. |
 
 ## Régénérer
@@ -85,3 +89,7 @@ est conservée telle quelle dans ce dossier.
   script `authorized_keys`. Aucun serveur SSH réel n'est joint.
 - Le raccourci est simulé : aucun fichier `.lnk` n'est créé sur un vrai
   Windows. Le script PowerShell est vérifié par lecture et par test.
+- Les réparations sont simulées : les captures montrent les réponses du
+  moteur, pas un vrai redémarrage Docker ni un vrai disque plein. Les tests
+  `tests/test_simple_repairs.py` couvrent la détection, l'ordre et la règle
+  « une réparation n'est jamais faite deux fois de suite ».

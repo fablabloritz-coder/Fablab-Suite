@@ -2152,6 +2152,112 @@ html.mode-avance .app-shell { display: flex; }
   .simple-install { width: 100%; }
 }
 
+/* Moteur de vérification : un problème principal, les autres en une ligne. */
+.simple-repair {
+  padding: 13px 15px;
+  background: #fff7f6;
+  border: 1px solid #f3c6c1;
+  border-left: 4px solid #c0392b;
+  border-radius: 8px;
+  animation: simple-alert-in 140ms ease-out;
+}
+.simple-repair-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.simple-repair-badge {
+  color: #a02c20;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.simple-repair-badge--attention { color: #8a5a00; }
+.simple-repair-badge--ok { color: #1e6b3a; }
+.simple-repair--ok {
+  background: #f1faf3;
+  border-color: #c9e8d1;
+  border-left-color: #2e8b57;
+}
+.simple-repair-count {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+.simple-repair-main { margin-top: 7px; }
+.simple-repair-title {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.simple-repair-cause,
+.simple-repair-consequence,
+.simple-repair-action,
+.simple-repair-confirm {
+  margin: 3px 0 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+.simple-repair-cause { color: var(--text-primary); }
+.simple-repair-consequence { color: var(--text-secondary); }
+.simple-repair-action { color: var(--text-primary); font-weight: 600; }
+.simple-repair-confirm { color: #8a5a00; }
+.simple-repair-detail {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+.simple-repair-others {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid #f3d7d3;
+}
+.simple-repair-other {
+  padding: 2px 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.simple-repair-other--blocked::before { content: "! "; color: #a02c20; font-weight: 700; }
+.simple-repair-other--attention::before { content: "· "; color: #8a5a00; font-weight: 700; }
+.simple-repair-repaired {
+  margin-top: 9px;
+  padding: 7px 9px;
+  background: #f1faf3;
+  border: 1px solid #c9e8d1;
+  border-radius: 6px;
+  color: #1e6b3a;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.simple-repair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.simple-repair-button {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.simple-repair-button:hover { background: #f5f7f9; }
+.simple-repair-button--primary {
+  background: #15803d;
+  border-color: #137033;
+  color: #ffffff;
+}
+.simple-repair-button--primary:hover { background: #137033; }
+
 /* Bandeau de problème : phrase claire, action, puis lignes du journal. */
 .simple-alert {
   padding: 12px 14px;
@@ -2329,6 +2435,9 @@ html.mode-avance .app-shell { display: flex; }
   .simple-main { padding: 16px 14px 26px; }
 }
 @media (max-width: 520px) {
+  .simple-repair { padding: 11px 12px; }
+  .simple-repair-actions { flex-direction: column; }
+  .simple-repair-button { width: 100%; }
   .simple-brand { font-size: 1.05rem; }
   .simple-meta { font-size: 0.76rem; }
   .simple-actions { grid-template-columns: 1fr; }
@@ -2337,5 +2446,5 @@ html.mode-avance .app-shell { display: flex; }
   .simple-compare, .simple-explain { font-size: 0.78rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .simple-alert { animation: none; }
+  .simple-alert, .simple-repair { animation: none; }
 }

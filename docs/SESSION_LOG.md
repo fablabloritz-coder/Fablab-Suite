@@ -6,6 +6,54 @@ action imperative.
 
 ---
 
+## 2026-12-12 — GUI 2.32 : le mode simple repare ce qui est sur
+
+**Objectif** : quand quelque chose ne va pas, reparer tout seul ce qui est
+reparable sans risque, sinon dire quoi faire en une phrase.
+
+**Fait**
+- `fabsuite_repairs.py` : moteur de verification pur. Il classe les problemes
+du plus grave au moins grave, rend un seul probleme principal et les autres
+en une ligne. Six cas : moteur des applications arrete, mauvais moteur,
+application arretee ou muette, redemarrage au boot, disque presque plein,
+ports partages. Chaque message dit la cause, la consequence et l'action.
+- `fabsuite_ssh_gui.py` : `simple_repair_scan` lit le moteur, les conteneurs,
+les reponses HTTP locales, le disque, les ports et l'uptime, puis execute les
+reparations sures une seule fois. `simple_repair_action` ne redemarre une
+application qu'apres l'accord de l'ecran. Le moteur retenu est ecrit dans
+`fabsuite-ubuntu.env` avec une copie de sauvegarde. Aucune base n'est touchee,
+aucune donnee n'est supprimee.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : bandeau de reparation
+avec un probleme en grand, les autres en une ligne, un bandeau vert quand la
+reparation a reussi, et un bouton « Redemarrer les applications » quand il
+faut demander. Le scan part a l'ouverture du mode simple et apres chaque
+action.
+- Tests : `tests/test_simple_repairs.py` (17 tests : detection, ordre,
+messages, rendu JS, et la preuve qu'une reparation echouee ou qui laisse le
+probleme en place n'est pas relancee). Version GUI 2.31 -> 2.32, cache du
+lanceur 34 -> 35.
+- Captures : reparation automatique, decision (disque plein), plusieurs
+problemes, telephone.
+
+**Limite assumee**
+- Aucun serveur SSH reel : les lectures et les reparations sont simulees dans
+les tests et les captures. Le demarrage du moteur et le changement d'adresse
+sont verifies par les commandes construites, pas executes sur un vrai Docker.
+- Le redemarrage d'une application qui tourne mais ne repond plus demande
+l'accord de l'ecran ; une application deja arretee est relancee une fois.
+- Reseau, domaine, sauvegardes, heure du serveur et Pronote restent hors
+perimetre (phase 5b).
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 35), puis ouvrir le mode simple.
+- Provoquer un cas sur : arreter le moteur des applications, ou arreter
+Fabtrack, ou remplir le disque. Verifier que le bandeau dit la cause et que
+la reparation ne tourne qu'une fois.
+- Verifier le cas des deux moteurs : le GUI doit garder celui qui voit la
+suite et l'ecrire dans `fabsuite-ubuntu.env`.
+
+---
+
 ## 2026-12-12 — GUI 2.31 : cle SSH automatique et raccourci du bureau
 
 **Objectif** : ne plus ressaisir le mot de passe, et ouvrir la fenetre en
