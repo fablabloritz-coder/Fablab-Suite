@@ -1,6 +1,14 @@
 {
   "history": [
     {
+      "version": "2.24.6",
+      "date": "2026-12-12",
+      "title": "Page 500 avec message",
+      "notes": [
+        "La page 500 affiche un message au lieu d'une coquille vide"
+      ]
+    },
+    {
       "version": "2.24.5",
       "date": "2026-12-12",
       "title": "Les couleurs de Fabtrack passent au vert propre",
@@ -306,187 +314,7 @@
         "On voit ainsi les saisies qui ont produit les alertes de cette configuration, y compris pendant les periodes desactivees ; la periode en cours s'arrete a aujourd'hui"
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.11.0"
-    },
-    {
-      "version": "2.10.0",
-      "date": "2026-11-16",
-      "title": "Historique des seuils dans Statistiques",
-      "notes": [
-        "Statistiques : nouvel historique des seuils par categorie, avec les valeurs, les dates de changement et les periodes desactivees",
-        "La periode en cours est mise en evidence et l'historique se rafraichit apres l'enregistrement des seuils",
-        "L'API des seuils expose aussi l'historique complet, deja stocke par l'application"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.10.0"
-    },
-    {
-      "version": "2.9.4",
-      "date": "2026-11-16",
-      "title": "Reactivation de seuil datee",
-      "notes": [
-        "Desactiver un seuil puis le reactiver ne le traite plus comme un premier seuil : la reactivation est datee et ne s'applique qu'aux saisies posterieures",
-        "Les saisies anterieures a la desactivation gardent l'ancien seuil, et celles de la periode desactivee ne sont plus signalees"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.9.4"
-    },
-    {
-      "version": "2.9.3",
-      "date": "2026-11-16",
-      "title": "Seuil 2.9.0 conserve apres modification",
-      "notes": [
-        "Un seuil herite de 2.9.0 puis modifie continue de couvrir tout l'historique : les saisies anterieures gardent l'ancien seuil au lieu de perdre toute alerte",
-        "Le changement date s'applique a partir du jour de la modification, sans requalifier le passe"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.9.3"
-    },
-    {
-      "version": "2.9.2",
-      "date": "2026-11-16",
-      "title": "Seuils existants rattaches a l'historique",
-      "notes": [
-        "Un seuil enregistre en 2.9.0, reduit a une seule entree datee, couvre desormais tout l'historique : les anciennes saisies hors seuil redeviennent visibles",
-        "Des qu'un seuil est modifie, la nouvelle valeur reste datee et ne requalifie pas les saisies anterieures"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.9.2"
-    },
-    {
-      "version": "2.9.1",
-      "date": "2026-11-16",
-      "title": "Premier seuil applique a l'historique",
-      "notes": [
-        "Un seuil defini pour la premiere fois s'applique a toutes les saisies deja enregistrees : les anciennes saisies hors seuil deviennent visibles",
-        "Les modifications ulterieures restent datees : elles ne requalifient pas les saisies anterieures, qui gardent le seuil de leur epoque"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.9.1"
-    },
-    {
-      "version": "2.9.0",
-      "date": "2026-11-16",
-      "title": "Seuils dates et corrections guidees",
-      "notes": [
-        "Un avertissement non bloquant signale des la saisie une surface incoherente avec les dimensions ou un depassement de seuil, et la saisie peut etre confirmee",
-        "Le tableau des plus grosses saisies propose « Corriger » pour remplacer une surface en cm2/mm2 par celle deduite des dimensions",
-        "L'audit en ligne de commande lit les seuils par categorie et peut appliquer les corrections avec --corriger --appliquer, apres sauvegarde de la base",
-        "Les seuils sont dates : modifier un seuil ne signale plus retroactivement les saisies anterieures",
-        "Notification FabSuite et widget FabBoard « Depassements de seuil » pour les saisies des 7 derniers jours"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.9.0"
-    },
-    {
-      "version": "2.8.0",
-      "date": "2026-11-16",
-      "title": "Seuils d'alerte par categorie",
-      "notes": [
-        "Statistiques : un seuil d'alerte saisissable pour chaque categorie (g, m2 ou feuilles), avec mise en evidence des saisies qui le depassent",
-        "Le tableau des plus grosses saisies suit la categorie choisie et affiche sa quantite dans la bonne unite, triee par valeur ou par date",
-        "Une saisie signalee reste comptee une seule fois, meme si elle cumule depassement de seuil et incoherence d'unite"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.8.0"
-    },
-    {
-      "version": "2.7.5",
-      "date": "2026-11-16",
-      "title": "Plus grosses surfaces triables",
-      "notes": [
-        "Statistiques : nouveau tableau des plus grosses saisies de la periode, triable par surface (decroissant par defaut) ou par date",
-        "Chaque saisie est confrontee a ses dimensions : une surface en cm2 ou mm2, une valeur au-dela de 2 m2 ou une surface sans dimensions est signalee",
-        "Le diagnostic est partage avec audit_surface.py, donc les seuils sont identiques a l'audit en ligne de commande"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.5"
-    },
-    {
-      "version": "2.7.4",
-      "date": "2026-11-16",
-      "title": "Surfaces de decoupe verifiables",
-      "notes": [
-        "Corriger une longueur ou une largeur dans l'historique met desormais a jour la surface enregistree, au lieu de conserver l'ancienne valeur",
-        "Nouveau script audit_surface.py (lecture seule) : totaux par annee scolaire et par mois, plus grosses saisies, et signalement des surfaces incoherentes avec les dimensions (erreur cm2 ou mm2)",
-        "Tests permanents sur les bornes de l'annee scolaire et sur le multiplicateur d'occurrences"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.4"
-    },
-    {
-      "version": "2.7.3",
-      "date": "2026-11-15",
-      "title": "Statut des imprimantes sans blocage",
-      "notes": [
-        "Les statuts Raise3D sont interroges en parallele puis memorises 30 s : un widget ou une notification ne bloque plus sur une imprimante hors ligne",
-        "Notifications et widget Raise3D bornes a 2 s par appel, ce qui rend de nouveau visibles dans FabHome les notifications Fabtrack",
-        "Tests permanents sur le cache et le parallelisme des statuts d'imprimantes"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.3"
-    },
-    {
-      "version": "2.7.2",
-      "date": "2026-11-15",
-      "title": "Cache et compression HTTP",
-      "notes": [
-        "Le navigateur garde desormais les fichiers CSS, JavaScript et images une heure (Cache-Control public, max-age=3600), ce qui supprime une revalidation a chaque page ; les pages HTML et les reponses JSON sont compressees en gzip quand le navigateur l'accepte (Vary: Accept-Encoding)."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.2"
-    },
-    {
-      "version": "2.7.1",
-      "date": "2026-11-15",
-      "title": "Attente de verrou SQLite",
-      "notes": [
-        "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.1"
-    },
-    {
-      "version": "2.7.0",
-      "date": "2026-11-14",
-      "title": "Garde-fou contre les doubles saisies",
-      "notes": [
-        "Une saisie identique à une autre (même type, machine, matériau, quantités et projet, ainsi que même préparateur lorsqu'il est renseigné de part et d'autre) à moins de deux minutes d'intervalle est maintenant signalée.",
-        "Un message demande confirmation avant d'enregistrer malgré tout, ce qui évite les doublons créés par un double clic sur Enregistrer.",
-        "Le garde-fou fonctionne aussi sur la saisie multi-actions : la ligne concernée est indiquée et rien n'est enregistré tant que l'on n'a pas confirmé."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.7.0"
-    },
-    {
-      "version": "2.6.0",
-      "date": "2026-11-14",
-      "title": "Date de création des missions et statistiques par année scolaire",
-      "notes": [
-        "Date de création enregistrée automatiquement à la création d'une mission : badge « Créée le » dans le kanban, champ en lecture seule dans la fenêtre de mission et colonne dédiée dans les exports CSV/HTML/PDF.",
-        "Les missions antérieures à cette version n'ont pas de date de création : aucun badge n'est affiché, rien n'est inventé.",
-        "Page Statistiques : cadrage sur l'année scolaire en cours (1er septembre - 31 août par défaut), avec comparaison des autres années conservées en base.",
-        "Année scolaire configurable de date à date dans Paramètres ; cette période est reprise telle quelle par les widgets FabBoard.",
-        "Export CSV des statistiques complet : toutes les lignes sont désormais exportées (pagination automatique au-delà de 10 000 lignes)."
-      ]
-    },
-    {
-      "version": "2.5.1",
-      "date": "2026-11-02",
-      "title": "Fenêtre de mission plus lisible",
-      "notes": [
-        "Fenêtre de mission en deux colonnes : détails à gauche, timeline des étapes à droite.",
-        "Dernière étape affichée directement sur les cartes du kanban.",
-        "Étapes en zone de texte multiligne et fenêtre agrandie pour les longues descriptions.",
-        "Correction d'une erreur JavaScript dans le kanban (constante de catégorie supprimée par erreur)."
-      ]
-    },
-    {
-      "version": "2.5.0",
-      "date": "2026-10-19",
-      "title": "Étapes de mission, recherche et exports enrichis",
-      "notes": [
-        "Chaque mission peut maintenant contenir des étapes datées, avec timeline d'avancement.",
-        "Recherche dans les missions terminées et dans les étapes, avec exports filtrés.",
-        "Les exports CSV, HTML et PDF incluent les étapes des missions."
-      ]
-    },
-    {
-      "version": "2.4.1",
-      "date": "2026-05-18",
-      "title": "Corrections saisie et historique",
-      "notes": [
-        "Correction du calcul de surface pour les activités multi-occurrences : le champ occurrence était toujours lu depuis le panneau Impression 3D même lors d'une Découpe Laser/CNC.",
-        "Historique > modal d'édition : les champs Format papier et Type de feuille sont maintenant des listes déroulantes (cohérentes avec la saisie principale).",
-        "Historique > modal d'édition : les secondes de l'heure de saisie sont désormais préservées lors d'une modification, évitant le déplacement de la ligne dans le tri."
-      ]
     }
   ],
-  "_source": "manuel"
+  "_source": "git"
 }

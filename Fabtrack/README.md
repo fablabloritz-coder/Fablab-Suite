@@ -633,6 +633,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v2.24.6 — 2026-12-12
+
+#### Page 500 avec message
+
+- La page 500 affiche un message au lieu d'une coquille vide
+
+---
+
 ### v2.24.5 — 2026-12-12
 
 #### Les couleurs de Fabtrack passent au vert propre

@@ -157,7 +157,7 @@ def internal_error(e):
     logger.error('Erreur interne: %s', e)
     if request.path.startswith('/api/'):
         return jsonify({'error': 'Erreur interne du serveur'}), 500
-    return render_template('base.html'), 500
+    return render_template('erreur.html'), 500
 
 
 @app.errorhandler(413)
