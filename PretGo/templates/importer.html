@@ -2,9 +2,76 @@
 {% block title %}Importer un CSV{% endblock %}
 
 {% block content %}
-<h1 class="page-title">
-    <i class="bi bi-file-earmark-arrow-up-fill text-primary"></i> Importer des personnes
-</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="page-title mb-0">
+        <i class="bi bi-file-earmark-arrow-up-fill text-primary"></i> Importer des personnes
+    </h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ config_url }}" class="btn btn-outline-secondary">
+            <i class="bi bi-gear"></i> Réglages Pronote
+        </a>
+        <form method="POST" action="{{ url_for('personnes.preparer_import_pronote') }}" class="d-inline">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-cloud-download"></i> Préparer depuis Pronote
+            </button>
+        </form>
+    </div>
+</div>
+
+{% if rapport %}
+<div class="card border-0 shadow-sm mb-4 border-start border-4 border-success">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0">
+            <i class="bi bi-clipboard-check text-success"></i>
+            Compte rendu de l'import du {{ rapport.ligne.applied_at }}
+        </h5>
+    </div>
+    <div class="card-body">
+        <p class="mb-2">
+            Source : <strong>{{ rapport.ligne.source }}</strong> —
+            {{ rapport.ligne.ajouts }} ajout(s),
+            {{ rapport.ligne.modifications }} modification(s),
+            {{ rapport.ligne.desactivations }} désactivation(s),
+            {{ rapport.ligne.bloques }} départ(s) bloqué(s).
+        </p>
+        {% if rapport.detail %}
+        <div class="table-responsive border rounded">
+            <table class="table table-sm mb-0">
+                <thead class="table-light">
+                    <tr><th>Action</th><th>Personne</th><th>Détail</th></tr>
+                </thead>
+                <tbody>
+                    {% for item in rapport.detail %}
+                    <tr>
+                        <td>
+                            {% if item.type == 'ajout' %}<span class="badge bg-success">Ajout</span>
+                            {% elif item.type == 'depart' %}<span class="badge bg-warning text-dark">Départ</span>
+                            {% elif item.type == 'bloque' %}<span class="badge bg-danger">Bloqué</span>
+                            {% else %}<span class="badge bg-primary">Modification</span>{% endif %}
+                        </td>
+                        <td>{{ item.prenom }} {{ item.nom }}</td>
+                        <td class="small">
+                            {% if item.type == 'modification' %}
+                            {{ item.label }} : {{ item.avant or '(vide)' }} → {{ item.apres or '(vide)' }}
+                            {% elif item.type == 'ajout' %}
+                            Fiche créée{% if item.classe %} en {{ item.classe }}{% endif %}
+                            {% elif item.type == 'depart' %}
+                            Désactivé (absent du fichier)
+                            {% elif item.type == 'bloque' %}
+                            Départ bloqué : {{ item.raison }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">Aucune ligne n'a été modifiée.</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 
 <!-- ══════════════════════════════════════════════════════ -->
 <!--  ÉTAPES VISUELLES                                     -->
@@ -136,14 +203,15 @@
                                         <i class="bi bi-arrow-repeat text-primary"></i> Synchroniser la base
                                     </label>
                                     <small class="text-muted">
-                                        Ajoute les nouvelles personnes, met à jour les existantes
-                                        (classe, catégorie, email), et <strong>désactive automatiquement</strong>
-                                        celles qui ne sont plus dans le fichier.
+                                        Prépare un aperçu de toutes les différences
+                                        (classe, catégorie, email, champs personnalisés, ajouts,
+                                        départs). <strong>Rien n'est écrit avant vos choix.</strong>
                                     </small>
-                                    <div class="alert alert-warning small mt-2 mb-0 py-2 px-3">
-                                        <i class="bi bi-shield-exclamation"></i>
-                                        <strong>Protection :</strong> les personnes ayant un prêt en cours
-                                        ne seront <em>jamais</em> désactivées, même si elles sont absentes du fichier.
+                                    <div class="alert alert-info small mt-2 mb-0 py-2 px-3">
+                                        <i class="bi bi-shield-check"></i>
+                                        <strong>Protection :</strong> la valeur actuelle est conservée
+                                        par défaut. Un départ avec un prêt en cours reste bloqué et
+                                        la liste des prêts est affichée.
                                     </div>
                                 </div>
                             </div>
@@ -196,7 +264,7 @@
 
                     <div class="d-flex gap-3">
                         <button type="submit" class="btn btn-primary btn-lg flex-grow-1" id="btnImport" disabled>
-                            <i class="bi bi-upload"></i> Importer le fichier
+                            <i class="bi bi-eye"></i> <span id="btnImportLabel">Importer le fichier</span>
                         </button>
                         <a href="{{ url_for('personnes.personnes') }}" class="btn btn-outline-secondary btn-lg">
                             <i class="bi bi-x-lg"></i> Annuler
@@ -314,11 +382,53 @@
     </div>
 </div>
 
+{% if journal %}
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-clock-history text-secondary"></i> Trace des imports</h5>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th><th>Source</th><th>Ajouts</th>
+                    <th>Modifications</th><th>Départs</th><th>Bloqués</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in journal %}
+                <tr>
+                    <td>{{ entry.ligne.applied_at }}</td>
+                    <td>{{ entry.ligne.source }}</td>
+                    <td>{{ entry.ligne.ajouts }}</td>
+                    <td>{{ entry.ligne.modifications }}</td>
+                    <td>{{ entry.ligne.desactivations }}</td>
+                    <td>{% if entry.ligne.bloques %}<span class="text-danger">{{ entry.ligne.bloques }}</span>{% else %}0{% endif %}</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="{{ url_for('personnes.importer_personnes', rapport=entry.ligne.id) }}">
+                            Détail
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
 <script>
 function selectMode(el, mode) {
     document.querySelectorAll('.mode-option').forEach(o => o.classList.remove('selected'));
     el.classList.add('selected');
     el.querySelector('input[type=radio]').checked = true;
+    const label = document.getElementById('btnImportLabel');
+    if (label) {
+        label.textContent = mode === 'synchroniser'
+            ? "Préparer l'aperçu"
+            : 'Importer le fichier';
+    }
 }
 
 function showFileName(input) {

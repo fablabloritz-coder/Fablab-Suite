@@ -223,7 +223,7 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         epoch = int(expected_epoch["value"]) if expected_epoch else 0
         self.assertEqual(session["auth_epoch"], epoch)
         # Même politique de session que la connexion locale : l'inactivité
-        # part de maintenant et les réglages sont encore verrouillés.
+        # part de maintenant et aucun verrou de page ne s'interpose.
         self.assertIn("last_activity", session)
         self.assertEqual(session["admin_unlocked_at"], 0)
 

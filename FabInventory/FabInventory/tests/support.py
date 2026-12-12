@@ -6,7 +6,6 @@ de chaque fichier) ; ce module fournit la remise a zero entre deux cas de test.
 
 import os
 import sqlite3
-import time
 
 
 def login_admin(client):
@@ -36,16 +35,6 @@ def login_admin(client):
         session["admin_user_id"] = 1
         session["admin_role"] = "admin"
         session["auth_epoch"] = epoch
-
-
-def ouvrir_parametres(client):
-    """Simule une zone de reglages deja deverrouillee.
-
-    Reserve aux tests qui ne portent pas sur le verrou : le mot de passe a deja
-    ete ressaisi (voir `test_session_policy.py` pour le parcours reel).
-    """
-    with client.session_transaction() as session:
-        session["admin_unlocked_at"] = time.time()
 
 
 def reset_temp_db(init_db):

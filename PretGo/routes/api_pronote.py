@@ -172,11 +172,14 @@ def tournee():
         effective = DEFAULT_SORT_MODE
 
     try:
+        # Lecture seule de l'instantane : le widget FabBoard ne declenche
+        # jamais Pronote. Seul le bouton de la page Tournee rafraichit.
         data = get_tournee(
             database.DATABASE_PATH,
             day,
             at,
             tournee_minutes=tournee_minutes,
+            cache_only=True,
             **window,
         )
     except TourneeUnavailable as exc:
@@ -200,7 +203,8 @@ def tournee():
     if not isinstance(data, dict):
         return _error(
             503,
-            DEFAULT_TOURNEE_ERROR,
+            "Aucune tournée enregistrée pour le moment. Ouvrez la page "
+            "Tournée puis appuyez sur « Interroger Pronote ».",
             "tournee_unavailable",
             config_url=PRONOTE_SETTINGS_PATH,
         )

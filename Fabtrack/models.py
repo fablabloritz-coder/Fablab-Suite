@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026120201
+FABTRACK_SCHEMA_VERSION = 2026121201
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -986,6 +986,7 @@ def init_db():
         ordre INTEGER DEFAULT 0,
         date_echeance TEXT DEFAULT NULL,
         date_creation TEXT DEFAULT NULL,
+        request_token TEXT DEFAULT NULL,
         created_at TEXT DEFAULT (datetime('now','localtime')),
         updated_at TEXT DEFAULT (datetime('now','localtime')),
         FOREIGN KEY (category_id) REFERENCES mission_categories(id),
@@ -1180,6 +1181,7 @@ def _migrate_db(c):
 
     _ensure_mission_categories_schema(c)
     _ensure_mission_services_schema(c)
+    _ensure_missions_idempotence_schema(c)
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
     _backfill_mission_events(c)
@@ -1272,6 +1274,24 @@ def _ensure_mission_services_schema(c):
     if 'service_id' not in mcols:
         c.execute("ALTER TABLE missions ADD COLUMN service_id INTEGER")
     c.execute('CREATE INDEX IF NOT EXISTS idx_missions_service ON missions(service_id)')
+
+
+def _ensure_missions_idempotence_schema(c):
+    """Ajoute le jeton de soumission qui rend la création idempotente.
+
+    Le client garde le même jeton à travers une reconnexion et le renvoie
+    avec le formulaire. Un index unique partiel empêche deux insertions
+    concurrentes de créer deux missions ; les missions antérieures gardent
+    un jeton NULL et ne sont pas concernées.
+    """
+    mcols = [r[1] for r in c.execute("PRAGMA table_info(missions)").fetchall()]
+    if 'request_token' not in mcols:
+        c.execute("ALTER TABLE missions ADD COLUMN request_token TEXT DEFAULT NULL")
+    c.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_missions_request_token "
+        "ON missions(request_token) "
+        "WHERE request_token IS NOT NULL AND request_token != ''"
+    )
 
 
 def _ensure_mission_events_schema(c):

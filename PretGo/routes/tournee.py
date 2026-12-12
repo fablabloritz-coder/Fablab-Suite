@@ -21,7 +21,8 @@ from flask import (
 import database
 from pronote_tournee import RoomListResult, get_pronote_rooms
 from tournee_impression import construire_modele
-from tournee_service import CACHE_TTL_SECONDS, TourneeUnavailable, get_tournee
+from tournee_service import TourneeUnavailable, get_tournee, refresh_tournee
+from tournee_snapshot import read_last_error, read_snapshot
 from tournee_lib import (
     DEFAULT_DAY_END,
     DEFAULT_DAY_START,
@@ -204,11 +205,14 @@ def _load_tournee(
     day_start: Optional[dt.time],
     day_end: Optional[dt.time],
     tournee_minutes: int,
+    *,
+    cache_only: bool = False,
 ):
     """Charge la tournee et applique le tri, sans ecrire en base.
 
     La page d'affichage et la feuille imprimee partagent exactement cette
-    fonction : meme resultat, meme cache et meme repli de tri.
+    fonction : meme resultat, meme cache et meme repli de tri. ``cache_only``
+    est reserve a la page : elle ne lit que l'instantane, jamais Pronote.
     """
     layout, layout_warning = read_layout(db_path=database.DATABASE_PATH)
     effective = requested
@@ -231,6 +235,7 @@ def _load_tournee(
             day_start=day_start,
             day_end=day_end,
             tournee_minutes=tournee_minutes,
+            cache_only=cache_only,
         )
     except TourneeUnavailable as exc:
         error = str(exc) or DEFAULT_ERROR
@@ -245,6 +250,90 @@ def _load_tournee(
     return data, error, layout, layout_warning, effective
 
 
+def _snapshot_view(snapshot: Optional[dict]) -> Optional[dict]:
+    """Horodatage lisible de l'instantane affiche."""
+    if not snapshot:
+        return None
+    request_info = snapshot.get("request") or {}
+    fetched_label = ""
+    try:
+        fetched = dt.datetime.fromisoformat(str(snapshot.get("fetched_at") or ""))
+        fetched_label = fetched.strftime("%d/%m/%Y à %H:%M")
+    except (TypeError, ValueError):
+        fetched_label = str(snapshot.get("fetched_at") or "")
+    date_label = ""
+    try:
+        date_label = dt.date.fromisoformat(
+            str(request_info.get("date") or "")
+        ).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        date_label = str(request_info.get("date") or "")
+    return {
+        "fetched_at": str(snapshot.get("fetched_at") or ""),
+        "fetched_at_label": fetched_label,
+        "date_label": date_label,
+        "at": str(request_info.get("time") or ""),
+        "duree": request_info.get("duree"),
+    }
+
+
+def _request_matches(
+    payload: Optional[dict],
+    day: dt.date,
+    at: dt.time,
+    day_start: Optional[dt.time],
+    day_end: Optional[dt.time],
+    tournee_minutes: int,
+) -> bool:
+    """Vrai si l'erreur enregistrée vise exactement ce contexte."""
+    if not payload:
+        return False
+    try:
+        stored_minutes = int(payload.get("duree"))
+    except (TypeError, ValueError):
+        stored_minutes = DEFAULT_TOURNEE_MINUTES
+    return (
+        str(payload.get("date") or "") == day.isoformat()
+        and str(payload.get("time") or "") == at.strftime("%H:%M")
+        and str(payload.get("debut") or "")
+        == (day_start.strftime("%H:%M") if day_start else "")
+        and str(payload.get("fin") or "")
+        == (day_end.strftime("%H:%M") if day_end else "")
+        and stored_minutes == int(tournee_minutes)
+    )
+
+
+def _request_target(payload: dict, tri: str) -> dict:
+    """Paramètres d'URL qui décrivent ce contexte enregistré."""
+    target = {
+        "date": str(payload.get("date") or ""),
+        "time": str(payload.get("time") or ""),
+        "duree": normalize_tournee_minutes(payload.get("duree")),
+        "tri": tri,
+    }
+    if str(payload.get("debut") or ""):
+        target["debut"] = str(payload.get("debut"))
+    if str(payload.get("fin") or ""):
+        target["fin"] = str(payload.get("fin"))
+    return target
+
+
+def _context_from_request(payload: dict) -> tuple:
+    """Date, heure, plage et durée d'un contexte enregistré."""
+    now = dt.datetime.now()
+    day = _parse_day(str(payload.get("date") or ""), now.date())
+    at = _parse_time(
+        str(payload.get("time") or ""),
+        now.time().replace(second=0, microsecond=0),
+    )
+    window = _day_window(
+        str(payload.get("debut") or ""), str(payload.get("fin") or "")
+    )
+    day_start, day_end = window if window is not None else (None, None)
+    minutes = normalize_tournee_minutes(payload.get("duree"))
+    return day, at, day_start, day_end, minutes
+
+
 @bp.route("/tournee")
 @admin_required
 def index():
@@ -253,33 +342,72 @@ def index():
     raw_time = request.args.get("time", "").strip()
     raw_start = request.args.get("debut", "").strip()
     raw_end = request.args.get("fin", "").strip()
-    window = _day_window(raw_start, raw_end)
-    tournee_minutes = normalize_tournee_minutes(request.args.get("duree"))
+    query_window = _day_window(raw_start, raw_end)
+    query_minutes = normalize_tournee_minutes(request.args.get("duree"))
+    requested = normalize_sort_mode(request.args.get("tri"))
+    snapshot = read_snapshot()
+    last_error = read_last_error()
+    snapshot_request = snapshot.get("request") if snapshot else None
+    error_request = last_error.get("request") if last_error else None
 
-    # Une URL canonique fixe la date et l'instant : un rafraichissement du
-    # navigateur retombe ainsi sur le meme cache de 5 minutes.
+    # Une URL canonique fixe le contexte : au chargement, celui des dernieres
+    # donnees en base, sinon l'instant courant. Aucun appel Pronote.
     if not raw_date:
-        target = {
-            "date": now.date().isoformat(),
-            "time": now.time().replace(second=0, microsecond=0).strftime("%H:%M"),
-            "duree": tournee_minutes,
-            "tri": normalize_sort_mode(request.args.get("tri")),
-        }
-        if window is not None:
-            target["debut"] = window[0].strftime("%H:%M")
-            target["fin"] = window[1].strftime("%H:%M")
+        if snapshot_request:
+            target = _request_target(snapshot_request, requested)
+        else:
+            target = {
+                "date": now.date().isoformat(),
+                "time": now.time()
+                .replace(second=0, microsecond=0)
+                .strftime("%H:%M"),
+                "duree": query_minutes,
+                "tri": requested,
+            }
+            if query_window is not None:
+                target["debut"] = query_window[0].strftime("%H:%M")
+                target["fin"] = query_window[1].strftime("%H:%M")
         return redirect(url_for("tournee.index", **target))
 
     day = _parse_day(raw_date, now.date())
     at = _parse_time(raw_time, now.time().replace(second=0, microsecond=0))
-    day_start, day_end = window if window is not None else (None, None)
-
-    # Le tri est applique apres le cache : changer de mode ou de disposition
-    # ne relance aucune requete Pronote.
-    requested = normalize_sort_mode(request.args.get("tri"))
-    data, error, layout, layout_warning, effective = _load_tournee(
-        day, at, requested, day_start, day_end, tournee_minutes
+    day_start, day_end = (
+        query_window if query_window is not None else (None, None)
     )
+    tournee_minutes = query_minutes
+    error_visible = _request_matches(
+        error_request, day, at, day_start, day_end, tournee_minutes
+    )
+
+    # Sans erreur pour ce contexte, l'en-tete et le formulaire decrivent les
+    # dernieres donnees en base, pas une date demandee sans effet.
+    if not error_visible and snapshot_request:
+        (
+            day,
+            at,
+            day_start,
+            day_end,
+            tournee_minutes,
+        ) = _context_from_request(snapshot_request)
+
+    # La page ne lit que le dernier instantane en base : aucun appel Pronote
+    # au chargement ou au rechargement de l'onglet. Le tri reste local.
+    data, error, layout, layout_warning, effective = _load_tournee(
+        day,
+        at,
+        requested,
+        day_start,
+        day_end,
+        tournee_minutes,
+        cache_only=True,
+    )
+    if error_visible and last_error:
+        error = str(last_error.get("message") or "") or error
+    error_kind = "base" if error and (
+        "Base PretGo" in error
+        or "base PretGo" in error
+        or "enregistrer dans la base" in error
+    ) else "pronote"
     fallback_place = database.get_setting(FALLBACK_SETTING_KEY, "") or ""
 
     apercu = (
@@ -301,15 +429,16 @@ def index():
             "tournee.html",
             data=data,
             error=error,
+            error_kind=error_kind,
+            snapshot=_snapshot_view(snapshot),
             day=day,
             at=at,
             day_start=day_start,
             day_end=day_end,
-            window_mode=window is not None,
+            window_mode=day_start is not None,
             tournee_minutes=tournee_minutes,
             fallback_place=fallback_place,
             no_fallback_label=NO_FALLBACK_LABEL,
-            cache_minutes=CACHE_TTL_SECONDS // 60,
             tri=requested,
             tri_effectif=effective,
             tri_labels=SORT_LABELS,
@@ -328,6 +457,63 @@ def index():
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     return response
+
+
+@bp.route("/tournee/rafraichir", methods=["POST"])
+@admin_required
+def rafraichir():
+    """Interroge Pronote, remplace l'instantane, puis revient sur la page."""
+    now = dt.datetime.now()
+    raw_date = (request.form.get("date") or "").strip()
+    raw_time = (request.form.get("time") or "").strip()
+    raw_start = (request.form.get("debut") or "").strip()
+    raw_end = (request.form.get("fin") or "").strip()
+    # Deux raccourcis de la page declenchent aussi une vraie requete :
+    # revenir a maintenant, et reprendre la tournee apres la pause.
+    if request.form.get("maintenant"):
+        raw_date = now.date().isoformat()
+        raw_time = now.time().replace(second=0, microsecond=0).strftime("%H:%M")
+        raw_start = raw_end = ""
+    elif request.form.get("reprendre"):
+        raw_time = (request.form.get("reprendre") or "").strip()
+        raw_start = raw_end = ""
+    day = _parse_day(raw_date, now.date())
+    at = _parse_time(
+        raw_time, now.time().replace(second=0, microsecond=0)
+    )
+    window = _day_window(raw_start, raw_end)
+    day_start, day_end = window if window is not None else (None, None)
+    tournee_minutes = normalize_tournee_minutes(request.form.get("duree"))
+    requested = normalize_sort_mode(request.form.get("tri"))
+
+    try:
+        refresh_tournee(
+            database.DATABASE_PATH,
+            day,
+            at,
+            day_start=day_start,
+            day_end=day_end,
+            tournee_minutes=tournee_minutes,
+        )
+    except TourneeUnavailable:
+        # Le message est deja conserve en base et sera affiche au GET.
+        pass
+    except Exception as exc:  # noqa: BLE001
+        current_app.logger.warning(
+            "Rafraichissement de la tournee impossible (%s).",
+            type(exc).__name__,
+        )
+
+    target = {
+        "date": day.isoformat(),
+        "time": at.strftime("%H:%M"),
+        "duree": tournee_minutes,
+        "tri": requested,
+    }
+    if window is not None:
+        target["debut"] = day_start.strftime("%H:%M")
+        target["fin"] = day_end.strftime("%H:%M")
+    return redirect(url_for("tournee.index", **target), code=303)
 
 
 @bp.route("/tournee/imprimer")
