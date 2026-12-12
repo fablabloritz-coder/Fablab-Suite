@@ -259,7 +259,9 @@
   async function initCategoryChart() {
     try {
       const response = await fetch('/api/category-stats');
+      if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
+      hideDataUnavailable();
       
       if (!data.categories || Object.keys(data.categories).length === 0) {
         document.getElementById('categoryChart').parentElement.innerHTML = '<p class="text-muted text-center py-4">Aucune donnee de categorie</p>';
@@ -305,7 +307,8 @@
       document.getElementById('stat-doublon').textContent = categories['doublon'] || 0;
       
     } catch (error) {
-      console.error('Failed to load category stats:', error);
+      showDataUnavailable(initCategoryChart,
+        'Les statistiques du catalogue ne peuvent pas être chargées pour le moment.');
     }
   }
   initCategoryChart();

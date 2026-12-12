@@ -136,7 +136,7 @@ def page_not_found(e):
 def internal_error(e):
     if request.path.startswith('/api/'):
         return jsonify({'error': 'Erreur interne du serveur'}), 500
-    return render_template('base.html', page='erreur'), 500
+    return render_template('erreur.html'), 500
 
 @app.errorhandler(413)
 def too_large(e):

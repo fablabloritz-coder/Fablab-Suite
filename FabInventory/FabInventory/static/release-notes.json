@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.19.3",
+      "date": "2026-12-12",
+      "title": "Données indisponibles avec retour sur place",
+      "notes": [
+        "Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.",
+        "Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent."
+      ]
+    },
+    {
       "version": "2.19.2",
       "date": "2026-12-11",
       "title": "Résolution d'adresses partagée",
@@ -323,39 +332,6 @@
         "Les scripts de test historiques sont regroupes dans tests/ et executes par la CI."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.1"
-    },
-    {
-      "version": "2.1.0",
-      "date": "2026-05-19",
-      "title": "Admin unifié et couverture du catalogue",
-      "notes": [
-        "Dashboard admin enrichi : 8 indicateurs (4 côté demandes, 4 côté inventaire) et alerte sur les scans de plus de 30 jours.",
-        "Nouvelle page /admin/masters avec barre de progression de la couverture du catalogue.",
-        "Badge « X/Y masters » sur chaque logiciel du catalogue pour voir où il est déjà installé.",
-        "Champ « Déjà présent » dans la fenêtre de demande, avec la couverture inventaire.",
-        "Portail professeur : badge « Déjà sur X poste(s) » et bouton désactivé si une demande est déjà en cours.",
-        "Barre latérale admin : section Inventaire avec le lien Masters, et liens Outils restaurés."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.0"
-    },
-    {
-      "version": "2.0.0",
-      "date": "2026-05-19",
-      "title": "Portail demandes logiciels - refonte majeure",
-      "notes": [
-        "Portail professeurs : accès via token UUID unique (sans mot de passe), catalogue logiciels, soumission de demandes.",
-        "Espace admin sécurisé : login/password, dashboard agrégé, gestion des demandes (statuts : Demande -> Validé -> En cours -> Installé -> Refusé).",
-        "Catalogue logiciels : CRUD complet (nom, catégorie, description, pack de base, actif/inactif).",
-        "Versions par logiciel : numéro, type de licence, gratuit pour l'éducation, URL de téléchargement.",
-        "Plugins/options par logiciel : sélectionnables par le professeur lors de la demande.",
-        "Guides / Wiki : éditeur Markdown par logiciel (guide principal, comptes/licences, dépannage JSON).",
-        "Gestion des professeurs : création, révocation, régénération de token, lien copiable.",
-        "Export PDF des demandes pour préparer les installations masters.",
-        "Anti-doublon : pas de deuxième demande en cours pour le même logiciel.",
-        "Données de départ : compte admin par défaut et pack de base (VLC, 7-Zip, SumatraPDF).",
-        "Migrations SQLite idempotentes : 8 nouvelles tables sans rupture de la base existante.",
-        "Navigation : lien Admin ajouté dans la barre de navigation de l'inventaire."
-      ]
     }
   ],
   "_source": "manuel"

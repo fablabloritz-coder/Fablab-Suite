@@ -154,6 +154,14 @@
         </label>
     </div>
 
+    {# Message global : une réponse illisible ou une panne réseau ne laisse
+       plus la page vide. Le bouton relance le chargement sans recharger. #}
+    <div id="dataUnavailable" class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mx-3 mb-3 d-none" role="alert">
+        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+        <span class="flex-grow-1"><strong>Données indisponibles.</strong> <span id="dataUnavailableMessage">Les données de cette page ne peuvent pas être chargées pour le moment.</span></span>
+        <button type="button" id="dataUnavailableRetry" class="btn btn-sm btn-outline-dark">Réessayer</button>
+    </div>
+
     {% block content %}{% endblock %}
 </main>
 
@@ -247,18 +255,59 @@ function escHtml(s) {
 // ========== Globals ==========
 let REF_DATA = null;
 let CURRENT_USER = safeGetItem('fabtrack_user', '');
+let _dataUnavailableRetry = null;
+
+// Message global « données indisponibles » : visible quand une réponse JSON
+// est illisible, absente ou en erreur. Le bouton retente le chargement sans
+// recharger la page ; le premier chargement réussi referme le message.
+function showDataUnavailable(retry, message) {
+    const box = document.getElementById('dataUnavailable');
+    if (!box) return;
+    _dataUnavailableRetry = retry;
+    const text = document.getElementById('dataUnavailableMessage');
+    if (text && message) text.textContent = message;
+    box.classList.remove('d-none');
+}
+
+function hideDataUnavailable() {
+    const box = document.getElementById('dataUnavailable');
+    if (box) box.classList.add('d-none');
+    _dataUnavailableRetry = null;
+}
+
+async function retryDataUnavailable() {
+    const retry = _dataUnavailableRetry;
+    const button = document.getElementById('dataUnavailableRetry');
+    if (!retry || !button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Chargement…';
+    try {
+        await retry();
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Réessayer';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const button = document.getElementById('dataUnavailableRetry');
+    if (button) button.addEventListener('click', retryDataUnavailable);
+});
 
 // ========== Load Reference Data ==========
 async function loadReferenceData() {
     try {
         const res = await fetch('/api/reference');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         REF_DATA = await res.json();
         populateUserSelect();
+        hideDataUnavailable();
         if (typeof onReferenceDataLoaded === 'function') {
             onReferenceDataLoaded();
         }
     } catch (err) {
-        console.error('Erreur chargement données:', err);
+        showDataUnavailable(loadReferenceData,
+            'Les données de référence ne peuvent pas être chargées pour le moment.');
     }
 }
 

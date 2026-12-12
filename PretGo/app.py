@@ -213,6 +213,38 @@ def page_not_found(e):
     return render_template('404.html'), 404
 
 
+# Page de secours : elle ne lit ni la base ni les réglages. Si la base est
+# injoignable, le modèle 500.html (qui étend base.html) ne peut pas s'afficher
+# et Flask renverrait sa page anglaise « Internal Server Error ».
+PAGE_500_MINIMALE = """<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erreur serveur — PretGo</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f8f9fa; color: #212529;
+       display: flex; min-height: 100vh; align-items: center;
+       justify-content: center; margin: 0; padding: 1rem; }
+main { background: #fff; border-radius: .5rem; padding: 2rem;
+       max-width: 32rem; box-shadow: 0 0 1rem rgba(0,0,0,.08); }
+h1 { margin-top: 0; font-size: 1.5rem; }
+a { display: inline-block; margin-top: 1rem; padding: .5rem 1rem;
+    background: #0d6efd; color: #fff; border-radius: .375rem;
+    text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>Erreur interne</h1>
+<p>Une erreur interne s'est produite. Veuillez réessayer dans un instant.</p>
+<p>Si le problème continue, contactez l'administrateur du FabLab.</p>
+<a href="/">Retour à l'accueil</a>
+</main>
+</body>
+</html>"""
+
+
 @app.errorhandler(500)
 def internal_error(e):
     import traceback
@@ -226,7 +258,14 @@ def internal_error(e):
             f.write(traceback.format_exc())
     except Exception:
         pass
-    return render_template('500.html'), 500
+    try:
+        return render_template('500.html'), 500
+    except Exception:
+        # La base est probablement illisible : afficher la page de secours
+        # plutôt que la page anglaise par défaut de Flask.
+        app.logger.exception("Page 500 indisponible, page de secours")
+        return PAGE_500_MINIMALE, 500, {
+            "Content-Type": "text/html; charset=utf-8"}
 
 
 # ============================================================

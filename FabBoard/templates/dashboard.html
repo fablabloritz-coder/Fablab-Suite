@@ -20,6 +20,14 @@
    (Slides, Paramètres, Médias) ; posé ici, sa pastille d'initiales
    restait collée sous le bandeau beta. #}
 
+<!-- Message global : une réponse JSON illisible laisse un écran vide. Le bouton
+     relance le chargement sans recharger la page. -->
+<div id="data-unavailable" class="data-unavailable" role="alert" hidden>
+    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+    <span><strong>Données indisponibles.</strong> Le tableau de bord ne peut pas charger ses données pour le moment.</span>
+    <button type="button" id="data-unavailable-retry" class="data-unavailable-retry">Réessayer</button>
+</div>
+
 <!-- Bandeau d'état manuel : non bloquant, au-dessus des slides et sous l'overlay prioritaire. -->
 <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
     <i class="bi bi-megaphone-fill" aria-hidden="true"></i>
