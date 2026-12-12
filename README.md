@@ -686,6 +686,20 @@ PYTHONPATH="$PWD/tests" .venv/bin/coverage run -m unittest $modules
 
 Le seuil de couverture (60 %) et les modules mesurés sont définis dans `pyproject.toml`.
 
+### Chasseur de bugs
+
+`tools/bug_hunter/` rejoue des gestes du lycée puis un singe sur les applications,
+et écrit un rapport Markdown trié en bloquant / gênant / cosmétique. Chaque
+application tourne sur une copie locale, avec une base neuve effacée à la fin ;
+aucun email n'est envoyé et aucun bug n'est corrigé.
+
+```bash
+.venv/bin/python tools/bug_hunter/hunter.py
+```
+
+Voir `tools/bug_hunter/README.md` pour les options et `tools/bug_hunter/rapport-*.md`
+pour le dernier passage.
+
 ### Smoke test des cinq applications
 
 `smoke_test_apps.py` démarre chaque application, vérifie sa page d'accueil et son manifeste
