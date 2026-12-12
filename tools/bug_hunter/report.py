@@ -82,6 +82,17 @@ def ecrire_rapport(h: Hunter, chemin: Path) -> Path:
     if not bugs:
         lignes += ["Aucun bug trouvé sur ce passage.", ""]
 
+    if h.passage.pannes:
+        lignes += ["## Pannes injectées (mode chaos)", ""]
+        lignes += [f"- {panne}" for panne in h.passage.pannes]
+        lignes += [
+            "",
+            "Une panne est « propre » quand l'écran explique l'incident, "
+            "que la base de test garde ses lignes et que la page repart "
+            "sans redémarrer l'application.",
+            "",
+        ]
+
     comparaison = h.passage.comparaison or {}
     if comparaison:
         lignes += [
@@ -138,6 +149,8 @@ def ecrire_rapport(h: Hunter, chemin: Path) -> Path:
             if bug.correctif:
                 lignes.append(
                     f"- **Correctif noté (non appliqué)** : {bug.correctif}")
+            if bug.commande:
+                lignes.append(f"- **Commande** : `{bug.commande}`")
             lignes.append("")
 
     lignes += ["## Ce qui n'a pas pu être testé", ""]
@@ -148,7 +161,7 @@ def ecrire_rapport(h: Hunter, chemin: Path) -> Path:
         "## Comment relancer",
         "",
         "```bash",
-        "python3 tools/bug_hunter/hunter.py",
+        h.passage.commande or "python3 tools/bug_hunter/hunter.py",
         "```",
         "",
         "Voir `tools/bug_hunter/README.md` pour les options et les "

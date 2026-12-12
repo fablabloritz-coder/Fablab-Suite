@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+{% block title %}Aperçu de l'import{% endblock %}
+
+{% block content %}
+<style>
+#btnAppliquer:disabled { opacity: .5; pointer-events: none; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="page-title mb-0">
+        <i class="bi bi-list-check text-primary"></i> Aperçu de l'import
+    </h1>
+    <a href="{{ url_for('personnes.importer_personnes') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Choisir un autre fichier
+    </a>
+</div>
+
+<div class="alert alert-primary d-flex gap-3 align-items-start">
+    <i class="bi bi-shield-check fs-4"></i>
+    <div>
+        <strong>La valeur actuelle est conservée par défaut.</strong>
+        Chaque différence est montrée sur sa propre ligne. Pour appliquer une
+        valeur de Pronote, choisissez <strong>« Prendre la valeur proposée »</strong>.
+        Sans choix, rien n'est modifié.
+        <div class="small mt-1">Source : {{ source }}</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4" id="recapCards">
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Modifications</div>
+                <div class="fs-3 fw-bold text-primary">{{ diff.counts.modifications }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Ajouts</div>
+                <div class="fs-3 fw-bold text-success">{{ diff.counts.ajouts }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Départs proposés</div>
+                <div class="fs-3 fw-bold text-warning">{{ diff.counts.departs }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Départs bloqués</div>
+                <div class="fs-3 fw-bold text-danger">{{ diff.counts.bloques }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Champs identiques</div>
+                <div class="fs-3 fw-bold text-secondary">{{ diff.counts.identiques }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body py-3">
+                <div class="text-muted small">Personnes lues</div>
+                <div class="fs-3 fw-bold">{{ diff.records|length }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if not diff.has_difference %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-check-circle-fill text-success display-4"></i>
+        <h2 class="h3 mt-3">Aucune différence</h2>
+        <p class="text-muted mb-3">
+            Les {{ diff.records|length }} personne(s) lue(s) sont déjà identiques
+            à la base. Rien à appliquer, rien n'a été modifié.
+        </p>
+        <a href="{{ url_for('personnes.personnes') }}" class="btn btn-primary">
+            <i class="bi bi-people"></i> Retour aux personnes
+        </a>
+    </div>
+</div>
+{% else %}
+
+{% if diff.volume_alerte %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle-fill"></i>
+    <strong>Beaucoup de départs proposés ({{ diff.departs|length }}).</strong>
+    Vérifiez que le fichier est complet avant de choisir « Tout prendre de Pronote ».
+</div>
+{% endif %}
+
+{% if diff.conflits %}
+<div class="alert alert-warning">
+    <h5 class="alert-heading"><i class="bi bi-people-fill"></i> Homonymes à vérifier</h5>
+    <p class="mb-2">
+        Plusieurs fiches locales portent le même nom. Aucun rapprochement ni
+        départ n'est appliqué automatiquement pour ces personnes.
+    </p>
+    <ul class="mb-0">
+        {% for row in diff.conflits %}
+        <li><strong>{{ row.prenom }} {{ row.nom }}</strong> — {{ row.reason }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if diff.bloques %}
+<div class="alert alert-danger">
+    <h5 class="alert-heading"><i class="bi bi-lock-fill"></i> Départs bloqués</h5>
+    <p class="mb-2">
+        Ces élèves ont encore un prêt en cours ou une réservation à venir.
+        Leur départ ne peut pas être appliqué. Le choix « prendre » est désactivé.
+    </p>
+    <ul class="mb-0">
+        {% for row in diff.bloques %}
+        <li>
+            <strong>{{ row.prenom }} {{ row.nom }}</strong> — {{ row.reason }}
+            {% if row.loans %}
+            <ul class="small">
+                {% for pret in row.loans %}
+                <li>
+                    Prêt : {{ pret.objet }}
+                    {% if pret.date %}(prêté le {{ pret.date[:10] }}){% endif %}
+                    {% if pret.retour %}— retour prévu le {{ pret.retour[:10] }}{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% if row.reservations %}
+            <ul class="small">
+                {% for reservation in row.reservations %}
+                <li>
+                    Réservation du {{ reservation.date[:10] }}
+                    {% if reservation.fin %}au {{ reservation.fin[:10] }}{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('personnes.appliquer_import') }}" id="formImport">
+    <input type="hidden" name="token" value="{{ token }}">
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="bi bi-sliders"></i> Choix des lignes</h5>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnToutGarder">
+                    <i class="bi bi-shield-check"></i> Tout garder
+                </button>
+                <button type="button" class="btn btn-sm btn-primary" id="btnToutPrendre">
+                    <i class="bi bi-cloud-download"></i> Tout prendre de Pronote
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSelectionGarder">
+                    Garder pour la sélection
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btnSelectionPrendre">
+                    Prendre pour la sélection
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="tableDiff">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:40px">
+                                <input type="checkbox" class="form-check-input" id="checkAll"
+                                       aria-label="Sélectionner toutes les lignes">
+                            </th>
+                            <th>Qui</th>
+                            <th>Champ</th>
+                            <th>Valeur actuelle</th>
+                            <th>Valeur Pronote</th>
+                            <th style="min-width:290px">Choix</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in diff.rows %}
+                        <tr class="{% if row.blocked %}table-danger{% elif row.kind == 'ajout' %}table-success{% elif row.kind == 'depart' %}table-warning{% endif %}"
+                            data-row="{{ loop.index0 }}">
+                            <td>
+                                <input type="checkbox" class="form-check-input ligne-check"
+                                       aria-label="Sélectionner {{ row.prenom }} {{ row.nom }}">
+                            </td>
+                            <td>
+                                <div class="fw-semibold">{{ row.prenom }} {{ row.nom }}</div>
+                                <div class="small text-muted">
+                                    {% if row.kind == 'ajout' %}
+                                    <span class="badge bg-success">Ajout</span>
+                                    {% elif row.kind == 'depart' %}
+                                    <span class="badge bg-warning text-dark">Départ</span>
+                                    {% if row.blocked %}
+                                    <span class="badge bg-danger">Bloqué</span>
+                                    {% endif %}
+                                    {% elif row.kind == 'conflit' %}
+                                    <span class="badge bg-danger">Conflit</span>
+                                    {% else %}
+                                    <span class="badge bg-primary">Modification</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                <strong>{{ row.label }}</strong>
+                                {% if row.custom_name %}
+                                <div class="small text-muted">Champ personnalisé</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.kind == 'ajout' %}
+                                <span class="text-muted">— (personne absente)</span>
+                                {% else %}
+                                <span class="valeur-actuelle">{{ row.current or '(vide)' }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.kind == 'ajout' %}
+                                <div><strong>{{ row.proposed }}</strong></div>
+                                <div class="small text-muted">
+                                    La fiche sera créée avec les valeurs du fichier.
+                                </div>
+                                {% else %}
+                                <span class="valeur-proposee">{{ row.proposed or '(vide)' }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.kind == 'conflit' %}
+                                <span class="text-danger">
+                                    <i class="bi bi-person-exclamation"></i>
+                                    Rapprochement manuel nécessaire
+                                </span>
+                                {% else %}
+                                <div class="form-check">
+                                    <input class="form-check-input choix-radio" type="radio"
+                                           name="choix_{{ row.key }}"
+                                           id="garder_{{ loop.index }}"
+                                           value="garder"
+                                           data-kind="{{ row.kind }}"
+                                           {% if not row.take_by_default or row.blocked %}checked{% endif %}>
+                                    <label class="form-check-label" for="garder_{{ loop.index }}">
+                                        {% if row.kind == 'ajout' %}
+                                        Ne pas ajouter
+                                        {% elif row.kind == 'depart' %}
+                                        Garder actif
+                                        {% else %}
+                                        Garder
+                                        {% endif %}
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input choix-radio" type="radio"
+                                           name="choix_{{ row.key }}"
+                                           id="prendre_{{ loop.index }}"
+                                           value="prendre"
+                                           data-kind="{{ row.kind }}"
+                                           {% if row.take_by_default and not row.blocked %}checked{% endif %}
+                                           {% if row.blocked %}disabled{% endif %}>
+                                    <label class="form-check-label" for="prendre_{{ loop.index }}">
+                                        {% if row.kind == 'ajout' %}
+                                        Ajouter
+                                        {% elif row.kind == 'depart' %}
+                                        Désactiver
+                                        {% else %}
+                                        Prendre
+                                        {% endif %}
+                                    </label>
+                                </div>
+                                {% if row.blocked %}
+                                <div class="small text-danger mt-1">
+                                    <i class="bi bi-lock-fill"></i> {{ row.reason }}
+                                </div>
+                                {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="mb-1"><i class="bi bi-clipboard-check"></i> Récapitulatif avant application</h5>
+                <div id="recapChoix" class="text-muted">
+                    <strong id="nbPrendre">0</strong> ligne(s) seront appliquées,
+                    <strong id="nbGarder">0</strong> resteront identiques.
+                    {{ diff.counts.identiques }} champ(s) sont déjà identiques.
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('personnes.importer_personnes') }}"
+                   class="btn btn-outline-secondary btn-lg">
+                    <i class="bi bi-x-lg"></i> Annuler
+                </a>
+                <button type="submit" class="btn btn-success btn-lg" id="btnAppliquer">
+                    <i class="bi bi-check2-circle"></i> Appliquer les choix
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+{% endif %}
+
+{% if journal %}
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-clock-history text-secondary"></i> Dernières importations</h5>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Source</th>
+                    <th>Ajouts</th>
+                    <th>Modifications</th>
+                    <th>Départs</th>
+                    <th>Bloqués</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in journal %}
+                <tr>
+                    <td>{{ entry.ligne.applied_at }}</td>
+                    <td>{{ entry.ligne.source }}</td>
+                    <td>{{ entry.ligne.ajouts }}</td>
+                    <td>{{ entry.ligne.modifications }}</td>
+                    <td>{{ entry.ligne.desactivations }}</td>
+                    <td>{% if entry.ligne.bloques %}<span class="text-danger">{{ entry.ligne.bloques }}</span>{% else %}0{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+    const radios = Array.from(document.querySelectorAll('.choix-radio'));
+    const rows = Array.from(document.querySelectorAll('tr[data-row]'));
+    const btnAppliquer = document.getElementById('btnAppliquer');
+    const nbPrendre = document.getElementById('nbPrendre');
+    const nbGarder = document.getElementById('nbGarder');
+
+    function updateRecap() {
+        let prendre = 0;
+        radios.forEach(function (radio) {
+            if (radio.checked && radio.value === 'prendre') prendre += 1;
+        });
+        const actionnables = rows.filter(function (row) {
+            return row.querySelector('.choix-radio');
+        });
+        const garder = actionnables.length - prendre;
+        if (nbPrendre) nbPrendre.textContent = prendre;
+        if (nbGarder) nbGarder.textContent = garder;
+        if (btnAppliquer) {
+            btnAppliquer.disabled = prendre === 0;
+            btnAppliquer.classList.toggle('disabled', prendre === 0);
+        }
+    }
+
+    function setRows(selection, value) {
+        rows.forEach(function (row) {
+            const check = row.querySelector('.ligne-check');
+            if (selection && (!check || !check.checked)) return;
+            const radio = row.querySelector('.choix-radio[value="' + value + '"]');
+            if (radio && !radio.disabled) radio.checked = true;
+        });
+        updateRecap();
+    }
+
+    radios.forEach(function (radio) { radio.addEventListener('change', updateRecap); });
+    const checkAll = document.getElementById('checkAll');
+    if (checkAll) {
+        checkAll.addEventListener('change', function () {
+            document.querySelectorAll('.ligne-check').forEach(function (check) {
+                check.checked = checkAll.checked;
+            });
+        });
+    }
+
+    const actions = [
+        ['btnToutGarder', false, 'garder'],
+        ['btnToutPrendre', false, 'prendre'],
+        ['btnSelectionGarder', true, 'garder'],
+        ['btnSelectionPrendre', true, 'prendre']
+    ];
+    actions.forEach(function (action) {
+        const button = document.getElementById(action[0]);
+        if (button) {
+            button.addEventListener('click', function () {
+                setRows(action[1], action[2]);
+            });
+        }
+    });
+
+    updateRecap();
+})();
+</script>
+{% endblock %}

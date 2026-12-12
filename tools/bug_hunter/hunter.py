@@ -24,6 +24,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 from core import Hunter, LimiteAtteinte, SPECS  # noqa: E402
+import chaos  # noqa: E402
 import scenarios  # noqa: E402
 from report import ecrire_rapport  # noqa: E402
 
@@ -99,8 +100,13 @@ def main() -> int:
              f"(défaut : {','.join(ORDRE_APPS)}).",
     )
     parser.add_argument(
-        "--modes", default="utilisateur,singe",
-        help="Modes : utilisateur, singe (défaut : les deux).",
+        "--modes", default="utilisateur,singe,chaos",
+        help="Modes : utilisateur, singe, chaos (défaut : les trois).",
+    )
+    parser.add_argument(
+        "--chaos", default=",".join(chaos.PANNES),
+        help="Pannes du mode chaos, séparées par des virgules "
+             f"(défaut : {','.join(chaos.PANNES)}).",
     )
     parser.add_argument(
         "--max-bugs", type=int, default=20,
@@ -137,6 +143,20 @@ def main() -> int:
     if inconnues:
         parser.error(f"application(s) inconnue(s) : {', '.join(inconnues)}")
     modes = _liste(args.modes)
+    modes_inconnus = [
+        mode for mode in modes
+        if mode not in ("utilisateur", "singe", "chaos")
+    ]
+    if modes_inconnus:
+        parser.error(
+            f"mode(s) inconnu(s) : {', '.join(modes_inconnus)}")
+    pannes = [nom for nom in _liste(args.chaos) if nom in chaos.FONCTIONS]
+    pannes_inconnues = [
+        nom for nom in _liste(args.chaos) if nom not in chaos.FONCTIONS
+    ]
+    if pannes_inconnues:
+        parser.error(
+            f"panne(s) inconnue(s) : {', '.join(pannes_inconnues)}")
     if not apps:
         parser.error("aucune application à parcourir")
     largeurs = [int(v) for v in _liste(args.largeurs)] or list(LARGEURS_DEFAUT)
@@ -196,6 +216,22 @@ def main() -> int:
                                 except Exception as erreur:
                                     h.note_limite(
                                         f"Singe {app} interrompu : {erreur}")
+                            if "chaos" in modes and pannes:
+                                h.passage.scenarios.append(
+                                    f"{app}@{largeur}:chaos")
+                                try:
+                                    chaos.passage(
+                                        h,
+                                        random.Random(
+                                            args.graine + largeur
+                                            + sum(map(ord, app))),
+                                        pannes,
+                                    )
+                                except LimiteAtteinte:
+                                    raise
+                                except Exception as erreur:
+                                    h.note_limite(
+                                        f"Chaos {app} interrompu : {erreur}")
                         finally:
                             h.fermer_app()
             finally:
@@ -212,6 +248,13 @@ def main() -> int:
         h.passage.fin = h.horodatage()
         if args.comparer:
             h.passage.comparaison = comparer(args.comparer, h)
+        h.passage.commande = (
+            "python3 tools/bug_hunter/hunter.py "
+            f"--apps {','.join(h.passage.apps)} "
+            f"--modes {','.join(h.passage.modes)} "
+            f"--graine {h.passage.graine} "
+            f"--largeurs {','.join(str(v) for v in h.passage.viewports)}"
+        )
         chemin = ecrire_rapport(h, sortie)
         print(f"[chasseur] {len(h.findings)} bug(s) — rapport : {chemin}")
         for bug in h.findings:
