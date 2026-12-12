@@ -117,11 +117,13 @@ Une panne est « propre » quand l'écran explique l'incident, que la base de te
 
 Trois écrans de panne ne répondaient pas au critère « ça plante proprement ». Ils sont corrigés sur des branches visant `beta`, avec un test chacune ; les versions, tags et releases n'ont pas été touchés.
 
-| Bug | Application | Correction | Capture après correction |
-|---|---|---|---|
-| Page 500 anglaise quand la base est illisible | PretGo | Page de secours sans accès base ni réglages | [pretgo-500.png](captures/2026-12-12-chaos/fixes/pretgo-500.png) |
-| Page 500 vide (en-tête et pied de page seuls) | FabTrack | Modèle `erreur.html` avec message et retour | [fabtrack-500.png](captures/2026-12-12-chaos/fixes/fabtrack-500.png) |
-| Page 500 vide (en-tête et pied de page seuls) | FabBoard | Modèle `erreur.html` avec message et retour | [fabboard-500.png](captures/2026-12-12-chaos/fixes/fabboard-500.png) |
+| Bug | Application | Correction | PR | Capture après correction |
+|---|---|---|---|---|
+| Page 500 anglaise quand la base est illisible | PretGo | Page de secours sans accès base ni réglages | [#319](https://github.com/fablabloritz-coder/Fablab-Suite/pull/319) | [pretgo-500.png](captures/2026-12-12-chaos/fixes/pretgo-500.png) |
+| Page 500 vide (en-tête et pied de page seuls) | FabTrack | Modèle `erreur.html` avec message et retour | [#317](https://github.com/fablabloritz-coder/Fablab-Suite/pull/317) | [fabtrack-500.png](captures/2026-12-12-chaos/fixes/fabtrack-500.png) |
+| Page 500 vide (en-tête et pied de page seuls) | FabBoard | Modèle `erreur.html` avec message et retour | [#318](https://github.com/fablabloritz-coder/Fablab-Suite/pull/318) | [fabboard-500.png](captures/2026-12-12-chaos/fixes/fabboard-500.png) |
+
+Le mode chaos et ce rapport sont dans la PR [#316](https://github.com/fablabloritz-coder/Fablab-Suite/pull/316).
 
 Rejeu de chaque panne après correction :
 
