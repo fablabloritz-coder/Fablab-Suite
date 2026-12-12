@@ -13,7 +13,8 @@
         "Un départ avec un prêt en cours ou une réservation à venir reste bloqué et la liste des prêts concernés est affichée.",
         "Après application, un compte rendu et une trace détaillée sont conservés ; la classe historique des prêts n'est pas modifiée.",
         "Si Pronote est illisible, aucune ligne n'est appliquée et la cause est affichée."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.33.15"
     },
     {
       "version": "1.33.14",
