@@ -163,6 +163,11 @@ function set_connection_status(text, connected) {
   document.getElementById("connectionDot").className =
     "status-dot " + (connected ? "text-success" : "text-danger");
   sshConnected = !!connected;
+  // Le backend ne connecte qu'en mode Serveur SSH : l'etat lu avant la
+  // connexion peut encore dire « local ». Sans cette ligne, la section des
+  // alertes croyait le mode Local et restait sur « Connecte-toi » alors que
+  // le webhook etait bien enregistre sur le serveur.
+  if (connected) currentMode = "ssh";
   refreshModeUI();
   refreshSuiteAdminState();
   // Etats de la carte Sauvegarde : lecture des la connexion ; a la
@@ -2295,8 +2300,10 @@ async function refreshSimpleBackupAlerts() {
   document.getElementById("simpleNotifyPrefix").value = notify.prefix || "";
   document.getElementById("simpleNotifySuffix").value = notify.suffix || "";
   const champWebhook = document.getElementById("simpleNotifyWebhook");
-  if (champWebhook && webhook) {
-    champWebhook.placeholder = "Webhook déjà enregistré — laisser vide pour le garder";
+  if (champWebhook) {
+    champWebhook.placeholder = webhook
+      ? "Webhook déjà enregistré — laisser vide pour le garder"
+      : "https://discord.com/api/webhooks/...";
   }
   const champEmail = document.getElementById("simpleNotifyEmail");
   if (champEmail && email) {
@@ -2320,16 +2327,31 @@ async function refreshSimpleBackupAlerts() {
       "Configuration des alertes non lue : " + notify.error,
       "text-danger"
     );
-  } else if (canal === "none") {
-    simpleNotifyResult("Aucune alerte n'est configurée pour le moment.", "text-muted");
   } else {
-    simpleNotifyResult(
-      canal === "discord"
-        ? "Un webhook Discord est déjà enregistré."
-        : "Une adresse e-mail est déjà enregistrée.",
-      "text-muted"
-    );
+    const enregistre = notifySavedState(notify);
+    simpleNotifyResult(enregistre.text, enregistre.ok ? "text-success" : "text-muted");
   }
+}
+
+// Une seule phrase pour dire ce que le serveur a enregistre. Elle ne contient
+// jamais l'adresse du webhook : le mode simple et la fenetre avancee lisent
+// exactement le meme texte.
+function notifySavedState(notify) {
+  const etat = notify || {};
+  if (etat.webhook) {
+    const format = NOTIFY_FORMAT_LABELS[etat.format] || "JSON générique";
+    return {
+      ok: true,
+      text:
+        format === "Discord" || format === "Slack"
+          ? `✓ Webhook ${format} enregistré sur le serveur.`
+          : "✓ Webhook enregistré sur le serveur (format JSON générique).",
+    };
+  }
+  if (etat.email) {
+    return { ok: true, text: "✓ Adresse e-mail enregistrée sur le serveur." };
+  }
+  return { ok: false, text: "Aucune alerte enregistrée sur le serveur." };
 }
 
 async function simpleNotifyPreview() {
@@ -2427,6 +2449,22 @@ async function simpleSaveBackupSettings() {
     reponse = { error: String(e) };
   }
   if (bouton) bouton.disabled = false;
+  const sansAlerte = !payload.enabled || payload.channel === "none";
+  if (reponse && reponse.error && reponse.saved) {
+    // L'alerte est enregistree, seule une heure a echoue : le dire clairement,
+    // sinon l'operateur croit que le webhook a ete perdu.
+    const libelle = reponse.timer_service === "verify" ? "contrôle" : "sauvegarde";
+    simpleBackupResult(
+      (sansAlerte
+        ? "Enregistré : aucune alerte ne sera envoyée. "
+        : "Enregistré : les alertes sont gardées sur le serveur. ") +
+        `Seule l'heure de ${libelle} n'a pas pu être réglée : ${reponse.error}`,
+      "text-warning"
+    );
+    await refreshSimpleBackupAlerts();
+    refreshSimpleRepairs();
+    return;
+  }
   if (!reponse || reponse.error) {
     simpleBackupResult(
       "Enregistrement impossible : " + ((reponse && reponse.error) || "réponse vide"),
@@ -2434,7 +2472,6 @@ async function simpleSaveBackupSettings() {
     );
     return;
   }
-  const sansAlerte = !payload.enabled || payload.channel === "none";
   simpleBackupResult(
     sansAlerte
       ? "Enregistré. Aucune alerte ne sera envoyée."
@@ -4458,7 +4495,14 @@ function appendNotifySettings(zone) {
     "L'aperçu et le test utilisent les valeurs affichées ici, même avant " +
     "l'enregistrement. Enregistre pour que les alertes automatiques les utilisent aussi.";
 
-  zone.append(actions, apercu, resultatTest, noteApercu);
+  // Ce que le serveur a enregistre, en clair et sans l'adresse : la ligne est
+  // relue a chaque ouverture de la fenetre et a chaque connexion.
+  const etatEnregistre = document.createElement("p");
+  etatEnregistre.className = "health-config-saved small mt-2 mb-0";
+  etatEnregistre.id = "healthNotifySavedState";
+  etatEnregistre.textContent = "Lecture de la configuration enregistrée...";
+
+  zone.append(actions, apercu, resultatTest, etatEnregistre, noteApercu);
 
   const url = document.getElementById("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL");
   if (url) url.addEventListener("input", autoDetectNotifyFormat);
@@ -4518,6 +4562,10 @@ async function fillNotifySettings() {
     // configuration enregistree.
     notifySettingsLoaded = false;
     updateNotifyFormatHint();
+    renderNotifySavedState(
+      "Configuration enregistrée non lue sur le serveur.",
+      "text-danger"
+    );
     const aide = document.getElementById("healthNotifyFormatHint");
     if (aide) {
       aide.textContent =
@@ -4565,7 +4613,20 @@ async function fillNotifySettings() {
     selectMention.disabled = mentionValue === "none";
   }
   updateNotifyFormatHint();
+  const enregistre = notifySavedState(etat);
+  renderNotifySavedState(
+    enregistre.text,
+    enregistre.ok ? "text-success" : "text-muted"
+  );
   enableNotifyActions();
+}
+
+function renderNotifySavedState(texte, classe) {
+  const el = document.getElementById("healthNotifySavedState");
+  if (!el) return;
+  el.className =
+    "health-config-saved small mt-2 mb-0" + (classe ? " " + classe : "");
+  el.textContent = texte;
 }
 
 function enableNotifyActions() {
@@ -5907,6 +5968,9 @@ function applyBackendState(state) {
     new bootstrap.Tab(document.getElementById("sshTab")).show();
   }
   refreshModeUI();
+  // La connexion peut arriver avant cette lecture d'etat : la section des
+  // alertes est alors relue ici, sinon elle garde le texte du rendu initial.
+  if (sshConnected) refreshSimpleBackupAlerts();
 }
 
 /* ─── Compte admin partage des cinq applications ─── */

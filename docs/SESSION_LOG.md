@@ -6,6 +6,56 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.42 : le webhook enregistré reste visible après relance
+
+**Objectif** : Steven a signalé qu'un webhook Discord enregistré dans
+« Alertes de sauvegarde » n'apparaissait plus comme enregistré après un
+redémarrage du centre de contrôle.
+
+**Cause exacte**
+- Le webhook était bien écrit dans `fabsuite-ubuntu.env` et bien relu par
+  `notify-status`. Deux `FabSuiteBackend` neufs sur une fausse installation le
+  prouvent (`tests/test_webhook_persistance.py`). Le serveur n'était pas en
+  cause.
+- La section restait figée sur « Connecte-toi au serveur pour régler les
+  alertes. » : `refreshSimpleBackupAlerts` n'était appelée qu'à la connexion,
+  et seulement si `currentMode !== "local"`. La page garde sa propre copie du
+  mode, initialisée à « local » et jamais mise à jour par la connexion. Quand
+  la connexion arrivait avant la lecture de l'état, la section ne relisait
+  jamais le serveur.
+- Second défaut : `simple_save_backup_settings` écrit l'environnement **puis**
+  règle les deux timers. Un timer en échec (sudo absent, par exemple) rendait
+  « Enregistrement impossible », alors que le webhook était gardé.
+
+**Fait**
+- `web/js/app.js` : la connexion fixe `currentMode = "ssh"` (le backend ne
+  connecte qu'en mode SSH) ; `applyBackendState` relit la section quand la
+  connexion est déjà là ; une seule phrase `notifySavedState` :
+  « ✓ Webhook Discord enregistré sur le serveur. », « ✓ Adresse e-mail
+  enregistrée sur le serveur. » ou « Aucune alerte enregistrée sur le
+  serveur. ». Le mode simple et la fenêtre « Canaux d'alerte » lisent le même
+  texte (nouvelle ligne `healthNotifySavedState`) ; l'adresse n'est jamais
+  affichée ni journalisée.
+- `fabsuite_ssh_gui.py` : résultat partiel honnête quand un timer échoue
+  (`saved: True`, `timer_error`, `timer_service`). L'écran dit « Enregistré :
+  les alertes sont gardées sur le serveur. Seule l'heure de … n'a pas pu être
+  réglée : … ».
+- Tests : `tests/test_webhook_persistance.py` (deux backends neufs, vrai
+  helper : le webhook est relu ; le bouton Enregistrer garde le webhook même
+  si le timer échoue ; l'adresse ne finit ni dans le journal ni dans une ligne
+  de commande), scénarios JS `connexion_avant_etat`, `enregistrement_partiel`
+  et `avance_etat` dans `tests/js/simple_backup_check.js`, test du résultat
+  partiel côté backend.
+- Captures : `avant-` et `apres-webhook-connecte-{simple,avance}-{1440,390}.png`
+  dans `docs/captures/gui-mode-simple/`.
+- Version GUI 2.41 -> 2.42, cache du lanceur 43 -> 44.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni contre un vrai webhook Discord : la
+  connexion SSH et le fichier d'environnement sont simulés, le helper est le
+  vrai.
+
+
 ## 2026-12-13 — GUI 2.41 : le compte admin des cinq apps depuis le centre de contrôle
 
 **Objectif** : créer ou réinitialiser le compte admin partagé des cinq apps

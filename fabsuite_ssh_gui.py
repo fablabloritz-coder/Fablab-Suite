@@ -6173,9 +6173,16 @@ exit 0
         for service, (heure, _calendrier) in heures.items():
             resultat = self.health_set_timer(service, heure)
             if resultat.get("error"):
+                # Le fichier d'environnement est deja ecrit : l'alerte est
+                # gardee. `saved` le dit explicitement, pour que l'ecran
+                # n'annonce pas un enregistrement perdu alors que seul un
+                # timer a echoue.
                 return {
                     "ok": False,
+                    "saved": True,
                     "error": resultat["error"],
+                    "timer_error": resultat["error"],
+                    "timer_service": service,
                     "notify": enregistrement,
                     "parts": parts,
                 }

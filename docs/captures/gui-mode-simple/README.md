@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.41)
+# Captures — centre de contrôle (GUI 2.42)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -28,6 +28,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
+| `avant-webhook-connecte-simple-1440.png` | Avant 2.42 : le webhook est sur le serveur, mais la section reste sur « Connecte-toi au serveur pour régler les alertes. » (la connexion arrive avant la lecture de l'état). |
+| `apres-webhook-connecte-simple-1440.png` | Après 2.42 : « ✓ Webhook Discord enregistré sur le serveur. », sans afficher l'adresse. |
+| `avant-webhook-connecte-avance-1440.png` | Avant 2.42 : la fenêtre « Canaux d'alerte » ne dit pas ce qui est enregistré. |
+| `apres-webhook-connecte-avance-1440.png` | Après 2.42 : la même phrase en vert dans la fenêtre, l'URL restant masquée. |
+| `avant-webhook-connecte-simple-390.png` | Les deux états ci-dessus, téléphone 390 px. |
+| `apres-webhook-connecte-simple-390.png` | Après 2.42 sur téléphone : la phrase et le placeholder restent lisibles. |
+| `avant-webhook-connecte-avance-390.png` | La fenêtre avant 2.42 sur téléphone. |
+| `apres-webhook-connecte-avance-390.png` | La fenêtre après 2.42 sur téléphone. |
 | `apres-compte-admin-simple-1440.png` | Après 2.41 : carte « Compte admin » en mode simple, après un clic, mot de passe affiché une seule fois dans une zone sélectionnable. |
 | `apres-compte-admin-avance-1440.png` | Après 2.41 : la même carte en mode santé, avant le clic. L'avant est `apres-mode-simple-1440.png`, sans la carte. |
 | `apres-premier-ecran-choix-390.png` | Les deux choix sur téléphone. |

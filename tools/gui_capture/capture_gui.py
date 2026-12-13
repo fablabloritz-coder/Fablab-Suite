@@ -58,6 +58,9 @@ window.eel = new Proxy({}, {
       if (nom === "simple_backup_settings") {
         return Promise.resolve(window.__eelBackupSettings || {});
       }
+      if (nom === "notify_status") {
+        return Promise.resolve(window.__eelNotifyStatus || {});
+      }
       if (nom === "notify_preview") {
         return Promise.resolve(window.__eelNotifyPreview || {});
       }

@@ -34,6 +34,7 @@ DYNAMIQUES = {
     "healthNotifyPrefix",
     "healthNotifyPreview",
     "healthNotifyPreviewBtn",
+    "healthNotifySavedState",
     "healthNotifySuffix",
     "healthNotifyTest",
     "healthNotifyTestResult",
