@@ -2940,7 +2940,7 @@ run_import_tls_certificate() {
   if [[ -f "${dossier}/cert.pem" ]]; then
     cp -p "${dossier}/cert.pem" "${dossier}/cert.pem.bak-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
   fi
-  if ! install -m 0644 "$cert" "${dossier}/cert.pem"; then
+  if ! install -m 0640 "$cert" "${dossier}/cert.pem"; then
     echo "[https-local] ERROR: le certificat n'a pas pu être installé dans deploy/caddy/custom." >&2
     return 1
   fi

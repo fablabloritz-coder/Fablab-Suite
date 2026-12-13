@@ -63,7 +63,7 @@ class CertificatLocalTest(unittest.TestCase):
     def test_permissions_et_fichiers(self):
         self._generer(noms=["serveur-local"])
         self.assertEqual(stat.S_IMODE((self.dir / "key.pem").stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE((self.dir / "cert.pem").stat().st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE((self.dir / "cert.pem").stat().st_mode), 0o640)
         self.assertEqual(stat.S_IMODE(self.dir.stat().st_mode), 0o700)
         self.assertTrue((self.dir / "names.json").is_file())
 
@@ -278,6 +278,7 @@ class ImportHelperTest(unittest.TestCase):
             key = install / "deploy" / "caddy" / "custom" / "key.pem"
             self.assertTrue(cert.is_file())
             self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(cert.stat().st_mode), 0o640)
             self.assertTrue((source / "cert.pem").is_file())
 
     def test_statut_du_helper_ne_rend_pas_la_cle(self):
