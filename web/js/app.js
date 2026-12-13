@@ -2627,6 +2627,7 @@ function renderSimpleSetup() {
     note.textContent = texte;
     note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
   }
+  renderSimpleHttpsLocal();
 }
 
 async function refreshSimpleSetup() {
@@ -2647,6 +2648,7 @@ async function refreshSimpleSetup() {
   }
   renderSimpleSetup();
   renderSimpleAddresses();
+  renderSimpleHttpsLocal();
   renderSimpleStatus(analyseSimple(lastHealthReport));
 }
 
@@ -2706,6 +2708,113 @@ function renderSimpleAddresses() {
     }
     liste.appendChild(ligne);
   });
+}
+
+// Etat du certificat local : empreinte, noms couverts et explication honnete
+// de l'avertissement du navigateur. Aucune cle privee n'arrive ici.
+function renderSimpleHttpsLocal() {
+  const bloc = document.getElementById("simpleHttpsPanel");
+  if (!bloc) return;
+  const plan = simplePlan;
+  const tls = (plan && plan.tls) || {};
+  const choisi = simpleChoixExposition() === "https-local";
+  const enregistre = Boolean(plan && plan.ok && plan.exposition === "https-local");
+  if (!choisi && !enregistre) {
+    bloc.classList.add("d-none");
+    return;
+  }
+  bloc.classList.remove("d-none");
+
+  const badge = document.getElementById("simpleHttpsBadge");
+  const lead = document.getElementById("simpleHttpsLead");
+  const empreinte = document.getElementById("simpleHttpsFingerprint");
+  const noms = document.getElementById("simpleHttpsNames");
+  const fin = document.getElementById("simpleHttpsExpiry");
+  const renouvellement = document.getElementById("simpleHttpsRenew");
+  const retour = document.getElementById("simpleHttpsToHttp");
+  if (retour) retour.classList.toggle("d-none", !enregistre);
+
+  if (!enregistre) {
+    if (badge) {
+      badge.textContent = "À préparer";
+      badge.className = "simple-https-badge simple-https-badge--wait";
+    }
+    if (lead) {
+      lead.textContent =
+        "Le certificat sera fabriqué quand vous cliquerez sur Appliquer les choix. " +
+        "Il vaudra pour localhost, l'adresse IP et le nom de ce serveur. " +
+        "Les adresses ci-dessus restent en HTTP jusqu'à cette application.";
+    }
+    if (empreinte) empreinte.textContent = "Disponible après l'installation";
+    if (noms) noms.textContent = "localhost, adresse IP et nom du serveur";
+    if (fin) fin.textContent = "Disponible après l'installation";
+    if (renouvellement) {
+      renouvellement.textContent =
+        "Le renouvellement sera automatique : le serveur vérifiera le certificat chaque jour.";
+    }
+    return;
+  }
+
+  if (tls.configured) {
+    if (badge) {
+      badge.textContent = tls.renew_now ? "À renouveler" : "Actif";
+      badge.className =
+        "simple-https-badge " +
+        (tls.renew_now ? "simple-https-badge--wait" : "simple-https-badge--ok");
+    }
+    if (lead) {
+      lead.textContent =
+        tls.mode === "custom"
+          ? "Votre établissement a fourni ce certificat. Il est installé et Caddy l'utilise."
+          : "Le certificat est fabriqué par ce serveur. Il n'est pas reconnu d'avance par les navigateurs : l'avertissement est normal.";
+    }
+    if (empreinte) {
+      empreinte.textContent = tls.fingerprint || "Non disponible";
+    }
+    if (noms) {
+      noms.textContent = Array.isArray(tls.names) && tls.names.length
+        ? tls.names.join(", ")
+        : "localhost, adresse IP et nom du serveur";
+    }
+    if (fin) {
+      fin.textContent = tls.end_date
+        ? `${tls.end_date} (${tls.days_left} jour${tls.days_left > 1 ? "s" : ""} restant${tls.days_left > 1 ? "s" : ""})`
+        : "Non disponible";
+    }
+    if (renouvellement) {
+      if (tls.mode === "custom") {
+        renouvellement.textContent =
+          "Le renouvellement de ce certificat reste à la charge de l'établissement.";
+      } else if (tls.timer) {
+        renouvellement.textContent =
+          "Renouvellement automatique activé : le serveur vérifie le certificat chaque jour et le renouvelle avant la fin, sans redémarrer les applications.";
+      } else {
+        renouvellement.textContent =
+          "Le renouvellement automatique n'est pas encore armé. Ajoute le mot de passe administrateur dans les options avancées, puis applique de nouveau le choix HTTPS.";
+      }
+    }
+  } else {
+    if (badge) {
+      badge.textContent = "Non installé";
+      badge.className = "simple-https-badge simple-https-badge--ko";
+    }
+    if (lead) {
+      lead.textContent =
+        tls.error ||
+        "Le certificat n'est pas encore fabriqué. Cliquez sur Appliquer les choix pour le préparer.";
+    }
+    if (empreinte) empreinte.textContent = "Non disponible";
+    if (fin) fin.textContent = "Non disponible";
+  }
+}
+
+function revenirHttpLocal() {
+  if (simpleRunning) return;
+  const radio = document.getElementById("simpleExpoLocal");
+  if (radio) radio.checked = true;
+  renderSimpleSetup();
+  renderSimpleHttpsLocal();
+  runSimpleInstallUpdate();
 }
 
 function copierAdresses() {
@@ -3747,6 +3856,12 @@ function noteModeInstallation() {
       "certificat restent à ta charge."
     );
   }
+  if (expositionMode === "https-local") {
+    return (
+      "HTTPS local : le serveur fabrique et renouvelle le certificat. " +
+      "Le certificat de l'établissement ci-dessous est facultatif."
+    );
+  }
   const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
   const domaine = entree ? (entree.value || "").trim() : "";
   if (domaine) {
@@ -3767,9 +3882,128 @@ function appliquerModeInstallation() {
     bouton.setAttribute("aria-pressed", actif ? "true" : "false");
   });
   montrerBloc(document.getElementById("healthConfigDomaineBloc"), expositionMode === "domaine");
+  montrerBloc(
+    document.getElementById("healthConfigTlsCustom"),
+    expositionMode === "https-local"
+  );
   montrerBloc(document.getElementById("healthConfigOidcFields"), connexionMode === "sso");
   const note = document.getElementById("healthConfigModeNote");
   if (note) note.textContent = noteModeInstallation();
+}
+
+/** Certificat de l'établissement : deux fichiers envoyés au serveur.
+ *  La clé part par SFTP et n'est jamais lue, affichée ni journalisée. */
+function appendCustomTlsField(zone) {
+  const bloc = document.createElement("div");
+  bloc.className = "health-config-field health-mode-block";
+  bloc.id = "healthConfigTlsCustom";
+
+  const titre = document.createElement("div");
+  titre.className = "health-config-key mt-2";
+  titre.textContent =
+    "Certificat de l'établissement (facultatif) : remplace le certificat fabriqué par le serveur.";
+  bloc.appendChild(titre);
+
+  [
+    ["cert", "Certificat (PEM)", "healthTlsCertPath"],
+    ["key", "Clé privée (PEM)", "healthTlsKeyPath"],
+  ].forEach(([genre, libelle, id]) => {
+    const groupe = document.createElement("div");
+    groupe.className = "health-config-field";
+    const etiquette = document.createElement("label");
+    etiquette.textContent = libelle;
+    etiquette.htmlFor = id;
+    const entree = document.createElement("input");
+    entree.className = "form-control form-control-sm";
+    entree.id = id;
+    entree.type = "text";
+    entree.autocomplete = "off";
+    entree.placeholder = "Chemin sur ce poste";
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "btn btn-outline-secondary btn-sm mt-1";
+    bouton.textContent = "Choisir le fichier";
+    bouton.addEventListener("click", async () => {
+      try {
+        const reponse = await eel.choose_tls_file(genre)();
+        if (reponse && reponse.path) entree.value = reponse.path;
+        else if (reponse && reponse.error) {
+          show_alert("Fichier non choisi", reponse.error);
+        }
+      } catch (e) {
+        show_alert("Fichier non choisi", "Erreur : " + e);
+      }
+    });
+    groupe.append(etiquette, entree, bouton);
+    bloc.appendChild(groupe);
+  });
+
+  const aide = document.createElement("div");
+  aide.className = "health-config-key";
+  aide.textContent =
+    "Le certificat et sa clé doivent aller ensemble. Ils sont envoyés au serveur, " +
+    "puis Caddy les utilise. La clé n'est jamais affichée ni écrite dans le journal.";
+  bloc.appendChild(aide);
+
+  const importer = document.createElement("button");
+  importer.type = "button";
+  importer.className = "btn btn-outline-primary btn-sm mt-1";
+  importer.id = "healthTlsImport";
+  importer.textContent = "Installer et activer ce certificat";
+  importer.addEventListener("click", async () => {
+    const cert = document.getElementById("healthTlsCertPath");
+    const key = document.getElementById("healthTlsKeyPath");
+    const resultat = document.getElementById("healthTlsImportResult");
+    const certPath = cert ? (cert.value || "").trim() : "";
+    const keyPath = key ? (key.value || "").trim() : "";
+    if (!certPath || !keyPath) {
+      show_alert(
+        "Fichiers manquants",
+        "Choisis le certificat et sa clé privée avant d'installer."
+      );
+      return;
+    }
+    importer.disabled = true;
+    importer.textContent = "Envoi en cours…";
+    if (resultat) {
+      resultat.className = "health-config-key mt-1";
+      resultat.textContent = "Envoi du certificat au serveur…";
+    }
+    try {
+      const reponse = await eel.import_tls_certificate(certPath, keyPath)();
+      if (!reponse || reponse.ok === false) {
+        if (resultat) {
+          resultat.className = "health-config-key mt-1 text-danger";
+          resultat.textContent = (reponse && reponse.error) || "L'import a échoué.";
+        }
+        return;
+      }
+      if (resultat) {
+        resultat.className = "health-config-key mt-1";
+        resultat.textContent =
+          (reponse.message || "Le certificat est installé.") +
+          (reponse.fingerprint ? " Empreinte : " + reponse.fingerprint : "");
+      }
+      refreshSimpleSetup();
+      if (typeof refreshHealthPanel === "function") refreshHealthPanel();
+    } catch (e) {
+      if (resultat) {
+        resultat.className = "health-config-key mt-1 text-danger";
+        resultat.textContent = "Erreur : " + e;
+      }
+    } finally {
+      importer.disabled = false;
+      importer.textContent = "Installer et activer ce certificat";
+    }
+  });
+  bloc.appendChild(importer);
+
+  const resultat = document.createElement("div");
+  resultat.className = "health-config-key mt-1";
+  resultat.id = "healthTlsImportResult";
+  bloc.appendChild(resultat);
+
+  zone.appendChild(bloc);
 }
 
 /** Ligne « Connexion » et bande « Exposition » de la fenetre de configuration. */
@@ -3870,7 +4104,10 @@ function openHealthConfig(mode, options) {
   if (choix.exposition) expositionMode = choix.exposition;
   expositionTouched = false;
 
-  if (config.modes) appendModeChooser(zone);
+  if (config.modes) {
+    appendModeChooser(zone);
+    appendCustomTlsField(zone);
+  }
 
   // Les champs OIDC vivent dans un bloc : « Compte local » le masque sans
   // retirer les valeurs deja saisies.
@@ -5778,6 +6015,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const simpleCopyBtn = document.getElementById("simpleCopyAddresses");
   if (simpleCopyBtn) simpleCopyBtn.addEventListener("click", copierAdresses);
+  const simpleHttpsToHttpBtn = document.getElementById("simpleHttpsToHttp");
+  if (simpleHttpsToHttpBtn) {
+    simpleHttpsToHttpBtn.addEventListener("click", revenirHttpLocal);
+  }
   const shortcutCreateBtn = document.getElementById("simpleShortcutCreate");
   if (shortcutCreateBtn) {
     shortcutCreateBtn.addEventListener("click", creerRaccourciBureau);

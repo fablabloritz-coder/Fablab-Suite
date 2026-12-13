@@ -92,7 +92,13 @@ EDITABLE_ENV_KEYS = (
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
-    + (adresses.ENV_DOMAINE, EXPOSITION_KEY)
+    + (
+        adresses.ENV_DOMAINE,
+        EXPOSITION_KEY,
+        "TLS_HOST",
+        "TLS_CERT_FILE",
+        "TLS_KEY_FILE",
+    )
 )
 
 
@@ -118,6 +124,67 @@ def validate_exposition_setting(valeur: str) -> str:
         "« Réseau local (HTTP) », « HTTPS local (certificat maison) » ou "
         "« Nom de domaine »."
     )
+
+
+def validate_tls_host_setting(valeur: str) -> str:
+    """Nom ou adresse du serveur pour le certificat local, sans port ni schema.
+
+    ``TLS_HOST`` sert de nom par defaut quand un client n'envoie pas de SNI.
+    Il ne doit jamais contenir ``http://``, un port ou un chemin : ces valeurs
+    finiraient dans un Caddyfile.
+    """
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    if "://" in texte:
+        return "Retire http:// ou https:// : écris seulement le nom ou l'adresse IP."
+    if any(caractere.isspace() for caractere in texte):
+        return "Retire les espaces : un nom d'hôte n'en contient pas."
+    if "/" in texte or "\\" in texte:
+        return "Retire le chemin : écris seulement le nom ou l'adresse IP."
+    if ":" in texte and "." in texte and texte.count(":") == 1:
+        return "Retire le port : écris seulement le nom ou l'adresse IP."
+    if len(texte) > 253:
+        return "Le nom d'hôte est trop long."
+    if ":" in texte:
+        # Une adresse IPv6 valide contient plusieurs deux-points.
+        try:
+            import ipaddress
+
+            ipaddress.ip_address(texte)
+            return ""
+        except ValueError:
+            return "Adresse IPv6 invalide."
+    if texte.lower() == "localhost":
+        return ""
+    try:
+        import ipaddress
+
+        ipaddress.ip_address(texte)
+        return ""
+    except ValueError:
+        pass
+    libelles = texte.rstrip(".").lower().split(".")
+    if not libelles or any(not libelle for libelle in libelles):
+        return "Nom d'hôte invalide."
+    for libelle in libelles:
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", libelle):
+            return "Nom d'hôte invalide : utilise des lettres, des chiffres et des traits d'union."
+    return ""
+
+
+def validate_tls_path_setting(valeur: str) -> str:
+    """Chemin absolu d'un certificat ou d'une cle, ou chaine vide."""
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    if any(ord(caractere) < 32 for caractere in texte):
+        return "Le chemin contient un caractère de contrôle."
+    if not texte.startswith("/"):
+        return "Le chemin doit être absolu, par exemple /etc/caddy/custom/cert.pem."
+    if ".." in texte.split("/"):
+        return "Le chemin ne doit pas contenir « .. »."
+    return ""
 
 
 def deduce_exposition(env: dict[str, str]) -> tuple[str, bool]:

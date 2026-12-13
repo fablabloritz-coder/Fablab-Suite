@@ -105,7 +105,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.35", self.html)
+        self.assertIn("interface v2.36", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -440,6 +440,33 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._simple_install_update_worker("local", "local")
         self.assertEqual(ordre, ["fichiers", "audit"])
         self.assertIn("déjà à jour", fins[-1][2])
+
+    def test_https_local_enregistre_l_hote_et_active_le_certificat(self):
+        backend, _ordre, _progres, fins, enregistre = self._worker(self._etat())
+        appels = []
+        backend._registration_host_for_server = lambda: "192.168.1.50"
+        backend._simple_enable_https_local = lambda: appels.append("tls") or (
+            "Le certificat est prêt.",
+            "",
+        )
+        backend._simple_install_update_worker("https-local", "local")
+        self.assertEqual(appels, ["tls"])
+        valeurs = enregistre[0]
+        self.assertEqual(valeurs["FABSUITE_EXPOSITION"], "https-local")
+        self.assertEqual(valeurs["TLS_HOST"], "192.168.1.50")
+        self.assertEqual(valeurs["FABSUITE_DOMAINE"], "")
+        self.assertIn("certificat", fins[-1][2].lower())
+
+    def test_retour_http_arrete_caddy(self):
+        backend, _ordre, _progres, _fins, _enregistre = self._worker(
+            self._etat(), env_avant="FABSUITE_EXPOSITION='https-local'\n"
+        )
+        appels = []
+        backend._run_helper_action_capture = lambda action, **options: (
+            appels.append(action) or (0, "")
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertIn("disable-https-local", appels)
 
     def test_echec_droits_en_une_phrase(self):
         backend, _ordre, _progres, fins, _enregistre = self._worker(self._etat())

@@ -6,6 +6,61 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.36 : HTTPS local automatique
+
+**Objectif** : la phase 5e. Cocher « HTTPS local » dans le mode simple suffit :
+le serveur fabrique son certificat, l'installe et l'affiche en `https://`, sans
+nom de domaine et sans manipulation.
+
+**Fait**
+- `fabsuite_tls.py` : un seul certificat `openssl` avec plusieurs noms dans le
+  SAN (`localhost`, `127.0.0.1`, `::1`, IP et nom d'hôte), une clé en `0600`
+  dans un dossier `0700`, écriture atomique, statut, empreinte SHA-256 et date
+  de fin. `status` ne lit jamais le contenu de la clé.
+- `fabsuite-ubuntu.sh` : actions `enable-https-local`, `https-local-status`,
+  `renew-https-local`, `disable-https-local`, `import-tls-certificate`,
+  `install-tls-timer`, `tls-timer-status`, `disable-tls-timer`. Le
+  renouvellement recharge Caddy avec `caddy reload` : aucun redémarrage
+  visible. `import-tls-certificate` vérifie que la clé correspond au certificat
+  avant de l'installer.
+- `deploy/caddy/Caddyfile.interne` : blocs `https://:3443` à `3447`, certificat
+  manuel multi-SAN, `admin localhost:2019`, `default_sni`. Le cas domaine
+  (`Caddyfile.acme`) et le mode local-only ne changent pas.
+- `fabsuite_ssh_gui.py` : le mode simple active le HTTPS après l'installation,
+  enregistre `TLS_HOST`, désactive Caddy au retour HTTP, lit l'état du
+  certificat et expose l'import d'un certificat d'établissement. Le mode
+  simple affiche l'empreinte, les noms, la fin de validité, l'avertissement du
+  navigateur et le renouvellement automatique.
+- `fabsuite_repairs.py` : le certificat local proche de la fin est signalé
+  comme les cas 5c, avec « le serveur le renouvelle seul » et un renouvellement
+  sans redémarrage.
+- Tests : `tests/test_tls_local.py` (SAN multiples, permissions, non-
+  régénération, renouvellement, import, clé absente des sorties, validation des
+  noms et chemins, Caddy). Suite complète : 1301 tests OK (5 ignorés),
+  `ruff` OK, `node --check` OK. Version GUI 2.35 -> 2.36, cache 38 -> 39.
+- Captures : choix HTTPS coché, certificat et adresses https, avertissement
+  expliqué, empreinte, renouvellement, retour à HTTP, mode avancé avec les deux
+  fichiers.
+
+**Limite assumée**
+- Aucun vrai serveur SSH, Docker, systemd ni navigateur du réseau local : le
+  démarrage réel de Caddy, le timer et l'avertissement du navigateur ne sont
+  pas exécutés ici. Le certificat et le Caddyfile sont testés localement avec
+  `openssl` et le binaire Caddy.
+
+**Reste à faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 39), puis cocher HTTPS local dans le
+  mode simple sur le serveur.
+- Accepter l'avertissement dans un vrai navigateur et vérifier que l'empreinte
+  affichée correspond à celle du centre de contrôle.
+- Vérifier `systemctl list-timers fabsuite-tls.timer`, puis forcer
+  `./fabsuite-ubuntu.sh renew-https-local` et constater que Caddy recharge sans
+  redémarrer.
+- Essayer le retour à HTTP et, si l'établissement en a un, l'import de son
+  certificat dans le mode avancé.
+
+---
+
 ## 2026-12-12 — GUI 2.35 : sauvegardes et alertes au choix
 
 **Objectif** : la phase 5d. Le mode simple voit une sauvegarde en echec, trop

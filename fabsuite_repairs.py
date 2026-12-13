@@ -744,6 +744,22 @@ def _certificate_problems(
     except (TypeError, ValueError):
         return []
     date = str(cert.get("end_date_label") or "")
+    local = bool(cert.get("local"))
+    renouvellement = (
+        "Le serveur le renouvelle seul. Je peux lancer le renouvellement maintenant."
+        if local
+        else "Le routeur le renouvelle seul. Je peux lancer le renouvellement maintenant."
+    )
+    confirmation = (
+        "Renouveler le certificat local ? Caddy le rechargera sans redémarrer."
+        if local
+        else "Renouveler le certificat ? Le routeur peut redémarrer une minute."
+    )
+    ouvert = (
+        "Ouvre le mode avancé pour voir Caddy."
+        if local
+        else "Ouvre le mode avancé pour le routeur."
+    )
     if jours <= 0:
         deja = "cert-expired" in attempted
         return [
@@ -758,13 +774,13 @@ def _certificate_problems(
                     "le certificat doit être renouvelé."
                 ),
                 (
-                    "Le renouvellement a déjà été tenté. Ouvre le mode avancé pour le routeur."
+                    f"Le renouvellement a déjà été tenté. {ouvert}"
                     if deja
                     else "Je peux lancer le renouvellement. Rien n'est touché sans ton accord."
                 ),
                 auto=False,
                 repair="renew-cert",
-                confirm="" if deja else "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+                confirm="" if deja else confirmation,
                 details=["Aucune clé privée n'est lue ni affichée."],
                 exhausted=deja,
             )
@@ -780,13 +796,13 @@ def _certificate_problems(
                 f"Il expire dans {jours} jour{'s' if jours > 1 else ''}, le {date}." if date else f"Il expire dans {jours} jour{'s' if jours > 1 else ''}.",
                 "Le navigateur affichera un avertissement après cette date.",
                 (
-                    "Le renouvellement a déjà été tenté. Ouvre le mode avancé pour le routeur."
+                    f"Le renouvellement a déjà été tenté. {ouvert}"
                     if deja
-                    else "Le routeur le renouvelle seul. Je peux lancer le renouvellement maintenant."
+                    else renouvellement
                 ),
                 auto=False,
                 repair="renew-cert",
-                confirm="" if deja else "Renouveler le certificat ? Le routeur peut redémarrer une minute.",
+                confirm="" if deja else confirmation,
                 details=["Aucune clé privée n'est lue ni affichée."],
                 exhausted=deja,
             )

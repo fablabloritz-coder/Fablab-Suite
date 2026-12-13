@@ -12,7 +12,9 @@
 #  Un port déjà pris se change par variable dans .env, sans éditer ce fichier :
 #    TLS_PORT_FABHOME=13443 … TLS_PORT_FABINVENTORY=13447
 #
-#  Le certificat est signé par l'autorité locale de Caddy (tls internal).
+#  Le certificat est fabriqué par le serveur (fabsuite_tls.py) avec une
+#  seule base et plusieurs noms : localhost, adresses IP et nom d'hôte.
+#  Un établissement peut fournir le sien (TLS_CERT_FILE / TLS_KEY_FILE).
 #  Détail et limites : docs/ACCES_TLS.md.
 # ═══════════════════════════════════════════════════════════════
 

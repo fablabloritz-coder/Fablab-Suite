@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.35)
+# Captures — centre de contrôle (GUI 2.36)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -33,8 +33,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-mise-en-route-a-jour-1440.png` | Mise en route : réseau HTTP, compte admin, bouton « Tout est à jour ». |
 | `apres-mise-en-route-installer-1440.png` | Rien n'est installé : le bouton propose « Installer la suite ». |
 | `apres-mise-en-route-mise-a-jour-1440.png` | Une version plus récente existe : « Mettre à jour la suite ». |
-| `apres-mise-en-route-https-1440.png` | Choix « Chiffré (HTTPS local) », à appliquer. |
+| `apres-mise-en-route-https-1440.png` | Choix « Chiffré (HTTPS local) », à appliquer, avec l'annonce du certificat. |
 | `apres-mise-en-route-domaine-1440.png` | Choix « Nom de domaine (HTTPS) », à appliquer. |
+| `apres-https-local-choisi-1440.png` | HTTPS coché, pas encore appliqué : le bloc annonce le certificat à fabriquer. |
+| `apres-https-local-certificat-1440.png` | Certificat installé : empreinte, noms couverts, fin de validité, renouvellement. |
+| `apres-https-local-avertissement-1440.png` | Avertissement du navigateur expliqué : pourquoi il est normal et la marche à suivre. |
+| `apres-https-local-adresses-1440.png` | Les cinq adresses passées en `https://` sur les ports 3443 à 3447. |
+| `apres-https-local-retour-http-1440.png` | Retour à HTTP : accord demandé avant de redémarrer les applications. |
+| `apres-https-local-mode-avance-1440.png` | Mode avancé : fournir le certificat et la clé de l'établissement. |
 | `apres-mise-en-route-en-cours-1440.png` | Action en cours : étapes en français et barre à 32 %. |
 | `apres-mise-en-route-echec-1440.png` | Échec : une phrase et l'action à faire. |
 | `apres-mise-en-route-390.png` | La mise en route sur téléphone. |
@@ -114,3 +120,8 @@ est conservée telle quelle dans ce dossier.
   moteur, pas un vrai redémarrage Docker ni un vrai disque plein. Les tests
   `tests/test_simple_repairs.py` couvrent la détection, l'ordre et la règle
   « une réparation n'est jamais faite deux fois de suite ».
+- Le certificat HTTPS local est réellement fabriqué et lu par
+  `tests/test_tls_local.py`, et le Caddyfile est validé avec le binaire Caddy.
+  Mais aucun conteneur Caddy, timer systemd ni navigateur du réseau local n'est
+  lancé ici : l'avertissement et l'acceptation sur un vrai poste restent à
+  vérifier côté serveur.

@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.35 &middot; 12/12/2026</span>
+      <span class="simple-version">interface v2.36 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -177,7 +177,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.35 &middot; 12/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.36 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -342,7 +342,7 @@
           </label>
           <details class="simple-more">
             <summary>En savoir plus</summary>
-            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local demande un certificat &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le enregistre le choix ; le certificat et le routeur restent &agrave; r&eacute;gler dans l'interface avanc&eacute;e.</p>
+            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local fabrique un certificat pour localhost, l'adresse IP et le nom du serveur : il est &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le fabrique et renouvelle le certificat local ; le mode avanc&eacute; permet de fournir le certificat de l'&eacute;tablissement.</p>
           </details>
         </fieldset>
 
@@ -394,6 +394,42 @@
         <ul class="simple-addresses-list" id="simpleAddressesList"></ul>
       </section>
 
+      <!-- Le certificat local : etat, empreinte et explication de l'avertissement.
+           Le bloc n'apparait qu'en mode HTTPS local. -->
+      <section class="simple-https d-none" id="simpleHttpsPanel" aria-labelledby="simpleHttpsTitle">
+        <div class="simple-https-head">
+          <h2 class="simple-https-title" id="simpleHttpsTitle">Le certificat local</h2>
+          <span class="simple-https-badge" id="simpleHttpsBadge"></span>
+        </div>
+        <p class="simple-https-lead" id="simpleHttpsLead"></p>
+        <div class="simple-https-facts">
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Empreinte SHA-256</div>
+            <code class="simple-https-fingerprint" id="simpleHttpsFingerprint">Non disponible</code>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Valable pour</div>
+            <div id="simpleHttpsNames">Non disponible</div>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Fin de validité</div>
+            <div id="simpleHttpsExpiry">Non disponible</div>
+          </div>
+        </div>
+        <details class="simple-https-help">
+          <summary>Le navigateur affiche un avertissement : est-ce normal ?</summary>
+          <p>Oui. Le certificat est fabriqué par votre serveur. Les navigateurs ne le connaissent pas d'avance, donc ils affichent « Votre connexion n'est pas privée ». Ce n'est pas une attaque et la connexion reste chiffrée.</p>
+          <ol>
+            <li>Cliquez sur <strong>Avancé</strong>, puis sur <strong>Continuer vers l'adresse</strong> (Chrome, Edge) ou <strong>Accepter le risque</strong> (Firefox).</li>
+            <li>Vérifiez que l'empreinte affichée par le navigateur correspond à celle ci-dessus.</li>
+            <li>Acceptez une fois par poste. Les visites suivantes ne demandent plus rien.</li>
+          </ol>
+          <p>Si l'empreinte ne correspond pas, arrêtez-vous et prévenez la personne qui gère le serveur.</p>
+        </details>
+        <p class="simple-https-renew" id="simpleHttpsRenew"></p>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleHttpsToHttp">Revenir à HTTP</button>
+      </section>
+
       <div class="simple-actions">
         <button type="button" class="btn btn-success simple-action simple-action--save action-btn ssh-btn" id="simpleBackup"><span aria-hidden="true">&#x21A7;</span> Sauvegarder</button>
       </div>
@@ -423,7 +459,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.35</span>
+        <span class="badge bg-accent ms-auto">v2.36</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
