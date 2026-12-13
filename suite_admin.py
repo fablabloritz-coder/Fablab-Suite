@@ -20,10 +20,12 @@ avec la version 0, puis passent à 1 au premier reset.
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import secrets
+import shlex
 import shutil
 import sqlite3
 import stat
@@ -149,7 +151,12 @@ def _write_json_atomic(path, data):
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp_name, 0o600)
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            # mkstemp cree deja en 0600 : un chmod refuse ne doit pas annuler
+            # un mot de passe deja ecrit.
+            pass
         os.replace(tmp_name, path)
     except BaseException:
         try:
@@ -171,12 +178,87 @@ def _backup_path(path):
 
 def _backup_file(path):
     backup = _backup_path(path)
-    shutil.copy2(path, backup)
+    # `copyfile` ne copie pas les droits : un chmod refuse sur la sauvegarde
+    # ne doit pas annuler le reset. Les metadonnees sont copiees au mieux.
+    shutil.copyfile(path, backup)
+    try:
+        shutil.copystat(path, backup)
+    except OSError:
+        pass
     try:
         os.chmod(backup, 0o600)
     except OSError:
         pass
     return backup
+
+
+def _owner_label(path):
+    """Propriétaire lisible d'un dossier, sans dépendre de `ls`."""
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return "propriétaire inconnu"
+    try:
+        import grp
+        import pwd
+
+        user = pwd.getpwuid(info.st_uid).pw_name
+        group = grp.getgrgid(info.st_gid).gr_name
+        return f"{user}:{group} (uid {info.st_uid}, gid {info.st_gid})"
+    except (ImportError, KeyError):
+        return f"uid {info.st_uid}, gid {info.st_gid}"
+
+
+def _current_identity():
+    try:
+        import grp
+        import pwd
+
+        return (
+            pwd.getpwuid(os.getuid()).pw_name,
+            grp.getgrgid(os.getgid()).gr_name,
+            os.getuid(),
+            os.getgid(),
+        )
+    except (ImportError, KeyError, AttributeError):
+        return "utilisateur", "groupe", 0, 0
+
+
+def _permission_message(cible, exc=None, label="dossier de données"):
+    """Emplacement exact, propriétaire et action faisable, en français simple."""
+    folder = Path(cible)
+    owner = _owner_label(folder)
+    user, group, uid, gid = _current_identity()
+    quoted = shlex.quote(str(folder))
+    root_owner = "uid 0" in owner
+    code = getattr(exc, "errno", None)
+    if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
+        droits = "droits root" if root_owner else f"droits de {owner.split(' ')[0]}"
+        if root_owner:
+            action = (
+                f"Un administrateur doit lancer : sudo chown -R {user}:{group} {quoted}. "
+                f"Sans sudo, avec Docker : docker run --rm -v {quoted}:{quoted} "
+                f"alpine chown -R {uid}:{gid} {quoted}."
+            )
+        else:
+            action = f"Un administrateur doit lancer : sudo chmod -R u+rwX {quoted}."
+        return (
+            f"{label} non accessible en écriture ({droits}) : {folder}. "
+            f"Propriétaire : {owner}. Action : {action}"
+        )
+    if code == errno.ENOSPC:
+        cause = "disque plein"
+        action = "Libère de l'espace disque, puis réessaie."
+    elif isinstance(exc, sqlite3.OperationalError):
+        cause = "base verrouillée ou illisible"
+        action = "Ferme les applications qui utilisent la base, puis réessaie."
+    else:
+        cause = "erreur système"
+        action = f"Vérifie l'emplacement et réessaie ({exc})."
+    return (
+        f"{label} : {cause} : {folder}. "
+        f"Propriétaire : {owner}. Action : {action}"
+    )
 
 
 def _append_audit(data_dir, app, session_version, force_change):
@@ -351,7 +433,12 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
     if dry_run:
         return result
 
-    backup = _backup_file(path) if path.exists() else None
+    try:
+        backup = _backup_file(path) if path.exists() else None
+    except OSError as exc:
+        raise AdminCliError(
+            "sauvegarde impossible : " + _permission_message(path.parent, exc)
+        ) from None
     payload = dict(data or {})
     payload["username"] = str(payload.get("username") or "admin")
     payload["password_hash"] = hash_password(password)
@@ -359,8 +446,20 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
     payload["session_version"] = new_version
     payload["password_changed_at"] = now
     payload["updated_at"] = now
-    _write_json_atomic(path, payload)
-    _append_audit(path.parent, app, new_version, force_change)
+    try:
+        _write_json_atomic(path, payload)
+    except OSError as exc:
+        raise AdminCliError(_permission_message(path.parent, exc)) from None
+    # Le mot de passe est deja ecrit. Un audit refuse ne doit pas transformer
+    # ce succes en echec : l'avertissement suffit, et le secret reste rendu.
+    try:
+        _append_audit(path.parent, app, new_version, force_change)
+    except OSError as exc:
+        audit_path = path.parent / "audit.log"
+        cible = audit_path if audit_path.exists() else path.parent
+        result["audit_error"] = "audit non écrit : " + _permission_message(
+            cible, exc, label="fichier d'audit"
+        )
     result["backup"] = str(backup) if backup else None
     return result
 
@@ -378,7 +477,13 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
     path = _fabinventory_path(root)
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
-    connection = _connect_sqlite(path, wait)
+    try:
+        connection = _connect_sqlite(path, wait)
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory non accessible : {path}. "
+            + _permission_message(path.parent, exc)
+        ) from None
     try:
         tables = {
             row["name"]
@@ -416,7 +521,13 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         while backup.exists():
             backup = path.with_name(f"{path.name}.bak-{stamp}-{index}")
             index += 1
-        target = sqlite3.connect(backup)
+        try:
+            target = sqlite3.connect(backup)
+        except sqlite3.Error as exc:
+            raise AdminCliError(
+                "sauvegarde FabInventory impossible : "
+                + _permission_message(path.parent, exc)
+            ) from None
         try:
             connection.backup(target)
         finally:
@@ -463,31 +574,47 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('auth_epoch', ?)",
             (str(new_epoch),),
         )
+        try:
+            connection.commit()
+        except sqlite3.Error as exc:
+            raise AdminCliError(
+                f"écriture refusée dans la base FabInventory : {path}. "
+                + _permission_message(path.parent, exc)
+            ) from None
+        # L'audit est ecrit apres le mot de passe : un audit refuse ne doit
+        # pas annuler une reinitialisation deja validee.
         if "audit_log" in tables:
-            audit_columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(audit_log)")
-            }
-            audit_values = {
-                "username": "cli",
-                "user_id": None,
-                "action": "auth_reset_cli",
-                "target_type": "admin_users",
-                "target_id": existing["id"] if existing else None,
-                "target_label": "admin",
-                "summary": (
-                    f"Réinitialisation CLI (force_change={bool(force_change)}, "
-                    f"session_version={new_epoch})"
-                ),
-                "ip": "local",
-            }
-            names = [name for name in audit_values if name in audit_columns]
-            placeholders = ", ".join("?" for _ in names)
-            connection.execute(
-                f"INSERT INTO audit_log ({', '.join(names)}) VALUES ({placeholders})",
-                [audit_values[name] for name in names],
-            )
-        connection.commit()
+            try:
+                audit_columns = {
+                    row["name"]
+                    for row in connection.execute("PRAGMA table_info(audit_log)")
+                }
+                audit_values = {
+                    "username": "cli",
+                    "user_id": None,
+                    "action": "auth_reset_cli",
+                    "target_type": "admin_users",
+                    "target_id": existing["id"] if existing else None,
+                    "target_label": "admin",
+                    "summary": (
+                        f"Réinitialisation CLI (force_change={bool(force_change)}, "
+                        f"session_version={new_epoch})"
+                    ),
+                    "ip": "local",
+                }
+                names = [name for name in audit_values if name in audit_columns]
+                placeholders = ", ".join("?" for _ in names)
+                connection.execute(
+                    f"INSERT INTO audit_log ({', '.join(names)}) "
+                    f"VALUES ({placeholders})",
+                    [audit_values[name] for name in names],
+                )
+                connection.commit()
+            except sqlite3.Error as exc:
+                connection.rollback()
+                result["audit_error"] = "audit non écrit : " + _permission_message(
+                    path.parent, exc, label="journal d'audit FabInventory"
+                )
         result["backup"] = str(backup)
         return result
     finally:

@@ -2506,8 +2506,16 @@ html.mode-avance .app-shell { display: flex; }
 .suite-admin-lead { margin: 0 0 4px; color: var(--text-primary); }
 .suite-admin-note { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.92rem; }
 .suite-admin-button { margin: 0; }
-.suite-admin-status { margin: 10px 0 0; font-weight: 600; }
+.suite-admin-status {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .suite-admin-status--ok { color: #1e6b3a; }
+.suite-admin-status--warn { color: #8a5a00; }
 .suite-admin-status--ko { color: #a02c20; }
 .suite-admin-password {
   margin-top: 12px;

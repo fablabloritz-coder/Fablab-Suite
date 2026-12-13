@@ -4252,7 +4252,7 @@ run_reset_password() {
   if [[ -n "${RESET_GENERATE:-}" ]]; then
     if ! python3 "$admin_script" auth reset --app pretgo \
       --data-dir "$data_dir" --yes --generate; then
-      echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+      echo "ERREUR: réinitialisation impossible. Vérifie les droits du dossier de données PretGo, puis réessaie."
       return 1
     fi
     return 0
@@ -4287,7 +4287,7 @@ run_reset_password() {
   if ! printf '%s\n' "$mot_de_passe" | python3 "$admin_script" auth reset \
     --app pretgo --data-dir "$data_dir" --yes --password-stdin; then
     unset mot_de_passe confirmation
-    echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+    echo "ERREUR: réinitialisation impossible. Vérifie les droits du dossier de données PretGo, puis réessaie."
     return 1
   fi
   unset mot_de_passe confirmation
@@ -4299,8 +4299,8 @@ run_reset_suite_admin() {
   require_cmd python3
 
   if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
-    echo "ERREUR: réinitialisation refusée sans confirmation explicite."
-    echo "Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
+    echo "[suite-admin] ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "[suite-admin] Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
     return 1
   fi
 
@@ -4309,7 +4309,7 @@ run_reset_suite_admin() {
     admin_script="${SCRIPT_DIR}/suite_admin.py"
   fi
   if [[ ! -f "$admin_script" ]]; then
-    echo "ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
+    echo "[suite-admin] ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
     return 1
   fi
 
@@ -4345,8 +4345,8 @@ run_reset_suite_admin() {
   # seraient reinitialisees avec un mot de passe que personne ne verrait.
   if [[ -n "$absents" || -z "$dirs" ]]; then
     absents="${absents%, }"
-    echo "ERREUR: dossier de données absent pour ${absents:-aucune application}."
-    echo "Rien n'a été modifié. Lancez d'abord install, puis réessayez."
+    echo "[suite-admin] ERREUR: dossier de données absent pour ${absents:-aucune application}."
+    echo "[suite-admin] Rien n'a été modifié. Lancez d'abord install, puis réessayez."
     return 1
   fi
   export FABINVENTORY_DB_PATH="${inv_data}/fabinventory.db"
@@ -4363,7 +4363,7 @@ run_reset_suite_admin() {
     --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
   printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
   if [[ $code -ne 0 ]]; then
-    echo "[suite-admin] Réinitialisation incomplète : lis les lignes ci-dessus."
+    echo "[suite-admin] Réinitialisation incomplète : certaines applications ont échoué."
   fi
   return "$code"
 }

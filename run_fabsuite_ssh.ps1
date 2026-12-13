@@ -64,7 +64,7 @@ function Resolve-PythonCommand {
     throw "Python introuvable. Installe Python 3 puis relance."
 }
 
-# Version de l'interface lue dans un `web/index.html` : « interface v2.45 ».
+# Version de l'interface lue dans un `web/index.html` : « interface v2.46 ».
 # Deux nombres separes, jamais une comparaison de texte : 2.100 > 2.99.
 function Get-InterfaceVersion {
     param([string]$Path)
@@ -211,7 +211,7 @@ $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
 $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 47
+$cacheSchemaVersion = 48
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",

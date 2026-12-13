@@ -4938,7 +4938,21 @@ exit 0
         if not isinstance(donnees, dict):
             donnees = {}
         results = [r for r in donnees.get("results") or [] if isinstance(r, dict)]
-        errors = [e for e in donnees.get("errors") or [] if isinstance(e, dict)]
+        errors = [
+            {
+                "app": str(e.get("app") or ""),
+                "error": str(e.get("error") or "erreur inconnue"),
+            }
+            for e in donnees.get("errors") or []
+            if isinstance(e, dict)
+        ]
+        warnings = []
+        for resultat in results:
+            audit = str(resultat.get("audit_error") or "").strip()
+            if audit:
+                warnings.append(
+                    {"app": str(resultat.get("app") or ""), "error": audit}
+                )
         mot_de_passe = ""
         for resultat in results:
             valeur = str(resultat.get("password") or "")
@@ -4949,29 +4963,34 @@ exit 0
             {
                 "app": str(resultat.get("app") or ""),
                 "version": resultat.get("session_version"),
+                "ok": True,
             }
             for resultat in results
         ]
         ok = code == 0 and bool(results) and not errors
         message = ""
-        if not ok:
-            if errors:
-                message = "\n".join(
-                    f"{e.get('app', '')} : {e.get('error', '')}".strip(" :")
-                    for e in errors
-                )
-            elif code != 0:
-                for ligne in (sortie or "").splitlines():
-                    haut = ligne.upper()
-                    if "ERREUR" in haut or "INCOMPL" in haut:
-                        message = ligne.strip()
-                        break
-                message = message or f"La commande a échoué (code {code})."
-            else:
-                message = (
-                    "Le serveur a répondu sans confirmer la modification ; "
-                    "vérifie l'état avant de réessayer."
-                )
+        if errors:
+            message = "\n".join(
+                f"{e['app']} : {e['error']}".strip(" :") for e in errors
+            )
+        elif code != 0:
+            # Pre-vol du helper : la cause est sur une ligne ERREUR, parfois
+            # sans JSON. On la remonte telle quelle, sans le prefixe technique.
+            lignes_erreur = []
+            for ligne in (sortie or "").splitlines():
+                texte = ligne.strip()
+                if texte.startswith(marqueur):
+                    texte = texte[len(marqueur):].strip()
+                if "ERREUR" in texte.upper() and "lis les lignes" not in texte.lower():
+                    lignes_erreur.append(texte)
+            message = "\n".join(lignes_erreur) or (
+                f"La commande a échoué (code {code})."
+            )
+        elif not results:
+            message = (
+                "Le serveur a répondu sans confirmer la modification ; "
+                "vérifie l'état avant de réessayer."
+            )
         # Le mot de passe est rendu même en échec partiel : certaines apps
         # ont déjà ce mot de passe, il ne doit pas être perdu.
         return {
@@ -4979,6 +4998,7 @@ exit 0
             "password": mot_de_passe,
             "apps": apps,
             "errors": errors,
+            "warnings": warnings,
             "error": message,
         }
 
@@ -5031,11 +5051,16 @@ exit 0
         finally:
             self._suite_admin_en_cours = False
         resultat = self._parse_suite_admin_output(sortie, code)
-        self._log(
-            "Compte admin des cinq applications réinitialisé."
-            if resultat["ok"]
-            else "Réinitialisation du compte admin en échec."
-        )
+        if resultat["ok"]:
+            self._log("Compte admin des cinq applications réinitialisé.")
+        else:
+            detail = resultat.get("error") or "erreur inconnue"
+            self._log(f"Réinitialisation du compte admin en échec : {detail}")
+        for avertissement in resultat.get("warnings") or []:
+            self._log(
+                f"Compte admin : {avertissement['app']} : "
+                f"{avertissement['error']}"
+            )
         return resultat
 
     def action_reset_pretgo_password(

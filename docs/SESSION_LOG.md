@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.46 : la carte « Compte admin » garde le mot de passe et dit la vraie cause
+
+**Objectif** : Steven a vu « Réinitialisation incomplète : lis les lignes ci-dessus », « Exit code: 2 » et « Réinitialisation du compte admin en échec ». La carte n'affichait pas les lignes, donc ni l'app en échec, ni la cause, ni le mot de passe.
+
+**Cause exacte**
+- `suite_admin._reset_json` écrit d'abord `admin_auth.json` avec `_write_json_atomic`, puis appelle `_append_audit`. Si `audit.log` ou son dossier appartient à root, l'append lève `PermissionError` : l'app est classée en erreur alors que le mot de passe est déjà changé. Le mot de passe est alors perdu et le helper dit « incomplète ».
+- Le test `test_audit_refuse_garde_le_mot_de_passe_et_la_version` reproduit ce cas : `_append_audit` lève `PermissionError`, le hash est déjà écrit, et la version de session est incrémentée.
+
+**Fait**
+- `_reset_json` traite l'audit comme un avertissement : le mot de passe et la version restent valides, `audit_error` est renvoyé, et le CLI sort en 0. La sauvegarde utilise `copyfile` puis `copystat` au mieux : un `chmod` refusé sur `.bak-` ou sur le fichier temporaire ne bloque plus. FabInventory écrit l'audit après le commit, donc un audit refusé ne retire pas le mot de passe.
+- Les erreurs de pré-vol du helper (dossier absent, `suite_admin.py` introuvable) sont lues et affichées. Une erreur qui n'est pas un problème de droits (disque plein, base verrouillée) est nommée pour ce qu'elle est.
+- `_parse_suite_admin_output` renvoie `apps` (nom, version, état), `errors` app par app et `warnings` pour l'audit. Le message ne reprend plus « lis les lignes ci-dessus ».
+- La carte affiche une ligne par fait : « Mot de passe changé pour FabHome (version 2), Fabtrack (version 2). », « Échec pour FabBoard : dossier de données non accessible en écriture (droits root) : /srv/... Propriétaire : root:root (uid 0, gid 0). Action : ... », et « FabHome : audit non écrit : ... ». Le mot de passe reste affiché même en échec partiel.
+- Pour un dossier root, l'action donne la commande `sudo chown` exacte et le chemin Docker sans sudo : `docker run --rm -v <dossier>:<dossier> alpine chown -R <uid>:<gid> <dossier>`. Aucun simple « relance avec sudo ».
+- Tests : audit refusé mais mot de passe changé, `chmod` refusé, échec partiel (deux apps réussies, une en erreur), `errors` vides, dossier non inscriptible simulé avec dossier/propriétaire/action.
+- Captures : `avant-`/`apres-compte-admin-echec-partiel-{1440,390}.png` dans `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_admin_partial.py`).
+- Version GUI 2.45 -> 2.46, cache du lanceur 47 -> 48.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai serveur Ubuntu ni sur `servlefchr`. Les droits root, l'audit refusé et le dossier non inscriptible sont simulés par des tests et des réponses figées. La commande Docker proposée n'a pas été exécutée ici.
+
+
 ## 2026-12-13 — GUI 2.45 : le lanceur Windows ne peut plus exécuter une vieille copie locale
 
 **Objectif** : Steven a lancé le centre de contrôle et vu « interface v2.37 ·
