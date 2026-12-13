@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.44)
+# Captures — centre de contrôle (GUI 2.45)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -37,6 +37,10 @@ figées, avec les mêmes textes que le backend.
 | `apres-problemes-suite-en-marche-1440.png` | Après 2.44 : « FabLab Suite est déjà en marche sur les ports … », dossier du stable, « Mettre à jour la suite ». |
 | `avant-alertes-lecture-ratee-1440.png` | Avant 2.44 : une lecture en échec décoche la case et le canal Discord, comme s'il n'y avait aucune alerte. |
 | `apres-alertes-lecture-ratee-1440.png` | Après 2.44 : la case et Discord restent cochés, l'échec est écrit en rouge (« Configuration des alertes non lue »). |
+| `avant-version-utilisee-lanceur-1440.png` | Avant 2.45 : « Canal non lu », aucune indication de la copie réellement exécutée. |
+| `avant-version-utilisee-lanceur-390.png` | Le même manque sur téléphone (390 px). |
+| `apres-version-utilisee-lanceur-1440.png` | Après 2.45 : « Canal bêta (lanceur) », « Interface 2.45 utilisée (cache du lanceur) — copie locale 2.37 ignorée ». |
+| `apres-version-utilisee-lanceur-390.png` | Après 2.45 sur téléphone : le canal et la version utilisée restent lisibles. |
 | `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
 | `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
 | `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |

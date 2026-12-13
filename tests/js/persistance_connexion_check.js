@@ -94,7 +94,10 @@ function appelsDe(nom) {
 
 function reinitialiser() {
   appels.length = 0;
-  vm.runInContext("connexionDemarrageTentee = false;", contexte);
+  vm.runInContext(
+    "connexionDemarrageTentee = false; simpleChannel = \"\";",
+    contexte
+  );
   ["firstRun", "firstRunConnect", "firstRunChoice"].forEach(id =>
     getElement(id).classList.add("d-none")
   );
@@ -251,7 +254,32 @@ async function principal() {
     motDePasse: getElement("firstRunPassword").value,
   };
 
-  // 8. Premier ecran -> connexion reussie : la carte ne garde pas
+  // 8. Le lanceur dit quelle interface il execute : le canal et la version
+  // restent visibles avant la connexion, et apres une deconnexion.
+  reinitialiser();
+  const etatLanceur = Object.assign({}, etatRelance, {
+    launch_channel: "beta",
+    launch_source: "cache",
+    launch_version: "2.45",
+    launch_local_ignored: "2.37",
+  });
+  reponses = {
+    get_state: etatLanceur,
+    connexion_au_demarrage: { ok: false, raison: "injoignable" },
+  };
+  await contexte.restaurerPreferencesDuPoste(etatLanceur);
+  scenarios.lanceur = {
+    canal: texte("simpleChannel"),
+    note: texte("simpleLaunchNote"),
+  };
+  contexte.setSimpleChannel("bêta");
+  contexte.setSimpleChannel("");
+  scenarios.lanceur_deconnecte = {
+    canal: texte("simpleChannel"),
+    note: texte("simpleLaunchNote"),
+  };
+
+  // 9. Premier ecran -> connexion reussie : la carte ne garde pas
   // « Aucun serveur enregistre » alors que la session est ouverte.
   reinitialiser();
   vm.runInContext("dernierEtatPoste = {};", contexte);
