@@ -504,11 +504,67 @@ def _boot_problem(
     ]
 
 
+def _liste_ports(ports: list[str]) -> str:
+    uniques: list[str] = []
+    for port in ports:
+        texte = str(port or "").strip()
+        if texte and texte not in uniques:
+            uniques.append(texte)
+    if len(uniques) <= 1:
+        return "".join(uniques)
+    return ", ".join(uniques[:-1]) + " et " + uniques[-1]
+
+
 def _port_problems(
     conflicts: list[dict[str, Any]], attempted: set[str]
 ) -> list[dict[str, Any]]:
     problemes: list[dict[str, Any]] = []
+    # Une installation FabLab Suite qui tourne sur nos ports n'est pas une
+    # panne : une seule information, avec la mise a jour comme action.
+    en_marche = [
+        c for c in conflicts if str(c.get("kind") or "") == "running-suite"
+    ]
+    if en_marche:
+        liste = _liste_ports([str(c.get("port") or "") for c in en_marche])
+        nombre = len({str(c.get("port") or "") for c in en_marche})
+        meme = all(bool(c.get("same_installation")) for c in en_marche)
+        details: list[str] = []
+        for conflit in en_marche:
+            ligne = f"{_app_label(str(conflit.get('app') or ''))} : port {conflit.get('port')}."
+            if ligne not in details:
+                details.append(ligne)
+            for texte in conflit.get("details") or []:
+                if texte not in details:
+                    details.append(texte)
+        problemes.append(
+            _problem(
+                "port-suite-running",
+                "info",
+                20,
+                (
+                    f"FabLab Suite est déjà installée et en marche sur le port {liste}."
+                    if nombre == 1
+                    else f"FabLab Suite est déjà installée et en marche sur les ports {liste}."
+                ),
+                (
+                    "C'est la même installation que celle que je regarde."
+                    if meme
+                    else "Une installation FabLab Suite tourne déjà sur ce serveur."
+                ),
+                "Rien n'est à réparer : les applications ont déjà leur place.",
+                (
+                    "Pour passer à la dernière version, ouvre « Mettre à jour la suite » "
+                    "ci-dessous. Rien n'est arrêté."
+                ),
+                auto=False,
+                repair="update-suite",
+                command="run_fabsuite_ssh.ps1 -Update",
+                details=details,
+            )
+        )
     for conflit in conflicts:
+        if str(conflit.get("kind") or "") == "running-suite":
+            continue
         app_id = str(conflit.get("app") or "")
         label = _app_label(app_id)
         port = str(conflit.get("port") or "")

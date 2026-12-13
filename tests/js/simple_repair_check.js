@@ -256,6 +256,36 @@ scenarios.port_ancienne = {
   boutons: lignes("simpleRepairActions"),
 };
 
+// 6bis. Port tenu par la suite inspectee : information, mise a jour proposee,
+// aucun arret.
+const portSuite = {
+  id: "port-suite-running",
+  severity: "info",
+  title:
+    "FabLab Suite est déjà installée et en marche sur les ports 3001, 5555, 5580 et 5590.",
+  cause: "C'est la même installation que celle que je regarde.",
+  consequence: "Rien n'est à réparer : les applications ont déjà leur place.",
+  action:
+    "Pour passer à la dernière version, ouvre « Mettre à jour la suite » ci-dessous. Rien n'est arrêté.",
+  auto: false,
+  repair: "update-suite",
+  confirm: "",
+  command: "run_fabsuite_ssh.ps1 -Update",
+  details: ["FabHome : port 3001.", "Fabtrack : port 5555."],
+};
+contexte.renderSimpleRepair({
+  state: "ok",
+  problems: [portSuite],
+  main: portSuite,
+  others: [],
+  repaired: [],
+});
+scenarios.port_suite = {
+  badge: getElement("simpleRepairBadge").textContent,
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
 // 7. Port tenu par un autre logiciel : port libre propose, adresses a jour.
 contexte.renderSimpleRepair({
   state: "blocked",

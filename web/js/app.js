@@ -2040,8 +2040,10 @@ function renderSimpleRepair(rapport) {
   const bloques = problemes.filter(p => p.severity === "blocked").length;
   const attentions = problemes.filter(p => p.severity === "attention").length;
   if (!bloques && !attentions) zone.classList.add("simple-repair--info");
+  // Une simple information garde l'encart vert : rien n'est casse.
   badge.className =
-    "simple-repair-badge simple-repair-badge--" + (bloques ? "blocked" : "attention");
+    "simple-repair-badge simple-repair-badge--" +
+    (bloques ? "blocked" : attentions ? "attention" : "ok");
   badge.textContent = simpleRepairBadgeText(problemes);
   count.textContent =
     problemes.length > 1 ? `+ ${problemes.length - 1} autre${problemes.length > 2 ? "s" : ""}` : "";
@@ -2093,6 +2095,7 @@ function renderSimpleRepair(rapport) {
     }
     const libelles = {
       "stop-old-suite": "Arrêter l'ancienne installation",
+      "update-suite": "Mettre à jour la suite",
       "change-port": "Choisir un port libre",
       "restart-router": "Relancer le routeur",
       "renew-cert": "Renouveler le certificat",
@@ -2118,6 +2121,20 @@ function renderSimpleRepair(rapport) {
     // simple « Revérifier » relit l'état après une correction faite à la main.
     actions.appendChild(
       simpleRepairButton("Revérifier", () => relancerVerificationDocker(), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  } else if (principal.repair === "update-suite") {
+    // La suite tourne deja : on ne propose ni arret ni changement de port,
+    // seulement la mise a jour. Le bouton amene au bouton d'installation.
+    actions.appendChild(
+      simpleRepairButton("Mettre à jour la suite", () => {
+        const cible = document.getElementById("simpleInstallUpdate");
+        if (cible && cible.scrollIntoView)
+          cible.scrollIntoView({ block: "center" });
+        if (cible && cible.focus) cible.focus();
+      }, true)
     );
     actions.appendChild(
       simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)

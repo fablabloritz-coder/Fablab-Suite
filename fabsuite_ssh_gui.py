@@ -8530,6 +8530,10 @@ exit 0
                     "project": str(
                         labels.get("com.docker.compose.project") or ""
                     ),
+                    "working_dir": str(
+                        labels.get("com.docker.compose.project.working_dir")
+                        or ""
+                    ),
                     "ports": ports,
                 }
             )
@@ -8588,6 +8592,12 @@ exit 0
                         "port": port,
                         "name": nom,
                         "project": projet,
+                        "working_dir": str(
+                            labels.get(
+                                "com.docker.compose.project.working_dir"
+                            )
+                            or ""
+                        ),
                         "state": etat,
                     }
                 )
@@ -8686,11 +8696,46 @@ exit 0
                     return candidat
         return 0
 
-    def _repair_port_conflicts(self, env, details, all_ports, listeners):
+    @staticmethod
+    def _repair_chemin_normalise(chemin):
+        """Chemin comparable : sans slash final, vide si inconnu."""
+        texte = str(chemin or "").strip()
+        if not texte:
+            return ""
+        return os.path.normpath(texte).rstrip("/")
+
+    def _repair_port_conflicts(
+        self, env, details, all_ports, listeners, remote_dir=""
+    ):
         """Un conflit par port configure, avec son origine et un port libre."""
         ports = self._repair_app_ports(env)
         projet_courant = self._repair_current_project(details, env)
         noms_courants = self._repair_current_container_names(details, env)
+        dossier_courant = self._repair_chemin_normalise(remote_dir)
+        projet_dossier = os.path.basename(dossier_courant) if dossier_courant else ""
+
+        def meme_installation(occupant):
+            """Meme dossier ou meme projet compose : c'est la suite inspectee."""
+            projet = str(occupant.get("project") or "").strip()
+            dossier = self._repair_chemin_normalise(occupant.get("working_dir"))
+            if dossier and dossier_courant and dossier == dossier_courant:
+                return True
+            if projet and projet_courant and projet == projet_courant:
+                return True
+            return bool(projet and projet_dossier and projet == projet_dossier)
+
+        def autre_installation(occupant):
+            """Vrai seulement si le projet ou le dossier prouve une autre suite."""
+            if meme_installation(occupant):
+                return False
+            projet = str(occupant.get("project") or "").strip()
+            dossier = self._repair_chemin_normalise(occupant.get("working_dir"))
+            if projet and projet_courant and projet != projet_courant:
+                return True
+            if dossier and dossier_courant and dossier != dossier_courant:
+                return True
+            return False
+
         domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
         ports_routeur = {
             str(env.get("TLS_HTTP_PORT") or "80"),
@@ -8809,6 +8854,30 @@ exit 0
                 hit = anciens[0]
                 nom = str(hit.get("name") or "")
                 projet = str(hit.get("project") or "")
+                dossier = self._repair_chemin_normalise(hit.get("working_dir"))
+                identite = f"Conteneur : {nom}"
+                if projet:
+                    identite += f" (projet {projet})"
+                if dossier:
+                    identite += f", dossier {dossier}"
+                details_suite = [identite + "."]
+                if not autre_installation(hit):
+                    # Meme dossier ou meme projet : la suite tourne deja, rien
+                    # n'est casse. On ne parle pas d'« ancienne installation ».
+                    conflits.append(
+                        {
+                            "app": app_id,
+                            "port": port_s,
+                            "kind": "running-suite",
+                            "name": nom,
+                            "project": projet,
+                            "container": nom,
+                            "free_port": 0,
+                            "same_installation": bool(meme_installation(hit)),
+                            "details": details_suite,
+                        }
+                    )
+                    continue
                 conflits.append(
                     {
                         "app": app_id,
@@ -8818,11 +8887,7 @@ exit 0
                         "project": projet,
                         "container": nom,
                         "free_port": 0,
-                        "details": [
-                            f"Conteneur : {nom}"
-                            + (f" (projet {projet})" if projet else "")
-                            + "."
-                        ],
+                        "details": details_suite,
                     }
                 )
                 continue
@@ -9240,7 +9305,7 @@ exit 0
         all_ports = self._repair_all_container_ports()
         listeners = self._repair_listening_ports()
         port_conflicts = self._repair_port_conflicts(
-            env, details, all_ports, listeners
+            env, details, all_ports, listeners, remote_dir=remote_dir
         )
         apps = self._repair_app_health(env, details)
         domain = self._repair_domain(env)
