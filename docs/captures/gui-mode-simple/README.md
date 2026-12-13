@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.37)
+# Captures — centre de contrôle (GUI 2.39)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -20,6 +20,7 @@ figées, avec les mêmes textes que le backend.
 | `avant/premier-compte-admin-1440.png` | Avant : première connexion sans dire le mot de passe de départ ni ce qu'attend chaque champ. |
 | `apres-premier-compte-admin-1440.png` | Après : mot de passe de départ, phrase à retenir, confirmation expliquée. |
 | `apres-mode-simple-1440.png` | Mode simple, état normal, 1440 px. |
+| `apres-mode-simple-domaine-box-1440.png` | Domaine derrière une box (`mawheart.fr` → adresse publique, serveur en 192.168.1.65) : le contrôle reste vert, aucune alerte sur le domaine. Rapport produit par le vrai `build_repair_report`. |
 | `apres-mode-simple-1280.png` | Mode simple, état normal, portable 1280 px. |
 | `apres-mode-simple-390.png` | Mode simple, état normal, téléphone 390 px. |
 | `apres-mode-simple-probleme-1440.png` | Problème simulé : sauvegarde en échec et Fabtrack arrêté. |
@@ -28,12 +29,13 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
 | `apres-premier-ecran-choix-390.png` | Les deux choix sur téléphone. |
-| `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion : adresse, identifiant, mot de passe jamais enregistré. |
+| `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion, « Mot de passe » coché : la phrase dit qu'il sert une seule fois, puis la clé est créée pour ce poste. |
+| `apres-premier-ecran-connexion-cle-1440.png` | Le même écran, « Clé SSH » coché : le champ dit qu'il ne sert que si une clé existe déjà sur ce poste. |
 | `apres-premier-ecran-echec-injoignable-1440.png` | Échec : serveur injoignable, avec l'action à faire. |
 | `apres-premier-ecran-echec-ssh-ferme-1440.png` | Échec : SSH fermé. |
 | `apres-premier-ecran-echec-identifiants-1440.png` | Échec : identifiants refusés. |
 | `apres-premier-ecran-echec-droits-1440.png` | Échec : droits insuffisants. |
-| `apres-premier-ecran-succes-1440.png` | Connexion réussie, avec la phrase de la clé posée. |
+| `apres-premier-ecran-succes-1440.png` | Connexion réussie en mot de passe : « la prochaine fois, plus de mot de passe : ce poste a maintenant sa clé ». |
 | `apres-premier-ecran-cle-echec-1440.png` | Clé impossible : la connexion reste bonne et le mot de passe reste disponible. |
 | `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
 | `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
@@ -105,6 +107,12 @@ tests/e2e/install_chromium_libs.sh      # écrit env.sh
 .venv/bin/python tools/gui_capture/capture_gui.py
 ```
 
+La capture du domaine derrière une box vient du vrai `build_repair_report` :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_domaine_box.py
+```
+
 La capture « avant » vient du code précédent : elle se régénère en servant une
 copie de `web/` extraite du commit d'avant (`git show <commit>:web/...`). Elle
 est conservée telle quelle dans ce dossier.
@@ -127,6 +135,10 @@ est conservée telle quelle dans ce dossier.
   moteur, pas un vrai redémarrage Docker ni un vrai disque plein. Les tests
   `tests/test_simple_repairs.py` couvrent la détection, l'ordre et la règle
   « une réparation n'est jamais faite deux fois de suite ».
+- Le domaine derrière une box n'est pas testé sur une vraie box : l'adresse
+  publique, les résolutions DNS et le NAT sont simulés. Les tests
+  `tests/test_simple_repairs.py` couvrent les trois cas (NAT, domaine
+  ailleurs, serveur sans Internet) et le détail affiché.
 - Le certificat HTTPS local est réellement fabriqué et lu par
   `tests/test_tls_local.py`, et le Caddyfile est validé avec le binaire Caddy.
   Mais aucun conteneur Caddy, timer systemd ni navigateur du réseau local n'est

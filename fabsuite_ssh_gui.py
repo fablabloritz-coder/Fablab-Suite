@@ -1334,6 +1334,23 @@ class FabSuiteBackend:
             }
         return {"ok": False, "error": "Le serveur n'a pas confirmé la clé."}
 
+    @staticmethod
+    def _message_cle(auth, resultat_cle):
+        """Phrase de succes qui dit ce qui vient de se passer, sans jargon."""
+        if not resultat_cle.get("ok"):
+            return ""
+        if auth == "key":
+            return "Ce poste se connecte déjà par sa clé."
+        if resultat_cle.get("installed"):
+            return (
+                "C'est bon. La prochaine fois, plus de mot de passe : "
+                "ce poste a maintenant sa clé."
+            )
+        return (
+            "C'est bon. Ce poste avait déjà sa clé : "
+            "la prochaine fois, plus de mot de passe."
+        )
+
     def test_ssh_connection(self, host, user, port, auth, password, key_path):
         """Teste une connexion sans rien enregistrer en cas d'echec.
 
@@ -1514,11 +1531,7 @@ class FabSuiteBackend:
             "message": f"Serveur {user}@{host} enregistré.",
             "action": "",
             "key": resultat_cle,
-            "key_message": (
-                "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
-                if resultat_cle.get("installed")
-                else ""
-            ),
+            "key_message": self._message_cle(auth, resultat_cle),
             "key_error": resultat_cle.get("error", ""),
         }
 
@@ -8933,25 +8946,76 @@ exit 0
                 return nom
         return ""
 
+    def _repair_public_ip(self):
+        """Adresse publique du serveur, vue depuis le serveur lui-meme.
+
+        Aucun service payant : deux URL publiques, puis une chaine vide si le
+        serveur n'a pas Internet. Une adresse vide ne doit jamais declencher
+        d'alerte a elle seule.
+        """
+        commande = (
+            "curl -s --max-time 5 https://api.ipify.org 2>/dev/null || "
+            "curl -s --max-time 5 https://ifconfig.me/ip 2>/dev/null || true"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=15, log_output=False
+        )
+        if code != 0:
+            return ""
+        for morceau in reversed(sortie.split()):
+            morceau = morceau.strip()
+            if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", morceau):
+                return morceau
+        return ""
+
+    def _repair_dns(self, noms):
+        """Adresses A de chaque nom, lues depuis le serveur."""
+        noms = [str(nom) for nom in noms if str(nom or "").strip()]
+        if not noms:
+            return {}
+        liste = " ".join(shlex.quote(nom) for nom in noms)
+        script = (
+            f"for nom in {liste}; do echo \"== $nom\"; "
+            "if command -v getent >/dev/null 2>&1; then "
+            "getent ahostsv4 \"$nom\" 2>/dev/null | awk '{print $1}' | sort -u; "
+            "elif command -v dig >/dev/null 2>&1; then "
+            "dig +short A \"$nom\" 2>/dev/null; fi; done"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=20, log_output=False
+        )
+        resultat = {nom: [] for nom in noms}
+        if code != 0:
+            return resultat
+        courant = ""
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("== "):
+                courant = ligne[3:].strip()
+                continue
+            if courant and re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ligne):
+                resultat.setdefault(courant, []).append(ligne)
+        return resultat
+
     def _repair_domain(self, env):
         """Domaine, resolution, routeur NPM et suite derriere le routeur."""
         domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
         if not domaine:
             return {"configured": False}
         serveur = self._repair_server_ip()
-        script = (
-            "if command -v getent >/dev/null 2>&1; then "
-            f"getent ahostsv4 {shlex.quote(domaine)} 2>/dev/null | awk '{{print $1}}' | sort -u; "
-            "elif command -v dig >/dev/null 2>&1; then "
-            f"dig +short A {shlex.quote(domaine)} 2>/dev/null; fi"
-        )
-        code, sortie = self._exec_remote_capture(
-            script, timeout_sec=15, log_output=False
-        )
-        resolved = (
-            [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
-            if code == 0
-            else []
+        sous_domaine = f"fabhome.{domaine}"
+        adresses = self._repair_dns([domaine, sous_domaine])
+        resolved = adresses.get(domaine) or []
+        sous_resolu = adresses.get(sous_domaine) or []
+        public = self._repair_public_ip()
+        resolves_local = bool(serveur and serveur in resolved)
+        resolves_public = bool(public and public in resolved)
+        sous_rejoint = bool(
+            sous_resolu
+            and (
+                (serveur and serveur in sous_resolu)
+                or (public and public in sous_resolu)
+            )
         )
         router_container = self._repair_router_container()
         code_http, http = self._exec_remote_capture(
@@ -8975,7 +9039,17 @@ exit 0
             "domain": domaine,
             "server_ip": serveur,
             "resolved": resolved,
-            "resolves_here": bool(serveur and serveur in resolved),
+            "resolves_here": resolves_local,
+            "public_ip": public,
+            "resolves_public": resolves_public,
+            "reaches_server": resolves_local or resolves_public,
+            "subdomain": sous_domaine,
+            "subdomain_resolved": sous_resolu,
+            "subdomain_reaches_server": sous_rejoint,
+            "checked": [
+                {"name": domaine, "addresses": resolved},
+                {"name": sous_domaine, "addresses": sous_resolu},
+            ],
             "router_running": router_running,
             "router_http": http_code,
             "router_container": router_container,

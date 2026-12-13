@@ -1462,13 +1462,19 @@ body.premier-ecran { overflow: hidden; }
   margin-right: 14px;
   font-size: 0.84rem;
 }
-.first-run-tag {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #dff1fb;
-  color: #255e7c;
-  font-size: 0.68rem;
-  font-weight: 700;
+.first-run-field small code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #eef2f6;
+  color: #2f3d4c;
+  font-size: 0.72rem;
+}
+.first-run-auth-note {
+  margin: 6px 0 0;
+  max-width: 34rem;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.45;
 }
 .first-run-error {
   padding: 10px 12px;

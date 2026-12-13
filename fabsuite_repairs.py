@@ -653,7 +653,55 @@ def _domain_problems(
                 ],
             )
         ]
-    if not domain.get("resolves_here"):
+    # Le domaine peut passer par la box : dans ce cas il résout vers l'adresse
+    # publique du serveur, pas vers son adresse locale. Les deux sont normales.
+    public = str(domain.get("public_ip") or "").strip()
+    public_connue = bool(domain.get("public_ip_known")) or bool(public)
+    atteint_le_serveur = domain.get("reaches_server")
+    if atteint_le_serveur is None:
+        # Rapport d'une version précédente : on garde l'ancien critère.
+        atteint_le_serveur = domain.get("resolves_here")
+    sous_domaine = str(
+        domain.get("subdomain") or (f"fabhome.{nom}" if nom else "")
+    ).strip()
+    sous_resolu = [
+        str(a) for a in (domain.get("subdomain_resolved") or []) if str(a).strip()
+    ]
+    details = [
+        f"Adresse locale du serveur : {serveur or 'inconnue'}.",
+        (
+            f"Adresse publique du serveur : {public}."
+            if public_connue
+            else "Adresse publique du serveur : pas lue (le serveur n'a pas "
+            "répondu sur Internet)."
+        ),
+        f"Adresse du domaine {nom} : {', '.join(resolved)}.",
+    ]
+    if sous_resolu:
+        details.append(
+            f"Adresse du sous-domaine {sous_domaine} : {', '.join(sous_resolu)}."
+        )
+
+    if not atteint_le_serveur:
+        if not public_connue:
+            # Sans adresse publique, rien ne prouve que le domaine est ailleurs.
+            return [
+                _problem(
+                    "domain-address-unknown",
+                    "info",
+                    35,
+                    "Je ne peux pas confirmer l'adresse du domaine.",
+                    (
+                        f"Le domaine {nom} répond avec {', '.join(resolved)}. "
+                        "Le serveur n'a pas répondu sur Internet, donc je ne peux "
+                        "pas dire si c'est bien lui."
+                    ),
+                    "Rien ne bloque si le site s'ouvre.",
+                    "Rien à faire ici. Ouvre le mode avancé si le site ne s'ouvre pas.",
+                    auto=False,
+                    details=details,
+                )
+            ]
         return [
             _problem(
                 "domain-other-address",
@@ -661,20 +709,46 @@ def _domain_problems(
                 94,
                 "Le domaine pointe vers une autre adresse.",
                 (
-                    f"Le domaine {nom} résout vers {', '.join(resolved)}, "
-                    f"pas vers ce serveur ({serveur or 'adresse inconnue'})."
+                    f"Le domaine {nom} répond avec {', '.join(resolved)}. Ce n'est "
+                    f"ni l'adresse locale de ce serveur ({serveur or 'inconnue'}) "
+                    f"ni son adresse publique ({public})."
                 ),
                 "Le site ne s'ouvre pas sur ce serveur.",
-                "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+                (
+                    "Vérifie l'adresse chez l'hébergeur. Si ta box redirige le "
+                    "domaine vers ce serveur, c'est l'adresse publique qui compte."
+                ),
                 auto=False,
-                details=[
-                    f"Adresse du serveur : {serveur or 'inconnue'}.",
-                    f"Adresse du domaine : {', '.join(resolved)}.",
-                ],
+                details=details,
             )
         ]
 
     problemes: list[dict[str, Any]] = []
+    if public_connue and sous_resolu and not domain.get("subdomain_reaches_server"):
+        problemes.append(
+            _problem(
+                "subdomain-other-address",
+                "attention",
+                60,
+                "Le sous-domaine des applications mène ailleurs.",
+                (
+                    f"Le sous-domaine {sous_domaine} répond avec "
+                    f"{', '.join(sous_resolu)}. Ce n'est ni l'adresse locale de ce "
+                    f"serveur ({serveur or 'inconnue'}) ni son adresse publique "
+                    f"({public})."
+                ),
+                "Les applications passent par ce sous-domaine : elles risquent de "
+                "ne pas s'ouvrir.",
+                "Vérifie l'adresse de ce sous-domaine chez l'hébergeur.",
+                auto=False,
+                details=[
+                    f"Adresse locale du serveur : {serveur or 'inconnue'}.",
+                    f"Adresse publique du serveur : {public}.",
+                    f"Adresse du sous-domaine {sous_domaine} : "
+                    f"{', '.join(sous_resolu)}.",
+                ],
+            )
+        )
     if not domain.get("router_running"):
         deja = "router-stopped" in attempted
         problemes.append(

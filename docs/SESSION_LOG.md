@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.39 : le mot de passe est le choix normal
+
+**Objectif** : à la première connexion, Steven a cru qu'il devait fournir un
+fichier de clé privée alors que « Mot de passe » suffit. L'écran dit
+maintenant ce qui se passe, sans jargon.
+
+**Fait**
+- `web/index.html` : sous les deux options de « Connexion », une phrase
+  visible en permanence : « Le mot de passe sert une seule fois. Ensuite, la
+  fenêtre crée sa propre clé pour ce poste : tu n'as plus rien à taper. » Le
+  badge « recommandé » de « Clé SSH » disparaît, il contredisait cette phrase.
+- `web/index.html` : « Clé SSH » cochée, l'aide du champ dit « Seulement si
+  tu as déjà une clé sur ce poste. Sinon, laisse « Mot de passe » : la clé sera
+  créée toute seule. » avec le chemin d'exemple. « Mot de passe » cochée,
+  l'aide ajoute « C'est normal : ensuite, la clé sera posée automatiquement ».
+- `fabsuite_ssh_gui.py` : `_message_cle` rédige le message de succès. Clé
+  posée : « C'est bon. La prochaine fois, plus de mot de passe : ce poste a
+  maintenant sa clé. » Clé déjà présente : « C'est bon. Ce poste avait déjà sa
+  clé : la prochaine fois, plus de mot de passe. » Connexion par clé existante :
+  « Ce poste se connecte déjà par sa clé. » La connexion ne change pas : la clé
+  est posée et le mot de passe reste en mémoire comme avant. Seul l'écran de
+  succès attend « Continuer » quand une phrase sur la clé s'affiche, pour
+  qu'elle reste lisible.
+- `web/css/app.css` : style sobre de la phrase, en petit sous les options.
+- Tests : `tests/test_first_run.py` (phrase permanente, aide des deux états,
+  trois messages de succès), `tests/js/first_run_check.js` aligné. Suite
+  racine : 1318 tests OK (5 ignorés), `ruff` OK, `node --check` OK. Le seul
+  échec est `test_suite_cleanup.test_chemin_hors_racine_est_refuse`, bloqué
+  par un fichier `/tmp/hors-racine.zip` d'un autre dossier de travail.
+- Captures : `apres-premier-ecran-connexion-1440.png` (mot de passe) et
+  `apres-premier-ecran-connexion-cle-1440.png` (clé SSH), plus le succès.
+- Version GUI 2.38 -> 2.39, cache du lanceur 40 -> 41.
+
+**Limite assumée**
+- Aucune connexion à un vrai serveur SSH : les captures viennent d'un faux
+  `/eel.js` et les messages sont vérifiés par les tests du backend.
+
+**Reste à faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 41), puis regarder l'écran de
+  connexion : la phrase sous les options, l'aide de « Clé SSH » et le message
+  après une connexion en mot de passe.
+
+
+---
+
 ## 2026-12-13 — Une seule règle de droits dans les cinq apps
 
 **Objectif** : deux profils seulement, visiteur et administrateur. Une fois
