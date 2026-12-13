@@ -307,6 +307,20 @@ class JsonResetTest(unittest.TestCase):
         self.assertTrue(cibles)
         self.assertEqual(cibles[-1][1:], (dossier.st_uid, dossier.st_gid))
 
+    def test_un_chown_refuse_en_root_est_signale(self):
+        # En root (conteneur Docker), un chown rate laisse un fichier 0600
+        # illisible pour l'application : le resultat doit le dire.
+        with mock.patch(
+            "suite_admin.os.chown", side_effect=PermissionError(1, "refus") 
+        ), mock.patch("suite_admin.os.geteuid", return_value=0, create=True):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertIn("owner_error", resultat)
+        self.assertIn("sudo chown", resultat["owner_error"])
+        self.assertEqual(resultat["session_version"], 1)
+
     def test_generate_json_exige_show_password(self):
         code, _, erreur = self._run(
             [

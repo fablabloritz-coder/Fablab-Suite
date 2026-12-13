@@ -400,6 +400,48 @@ class SuiteAdminBackendTest(unittest.TestCase):
             '"password": "***"',
         )
 
+    def test_une_erreur_app_par_app_garde_la_ligne_action(self):
+        sortie = "\n".join(
+            [
+                "[suite-admin] {",
+                '[suite-admin]   "results": [],',
+                '[suite-admin]   "errors": [{"app": "fabhome", "error": '
+                '"/data/admin_auth.json : lecture impossible '
+                '(Permission denied)"}]',
+                "[suite-admin] }",
+                "[suite-admin] ACTION: un administrateur doit rendre ces "
+                "fichiers au compte qui fait tourner les applications.",
+            ]
+        )
+
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            sortie, 1
+        )
+
+        self.assertIn("fabhome", resultat["error"])
+        self.assertIn("Permission denied", resultat["error"])
+        self.assertIn("ACTION:", resultat["error"])
+
+    def test_un_fichier_reste_a_root_est_un_avertissement(self):
+        sortie = "\n".join(
+            [
+                "[suite-admin] {",
+                '[suite-admin]   "results": [{"app": "fabhome", '
+                '"session_version": 2, "password": "genere-Secret_123", '
+                '"owner_error": "reste au proprietaire root"}],',
+                '[suite-admin]   "errors": []',
+                "[suite-admin] }",
+            ]
+        )
+
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            sortie, 0
+        )
+
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["warnings"][0]["app"], "fabhome")
+        self.assertIn("root", resultat["warnings"][0]["error"])
+
     def test_la_methode_docker_est_lue_dans_la_sortie(self):
         sortie = (
             "[suite-admin] Méthode : Docker (conteneur root jetable, image "

@@ -5142,6 +5142,13 @@ exit 0
                 warnings.append(
                     {"app": str(resultat.get("app") or ""), "error": audit}
                 )
+            # Ecriture faite en root mais fichier non rendu a son proprietaire :
+            # l'application ne peut plus le lire. La carte doit le dire.
+            proprietaire = str(resultat.get("owner_error") or "").strip()
+            if proprietaire:
+                warnings.append(
+                    {"app": str(resultat.get("app") or ""), "error": proprietaire}
+                )
         mot_de_passe = ""
         for resultat in results:
             valeur = str(resultat.get("password") or "")
@@ -5176,9 +5183,19 @@ exit 0
         message = ""
         cause = ""
         if errors:
-            message = "\n".join(
+            lignes_message = [
                 f"{e['app']} : {e['error']}".strip(" :") for e in errors
-            )
+            ]
+            # Le helper nomme l'action faisable sur une ligne ACTION, meme
+            # quand le JSON contient deja les erreurs app par app.
+            for ligne in sortie_affichee.splitlines():
+                texte_action = ligne.strip()
+                if texte_action.startswith(marqueur):
+                    texte_action = texte_action[len(marqueur):].strip()
+                if texte_action.upper().startswith("ACTION"):
+                    lignes_message.append(texte_action)
+                    break
+            message = "\n".join(lignes_message)
         elif code != 0:
             # Pre-vol du helper : la cause est sur une ligne ERREUR, parfois
             # sans JSON. On remonte le bloc entier qui suit (dossiers,

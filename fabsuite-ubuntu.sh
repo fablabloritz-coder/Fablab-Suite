@@ -4308,7 +4308,9 @@ suite_admin_hote_inscriptible() {
   local cible
   for cible in "$@"; do
     if [[ -d "$cible" ]]; then
-      [[ -w "$cible" ]] || return 1
+      # Un dossier « inscriptible » mais sans +x ne permet pas de creer un
+      # fichier temporaire : c'est Docker qu'il faut.
+      [[ -w "$cible" && -x "$cible" ]] || return 1
     else
       [[ -r "$cible" && -w "$cible" ]] || return 1
     fi
@@ -4436,9 +4438,19 @@ run_reset_suite_admin() {
       echo "[suite-admin] ACTION: un administrateur doit lancer « sudo chown -R $(id -un):$(id -gn) <dossier> » sur ces dossiers, ou installer docker et ajouter ton compte au groupe docker. Rien n'a été modifié."
       return 1
     fi
-    if ! docker info >/dev/null 2>&1; then
-      echo "[suite-admin] ERREUR: docker est installé mais ton compte ne peut pas le lancer sans sudo."
-      echo "[suite-admin] ACTION: demande à un administrateur d'ajouter ton compte au groupe docker (« sudo usermod -aG docker $(id -un) »), puis reconnecte-toi. Rien n'a été modifié."
+    local docker_erreur=""
+    if ! moteur_docker_repond; then
+      docker_erreur="$(docker info 2>&1 || true)"
+      case "$docker_erreur" in
+        *[Pp]ermission\ denied*)
+          echo "[suite-admin] ERREUR: docker est installé mais ton compte ne peut pas le lancer sans sudo."
+          echo "[suite-admin] ACTION: demande à un administrateur d'ajouter ton compte au groupe docker (« sudo usermod -aG docker $(id -un) »), puis reconnecte-toi. Rien n'a été modifié."
+          ;;
+        *)
+          echo "[suite-admin] ERREUR: le moteur Docker ne répond pas ($(socket_docker_vise 2>/dev/null || echo 'socket docker'))."
+          echo "[suite-admin] ACTION: démarre Docker sur le serveur (« sudo systemctl start docker »), puis réessaie. Rien n'a été modifié."
+          ;;
+      esac
       return 1
     fi
     local image=""
@@ -4466,8 +4478,11 @@ run_reset_suite_admin() {
   fi
   printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
   if [[ $code -ne 0 ]]; then
-    if ! printf '%s' "$sortie" | grep -qi 'ERREUR'; then
-      echo "[suite-admin] ERREUR: la réinitialisation a échoué (code $code), même en root dans Docker."
+    if printf '%s' "$sortie" | grep -q '"results"'; then
+      # Erreurs app par app : l'action dépend de la cause nommée.
+      echo "[suite-admin] ACTION: si une erreur parle de droits ou de base en lecture seule, un administrateur doit rendre ces fichiers au compte qui fait tourner les applications ; sinon corrige le fichier nommé, puis réessaie."
+    else
+      echo "[suite-admin] ERREUR: la réinitialisation n'a pas pu démarrer (code $code)."
       echo "[suite-admin] ACTION: vérifie que « docker run --rm alpine true » marche sans sudo, puis relance « install » pour reconstruire l'image FabHome."
     fi
     echo "[suite-admin] Réinitialisation incomplète : certaines applications ont échoué."

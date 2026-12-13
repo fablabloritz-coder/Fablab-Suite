@@ -185,13 +185,31 @@ def _target_owner(path):
 
 
 def _give_back_to_owner(path, owner):
-    """Rend un fichier a son proprietaire d'origine. Jamais bloquant."""
+    """Rend un fichier a son proprietaire d'origine. Jamais bloquant.
+
+    Renvoie False si le fichier n'a pas pu revenir a son proprietaire : en
+    root (conteneur Docker), un fichier 0600 reste alors illisible pour
+    l'application. L'appelant le dit au lieu de le cacher.
+    """
     if not owner:
-        return
+        return True
     try:
         os.chown(path, owner[0], owner[1])
     except (OSError, AttributeError):
-        pass
+        return False
+    return True
+
+
+def _owner_error(path, owner):
+    """Avertissement lisible quand un fichier ecrit en root reste a root."""
+    if not owner or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return ""
+    return (
+        f"{path} : le fichier est reste au proprietaire root au lieu de "
+        f"uid {owner[0]}, gid {owner[1]}. L'application ne pourra plus le lire. "
+        f"Action : un administrateur doit lancer « sudo chown "
+        f"{owner[0]}:{owner[1]} {shlex.quote(str(path))} »."
+    )
 
 
 def _backup_path(path):
@@ -481,7 +499,8 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
         _write_json_atomic(path, payload)
     except OSError as exc:
         raise AdminCliError(_permission_message(path.parent, exc)) from None
-    _give_back_to_owner(path, owner)
+    if not _give_back_to_owner(path, owner):
+        result["owner_error"] = _owner_error(path, owner)
     # Le mot de passe est deja ecrit. Un audit refuse ne doit pas transformer
     # ce succes en echec : l'avertissement suffit, et le secret reste rendu.
     try:
@@ -618,7 +637,8 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         # Ecriture faite en root dans Docker : la base et ses journaux
         # reviennent au proprietaire d'origine, sinon l'application ne peut
         # plus ouvrir la base.
-        _give_back_to_owner(path, owner)
+        if not _give_back_to_owner(path, owner):
+            result["owner_error"] = _owner_error(path, owner)
         for suffixe in ("-wal", "-shm", "-journal"):
             _give_back_to_owner(Path(str(path) + suffixe), owner)
         # L'audit est ecrit apres le mot de passe : un audit refuse ne doit

@@ -55,7 +55,17 @@ if not args:
     sys.exit(2)
 commande = args[0]
 if commande == "info":
-    sys.exit(1 if MODE == "no-info" else 0)
+    if MODE == "no-info":
+        sys.stderr.write(
+            "permission denied while trying to connect to the Docker daemon socket\\n"
+        )
+        sys.exit(1)
+    if MODE == "down":
+        sys.stderr.write(
+            "Cannot connect to the Docker daemon at unix:///var/run/docker.sock\\n"
+        )
+        sys.exit(1)
+    sys.exit(0)
 if commande == "inspect":
     print("" if MODE == "no-image" else IMAGE)
     sys.exit(0)
@@ -330,7 +340,17 @@ class ResetSuiteAdminDockerTest(unittest.TestCase):
 
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
         self.assertIn("Méthode : Docker", resultat.stdout)
-        self.assertIn("/opt/fabsuite/suite_admin.py", self.journal.read_text(encoding="utf-8"))
+        journal = self.journal.read_text(encoding="utf-8")
+        self.assertIn("/opt/fabsuite/suite_admin.py", journal)
+        # Les drapeaux qui font tout le travail : root, aucun réseau, le
+        # module, et chaque dossier monté au même chemin.
+        self.assertIn("-u 0", journal)
+        self.assertIn("--network none", journal)
+        self.assertIn("--entrypoint python3", journal)
+        for app, rel in DOSSIERS.items():
+            dossier = str(self.install / app / rel)
+            self.assertIn(f"-v {dossier}:{dossier}", journal, app)
+        self.assertIn(f"-v {self.inv}:{self.inv}", journal)
         for app, rel in DOSSIERS.items():
             chemin = self.install / app / rel / "admin_auth.json"
             donnees = json.loads(chemin.read_text(encoding="utf-8"))
@@ -377,6 +397,14 @@ class ResetSuiteAdminDockerTest(unittest.TestCase):
         self.assertEqual(resultat.returncode, 1)
         self.assertIn("groupe docker", resultat.stdout)
         self.assertIn("Rien n'a été modifié", resultat.stdout)
+
+    def test_un_moteur_arrete_n_est_pas_un_refus_de_droit(self):
+        resultat = self._lancer(mode="down")
+
+        self.assertEqual(resultat.returncode, 1)
+        self.assertIn("moteur Docker ne répond pas", resultat.stdout)
+        self.assertIn("systemctl start docker", resultat.stdout)
+        self.assertNotIn("groupe docker", resultat.stdout)
 
     def test_sans_image_le_helper_dit_de_construire_les_images(self):
         resultat = self._lancer(mode="no-image")
