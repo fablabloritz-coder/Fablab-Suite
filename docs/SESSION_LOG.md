@@ -6,6 +6,535 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.36 : HTTPS local automatique
+
+**Objectif** : la phase 5e. Cocher « HTTPS local » dans le mode simple suffit :
+le serveur fabrique son certificat, l'installe et l'affiche en `https://`, sans
+nom de domaine et sans manipulation.
+
+**Fait**
+- `fabsuite_tls.py` : un seul certificat `openssl` avec plusieurs noms dans le
+  SAN (`localhost`, `127.0.0.1`, `::1`, IP et nom d'hôte), une clé en `0600`
+  dans un dossier `0700`, écriture atomique, statut, empreinte SHA-256 et date
+  de fin. `status` ne lit jamais le contenu de la clé.
+- `fabsuite-ubuntu.sh` : actions `enable-https-local`, `https-local-status`,
+  `renew-https-local`, `disable-https-local`, `import-tls-certificate`,
+  `install-tls-timer`, `tls-timer-status`, `disable-tls-timer`. Le
+  renouvellement recharge Caddy avec `caddy reload` : aucun redémarrage
+  visible. `import-tls-certificate` vérifie que la clé correspond au certificat
+  avant de l'installer.
+- `deploy/caddy/Caddyfile.interne` : blocs `https://:3443` à `3447`, certificat
+  manuel multi-SAN, `admin localhost:2019`, `default_sni`. Le cas domaine
+  (`Caddyfile.acme`) et le mode local-only ne changent pas.
+- `fabsuite_ssh_gui.py` : le mode simple active le HTTPS après l'installation,
+  enregistre `TLS_HOST`, désactive Caddy au retour HTTP, lit l'état du
+  certificat et expose l'import d'un certificat d'établissement. Le mode
+  simple affiche l'empreinte, les noms, la fin de validité, l'avertissement du
+  navigateur et le renouvellement automatique.
+- `fabsuite_repairs.py` : le certificat local proche de la fin est signalé
+  comme les cas 5c, avec « le serveur le renouvelle seul » et un renouvellement
+  sans redémarrage.
+- Tests : `tests/test_tls_local.py` (SAN multiples, permissions, non-
+  régénération, renouvellement, import, clé absente des sorties, validation des
+  noms et chemins, Caddy). Suite complète : 1301 tests OK (5 ignorés),
+  `ruff` OK, `node --check` OK. Version GUI 2.35 -> 2.36, cache 38 -> 39.
+- Captures : choix HTTPS coché, certificat et adresses https, avertissement
+  expliqué, empreinte, renouvellement, retour à HTTP, mode avancé avec les deux
+  fichiers.
+
+**Limite assumée**
+- Aucun vrai serveur SSH, Docker, systemd ni navigateur du réseau local : le
+  démarrage réel de Caddy, le timer et l'avertissement du navigateur ne sont
+  pas exécutés ici. Le certificat et le Caddyfile sont testés localement avec
+  `openssl` et le binaire Caddy.
+
+**Reste à faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 39), puis cocher HTTPS local dans le
+  mode simple sur le serveur.
+- Accepter l'avertissement dans un vrai navigateur et vérifier que l'empreinte
+  affichée correspond à celle du centre de contrôle.
+- Vérifier `systemctl list-timers fabsuite-tls.timer`, puis forcer
+  `./fabsuite-ubuntu.sh renew-https-local` et constater que Caddy recharge sans
+  redémarrer.
+- Essayer le retour à HTTP et, si l'établissement en a un, l'import de son
+  certificat dans le mode avancé.
+
+---
+
+## 2026-12-12 — GUI 2.35 : sauvegardes et alertes au choix
+
+**Objectif** : la phase 5d. Le mode simple voit une sauvegarde en echec, trop
+vieille ou absente ; l'utilisateur choisit d'etre prevenu, sans jamais y etre
+oblige.
+
+**Fait**
+- `fabsuite_repairs.py` : `backup-failed` (bloque, priorite 80, avant le disque
+  plein mais apres un acces casse), `backup-stale` (attention, seuil lu dans
+  `FABSUITE_BACKUP_MAX_AGE_DAYS`, repli 7), `backup-none` (information, pas une
+  panne) et `backup-broken` (renvoi au mode avance, aucune suppression). Le
+  detail technique du marqueur est traduit en francais simple et jamais
+  recopie. Une sauvegarde en echec propose une relance unique, sans boucle.
+- `fabsuite_ssh_gui.py` : lecture du rapport `report`, du marqueur
+  `backup-failed` et du seuil configure. `_repair_run_backup` lance le helper
+  une seule fois et journalise `[réparation]`. `simple_backup_settings` lit les
+  alertes et les deux heures. `simple_save_backup_settings` enregistre les
+  alertes et les deux timers avec un seul bouton ; une case decochee ou
+  « aucune alerte » efface explicitement les cibles, un champ de cible vide
+  garde la valeur deja enregistree (le webhook Discord existant continue).
+- La signature de la derniere alerte vue est gardee dans
+  `~/.fabsuite_ssh_gui.json` : une meme panne ne revient pas a chaque
+  ouverture, une nouvelle panne si. Aucun secret n'y est ecrit.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : section « Alertes de
+  sauvegarde » dans le mode simple. Case decochee par defaut, trois choix
+  (Discord, e-mail, aucune alerte), champ webhook/e-mail, texte avant et apres,
+  apercu, bouton d'essai avec raison en clair, heures de sauvegarde et de
+  controle, un seul bouton d'enregistrement. L'information de sauvegarde
+  absente est bleue, pas rouge.
+- Tests : 5d ajoute aux tests du moteur et du backend, nouveau pilote
+  `tests/js/simple_backup_check.js` (case decochee, apercu Discord, essai
+  reussi, essai refuse, aucun envoi quand la case est decochee, heure invalide).
+  Tests de balisage et de rendu. Suite complete : 1281 tests OK (5 ignores),\n  `ruff` OK, `node --check` OK. Version GUI 2.34 -> 2.35, cache 37 -> 38.
+- Captures : sauvegarde en echec, trop vieille, absente, case decochee,
+  Discord avec apercu, essai reussi, essai refuse.
+
+**Limite assumee**
+- Aucun serveur SSH, timer systemd, webhook Discord ni boite e-mail reels :
+  l'envoi et le format sont verifies par les tests et les captures, pas
+  executes. Le webhook Discord de Steven n'a pas ete rejoue ici.
+- La relance de sauvegarde sur un vrai serveur, le timer reinstalle et l'envoi
+  e-mail restent a essayer.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 38), puis ouvrir le mode simple.
+- Sur le serveur : provoquer une sauvegarde en echec, une sauvegarde trop
+  vieille et un serveur neuf, puis verifier les trois bandeaux.
+- Cocher « Me prévenir », garder le webhook Discord existant, envoyer un essai
+  et verifier le message recu. Refuser volontairement une adresse pour voir la
+  raison en clair.
+- Regler les deux heures, enregistrer, puis verifier la prochaine execution
+  dans le mode avance.
+
+---
+
+## 2026-12-12 — GUI 2.34 : acces, certificat et heure
+
+**Objectif** : les trois familles demandees par Steven pour la phase 5c —
+le domaine qui ne repond pas, le certificat HTTPS et l'heure du serveur —
+plus Pronote injoignable comme information.
+
+**Fait**
+- `fabsuite_repairs.py` : nouveaux cas dans le meme classement. Domaine non
+  regle : renvoi au champ du centre de controle, sans reparation. Domaine
+  vers une autre adresse : l'adresse est ecrite, rien n'est touche. Routeur
+  NPM arrete : relance proposee avec accord. Routeur qui tourne mais suite
+  absente : dit sans action. Certificat bientot perime ou expire :
+  renouvellement propose avec accord, jamais d'office ; l'expiration est
+  expliquee comme « pas une attaque ». Heure decalee de plus d'une minute :
+  ecart et consequence dits, resynchronisation proposee. Pronote injoignable :
+  information, dernier etat connu, aucune boucle de reessai.
+- `fabsuite_ssh_gui.py` : lecture du domaine, de l'IP du serveur, de la
+  resolution DNS, du routeur port 81, du conteneur NPM et de la suite
+  derriere lui. Le certificat est lu uniquement par `openssl s_client` et
+  `openssl x509` : aucune cle privee n'est lue, affichee ni journalisee.
+  L'heure est lue par `timedatectl` ou `chronyc`. Pronote est detecte par
+  motifs dans les journaux PretGo des dernieres 24 h, sans recopier les
+  lignes brutes. Trois reparations avec accord : `restart-router`,
+  `renew-cert` (certbot puis relance du routeur en secours) et
+  `resync-time` (NTP puis nouvel ecart affiche).
+- `web/js/app.js` : boutons « Relancer le routeur », « Renouveler le
+  certificat » et « Resynchroniser l'heure », textes de progression adaptes,
+  et l'identifiant du probleme transmis au backend.
+- Tests : `tests/test_simple_repairs.py` (62 tests) couvre chaque cas, dont
+  l'absence de cle privee et de mot de passe dans le journal, et la
+  non-repetition d'une reparation echouee. Suite complete a relancer.
+  Version GUI 2.33 -> 2.34, cache 36 -> 37.
+- Captures : domaine non regle, domaine vers une autre adresse, routeur
+  arrete, certificat bientot perime, certificat expire, heure decalee avant
+  et apres, Pronote injoignable.
+
+**Limite assumee**
+- Aucun serveur SSH, Docker, NPM, domaine public ni Pronote reel : les
+  lectures et les commandes sont construites et verifiees par les tests,
+  pas executees. Le renouvellement certbot et la resynchronisation d'heure
+  restent a essayer sur le serveur.
+- Le certificat HTTPS local automatique et les sauvegardes restent hors
+  perimetre.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 37), puis ouvrir le mode simple.
+- Sur le serveur : verifier le domaine non regle, un domaine qui pointe
+  ailleurs, le routeur arrete, puis un certificat bientot perime ou expire.
+- Decaler l'heure de plus d'une minute, verifier l'ecart affiche, accepter la
+  resynchronisation et lire le nouvel ecart.
+- Couper Pronote et verifier que le bandeau parle d'une information, pas
+  d'une panne du serveur.
+
+---
+
+## 2026-12-12 — GUI 2.33 : moteur absent et port deja pris
+
+**Objectif** : les deux cas demandes par Steven pour la phase 5b — le moteur
+des applications n'est pas installe, et un port est deja occupe.
+
+**Fait**
+- `fabsuite_repairs.py` : deux nouveaux cas dans le meme classement de
+  gravite. `docker-missing` est auto : le moteur est installe, puis la
+  verification reprend. Si les droits manquent, le probleme devient une
+  ligne exacte a lancer par un administrateur, jamais une erreur brute.
+  Les ports sont classes en trois : ancienne installation de la suite
+  (arret propose, jamais d'office), autre logiciel (port libre choisi et
+  ecrit, adresses mises a jour), ou programme inconnu (rien n'est touche).
+- `fabsuite_ssh_gui.py` : lecture de `docker ps -a` pour tous les conteneurs,
+  lecture de `ss -ltnp` pour les processus de l'hote, choix d'un port libre
+  qui n'est ni configure ni deja en ecoute, arret propre par `docker stop`,
+  changement de port dans `fabsuite-ubuntu.env` puis recreation de
+  l'application par `docker compose up -d --no-build`. Aucune suppression,
+  aucune base touchee. `simple_repair_scan(force=True)` permet de relancer
+  l'installation apres avoir lance la ligne a la main.
+- `web/js/app.js`, `web/css/app.css` : bouton adapte a chaque reparation
+  (« Arreter l'ancienne installation », « Choisir un port libre »), ligne de
+  commande lisible, bouton « J'ai lance la ligne, reverifier », et mise a jour
+  de « Vos adresses » apres un changement de port.
+- Tests : `tests/test_simple_repairs.py` (38 tests, dont le port choisi jamais
+  deja pris, l'absence de `rm`/`down` dans les commandes, et l'installation
+  qui ne tourne pas deux fois). Suite complete : 1232 tests OK (5 ignores).
+  Version GUI 2.32 -> 2.33, cache 35 -> 36.
+- Captures : moteur installe, moteur sans droits, port tenu par une ancienne
+  installation, port tenu par Apache avec adresses sur 4001, port inconnu.
+
+**Limite assumee**
+- Aucun serveur SSH reel ni Docker reel : les commandes sont construites et
+  verifiees par les tests, pas executees sur un serveur. L'installation
+  `prepare-host` et la recreation `docker compose` restent a essayer.
+- Le port libre est choisi a partir du port d'origine + 1000, puis 20000, en
+  evitant les ports configures, les ports Docker et les ports en ecoute. Un
+  port tenu par un programme invisible sans droits administrateur reste
+  « inconnu » et n'est pas touche.
+- Reseau, domaine, certificat HTTPS local, sauvegardes, heure du serveur et
+  Pronote restent hors perimetre.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 36), puis ouvrir le mode simple.
+- Sur un serveur sans Docker : verifier l'installation automatique, puis le
+  cas sans droits avec la ligne exacte.
+- Occuper le port 3001 avec Apache, puis verifier que le bandeau propose 4001,
+  que FabHome redemarre sur 4001 et que « Vos adresses » change.
+- Laisser une ancienne installation sur le port 3001 : verifier que le
+  conteneur est nomme et que l'arret attend l'accord.
+
+---
+
+## 2026-12-12 — GUI 2.32 : le mode simple repare ce qui est sur
+
+**Objectif** : quand quelque chose ne va pas, reparer tout seul ce qui est
+reparable sans risque, sinon dire quoi faire en une phrase.
+
+**Fait**
+- `fabsuite_repairs.py` : moteur de verification pur. Il classe les problemes
+du plus grave au moins grave, rend un seul probleme principal et les autres
+en une ligne. Six cas : moteur des applications arrete, mauvais moteur,
+application arretee ou muette, redemarrage au boot, disque presque plein,
+ports partages. Chaque message dit la cause, la consequence et l'action.
+- `fabsuite_ssh_gui.py` : `simple_repair_scan` lit le moteur, les conteneurs,
+les reponses HTTP locales, le disque, les ports et l'uptime, puis execute les
+reparations sures une seule fois. `simple_repair_action` ne redemarre une
+application qu'apres l'accord de l'ecran. Le moteur retenu est ecrit dans
+`fabsuite-ubuntu.env` avec une copie de sauvegarde. Aucune base n'est touchee,
+aucune donnee n'est supprimee.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : bandeau de reparation
+avec un probleme en grand, les autres en une ligne, un bandeau vert quand la
+reparation a reussi, et un bouton « Redemarrer les applications » quand il
+faut demander. Le scan part a l'ouverture du mode simple et apres chaque
+action.
+- Tests : `tests/test_simple_repairs.py` (17 tests : detection, ordre,
+messages, rendu JS, et la preuve qu'une reparation echouee ou qui laisse le
+probleme en place n'est pas relancee). Version GUI 2.31 -> 2.32, cache du
+lanceur 34 -> 35.
+- Captures : reparation automatique, decision (disque plein), plusieurs
+problemes, telephone.
+
+**Limite assumee**
+- Aucun serveur SSH reel : les lectures et les reparations sont simulees dans
+les tests et les captures. Le demarrage du moteur et le changement d'adresse
+sont verifies par les commandes construites, pas executes sur un vrai Docker.
+- Le redemarrage d'une application qui tourne mais ne repond plus demande
+l'accord de l'ecran ; une application deja arretee est relancee une fois.
+- Reseau, domaine, sauvegardes, heure du serveur et Pronote restent hors
+perimetre (phase 5b).
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 35), puis ouvrir le mode simple.
+- Provoquer un cas sur : arreter le moteur des applications, ou arreter
+Fabtrack, ou remplir le disque. Verifier que le bandeau dit la cause et que
+la reparation ne tourne qu'une fois.
+- Verifier le cas des deux moteurs : le GUI doit garder celui qui voit la
+suite et l'ecrire dans `fabsuite-ubuntu.env`.
+
+---
+
+## 2026-12-12 — GUI 2.31 : cle SSH automatique et raccourci du bureau
+
+**Objectif** : ne plus ressaisir le mot de passe, et ouvrir la fenetre en
+double-clic sans retenir de commande.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : apres une premiere connexion par mot de passe, le
+  GUI cree une cle Ed25519 dediee dans le profil du poste, puis ajoute sa
+  moitie publique a `~/.ssh/authorized_keys` du serveur. Le script distant
+  utilise `grep -qxF` et `>>` : aucune ligne existante n'est ecrasee, aucune
+  cle n'est dupliquee. La moitie privee ne quitte jamais le poste.
+- Si la cle est posee (ou deja presente), la connexion suivante utilise la
+  cle. Si elle ne peut pas etre posee, la session continue avec le mot de
+  passe et l'ecran le dit sans alarmer. Le mot de passe reste accepte cote
+  serveur.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : phrase de confort sur
+  l'ecran de succes, puis proposition unique « Poser un raccourci sur le
+  bureau » dans le mode simple. Sur Windows seulement, avec « Plus tard ».
+  Le raccourci met a jour le meme fichier `.lnk` et lance le lanceur avec
+  `-Update` : il va toujours chercher la derniere version.
+- Tests : `tests/test_ssh_key_install.py` (12 tests, dont un vrai `bash` qui
+  prouve qu'une cle existante n'est jamais ecrasee et qu'un fichier sans
+  saut de ligne final reste lisible), `tests/test_first_run.py` et
+  `tests/test_simple_setup.py` etendus. Version GUI 2.30 -> 2.31, cache du
+  lanceur 33 -> 34.
+- Captures : cle posee, cle impossible, raccourci propose, raccourci existant,
+  telephone.
+
+**Limite assumee**
+- Aucun serveur SSH reel : la pose de cle est testee avec un faux client et
+  un vrai `bash` local. Aucun `.lnk` n'est cree sur un vrai Windows ; le
+  script PowerShell est verifie par lecture et par test.
+- La cle est dediee au GUI (`fabsuite_ed25519`), pas la cle personnelle de
+  l'utilisateur : aucune cle existante n'est modifiee.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 34), se connecter une fois par
+  mot de passe, verifier la phrase, puis fermer et rouvrir : la connexion
+  doit se faire sans mot de passe.
+- Cliquer « Poser un raccourci sur le bureau », puis double-cliquer l'icone.
+  Verifier que la fenetre s'ouvre et que le lanceur recupere la derniere
+  version.
+
+---
+
+## 2026-12-12 — GUI 2.30 : adresses, encart d'etat et mode local honnete
+
+**Objectif** : apres la mise en route, voir les cinq adresses de la suite et
+savoir en un coup d'oeil si tout va bien ou si une mise a jour attend.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : bloc « Vos adresses »
+  dans le mode simple, cinq lignes dans l'ordre FabHome, Fabtrack, PretGo,
+  FabBoard, FabInventory. Chaque ligne donne le nom, l'adresse et un bouton
+  « Ouvrir » qui passe par `simple_open_url` (navigateur du poste, pas la
+  fenetre du centre de controle). Bouton « Copier la liste » : une adresse par
+  ligne, en texte simple.
+- Encart d'etat en haut : vert « Tout va bien, la suite est a jour. » avec la
+  date de la version active ; ambre « Une mise a jour est disponible. » avec
+  ce qu'elle apporte et un lien vers le bouton unique ; rouge avec la raison
+  en une phrase, le detail restant dans le bandeau existant. Un blocage passe
+  avant une mise a jour.
+- Mode local honnete : nouvelle valeur `local-only`. Le GUI ecrit
+  `FABSUITE_BIND_IP=127.0.0.1` et les cinq ports de `docker-compose.yml`
+  suivent `${FABSUITE_BIND_IP:-0.0.0.0}`. Les autres postes ne joignent plus
+  la suite. Le mode reseau (`local`) garde le comportement precedent. Un
+  serveur neuf sans cle ni domaine propose `local-only` ; une installation
+  existante sans cle reste en reseau pour ne pas changer son fichier.
+- `fabsuite_ssh_gui.py` : `simple_addresses` (local-only, reseau, HTTPS local,
+  domaine) et `simple_open_url` (http/https seulement). `simple_plan` renvoie
+  les adresses.
+- Tests : `tests/test_simple_addresses.py` (11 tests : adresses des quatre
+  modes, refus des URL non http, navigateur, bind IP, compose, ecriture du
+  fichier) et `tests/test_simple_setup.py` etendu (52 tests au total avec le
+  pilote Node : adresses, copie, ouverture, encarts vert/ambre/rouge). Version
+  GUI 2.29 -> 2.30, cache du lanceur 32 -> 33.
+- Captures : six nouveaux etats (adresses local, domaine, local seulement,
+  encart vert, encart mise a jour, telephone).
+
+**Limite assumee**
+- Aucun Docker ni SSH reel ici : la preuve « local-only » est le rendu du
+  compose et l'ecriture de `FABSUITE_BIND_IP`, pas une execution sur le
+  serveur.
+- En mode local-only, les liens ne repondent que sur le serveur. Le GUI le dit
+  dans le bloc ; ouvrir l'adresse depuis un autre poste echouera.
+- Le certificat HTTPS local et le routeur du domaine restent manuels.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 33), puis essayer le mode
+  local sur le serveur : depuis un autre poste, les cinq adresses doivent
+  refuser la connexion. Revenir ensuite en reseau pour les collegues.
+
+---
+
+## 2026-12-12 — GUI 2.29 : mise en route en un seul geste
+
+**Objectif** : apres la connexion, un debutant choisit l'exposition et la
+connexion, puis appuie sur un seul bouton qui installe ou met a jour.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : section « Mise en
+  route » dans le mode simple. Trois expositions (local, HTTPS local, nom de
+  domaine) avec une phrase simple chacune et un « En savoir plus » ; deux
+  connexions (compte admin local, SSO). Le SSO non configure est affiche
+  desactive avec une phrase honnete, et le compte local reste disponible.
+- Un seul bouton : « Installer la suite », « Mettre a jour la suite »,
+  « Appliquer les choix » ou « Tout est a jour » selon l'etat lu sur le
+  serveur. L'ancien bouton « Mettre a jour » du mode simple est retire ;
+  l'interface avancee garde tous ses boutons.
+- Deroule visible : etape en francais simple, barre de progression, puis
+  « C'est pret » ou une phrase d'echec avec l'action a faire. L'avertissement
+  « les applications vont redemarrer, comptez une minute » est affiche avant
+  l'action.
+- `fabsuite_ssh_gui.py` : `simple_plan` (installe, mise a jour disponible,
+  exposition, SSO) et `simple_install_update` (choix, fichiers, audit, puis
+  install ou update ; redemarrage seulement si les choix changent). Les
+  echecs sont traduits en une phrase et une action.
+- Tests : `tests/test_simple_setup.py` (29 tests : balisage, pilote Node,
+  ordre impose, refus du SSO non configure, messages d'echec). Version GUI
+  2.28 -> 2.29, cache du lanceur 31 -> 32.
+- Captures : huit nouveaux etats dans `docs/captures/gui-mode-simple/`.
+
+**Limite assumee**
+- Le mode « local » reste joignable sur le reseau du FabLab : le centre de
+  controle ne sait pas encore limiter la suite a un seul poste. L'interface
+  le dit dans « En savoir plus » au lieu de le promettre.
+- Aucun test contre un vrai serveur SSH ni un vrai Docker : l'ordre et les
+  messages sont testes avec des methodes simulees.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 32), puis essayer la mise
+  en route sur le serveur : exposition locale, compte admin, puis SSO si le
+  serveur est configure.
+
+## 2026-12-12 — GUI 2.28 : premier ecran, serveur existant ou guide
+
+**Objectif** : le centre de controle devient la seule porte d'entree, meme
+sans serveur. Au premier lancement, deux choix seulement.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : premier ecran affiche
+  seulement si aucun serveur n'est enregistre. « J'ai deja un serveur » ouvre
+  l'ecran de connexion ; « Je n'en ai pas encore » ouvre un guide en quatre
+  etapes (Ubuntu, adresse IP, SSH, noter l'adresse), avec « ce que tu dois
+  voir » et « ou verifier » a chaque etape, puis retour a la connexion avec
+  l'adresse notee.
+- `fabsuite_ssh_gui.py` : `test_ssh_connection` (lecture seule) classe quatre
+  echecs distincts : injoignable, SSH ferme, identifiants refuses, droits
+  insuffisants. Au succes seulement, l'adresse et le compte sont enregistres
+  et la session s'ouvre.
+- Identite SSH (hote, utilisateur, port, methode, chemin de cle) desormais
+  enregistree dans `~/.fabsuite_ssh_gui.json`. Le mot de passe n'y est
+  jamais ecrit : il reste en memoire pour la session ; l'ecran propose la cle
+  SSH et le dit.
+- Mode simple et interface avancee inchanges : le premier ecran s'ajoute
+  devant.
+- Captures : dix nouveaux etats dans `docs/captures/gui-mode-simple/`.
+- Tests : `tests/test_first_run.py` (21 tests : balisage, pilote Node,
+  classement des echecs, config sans mot de passe). Version GUI 2.27 -> 2.28,
+  cache du lanceur 30 -> 31.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 31), puis essayer le
+  premier ecran sur une machine sans configuration : adresse, identifiant,
+  mot de passe ou cle.
+
+**Prochaine action** : valider la connexion reelle et le guide sur le serveur,
+puis passer a la phase suivante (exposition des applications).
+
+## 2026-12-12 — GUI 2.27 : quelle version est active, et laquelle est la plus recente
+
+**Objectif** : dans le mode simple, comprendre d'un coup d'oeil quelle version
+est active et laquelle des deux (stable ou beta) est la plus recente.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : sous le nom de la
+  suite, « Version active en ce moment : ● Stable du 12/12 » (pastille verte ou
+  ambre), puis « Stable du 12/12 · Beta du 11/12 -> la plus recente : Stable »,
+  puis une phrase qui dit ce que cela implique. La version non active reste
+  lisible mais plus discrete. Aucun tableau.
+- Ecart dit en clair : « La beta a 3 nouveautes que le stable n'a pas encore »,
+  « Les deux versions sont identiques » ou « La beta n'est pas installee ».
+  Sans date lisible, la version seule est affichee ; rien n'est invente.
+- `fabsuite_ssh_gui.py` : `beta_status` lit, dans le meme appel SSH et sans
+  ecrire, la date du commit installe et le nombre de commits d'avance de chaque
+  cote (`rev-list --count`), plus la presence de chaque installation. Une
+  installation absente n'a pas de date.
+- Le mode simple informe seulement : changer de canal reste dans l'onglet
+  « Canal beta », inchange.
+- Captures : trois nouveaux etats dans `docs/captures/gui-mode-simple/`.
+- Tests : date et ecart couverts par le pilote Node et par
+  `GuiBetaStatusTest` (dont « la lecture ne modifie rien »). Version GUI
+  2.26 -> 2.27, cache du lanceur 29 -> 30.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache schema 30), puis se connecter en
+  SSH : les dates des deux canaux viennent du serveur.
+
+**Prochaine action** : verifier sur le serveur que le stable et la beta sont
+bien dates, puis passer a la phase 2.
+
+## 2026-12-12 — GUI 2.26 : mode simple par defaut, journal visible, interface avancee intacte
+
+**Objectif** : un collegue qui n'a jamais vu la suite doit comprendre le centre
+de controle. Le journal quitte son onglet : les cinq dernieres lignes restent
+visibles et un probleme s'affiche en haut, en clair, avec l'action a faire.
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` : mode simple affiche par
+  defaut (nom, canal, version ; ligne d'etat ; « Mettre a jour » et
+  « Sauvegarder » ; cinq lignes de journal et « tout afficher »).
+- Bandeau de probleme : cause et action en une phrase, lignes d'erreur du
+  journal, lien vers l'interface avancee. Jamais une ligne de journal seule.
+- Case « Interface avancee » dans le mode simple et au bas du menu : sept
+  rubriques et tous les boutons inchanges. Choix memorise dans `localStorage`
+  (`fabsuite.modeAvance`).
+- Aucun appel backend ajoute : le mode simple lit `health_report`,
+  `beta_status` et le journal deja en memoire, et declenche les actions
+  existantes (`action_update` ou `action_install_beta`, `action_backup`).
+- Captures Playwright et script de regeneration :
+  `docs/captures/gui-mode-simple/`, `tools/gui_capture/capture_gui.py`.
+- Tests : `tests/test_gui_simple_mode.py` (14 tests, pilote Node) ;
+  `tests/js/fake_dom.js` synchronise `className`/`classList` et `innerHTML`,
+  ajoute `localStorage`. Version GUI 2.25 -> 2.26, cache du lanceur 28 -> 29.
+
+**Reste a faire (Steven)**
+- Relancer le lanceur avec `-Update` (le cache passe en schema 29) et ouvrir une
+  connexion SSH : le mode simple lit l'etat une fois connecte.
+- La « date de version » affichee est celle de l'interface (v2.26, 12/12/2026).
+  La date de la version installee sur le serveur n'est pas exposee par les
+  appels actuels : elle demande une lecture serveur, hors de cette couche.
+
+**Prochaine action** : valider le mode simple sur le serveur, puis passer a la
+phase 2 (commande unique d'installation).
+
+## 2026-12-12 — L'audit serveur suit le socket Docker de la suite
+
+**Objectif** : l'audit visait `/var/run/docker.sock` alors que la suite tourne
+sur le socket snap. Le rapport s'arretait sur `docker ps` avant les autres
+sections.
+
+**Fait**
+- `fabsuite-ubuntu.sh` : `resoudre_socket_docker_audit` lit d'abord
+  `DOCKER_HOST` (variable puis fichier), ignore le chemin par defaut, puis
+  cherche `/run/snap.docker/docker.sock`, `/var/run/docker.sock`,
+  `$XDG_RUNTIME_DIR/docker.sock` et le contexte du CLI Docker. Le socket
+  retenu et sa source sont affiches une fois.
+- Un moteur injoignable affiche « Moteur Docker injoignable », la cause en
+  francais et la reparation (fichier d'environnement, commande de lecture,
+  sans sudo). L'audit continue avec les ports, les liens inter-apps, les
+  sauvegardes, les timers et les notifications, puis sort en code 0.
+- `HELPER_VERSION` -> `2026-12-12-audit-socket-v35`. Aucun tag ni release.
+- Tests : `tests/test_audit_docker_socket.py` (6 : variable, fichier, socket
+  present, chemin par defaut remplace, contexte Docker, rapport degrade).
+  Aucun vrai moteur Docker n'est requis.
+
+**Non verifie**
+- Aucun acces au serveur `servlefchr` : le socket snap et le rendu reel sur
+  la machine de Steven restent a confirmer apres deploiement du helper v35.
+
+**Prochaine action** : fusionner la PR vers `beta`, puis relancer
+« Audit server » sur `servlefchr`.
+
 ## 2026-12-12 — Flux beta -> main : la beta installe beta et refuse une branche decalee
 
 **Objectif** : depuis la PR #300, le canal beta installait le `main` du moment ;

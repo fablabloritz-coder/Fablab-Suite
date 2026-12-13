@@ -4,6 +4,7 @@ import base64
 import json
 import importlib
 import os
+import platform
 import re
 import shutil
 import socket
@@ -16,7 +17,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import fabsuite_beta
@@ -25,6 +26,12 @@ import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
+from fabsuite_repairs import (
+    APP_IDS as REPAIR_APP_IDS,
+    APP_LABELS as REPAIR_APP_LABELS,
+    DEFAULT_PORTS as REPAIR_DEFAULT_PORTS,
+    build_repair_report,
+)
 from fabsuite_health import (
     calendar_for_time,
     describe_next_run,
@@ -34,11 +41,16 @@ from fabsuite_health import (
     EXPOSITION_KEY,
     NOTIFY_FORMATS,
     NOTIFY_MENTIONS,
+    OIDC_REQUIRED,
+    bind_ip_for_exposition,
     build_health_report,
     container_pattern,
+    deduce_exposition,
     parse_env,
     validate_domain_setting,
     validate_exposition_setting,
+    validate_tls_host_setting,
+    validate_tls_path_setting,
 )
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
@@ -187,6 +199,14 @@ BETA_PREPARE_TIMEOUT = 900
 BETA_INSTALL_TIMEOUT = 1800
 BETA_STOP_TIMEOUT = 300
 
+
+def _entier_ou_zero(valeur):
+    """Entier lu dans une sortie shell ; toute valeur absente ou illisible vaut 0."""
+    try:
+        return int(str(valeur or "0").strip())
+    except ValueError:
+        return 0
+
 # Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
 # moment ou le poste de l'AED est generalement allume.
@@ -194,8 +214,11 @@ OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
 OFFSITE_HEURE_DEFAUT = "12:30"
 LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 
-# Privacy by default: do not persist SSH target identity in local config.
-PERSIST_SSH_IDENTITY = False
+# Identite du serveur (hote, utilisateur, port, methode et chemin de cle)
+# enregistree dans la configuration locale : le premier ecran ne revient pas
+# quand un serveur est deja connu. Le mot de passe n'est JAMAIS ecrit sur le
+# disque : `_save_config` ne le connait pas, seule la session le garde.
+PERSIST_SSH_IDENTITY = True
 
 
 def _dossier_parent_distant(chemin):
@@ -368,8 +391,9 @@ class NonConnecte(RuntimeError):
 class GuiRemoteCommandExecutor(CommandExecutor):
     """Command executor bridge for deploy_core -> existing GUI SSH logger."""
 
-    def __init__(self, run_command_logged):
+    def __init__(self, run_command_logged, last_output=None):
         self.run_command_logged = run_command_logged
+        self.last_output = last_output or (lambda: "")
 
     @staticmethod
     def _timeout_for_step(step: StepSpec) -> int:
@@ -387,12 +411,14 @@ class GuiRemoteCommandExecutor(CommandExecutor):
             allow_failure=True,
             timeout_sec=timeout_sec,
         )
+        # La sortie du helper sert a nommer une cause precise (verrou deja
+        # tenu, disque plein). Elle reste locale : rien n'est affiche brut.
         return CommandResult(
             step_id=step.step_id,
             label=step.label,
             command=step.command,
             exit_code=code,
-            stdout="",
+            stdout=str(self.last_output() or "")[-4000:],
             stderr="",
         )
 
@@ -416,6 +442,13 @@ class FabSuiteBackend:
         # « Mettre de cote » ne doivent pas ecrire suite_backup.py en parallele
         # (un timer pourrait lire un fichier a moitie remplace).
         self._helper_repair_lock = threading.Lock()
+        # Moteur de reparation du mode simple : un probleme deja tente n'est
+        # pas retente tant qu'il n'a pas disparu. Le jeu est vide a chaque
+        # nouvelle connexion.
+        self._repair_attempted: set[str] = set()
+        self._last_helper_output = ""
+        self._repair_install_command = ""
+        self._docker_host_override = ""
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -476,6 +509,10 @@ class FabSuiteBackend:
             self.connect_ssh()
 
         @eel.expose
+        def test_ssh_connection(host, user, port, auth, password, key_path):
+            return self.test_ssh_connection(host, user, port, auth, password, key_path)
+
+        @eel.expose
         def disconnect_ssh():
             self.disconnect_ssh()
 
@@ -518,6 +555,34 @@ class FabSuiteBackend:
         @eel.expose
         def action_update():
             self.action_update()
+
+        @eel.expose
+        def simple_plan():
+            return self.simple_plan()
+
+        @eel.expose
+        def simple_install_update(exposition, connexion):
+            return self.simple_install_update(exposition, connexion)
+
+        @eel.expose
+        def simple_open_url(url):
+            return self.simple_open_url(url)
+
+        @eel.expose
+        def choose_tls_file(kind):
+            return self.choose_tls_file(kind)
+
+        @eel.expose
+        def import_tls_certificate(cert_path, key_path):
+            return self.import_tls_certificate(cert_path, key_path)
+
+        @eel.expose
+        def desktop_shortcut_status():
+            return self.desktop_shortcut_status()
+
+        @eel.expose
+        def create_desktop_shortcut():
+            return self.create_desktop_shortcut()
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -666,6 +731,14 @@ class FabSuiteBackend:
             return self.notify_test(selection)
 
         @eel.expose
+        def simple_backup_settings():
+            return self.simple_backup_settings()
+
+        @eel.expose
+        def simple_save_backup_settings(values):
+            return self.simple_save_backup_settings(values)
+
+        @eel.expose
         def health_set_timer(service, heure):
             return self.health_set_timer(service, heure)
 
@@ -692,6 +765,14 @@ class FabSuiteBackend:
         @eel.expose
         def health_report():
             return self.health_report()
+
+        @eel.expose
+        def simple_repair_scan(force=False):
+            return self.simple_repair_scan(force)
+
+        @eel.expose
+        def simple_repair_action(action, app_id="", problem_id=""):
+            return self.simple_repair_action(action, app_id, problem_id)
 
         @eel.expose
         def action_health_restart_container(name):
@@ -859,11 +940,17 @@ class FabSuiteBackend:
             return
 
         self.state["host"] = ""
-        self.state["port"] = str(data.get("port", "22"))
+        self.state["port"] = str(data.get("port", "22") or "22")
         self.state["user"] = ""
         self.state["target"] = ""
         self.state["auth"] = data.get("auth", "password")
         self.state["key_path"] = ""
+        if PERSIST_SSH_IDENTITY:
+            # Adresse deja connue : le premier ecran ne s'affiche plus.
+            self.state["host"] = str(data.get("host", "") or "").strip()
+            self.state["user"] = str(data.get("user", "") or "").strip()
+            self.state["target"] = str(data.get("target", "") or "").strip()
+            self.state["key_path"] = str(data.get("key_path", "") or "").strip()
         self.state["remote_dir"] = data.get("remote_dir", DEFAULT_REMOTE_DIR)
         saved_repo_url = (data.get("git_repo_url") or "").strip()
         if not saved_repo_url or "OWNER_OR_ORG" in saved_repo_url or "<owner>" in saved_repo_url:
@@ -879,6 +966,11 @@ class FabSuiteBackend:
             self.state["advanced"] = advanced_raw
         else:
             self.state["advanced"] = str(advanced_raw).strip().lower() in ("1", "true", "yes", "on")
+        # Signature de la derniere alerte de sauvegarde deja montree. Une meme
+        # panne ne revient pas a chaque ouverture ; une nouvelle panne si.
+        self.state["backup_alert_seen"] = str(
+            data.get("backup_alert_seen", "") or ""
+        ).strip()
 
     def _save_config(self):
         target_value = self.state.get("target", "").strip()
@@ -906,6 +998,9 @@ class FabSuiteBackend:
             "dir_root": self.state.get("dir_root", "~").strip(),
             "dir_depth": self.state.get("dir_depth", "3").strip(),
             "advanced": bool(self.state.get("advanced", False)),
+            "backup_alert_seen": str(
+                self.state.get("backup_alert_seen", "") or ""
+            ).strip(),
         }
         try:
             CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -1043,6 +1138,377 @@ class FabSuiteBackend:
             return
         self._run_async("Connect SSH", self._connect_worker)
 
+    # ─── Premier ecran : test de connexion guide ───
+
+    @staticmethod
+    def _resultat_connexion(code, titre, message, action):
+        """Reponse du test de connexion. Le front affiche titre, phrase, action."""
+        return {
+            "ok": False,
+            "code": code,
+            "titre": titre,
+            "message": message,
+            "action": action,
+        }
+
+    @staticmethod
+    def _classer_echec_connexion(exc, host, user, port):
+        """Traduit une erreur SSH en l'un des quatre cas de l'ecran de depart."""
+        authentification = getattr(paramiko, "AuthenticationException", ())
+        if authentification and isinstance(exc, authentification):
+            return FabSuiteBackend._resultat_connexion(
+                "identifiants",
+                "Identifiants refusés",
+                f"Le serveur {host} a refusé l'utilisateur « {user} » ou le mot de passe.",
+                "Vérifie l'identifiant et le mot de passe, puis réessaie. "
+                "Une clé SSH évite de ressaisir le mot de passe.",
+            )
+        if isinstance(exc, (socket.timeout, TimeoutError)):
+            return FabSuiteBackend._resultat_connexion(
+                "injoignable",
+                "Serveur injoignable",
+                f"Le serveur {host} ne répond pas.",
+                "Vérifie que la machine est allumée, branchée au réseau, et que "
+                "l'adresse IP est la bonne.",
+            )
+        if isinstance(exc, socket.gaierror):
+            return FabSuiteBackend._resultat_connexion(
+                "injoignable",
+                "Adresse introuvable",
+                f"Le nom « {host} » n'est pas reconnu sur le réseau.",
+                "Écris l'adresse IP du serveur (par exemple 192.168.1.50), puis réessaie.",
+            )
+        if isinstance(exc, getattr(paramiko, "BadHostKeyException", ())):
+            return FabSuiteBackend._resultat_connexion(
+                "securite",
+                "Serveur différent de la dernière fois",
+                "La clé du serveur a changé : ce n'est peut-être pas la même machine.",
+                "Vérifie que l'adresse est la bonne. Si le serveur a été réinstallé, "
+                "recommence la connexion depuis l'interface avancée.",
+            )
+        message = str(exc or "").lower()
+        if "banner" in message or "protocol" in message or isinstance(
+            exc, getattr(paramiko, "SSHException", ())
+        ):
+            return FabSuiteBackend._resultat_connexion(
+                "ssh_ferme",
+                "SSH ne répond pas",
+                f"Le serveur {host} répond sur le port {port}, mais pas en SSH.",
+                "Active le service SSH sur le serveur (voir le tutoriel), puis réessaie.",
+            )
+        return FabSuiteBackend._resultat_connexion(
+            "inconnu",
+            "Connexion impossible",
+            f"Le centre de contrôle n'a pas pu se connecter à {host}.",
+            "Vérifie l'adresse et réessaie. Si cela continue, utilise une clé SSH.",
+        )
+
+    def _dossier_cle_locale(self):
+        """Dossier de la cle dediee au GUI, dans le profil du poste."""
+        return Path.home() / ".ssh"
+
+    def _cle_locale(self):
+        """Cle Ed25519 du poste : creee une fois, jamais ecrasee.
+
+        La moitie privee reste dans le profil. Elle n'est relue que si le
+        fichier public manque, pour le reconstruire.
+        """
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+
+        dossier = self._dossier_cle_locale()
+        dossier.mkdir(mode=0o700, parents=True, exist_ok=True)
+        privee = dossier / "fabsuite_ed25519"
+        publique = dossier / "fabsuite_ed25519.pub"
+        if privee.exists():
+            if publique.exists():
+                ligne = publique.read_text(encoding="utf-8").strip()
+                if ligne:
+                    return privee, ligne
+            cle = serialization.load_ssh_private_key(
+                privee.read_bytes(), password=None
+            )
+            ligne = cle.public_key().public_bytes(
+                encoding=serialization.Encoding.OpenSSH,
+                format=serialization.PublicFormat.OpenSSH,
+            ).decode("ascii").strip()
+            publique.write_text(ligne + "\n", encoding="utf-8")
+            return privee, ligne
+
+        cle = ed25519.Ed25519PrivateKey.generate()
+        privee.write_bytes(
+            cle.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.OpenSSH,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+        )
+        try:
+            os.chmod(privee, 0o600)
+        except OSError:
+            pass
+        ligne = cle.public_key().public_bytes(
+            encoding=serialization.Encoding.OpenSSH,
+            format=serialization.PublicFormat.OpenSSH,
+        ).decode("ascii").strip()
+        publique.write_text(ligne + "\n", encoding="utf-8")
+        return privee, ligne
+
+    @staticmethod
+    def _script_cle_publique(ligne):
+        """Script distant : ajoute la ligne si absente, ne remplace rien."""
+        import base64 as _base64
+
+        encodee = _base64.b64encode(ligne.encode("utf-8")).decode("ascii")
+        return (
+            "key=$(printf %s " + shlex.quote(encodee) + " | base64 -d) || exit 3\n"
+            'mkdir -p "$HOME/.ssh" || exit 4\n'
+            'chmod 700 "$HOME/.ssh" || exit 5\n'
+            'touch "$HOME/.ssh/authorized_keys" || exit 6\n'
+            'chmod 600 "$HOME/.ssh/authorized_keys" || exit 7\n'
+            'if grep -qxF -- "$key" "$HOME/.ssh/authorized_keys" 2>/dev/null; then echo DEJA; exit 0; fi\n'
+            'if [ -s "$HOME/.ssh/authorized_keys" ] && [ "$(tail -c1 "$HOME/.ssh/authorized_keys" | wc -l)" -eq 0 ]; then printf "\\n" >> "$HOME/.ssh/authorized_keys"; fi\n'
+            'printf "%s\\n" "$key" >> "$HOME/.ssh/authorized_keys" || exit 8\n'
+            "echo AJOUTEE\n"
+        )
+
+    def _installer_cle_publique(self, client):
+        """Pose la cle publique dans `authorized_keys`, sans bloquer la session."""
+        try:
+            privee, ligne = self._cle_locale()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La clé du poste n'a pas pu être préparée : {exc}",
+            }
+        try:
+            script = self._script_cle_publique(ligne)
+            _, stdout, stderr = client.exec_command(
+                "bash -c " + shlex.quote(script), timeout=15
+            )
+            sortie = stdout.read().decode("utf-8", errors="replace").strip()
+            canal = getattr(stdout, "channel", None)
+            code = canal.recv_exit_status() if canal is not None else 0
+            if code != 0:
+                detail = ""
+                try:
+                    detail = stderr.read().decode("utf-8", errors="replace").strip()[:160]
+                except Exception:
+                    detail = ""
+                return {
+                    "ok": False,
+                    "error": "Le serveur n'a pas accepté la clé."
+                    + (f" {detail}" if detail else ""),
+                }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La clé n'a pas pu être posée : {exc}",
+            }
+        if "AJOUTEE" in sortie:
+            return {
+                "ok": True,
+                "installed": True,
+                "already": False,
+                "private_path": str(privee),
+            }
+        if "DEJA" in sortie:
+            return {
+                "ok": True,
+                "installed": False,
+                "already": True,
+                "private_path": str(privee),
+            }
+        return {"ok": False, "error": "Le serveur n'a pas confirmé la clé."}
+
+    def test_ssh_connection(self, host, user, port, auth, password, key_path):
+        """Teste une connexion sans rien enregistrer en cas d'echec.
+
+        Quatre cas distincts : injoignable, SSH ferme, identifiants refuses,
+        droits insuffisants. Au succes seulement, l'adresse est enregistree et
+        la session remplace celle en cours ; le mot de passe reste en memoire.
+        """
+        host = str(host or "").strip()
+        user = str(user or "").strip()
+        port_brut = str(port or "22").strip() or "22"
+        try:
+            port_num = int(port_brut)
+        except ValueError:
+            port_num = 0
+        if not host or not user:
+            return self._resultat_connexion(
+                "saisie",
+                "Il manque une information",
+                "Écris l'adresse du serveur et l'identifiant.",
+                "Remplis les deux champs, puis clique sur « Tester la connexion ».",
+            )
+        if not 1 <= port_num <= 65535:
+            return self._resultat_connexion(
+                "saisie",
+                "Port invalide",
+                f"Le port « {port_brut} » n'est pas un numéro valide.",
+                "Laisse 22, sauf si ton serveur utilise un autre port.",
+            )
+        auth = "key" if str(auth or "").strip() == "key" else "password"
+        key_path = str(key_path or "").strip()
+        password = str(password or "")
+        if auth == "key" and not key_path:
+            return self._resultat_connexion(
+                "saisie",
+                "Clé SSH manquante",
+                "Indique le fichier de ta clé privée.",
+                "Écris le chemin de la clé (par exemple ~/.ssh/id_ed25519), puis réessaie.",
+            )
+        if auth == "password" and not password:
+            return self._resultat_connexion(
+                "saisie",
+                "Mot de passe manquant",
+                "Écris le mot de passe du serveur.",
+                "Le mot de passe n'est pas enregistré : il sert seulement à ouvrir la session.",
+            )
+        if paramiko is None:
+            return self._resultat_connexion(
+                "inconnu",
+                "Module SSH absent",
+                "Le module SSH (paramiko) n'est pas installé sur ce poste.",
+                "Installe les dépendances du lanceur, puis réessaie.",
+            )
+        if self._action_running:
+            return self._resultat_connexion(
+                "action",
+                "Action en cours",
+                "Une sauvegarde ou une mise à jour tourne déjà.",
+                "Attends la fin de l'action, puis teste la connexion.",
+            )
+
+        # 1. Le serveur repond-il sur le reseau ?
+        try:
+            socket.getaddrinfo(host, port_num, type=socket.SOCK_STREAM)
+        except socket.gaierror:
+            return self._classer_echec_connexion(
+                socket.gaierror("nom introuvable"), host, user, port_num
+            )
+        try:
+            with socket.create_connection((host, port_num), timeout=6):
+                pass
+        except ConnectionRefusedError:
+            return self._resultat_connexion(
+                "ssh_ferme",
+                "SSH n'est pas ouvert",
+                f"Le serveur {host} répond, mais rien n'écoute en SSH sur le port {port_num}.",
+                "Active le service SSH sur le serveur (voir le tutoriel), puis réessaie.",
+            )
+        except (socket.timeout, TimeoutError, OSError) as exc:
+            return self._classer_echec_connexion(exc, host, user, port_num)
+
+        # 2. Les identifiants sont-ils acceptes ?
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        kwargs = {
+            "hostname": host,
+            "port": port_num,
+            "username": user,
+            "timeout": 15,
+            "allow_agent": False,
+            "look_for_keys": False,
+        }
+        if auth == "key":
+            kwargs["key_filename"] = key_path
+            if password:
+                kwargs["passphrase"] = password
+        else:
+            kwargs["password"] = password
+        try:
+            client.connect(**kwargs)
+        except Exception as exc:
+            try:
+                client.close()
+            except Exception:
+                pass
+            return self._classer_echec_connexion(exc, host, user, port_num)
+
+        # 3. Ce compte peut-il installer la suite ? Lecture seule : on verifie
+        #    que son dossier personnel est inscriptible, sans rien y creer.
+        try:
+            transport = client.get_transport()
+            if transport is not None:
+                transport.set_keepalive(30)
+            _, sortie, _ = client.exec_command(
+                'bash -lc \'test -w "$HOME" && echo OK\'', timeout=15
+            )
+            droits = sortie.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            droits = ""
+        if droits != "OK":
+            try:
+                client.close()
+            except Exception:
+                pass
+            return self._resultat_connexion(
+                "droits",
+                "Droits insuffisants",
+                f"La connexion à {host} a réussi, mais le compte « {user} » "
+                "n'a pas les droits nécessaires.",
+                "Utilise un compte du groupe sudo (administrateur), puis réessaie.",
+            )
+
+        # 4. Succes : la session remplace l'ancienne et l'adresse est gardee.
+        self.disconnect_ssh(silent=True)
+        self.client = client
+        try:
+            self.remote_home = self._exec_remote_simple("echo $HOME").strip()
+        except Exception:
+            self.remote_home = None
+
+        # Confort : avec un mot de passe, on pose la cle publique du poste.
+        # Un echec ne ferme pas la session et ne change pas la connexion.
+        if auth == "password":
+            resultat_cle = self._installer_cle_publique(client)
+        else:
+            resultat_cle = {
+                "ok": True,
+                "installed": False,
+                "already": True,
+                "private_path": key_path,
+            }
+
+        self.state["host"] = host
+        self.state["user"] = user
+        self.state["target"] = f"{user}@{host}"
+        self.state["port"] = str(port_num)
+        self.state["auth"] = auth
+        self.state["key_path"] = key_path
+        self.state["run_mode"] = "ssh"
+        self._repair_attempted.clear()
+        self._docker_host_override = ""
+        # En memoire pour la session seulement (mot de passe ou phrase de
+        # passe de la cle) : jamais ecrit dans le fichier local.
+        self.state["password"] = password
+        if resultat_cle.get("ok"):
+            # La cle est posee (ou deja presente) : la prochaine connexion
+            # l'utilise. Le mot de passe reste accepte cote serveur.
+            self.state["auth"] = "key"
+            self.state["key_path"] = resultat_cle.get("private_path", "")
+            self.state["password"] = ""
+        self._save_config()
+        self._set_connection_status(f"Connecte: {user}@{host}:{port_num}")
+        self._refresh_actions_state()
+        self._log(f"Connexion testee et ouverte: {user}@{host}:{port_num}")
+        return {
+            "ok": True,
+            "code": "ok",
+            "titre": "Connexion réussie",
+            "message": f"Serveur {user}@{host} enregistré.",
+            "action": "",
+            "key": resultat_cle,
+            "key_message": (
+                "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
+                if resultat_cle.get("installed")
+                else ""
+            ),
+            "key_error": resultat_cle.get("error", ""),
+        }
+
     def _connect_worker(self):
         if paramiko is None:
             raise RuntimeError("paramiko is not installed. Run: pip install paramiko")
@@ -1095,6 +1561,8 @@ class FabSuiteBackend:
             # silencieuse ; sans keepalive, le serveur peut couper la connexion.
             transport.set_keepalive(30)
         self.client = client
+        self._repair_attempted.clear()
+        self._docker_host_override = ""
         self.remote_home = self._exec_remote_simple("echo $HOME").strip()
         self._save_config()
         self._set_connection_status(f"Connecte: {user}@{host}:{port}")
@@ -1363,21 +1831,29 @@ class FabSuiteBackend:
         return {"cancelled": True}
 
     def _exec_remote_logged(self, command, allow_failure=False, timeout_sec=180):
-        code, _ = self._exec_remote_capture(command, timeout_sec=timeout_sec)
+        code, sortie = self._exec_remote_capture(command, timeout_sec=timeout_sec)
+        self._last_helper_output = sortie or ""
         if code != 0 and not allow_failure:
             raise RuntimeError("Remote command failed")
         return code
 
     # ─── Deployment helpers ───
 
-    @staticmethod
-    def _docker_distant(commande):
+    def _docker_distant(self, commande):
         """Commande Docker distante, prefixee par le choix du moteur de la suite.
 
         Le helper ecrit DOCKER_HOST dans le fichier d'environnement ; le prefixe
-        couvre les lectures faites hors helper, avant toute autre commande.
+        couvre les lectures faites hors helper, avant toute autre commande. Une
+        reparation deja faite dans la session garde son moteur, sans relire le
+        fichier a chaque commande.
         """
-        return DOCKER_DISTANT + commande
+        prefixe = DOCKER_DISTANT
+        if self._docker_host_override:
+            prefixe = (
+                f"export DOCKER_HOST={shlex.quote(self._docker_host_override)}; "
+                + prefixe
+            )
+        return prefixe + commande
 
     def _helper_command(self, action, app_name=None, extra_args=None):
         remote_dir = self._resolve_remote_dir()
@@ -1692,7 +2168,12 @@ class FabSuiteBackend:
                 prefix = f"{extra_env} {prefix}"
             ctx.extras["env_prefix"] = prefix
 
-            service = DeploymentService(GuiRemoteCommandExecutor(self._exec_remote_logged))
+            service = DeploymentService(
+                GuiRemoteCommandExecutor(
+                    self._exec_remote_logged,
+                    lambda: self._last_helper_output,
+                )
+            )
             result = service.run(operation, ctx)
         except ConnexionSSHPerdue as exc:
             # Une coupure ne doit pas devenir « Workflow interrompu » : l'alerte
@@ -1759,6 +2240,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("suite_backup.py"),
+            self._resolve_local_installer_file("fabsuite_tls.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
@@ -1842,11 +2324,12 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        module_path = f"{remote_dir}/suite_backup.py"
-        self._exec_remote_simple(
-            f"chmod 0644 {shlex.quote(module_path)} && "
-            f"test -r {shlex.quote(module_path)}"
-        )
+        for module_name in ("suite_backup.py", "fabsuite_tls.py"):
+            module_path = f"{remote_dir}/{module_name}"
+            self._exec_remote_simple(
+                f"chmod 0644 {shlex.quote(module_path)} && "
+                f"test -r {shlex.quote(module_path)}"
+            )
 
     def _upload_backup_module(self, remote_dir, remote_path=None):
         """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
@@ -2838,6 +3321,17 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
+            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
+            if failed.exit_code == 2 and (
+                "verrou" in detail or "autre installation" in detail
+            ):
+                self._show_alert(
+                    "Installation deja en cours",
+                    "Une autre installation ou mise a jour tourne sur ce serveur.\n\n"
+                    "Attends qu'elle se termine, puis relance. Cette tentative n'a "
+                    "rien modifie.",
+                )
+                raise RuntimeError("une autre installation est deja en cours: verrou")
             if failed.step_id == "data-safety" and failed.exit_code == 2:
                 self._show_alert(
                     "Alerte securite donnees",
@@ -2861,6 +3355,17 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
+            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
+            if failed.exit_code == 2 and (
+                "verrou" in detail or "autre installation" in detail
+            ):
+                self._show_alert(
+                    "Mise a jour deja en cours",
+                    "Une autre installation ou mise a jour tourne sur ce serveur.\n\n"
+                    "Attends qu'elle se termine, puis relance. Cette tentative n'a "
+                    "rien modifie.",
+                )
+                raise RuntimeError("une autre installation est deja en cours: verrou")
             if failed.step_id == "data-safety" and failed.exit_code == 2:
                 self._show_alert(
                     "Alerte securite donnees",
@@ -2889,6 +3394,805 @@ exit 0
 
     def action_update(self):
         self._run_async("Update suite", self._update_worker)
+
+    # ─── Mode simple : mise en route en un seul geste ───
+
+    SIMPLE_EXPOSITIONS = ("local-only", "local", "https-local", "domaine")
+
+    # Nom affiche, sous-domaine, cle de port, port HTTP par defaut, port TLS.
+    SIMPLE_APPS = (
+        ("FabHome", "fabhome", "FABHOME_PORT", "3001", "3443"),
+        ("Fabtrack", "fabtrack", "FABTRACK_PORT", "5555", "3444"),
+        ("PretGo", "pretgo", "PRETGO_PORT", "5000", "3445"),
+        ("FabBoard", "fabboard", "FABBOARD_PORT", "5580", "3446"),
+        ("FabInventory", "fabinventory", "FABINVENTORY_PORT", "5590", "3447"),
+    )
+
+    @staticmethod
+    def _simple_progress(pourcentage, texte, etape=""):
+        """Envoie l'etape en cours au mode simple. Sans page, rien ne casse."""
+        try:
+            eel.simple_progress(
+                {
+                    "etape": etape,
+                    "pourcentage": max(0, min(100, int(pourcentage))),
+                    "texte": texte,
+                }
+            )()
+        except Exception:
+            pass
+
+    @staticmethod
+    def _simple_done(ok, titre, message, action=""):
+        """Resultat final, en une phrase et une action. Jamais un code brut."""
+        try:
+            eel.simple_done(
+                {
+                    "ok": bool(ok),
+                    "titre": titre,
+                    "message": message,
+                    "action": action,
+                }
+            )()
+        except Exception:
+            pass
+
+    @staticmethod
+    def _simple_failure(exc):
+        """Traduit un echec en une phrase simple et l'action a faire."""
+        texte = str(exc or "").lower()
+        if isinstance(exc, (NonConnecte, ConnexionSSHPerdue)) or "connexion" in texte:
+            return (
+                "La connexion au serveur a été coupée.",
+                "Vérifie le réseau, reconnecte-toi, puis réessaie.",
+            )
+        if (
+            "verrou" in texte
+            or "autre installation" in texte
+            or "deja en cours" in texte
+            or "déjà en cours" in texte
+        ):
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
+            )
+        if "snapshot" in texte or "sauvegarde" in texte:
+            return (
+                "La sauvegarde de sécurité n'a pas pu être faite, donc rien n'a été modifié.",
+                "Vérifie l'espace disque du serveur, puis réessaie.",
+            )
+        if (
+            "no space" in texte
+            or "disk full" in texte
+            or "espace disque" in texte
+            or "disque plein" in texte
+            or "enospc" in texte
+        ):
+            return (
+                "Le disque du serveur est plein : l'écriture s'est arrêtée.",
+                "Libère de la place dans le mode avancé, onglet Nettoyage, "
+                "puis clique sur « Revérifier ». Aucune donnée n'a été supprimée.",
+            )
+        if (
+            "not yet valid" in texte
+            or "certificate is not yet" in texte
+            or "clock" in texte
+            or ("heure" in texte and "certificat" in texte)
+        ):
+            return (
+                "L'heure du serveur a changé pendant l'opération : le certificat "
+                "a été refusé.",
+                "Clique sur « Revérifier » : le centre de contrôle propose de "
+                "resynchroniser l'heure. Rien n'a été supprimé.",
+            )
+        if "donnee" in texte or "data" in texte or "chemin" in texte:
+            return (
+                "Le contrôle des données a bloqué l'action pour protéger vos fichiers.",
+                "Ouvre l'interface avancée, corrige le chemin signalé, puis réessaie.",
+            )
+        if "sudo" in texte or "permission" in texte or "droit" in texte:
+            return (
+                "Le serveur a refusé les droits nécessaires.",
+                "Vérifie le mot de passe administrateur dans les options avancées, puis réessaie.",
+            )
+        if "certificat" in texte or "caddy" in texte or "https local" in texte:
+            return (
+                "Le certificat local n'a pas pu être installé.",
+                "Vérifie que les ports 3443 à 3447 sont libres, puis réessaie. "
+                "Le mode avancé donne le journal de Caddy.",
+            )
+        if (
+            "address already in use" in texte
+            or "port is already allocated" in texte
+            or "port already in use" in texte
+            or ("port" in texte and ("bind" in texte or "listen" in texte))
+        ):
+            return (
+                "Un port nécessaire est déjà utilisé par un autre programme.",
+                "Ferme l'autre programme, ou change le port dans le mode avancé, puis réessaie.",
+            )
+        return (
+            "Une étape n'a pas abouti.",
+            "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
+        )
+
+    def simple_addresses(self, env, exposition=None):
+        """Les cinq adresses reelles, selon le mode d'exposition."""
+        if exposition is None:
+            exposition, _ = deduce_exposition(env)
+        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        hote = str(self.state.get("host") or "").strip() or "127.0.0.1"
+        lignes = []
+        for nom, sous_domaine, cle_port, port_defaut, port_tls in self.SIMPLE_APPS:
+            port = str(env.get(cle_port, "")).strip() or port_defaut
+            if exposition == "local-only":
+                url = f"http://127.0.0.1:{port}"
+            elif exposition == "domaine" and domaine:
+                url = f"https://{sous_domaine}.{domaine}"
+            elif exposition == "https-local":
+                url = f"https://{hote}:{port_tls}"
+            else:
+                url = f"http://{hote}:{port}"
+            lignes.append({"nom": nom, "url": url, "note": ""})
+        return lignes
+
+    @staticmethod
+    def simple_open_url(url):
+        """Ouvre une adresse dans le navigateur du poste, pas dans le GUI."""
+        adresse = str(url or "").strip()
+        if not re.match(r"^https?://[^\s]+", adresse):
+            return {"ok": False, "error": "Adresse invalide."}
+        try:
+            webbrowser.open(adresse)
+            return {"ok": True}
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le navigateur n'a pas pu s'ouvrir : {exc}",
+            }
+
+    @classmethod
+    def _parse_https_local_status(cls, sortie):
+        """Lit l'etat du certificat local, sans jamais recevoir de cle privee."""
+        valeurs = cls._parse_key_values(sortie, "[https-local] ")
+        if "configured" not in valeurs:
+            return {
+                "available": False,
+                "configured": False,
+                "error": "Le contrôle du certificat local n'a pas répondu.",
+            }
+        try:
+            jours = int(valeurs.get("days_left") or 0)
+        except ValueError:
+            jours = 0
+        try:
+            avant = int(valeurs.get("renew_before") or 30)
+        except ValueError:
+            avant = 30
+        return {
+            "available": True,
+            "configured": valeurs.get("configured") == "1",
+            "enabled": valeurs.get("enabled") == "1",
+            "mode": valeurs.get("mode", "auto"),
+            "timer": valeurs.get("timer") == "1",
+            "fingerprint": valeurs.get("fingerprint", ""),
+            "names": [
+                nom.strip()
+                for nom in valeurs.get("names", "").split(",")
+                if nom.strip()
+            ],
+            "end_date": valeurs.get("end_date", ""),
+            "days_left": jours,
+            "renew_before": avant,
+            "renew_now": valeurs.get("renew_now") == "1",
+            "key_present": valeurs.get("key_present") == "1",
+            "error": valeurs.get("error", ""),
+        }
+
+    def simple_https_local_status(self):
+        """Etat du HTTPS local pour le mode simple, lu par le helper."""
+        if self._is_local_mode():
+            return {
+                "available": False,
+                "configured": False,
+                "error": "Disponible uniquement en mode Serveur SSH.",
+            }
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "https-local-status", timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"available": False, "configured": False, "error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "available": False,
+                "configured": False,
+                "error": f"Connexion perdue : {exc.detail}",
+            }
+        except Exception as exc:
+            return {
+                "available": False,
+                "configured": False,
+                "error": str(exc)[:200],
+            }
+        etat = self._parse_https_local_status(sortie)
+        if not etat.get("available") and code != 0:
+            etat["error"] = (
+                "La copie du script sur le serveur ne connaît pas encore le "
+                "certificat local. Clique sur « Upload fichiers », puis réessaie."
+            )
+        return etat
+
+    def _dossier_bureau(self):
+        """Dossier Bureau du poste, y compris quand OneDrive le deplace."""
+        home = Path.home()
+        candidats = []
+        onedrive = os.environ.get("OneDrive")
+        if onedrive:
+            candidats.append(Path(onedrive) / "Desktop")
+        candidats.append(home / "Desktop")
+        for candidat in candidats:
+            if candidat.is_dir():
+                return candidat
+        return candidats[-1]
+
+    def _raccourci_path(self):
+        return self._dossier_bureau() / "FabLab Suite.lnk"
+
+    def desktop_shortcut_status(self):
+        chemin = self._raccourci_path()
+        return {
+            "available": platform.system() == "Windows",
+            "exists": chemin.is_file(),
+            "path": str(chemin),
+        }
+
+    @staticmethod
+    def _script_raccourci(chemin):
+        """Script PowerShell qui cree ou met a jour le meme raccourci."""
+        url = (
+            "https://raw.githubusercontent.com/fablabloritz-coder/"
+            "Fablab-Suite/main/run_fabsuite_ssh.ps1"
+        )
+        arguments = (
+            '-NoProfile -ExecutionPolicy Bypass -Command "& '
+            "([scriptblock]::Create((Invoke-RestMethod '" + url + "'))) -Update\""
+        )
+
+        def ps(valeur):
+            return "'" + str(valeur).replace("'", "''") + "'"
+
+        return (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            f"$lnk = $ws.CreateShortcut({ps(chemin)})\n"
+            "$lnk.TargetPath = 'powershell.exe'\n"
+            f"$lnk.Arguments = {ps(arguments)}\n"
+            f"$lnk.WorkingDirectory = {ps(Path.home())}\n"
+            "$lnk.Description = 'Ouvrir le centre de controle FabLab Suite'\n"
+            "$lnk.IconLocation = 'powershell.exe,0'\n"
+            "$lnk.Save()\n"
+        )
+
+    def create_desktop_shortcut(self):
+        """Cree le raccourci, ou met a jour celui qui existe deja."""
+        if platform.system() != "Windows":
+            return {
+                "ok": False,
+                "error": "Le raccourci n'est disponible que sur Windows.",
+            }
+        chemin = self._raccourci_path()
+        try:
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            script = self._script_raccourci(chemin)
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le raccourci n'a pas pu être posé : {exc}",
+            }
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[:200]
+            return {
+                "ok": False,
+                "error": "Windows n'a pas pu créer le raccourci."
+                + (f" {detail}" if detail else ""),
+            }
+        return {"ok": True, "path": str(chemin)}
+
+    def simple_plan(self):
+        """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
+        if self._is_local_mode():
+            return {"error": "La mise en route se fait en mode Serveur SSH."}
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"error": str(exc)}
+
+        etat = self.beta_status()
+        if etat.get("error"):
+            return {"error": etat["error"]}
+
+        env = {}
+        env_error = ""
+        try:
+            texte = self._read_remote_text(
+                self._health_env_path(self._resolve_remote_dir())
+            )
+            env = parse_env(texte)
+        except Exception as exc:
+            env_error = str(exc)
+
+        exposition, explicite = deduce_exposition(env)
+        oidc = str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        manquantes = [
+            cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
+        ]
+        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
+        # Serveur neuf sans cle ni domaine : le choix le plus sur est « local
+        # seulement ». Une installation existante sans cle reste en reseau,
+        # son fichier n'a pas change.
+        if (
+            not explicite
+            and not installe
+            and not str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        ):
+            exposition = "local-only"
+        ecart = int(etat.get(f"{actif}_ahead") or 0)
+
+        # Version distante : lecture seule (`ls-remote`), sans fetch ni
+        # modification. Sans reponse, l'ecran ne pretend pas que tout est a
+        # jour : il propose la mise a jour et le dit.
+        remote_commit = ""
+        remote_error = ""
+        try:
+            dossier = self._resolve_remote_dir()
+            code, sortie = self._exec_remote_capture(
+                "cd %s && b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && "
+                'git ls-remote origin "refs/heads/$b" 2>/dev/null | cut -c1-7'
+                % shlex.quote(dossier),
+                timeout_sec=20,
+                log_output=False,
+            )
+            if code == 0 and (sortie or "").strip():
+                remote_commit = (sortie or "").strip().splitlines()[0].strip()
+            else:
+                remote_error = "La version distante n'a pas pu etre lue."
+        except Exception as exc:
+            remote_error = str(exc)
+
+        local_commit = etat.get(
+            "stable_commit" if actif == "stable" else "beta_commit", ""
+        )
+        tls = self.simple_https_local_status() if installe else {
+            "available": False,
+            "configured": False,
+            "enabled": False,
+        }
+        return {
+            "ok": True,
+            "installed": installe,
+            "tls": tls,
+            "active": actif,
+            "update_available": bool(
+                installe
+                and remote_commit
+                and local_commit
+                and remote_commit != local_commit
+            ),
+            "remote_error": remote_error,
+            "ahead": ecart,
+            "exposition": exposition,
+            "addresses": self.simple_addresses(env, exposition),
+            "connexion": "sso" if oidc else "local",
+            "sso_available": not manquantes,
+            "sso_missing": manquantes,
+            "env_error": env_error,
+        }
+
+    def simple_install_update(self, exposition, connexion):
+        """Un seul geste : choix, fichiers, audit, puis install ou update."""
+        exposition = str(exposition or "").strip().lower()
+        connexion = str(connexion or "").strip().lower()
+        if exposition not in self.SIMPLE_EXPOSITIONS:
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis comment la suite est jointe.",
+                "action": "Sélectionne une des quatre options, puis réessaie.",
+            }
+        if connexion not in ("local", "sso"):
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis comment on se connecte.",
+                "action": "Sélectionne le compte admin local ou le SSO, puis réessaie.",
+            }
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La mise en route se fait sur un serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue):
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La connexion au serveur n'est pas ouverte.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+
+        try:
+            env = parse_env(
+                self._read_remote_text(
+                    self._health_env_path(self._resolve_remote_dir())
+                )
+            )
+        except Exception:
+            env = {}
+
+        if exposition == "domaine" and not str(
+            env.get(adresses.ENV_DOMAINE, "")
+        ).strip():
+            return {
+                "ok": False,
+                "titre": "Nom de domaine manquant",
+                "message": "Le mode « Nom de domaine » demande un nom public.",
+                "action": "Renseigne le domaine dans l'interface avancée "
+                "(Centre de contrôle → configuration), puis reviens.",
+            }
+
+        if connexion == "sso":
+            manquantes = [
+                cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
+            ]
+            if manquantes:
+                return {
+                    "ok": False,
+                    "titre": "SSO pas encore disponible",
+                    "message": "Le SSO n'est pas configuré sur ce serveur.",
+                    "action": "Choisis « Compte admin local ». Pour activer le SSO, "
+                    "renseigne-le dans l'interface avancée, puis reviens.",
+                }
+
+        if self._action_running:
+            return {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+
+        self._run_async(
+            "Installer / mettre à jour",
+            lambda: self._simple_install_update_worker(exposition, connexion),
+        )
+        return {"ok": True, "started": True}
+
+    def choose_tls_file(self, kind):
+        """Ouvre le selecteur de fichier du poste pour un certificat ou sa cle."""
+        genre = "key" if str(kind or "") == "key" else "cert"
+        titre = (
+            "Choisir la clé privée du certificat"
+            if genre == "key"
+            else "Choisir le certificat (PEM)"
+        )
+        try:
+            import tkinter
+            from tkinter import filedialog
+
+            fenetre = tkinter.Tk()
+            fenetre.withdraw()
+            try:
+                fenetre.attributes("-topmost", True)
+            except Exception:
+                pass
+            chemin = filedialog.askopenfilename(
+                parent=fenetre,
+                title=titre,
+                filetypes=[
+                    ("Certificat ou clé PEM", "*.pem *.crt *.cer *.key"),
+                    ("Tous les fichiers", "*.*"),
+                ],
+            )
+            fenetre.destroy()
+            return {"path": chemin} if chemin else {"cancelled": True}
+        except Exception as exc:
+            return {
+                "error": "Le sélecteur de fichier n'a pas pu s'ouvrir "
+                f"({exc}). Saisis le chemin complet dans le champ."
+            }
+
+    def import_tls_certificate(self, cert_path, key_path):
+        """Envoie un certificat et sa cle, sans jamais lire ni afficher la cle."""
+        if self._is_local_mode():
+            return {"ok": False, "error": "Disponible uniquement en mode Serveur SSH."}
+        cert = str(cert_path or "").strip()
+        key = str(key_path or "").strip()
+        if not cert or not key:
+            return {
+                "ok": False,
+                "error": "Choisis le certificat et sa clé privée.",
+            }
+        for libelle, chemin in (("certificat", cert), ("clé privée", key)):
+            if not os.path.isfile(chemin):
+                return {
+                    "ok": False,
+                    "error": f"Le fichier {libelle} est introuvable : {chemin}",
+                }
+            if os.path.getsize(chemin) > 1024 * 1024:
+                return {
+                    "ok": False,
+                    "error": f"Le fichier {libelle} dépasse 1 Mo. Vérifie le fichier choisi.",
+                }
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+            jeton = os.urandom(6).hex()
+            temp_cert = f"{remote_dir}/.tls-import-{jeton}.crt"
+            temp_key = f"{remote_dir}/.tls-import-{jeton}.key"
+            self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+            sftp = self._open_sftp()
+            try:
+                sftp.put(cert, temp_cert)
+                sftp.put(key, temp_key)
+            finally:
+                self._close_sftp(sftp)
+            self._exec_remote_simple(
+                "chmod 0600 "
+                + shlex.quote(temp_cert)
+                + " "
+                + shlex.quote(temp_key)
+            )
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "import-tls-certificate",
+                    extra_args=[
+                        "--cert-source",
+                        temp_cert,
+                        "--key-source",
+                        temp_key,
+                    ],
+                    timeout_sec=120,
+                )
+            finally:
+                self._exec_remote_simple(
+                    "rm -f " + shlex.quote(temp_cert) + " " + shlex.quote(temp_key)
+                )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"L'envoi du certificat a échoué : {str(exc)[:200]}",
+            }
+        if code != 0:
+            detail = self._helper_error_detail(sortie, "[https-local] ERROR:")
+            return {
+                "ok": False,
+                "error": detail
+                or "Le certificat et sa clé n'ont pas pu être installés. "
+                "Vérifie que les deux fichiers vont ensemble.",
+            }
+        valeurs = self._parse_key_values(sortie, "[https-local] ")
+        resultat = self.health_save_env(
+            {
+                EXPOSITION_KEY: "https-local",
+                adresses.ENV_DOMAINE: "",
+                "TLS_CERT_FILE": "/etc/caddy/custom/cert.pem",
+                "TLS_KEY_FILE": "/etc/caddy/custom/key.pem",
+            }
+        )
+        if resultat.get("error"):
+            return {"ok": False, "error": resultat["error"]}
+        try:
+            message, action = self._simple_enable_https_local()
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": str(exc)
+                or "Le certificat est installé, mais Caddy n'a pas démarré.",
+            }
+        return {
+            "ok": True,
+            "message": message,
+            "action": action,
+            "fingerprint": valeurs.get("fingerprint", ""),
+            "names": valeurs.get("names", ""),
+        }
+
+    def _simple_enable_https_local(self):
+        """Fabrique le certificat et demarre Caddy, sans redemarrer les apps."""
+        hote = (
+            self._registration_host_for_server()
+            or self.state.get("host", "")
+        ).strip()
+        args = ["--host", hote] if hote else []
+        try:
+            code, sortie = self._run_helper_action_capture(
+                "enable-https-local", extra_args=args, timeout_sec=300
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"certificat local : {exc}") from exc
+        if code != 0:
+            detail = self._helper_error_detail(
+                sortie, "[https-local] ERROR:"
+            )
+            raise RuntimeError(
+                detail
+                or "Le certificat local n'a pas pu être installé. "
+                "Vérifie que les ports 3443 à 3447 sont libres."
+            )
+        etat = self._parse_https_local_status(sortie)
+        if not etat.get("configured"):
+            raise RuntimeError(
+                etat.get("error")
+                or "Le certificat local n'a pas été fabriqué. Réessaie."
+            )
+        if etat.get("mode") == "custom":
+            message = (
+                "Le certificat fourni par l'établissement est installé et "
+                "Caddy l'utilise. Les adresses HTTPS sont affichées ci-dessous."
+            )
+        else:
+            message = (
+                "Le certificat local est prêt pour localhost, l'adresse IP et le "
+                "nom du serveur. Les adresses HTTPS sont affichées ci-dessous."
+            )
+        action = ""
+        if not etat.get("timer"):
+            message += (
+                " Le renouvellement automatique n'est pas encore armé : "
+                "le certificat reste valable un an."
+            )
+            action = (
+                "Ajoute le mot de passe administrateur dans les options "
+                "avancées, puis clique de nouveau sur Appliquer les choix."
+            )
+        return message, action
+
+    def _simple_install_update_worker(self, exposition, connexion):
+        """Ordre impose : choix, fichiers, audit, puis install ou update."""
+        try:
+            self._simple_progress(4, "On enregistre vos choix…", "choix")
+            env_avant = {}
+            try:
+                env_avant = parse_env(
+                    self._read_remote_text(
+                        self._health_env_path(self._resolve_remote_dir())
+                    )
+                )
+            except Exception:
+                pass
+            exposition_avant, _ = deduce_exposition(env_avant)
+            oidc_avant = str(
+                env_avant.get("FABSUITE_OIDC_ENABLED", "")
+            ).strip().lower() in ("1", "true", "yes", "on")
+
+            valeurs = {
+                EXPOSITION_KEY: exposition,
+                "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
+            }
+            if exposition == "https-local":
+                # Pas de domaine : le certificat local remplace le certificat
+                # public. Les deux modes ne se cumulent jamais.
+                valeurs[adresses.ENV_DOMAINE] = ""
+                hote = (
+                    self._registration_host_for_server()
+                    or self.state.get("host", "")
+                ).strip()
+                if hote:
+                    valeurs["TLS_HOST"] = hote
+            resultat = self.health_save_env(valeurs)
+            if resultat.get("error"):
+                raise RuntimeError(resultat["error"])
+
+            self._simple_progress(
+                14, "On envoie les fichiers d'installation…", "fichiers"
+            )
+            self._action_upload_files_worker()
+
+            self._simple_progress(32, "On vérifie le serveur…", "audit")
+            self._audit_worker()
+
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            actif = (
+                "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            )
+            installe = bool(
+                etat.get("stable_installed") or etat.get("beta_installed")
+            )
+            ecart = int(etat.get(f"{actif}_ahead") or 0)
+            choix_change = (exposition != exposition_avant) or (
+                (connexion == "sso") != oidc_avant
+            )
+
+            if not installe:
+                self._simple_progress(50, "On installe la suite…", "suite")
+                self._install_worker()
+                resume = "La suite est installée."
+            elif ecart > 0:
+                self._simple_progress(50, "On met à jour la suite…", "suite")
+                if actif == "beta":
+                    # La beta tourne : c'est elle qu'on met a jour, pas le stable.
+                    self._install_beta_worker()
+                else:
+                    self._update_worker()
+                resume = "La suite est à jour."
+            else:
+                self._simple_progress(50, "La suite est déjà à jour.", "suite")
+                resume = "La suite était déjà à jour."
+                if choix_change:
+                    self._simple_progress(
+                        78,
+                        "On redémarre les applications pour appliquer vos choix…",
+                        "redemarrage",
+                    )
+                    self._run_operation_via_core(Operation.RESTART)
+                    resume = "Vos choix sont appliqués."
+
+            action = ""
+            if exposition == "https-local":
+                self._simple_progress(
+                    88,
+                    "On fabrique le certificat local et on l'installe…",
+                    "certificat",
+                )
+                message, action = self._simple_enable_https_local()
+                resume += " " + message
+            elif exposition_avant == "https-local":
+                # Retour a HTTP : Caddy s'arrete, les ports HTTP restent ouverts.
+                try:
+                    self._run_helper_action_capture(
+                        "disable-https-local", timeout_sec=120
+                    )
+                except Exception as exc:
+                    self._log(
+                        "[https-local] arret de Caddy non confirme : "
+                        + str(exc)[:160]
+                    )
+
+            if not installe and connexion == "local":
+                resume += (
+                    " Prochaine étape : ouvre FabHome, connecte-toi avec "
+                    "admin / 1234, puis choisis ton propre mot de passe."
+                )
+
+            self._simple_progress(100, "C'est prêt.", "fin")
+            self._simple_done(True, "C'est prêt", resume, action)
+        except Exception as exc:
+            message, action = self._simple_failure(exc)
+            self._simple_done(False, "L'action n'a pas abouti", message, action)
+            raise
 
     # ─── Canal beta (branche beta, dossier separe) ───
 
@@ -3146,6 +4450,16 @@ exit 0
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
+            # Dates et ecarts lus dans les deux copies deja presentes. Aucune
+            # commande n'ecrit : pas de fetch, checkout ni reset.
+            'echo "beta_date=$(git -C "$beta" log -1 --format=%cs 2>/dev/null)"; '
+            'echo "stable_date=$(git -C "$stable" log -1 --format=%cs 2>/dev/null)"; '
+            'echo "beta_ahead=$(git -C "$beta" rev-list --count '
+            '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
+            'echo "stable_ahead=$(git -C "$stable" rev-list --count '
+            '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
+            'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
+            'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
             'true'
         )
         try:
@@ -3165,16 +4479,18 @@ exit 0
                 valeurs[cle.strip()] = valeur.strip()
         if code != 0 and not valeurs.get("beta_dir"):
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
-        try:
-            conteneurs = int(valeurs.get("beta_containers") or 0)
-        except ValueError:
-            conteneurs = 0
         return {
             "beta_dir": valeurs.get("beta_dir", ""),
             "beta_commit": valeurs.get("beta_commit", ""),
             "beta_branch": valeurs.get("beta_branch", ""),
+            "beta_date": valeurs.get("beta_date", ""),
             "stable_commit": valeurs.get("stable_commit", ""),
-            "beta_containers": conteneurs,
+            "stable_date": valeurs.get("stable_date", ""),
+            "stable_installed": valeurs.get("stable_installed") == "1",
+            "beta_installed": valeurs.get("beta_installed") == "1",
+            "beta_ahead": _entier_ou_zero(valeurs.get("beta_ahead")),
+            "stable_ahead": _entier_ou_zero(valeurs.get("stable_ahead")),
+            "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
             "error": "",
         }
 
@@ -4555,6 +5871,129 @@ exit 0
             "source": valeurs.get("source", "saved"),
         }
 
+    # ─── Alertes de sauvegarde du mode simple ───
+
+    def simple_backup_settings(self):
+        """Etat des alertes et des deux heures, pour la section du mode simple."""
+        if self._is_local_mode():
+            return {
+                "error": "Les alertes de sauvegarde sont disponibles uniquement "
+                "en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        return {
+            "ok": True,
+            "notify": self.notify_status(),
+            "backup_timer": self.backup_timer_status(),
+            "verify_timer": self.verify_timer_status(),
+        }
+
+    def simple_save_backup_settings(self, values):
+        """Enregistre les alertes et les deux heures avec un seul bouton.
+
+        Une case decochee ou le choix « aucune alerte » efface les cibles :
+        c'est un choix explicite, jamais un effet de bord. Un champ de cible
+        laisse vide garde la valeur deja enregistree (elle n'est jamais relue).
+        """
+        if not isinstance(values, dict):
+            return {"error": "Valeurs invalides."}
+        if self._is_local_mode():
+            return {
+                "error": "Les alertes de sauvegarde sont disponibles uniquement "
+                "en mode Serveur SSH."
+            }
+        actif = bool(values.get("enabled"))
+        canal = str(values.get("channel") or "none").strip().lower()
+        if not actif:
+            canal = "none"
+        if canal not in ("discord", "email", "none"):
+            return {"error": "Choix d'alerte inconnu : choisis Discord, e-mail ou aucune."}
+
+        heures = {}
+        for service, cle, libelle in (
+            ("backup", "backup_time", "sauvegarde"),
+            ("verify", "verify_time", "contrôle"),
+        ):
+            heure = str(values.get(cle) or "").strip()
+            calendrier, erreur = calendar_for_time(heure)
+            if erreur:
+                return {
+                    "error": f"Heure de {libelle} invalide : {erreur} "
+                    "Rien n'a été modifié."
+                }
+            heures[service] = (heure, calendrier)
+
+        prefixe = str(values.get("prefix") or "").strip()[:200]
+        suffixe = str(values.get("suffix") or "").strip()[:200]
+        notify_values = {
+            "FABSUITE_NOTIFY_PREFIX": prefixe,
+            "FABSUITE_NOTIFY_SUFFIX": suffixe,
+        }
+        if canal == "none":
+            notify_values.update(
+                {
+                    "FABSUITE_NOTIFY_WEBHOOK_URL": "",
+                    "FABSUITE_NOTIFY_EMAIL": "",
+                    "FABSUITE_NOTIFY_FORMAT": "generic",
+                }
+            )
+        elif canal == "discord":
+            webhook = str(values.get("webhook") or "").strip()
+            if webhook:
+                erreur = validate_webhook_url(webhook)
+                if erreur:
+                    return {"error": erreur}
+                notify_values["FABSUITE_NOTIFY_WEBHOOK_URL"] = webhook
+            else:
+                etat = self.notify_status()
+                if etat.get("error") or not etat.get("webhook"):
+                    return {
+                        "error": "Colle l'adresse du webhook Discord : aucune "
+                        "adresse n'est encore enregistrée."
+                    }
+            notify_values["FABSUITE_NOTIFY_EMAIL"] = ""
+            notify_values["FABSUITE_NOTIFY_FORMAT"] = "discord"
+        else:
+            email = str(values.get("email") or "").strip()
+            if email:
+                if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                    return {
+                        "error": "Adresse e-mail invalide : écris une adresse "
+                        "complète, par exemple admin@lycee.fr."
+                    }
+                notify_values["FABSUITE_NOTIFY_EMAIL"] = email
+            else:
+                etat = self.notify_status()
+                if etat.get("error") or not etat.get("email"):
+                    return {
+                        "error": "Écris l'adresse e-mail : aucune adresse n'est "
+                        "encore enregistrée."
+                    }
+            notify_values["FABSUITE_NOTIFY_WEBHOOK_URL"] = ""
+            notify_values["FABSUITE_NOTIFY_FORMAT"] = "generic"
+
+        enregistrement = self.health_save_env(notify_values)
+        if enregistrement.get("error"):
+            return {"error": enregistrement["error"]}
+
+        parts = {}
+        for service, (heure, _calendrier) in heures.items():
+            resultat = self.health_set_timer(service, heure)
+            if resultat.get("error"):
+                return {
+                    "ok": False,
+                    "error": resultat["error"],
+                    "notify": enregistrement,
+                    "parts": parts,
+                }
+            parts[service] = resultat
+        return {"ok": True, "notify": enregistrement, "parts": parts}
+
     # ─── Heure des timers planifies ───
 
     def health_set_timer(self, service, heure):
@@ -5322,6 +6761,51 @@ exit 0
             )
             if code_du == 0 and sortie_du.strip():
                 etat["last_size"] = sortie_du.split()[0]
+        return etat
+
+    @staticmethod
+    def _parse_backup_failure(texte):
+        """Lit le marqueur `backup-failed`, sans jamais lever d'exception."""
+        correspondance = re.search(
+            r"ECHEC\s+(\S+)\s+code\s+(\d+)\s*-\s*(.*)",
+            str(texte or ""),
+        )
+        if not correspondance:
+            return {}
+        return {
+            "date": correspondance.group(1).strip(),
+            "code": correspondance.group(2).strip(),
+            "detail": correspondance.group(3).strip()[:200],
+        }
+
+    def _repair_backup(self, remote_dir, env=None):
+        """Etat de sauvegarde du mode simple : rapport + marqueur d'echec."""
+        etat = self._maintenance_backup(remote_dir)
+        if etat.get("error"):
+            return etat
+        racine = str(etat.get("root") or "").strip()
+        if not racine:
+            racine = str((env or {}).get("FABSUITE_BACKUP_DIR") or "").strip()
+        if not racine:
+            racine = "$HOME/backup-fabsuite"
+        marqueur = f"{racine.rstrip('/')}/backup-failed"
+        # `$HOME` doit etre expanse par le shell, pas cite comme un nom litteral.
+        cible = marqueur if marqueur.startswith("$HOME") else shlex.quote(marqueur)
+        code, sortie = self._exec_remote_capture(
+            f"cat {cible} 2>/dev/null || true",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code == 0 and sortie.strip():
+            echec = self._parse_backup_failure(sortie)
+            if echec:
+                etat["failed"] = echec
+        try:
+            etat["max_age_days"] = int(
+                (env or {}).get("FABSUITE_BACKUP_MAX_AGE_DAYS") or 7
+            )
+        except (TypeError, ValueError):
+            etat["max_age_days"] = 7
         return etat
 
     def _maintenance_journal(self):
@@ -6844,6 +8328,1616 @@ exit 0
         except (AttributeError, IndexError, ValueError):
             return None, "Reponse illisible."
 
+    # ─── Mode simple : verification et reparations sures ───
+
+    @staticmethod
+    def _repair_app_ports(env):
+        ports = {}
+        for app_id in REPAIR_APP_IDS:
+            cle = f"{app_id.upper()}_PORT"
+            valeur = str(env.get(cle) or "").strip()
+            ports[app_id] = (
+                int(valeur) if valeur.isdigit() else REPAIR_DEFAULT_PORTS[app_id]
+            )
+        return ports
+
+    @staticmethod
+    def _repair_hosts(env):
+        """Adresses du moteur a essayer, la valeur du fichier d'abord."""
+        hosts = []
+        courant = str(env.get("DOCKER_HOST") or "").strip()
+        if courant:
+            hosts.append(courant)
+        for hote in (
+            "unix:///run/snap.docker/docker.sock",
+            "unix:///var/snap/docker/current/run/docker.sock",
+            "unix:///var/run/docker.sock",
+            "unix:///run/docker.sock",
+        ):
+            if hote not in hosts:
+                hosts.append(hote)
+        return hosts
+
+    def _repair_docker_candidates(self, env):
+        """Quels moteurs repondent, et lequel voit les conteneurs de la suite."""
+        hosts = self._repair_hosts(env)
+        liste = " ".join(shlex.quote(hote) for hote in hosts)
+        script = (
+            "if ! command -v docker >/dev/null 2>&1; then echo 'DOCKER|0'; exit 0; fi; "
+            "echo 'DOCKER|1'; "
+            f"for h in {liste}; do "
+            'p="${h#unix://}"; '
+            'if [ -S "$p" ]; then '
+            'if docker -H "$h" info >/dev/null 2>&1; then '
+            'n=$(docker -H "$h" ps -a --format "{{.Names}}" 2>/dev/null | tr "\\n" ","); '
+            'echo "CAND|$h|1|1|$n"; '
+            'else echo "CAND|$h|1|0|"; fi; '
+            'else echo "CAND|$h|0|0|"; fi; '
+            "done"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=30, log_output=False
+        )
+        candidats = []
+        installed = None
+        for ligne in sortie.splitlines():
+            morceaux = ligne.strip().split("|", 4)
+            if len(morceaux) == 2 and morceaux[0] == "DOCKER":
+                installed = morceaux[1] == "1"
+                continue
+            if len(morceaux) != 5 or morceaux[0] != "CAND":
+                continue
+            noms = [nom for nom in morceaux[4].split(",") if nom]
+            suite = sum(
+                1
+                for nom in noms
+                if any(
+                    container_pattern(app_id).search(nom.lower())
+                    for app_id in REPAIR_APP_IDS
+                )
+            )
+            candidats.append(
+                {
+                    "host": morceaux[1],
+                    "exists": morceaux[2] == "1",
+                    "reachable": morceaux[3] == "1",
+                    "suite_count": suite,
+                    "names": noms,
+                }
+            )
+        courant = str(env.get("DOCKER_HOST") or "").strip()
+        if not courant:
+            snap = next(
+                (
+                    c
+                    for c in candidats
+                    if c["host"] == "unix:///run/snap.docker/docker.sock"
+                    and c["exists"]
+                ),
+                None,
+            )
+            courant = (
+                snap["host"] if snap else "unix:///var/run/docker.sock"
+            )
+        if not any(c["host"] == courant for c in candidats):
+            candidats.append(
+                {
+                    "host": courant,
+                    "exists": False,
+                    "reachable": False,
+                    "suite_count": 0,
+                    "names": [],
+                }
+            )
+        return {
+            "current": courant,
+            "candidates": candidats,
+            "installed": installed,
+            "error": "" if code == 0 else (sortie or "lecture impossible").strip()[:200],
+        }
+
+    def _repair_container_details(self, conteneurs):
+        """Etat, sante, politique de redemarrage et ports des conteneurs de la suite."""
+        noms = []
+        for conteneur in conteneurs:
+            nom = str(conteneur.get("name") or "")
+            if nom and any(
+                container_pattern(app_id).search(nom.lower())
+                for app_id in REPAIR_APP_IDS
+            ):
+                noms.append(nom)
+        if not noms:
+            return [], []
+        commande = self._docker_distant(
+            "docker inspect --format '{{json .}}' "
+            + " ".join(shlex.quote(nom) for nom in noms)
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=45, log_output=False
+        )
+        if code != 0:
+            return [], []
+        details = []
+        par_port = {}
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(donnees, dict):
+                continue
+            nom = str(donnees.get("Name") or "").lstrip("/")
+            if not nom:
+                continue
+            app_id = next(
+                (
+                    app
+                    for app in REPAIR_APP_IDS
+                    if container_pattern(app).search(nom.lower())
+                ),
+                "",
+            )
+            etat = donnees.get("State") or {}
+            sante = (etat.get("Health") or {}).get("Status") or ""
+            politique = (donnees.get("HostConfig") or {}).get("RestartPolicy") or {}
+            labels = (donnees.get("Config") or {}).get("Labels") or {}
+            ports = []
+            for liaisons in (
+                (donnees.get("HostConfig") or {}).get("PortBindings") or {}
+            ).values():
+                for liaison in liaisons or []:
+                    port = str(liaison.get("HostPort") or "").strip()
+                    if port:
+                        ports.append(port)
+            details.append(
+                {
+                    "name": nom,
+                    "app": app_id,
+                    "state": str(etat.get("Status") or ""),
+                    "status": str(etat.get("Status") or ""),
+                    "health": str(sante),
+                    "restart_policy": str(politique.get("Name") or ""),
+                    "project": str(
+                        labels.get("com.docker.compose.project") or ""
+                    ),
+                    "ports": ports,
+                }
+            )
+            for port in ports:
+                par_port.setdefault(port, []).append(
+                    {
+                        "name": nom,
+                        "project": str(
+                            labels.get("com.docker.compose.project") or ""
+                        ),
+                        "state": str(etat.get("Status") or ""),
+                    }
+                )
+        ports = [
+            {"port": port, "containers": conteneurs}
+            for port, conteneurs in sorted(par_port.items())
+        ]
+        return details, ports
+
+    def _repair_all_container_ports(self):
+        """Ports publies par tous les conteneurs, meme hors de la suite."""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant("docker ps -a --format '{{json .}}'"),
+            timeout_sec=30,
+            log_output=False,
+        )
+        if code != 0:
+            return []
+        ports = []
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(donnees, dict):
+                continue
+            nom = str(donnees.get("Names") or "")
+            if not nom:
+                continue
+            labels = {}
+            for morceau in str(donnees.get("Labels") or "").split(","):
+                if "=" in morceau:
+                    cle, valeur = morceau.split("=", 1)
+                    labels[cle] = valeur
+            projet = str(labels.get("com.docker.compose.project") or "")
+            etat = str(donnees.get("State") or "")
+            for port in re.findall(
+                r"(?:^|,)\s*(?:[0-9.]+|\[::\]|:::)?:?(\d+)->",
+                str(donnees.get("Ports") or ""),
+            ):
+                ports.append(
+                    {
+                        "port": port,
+                        "name": nom,
+                        "project": projet,
+                        "state": etat,
+                    }
+                )
+        return ports
+
+    def _repair_listening_ports(self):
+        """Ports en ecoute sur l'hote, avec le programme quand il est lisible."""
+        script = (
+            "if command -v ss >/dev/null 2>&1; then "
+            "sudo -n ss -ltnp 2>/dev/null || ss -ltnp 2>/dev/null || ss -ltn 2>/dev/null; "
+            "elif command -v netstat >/dev/null 2>&1; then "
+            "sudo -n netstat -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null || netstat -ltn 2>/dev/null; "
+            "fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=30, log_output=False
+        )
+        if code != 0:
+            return []
+        ports = []
+        for ligne in sortie.splitlines():
+            if "LISTEN" not in ligne:
+                continue
+            morceaux = ligne.split()
+            if len(morceaux) < 4:
+                continue
+            local = morceaux[3]
+            port = local.rsplit(":", 1)[-1]
+            if not port.isdigit():
+                continue
+            process = ""
+            pid = ""
+            marqueur = 'users:(("'
+            debut = ligne.find(marqueur)
+            if debut >= 0:
+                process = ligne[debut + len(marqueur):].split('"', 1)[0]
+            trouve = re.search(r"pid=(\d+)", ligne)
+            if trouve:
+                pid = trouve.group(1)
+            if not process and len(morceaux) >= 7 and "/" in morceaux[-1]:
+                pid, process = morceaux[-1].split("/", 1)
+            ports.append(
+                {"port": port, "process": process, "pid": pid}
+            )
+        return ports
+
+    def _repair_current_project(self, details, env=None):
+        """Projet de la suite active, jamais celui d'une ancienne installation."""
+        explicite = str((env or {}).get("COMPOSE_PROJECT_NAME") or "").strip()
+        if explicite:
+            return explicite
+        ports = self._repair_app_ports(env or {})
+        scores = {}
+        for conteneur in details:
+            projet = str(conteneur.get("project") or "")
+            if not conteneur.get("app") or not projet:
+                continue
+            score = 1
+            if str(ports.get(conteneur.get("app"))) in (
+                conteneur.get("ports") or []
+            ):
+                # Le projet qui publie les ports du fichier d'environnement
+                # est la suite active, meme s'il n'a qu'une application.
+                score += 10
+            scores[projet] = scores.get(projet, 0) + score
+        if not scores:
+            return ""
+        return max(scores, key=scores.get)
+
+    def _repair_current_container_names(self, details, env=None):
+        projet = self._repair_current_project(details, env)
+        if projet:
+            return {
+                str(c.get("name") or "")
+                for c in details
+                if str(c.get("project") or "") == projet
+            }
+        attendus = {f"fabsuite-{app}-1" for app in REPAIR_APP_IDS}
+        attendus.update(REPAIR_APP_IDS)
+        return {
+            str(c.get("name") or "")
+            for c in details
+            if str(c.get("name") or "") in attendus
+        }
+
+    @staticmethod
+    def _repair_choisir_port_libre(port, used):
+        """Premier port libre, jamais un port deja vu ou deja configure."""
+        try:
+            depart = int(port)
+        except (TypeError, ValueError):
+            depart = 3000
+        for base in (depart + 1000, 20000):
+            for candidat in range(max(base, 1024), 65536):
+                if candidat not in used:
+                    return candidat
+        return 0
+
+    def _repair_port_conflicts(self, env, details, all_ports, listeners):
+        """Un conflit par port configure, avec son origine et un port libre."""
+        ports = self._repair_app_ports(env)
+        projet_courant = self._repair_current_project(details, env)
+        noms_courants = self._repair_current_container_names(details, env)
+        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        ports_routeur = {
+            str(env.get("TLS_HTTP_PORT") or "80"),
+            str(env.get("TLS_HTTPS_PORT") or "443"),
+            str(env.get("TLS_PORT_FABHOME") or "3443"),
+            str(env.get("TLS_PORT_FABTRACK") or "3444"),
+            str(env.get("TLS_PORT_PRETGO") or "3445"),
+            str(env.get("TLS_PORT_FABBOARD") or "3446"),
+            str(env.get("TLS_PORT_FABINVENTORY") or "3447"),
+        }
+        used = set(ports.values())
+        for port_routeur in ports_routeur:
+            if port_routeur.isdigit():
+                used.add(int(port_routeur))
+        for entree in all_ports:
+            try:
+                used.add(int(entree.get("port")))
+            except (TypeError, ValueError):
+                pass
+        for entree in listeners:
+            try:
+                used.add(int(entree.get("port")))
+            except (TypeError, ValueError):
+                pass
+        ports_actifs = [
+            p
+            for p in all_ports
+            if str(p.get("state") or "").lower() in ("running", "")
+        ]
+        conflits = []
+        for app_id, port in ports.items():
+            port_s = str(port)
+            hits = [
+                p
+                for p in ports_actifs
+                if str(p.get("port")) == port_s
+                and str(p.get("name") or "") not in noms_courants
+            ]
+            if not hits:
+                if any(
+                    str(p.get("port")) == port_s
+                    and str(p.get("name") or "") in noms_courants
+                    for p in ports_actifs
+                ):
+                    continue
+                proc_hits = [
+                    l for l in listeners if str(l.get("port")) == port_s
+                ]
+                if not proc_hits:
+                    continue
+                process = next(
+                    (
+                        str(l.get("process") or "")
+                        for l in proc_hits
+                        if l.get("process")
+                    ),
+                    "",
+                )
+                pid = next(
+                    (str(l.get("pid") or "") for l in proc_hits if l.get("pid")),
+                    "",
+                )
+                moteur = process.lower() in (
+                    "docker-proxy",
+                    "containerd-shim",
+                    "dockerd",
+                )
+                kind = "other" if process and not moteur else "unknown"
+                details_port = []
+                if process:
+                    details_port.append(
+                        f"Programme : {process}"
+                        + (f" (pid {pid})" if pid else "")
+                        + "."
+                    )
+                else:
+                    details_port.append(
+                        f"Le programme qui tient le port {port_s} n'a pas pu être identifié."
+                    )
+                if domaine and port_s in ports_routeur:
+                    details_port.append(
+                        "Ce port est publié par le routeur du domaine : change-le aussi dans le routeur."
+                    )
+                libre = (
+                    self._repair_choisir_port_libre(port, used)
+                    if kind == "other"
+                    else 0
+                )
+                if libre:
+                    used.add(libre)
+                conflits.append(
+                    {
+                        "app": app_id,
+                        "port": port_s,
+                        "kind": kind,
+                        "name": process,
+                        "pid": pid,
+                        "project": projet_courant,
+                        "container": "",
+                        "free_port": libre,
+                        "details": details_port,
+                    }
+                )
+                continue
+            anciens = [
+                p
+                for p in hits
+                if any(
+                    container_pattern(app).search(
+                        str(p.get("name") or "").lower()
+                    )
+                    for app in REPAIR_APP_IDS
+                )
+            ]
+            if anciens:
+                hit = anciens[0]
+                nom = str(hit.get("name") or "")
+                projet = str(hit.get("project") or "")
+                conflits.append(
+                    {
+                        "app": app_id,
+                        "port": port_s,
+                        "kind": "old-suite",
+                        "name": nom,
+                        "project": projet,
+                        "container": nom,
+                        "free_port": 0,
+                        "details": [
+                            f"Conteneur : {nom}"
+                            + (f" (projet {projet})" if projet else "")
+                            + "."
+                        ],
+                    }
+                )
+                continue
+            hit = hits[0]
+            nom = str(hit.get("name") or "")
+            projet = str(hit.get("project") or "")
+            libre = self._repair_choisir_port_libre(port, used)
+            if libre:
+                used.add(libre)
+            details_port = [
+                f"Conteneur : {nom}"
+                + (f" (projet {projet})" if projet else "")
+                + "."
+            ]
+            if domaine and port_s in ports_routeur:
+                details_port.append(
+                    "Ce port est publié par le routeur du domaine : change-le aussi dans le routeur."
+                )
+            conflits.append(
+                {
+                    "app": app_id,
+                    "port": port_s,
+                    "kind": "other",
+                    "name": nom,
+                    "project": projet_courant,
+                    "container": nom,
+                    "free_port": libre,
+                    "details": details_port,
+                }
+            )
+        return conflits
+
+    def _repair_app_health(self, env, conteneurs):
+        """Reponse HTTP locale de chaque application qui tourne."""
+        ports = self._repair_app_ports(env)
+        paires = []
+        for app_id in REPAIR_APP_IDS:
+            conteneur = next(
+                (c for c in conteneurs if c.get("app") == app_id), None
+            )
+            if conteneur and str(conteneur.get("state")).lower() == "running":
+                paires.append(f"{app_id}:{ports[app_id]}")
+        if not paires:
+            return []
+        liste = " ".join(shlex.quote(paire) for paire in paires)
+        script = (
+            f"for pair in {liste}; do "
+            'id="${pair%%:*}"; port="${pair##*:}"; '
+            'if curl -fsS --max-time 4 "http://127.0.0.1:$port/api/fabsuite/health" '
+            '>/dev/null 2>&1 || curl -fsS --max-time 4 '
+            '"http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then '
+            'echo "APP|$id|1"; else echo "APP|$id|0"; fi; '
+            "done"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=45, log_output=False
+        )
+        if code != 0:
+            return []
+        resultat = []
+        for ligne in sortie.splitlines():
+            morceaux = ligne.strip().split("|")
+            if len(morceaux) != 3 or morceaux[0] != "APP":
+                continue
+            resultat.append(
+                {
+                    "id": morceaux[1],
+                    "ok": morceaux[2] == "1",
+                    "port": ports.get(morceaux[1], 0),
+                }
+            )
+        return resultat
+
+    def _repair_uptime_days(self):
+        try:
+            code, sortie = self._exec_remote_capture(
+                "cat /proc/uptime", timeout_sec=10, log_output=False
+            )
+            if code != 0:
+                return None
+            return float(sortie.split()[0]) / 86400
+        except (AttributeError, IndexError, TypeError, ValueError):
+            return None
+
+    def _repair_server_ip(self):
+        """Adresse IPv4 du serveur, pour comparer avec le domaine."""
+        code, sortie = self._exec_remote_capture(
+            "hostname -I 2>/dev/null || true", timeout_sec=10, log_output=False
+        )
+        if code == 0:
+            for morceau in sortie.split():
+                if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", morceau) and not morceau.startswith(
+                    "127."
+                ):
+                    return morceau
+        code, sortie = self._exec_remote_capture(
+            "ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}'",
+            timeout_sec=10,
+            log_output=False,
+        )
+        if code == 0:
+            for morceau in sortie.split():
+                if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", morceau):
+                    return morceau
+        return ""
+
+    def _repair_router_container(self):
+        """Nom du conteneur du routeur du domaine, s'il existe."""
+        code, sortie = self._exec_remote_capture(
+            self._docker_distant("docker ps -a --format '{{.Names}}'"),
+            timeout_sec=20,
+            log_output=False,
+        )
+        if code != 0:
+            return ""
+        motif = re.compile(
+            r"nginx[-_]?proxy[-_]?manager|proxy[-_]?manager|(^|[-_])npm($|[-_])"
+        )
+        for nom in sortie.splitlines():
+            nom = nom.strip()
+            if nom and motif.search(nom.lower()):
+                return nom
+        return ""
+
+    def _repair_domain(self, env):
+        """Domaine, resolution, routeur NPM et suite derriere le routeur."""
+        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        if not domaine:
+            return {"configured": False}
+        serveur = self._repair_server_ip()
+        script = (
+            "if command -v getent >/dev/null 2>&1; then "
+            f"getent ahostsv4 {shlex.quote(domaine)} 2>/dev/null | awk '{{print $1}}' | sort -u; "
+            "elif command -v dig >/dev/null 2>&1; then "
+            f"dig +short A {shlex.quote(domaine)} 2>/dev/null; fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=15, log_output=False
+        )
+        resolved = (
+            [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
+            if code == 0
+            else []
+        )
+        router_container = self._repair_router_container()
+        code_http, http = self._exec_remote_capture(
+            "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
+            "http://127.0.0.1:81/ 2>/dev/null || true",
+            timeout_sec=10,
+            log_output=False,
+        )
+        http_code = http.strip()
+        router_running = code_http == 0 and http_code not in ("", "000")
+        port = self._repair_app_ports(env)["fabhome"]
+        code_suite, _ = self._exec_remote_capture(
+            f"curl -fsS --max-time 5 http://127.0.0.1:{port}/api/fabsuite/health "
+            ">/dev/null 2>&1 || curl -fsS --max-time 5 "
+            f"http://127.0.0.1:{port}/api/health >/dev/null 2>&1",
+            timeout_sec=15,
+            log_output=False,
+        )
+        return {
+            "configured": True,
+            "domain": domaine,
+            "server_ip": serveur,
+            "resolved": resolved,
+            "resolves_here": bool(serveur and serveur in resolved),
+            "router_running": router_running,
+            "router_http": http_code,
+            "router_container": router_container,
+            "suite_ok": code_suite == 0,
+            "suite_port": port,
+        }
+
+    def _repair_certificate(self, env, domain):
+        """Date d'expiration du certificat, sans lire la cle privee."""
+        if str(env.get("FABSUITE_EXPOSITION") or "").strip().lower() == "https-local":
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "https-local-status", timeout_sec=60
+                )
+            except Exception as exc:
+                return {
+                    "configured": True,
+                    "local": True,
+                    "error": f"Le certificat local n'a pas pu être lu : {str(exc)[:160]}",
+                }
+            etat = self._parse_https_local_status(sortie)
+            if not etat.get("configured"):
+                return {
+                    "configured": True,
+                    "local": True,
+                    "error": etat.get("error")
+                    or "Le certificat local est absent.",
+                }
+            jours = int(etat.get("days_left") or 0)
+            return {
+                "configured": True,
+                "local": True,
+                "days_left": jours,
+                "expired": jours <= 0,
+                "soon": 0 < jours <= 14,
+                "end_date_label": etat.get("end_date", ""),
+                "fingerprint": etat.get("fingerprint", ""),
+                "names": etat.get("names") or [],
+            }
+        if not domain.get("configured"):
+            return {"configured": False}
+        if not domain.get("resolves_here") or not domain.get("router_running"):
+            return {"configured": True, "skipped": True}
+        nom = str(domain.get("domain") or "")
+        commande = (
+            "timeout 10 sh -c "
+            f"'echo | openssl s_client -servername {shlex.quote(nom)} "
+            f"-connect {shlex.quote(nom)}:443 2>/dev/null' | "
+            "openssl x509 -noout -enddate 2>/dev/null"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=20, log_output=False
+        )
+        if code != 0 or "notAfter=" not in sortie:
+            return {"configured": True, "error": "Le certificat n'a pas pu être lu."}
+        valeur = sortie.split("notAfter=", 1)[1].strip().splitlines()[0]
+        try:
+            expiration = datetime.strptime(
+                valeur, "%b %d %H:%M:%S %Y %Z"
+            ).replace(tzinfo=timezone.utc)
+        except ValueError:
+            return {
+                "configured": True,
+                "error": "La date du certificat n'a pas pu être lue.",
+            }
+        maintenant = datetime.now(timezone.utc)
+        secondes = (expiration - maintenant).total_seconds()
+        jours = max(1, int((secondes + 86399) // 86400)) if secondes > 0 else 0
+        return {
+            "configured": True,
+            "days_left": jours,
+            "expired": secondes <= 0,
+            "soon": 0 < secondes <= 14 * 86400,
+            "end_date_label": expiration.strftime("%d/%m/%Y"),
+        }
+
+    def _repair_time_offset(self):
+        """Ecart de l'heure du serveur avec l'horloge de reference."""
+        script = (
+            "if command -v timedatectl >/dev/null 2>&1; then "
+            "sync=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true); "
+            "off=$(timedatectl timesync-status --property=OffsetUSec --value "
+            "2>/dev/null || true); "
+            'echo "TIME|$sync|$off"; fi; '
+            "if command -v chronyc >/dev/null 2>&1; then "
+            "chronyc tracking 2>/dev/null | awk '/System time/ {print \"CHRONY|\"$3}'; fi"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=20, log_output=False
+        )
+        if code != 0:
+            return {"synchronized": None, "offset_seconds": None}
+        synchronise = None
+        offset = None
+        for ligne in sortie.splitlines():
+            if ligne.startswith("TIME|"):
+                morceaux = ligne.split("|", 2)
+                if len(morceaux) == 3:
+                    if morceaux[1] in ("yes", "no"):
+                        synchronise = morceaux[1] == "yes"
+                    if morceaux[2].strip():
+                        try:
+                            offset = int(morceaux[2].strip()) / 1_000_000
+                        except ValueError:
+                            pass
+            elif ligne.startswith("CHRONY|"):
+                try:
+                    offset = float(ligne.split("|", 1)[1])
+                except (IndexError, ValueError):
+                    pass
+        return {"synchronized": synchronise, "offset_seconds": offset}
+
+    def _repair_pronote(self, conteneurs):
+        """Dernier etat Pronote, sans jamais recopier les journaux bruts."""
+        logs = self._health_pretgo_logs(conteneurs)
+        if not logs:
+            return {"unreachable": False}
+        texte = logs.lower()
+        motifs = (
+            "pronote injoignable",
+            "serveur pronote injoignable",
+            "pronote_unavailable",
+            "connexion pronote impossible",
+            "pronote est injoignable",
+            "pronote indisponible",
+            "pronote inaccessible",
+            "pronote timeout",
+            "pronote: timeout",
+            "pronote : connexion impossible",
+            "pronote: connexion impossible",
+        )
+        if any(motif in texte for motif in motifs):
+            return {"unreachable": True, "last_state": "injoignable"}
+        return {"unreachable": False}
+
+    @staticmethod
+    def _backup_alert_signature(backup):
+        """Identifie une panne precise, pas l'age qui change chaque jour."""
+        if not backup or backup.get("error"):
+            return ""
+        failed = dict(backup.get("failed") or {})
+        if failed or backup.get("broken_since"):
+            return "failed:" + str(
+                failed.get("date") or backup.get("broken_since") or ""
+            )
+        try:
+            snapshots = int(backup.get("snapshots") or 0)
+            invalid = int(backup.get("invalid") or 0)
+            age = float(backup.get("age_days"))
+            seuil = int(backup.get("max_age_days") or 7)
+        except (TypeError, ValueError):
+            return ""
+        if snapshots <= 0 or invalid > 0 or age <= seuil:
+            return ""
+        return "stale:" + str(
+            backup.get("last") or backup.get("last_name") or ""
+        )
+
+    def _mark_backup_alert_seen(self, observations):
+        backup = dict((observations or {}).get("backup") or {})
+        signature = str(backup.get("alert_signature") or "")
+        if signature and not backup.get("acknowledged"):
+            self.state["backup_alert_seen"] = signature
+            self._save_config()
+
+    def _repair_observations(self):
+        """Toutes les lectures du moteur, sans aucune action."""
+        remote_dir = self._resolve_remote_dir()
+        env_path = self._health_env_path(remote_dir)
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+        )
+        env = parse_env(sortie if code == 0 else "")
+        docker = self._repair_docker_candidates(env)
+        docker["install_command"] = self._repair_install_command
+        conteneurs, _ = self._health_containers()
+        details, _ = self._repair_container_details(conteneurs)
+        all_ports = self._repair_all_container_ports()
+        listeners = self._repair_listening_ports()
+        port_conflicts = self._repair_port_conflicts(
+            env, details, all_ports, listeners
+        )
+        apps = self._repair_app_health(env, details)
+        domain = self._repair_domain(env)
+        exposition, _ = deduce_exposition(env)
+        certificate = self._repair_certificate(env, domain)
+        temps = self._repair_time_offset()
+        pronote = self._repair_pronote(conteneurs)
+        try:
+            disk = self._maintenance_disk(remote_dir)
+        except Exception as exc:  # une lecture ponctuelle, pas une coupure
+            disk = {"error": str(exc)[:200]}
+        try:
+            backup = self._repair_backup(remote_dir, env)
+        except Exception as exc:  # une lecture ponctuelle, pas une coupure
+            backup = {"error": str(exc)[:200]}
+        signature = self._backup_alert_signature(backup)
+        backup["alert_signature"] = signature
+        backup["acknowledged"] = bool(
+            signature and signature == self.state.get("backup_alert_seen")
+        )
+        return {
+            "docker": docker,
+            "containers": details,
+            "apps": apps,
+            "disk": disk,
+            "backup": backup,
+            "port_conflicts": port_conflicts,
+            "domain": domain,
+            "exposition": exposition,
+            "certificate": certificate,
+            "time": temps,
+            "pronote": pronote,
+            "uptime_days": self._repair_uptime_days(),
+        }
+
+    def _repair_start_docker(self, observations):
+        """Relance le moteur, avec le mot de passe administrateur s'il est connu."""
+        script = (
+            "read -r SUDO_PASS || true; "
+            'run() { if [ -n "$SUDO_PASS" ]; then '
+            'printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' "$@"; '
+            'else sudo -n "$@"; fi; }; '
+            "ok=0; "
+            "if command -v snap >/dev/null 2>&1; then "
+            "run snap start docker && ok=1; fi; "
+            "if command -v systemctl >/dev/null 2>&1; then "
+            "run systemctl start docker && ok=1; fi; "
+            "if command -v service >/dev/null 2>&1; then "
+            "run service docker start && ok=1; fi; "
+            '[ "$ok" = 1 ] && exit 0; exit 1'
+        )
+        mdp = str(self.state.get("sudo_password") or "")
+        code, _ = self._exec_remote_capture(
+            script,
+            timeout_sec=90,
+            stdin_data=(mdp + "\n") if mdp else "",
+            log_output=False,
+        )
+        if code != 0:
+            return (
+                False,
+                "Le moteur ne démarre pas. Ouvre le mode avancé pour voir son état, "
+                "ou vérifie le mot de passe administrateur.",
+            )
+        hosts = [
+            str(c.get("host") or "")
+            for c in (observations.get("docker") or {}).get("candidates") or []
+            if c.get("host")
+        ]
+        liste = " ".join(shlex.quote(hote) for hote in hosts)
+        attendre = (
+            "i=0; while [ $i -lt 20 ]; do "
+            f"for h in {liste}; do docker -H \"$h\" info >/dev/null 2>&1 && exit 0; done; "
+            "sleep 1; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            attendre, timeout_sec=35, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                "Le moteur ne répond toujours pas. Ouvre le mode avancé pour voir son état.",
+            )
+        return True, "Le moteur des applications a été relancé."
+
+    def _repair_switch_docker(self, observations):
+        """Garde l'adresse qui voit la suite et l'ecrit dans le fichier d'environnement."""
+        candidats = [
+            c
+            for c in (observations.get("docker") or {}).get("candidates") or []
+            if c.get("reachable") and int(c.get("suite_count") or 0) > 0
+        ]
+        if not candidats:
+            return False, "Aucune autre adresse ne répond avec les applications."
+        cible = max(candidats, key=lambda c: int(c.get("suite_count") or 0))[
+            "host"
+        ]
+        remote_dir = self._resolve_remote_dir()
+        env_path = self._health_env_path(remote_dir)
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+        )
+        if code != 0:
+            return False, "Le fichier de configuration n'a pas pu être lu."
+        lignes = [
+            ligne
+            for ligne in sortie.splitlines()
+            if not re.match(r"^\s*DOCKER_HOST\s*=", ligne)
+        ]
+        lignes.append(f"DOCKER_HOST={cible}")
+        try:
+            self._write_remote_env(env_path, "\n".join(lignes) + "\n")
+        except Exception:
+            return False, "Le fichier de configuration n'a pas pu être enregistré."
+        self._docker_host_override = cible
+        code, _ = self._exec_remote_capture(
+            self._docker_distant("docker info --format '{{.ServerVersion}}'"),
+            timeout_sec=20,
+            log_output=False,
+        )
+        if code != 0:
+            self._docker_host_override = ""
+            try:
+                self._write_remote_env(env_path, sortie)
+            except Exception:
+                pass
+            return False, "L'autre adresse ne répond plus. Le changement n'a pas été gardé."
+        return True, "Les applications utilisent maintenant le bon moteur."
+
+    def _repair_fix_restart_policy(self, observations):
+        """Regle le redemarrage au boot, sans redemarrer aucune application."""
+        noms = [
+            str(c.get("name") or "")
+            for c in observations.get("containers") or []
+            if str(c.get("restart_policy") or "").lower()
+            not in ("always", "unless-stopped")
+        ]
+        noms = [nom for nom in noms if nom]
+        if not noms:
+            return True, "Les applications redémarreront après un redémarrage du serveur."
+        commande = self._docker_distant(
+            "docker update --restart unless-stopped "
+            + " ".join(shlex.quote(nom) for nom in noms)
+        )
+        code, _ = self._exec_remote_capture(commande, timeout_sec=60)
+        if code != 0:
+            return (
+                False,
+                "Le réglage n'a pas pu être appliqué. Ouvre le mode avancé pour le vérifier.",
+            )
+        return True, "Les applications redémarreront après un redémarrage du serveur."
+
+    def _repair_restart_app(self, nom, observations):
+        """Redemarre une application une seule fois, puis attend qu'elle tourne."""
+        nom = str(nom or "").strip()
+        if not nom:
+            return False, "Aucune application n'a été transmise."
+        cible = next(
+            (c for c in observations.get("containers") or [] if c.get("name") == nom),
+            None,
+        )
+        etat = str(cible.get("state") if cible else "").lower()
+        commande = (
+            "docker restart" if etat in ("running", "restarting") else "docker start"
+        )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(f"{commande} {shlex.quote(nom)}"),
+            timeout_sec=120,
+        )
+        if code != 0:
+            return (
+                False,
+                f"{nom} n'a pas pu être redémarrée. Ouvre le mode avancé pour lire ses journaux.",
+            )
+        attendre = (
+            "i=0; while [ $i -lt 30 ]; do "
+            f"etat=$(docker inspect -f '{{{{.State.Status}}}}' {shlex.quote(nom)} 2>/dev/null || true); "
+            '[ "$etat" = "running" ] && exit 0; '
+            "sleep 2; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(attendre), timeout_sec=75, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                f"{nom} ne reste pas démarrée. Ouvre le mode avancé pour lire ses journaux.",
+            )
+        label = next(
+            (
+                REPAIR_APP_LABELS[app_id]
+                for app_id in REPAIR_APP_IDS
+                if container_pattern(app_id).search(nom.lower())
+            ),
+            nom,
+        )
+        return True, f"{label} a été redémarrée."
+
+    def _repair_progress(self, texte):
+        """Montre l'etape en cours dans le bandeau, sans bloquer la reparation."""
+        try:
+            eel.simple_repair_progress(str(texte))()
+        except Exception:
+            pass
+
+    def _repair_install_docker(self, observations):
+        """Installe le moteur, ou donne la ligne exacte si les droits manquent."""
+        remote_dir = self._resolve_remote_dir()
+        commande = (
+            f"cd {shlex.quote(remote_dir)} && "
+            "NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh prepare-host"
+        )
+        self._repair_install_command = commande
+        self._repair_progress(
+            "On installe le moteur des applications, ça prend deux minutes."
+        )
+        self._log(
+            "[réparation] On installe le moteur des applications, ça prend deux minutes."
+        )
+        try:
+            self._ensure_remote_helper_ready()
+        except Exception:
+            self._repair_install_command = (
+                "sudo apt-get update && "
+                "sudo apt-get install -y docker.io docker-compose-plugin"
+            )
+            return (
+                False,
+                "L'installation demande les droits d'administrateur. Demande à une "
+                "personne qui les a de lancer la ligne affichée, puis reviens vérifier.",
+            )
+        try:
+            commande_helper = self._helper_command("prepare-host")
+        except Exception:
+            return (
+                False,
+                "L'installation n'a pas abouti. Demande à une personne qui a les "
+                "droits d'administrateur de lancer la ligne affichée, puis reviens "
+                "vérifier.",
+            )
+        code, _ = self._exec_remote_capture(commande_helper, timeout_sec=900)
+        if code != 0:
+            return (
+                False,
+                "L'installation n'a pas abouti. Demande à une personne qui a les "
+                "droits d'administrateur de lancer la ligne affichée, puis reviens "
+                "vérifier.",
+            )
+        self._repair_progress(
+            "Le moteur des applications est installé. Je revérifie."
+        )
+        return True, "Le moteur des applications est installé."
+
+    def _repair_stop_old_suite(self, noms):
+        """Arrete proprement des conteneurs de l'ancienne suite, sans rien supprimer."""
+        noms = [str(nom).strip() for nom in noms if str(nom).strip()]
+        if not noms:
+            return False, "Aucune ancienne installation n'a été trouvée."
+        commande = self._docker_distant(
+            "docker stop " + " ".join(shlex.quote(nom) for nom in noms)
+        )
+        code, _ = self._exec_remote_capture(commande, timeout_sec=120)
+        if code != 0:
+            return (
+                False,
+                "L'ancienne installation n'a pas pu être arrêtée. Ouvre le mode "
+                "avancé pour voir son état.",
+            )
+        return (
+            True,
+            "L'ancienne installation a été arrêtée. Ses données restent en place.",
+        )
+
+    def _repair_change_port(self, app_id, port, project=""):
+        """Ecrit le nouveau port, recree l'application, puis attend son ecoute."""
+        try:
+            nouveau_port = int(port)
+        except (TypeError, ValueError):
+            return False, "Aucun port libre n'a été trouvé. Ouvre le mode avancé."
+        remote_dir = self._resolve_remote_dir()
+        env_path = self._health_env_path(remote_dir)
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+        )
+        if code != 0:
+            return False, "Le fichier de configuration n'a pas pu être lu."
+        cle = f"{app_id.upper()}_PORT"
+        lignes = [
+            ligne
+            for ligne in sortie.splitlines()
+            if not re.match(rf"^\s*{re.escape(cle)}\s*=", ligne)
+        ]
+        lignes.append(f"{cle}={nouveau_port}")
+        try:
+            self._write_remote_env(env_path, "\n".join(lignes) + "\n")
+        except Exception:
+            return False, "Le fichier de configuration n'a pas pu être enregistré."
+        compose = (
+            f"cd {shlex.quote(remote_dir)} && docker compose "
+            f"--env-file {shlex.quote(env_path)}"
+        )
+        if project:
+            compose += f" -p {shlex.quote(project)}"
+        compose += f" up -d --no-build {shlex.quote(app_id)}"
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(compose), timeout_sec=300
+        )
+        if code != 0:
+            try:
+                self._write_remote_env(env_path, sortie)
+            except Exception:
+                pass
+            return (
+                False,
+                "Le port a été choisi, mais l'application n'a pas pu redémarrer. "
+                "Ouvre le mode avancé pour la relancer.",
+            )
+        attendre = (
+            "i=0; while [ $i -lt 30 ]; do "
+            f"ss -ltn 2>/dev/null | grep -qE '[:.]{nouveau_port}[[:space:]]' && exit 0; "
+            "sleep 2; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            attendre, timeout_sec=75, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                f"Le port {nouveau_port} est choisi, mais l'application n'a pas "
+                "encore démarré. Ouvre le mode avancé pour la relancer.",
+            )
+        label = REPAIR_APP_LABELS.get(app_id, app_id)
+        return (
+            True,
+            f"Le port de {label} est maintenant {nouveau_port}. "
+            "Les adresses sont mises à jour.",
+        )
+
+    def _repair_restart_router(self, observations):
+        """Relance le routeur du domaine, puis attend le port 81."""
+        domaine = observations.get("domain") or {}
+        conteneur = str(domaine.get("router_container") or "").strip()
+        if not conteneur:
+            conteneur = self._repair_router_container()
+        if not conteneur:
+            return (
+                False,
+                "Le routeur du domaine n'a pas été trouvé. Ouvre le mode avancé.",
+            )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(f"docker restart {shlex.quote(conteneur)}"),
+            timeout_sec=120,
+            log_output=False,
+        )
+        if code != 0:
+            return (
+                False,
+                "Le routeur n'a pas pu être relancé. Ouvre le mode avancé.",
+            )
+        attendre = (
+            "i=0; while [ $i -lt 30 ]; do "
+            "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
+            "http://127.0.0.1:81/ 2>/dev/null || true); "
+            '[ -n "$code" ] && [ "$code" != "000" ] && exit 0; '
+            "sleep 2; i=$((i+1)); done; exit 1"
+        )
+        code, _ = self._exec_remote_capture(
+            attendre, timeout_sec=75, log_output=False
+        )
+        if code != 0:
+            return (
+                False,
+                "Le routeur ne répond pas encore. Ouvre le mode avancé.",
+            )
+        return True, "Le routeur du domaine a été relancé."
+
+    def _repair_renew_certificate(self, observations):
+        """Lance le renouvellement, sans lire ni afficher la cle privee."""
+        if str(observations.get("exposition") or "") == "https-local":
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "renew-https-local", timeout_sec=300
+                )
+            except (NonConnecte, ConnexionSSHPerdue):
+                raise
+            except Exception as exc:
+                return False, f"Le certificat local n'a pas pu être renouvelé : {exc}"
+            if code != 0:
+                detail = self._helper_error_detail(sortie, "[https-local] ERROR:")
+                return (
+                    False,
+                    detail
+                    or "Le certificat local n'a pas pu être renouvelé. "
+                    "Ouvre le mode avancé pour voir Caddy.",
+                )
+            return (
+                True,
+                "Le certificat local a été vérifié. S'il était proche de la fin, "
+                "il a été renouvelé et Caddy l'a rechargé sans redémarrer.",
+            )
+        domaine = observations.get("domain") or {}
+        conteneur = str(domaine.get("router_container") or "").strip()
+        if not conteneur:
+            conteneur = self._repair_router_container()
+        if not conteneur:
+            return (
+                False,
+                "Le routeur du domaine n'a pas été trouvé. Ouvre le mode avancé.",
+            )
+        code, _ = self._exec_remote_capture(
+            self._docker_distant(
+                f"docker exec {shlex.quote(conteneur)} certbot renew --quiet"
+            ),
+            timeout_sec=300,
+            log_output=False,
+        )
+        if code != 0:
+            code, _ = self._exec_remote_capture(
+                self._docker_distant(f"docker restart {shlex.quote(conteneur)}"),
+                timeout_sec=120,
+                log_output=False,
+            )
+            if code != 0:
+                return (
+                    False,
+                    "Le certificat n'a pas pu être renouvelé. Ouvre le mode avancé.",
+                )
+            return (
+                True,
+                "Le routeur a été relancé pour renouveler le certificat. "
+                "Vérifie dans quelques minutes.",
+            )
+        return (
+            True,
+            "Le renouvellement du certificat est lancé. Vérifie dans quelques minutes.",
+        )
+
+    def _repair_resync_time(self, observations):
+        """Remet l'heure sur une horloge de reference, puis redit l'ecart."""
+        script = (
+            "read -r SUDO_PASS || true; "
+            'run() { if [ -n "$SUDO_PASS" ]; then '
+            'printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' "$@"; '
+            'else sudo -n "$@"; fi; }; '
+            "ok=0; "
+            "if command -v timedatectl >/dev/null 2>&1; then "
+            "run timedatectl set-ntp true && ok=1; fi; "
+            "if command -v systemctl >/dev/null 2>&1; then "
+            "run systemctl restart systemd-timesyncd && ok=1; fi; "
+            "if command -v chronyc >/dev/null 2>&1; then "
+            "run chronyc makestep && ok=1; fi; "
+            '[ "$ok" = 1 ] && exit 0; exit 1'
+        )
+        mdp = str(self.state.get("sudo_password") or "")
+        code, _ = self._exec_remote_capture(
+            script,
+            timeout_sec=90,
+            stdin_data=(mdp + "\n") if mdp else "",
+            log_output=False,
+        )
+        if code != 0:
+            return (
+                False,
+                "L'heure n'a pas pu être resynchronisée. Ouvre le mode avancé.",
+            )
+        time.sleep(3)
+        temps = self._repair_time_offset()
+        offset = temps.get("offset_seconds")
+        if offset is None:
+            return (
+                True,
+                "L'heure a été resynchronisée. La vérification reprendra au "
+                "prochain contrôle.",
+            )
+        secondes = abs(float(offset))
+        if secondes > 60:
+            return (
+                True,
+                f"L'heure a été resynchronisée, mais l'écart reste de "
+                f"{secondes:.0f} secondes. Ouvre le mode avancé.",
+            )
+        return (
+            True,
+            f"L'heure est resynchronisée. L'écart est maintenant de "
+            f"{secondes:.0f} secondes.",
+        )
+
+    def _repair_run_backup(self, observations):
+        """Lance une sauvegarde depuis le mode simple, une seule fois.
+
+        Aucun snapshot n'est supprime, aucun horaire n'est reecrit et rien
+        n'est restaure. Le helper fait le snapshot et sa verification.
+        """
+        self._log("[réparation] Sauvegarde demandée depuis le mode simple.")
+        try:
+            code, sortie = self._run_helper_action_capture("backup")
+        except ConnexionSSHPerdue as exc:
+            return False, f"La connexion a été perdue pendant la sauvegarde : {exc.detail}"
+        except Exception as exc:
+            return False, f"La sauvegarde n'a pas pu être lancée : {exc}"
+        if code == 0:
+            return True, "La sauvegarde a été créée et vérifiée."
+        detail = self._helper_error_detail(
+            sortie, "[backup] ERREUR:"
+        ) or self._helper_error_detail(sortie, "[backup] ECHEC:")
+        if detail:
+            return False, f"La sauvegarde n'a pas abouti : {detail[:200]}"
+        return (
+            False,
+            "La sauvegarde n'a pas abouti. Le mode avancé, onglet Sauvegardes, "
+            "donne le journal complet.",
+        )
+
+    def _executer_reparation(self, action, observations):
+        nom = str(action.get("action") or "")
+        if nom == "install-docker":
+            return self._repair_install_docker(observations)
+        if nom == "start-docker":
+            return self._repair_start_docker(observations)
+        if nom == "switch-docker":
+            return self._repair_switch_docker(observations)
+        if nom == "restart-app":
+            return self._repair_restart_app(action.get("container", ""), observations)
+        if nom == "fix-restart-policy":
+            return self._repair_fix_restart_policy(observations)
+        if nom == "restart-router":
+            return self._repair_restart_router(observations)
+        if nom == "renew-cert":
+            return self._repair_renew_certificate(observations)
+        if nom == "resync-time":
+            return self._repair_resync_time(observations)
+        return False, "Réparation inconnue : rien n'a été fait."
+
+    def simple_repair_scan(self, force=False):
+        """Verifie, repare ce qui est sur, et rend un seul probleme principal."""
+        if self._is_local_mode():
+            return {
+                "error": "La vérification est disponible uniquement en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+
+        if force:
+            # Relance demandee par l'operateur apres avoir lance la ligne
+            # d'installation a la main : ce n'est pas une relance automatique.
+            self._repair_attempted.discard("docker-missing")
+
+        repaired = []
+        journal = []
+        try:
+            observations = self._repair_observations()
+            for _ in range(6):
+                rapport = build_repair_report(
+                    observations,
+                    attempted=self._repair_attempted,
+                    repaired=repaired,
+                    journal=journal,
+                )
+                actions = rapport.get("auto_actions") or []
+                if not actions:
+                    break
+                action = actions[0]
+                problem_id = action["problem_id"]
+                ok, message = self._executer_reparation(action, observations)
+                self._repair_attempted.add(problem_id)
+                journal.append(message)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                apres = build_repair_report(
+                    observations, attempted=self._repair_attempted
+                )
+                if ok and not any(
+                    p["id"] == problem_id for p in apres.get("problems") or []
+                ):
+                    repaired.append(
+                        {
+                            "id": problem_id,
+                            "message": message,
+                            "kind": (
+                                "port"
+                                if action.get("action") == "change-port"
+                                else ""
+                            ),
+                        }
+                    )
+            rapport = build_repair_report(
+                observations,
+                attempted=self._repair_attempted,
+                repaired=repaired,
+                journal=journal,
+            )
+            restants = {p["id"] for p in rapport.get("problems") or []}
+            for problem_id in list(self._repair_attempted):
+                if problem_id not in restants:
+                    self._repair_attempted.discard(problem_id)
+            self._mark_backup_alert_seen(observations)
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            return {"error": f"Vérification impossible : {exc}"}
+        return rapport
+
+    def simple_repair_action(self, action, app_id="", problem_id=""):
+        """Execute une reparation qui demandait l'accord de l'operateur."""
+        if self._is_local_mode():
+            return {
+                "error": "La réparation est disponible uniquement en mode Serveur SSH."
+            }
+        try:
+            self._require_connection()
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        action = str(action or "").strip()
+        if action not in (
+            "restart-app",
+            "restart-apps",
+            "stop-old-suite",
+            "change-port",
+            "restart-router",
+            "renew-cert",
+            "resync-time",
+            "run-backup",
+        ):
+            return {"error": "Action de réparation inconnue."}
+        try:
+            observations = self._repair_observations()
+            rapport = build_repair_report(
+                observations, attempted=self._repair_attempted
+            )
+            repaired = []
+            if action == "run-backup":
+                ok, message = self._repair_run_backup(observations)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                if ok:
+                    repaired.append(
+                        {"id": "backup", "message": message, "kind": "backup"}
+                    )
+            elif action in ("restart-router", "renew-cert", "resync-time"):
+                if action == "restart-router":
+                    ok, message = self._repair_restart_router(observations)
+                    ident = problem_id or "router-stopped"
+                    kind = "router"
+                elif action == "renew-cert":
+                    ok, message = self._repair_renew_certificate(observations)
+                    ident = problem_id or "cert-expired"
+                    kind = "cert"
+                    self._repair_attempted.add("cert-soon")
+                    self._repair_attempted.add("cert-expired")
+                else:
+                    ok, message = self._repair_resync_time(observations)
+                    ident = problem_id or "time-drift"
+                    kind = "time"
+                    self._repair_attempted.add("time-drift")
+                    self._repair_attempted.add("time-unsynced")
+                self._repair_attempted.add(ident)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                apres = build_repair_report(
+                    observations, attempted=self._repair_attempted
+                )
+                if ok and not any(
+                    p["id"] == ident for p in apres.get("problems") or []
+                ):
+                    repaired.append(
+                        {"id": ident, "message": message, "kind": kind}
+                    )
+            elif action in ("stop-old-suite", "change-port"):
+                conflits = observations.get("port_conflicts") or []
+                cible = next(
+                    (
+                        c
+                        for c in conflits
+                        if str(c.get("app") or "") == str(app_id)
+                    ),
+                    None,
+                )
+                if not cible:
+                    return build_repair_report(
+                        observations, attempted=self._repair_attempted
+                    )
+                if action == "stop-old-suite":
+                    noms = [
+                        str(c.get("container") or "")
+                        for c in conflits
+                        if str(c.get("app") or "") == str(app_id)
+                        and str(c.get("kind") or "") == "old-suite"
+                    ]
+                    ok, message = self._repair_stop_old_suite(noms)
+                    problem_id = f"port-old-suite-{app_id}"
+                    kind = "stop"
+                else:
+                    if str(cible.get("kind") or "") != "other" or not cible.get(
+                        "free_port"
+                    ):
+                        return {
+                            "error": "Aucun port libre n'a été trouvé. Ouvre le mode avancé."
+                        }
+                    ok, message = self._repair_change_port(
+                        str(app_id),
+                        cible.get("free_port"),
+                        str(cible.get("project") or ""),
+                    )
+                    problem_id = f"port-other-{app_id}"
+                    kind = "port"
+                self._repair_attempted.add(problem_id)
+                self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+                apres = build_repair_report(
+                    observations, attempted=self._repair_attempted
+                )
+                if ok and not any(
+                    p["id"] == problem_id for p in apres.get("problems") or []
+                ):
+                    repaired.append(
+                        {"id": problem_id, "message": message, "kind": kind}
+                    )
+            else:
+                ids = [
+                    p.get("app")
+                    for p in rapport.get("problems") or []
+                    if p.get("confirm")
+                    and p.get("app")
+                    and p.get("repair") == "restart-app"
+                ]
+                if app_id:
+                    # Une application deja redemarree sans succes n'a plus de
+                    # confirmation : la relancer encore serait une boucle.
+                    # On rend le rapport tel quel, avec « Revérifier ».
+                    candidat = next(
+                        (
+                            p
+                            for p in rapport.get("problems") or []
+                            if p.get("app") == str(app_id)
+                            and p.get("confirm")
+                            and p.get("repair") == "restart-app"
+                        ),
+                        None,
+                    )
+                    if not candidat:
+                        return rapport
+                    ids = [str(app_id)]
+                for ident in ids:
+                    conteneur = next(
+                        (
+                            c
+                            for c in observations.get("containers") or []
+                            if c.get("app") == ident
+                        ),
+                        None,
+                    )
+                    if not conteneur:
+                        continue
+                    ok, message = self._repair_restart_app(
+                        conteneur.get("name", ""), observations
+                    )
+                    problem_id = (
+                        f"app-unresponsive-{ident}"
+                        if str(conteneur.get("state")).lower() == "running"
+                        else f"app-stopped-{ident}"
+                    )
+                    self._repair_attempted.add(problem_id)
+                    self._log(f"[réparation] {message}")
+                observations = self._repair_observations()
+            rapport = build_repair_report(
+                observations,
+                attempted=self._repair_attempted,
+                repaired=repaired,
+            )
+            restants = {p["id"] for p in rapport.get("problems") or []}
+            for problem_id in list(self._repair_attempted):
+                if problem_id not in restants:
+                    self._repair_attempted.discard(problem_id)
+            self._mark_backup_alert_seen(observations)
+            return build_repair_report(
+                observations,
+                attempted=self._repair_attempted,
+                repaired=repaired,
+            )
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except Exception as exc:
+            return {"error": f"Réparation impossible : {exc}"}
+
     def health_report(self):
         """Journal de sante : une lecture par controle, aucune action."""
         if self._is_local_mode():
@@ -7145,7 +10239,23 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower()
+            elif cle == "TLS_HOST":
+                erreur = validate_tls_host_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = texte.lower().rstrip(".")
+            elif cle in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+                erreur = validate_tls_path_setting(texte)
+                if erreur:
+                    return {"error": erreur}
             propres[cle] = texte
+        if EXPOSITION_KEY in propres:
+            # Le mode local n'ecoute que sur la boucle locale du serveur. La
+            # valeur est derivee, jamais saisie : elle ne peut pas contredire
+            # le mode choisi.
+            propres["FABSUITE_BIND_IP"] = bind_ip_for_exposition(
+                propres[EXPOSITION_KEY]
+            )
         if refusees:
             return {"error": "Cles non modifiables : " + ", ".join(refusees) + "."}
         if not propres:

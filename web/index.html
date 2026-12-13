@@ -4,10 +4,454 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FabSuite Installer</title>
+  <!-- Evite un affichage du mode simple pour qui a choisi l'interface avancee :
+       le choix est lu avant la peinture de la page, puis app.js pose l'etat. -->
+  <script>
+    try {
+      if (localStorage.getItem("fabsuite.modeAvance") === "1") {
+        document.documentElement.classList.add("mode-avance");
+      }
+    } catch (e) {
+      /* stockage indisponible : le mode simple reste affiche */
+    }
+  </script>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <link rel="stylesheet" href="/css/app.css">
 </head>
-<body>
+<body class="mode-simple">
+
+  <!-- ═══ PREMIER ÉCRAN ═══
+       Affiché seulement si aucun serveur n'est enregistré. Il s'ajoute devant
+       le mode simple et l'interface avancée, sans rien y retirer. -->
+  <div class="first-run d-none" id="firstRun" role="dialog" aria-modal="true" aria-labelledby="firstRunTitle">
+    <header class="first-run-top">
+      <div class="simple-brand">
+        <span class="simple-mark" aria-hidden="true">&#x2692;</span>
+        <span>FabLab Suite</span>
+      </div>
+      <span class="simple-version">interface v2.37 &middot; 13/12/2026</span>
+    </header>
+
+    <main class="first-run-main">
+      <!-- 1. Deux choix, rien de plus. -->
+      <section class="first-run-view" id="firstRunChoice">
+        <p class="first-run-eyebrow">Première ouverture</p>
+        <h1 class="first-run-title" id="firstRunTitle">Bienvenue dans le centre de contrôle</h1>
+        <p class="first-run-lead">Il installe et surveille la suite sur une machine Ubuntu. Dis-nous où en est ton serveur.</p>
+        <div class="first-run-choices">
+          <button type="button" class="first-run-choice" id="firstRunHasServer">
+            <span class="first-run-choice-ico" aria-hidden="true">&#x25B8;</span>
+            <span class="first-run-choice-title">J'ai déjà un serveur</span>
+            <span class="first-run-choice-sub">Il est allumé et tu connais son adresse.</span>
+          </button>
+          <button type="button" class="first-run-choice" id="firstRunNoServer">
+            <span class="first-run-choice-ico" aria-hidden="true">?</span>
+            <span class="first-run-choice-title">Je n'en ai pas encore</span>
+            <span class="first-run-choice-sub">Un guide t'accompagne pas à pas.</span>
+          </button>
+        </div>
+        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée.</p>
+      </section>
+
+      <!-- 2. Connexion à un serveur existant. -->
+      <section class="first-run-view d-none" id="firstRunConnect">
+        <p class="first-run-eyebrow">Serveur existant</p>
+        <h1 class="first-run-title">Se connecter au serveur</h1>
+        <p class="first-run-lead">Le centre de contrôle a besoin de l'adresse de la machine et d'un compte Ubuntu qui administre la suite.</p>
+        <form class="first-run-form" id="firstRunForm" autocomplete="off">
+          <div class="first-run-field">
+            <label for="firstRunHost">Adresse du serveur</label>
+            <input type="text" id="firstRunHost" placeholder="192.168.1.50" autocapitalize="none" spellcheck="false">
+            <small>Une adresse IP, ou un nom de machine.</small>
+          </div>
+          <div class="first-run-field">
+            <label for="firstRunUser">Identifiant</label>
+            <input type="text" id="firstRunUser" placeholder="fablab" autocapitalize="none" spellcheck="false">
+            <small>Le compte Ubuntu qui administre la suite.</small>
+          </div>
+          <details class="first-run-details">
+            <summary>Options avancées</summary>
+            <div class="first-run-field first-run-field--narrow">
+              <label for="firstRunPort">Port SSH</label>
+              <input type="text" id="firstRunPort" value="22" inputmode="numeric">
+            </div>
+          </details>
+
+          <fieldset class="first-run-auth">
+            <legend>Connexion</legend>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH <span class="first-run-tag">recommandé</span></label>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthPassword" value="password" checked> Mot de passe</label>
+          </fieldset>
+          <div class="first-run-field d-none" id="firstRunKeyRow">
+            <label for="firstRunKeyPath">Fichier de la clé privée</label>
+            <input type="text" id="firstRunKeyPath" placeholder="C:\Users\toi\.ssh\id_ed25519" spellcheck="false">
+            <small>Ton fichier de clé privée, sur ce poste.</small>
+          </div>
+          <div class="first-run-field" id="firstRunPasswordRow">
+            <label for="firstRunPassword">Mot de passe</label>
+            <input type="password" id="firstRunPassword" autocomplete="off">
+            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. Pour ne plus le ressaisir, utilise une clé SSH.</small>
+          </div>
+
+          <div class="first-run-error d-none" id="firstRunError" role="alert"></div>
+
+          <div class="first-run-actions">
+            <button type="submit" class="btn btn-primary first-run-submit" id="firstRunTest">Tester la connexion</button>
+            <button type="button" class="first-run-link" id="firstRunConnectBack">Retour</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 3. Guide pour qui n'a pas encore de serveur. -->
+      <section class="first-run-view d-none" id="firstRunTutorial">
+        <p class="first-run-eyebrow">Pas encore de serveur</p>
+        <h1 class="first-run-title">Préparer la machine, étape par étape</h1>
+        <p class="first-run-lead">Le centre de contrôle ne peut pas agir à distance tant que la machine n'est pas prête. Fais ces étapes sur la machine Ubuntu, puis reviens ici.</p>
+        <ol class="first-run-steps">
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">1</span>
+            <div class="first-run-step-body">
+              <h2>Installer Ubuntu sur la machine</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : Ubuntu démarre et affiche son bureau.</p>
+              <p class="first-run-step-where">Où vérifier : branche un écran, un clavier et un câble réseau. Télécharge Ubuntu sur <a href="https://ubuntu.com/download/desktop" target="_blank" rel="noopener">ubuntu.com/download/desktop</a>, puis choisis « Installer Ubuntu ». Garde le nom d'utilisateur et le mot de passe que tu choisis : ils servent à la connexion, juste après.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">2</span>
+            <div class="first-run-step-body">
+              <h2>Fixer son adresse IP</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse fixe, par exemple 192.168.1.50.</p>
+              <p class="first-run-step-where">Où vérifier : demande au responsable du réseau du lycée de réserver une adresse pour cette machine. Note-la. Sans adresse fixe, les autres postes risquent de ne plus la trouver après un redémarrage.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">3</span>
+            <div class="first-run-step-body">
+              <h2>Activer SSH</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : « active (running) » à côté du service ssh.</p>
+              <p class="first-run-step-where">Où vérifier : ouvre un terminal avec <code>Ctrl + Alt + T</code>, tape <code>sudo apt update &amp;&amp; sudo apt install -y openssh-server</code>, puis <code>sudo systemctl status ssh</code>.</p>
+            </div>
+          </li>
+          <li class="first-run-step">
+            <span class="first-run-step-num" aria-hidden="true">4</span>
+            <div class="first-run-step-body">
+              <h2>Noter l'adresse IP</h2>
+              <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse du type 192.168.1.50.</p>
+              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>hostname -I</code>. Recopie la première adresse dans le champ ci-dessous.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="first-run-field first-run-field--ip">
+          <label for="tutorialHost">Adresse IP notée à l'étape 4 (facultatif)</label>
+          <input type="text" id="tutorialHost" placeholder="192.168.1.50" spellcheck="false">
+          <small>Elle sera reprise dans l'écran de connexion.</small>
+        </div>
+        <div class="first-run-actions">
+          <button type="button" class="btn btn-primary first-run-submit" id="firstRunTutorialContinue">C'est fait, je continue</button>
+          <button type="button" class="first-run-link" id="firstRunTutorialBack">Retour</button>
+        </div>
+      </section>
+
+      <!-- 4. Connexion réussie, avant le mode simple. -->
+      <section class="first-run-view d-none" id="firstRunSuccess">
+        <div class="first-run-success">
+          <span class="first-run-success-ico" aria-hidden="true">&#x2713;</span>
+          <h1 class="first-run-title">Connexion réussie</h1>
+          <p class="first-run-lead" id="firstRunSuccessServer">Serveur enregistré.</p>
+          <p class="first-run-key d-none" id="firstRunKeyMessage"></p>
+          <p class="first-run-lead">Tu arrives sur le centre de contrôle.</p>
+          <button type="button" class="btn btn-primary first-run-submit" id="firstRunContinue">Continuer</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ═══ MODE SIMPLE (affiché par défaut) ═══
+       Couche d'affichage seule : mêmes appels Eel que l'interface avancée.
+       La case « Interface avancée » rend la coquille ci-dessous telle quelle. -->
+  <div class="simple-shell" id="simpleShell">
+    <header class="simple-top">
+      <div class="simple-brand">
+        <span class="simple-mark" aria-hidden="true">&#x2692;</span>
+        <span>FabLab Suite</span>
+      </div>
+      <div class="simple-meta">
+        <span class="simple-channel" id="simpleChannel">Canal non lu</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.37 &middot; 13/12/2026</span>
+      </div>
+    </header>
+
+    <main class="simple-main">
+      <!-- Quelle version est active, et laquelle des deux est la plus récente.
+           Le mode simple informe seulement : changer de canal reste une action
+           de l'interface avancée. -->
+      <section class="simple-versions" aria-label="Versions installées">
+        <p class="simple-active">
+          <span class="simple-active-label">Version active en ce moment :</span>
+          <span class="simple-active-dot" id="simpleActiveDot" aria-hidden="true">&#x25CF;</span>
+          <strong class="simple-active-value" id="simpleActiveText">non lue</strong>
+        </p>
+        <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
+        <p class="simple-gap" id="simpleGap"></p>
+        <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
+      <!-- Le moteur de vérification : un problème principal, les autres en
+           une ligne. Une réparation faite tout seul est dite ici. -->
+      <section class="simple-repair d-none" id="simpleRepair" aria-live="polite">
+        <div class="simple-repair-head">
+          <span class="simple-repair-badge" id="simpleRepairBadge">Vérification…</span>
+          <span class="simple-repair-count" id="simpleRepairCount"></span>
+        </div>
+        <div class="simple-repair-main" id="simpleRepairMain"></div>
+        <div class="simple-repair-others d-none" id="simpleRepairOthers"></div>
+        <div class="simple-repair-repaired d-none" id="simpleRepairRepaired"></div>
+        <div class="simple-repair-actions" id="simpleRepairActions"></div>
+      </section>
+
+      <!-- Alertes de sauvegarde : une case décochée par défaut, trois choix,
+           un aperçu et un essai. Rien ne s'active sans un clic sur Enregistrer. -->
+      <section class="simple-backup-alerts" id="simpleBackupAlerts" aria-labelledby="simpleBackupAlertsTitle">
+        <div class="simple-backup-alerts-head">
+          <h2 class="simple-backup-alerts-title" id="simpleBackupAlertsTitle">Alertes de sauvegarde</h2>
+          <p class="simple-backup-alerts-lead">Tu peux être prévenu si une sauvegarde échoue. Rien n'est activé tant que tu ne coches pas la case et que tu n'enregistres pas.</p>
+        </div>
+
+        <label class="simple-backup-check">
+          <input type="checkbox" id="simpleNotifyEnabled">
+          <span>Me prévenir si une sauvegarde échoue</span>
+        </label>
+
+        <div class="simple-backup-fields" id="simpleNotifyFields">
+          <fieldset class="simple-backup-choice">
+            <legend>Par où ?</legend>
+            <label><input type="radio" name="simpleNotifyChannel" value="discord" id="simpleNotifyDiscord"> Discord (webhook)</label>
+            <label><input type="radio" name="simpleNotifyChannel" value="email" id="simpleNotifyEmailChoice"> E-mail</label>
+            <label><input type="radio" name="simpleNotifyChannel" value="none" id="simpleNotifyNone" checked> Aucune alerte</label>
+          </fieldset>
+
+          <div class="simple-backup-target d-none" id="simpleNotifyDiscordFields">
+            <label class="form-label small mb-1" for="simpleNotifyWebhook">Adresse du webhook Discord</label>
+            <input type="url" class="form-control form-control-sm" id="simpleNotifyWebhook" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" spellcheck="false">
+            <p class="simple-backup-hint" id="simpleNotifyWebhookHint">Colle l'adresse complète du webhook. Laisse vide pour garder celle déjà enregistrée.</p>
+          </div>
+
+          <div class="simple-backup-target d-none" id="simpleNotifyEmailFields">
+            <label class="form-label small mb-1" for="simpleNotifyEmail">Adresse e-mail</label>
+            <input type="email" class="form-control form-control-sm" id="simpleNotifyEmail" placeholder="admin@lycee.fr" autocomplete="off" spellcheck="false">
+            <p class="simple-backup-hint">Laisse vide pour garder l'adresse déjà enregistrée.</p>
+          </div>
+
+          <div class="simple-backup-texts">
+            <label class="form-label small mb-1" for="simpleNotifyPrefix">Texte avant le message (facultatif)</label>
+            <input type="text" class="form-control form-control-sm" id="simpleNotifyPrefix" maxlength="200" placeholder="Exemple : FabLab Suite">
+            <label class="form-label small mb-1 mt-2" for="simpleNotifySuffix">Texte après le message (facultatif)</label>
+            <input type="text" class="form-control form-control-sm" id="simpleNotifySuffix" maxlength="200" placeholder="Exemple : prévenir Steven">
+          </div>
+
+          <div class="simple-backup-preview-block">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleNotifyPreviewBtn">Voir l'aperçu du message</button>
+            <pre class="simple-backup-preview d-none" id="simpleNotifyPreview"></pre>
+          </div>
+
+          <div class="simple-backup-test-block">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="simpleNotifyTest">Envoyer un message d'essai</button>
+            <p class="simple-backup-result" id="simpleNotifyTestResult" role="status"></p>
+          </div>
+        </div>
+
+        <fieldset class="simple-backup-hours">
+          <legend>Heures des sauvegardes</legend>
+          <p class="simple-backup-hint">Heure du serveur. Chaque timer ajoute un délai aléatoire de 0 à 30 minutes.</p>
+          <div class="simple-backup-hours-row">
+            <label class="form-label small mb-1" for="simpleBackupTime">Sauvegarde</label>
+            <input type="time" class="form-control form-control-sm" id="simpleBackupTime" value="03:30" step="60">
+            <label class="form-label small mb-1" for="simpleVerifyTime">Contrôle</label>
+            <input type="time" class="form-control form-control-sm" id="simpleVerifyTime" value="04:30" step="60">
+          </div>
+        </fieldset>
+
+        <div class="simple-backup-save">
+          <button type="button" class="btn btn-primary btn-sm" id="simpleBackupSave">Enregistrer les alertes et les heures</button>
+          <p class="simple-backup-result" id="simpleBackupSaveResult" role="status"></p>
+        </div>
+      </section>
+
+      <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
+      <div class="simple-alert d-none" id="simpleAlert" role="alert"></div>
+
+      <section class="simple-status" id="simpleStatus" aria-live="polite">
+        <span class="simple-status-ico" id="simpleStatusIcon" aria-hidden="true">&#x25CF;</span>
+        <div class="simple-status-body">
+          <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
+          <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
+          <p class="simple-status-extra" id="simpleStatusExtra"></p>
+          <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
+        </div>
+      </section>
+
+      <!-- Raccourci du bureau : propose une fois, sur Windows seulement. -->
+      <section class="simple-shortcut d-none" id="simpleShortcut" aria-labelledby="simpleShortcutTitle">
+        <div class="simple-shortcut-body">
+          <h2 class="simple-shortcut-title" id="simpleShortcutTitle">Un raccourci pour ouvrir cette fenêtre ?</h2>
+          <p class="simple-shortcut-text" id="simpleShortcutText">Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.</p>
+        </div>
+        <div class="simple-shortcut-actions">
+          <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
+          <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
+        </div>
+      </section>
+
+      <!-- Mise en route : deux choix, puis un seul bouton. Le detail de
+           l'action s'affiche ici, jamais dans une fenetre separee. -->
+      <section class="simple-setup" id="simpleSetup" aria-labelledby="simpleSetupTitle">
+        <div class="simple-setup-head">
+          <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
+          <p class="simple-setup-lead">Choisis comment la suite est jointe et comment on s'y connecte. Un seul bouton fait le reste.</p>
+          <p class="simple-setup-tip" id="simpleSetupTip"><strong>Conseil :</strong> pour un FabLab, choisis « Chiffré (HTTPS local) ». Les autres postes y accèdent par le réseau, et le mot de passe ne circule pas en clair.</p>
+        </div>
+
+        <fieldset class="simple-choice-group">
+          <legend class="simple-choice-legend">Comment la suite est-elle jointe ?</legend>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local-only" id="simpleExpoLocalOnly" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Local (ce serveur seulement)</span>
+              <span class="simple-choice-text">Les applications n'&eacute;coutent que sur le serveur. Les autres postes du r&eacute;seau ne les joignent plus.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">R&eacute;seau, sans chiffrement (http)</span>
+              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="https-local" id="simpleExpoHttpsLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local) <span class="simple-choice-recommended">recommand&eacute;</span></span>
+              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste. Rien &agrave; fabriquer &agrave; la main : le serveur s'en occupe.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="domaine" id="simpleExpoDomaine">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Nom de domaine (HTTPS)</span>
+              <span class="simple-choice-text">Accessible depuis Internet, avec un nom de domaine et un certificat public.</span>
+            </span>
+          </label>
+          <details class="simple-more">
+            <summary>En savoir plus</summary>
+            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local fabrique un certificat pour localhost, l'adresse IP et le nom du serveur : il est &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le fabrique et renouvelle le certificat local ; le mode avanc&eacute; permet de fournir le certificat de l'&eacute;tablissement.</p>
+          </details>
+        </fieldset>
+
+        <fieldset class="simple-choice-group">
+          <legend class="simple-choice-legend">Comment se connecter ?</legend>
+          <label class="simple-choice">
+            <input type="radio" name="simpleConnexion" value="local" id="simpleAuthLocal" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Compte admin local</span>
+              <span class="simple-choice-text">Un compte cr&eacute;&eacute; sur le serveur. C'est toujours l'issue de secours.</span>
+            </span>
+          </label>
+          <label class="simple-choice" id="simpleSsoChoice">
+            <input type="radio" name="simpleConnexion" value="sso" id="simpleSsoRadio">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">SSO</span>
+              <span class="simple-choice-text" id="simpleSsoText">Pas encore disponible sur ce serveur : le SSO n'est pas configur&eacute;. Le compte admin local reste disponible.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <p class="simple-setup-note" id="simpleSetupNote" aria-live="polite"></p>
+
+        <div class="simple-run">
+          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">Installer / Mettre &agrave; jour</button>
+          <span class="simple-run-hint" id="simpleRunHint"></span>
+        </div>
+
+        <div class="simple-progress d-none" id="simpleProgress" aria-live="polite">
+          <div class="simple-progress-head">
+            <span id="simpleProgressText">Pr&eacute;paration&hellip;</span>
+            <span id="simpleProgressPercent">0 %</span>
+          </div>
+          <div class="simple-progress-track"><div class="simple-progress-bar" id="simpleProgressBar"></div></div>
+          <ol class="simple-progress-steps" id="simpleProgressSteps"></ol>
+        </div>
+
+        <div class="simple-result d-none" id="simpleResult" role="status"></div>
+      </section>
+
+      <!-- Les cinq adresses reelles, une ligne par application. Le bouton
+           ouvre le navigateur du poste, pas la fenetre du centre de controle. -->
+      <section class="simple-addresses" id="simpleAddresses" aria-labelledby="simpleAddressesTitle">
+        <div class="simple-addresses-head">
+          <h2 class="simple-addresses-title" id="simpleAddressesTitle">Vos adresses</h2>
+          <button type="button" class="simple-copy" id="simpleCopyAddresses">Copier la liste</button>
+        </div>
+        <p class="simple-addresses-lead" id="simpleAddressesLead">Connecte-toi au serveur pour voir les adresses.</p>
+        <ul class="simple-addresses-list" id="simpleAddressesList"></ul>
+      </section>
+
+      <!-- Le certificat local : etat, empreinte et explication de l'avertissement.
+           Le bloc n'apparait qu'en mode HTTPS local. -->
+      <section class="simple-https d-none" id="simpleHttpsPanel" aria-labelledby="simpleHttpsTitle">
+        <div class="simple-https-head">
+          <h2 class="simple-https-title" id="simpleHttpsTitle">Le certificat local</h2>
+          <span class="simple-https-badge" id="simpleHttpsBadge"></span>
+        </div>
+        <p class="simple-https-lead" id="simpleHttpsLead"></p>
+        <div class="simple-https-facts">
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Empreinte SHA-256</div>
+            <code class="simple-https-fingerprint" id="simpleHttpsFingerprint">Non disponible</code>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Valable pour</div>
+            <div id="simpleHttpsNames">Non disponible</div>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Fin de validité</div>
+            <div id="simpleHttpsExpiry">Non disponible</div>
+          </div>
+        </div>
+        <details class="simple-https-help">
+          <summary>Le navigateur affiche un avertissement : est-ce normal ?</summary>
+          <p>Oui. Le certificat est fabriqué par votre serveur. Les navigateurs ne le connaissent pas d'avance, donc ils affichent « Votre connexion n'est pas privée ». Ce n'est pas une attaque et la connexion reste chiffrée.</p>
+          <ol>
+            <li>Cliquez sur <strong>Avancé</strong>, puis sur <strong>Continuer vers l'adresse</strong> (Chrome, Edge) ou <strong>Accepter le risque</strong> (Firefox).</li>
+            <li>Vérifiez que l'empreinte affichée par le navigateur correspond à celle ci-dessus.</li>
+            <li>Acceptez une fois par poste. Les visites suivantes ne demandent plus rien.</li>
+          </ol>
+          <p>Si l'empreinte ne correspond pas, arrêtez-vous et prévenez la personne qui gère le serveur.</p>
+        </details>
+        <p class="simple-https-renew" id="simpleHttpsRenew"></p>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleHttpsToHttp">Revenir à HTTP</button>
+      </section>
+
+      <div class="simple-actions">
+        <button type="button" class="btn btn-success simple-action simple-action--save action-btn ssh-btn" id="simpleBackup"><span aria-hidden="true">&#x21A7;</span> Sauvegarder</button>
+      </div>
+
+      <section class="simple-journal" aria-labelledby="simpleJournalTitle">
+        <div class="simple-journal-head">
+          <h2 class="simple-journal-title" id="simpleJournalTitle">&#x25B8; Journal &mdash; les 5 derni&egrave;res lignes</h2>
+          <button type="button" class="simple-link" id="simpleJournalToggle" aria-expanded="false" aria-controls="simpleJournalFull">tout afficher</button>
+        </div>
+        <div class="simple-journal-lines" id="simpleJournalLines">Aucune ligne pour l'instant.</div>
+        <div class="simple-journal-full d-none" id="simpleJournalFull"></div>
+      </section>
+
+      <div class="simple-foot">
+        <label class="simple-advanced" for="simpleAdvanced">
+          <input type="checkbox" id="simpleAdvanced">
+          <span>Interface avanc&eacute;e</span>
+        </label>
+      </div>
+    </main>
+  </div>
 
   <div class="app-shell" id="appShell">
 
@@ -16,7 +460,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.25</span>
+        <span class="badge bg-accent ms-auto">v2.37</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -31,6 +475,14 @@
         <button type="button" class="sidebar-link" data-view="beta"><span class="sidebar-ico">&#x1F9EA;</span>Canal b&ecirc;ta</button>
         <button type="button" class="sidebar-link" data-view="journal"><span class="sidebar-ico">&#x25A4;</span>Journal</button>
       </nav>
+      <!-- Bascule visible aussi depuis l'interface avancée : décocher ramène au
+           mode simple, sans rien retirer du menu ni des vues. -->
+      <div class="sidebar-foot">
+        <label class="sidebar-advanced" for="sidebarAdvanced">
+          <input type="checkbox" id="sidebarAdvanced" checked>
+          <span>Interface avanc&eacute;e</span>
+        </label>
+      </div>
     </aside>
 
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>

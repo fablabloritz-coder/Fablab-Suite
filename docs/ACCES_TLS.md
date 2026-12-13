@@ -8,7 +8,7 @@ aucun chemin n'est réécrit.
 | Niveau | Nom | Ce que voit le navigateur | Configuration |
 |---|---|---|---|
 | 1 | Simple | `http://adresse:port` | Aucune (état par défaut) |
-| 2 | Chiffré sans domaine | `https://adresse:3443` … `3447`, avertissement à accepter une fois par poste | `TLS_HOST` |
+| 2 | Chiffré sans domaine | `https://adresse:3443` … `3447`, avertissement à accepter une fois par poste | Aucune : le GUI fabrique le certificat (`TLS_CERT_FILE` seulement pour un certificat fourni) |
 | 3 | Domaine + certificat public | `https://fabhome.exemple.org` … | `TLS_DOMAIN`, `TLS_EMAIL`, DNS, ports 80/443 |
 
 Le panneau **Accès sécurisé** de FabHome (mode édition du lanceur, ou
@@ -30,60 +30,124 @@ docker compose --profile tls down caddy
 
 ## Niveau 2 — Chiffré sans domaine
 
-Caddy crée une autorité de certification locale au premier démarrage et signe
-un certificat pour l'adresse indiquée. Le trafic est chiffré.
+Dans le mode simple, cochez **Chiffré (HTTPS local)** puis cliquez sur
+**Appliquer les choix**. Le centre de contrôle fait tout le reste : il fabrique
+le certificat, démarre Caddy et affiche les adresses en `https://`. Rien à
+taper, rien à générer à la main.
 
-1. Renseignez l'adresse du serveur dans le panneau, ou dans le fichier `.env` :
+### Ce que le serveur fabrique
 
-```bash
-TLS_HOST=192.168.1.65
-TRUSTED_PROXIES=10.83.0.0/16
+Le helper `fabsuite_tls.py` appelle `openssl` et crée **un seul certificat**
+avec plusieurs noms dans son SAN :
+
+- `localhost`, `127.0.0.1` et `::1` ;
+- l'adresse IP locale du serveur ;
+- son nom d'hôte court et complet, quand il en a un.
+
+Une seule base couvre donc les trois façons d'ouvrir la suite. Si l'adresse IP
+ou le nom change, le renouvellement suivant refabrique le certificat avec les
+nouveaux noms.
+
+Fichiers sur le serveur :
+
+```
+deploy/caddy/local/cert.pem    certificat public (0644)
+deploy/caddy/local/key.pem     clé privée (0600, dossier 0700)
+deploy/caddy/local/names.json  noms couverts et date de fabrication
 ```
 
-`TLS_HOST` est l'adresse ou l'IP par laquelle les postes ouvrent FabHome, sans
-`http://` et sans port. Le certificat porte ce nom : si vous ouvrez le site par
-un autre nom, l'avertissement revient.
+Pour le certificat fabriqué, la clé privée ne quitte jamais le serveur. Elle
+n'est jamais affichée, ni dans le journal, ni dans une réponse du helper :
+`status` lit seulement le certificat public et indique si la clé existe. Le
+mode avancé accepte aussi une clé fournie par l'établissement : elle est
+envoyée du poste vers le serveur par SFTP, puis n'est ni relue, ni affichée,
+ni recopiée ailleurs.
 
-2. Démarrez le proxy, avec le fichier de ce niveau :
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.tls-interne.yml \
-  --profile tls up -d caddy
-```
-
-3. Adresses obtenues :
+### Adresses obtenues
 
 | Application | Adresse HTTPS |
 |---|---|
-| FabHome | `https://192.168.1.65:3443` |
-| Fabtrack | `https://192.168.1.65:3444` |
-| PretGo | `https://192.168.1.65:3445` |
-| FabBoard | `https://192.168.1.65:3446` |
-| FabInventory | `https://192.168.1.65:3447` |
+| FabHome | `https://adresse:3443` |
+| Fabtrack | `https://adresse:3444` |
+| PretGo | `https://adresse:3445` |
+| FabBoard | `https://adresse:3446` |
+| FabInventory | `https://adresse:3447` |
 
-Les ports HTTP d'origine restent ouverts : le niveau 2 ajoute le chiffrement, il
-ne ferme rien. Caddy ne publie ici que ces cinq ports HTTPS : les ports 80 et
-443 ne sont pas ouverts, donc un service déjà installé sur ces ports ne gêne
-pas.
+Caddy utilise des blocs `https://:PORT` : tous les noms sont acceptés sur ces
+ports, sans dépendre de `TLS_HOST`. `default_sni` présente le nom du serveur
+quand un client n'envoie pas de SNI (cas d'une IP). Les ports HTTP d'origine
+restent ouverts : le niveau 2 ajoute le chiffrement, il ne ferme rien. Seuls
+les cinq ports HTTPS sont publiés, pas 80 ni 443.
 
-### Adresse en IP ou nom de machine
+### L'avertissement du navigateur est normal
 
-Les deux marchent, avec deux différences visibles côté navigateur.
+Le certificat est signé par le serveur lui-même. Aucun navigateur ne le
+connaît d'avance : il affiche « Votre connexion n'est pas privée ». Ce n'est
+pas une attaque, et la connexion reste chiffrée. L'écran du mode simple donne
+l'empreinte SHA-256 et la marche à suivre :
 
-- **IP** (`192.168.1.65`) : un client n'envoie pas de nom (SNI) pour une IP.
-  Caddy met l'IP dans le certificat (`IP Address:` dans le SAN) et le présente
-  quand aucun nom n'arrive, grâce à `default_sni {$TLS_HOST}`. C'est ce qui
-  évite `alert internal error` quand le volume `caddy_data` contient déjà
-  d'autres certificats. Limite : quelques clients anciens refusent malgré tout
-  les certificats liés à une IP.
-- **Nom** (`servlefchr.local`, `fablab.lan`, …) : la forme la plus robuste sans
-  domaine public. Le nom doit être résolu par le réseau : mDNS (Avahi sur
-  Ubuntu, Bonjour sur macOS, récupéré par Windows 10/11), une entrée
-  `/etc/hosts`, ou un enregistrement du DNS local. Sur le serveur, un nom mDNS
-  s'installe avec `sudo apt install avahi-daemon`.
+1. **Avancé**, puis **Continuer vers l'adresse** (Chrome, Edge) ou
+   **Accepter le risque** (Firefox).
+2. Vérifier que l'empreinte affichée par le navigateur correspond à celle du
+   centre de contrôle.
+3. Accepter une fois par poste. Les visites suivantes ne demandent plus rien.
 
-Le paramètre `default_sni` est global : FabHome le remplit avec `TLS_HOST`, il
-n'y a rien à régler à la main.
+Une installation dans le magasin du système n'est plus nécessaire. Si vous la
+voulez quand même, exportez le certificat public et installez-le comme
+autorité : le certificat local est auto-signé, il n'y a pas de volume
+`caddy_data` à copier.
+
+### Renouvellement automatique
+
+Le certificat est valable un an. Un timer systemd, `fabsuite-tls.timer`, lance
+chaque jour `./fabsuite-ubuntu.sh renew-https-local`. Le helper refabrique le
+certificat seulement s'il reste moins de 30 jours, si la clé manque ou si les
+noms ont changé. Il recharge ensuite Caddy avec `caddy reload` :
+
+- aucun redémarrage du conteneur ;
+- aucune coupure visible pour les postes connectés ;
+- le mode simple voit les jours restants et prévient quand la fin approche.
+
+Vérifier l'état :
+
+```bash
+./fabsuite-ubuntu.sh https-local-status
+./fabsuite-ubuntu.sh tls-timer-status
+./fabsuite-ubuntu.sh renew-https-local
+```
+
+### Revenir à HTTP
+
+Le bouton **Revenir à HTTP** du mode simple enregistre le mode réseau HTTP et
+arrête Caddy. Les applications restent joignables en HTTP sur leurs ports
+d'origine. Aucune donnée n'est supprimée.
+
+### Certificat fourni par l'établissement
+
+Le mode avancé garde la main : **Centre de contrôle → configuration → HTTPS
+local** propose deux fichiers, le certificat et sa clé. Ils sont envoyés par
+SFTP, vérifiés ensemble avec `openssl`, puis installés dans
+`deploy/caddy/custom/`. Le helper refuse une clé qui ne correspond pas au
+certificat. Le renouvellement de ce certificat reste à la charge de
+l'établissement ; le timer le signale et ne l'écrase pas.
+
+```bash
+TLS_CERT_FILE=/etc/caddy/custom/cert.pem
+TLS_KEY_FILE=/etc/caddy/custom/key.pem
+```
+
+### Ligne de commande (dépannage)
+
+```bash
+./fabsuite-ubuntu.sh enable-https-local --host 192.168.1.65
+./fabsuite-ubuntu.sh import-tls-certificate \
+  --cert-source /chemin/cert.pem --key-source /chemin/key.pem
+./fabsuite-ubuntu.sh disable-https-local
+```
+
+`enable-https-local` refuse de démarrer si un certificat personnalisé est
+configuré mais introuvable. Caddy ne publie pas son port d'administration :
+`admin localhost:2019` reste dans le conteneur.
 
 ### Changer les ports du niveau 2
 
@@ -98,9 +162,7 @@ TLS_PORT_FABBOARD=13446
 TLS_PORT_FABINVENTORY=13447
 ```
 
-Le panneau propose un premier port : les cinq se suivent à partir de là
-(3443, +1, +2, +3, +4) et il écrit les cinq lignes. Vérifier les ports sur le
-serveur :
+Vérifier les ports sur le serveur :
 
 ```bash
 python3 scripts/tls_ports_check.py
@@ -115,32 +177,17 @@ inférieurs à 1024 (80, 443) sont les seuls qui demandent des droits : sans
 droits, le script lit `/proc/net/tcp`, qui liste les ports liés, et déclare
 « non vérifiable » ce qu'il ne peut pas prouver.
 
-4. Accepter le certificat local, une fois par poste :
-
-```bash
-docker compose --profile tls cp caddy:/data/caddy/pki/authorities/local/root.crt fabsuite-ca.crt
-```
-
-- **Windows** : double-clic sur `fabsuite-ca.crt`, « Installer le certificat »,
-  « Ordinateur local », « Placer tous les certificats dans le magasin suivant »,
-  « Autorités de certification racines de confiance ».
-- **macOS** : double-clic, trousseau « Système », puis « Toujours approuver ».
-- **Firefox** : Paramètres → Vie privée et sécurité → Certificats →
-  Afficher les certificats → Autorités → Importer.
-- **Android / iOS** : installer le fichier comme certificat d'autorité.
-
-Sans installation, acceptez l'avertissement du navigateur (« Avancé »,
-« Continuer ») une fois par poste et par adresse.
-
-5. Vérifier :
+Vérifier le certificat et le proxy :
 
 ```bash
 curl -k https://192.168.1.65:3443/api/fabsuite/health
 ```
 
-Limites honnêtes : le certificat local n'est pas reconnu par défaut, il porte
-sur une adresse et pas sur un nom de domaine, et il faut le réinstaller si le
-volume `caddy_data` est supprimé.
+Limites honnêtes : le certificat local n'est pas reconnu par défaut, et il
+faut l'accepter sur chaque poste. Un vrai navigateur du réseau local et un vrai
+avertissement ne peuvent pas être testés dans l'environnement de développement.
+L'ancien message Caddy `alert internal error` n'apparaît plus : le certificat
+n'est plus demandé à l'autorité interne de Caddy, il est fourni par fichier.
 
 ## Niveau 3 — Domaine + certificat public
 

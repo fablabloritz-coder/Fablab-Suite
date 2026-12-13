@@ -4136,6 +4136,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         for nom in (
             "fabsuite-ubuntu.sh",
             "suite_backup.py",
+            "fabsuite_tls.py",
             "fabsuite-ubuntu.env.example",
             "INSTALL_UBUNTU.md",
         ):
@@ -4159,6 +4160,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.backend._installer_local_files = lambda: [
             self.cache / "fabsuite-ubuntu.sh",
             self.cache / "suite_backup.py",
+            self.cache / "fabsuite_tls.py",
             self.cache / "fabsuite-ubuntu.env.example",
             self.cache / "INSTALL_UBUNTU.md",
         ]
@@ -4332,6 +4334,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
             {
                 "fabsuite-ubuntu.sh",
                 "suite_backup.py",
+                "fabsuite_tls.py",
                 "fabsuite-ubuntu.env.example",
                 "INSTALL_UBUNTU.md",
             },
@@ -4918,7 +4921,13 @@ class GuiBetaStatusTest(unittest.TestCase):
             "beta_dir=/home/steven/fablab-suite-beta\n"
             "beta_commit=4f2a9c1\n"
             "beta_branch=beta\n"
+            "beta_date=2026-12-12\n"
             "stable_commit=0f0fa3d\n"
+            "stable_date=2026-12-09\n"
+            "stable_installed=1\n"
+            "beta_installed=1\n"
+            "beta_ahead=3\n"
+            "stable_ahead=0\n"
             "beta_containers=2\n",
         )
 
@@ -4928,7 +4937,43 @@ class GuiBetaStatusTest(unittest.TestCase):
         self.assertEqual(etat["beta_branch"], "beta")
         self.assertEqual(etat["stable_commit"], "0f0fa3d")
         self.assertEqual(etat["beta_containers"], 2)
+        self.assertEqual(etat["beta_date"], "2026-12-12")
+        self.assertEqual(etat["stable_date"], "2026-12-09")
+        self.assertTrue(etat["stable_installed"])
+        self.assertTrue(etat["beta_installed"])
+        self.assertEqual(etat["beta_ahead"], 3)
+        self.assertEqual(etat["stable_ahead"], 0)
         self.assertEqual(etat["error"], "")
+
+    def test_champs_absents_ne_sont_pas_inventes(self):
+        """Sans date ni installation lue, la reponse reste vide, jamais devinee."""
+        self.backend._exec_remote_capture = lambda commande, **options: (
+            0, "beta_dir=/home/steven/fablab-suite-beta\n"
+        )
+
+        etat = self.backend.beta_status()
+
+        self.assertEqual(etat["stable_date"], "")
+        self.assertEqual(etat["beta_date"], "")
+        self.assertFalse(etat["stable_installed"])
+        self.assertFalse(etat["beta_installed"])
+        self.assertEqual(etat["beta_ahead"], 0)
+        self.assertEqual(etat["stable_ahead"], 0)
+
+    def test_la_lecture_ne_modifie_rien(self):
+        commandes = []
+        self.backend._exec_remote_capture = lambda commande, **options: (
+            commandes.append(commande) or (0, "beta_dir=/home/x\n")
+        )
+
+        self.backend.beta_status()
+
+        self.assertEqual(len(commandes), 1, "une seule lecture SSH")
+        commande = commandes[0]
+        for interdit in ("git fetch", "git pull", "git push", "checkout", "reset", "clean"):
+            self.assertNotIn(interdit, commande)
+        self.assertIn("rev-parse", commande)
+        self.assertIn("rev-list --count", commande)
 
     def test_mode_local_refuse_sans_lecture(self):
         self.backend._is_local_mode = lambda: True

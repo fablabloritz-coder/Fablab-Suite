@@ -79,19 +79,21 @@ class BackupStatesJsTest(unittest.TestCase):
                 f"{nom} : etat inattendu pour {identifiant}",
             )
 
-    def assertLuDepuisLeServeur(self, nom):
-        """Les trois lignes, la fraicheur, la sante, le disque et la beta (7).
+    def assertLuDepuisLeServeur(self, nom, appels=9):
+        """Les trois lignes, la fraicheur, la sante, le disque, la beta, la mise en route.
 
         La carte Sauvegarde relit ses quatre etats ; la connexion declenche en
-        plus le journal de sante (`health_report`), puis les deux lectures des
-        cartes de la vue Sante : `maintenance_status` (disque) et
-        `beta_status` (canal beta).
+        plus le journal de sante (`health_report`), puis les lectures des
+        cartes de la vue Sante : `maintenance_status` (disque), `beta_status`
+        (canal beta), `simple_plan` (mise en route du mode simple) et
+        `desktop_shortcut_status` (raccourci du bureau). Le retour sur l'onglet
+        SSH ne relit ni la mise en route ni le raccourci : 7 appels.
         """
         mesures = self.mesures_de(nom)
         self.assertEqual(
             mesures["calls"],
-            7,
-            f"{nom} : les trois etats, la fraicheur, la sante, le disque et la beta doivent etre relus",
+            appels,
+            f"{nom} : les trois etats, la fraicheur, la sante, le disque, la beta et la mise en route doivent etre relus",
         )
         for identifiant in IDS:
             texte = mesures["texts"][identifiant]
@@ -156,7 +158,7 @@ class BackupStatesJsTest(unittest.TestCase):
         self.assertInconnu("python_tardif_en_local", INCONNU_LOCAL)
 
     def test_retour_onglet_ssh_connecte_relit(self):
-        self.assertLuDepuisLeServeur("retour_onglet_ssh")
+        self.assertLuDepuisLeServeur("retour_onglet_ssh", appels=7)
 
     def test_fraicheur_remise_a_inconnu_en_local(self):
         mesure = self.mesures_de("bascule_local")["freshness"]

@@ -65,12 +65,23 @@ NOTIFY_LIMIT = 200
 # anterieure n'a pas cette cle : le mode est alors deduit de FABSUITE_DOMAINE,
 # sans erreur et sans ecriture.
 EXPOSITION_KEY = "FABSUITE_EXPOSITION"
-EXPOSITION_MODES = ("local", "https-local", "domaine")
+EXPOSITION_MODES = ("local-only", "local", "https-local", "domaine")
 EXPOSITION_LABELS = {
+    "local-only": "Local (serveur seulement)",
     "local": "Réseau local (HTTP)",
     "https-local": "HTTPS local (certificat maison)",
     "domaine": "Nom de domaine",
 }
+
+
+def bind_ip_for_exposition(exposition: str) -> str:
+    """Adresse d'ecoute des ports publies, selon le mode d'exposition.
+
+    `local-only` n'ecoute que sur la boucle locale du serveur : les autres
+    postes du reseau ne joignent plus les applications. Tous les autres modes
+    gardent le comportement historique (toutes les interfaces).
+    """
+    return "127.0.0.1" if (exposition or "").strip().lower() == "local-only" else "0.0.0.0"
 
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
@@ -81,7 +92,13 @@ EDITABLE_ENV_KEYS = (
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
-    + (adresses.ENV_DOMAINE, EXPOSITION_KEY)
+    + (
+        adresses.ENV_DOMAINE,
+        EXPOSITION_KEY,
+        "TLS_HOST",
+        "TLS_CERT_FILE",
+        "TLS_KEY_FILE",
+    )
 )
 
 
@@ -103,9 +120,71 @@ def validate_exposition_setting(valeur: str) -> str:
     if (valeur or "").strip().lower() in EXPOSITION_MODES:
         return ""
     return (
-        "Mode d'exposition inconnu : choisis « Réseau local (HTTP) », "
-        "« HTTPS local (certificat maison) » ou « Nom de domaine »."
+        "Mode d'exposition inconnu : choisis « Local (serveur seulement) », "
+        "« Réseau local (HTTP) », « HTTPS local (certificat maison) » ou "
+        "« Nom de domaine »."
     )
+
+
+def validate_tls_host_setting(valeur: str) -> str:
+    """Nom ou adresse du serveur pour le certificat local, sans port ni schema.
+
+    ``TLS_HOST`` sert de nom par defaut quand un client n'envoie pas de SNI.
+    Il ne doit jamais contenir ``http://``, un port ou un chemin : ces valeurs
+    finiraient dans un Caddyfile.
+    """
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    if "://" in texte:
+        return "Retire http:// ou https:// : écris seulement le nom ou l'adresse IP."
+    if any(caractere.isspace() for caractere in texte):
+        return "Retire les espaces : un nom d'hôte n'en contient pas."
+    if "/" in texte or "\\" in texte:
+        return "Retire le chemin : écris seulement le nom ou l'adresse IP."
+    if ":" in texte and "." in texte and texte.count(":") == 1:
+        return "Retire le port : écris seulement le nom ou l'adresse IP."
+    if len(texte) > 253:
+        return "Le nom d'hôte est trop long."
+    if ":" in texte:
+        # Une adresse IPv6 valide contient plusieurs deux-points.
+        try:
+            import ipaddress
+
+            ipaddress.ip_address(texte)
+            return ""
+        except ValueError:
+            return "Adresse IPv6 invalide."
+    if texte.lower() == "localhost":
+        return ""
+    try:
+        import ipaddress
+
+        ipaddress.ip_address(texte)
+        return ""
+    except ValueError:
+        pass
+    libelles = texte.rstrip(".").lower().split(".")
+    if not libelles or any(not libelle for libelle in libelles):
+        return "Nom d'hôte invalide."
+    for libelle in libelles:
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", libelle):
+            return "Nom d'hôte invalide : utilise des lettres, des chiffres et des traits d'union."
+    return ""
+
+
+def validate_tls_path_setting(valeur: str) -> str:
+    """Chemin absolu d'un certificat ou d'une cle, ou chaine vide."""
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    if any(ord(caractere) < 32 for caractere in texte):
+        return "Le chemin contient un caractère de contrôle."
+    if not texte.startswith("/"):
+        return "Le chemin doit être absolu, par exemple /etc/caddy/custom/cert.pem."
+    if ".." in texte.split("/"):
+        return "Le chemin ne doit pas contenir « .. »."
+    return ""
 
 
 def deduce_exposition(env: dict[str, str]) -> tuple[str, bool]:

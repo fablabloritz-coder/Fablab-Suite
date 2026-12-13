@@ -33,6 +33,8 @@ function renderJournalPreview() {
   if (hint) {
     hint.textContent = logLines.length ? `${logLines.length} ligne(s)` : "Aucune ligne";
   }
+  // Le mode simple lit les memes lignes, sans seconde source de journal.
+  renderSimpleJournal();
   if (!pre) return;
   pre.innerHTML = "";
   if (!logLines.length) {
@@ -169,8 +171,129 @@ function set_connection_status(text, connected) {
   if (connected) {
     refreshDiskCardFromServer();
     refreshBetaStatus();
+    // Le mode simple lit les reparations et les alertes des la connexion :
+    // sans cela, la section restait sur « Connecte-toi » jusqu'a un clic.
+    if (document.body.classList.contains("mode-simple")) {
+      refreshSimpleRepairs();
+      refreshSimpleBackupAlerts();
+    }
   }
   if (!connected) resetBetaCard();
+  // Mise en route : l'etat du serveur (installe, a jour, SSO) est relu a
+  // chaque connexion. Sans connexion, le bouton reste inactif.
+  refreshSimpleSetup();
+  refreshShortcutProposal();
+}
+
+const SHORTCUT_KEY = "fabsuite.raccourciPropose";
+let shortcutBusy = false;
+
+function masquerRaccourci() {
+  const bloc = document.getElementById("simpleShortcut");
+  if (bloc) bloc.classList.add("d-none");
+}
+
+// Proposition unique : sur Windows seulement, apres une connexion reussie.
+function refreshShortcutProposal() {
+  const bloc = document.getElementById("simpleShortcut");
+  if (!bloc) return;
+  let deja = false;
+  try {
+    deja = localStorage.getItem(SHORTCUT_KEY) === "1";
+  } catch (e) {
+    deja = false;
+  }
+  if (!sshConnected || deja) {
+    masquerRaccourci();
+    return;
+  }
+  eel.desktop_shortcut_status()()
+    .then(etat => {
+      if (!etat || !etat.available) {
+        masquerRaccourci();
+        return;
+      }
+      const bouton = document.getElementById("simpleShortcutCreate");
+      const texte = document.getElementById("simpleShortcutText");
+      if (etat.exists) {
+        if (texte) {
+          texte.textContent =
+            "Le raccourci est déjà sur le bureau. Tu peux le mettre à jour.";
+        }
+        if (bouton) {
+          bouton.textContent = "Mettre à jour le raccourci sur le bureau";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      } else {
+        if (texte) {
+          texte.textContent =
+            "Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.";
+        }
+        if (bouton) {
+          bouton.textContent = "Poser un raccourci sur le bureau";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      }
+      bloc.classList.remove("d-none");
+    })
+    .catch(() => masquerRaccourci());
+}
+
+function creerRaccourciBureau() {
+  if (shortcutBusy) return;
+  const bouton = document.getElementById("simpleShortcutCreate");
+  const texte = document.getElementById("simpleShortcutText");
+  shortcutBusy = true;
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Création…";
+  }
+  eel.create_desktop_shortcut()()
+    .then(rep => {
+      if (rep && rep.ok) {
+        if (texte) texte.textContent = "C'est fait. Le raccourci est sur le bureau.";
+        if (bouton) bouton.classList.add("d-none");
+        try {
+          localStorage.setItem(SHORTCUT_KEY, "1");
+        } catch (e) {
+          /* stockage indisponible : la proposition reviendra */
+        }
+      } else {
+        if (texte) {
+          texte.textContent =
+            (rep && rep.error) ||
+            "Le raccourci n'a pas pu être posé. Tu peux réessayer plus tard.";
+        }
+        if (bouton) {
+          bouton.disabled = false;
+          bouton.textContent = "Réessayer";
+        }
+      }
+    })
+    .catch(() => {
+      if (texte) {
+        texte.textContent =
+          "Le raccourci n'a pas pu être posé. Tu peux réessayer plus tard.";
+      }
+      if (bouton) {
+        bouton.disabled = false;
+        bouton.textContent = "Réessayer";
+      }
+    })
+    .finally(() => {
+      shortcutBusy = false;
+    });
+}
+
+function plusTardRaccourci() {
+  masquerRaccourci();
+  try {
+    localStorage.setItem(SHORTCUT_KEY, "1");
+  } catch (e) {
+    /* stockage indisponible : rien a faire */
+  }
 }
 
 eel.expose(set_dir_rows);
@@ -1148,6 +1271,1921 @@ async function refreshOffsiteState() {
   }
 }
 
+/* ─── Mode simple : couche d'affichage au-dessus du GUI existant ─── */
+
+// Le choix est memorise dans le navigateur : "1" = interface avancee.
+const SIMPLE_MODE_KEY = "fabsuite.modeAvance";
+const SIMPLE_JOURNAL_PREVIEW = 5;
+const SIMPLE_ALERT_MAX = 3;
+let simpleJournalOpen = false;
+let simpleChannel = "";
+let simpleUnknownMessage = "";
+
+function simpleStorageRead() {
+  try {
+    return window.localStorage.getItem(SIMPLE_MODE_KEY);
+  } catch (e) {
+    return null;
+  }
+}
+
+function simpleStorageWrite(valeur) {
+  try {
+    window.localStorage.setItem(SIMPLE_MODE_KEY, valeur);
+  } catch (e) {
+    // Stockage indisponible (navigation privee, fichier local) : le choix
+    // vaut pour la session, sans bloquer l'interface.
+  }
+}
+
+// Bascule unique : la case du mode simple et celle du menu partagent le meme
+// etat. L'interface avancee n'est ni simplifiee ni amputee.
+function setInterfaceMode(advanced, persist) {
+  const avance = !!advanced;
+  document.body.classList.toggle("mode-simple", !avance);
+  const simpleBox = document.getElementById("simpleAdvanced");
+  const sidebarBox = document.getElementById("sidebarAdvanced");
+  if (simpleBox) simpleBox.checked = avance;
+  if (sidebarBox) sidebarBox.checked = avance;
+  if (persist) simpleStorageWrite(avance ? "1" : "0");
+  if (avance) {
+    showView(currentView || "sante");
+  } else {
+    renderSimpleMode(lastHealthReport);
+    refreshSimpleRepairs();
+    refreshSimpleBackupAlerts();
+  }
+}
+
+function setSimpleChannel(valeur) {
+  simpleChannel = valeur || "";
+  renderSimpleChannel();
+  renderSimpleActions();
+}
+
+function renderSimpleChannel() {
+  const el = document.getElementById("simpleChannel");
+  if (!el) return;
+  el.textContent = simpleChannel ? `Canal ${simpleChannel}` : "Canal non lu";
+  el.title = simpleChannel
+    ? "Canal installé sur le serveur."
+    : "Connecte-toi en SSH pour lire le canal installé.";
+}
+
+// Versions installees des deux canaux : lues une fois avec le canal beta.
+// `beta_status` les renvoie deja ; aucune deduction depuis une date d'ecran.
+let simpleChannels = null;
+const SIMPLE_CHANNEL_NAMES = { stable: "Stable", beta: "Bêta" };
+
+function simpleChannelInfo(canal) {
+  return simpleChannels && simpleChannels[canal] ? simpleChannels[canal] : null;
+}
+
+// Date ISO du commit de la version installee, ecrite en jour/mois.
+function simpleDateCourte(iso) {
+  const correspondance = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+  if (!correspondance) return "";
+  return `${correspondance[3]}/${correspondance[2]}`;
+}
+
+// Jamais de date inventee : sans date, seule la version est affichee.
+function simpleChannelLabel(canal) {
+  const nom = SIMPLE_CHANNEL_NAMES[canal];
+  const info = simpleChannelInfo(canal);
+  if (!info) return { texte: `${nom} non lue`, complet: "Canal non lu." };
+  if (!info.installed) {
+    return {
+      texte: `${nom} non installée`,
+      complet: `Aucune installation ${nom.toLowerCase()} sur le serveur.`,
+    };
+  }
+  const date = simpleDateCourte(info.date);
+  if (date) {
+    return {
+      texte: `${nom} du ${date}`,
+      complet: (info.date || "") + (info.commit ? ` · commit ${info.commit}` : ""),
+    };
+  }
+  if (info.commit) {
+    return {
+      texte: `${nom} · ${info.commit}`,
+      complet: "Date de version inconnue : seule la version est affichée.",
+    };
+  }
+  return { texte: `${nom} non lue`, complet: "Version non lue." };
+}
+
+// Enregistre la lecture serveur. L'actif vient des conteneurs beta en marche,
+// comme la carte avancee ; un echec de lecture ne laisse aucune valeur devinee.
+function setSimpleChannelsFromStatus(etat) {
+  if (!etat || etat.error) {
+    simpleChannels = null;
+    renderSimpleVersions();
+    return;
+  }
+  const actif = Number(etat.beta_containers) > 0;
+  const lire = prefixe => {
+    const commit = etat[prefixe + "_commit"] || "";
+    const date = etat[prefixe + "_date"] || "";
+    const drapeau = etat[prefixe + "_installed"];
+    return {
+      installed: drapeau === false ? false : Boolean(commit || date || drapeau === true),
+      commit,
+      date,
+      ahead: Number(etat[prefixe + "_ahead"]) || 0,
+    };
+  };
+  simpleChannels = {
+    active: actif ? "beta" : "stable",
+    stable: lire("stable"),
+    beta: lire("beta"),
+  };
+  renderSimpleVersions();
+}
+
+// "same" : les deux revisions sont identiques ; "differ" : chacune a des
+// changements que l'autre n'a pas (aucune affirmation sur la plus recente).
+function simpleNewestChannel() {
+  const stable = simpleChannelInfo("stable");
+  const beta = simpleChannelInfo("beta");
+  if (!stable || !beta) return "";
+  // Une installation absente n'a pas de date : aucune comparaison.
+  if (!stable.installed || !beta.installed) return "";
+  if (stable.ahead === 0 && beta.ahead === 0) return "same";
+  if (beta.ahead === 0) return "stable";
+  if (stable.ahead === 0) return "beta";
+  if (stable.date && beta.date && stable.date !== beta.date) {
+    return stable.date > beta.date ? "stable" : "beta";
+  }
+  return "differ";
+}
+
+function renderSimpleVersions() {
+  const texteActif = document.getElementById("simpleActiveText");
+  const point = document.getElementById("simpleActiveDot");
+  const compare = document.getElementById("simpleCompare");
+  const ecart = document.getElementById("simpleGap");
+  const explication = document.getElementById("simpleExplain");
+  if (!texteActif || !compare) return;
+
+  const actif = simpleChannels ? simpleChannels.active : "";
+  if (actif) {
+    const libelle = simpleChannelLabel(actif);
+    texteActif.textContent = libelle.texte;
+    texteActif.title = libelle.complet;
+    if (point) point.className = `simple-active-dot simple-active-dot--${actif}`;
+  } else {
+    texteActif.textContent = "non lue";
+    texteActif.title = "Connectez-vous en SSH pour lire quelle version est active.";
+    if (point) point.className = "simple-active-dot simple-active-dot--unread";
+  }
+
+  compare.innerHTML = "";
+  if (!simpleChannels) {
+    compare.textContent = "Stable et bêta non lues.";
+  } else {
+    ["stable", "beta"].forEach((canal, index) => {
+      if (index) compare.appendChild(document.createTextNode(" · "));
+      const libelle = simpleChannelLabel(canal);
+      const span = document.createElement("span");
+      span.className =
+        "simple-version" +
+        (canal === actif ? " simple-version--active" : " simple-version--inactive");
+      span.textContent = libelle.texte;
+      span.title = libelle.complet;
+      compare.appendChild(span);
+    });
+    const recente = simpleNewestChannel();
+    if (recente === "stable" || recente === "beta") {
+      compare.appendChild(document.createTextNode(" → la plus récente : "));
+      const nom = document.createElement("strong");
+      nom.textContent = SIMPLE_CHANNEL_NAMES[recente];
+      compare.appendChild(nom);
+    }
+  }
+
+  if (ecart) {
+    const recente = simpleNewestChannel();
+    if (!simpleChannels) {
+      ecart.textContent = "";
+    } else if (!simpleChannels.beta.installed && simpleChannels.stable.installed) {
+      ecart.textContent = "La bêta n'est pas installée.";
+    } else if (!simpleChannels.stable.installed && simpleChannels.beta.installed) {
+      ecart.textContent = "Le stable n'est pas installé.";
+    } else if (recente === "same") {
+      ecart.textContent = "Les deux versions sont identiques.";
+    } else if (recente === "beta") {
+      ecart.textContent =
+        `La bêta a ${simplePlural(simpleChannels.beta.ahead, "nouveauté", "nouveautés")} ` +
+        "que le stable n'a pas encore.";
+    } else if (recente === "stable") {
+      ecart.textContent =
+        `Le stable a ${simplePlural(simpleChannels.stable.ahead, "changement", "changements")} ` +
+        "que la bêta n'a pas encore.";
+    } else if (recente === "differ") {
+      ecart.textContent = "Les deux canaux ont des changements différents.";
+    } else {
+      ecart.textContent = "Aucune version installée n'est lisible.";
+    }
+  }
+
+  if (explication) {
+    if (actif === "stable") {
+      explication.textContent =
+        "Vous êtes sur le stable. C'est la version que vous gardez au lycée.";
+    } else if (actif === "beta") {
+      explication.textContent =
+        "Vous êtes sur la bêta. Elle peut casser, elle sert à tester les nouveautés.";
+    } else {
+      explication.textContent =
+        "Connectez-vous en SSH pour savoir quelle version est active.";
+    }
+  }
+}
+
+// Heure du dernier snapshot valide, lue dans son nom (`...-180400`).
+function simpleBackupHour(controle) {
+  if (!controle || controle.state !== "ok") return "";
+  const nom = `${controle.detail || ""} ${controle.label || ""}`;
+  const correspondance = /-(\d{2})(\d{2})(\d{2})(?!\d)/.exec(nom);
+  if (!correspondance) return "";
+  return `${correspondance[1]}h${correspondance[2]}`;
+}
+
+function simpleStateLabel(rapport) {
+  if (!rapport || !rapport.state) return "unknown";
+  if (rapport.state === "ok") return "ok";
+  if (rapport.state === "attention") return "attention";
+  if (rapport.state === "blocked") return "blocked";
+  return "unknown";
+}
+
+// Trois informations au plus : est-ce que ca marche, combien d'apps, quelle
+// sauvegarde. Aucune valeur inventee : une lecture absente est dite absente.
+function analyseSimple(rapport) {
+  const analyse = {
+    state: "unknown",
+    icon: "\u25CF",
+    text: "",
+    hint: "",
+    problems: [],
+    totalProblems: 0,
+    blockedCount: 0,
+    attentionCount: 0,
+  };
+  if (!rapport) {
+    analyse.text = simpleUnknownMessage || "État non lu.";
+    analyse.hint = sshConnected
+      ? "Clique sur « Vérifier » dans l'interface avancée."
+      : "Connecte-toi au serveur en SSH depuis l'interface avancée.";
+    return analyse;
+  }
+
+  const controles = Array.isArray(rapport.checks) ? rapport.checks : [];
+  const conteneurs = controles.filter(c => String(c.id || "").startsWith("container-"));
+  const containersLus = !controles.some(c => c.id === "containers");
+  const enMarche = conteneurs.filter(c => c.state === "ok").length;
+  const heureBackup = simpleBackupHour(controles.find(c => c.id === "backup"));
+  const bloques = controles.filter(c => c.state === "blocked");
+  // Un blocage ne doit pas cacher les avertissements : les deux sont comptes
+  // et listes, les blocages d'abord.
+  const attentions = controles.filter(c => c.state === "attention");
+  const problemes = bloques.concat(attentions);
+
+  analyse.state = simpleStateLabel(rapport);
+  analyse.totalProblems = problemes.length;
+  analyse.blockedCount = bloques.length;
+  analyse.attentionCount = attentions.length;
+  analyse.problems = problemes.slice(0, SIMPLE_ALERT_MAX);
+  analyse.icon = analyse.state === "ok" ? "\u2713" : analyse.state === "unknown" ? "\u25CF" : "!";
+
+  const parties = [];
+  if (analyse.state === "ok") {
+    parties.push("Tout va bien");
+  } else if (analyse.state === "unknown") {
+    parties.push("État inconnu");
+  }
+  if (bloques.length) {
+    parties.push(simplePlural(bloques.length, "problème à régler", "problèmes à régler"));
+  }
+  if (attentions.length) {
+    parties.push(simplePlural(attentions.length, "point à surveiller", "points à surveiller"));
+  }
+  if (!containersLus) {
+    parties.push("Docker injoignable");
+  } else if (conteneurs.length) {
+    parties.push(`${enMarche} app${enMarche > 1 ? "s" : ""} en marche`);
+  }
+  if (heureBackup) parties.push(`sauvegarde de ${heureBackup} vérifiée`);
+  analyse.text = parties.join(" \u00b7 ");
+
+  if (analyse.state !== "ok") {
+    analyse.hint = "Un problème est signalé ci-dessus, avec l'action à faire.";
+  } else if (rapport.generated_at) {
+    analyse.hint = `Dernier contrôle : ${rapport.generated_at.slice(11, 16)}.`;
+  } else {
+    analyse.hint = "Tous les contrôles sont au vert.";
+  }
+  // La beta vit a cote : l'etat et la sauvegarde lus ici sont ceux du stable.
+  // Le dire evite de faire croire que la beta elle-meme est sauvegardee.
+  if (simpleChannel === "bêta") {
+    analyse.hint +=
+      " La bêta tourne à côté : l'état et la sauvegarde concernent le stable.";
+  }
+  return analyse;
+}
+
+function simplePlural(nombre, singulier, pluriel) {
+  return `${nombre} ${nombre > 1 ? pluriel : singulier}`;
+}
+
+function simpleActiveDateLabel() {
+  if (!simpleChannels) return "";
+  const actif = simpleChannels.active;
+  const info = simpleChannelInfo(actif);
+  if (!info || !info.date) return "";
+  const [annee, mois, jour] = String(info.date).split("-");
+  if (!annee || !mois || !jour) return "";
+  return `${jour}/${mois}/${annee}`;
+}
+
+// Encart d'etat : vert (a jour), ambre (mise a jour ou point a surveiller),
+// rouge (blocage). Le bandeau de probleme reste la reference pour le detail :
+// l'encart ne le double pas.
+function renderSimpleStatus(analyse) {
+  const bloc = document.getElementById("simpleStatus");
+  const icone = document.getElementById("simpleStatusIcon");
+  const texte = document.getElementById("simpleStatusText");
+  const aide = document.getElementById("simpleStatusHint");
+  const extra = document.getElementById("simpleStatusExtra");
+  const action = document.getElementById("simpleStatusAction");
+  const plan = simplePlan;
+  const date = simpleActiveDateLabel();
+  let etat = analyse.state;
+  let titre = analyse.text;
+  let hint = analyse.hint;
+  let complement = date ? `Version active : ${date}.` : "";
+  let montrerAction = false;
+  const problemesRepair =
+    lastRepairReport && Array.isArray(lastRepairReport.problems)
+      ? lastRepairReport.problems
+      : [];
+
+  if (lastRepairReport && lastRepairReport.error) {
+    etat = "attention";
+    titre = "La vérification n'a pas pu être faite.";
+    hint = lastRepairReport.error;
+    montrerAction = false;
+  } else if (lastRepairReport && !problemesRepair.length) {
+    etat = "ok";
+    titre = "Tout va bien.";
+    hint = "Le contrôle est terminé.";
+    montrerAction = false;
+  } else if (problemesRepair.length) {
+    // Le bandeau de reparation porte deja la cause et l'action : l'encart
+    // d'etat reste un resume, sans recompter les memes problemes.
+    etat = lastRepairReport.state === "attention" ? "attention" : "blocked";
+    titre = "Un problème est signalé.";
+    hint = "La cause et l'action sont dans le bandeau ci-dessus.";
+    montrerAction = false;
+  } else if (analyse.state === "blocked") {
+    // Un vrai probleme passe avant une mise a jour : on ne propose pas de
+    // mettre a jour une suite qui ne tourne pas.
+    etat = "blocked";
+    titre = analyse.text;
+    hint = "La raison et l'action sont dans le bandeau ci-dessous.";
+  } else if (sshConnected && plan && plan.ok && plan.update_available) {
+    etat = "attention";
+    titre = "Une mise à jour est disponible.";
+    hint =
+      "La version publiée est plus récente que celle du serveur. Le bouton « Mettre à jour la suite » est actif plus bas.";
+    montrerAction = true;
+  } else if (sshConnected && plan && plan.ok && plan.remote_error) {
+    etat = "attention";
+    titre = "La version distante n'a pas pu être vérifiée.";
+    hint = "Tu peux quand même mettre à jour avec le bouton plus bas.";
+    montrerAction = true;
+  } else if (analyse.state === "attention") {
+    etat = "attention";
+    titre = analyse.text;
+    hint = "Le détail est dans le bandeau ci-dessous.";
+  } else if (sshConnected && plan && plan.ok) {
+    etat = "ok";
+    titre = "Tout va bien, la suite est à jour.";
+    hint = analyse.hint;
+  }
+
+  if (bloc) {
+    bloc.className =
+      "simple-status" + (etat === "unknown" ? "" : ` simple-status--${etat}`);
+  }
+  let iconeTexte = analyse.icon;
+  if (lastRepairReport) {
+    iconeTexte = lastRepairReport.error || problemesRepair.length ? "!" : "✓";
+  }
+  if (icone) icone.textContent = iconeTexte;
+  if (texte) texte.textContent = titre;
+  if (aide) aide.textContent = hint;
+  if (extra) extra.textContent = complement;
+  if (action) action.classList.toggle("d-none", !montrerAction);
+}
+
+// L'action complete reste dans l'interface avancee : le bandeau garde la
+// premiere phrase, celle qui dit quoi faire tout de suite.
+function simpleActionSentence(texte) {
+  const complet = String(texte || "").trim();
+  if (!complet) return "";
+  const fin = complet.indexOf(". ");
+  return fin > 0 ? complet.slice(0, fin + 1) : complet;
+}
+
+function simpleLogEntry(entree) {
+  const ligne = document.createElement("div");
+  ligne.className = "log-line " + String(entree.tag || "log-normal").replace(/_/g, "-");
+  ligne.textContent = entree.text;
+  return ligne;
+}
+
+// Les dernieres lignes d'erreur ou d'avertissement : elles accompagnent le
+// bandeau avec sa cause, jamais seules. Le tag vient deja du backend ; aucune
+// ligne n'est inventee ni reformulee.
+function simpleProblemLines() {
+  return logLines.filter(e => /^log_(err|warn)$/.test(String(e.tag || ""))).slice(-3);
+}
+
+function renderSimpleAlert(analyse) {
+  const zone = document.getElementById("simpleAlert");
+  if (!zone) return;
+  zone.innerHTML = "";
+  zone.className = "simple-alert d-none";
+  // Le moteur de reparation a deja la main : son bandeau montre un probleme
+  // principal et les autres en une ligne. L'ancien bandeau ne le double pas.
+  if (lastRepairReport) {
+    return;
+  }
+  if (!analyse.problems.length) return;
+
+  zone.className =
+    "simple-alert" + (analyse.state === "attention" ? " simple-alert--attention" : "");
+
+  const titre = document.createElement("div");
+  titre.className = "simple-alert-title";
+  const titres = [];
+  if (analyse.blockedCount) {
+    titres.push(simplePlural(analyse.blockedCount, "problème à régler", "problèmes à régler"));
+  }
+  if (analyse.attentionCount) {
+    titres.push(simplePlural(analyse.attentionCount, "point à surveiller", "points à surveiller"));
+  }
+  titre.textContent = titres.join(" \u00b7 ");
+  zone.appendChild(titre);
+
+  analyse.problems.forEach(controle => {
+    const item = document.createElement("div");
+    item.className = "simple-alert-item";
+    const nom = document.createElement("strong");
+    nom.textContent = controle.label || controle.id || "Contrôle";
+    item.appendChild(nom);
+    item.appendChild(
+      document.createTextNode(
+        " — " + (controle.cause || controle.detail || "Ce contrôle n'est pas au vert.")
+      )
+    );
+    if (controle.action) {
+      const action = document.createElement("div");
+      action.className = "simple-alert-action";
+      action.textContent = "À faire : " + simpleActionSentence(controle.action);
+      item.appendChild(action);
+    }
+    zone.appendChild(item);
+  });
+
+  const lignes = simpleProblemLines();
+  if (lignes.length) {
+    const pre = document.createElement("pre");
+    pre.className = "simple-alert-log";
+    lignes.forEach(entree => pre.appendChild(simpleLogEntry(entree)));
+    zone.appendChild(pre);
+  } else {
+    const note = document.createElement("div");
+    note.className = "simple-alert-more";
+    note.textContent =
+      "Le journal n'a pas encore de ligne pour ce problème. " +
+      "Ouvre les contrôles pour relancer la lecture.";
+    zone.appendChild(note);
+  }
+
+  if (analyse.totalProblems > analyse.problems.length) {
+    const reste = document.createElement("div");
+    reste.className = "simple-alert-more";
+    reste.textContent =
+      `Et ${analyse.totalProblems - analyse.problems.length} autre(s) dans l'interface avancée.`;
+    zone.appendChild(reste);
+  }
+
+  const lien = document.createElement("a");
+  lien.href = "#";
+  lien.className = "simple-alert-link";
+  lien.textContent = "Voir le détail et agir dans l'interface avancée";
+  lien.addEventListener("click", evenement => {
+    evenement.preventDefault();
+    // Agir demande l'interface complete : ce choix est memorise, et la case
+    // du menu permet de revenir au mode simple.
+    setInterfaceMode(true, true);
+  });
+  zone.appendChild(lien);
+}
+
+let lastRepairReport = null;
+let repairRequest = 0;
+let repairBusy = false;
+let simpleNotifyState = { loaded: false, notify: null };
+
+function simpleRepairBadgeText(problemes) {
+  const bloques = problemes.filter(p => p.severity === "blocked").length;
+  const attentions = problemes.filter(p => p.severity === "attention").length;
+  const parties = [];
+  if (bloques) {
+    parties.push(`${bloques} problème${bloques > 1 ? "s" : ""} à régler`);
+  }
+  if (attentions) {
+    parties.push(`${attentions} point${attentions > 1 ? "s" : ""} à surveiller`);
+  }
+  if (!bloques && !attentions && problemes.length) {
+    return "Information";
+  }
+  return parties.join(" · ") || "Vérification terminée";
+}
+
+function simpleRepairButton(texte, action, principal) {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className =
+    "simple-repair-button" + (principal ? " simple-repair-button--primary" : "");
+  bouton.textContent = texte;
+  bouton.addEventListener("click", evenement => {
+    evenement.preventDefault();
+    action();
+  });
+  return bouton;
+}
+
+// Un seul probleme en grand : le plus grave. Les autres restent visibles en
+// une ligne, pour ne pas noyer la premiere action.
+function renderSimpleRepair(rapport) {
+  const zone = document.getElementById("simpleRepair");
+  if (!zone) return;
+  const alerte = document.getElementById("simpleAlert");
+  const main = document.getElementById("simpleRepairMain");
+  const others = document.getElementById("simpleRepairOthers");
+  const repaired = document.getElementById("simpleRepairRepaired");
+  const actions = document.getElementById("simpleRepairActions");
+  const badge = document.getElementById("simpleRepairBadge");
+  const count = document.getElementById("simpleRepairCount");
+  if (!main || !others || !repaired || !actions || !badge || !count) return;
+
+  main.innerHTML = "";
+  others.innerHTML = "";
+  repaired.innerHTML = "";
+  actions.innerHTML = "";
+  others.classList.add("d-none");
+  repaired.classList.add("d-none");
+
+  zone.classList.remove("simple-repair--ok", "simple-repair--info");
+
+  if (!rapport || rapport.loading) {
+    zone.classList.remove("d-none");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge";
+    badge.textContent = "Vérification…";
+    count.textContent = "Je regarde le moteur, les applications et le disque.";
+    main.textContent = "Je répare tout seul ce qui peut l'être sans risque.";
+    return;
+  }
+
+  if (rapport.error) {
+    zone.classList.remove("d-none");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge simple-repair-badge--attention";
+    badge.textContent = "Vérification impossible";
+    count.textContent = "";
+    main.textContent = rapport.error;
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+    return;
+  }
+
+  const problemes = Array.isArray(rapport.problems) ? rapport.problems : [];
+  if (!problemes.length && rapport.repaired && rapport.repaired.length) {
+    zone.classList.remove("d-none");
+    zone.classList.add("simple-repair--ok");
+    if (alerte) alerte.classList.add("d-none");
+    badge.className = "simple-repair-badge simple-repair-badge--ok";
+    badge.textContent = "Réparé tout seul";
+    count.textContent = "";
+    main.textContent = "Le problème est réglé. Tu peux continuer.";
+    repaired.classList.remove("d-none");
+    repaired.textContent =
+      "Réparé tout seul : " + rapport.repaired.map(item => item.message).join(" ");
+    return;
+  }
+
+  if (!problemes.length) {
+    zone.classList.add("d-none");
+    if (alerte && alerte.children.length) alerte.classList.remove("d-none");
+    return;
+  }
+
+  zone.classList.remove("d-none");
+  if (alerte) alerte.classList.add("d-none");
+  const principal = rapport.main || problemes[0];
+  const bloques = problemes.filter(p => p.severity === "blocked").length;
+  const attentions = problemes.filter(p => p.severity === "attention").length;
+  if (!bloques && !attentions) zone.classList.add("simple-repair--info");
+  badge.className =
+    "simple-repair-badge simple-repair-badge--" + (bloques ? "blocked" : "attention");
+  badge.textContent = simpleRepairBadgeText(problemes);
+  count.textContent =
+    problemes.length > 1 ? `+ ${problemes.length - 1} autre${problemes.length > 2 ? "s" : ""}` : "";
+
+  const titre = document.createElement("h3");
+  titre.className = "simple-repair-title";
+  titre.textContent = principal.title || "Un problème est signalé.";
+  main.appendChild(titre);
+
+  const cause = document.createElement("p");
+  cause.className = "simple-repair-cause";
+  cause.textContent = principal.cause || "";
+  main.appendChild(cause);
+
+  if (principal.consequence) {
+    const consequence = document.createElement("p");
+    consequence.className = "simple-repair-consequence";
+    consequence.textContent = principal.consequence;
+    main.appendChild(consequence);
+  }
+
+  if (principal.action) {
+    const action = document.createElement("p");
+    action.className = "simple-repair-action";
+    action.textContent = principal.action;
+    main.appendChild(action);
+  }
+
+  (principal.details || []).forEach(texte => {
+    const detail = document.createElement("div");
+    detail.className = "simple-repair-detail";
+    detail.textContent = texte;
+    main.appendChild(detail);
+  });
+
+  if (principal.command) {
+    const commande = document.createElement("pre");
+    commande.className = "simple-repair-command";
+    commande.textContent = principal.command;
+    main.appendChild(commande);
+  }
+
+  if (principal.confirm) {
+    if (principal.confirm !== principal.action) {
+      const note = document.createElement("p");
+      note.className = "simple-repair-confirm";
+      note.textContent = principal.confirm;
+      main.appendChild(note);
+    }
+    const libelles = {
+      "stop-old-suite": "Arrêter l'ancienne installation",
+      "change-port": "Choisir un port libre",
+      "restart-router": "Relancer le routeur",
+      "renew-cert": "Renouveler le certificat",
+      "resync-time": "Resynchroniser l'heure",
+      "run-backup": "Lancer une sauvegarde",
+    };
+    const libelle = libelles[principal.repair] || "Redémarrer les applications";
+    actions.appendChild(
+      simpleRepairButton(libelle, () => confirmerReparation(principal), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Pas maintenant", () => setInterfaceMode(true, true), false)
+    );
+  } else if (principal.exhausted && principal.command) {
+    actions.appendChild(
+      simpleRepairButton("J'ai lancé la ligne, revérifier", () => relancerVerificationDocker(), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  } else if (principal.exhausted) {
+    // La réparation a déjà été tentée : on ne la rejoue pas en boucle. Un
+    // simple « Revérifier » relit l'état après une correction faite à la main.
+    actions.appendChild(
+      simpleRepairButton("Revérifier", () => relancerVerificationDocker(), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  } else if (!principal.auto) {
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  }
+
+  const autres =
+    Array.isArray(rapport.others) && rapport.others.length
+      ? rapport.others
+      : problemes.slice(1);
+  if (autres.length) {
+    others.classList.remove("d-none");
+    autres.forEach(probleme => {
+      const ligne = document.createElement("div");
+      ligne.className =
+        "simple-repair-other simple-repair-other--" + (probleme.severity || "attention");
+      ligne.textContent = probleme.title || "Autre problème";
+      others.appendChild(ligne);
+    });
+  }
+
+  if (rapport.repaired && rapport.repaired.length) {
+    repaired.classList.remove("d-none");
+    repaired.textContent =
+      "Réparé tout seul : " + rapport.repaired.map(item => item.message).join(" ");
+  }
+}
+
+/* ─── Alertes de sauvegarde du mode simple ─── */
+
+function simpleNotifyChannel() {
+  // « Aucune alerte » gagne : un navigateur decoche les autres radios, mais
+  // un DOM simule peut les laisser cochees. Le choix explicite reste prioritaire.
+  if (document.getElementById("simpleNotifyNone").checked) return "none";
+  if (document.getElementById("simpleNotifyDiscord").checked) return "discord";
+  if (document.getElementById("simpleNotifyEmailChoice").checked) return "email";
+  return "none";
+}
+
+function simpleNotifySelection() {
+  if (!simpleNotifyState.loaded) return null;
+  const actif = document.getElementById("simpleNotifyEnabled").checked;
+  const canal = simpleNotifyChannel();
+  if (!actif || canal === "none") return null;
+  const webhook = document.getElementById("simpleNotifyWebhook");
+  return {
+    FABSUITE_NOTIFY_FORMAT: canal === "discord" ? "discord" : "generic",
+    FABSUITE_NOTIFY_MENTION: "none",
+    FABSUITE_NOTIFY_PREFIX: (document.getElementById("simpleNotifyPrefix").value || "").trim(),
+    FABSUITE_NOTIFY_SUFFIX: (document.getElementById("simpleNotifySuffix").value || "").trim(),
+    FABSUITE_NOTIFY_WEBHOOK_URL:
+      canal === "discord" && webhook ? (webhook.value || "").trim() : "",
+  };
+}
+
+function simpleNotifyApplyVisibility() {
+  const canal = simpleNotifyChannel();
+  const champs = document.getElementById("simpleNotifyFields");
+  const discord = document.getElementById("simpleNotifyDiscordFields");
+  const email = document.getElementById("simpleNotifyEmailFields");
+  // Les trois choix restent visibles meme decoches : l'utilisateur voit ce
+  // qu'il pourra choisir, et rien ne part tant qu'il n'enregistre pas.
+  if (champs) champs.classList.remove("d-none");
+  if (discord) discord.classList.toggle("d-none", canal !== "discord");
+  if (email) email.classList.toggle("d-none", canal !== "email");
+  const actif = document.getElementById("simpleNotifyEnabled").checked && canal !== "none";
+  const apercu = document.getElementById("simpleNotifyPreviewBtn");
+  const test = document.getElementById("simpleNotifyTest");
+  if (apercu) apercu.disabled = !actif;
+  if (test) test.disabled = !actif;
+}
+
+function simpleNotifyResult(texte, classe) {
+  const zone = document.getElementById("simpleNotifyTestResult");
+  if (!zone) return;
+  zone.className = "simple-backup-result" + (classe ? " " + classe : "");
+  zone.textContent = texte;
+}
+
+function simpleBackupResult(texte, classe) {
+  const zone = document.getElementById("simpleBackupSaveResult");
+  if (!zone) return;
+  zone.className = "simple-backup-result" + (classe ? " " + classe : "");
+  zone.textContent = texte;
+}
+
+function simpleNotifyReason(reponse) {
+  const detail = String((reponse && reponse.detail) || "").trim();
+  const code = String((reponse && reponse.http_code) || "").trim();
+  const bas = detail.toLowerCase();
+  if (/aucune cible/i.test(detail)) {
+    return "Aucune adresse n'est enregistrée. Choisis Discord ou e-mail, puis enregistre avant l'essai.";
+  }
+  if (/url de webhook invalide/i.test(detail)) {
+    return "L'adresse du webhook est refusée. Vérifie qu'elle commence par https:// et qu'elle est complète.";
+  }
+  if (/resolve|name or service|dns|inconnu|introuvable/i.test(bas)) {
+    return "Le serveur n'a pas trouvé l'adresse. Vérifie Internet ou le filtrage du lycée.";
+  }
+  if (/timeout|timed out|délai/i.test(bas)) {
+    return "Le service n'a pas répondu à temps. Le réseau du lycée bloque peut-être l'envoi.";
+  }
+  if (code === "401" || code === "403" || code === "404") {
+    return `Le service a refusé le message (HTTP ${code}). Vérifie que le webhook est encore valide.`;
+  }
+  if (detail) return detail;
+  return "L'essai a échoué sans raison lisible. Vérifie l'adresse et le réseau, puis réessaie.";
+}
+
+async function refreshSimpleBackupAlerts() {
+  const section = document.getElementById("simpleBackupAlerts");
+  if (!section) return;
+  const actif = Boolean(sshConnected) && currentMode !== "local";
+  const boutonTest = document.getElementById("simpleNotifyTest");
+  const boutonApercu = document.getElementById("simpleNotifyPreviewBtn");
+  const boutonSave = document.getElementById("simpleBackupSave");
+  if (!actif) {
+    simpleNotifyState = { loaded: false, notify: null };
+    if (boutonTest) boutonTest.disabled = true;
+    if (boutonApercu) boutonApercu.disabled = true;
+    if (boutonSave) boutonSave.disabled = true;
+    simpleNotifyResult("Connecte-toi au serveur pour régler les alertes.", "text-muted");
+    return;
+  }
+  let reponse;
+  try {
+    reponse = await eel.simple_backup_settings()();
+  } catch (e) {
+    reponse = { error: String(e) };
+  }
+  if (!reponse || reponse.error) {
+    simpleNotifyState = { loaded: false, notify: null };
+    if (boutonTest) boutonTest.disabled = false;
+    if (boutonApercu) boutonApercu.disabled = false;
+    if (boutonSave) boutonSave.disabled = false;
+    simpleNotifyResult(
+      "Configuration non lue : " + ((reponse && reponse.error) || "réponse vide") +
+        " L'essai utilise la configuration du serveur.",
+      "text-danger"
+    );
+    return;
+  }
+  const notify = reponse.notify || {};
+  simpleNotifyState = { loaded: !notify.error, notify };
+  const webhook = Boolean(notify.webhook);
+  const email = Boolean(notify.email);
+  const canal = webhook ? "discord" : email ? "email" : "none";
+  document.getElementById("simpleNotifyEnabled").checked = canal !== "none";
+  document.getElementById("simpleNotifyDiscord").checked = canal === "discord";
+  document.getElementById("simpleNotifyEmailChoice").checked = canal === "email";
+  document.getElementById("simpleNotifyNone").checked = canal === "none";
+  document.getElementById("simpleNotifyPrefix").value = notify.prefix || "";
+  document.getElementById("simpleNotifySuffix").value = notify.suffix || "";
+  const champWebhook = document.getElementById("simpleNotifyWebhook");
+  if (champWebhook && webhook) {
+    champWebhook.placeholder = "Webhook déjà enregistré — laisser vide pour le garder";
+  }
+  const champEmail = document.getElementById("simpleNotifyEmail");
+  if (champEmail && email) {
+    champEmail.placeholder = "Adresse déjà enregistrée — laisser vide pour la garder";
+  }
+  const heureBackup = timeFromCalendar(
+    (reponse.backup_timer || {}).calendar,
+    TIMER_DEFAULT_TIME.backup
+  );
+  const heureVerify = timeFromCalendar(
+    (reponse.verify_timer || {}).calendar,
+    TIMER_DEFAULT_TIME.verify
+  );
+  document.getElementById("simpleBackupTime").value = heureBackup;
+  document.getElementById("simpleVerifyTime").value = heureVerify;
+  if (boutonSave) boutonSave.disabled = false;
+  // L'apercu et l'essai restent inactifs tant qu'aucune alerte n'est choisie.
+  simpleNotifyApplyVisibility();
+  if (notify.error) {
+    simpleNotifyResult(
+      "Configuration des alertes non lue : " + notify.error,
+      "text-danger"
+    );
+  } else if (canal === "none") {
+    simpleNotifyResult("Aucune alerte n'est configurée pour le moment.", "text-muted");
+  } else {
+    simpleNotifyResult(
+      canal === "discord"
+        ? "Un webhook Discord est déjà enregistré."
+        : "Une adresse e-mail est déjà enregistrée.",
+      "text-muted"
+    );
+  }
+}
+
+async function simpleNotifyPreview() {
+  const bloc = document.getElementById("simpleNotifyPreview");
+  if (!bloc) return;
+  bloc.classList.remove("d-none");
+  bloc.textContent = "Lecture de l'aperçu...";
+  let reponse;
+  try {
+    reponse = await eel.notify_preview(simpleNotifySelection())();
+  } catch (e) {
+    bloc.textContent = "Aperçu impossible : " + e;
+    return;
+  }
+  if (!reponse || reponse.error) {
+    bloc.textContent =
+      (reponse && reponse.error) || "Aperçu impossible : aucune configuration enregistrée.";
+    return;
+  }
+  const entete = reponse.unsaved
+    ? "Aperçu de la sélection en cours — pas encore enregistrée"
+    : "Aperçu du message qui partirait";
+  bloc.textContent = `${entete}\n\n${reponse.text || "(message vide)"}`;
+}
+
+async function simpleNotifyTest() {
+  const actif = document.getElementById("simpleNotifyEnabled").checked;
+  const canal = simpleNotifyChannel();
+  if (!actif || canal === "none") {
+    simpleNotifyResult(
+      "Aucune alerte choisie : rien n'a été envoyé. Coche la case et choisis Discord ou e-mail.",
+      "text-muted"
+    );
+    return;
+  }
+  const bouton = document.getElementById("simpleNotifyTest");
+  if (bouton) bouton.disabled = true;
+  simpleNotifyResult("Envoi du message d'essai...", "text-muted");
+  let reponse;
+  try {
+    reponse = await eel.notify_test(simpleNotifySelection())();
+  } catch (e) {
+    simpleNotifyResult("Essai impossible : " + e, "text-danger");
+    if (bouton) bouton.disabled = false;
+    return;
+  }
+  if (bouton) bouton.disabled = false;
+  if (reponse && reponse.ok) {
+    simpleNotifyResult(
+      "Message d'essai envoyé" +
+        (reponse.http_code ? ` (HTTP ${reponse.http_code})` : "") +
+        (reponse.detail ? ` — ${reponse.detail}` : "") +
+        ".",
+      "text-success"
+    );
+    return;
+  }
+  simpleNotifyResult("Message d'essai refusé : " + simpleNotifyReason(reponse), "text-danger");
+}
+
+async function simpleSaveBackupSettings() {
+  const heureBackup = (document.getElementById("simpleBackupTime").value || "").trim();
+  const heureVerify = (document.getElementById("simpleVerifyTime").value || "").trim();
+  if (!validTimerTime(heureBackup)) {
+    simpleBackupResult(
+      "Heure de sauvegarde invalide : écris HH:MM entre 00:00 et 23:59. Rien n'a été modifié.",
+      "text-danger"
+    );
+    return;
+  }
+  if (!validTimerTime(heureVerify)) {
+    simpleBackupResult(
+      "Heure de contrôle invalide : écris HH:MM entre 00:00 et 23:59. Rien n'a été modifié.",
+      "text-danger"
+    );
+    return;
+  }
+  const bouton = document.getElementById("simpleBackupSave");
+  if (bouton) bouton.disabled = true;
+  simpleBackupResult("Enregistrement en cours...", "text-muted");
+  const payload = {
+    enabled: document.getElementById("simpleNotifyEnabled").checked,
+    channel: simpleNotifyChannel(),
+    webhook: (document.getElementById("simpleNotifyWebhook").value || "").trim(),
+    email: (document.getElementById("simpleNotifyEmail").value || "").trim(),
+    prefix: (document.getElementById("simpleNotifyPrefix").value || "").trim(),
+    suffix: (document.getElementById("simpleNotifySuffix").value || "").trim(),
+    backup_time: heureBackup,
+    verify_time: heureVerify,
+  };
+  let reponse;
+  try {
+    reponse = await eel.simple_save_backup_settings(payload)();
+  } catch (e) {
+    reponse = { error: String(e) };
+  }
+  if (bouton) bouton.disabled = false;
+  if (!reponse || reponse.error) {
+    simpleBackupResult(
+      "Enregistrement impossible : " + ((reponse && reponse.error) || "réponse vide"),
+      "text-danger"
+    );
+    return;
+  }
+  const sansAlerte = !payload.enabled || payload.channel === "none";
+  simpleBackupResult(
+    sansAlerte
+      ? "Enregistré. Aucune alerte ne sera envoyée."
+      : "Enregistré. Les alertes et les deux heures sont à jour.",
+    "text-success"
+  );
+  await refreshSimpleBackupAlerts();
+  refreshSimpleRepairs();
+}
+
+function simpleNotifyInit() {
+  const caseAlerte = document.getElementById("simpleNotifyEnabled");
+  const none = document.getElementById("simpleNotifyNone");
+  const discord = document.getElementById("simpleNotifyDiscord");
+  if (!caseAlerte || !none || !discord) return;
+  caseAlerte.addEventListener("change", () => {
+    if (!caseAlerte.checked) {
+      none.checked = true;
+    } else if (simpleNotifyChannel() === "none") {
+      discord.checked = true;
+    }
+    simpleNotifyApplyVisibility();
+  });
+  ["simpleNotifyDiscord", "simpleNotifyEmailChoice", "simpleNotifyNone"].forEach(id => {
+    const radio = document.getElementById(id);
+    if (!radio) return;
+    radio.addEventListener("change", () => {
+      if (id === "simpleNotifyNone") caseAlerte.checked = false;
+      else caseAlerte.checked = true;
+      simpleNotifyApplyVisibility();
+    });
+  });
+  const apercu = document.getElementById("simpleNotifyPreviewBtn");
+  if (apercu) apercu.addEventListener("click", simpleNotifyPreview);
+  const test = document.getElementById("simpleNotifyTest");
+  if (test) test.addEventListener("click", simpleNotifyTest);
+  const save = document.getElementById("simpleBackupSave");
+  if (save) save.addEventListener("click", simpleSaveBackupSettings);
+  simpleNotifyApplyVisibility();
+}
+
+async function refreshSimpleRepairs() {
+  const zone = document.getElementById("simpleRepair");
+  if (!zone) return;
+  if (
+    !sshConnected ||
+    currentMode === "local" ||
+    !document.body.classList.contains("mode-simple")
+  ) {
+    zone.classList.add("d-none");
+    lastRepairReport = null;
+    return;
+  }
+  const request = ++repairRequest;
+  renderSimpleRepair({ loading: true });
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_scan()();
+  } catch (e) {
+    rapport = { error: "La vérification n'a pas pu être faite : " + e };
+  }
+  if (request !== repairRequest) return;
+  // Une reponse vide (ancien cache, test sans backend) ne doit pas effacer
+  // l'ancien bandeau : seul un vrai rapport prend la main.
+  if (!rapport || (!rapport.problems && !rapport.error && !rapport.repaired)) {
+    return;
+  }
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
+  renderSimpleStatus(analyseSimple(lastHealthReport));
+  refreshSimpleBackupAlerts();
+  if (
+    Array.isArray(rapport.repaired) &&
+    rapport.repaired.some(item => item.kind === "port")
+  ) {
+    refreshSimpleSetup();
+  }
+}
+
+async function relancerVerificationDocker() {
+  if (repairBusy) return;
+  repairBusy = true;
+  renderSimpleRepair({ loading: true });
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_scan(true)();
+  } catch (e) {
+    rapport = { error: "La vérification n'a pas pu être faite : " + e };
+  }
+  repairBusy = false;
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
+  renderSimpleStatus(analyseSimple(lastHealthReport));
+}
+
+async function confirmerReparation(probleme) {
+  if (repairBusy) return;
+  repairBusy = true;
+  const actions = document.getElementById("simpleRepairActions");
+  const action =
+    probleme.repair === "restart-app"
+      ? "restart-apps"
+      : probleme.repair || "restart-apps";
+  const progress = {
+    "stop-old-suite": "Arrêt en cours…",
+    "change-port": "Changement de port en cours…",
+    "restart-router": "Relance du routeur en cours…",
+    "renew-cert": "Renouvellement du certificat en cours…",
+    "resync-time": "Resynchronisation de l'heure en cours…",
+  };
+  if (actions) {
+    actions.textContent =
+      progress[action] || "Redémarrage en cours… Cela peut prendre une minute.";
+  }
+  let rapport;
+  try {
+    rapport = await eel.simple_repair_action(
+      action,
+      probleme.app || "",
+      probleme.id || ""
+    )();
+  } catch (e) {
+    rapport = { error: "La réparation n'a pas pu être faite : " + e };
+  }
+  repairBusy = false;
+  lastRepairReport = rapport;
+  renderSimpleRepair(rapport);
+  if (
+    rapport &&
+    Array.isArray(rapport.repaired) &&
+    rapport.repaired.some(item => item.kind === "port")
+  ) {
+    refreshSimpleSetup();
+  }
+}
+
+function simple_repair_progress(texte) {
+  const badge = document.getElementById("simpleRepairBadge");
+  const count = document.getElementById("simpleRepairCount");
+  const main = document.getElementById("simpleRepairMain");
+  if (badge) {
+    badge.className = "simple-repair-badge";
+    badge.textContent = "Réparation en cours…";
+  }
+  if (count) count.textContent = "";
+  if (main) main.textContent = texte || "Je répare tout seul ce qui peut l'être.";
+}
+
+eel.expose(simple_repair_progress);
+
+function renderSimpleActions() {
+  const sauvegarde = document.getElementById("simpleBackup");
+  if (sauvegarde) {
+    sauvegarde.title = "Crée un snapshot daté des bases et des fichiers, vérifié avant validation.";
+  }
+}
+
+function renderSimpleJournal() {
+  const zone = document.getElementById("simpleJournalLines");
+  if (!zone) return;
+  zone.innerHTML = "";
+  if (!logLines.length) {
+    const vide = document.createElement("span");
+    vide.className = "simple-journal-empty";
+    vide.textContent = "Aucune ligne pour l'instant.";
+    zone.appendChild(vide);
+  } else {
+    logLines.slice(-SIMPLE_JOURNAL_PREVIEW).forEach(entree => {
+      zone.appendChild(simpleLogEntry(entree));
+    });
+  }
+
+  const plein = document.getElementById("simpleJournalFull");
+  if (plein) {
+    plein.innerHTML = "";
+    if (!logLines.length) {
+      plein.textContent = "Aucune ligne.";
+    } else {
+      logLines.forEach(entree => plein.appendChild(simpleLogEntry(entree)));
+    }
+    plein.classList.toggle("d-none", !simpleJournalOpen);
+  }
+
+  const bascule = document.getElementById("simpleJournalToggle");
+  if (bascule) {
+    bascule.textContent = simpleJournalOpen ? "réduire" : "tout afficher";
+    bascule.setAttribute("aria-expanded", String(simpleJournalOpen));
+  }
+}
+
+function toggleSimpleJournal() {
+  simpleJournalOpen = !simpleJournalOpen;
+  renderSimpleJournal();
+}
+
+function renderSimpleMode(rapport) {
+  renderSimpleChannel();
+  renderSimpleVersions();
+  renderSimpleActions();
+  const analyse = analyseSimple(rapport);
+  renderSimpleStatus(analyse);
+  renderSimpleAlert(analyse);
+  renderSimpleJournal();
+}
+
+// Reutilise le bouton de l'interface avancee quand il existe : confirmation,
+// aide et action restent definies a un seul endroit.
+function simpleAdvancedButton(action) {
+  const boutons = document.querySelectorAll(`[data-action="${action}"]`);
+  return boutons.length ? boutons[0] : null;
+}
+
+function runSimpleAction(action, bouton) {
+  const cible = simpleAdvancedButton(action) || bouton;
+  dispatchAction(action, cible).catch(e =>
+    show_alert("Erreur", "Action interrompue: " + e)
+  );
+}
+
+function runSimpleBackup() {
+  runSimpleAction("action_backup", document.getElementById("simpleBackup"));
+}
+
+/* ─── Mise en route : exposition, connexion, un seul bouton ─── */
+
+// Les trois modes reels du serveur. Les phrases disent ce que chacun change,
+// sans jargon : le detail reste dans « En savoir plus ».
+const SIMPLE_EXPOSITION_IDS = {
+  "local-only": "simpleExpoLocalOnly",
+  local: "simpleExpoLocal",
+  "https-local": "simpleExpoHttpsLocal",
+  domaine: "simpleExpoDomaine",
+};
+
+let simplePlan = null;
+let simplePlanLoaded = false;
+let simpleChoixTouche = false;
+let simpleRunning = false;
+let simpleProgressSeen = [];
+
+function simpleChoixExposition() {
+  const trouve = Object.keys(SIMPLE_EXPOSITION_IDS).find(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    return el && el.checked;
+  });
+  return trouve || "local";
+}
+
+function simpleChoixConnexion() {
+  const local = document.getElementById("simpleAuthLocal");
+  if (local && local.checked) return "local";
+  const sso = document.getElementById("simpleSsoRadio");
+  return sso && sso.checked ? "sso" : "local";
+}
+
+function simpleMarquerChoixTouche() {
+  simpleChoixTouche = true;
+}
+
+function simpleSetChoix(exposition, connexion) {
+  Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    if (el) el.checked = valeur === exposition;
+  });
+  const local = document.getElementById("simpleAuthLocal");
+  const sso = document.getElementById("simpleSsoRadio");
+  if (local) local.checked = connexion !== "sso";
+  if (sso) sso.checked = connexion === "sso";
+}
+
+function simpleChoixChanges(plan) {
+  if (!plan || !plan.ok) return false;
+  return (
+    simpleChoixExposition() !== plan.exposition ||
+    simpleChoixConnexion() !== plan.connexion
+  );
+}
+
+function renderSimpleSetup() {
+  const bouton = document.getElementById("simpleInstallUpdate");
+  const note = document.getElementById("simpleSetupNote");
+  const hint = document.getElementById("simpleRunHint");
+  const ssoRadio = document.getElementById("simpleSsoRadio");
+  const ssoTexte = document.getElementById("simpleSsoText");
+  const plan = simplePlan;
+  const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
+  const ssoDispo = Boolean(plan && plan.ok && plan.sso_available);
+
+  if (ssoRadio) {
+    ssoRadio.disabled = !ssoDispo;
+    if (!ssoDispo && ssoRadio.checked) {
+      ssoRadio.checked = false;
+      const local = document.getElementById("simpleAuthLocal");
+      if (local) local.checked = true;
+    }
+  }
+  if (ssoTexte) {
+    if (!sshConnected) {
+      ssoTexte.textContent =
+        "Disponible après la connexion au serveur. Le compte admin local reste l'issue de secours.";
+    } else if (ssoDispo) {
+      ssoTexte.textContent =
+        "Une seule connexion pour toutes les applications, avec le compte du lycée.";
+    } else {
+      ssoTexte.textContent =
+        "Pas encore disponible sur ce serveur : le SSO n'est pas configuré. Le compte admin local reste disponible.";
+    }
+  }
+
+  let libelle = "Installer / Mettre à jour";
+  let actif = false;
+  let texteHint = "";
+  if (simpleRunning) {
+    libelle = "Installation en cours…";
+  } else if (!connecte) {
+    libelle = "Installer / Mettre à jour";
+  } else if (!plan.installed) {
+    libelle = "Installer la suite";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else if (plan.update_available || plan.remote_error) {
+    libelle = "Mettre à jour la suite";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else if (simpleChoixChanges(plan)) {
+    libelle = "Appliquer les choix";
+    actif = true;
+    texteHint = "Les applications vont redémarrer, comptez une minute.";
+  } else {
+    libelle = "Tout est à jour";
+  }
+  if (bouton) {
+    bouton.textContent = libelle;
+    bouton.disabled = !actif || simpleRunning;
+  }
+  if (hint) hint.textContent = texteHint;
+
+  if (note) {
+    let texte = "";
+    let ko = false;
+    if (!sshConnected) {
+      texte = "Connecte-toi au serveur pour préparer la suite.";
+    } else if (!plan || !plan.ok) {
+      texte = "L'état du serveur n'a pas pu être lu. Réessaie dans un instant.";
+      ko = true;
+    } else if (!plan.installed) {
+      texte = "Rien n'est encore installé sur ce serveur.";
+    } else if (plan.update_available) {
+      texte = "Une version plus récente est disponible.";
+    } else if (plan.remote_error) {
+      texte = "La version distante n'a pas pu être vérifiée : tu peux quand même mettre à jour.";
+      ko = true;
+    } else {
+      texte = "La suite est à jour.";
+    }
+    if (plan && plan.ok && plan.env_error) {
+      texte += " La configuration n'a pas pu être lue : vérifie l'interface avancée.";
+      ko = true;
+    }
+    note.textContent = texte;
+    note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
+  }
+  renderSimpleHttpsLocal();
+}
+
+async function refreshSimpleSetup() {
+  if (!sshConnected) {
+    simplePlan = null;
+    simplePlanLoaded = false;
+    renderSimpleSetup();
+    return;
+  }
+  try {
+    simplePlan = await eel.simple_plan()();
+  } catch (e) {
+    simplePlan = { error: String(e) };
+  }
+  if (simplePlan && simplePlan.ok && !simplePlanLoaded && !simpleChoixTouche) {
+    simpleSetChoix(simplePlan.exposition, simplePlan.connexion);
+    simplePlanLoaded = true;
+  }
+  renderSimpleSetup();
+  renderSimpleAddresses();
+  renderSimpleHttpsLocal();
+  renderSimpleStatus(analyseSimple(lastHealthReport));
+}
+
+// Les cinq adresses, une ligne par application. Le bouton ouvre le vrai
+// navigateur du poste via Eel : jamais une fenetre du centre de controle.
+function renderSimpleAddresses() {
+  const liste = document.getElementById("simpleAddressesList");
+  const lead = document.getElementById("simpleAddressesLead");
+  const copie = document.getElementById("simpleCopyAddresses");
+  if (!liste) return;
+  liste.innerHTML = "";
+  const plan = simplePlan;
+  const adresses = plan && plan.ok && Array.isArray(plan.addresses) ? plan.addresses : [];
+  if (!adresses.length) {
+    if (lead) {
+      lead.textContent = sshConnected
+        ? "Les adresses n'ont pas pu être lues. Réessaie dans un instant."
+        : "Connecte-toi au serveur pour voir les adresses.";
+    }
+    if (copie) copie.disabled = true;
+    return;
+  }
+  if (lead) {
+    if (plan.exposition === "local-only") {
+      lead.textContent =
+        "Ces adresses ne répondent que sur le serveur. Les autres postes du réseau ne les joignent plus.";
+    } else if (plan.exposition === "https-local") {
+      lead.textContent =
+        "Une ligne par application. Accepte le certificat une fois par poste.";
+    } else {
+      lead.textContent = "Une ligne par application. Le bouton ouvre le navigateur du poste.";
+    }
+  }
+  if (copie) copie.disabled = false;
+  adresses.forEach(app => {
+    const ligne = document.createElement("li");
+    ligne.className = "simple-address";
+    const nom = document.createElement("span");
+    nom.className = "simple-address-name";
+    nom.textContent = app.nom;
+    const url = document.createElement("span");
+    url.className = "simple-address-url";
+    url.textContent = app.url;
+    const ouvrir = document.createElement("button");
+    ouvrir.type = "button";
+    ouvrir.className = "simple-address-open";
+    ouvrir.textContent = "Ouvrir";
+    ouvrir.addEventListener("click", () => {
+      eel.simple_open_url(app.url)().catch(() => {});
+    });
+    ligne.append(nom, url, ouvrir);
+    if (app.note) {
+      const note = document.createElement("span");
+      note.className = "simple-address-note";
+      note.textContent = app.note;
+      ligne.appendChild(note);
+    }
+    liste.appendChild(ligne);
+  });
+}
+
+// Etat du certificat local : empreinte, noms couverts et explication honnete
+// de l'avertissement du navigateur. Aucune cle privee n'arrive ici.
+function renderSimpleHttpsLocal() {
+  const bloc = document.getElementById("simpleHttpsPanel");
+  if (!bloc) return;
+  const plan = simplePlan;
+  const tls = (plan && plan.tls) || {};
+  const choisi = simpleChoixExposition() === "https-local";
+  const enregistre = Boolean(plan && plan.ok && plan.exposition === "https-local");
+  if (!choisi && !enregistre) {
+    bloc.classList.add("d-none");
+    return;
+  }
+  bloc.classList.remove("d-none");
+
+  const badge = document.getElementById("simpleHttpsBadge");
+  const lead = document.getElementById("simpleHttpsLead");
+  const empreinte = document.getElementById("simpleHttpsFingerprint");
+  const noms = document.getElementById("simpleHttpsNames");
+  const fin = document.getElementById("simpleHttpsExpiry");
+  const renouvellement = document.getElementById("simpleHttpsRenew");
+  const retour = document.getElementById("simpleHttpsToHttp");
+  if (retour) retour.classList.toggle("d-none", !enregistre);
+
+  if (!enregistre) {
+    if (badge) {
+      badge.textContent = "À préparer";
+      badge.className = "simple-https-badge simple-https-badge--wait";
+    }
+    if (lead) {
+      lead.textContent =
+        "Le certificat sera fabriqué quand vous cliquerez sur Appliquer les choix. " +
+        "Il vaudra pour localhost, l'adresse IP et le nom de ce serveur. " +
+        "Les adresses ci-dessus restent en HTTP jusqu'à cette application.";
+    }
+    if (empreinte) empreinte.textContent = "Disponible après l'installation";
+    if (noms) noms.textContent = "localhost, adresse IP et nom du serveur";
+    if (fin) fin.textContent = "Disponible après l'installation";
+    if (renouvellement) {
+      renouvellement.textContent =
+        "Le renouvellement sera automatique : le serveur vérifiera le certificat chaque jour.";
+    }
+    return;
+  }
+
+  if (tls.configured) {
+    if (badge) {
+      badge.textContent = tls.renew_now ? "À renouveler" : "Actif";
+      badge.className =
+        "simple-https-badge " +
+        (tls.renew_now ? "simple-https-badge--wait" : "simple-https-badge--ok");
+    }
+    if (lead) {
+      lead.textContent =
+        tls.mode === "custom"
+          ? "Votre établissement a fourni ce certificat. Il est installé et Caddy l'utilise."
+          : "Le certificat est fabriqué par ce serveur. Il n'est pas reconnu d'avance par les navigateurs : l'avertissement est normal.";
+    }
+    if (empreinte) {
+      empreinte.textContent = tls.fingerprint || "Non disponible";
+    }
+    if (noms) {
+      noms.textContent = Array.isArray(tls.names) && tls.names.length
+        ? tls.names.join(", ")
+        : "localhost, adresse IP et nom du serveur";
+    }
+    if (fin) {
+      fin.textContent = tls.end_date
+        ? `${tls.end_date} (${tls.days_left} jour${tls.days_left > 1 ? "s" : ""} restant${tls.days_left > 1 ? "s" : ""})`
+        : "Non disponible";
+    }
+    if (renouvellement) {
+      if (tls.mode === "custom") {
+        renouvellement.textContent =
+          "Le renouvellement de ce certificat reste à la charge de l'établissement.";
+      } else if (tls.timer) {
+        renouvellement.textContent =
+          "Renouvellement automatique activé : le serveur vérifie le certificat chaque jour et le renouvelle avant la fin, sans redémarrer les applications.";
+      } else {
+        renouvellement.textContent =
+          "Le renouvellement automatique n'est pas encore armé. Ajoute le mot de passe administrateur dans les options avancées, puis applique de nouveau le choix HTTPS.";
+      }
+    }
+  } else {
+    if (badge) {
+      badge.textContent = "Non installé";
+      badge.className = "simple-https-badge simple-https-badge--ko";
+    }
+    if (lead) {
+      lead.textContent =
+        tls.error ||
+        "Le certificat n'est pas encore fabriqué. Cliquez sur Appliquer les choix pour le préparer.";
+    }
+    if (empreinte) empreinte.textContent = "Non disponible";
+    if (fin) fin.textContent = "Non disponible";
+  }
+}
+
+function revenirHttpLocal() {
+  if (simpleRunning) return;
+  const radio = document.getElementById("simpleExpoLocal");
+  if (radio) radio.checked = true;
+  renderSimpleSetup();
+  renderSimpleHttpsLocal();
+  runSimpleInstallUpdate();
+}
+
+function copierAdresses() {
+  const plan = simplePlan;
+  const adresses = plan && plan.ok && Array.isArray(plan.addresses) ? plan.addresses : [];
+  if (!adresses.length) return;
+  const texte = adresses.map(app => `${app.nom} : ${app.url}`).join("\n");
+  const bouton = document.getElementById("simpleCopyAddresses");
+  const confirmer = () => {
+    if (!bouton) return;
+    bouton.textContent = "Copié";
+    setTimeout(() => {
+      bouton.textContent = "Copier la liste";
+    }, 1600);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texte).then(confirmer).catch(() => {});
+  }
+}
+
+function afficherSimpleProgress(donnees) {
+  const bloc = document.getElementById("simpleProgress");
+  if (!bloc) return;
+  bloc.classList.remove("d-none");
+  const pct = Math.max(0, Math.min(100, Number(donnees.pourcentage) || 0));
+  const texte = document.getElementById("simpleProgressText");
+  if (texte) texte.textContent = donnees.texte || "Préparation…";
+  const pourcent = document.getElementById("simpleProgressPercent");
+  if (pourcent) pourcent.textContent = `${pct} %`;
+  const barre = document.getElementById("simpleProgressBar");
+  if (barre) barre.style.width = `${pct}%`;
+
+  const liste = document.getElementById("simpleProgressSteps");
+  if (!liste) return;
+  const etape = String(donnees.etape || "");
+  if (etape && !simpleProgressSeen.includes(etape)) {
+    simpleProgressSeen.push(etape);
+    Array.from(liste.children || []).forEach(enfant => {
+      if (enfant.className === "is-current") enfant.className = "is-done";
+    });
+    const item = document.createElement("li");
+    item.className = "is-current";
+    item.textContent = donnees.texte || etape;
+    liste.appendChild(item);
+  }
+  if (pct >= 100) {
+    Array.from(liste.children || []).forEach(enfant => {
+      enfant.className = "is-done";
+    });
+  }
+}
+
+function afficherSimpleResultat(donnees) {
+  const zone = document.getElementById("simpleResult");
+  if (!zone) return;
+  const resultat = donnees || {};
+  const ok = Boolean(resultat.ok);
+  zone.className = "simple-result" + (ok ? "" : " simple-result--ko");
+  zone.innerHTML = "";
+  const titre = document.createElement("strong");
+  titre.className = "simple-result-title";
+  titre.textContent = resultat.titre || (ok ? "C'est prêt" : "L'action n'a pas abouti");
+  zone.appendChild(titre);
+  const message = document.createElement("p");
+  message.className = "simple-result-text";
+  message.textContent = resultat.message || "";
+  zone.appendChild(message);
+  if (resultat.action) {
+    const action = document.createElement("p");
+    action.className = "simple-result-action";
+    action.textContent = "À faire : " + resultat.action;
+    zone.appendChild(action);
+  }
+}
+
+async function runSimpleInstallUpdate() {
+  if (simpleRunning) return;
+  const exposition = simpleChoixExposition();
+  const connexion = simpleChoixConnexion();
+  const plan = simplePlan;
+  const vaRedemarrer =
+    !plan ||
+    !plan.ok ||
+    !plan.installed ||
+    plan.update_available ||
+    simpleChoixChanges(plan);
+  if (vaRedemarrer) {
+    const ok = await confirmDialog(
+      "Les applications vont redémarrer",
+      "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?"
+    );
+    if (!ok) return;
+  }
+
+  simpleRunning = true;
+  simpleProgressSeen = [];
+  const liste = document.getElementById("simpleProgressSteps");
+  if (liste) liste.innerHTML = "";
+  const resultat = document.getElementById("simpleResult");
+  if (resultat) resultat.classList.add("d-none");
+  afficherSimpleProgress({ pourcentage: 0, texte: "Préparation…", etape: "depart" });
+  renderSimpleSetup();
+
+  try {
+    const reponse = await eel.simple_install_update(exposition, connexion)();
+    if (reponse && reponse.ok === false) {
+      simpleRunning = false;
+      afficherSimpleResultat(reponse);
+      renderSimpleSetup();
+    }
+  } catch (e) {
+    simpleRunning = false;
+    afficherSimpleResultat({
+      ok: false,
+      titre: "L'action n'a pas pu démarrer",
+      message: "Le centre de contrôle n'a pas répondu.",
+      action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+    });
+    renderSimpleSetup();
+  }
+}
+
+eel.expose(simple_progress);
+function simple_progress(donnees) {
+  afficherSimpleProgress(donnees || {});
+}
+
+eel.expose(simple_done);
+function simple_done(donnees) {
+  simpleRunning = false;
+  afficherSimpleResultat(donnees || {});
+  renderSimpleSetup();
+  refreshSimpleSetup();
+  if (typeof refreshHealthPanel === "function") refreshHealthPanel();
+}
+
+/* ─── Premier ecran : serveur existant ou guide pas a pas ─── */
+
+// Une seule couche devant le mode simple. Chaque vue est un bloc du HTML ;
+// aucune vue existante n'est reecrite. Le mot de passe ne quitte pas la page.
+const FIRST_RUN_VIEWS = [
+  "firstRunChoice",
+  "firstRunConnect",
+  "firstRunTutorial",
+  "firstRunSuccess",
+];
+let firstRunTimer = null;
+
+function firstRunInfos(state) {
+  const donnees = state || {};
+  const cible = String(donnees.target || "").trim();
+  const hoteCible = cible.includes("@") ? cible.split("@").pop().trim() : cible;
+  const utilisateurCible = cible.includes("@") ? cible.split("@")[0].trim() : "";
+  return {
+    hote: String(donnees.host || "").trim() || hoteCible,
+    utilisateur: String(donnees.user || "").trim() || utilisateurCible,
+    port: String(donnees.port || "22").trim() || "22",
+    auth: donnees.auth === "key" ? "key" : "password",
+    cle: String(donnees.key_path || "").trim(),
+  };
+}
+
+// Serveur deja enregistre : le premier ecran ne s'affiche pas.
+function premierEcranNecessaire(state) {
+  return !firstRunInfos(state).hote;
+}
+
+function afficherVuePremierEcran(id) {
+  FIRST_RUN_VIEWS.forEach(nom => {
+    const vue = document.getElementById(nom);
+    if (vue) vue.classList.toggle("d-none", nom !== id);
+  });
+}
+
+function choisirMethodePremierEcran(methode) {
+  const avecCle = methode === "key";
+  const radioCle = document.getElementById("firstRunAuthKey");
+  const radioMotDePasse = document.getElementById("firstRunAuthPassword");
+  if (radioCle) radioCle.checked = avecCle;
+  if (radioMotDePasse) radioMotDePasse.checked = !avecCle;
+  const blocCle = document.getElementById("firstRunKeyRow");
+  const blocMotDePasse = document.getElementById("firstRunPasswordRow");
+  if (blocCle) blocCle.classList.toggle("d-none", !avecCle);
+  if (blocMotDePasse) blocMotDePasse.classList.toggle("d-none", avecCle);
+}
+
+function masquerErreurPremierEcran() {
+  const zone = document.getElementById("firstRunError");
+  if (!zone) return;
+  zone.classList.add("d-none");
+  zone.innerHTML = "";
+}
+
+// Une phrase simple + l'action a faire. Aucun message technique brut.
+function afficherErreurPremierEcran(resultat) {
+  const zone = document.getElementById("firstRunError");
+  if (!zone) return;
+  const donnees = resultat || {};
+  zone.innerHTML = "";
+  zone.classList.remove("d-none");
+  const titre = document.createElement("strong");
+  titre.className = "first-run-error-title";
+  titre.textContent = donnees.titre || "Connexion impossible";
+  zone.appendChild(titre);
+  zone.appendChild(document.createTextNode(" — "));
+  zone.appendChild(
+    document.createTextNode(donnees.message || "La connexion n'a pas abouti.")
+  );
+  if (donnees.action) {
+    const action = document.createElement("div");
+    action.className = "first-run-error-action";
+    action.textContent = "À faire : " + donnees.action;
+    zone.appendChild(action);
+  }
+}
+
+function afficherPremierEcran(state) {
+  const racine = document.getElementById("firstRun");
+  if (!racine) return;
+  const infos = firstRunInfos(state);
+  const valeurs = {
+    firstRunHost: infos.hote,
+    firstRunUser: infos.utilisateur,
+    firstRunPort: infos.port,
+    firstRunKeyPath: infos.cle,
+  };
+  Object.keys(valeurs).forEach(id => {
+    const champ = document.getElementById(id);
+    if (champ) champ.value = valeurs[id];
+  });
+  const motDePasse = document.getElementById("firstRunPassword");
+  if (motDePasse) motDePasse.value = "";
+  const adresseTutoriel = document.getElementById("tutorialHost");
+  if (adresseTutoriel) adresseTutoriel.value = "";
+  masquerErreurPremierEcran();
+  choisirMethodePremierEcran(infos.auth);
+  afficherVuePremierEcran("firstRunChoice");
+  racine.classList.remove("d-none");
+  document.body.classList.add("premier-ecran");
+}
+
+function masquerPremierEcran() {
+  const racine = document.getElementById("firstRun");
+  if (racine) racine.classList.add("d-none");
+  document.body.classList.remove("premier-ecran");
+  if (firstRunTimer) {
+    clearTimeout(firstRunTimer);
+    firstRunTimer = null;
+  }
+}
+
+function terminerPremierEcran() {
+  masquerPremierEcran();
+  setInterfaceMode(false, false);
+}
+
+function planifierFinPremierEcran() {
+  if (firstRunTimer) return;
+  firstRunTimer = setTimeout(terminerPremierEcran, 1400);
+}
+
+function afficherMessageCle(resultat) {
+  const bloc = document.getElementById("firstRunKeyMessage");
+  if (!bloc) return;
+  const message = String(resultat.key_message || "");
+  const erreur = String(resultat.key_error || "");
+  if (message) {
+    bloc.textContent = message;
+    bloc.className = "first-run-key first-run-key--ok";
+  } else if (erreur) {
+    bloc.textContent =
+      "La clé n'a pas pu être posée. Le mot de passe reste disponible, rien ne bloque.";
+    bloc.className = "first-run-key first-run-key--note";
+  } else {
+    bloc.textContent = "";
+    bloc.className = "first-run-key d-none";
+  }
+}
+
+function afficherConnexionReussie(resultat) {
+  const donnees = resultat || {};
+  const serveur = document.getElementById("firstRunSuccessServer");
+  if (serveur) {
+    serveur.textContent = donnees.message || "Serveur enregistré.";
+  }
+  afficherMessageCle(donnees);
+  afficherVuePremierEcran("firstRunSuccess");
+}
+
+function testerConnexionPremierEcran() {
+  const champHote = document.getElementById("firstRunHost");
+  const champUtilisateur = document.getElementById("firstRunUser");
+  const champPort = document.getElementById("firstRunPort");
+  const champCle = document.getElementById("firstRunKeyPath");
+  const champMotDePasse = document.getElementById("firstRunPassword");
+  const radioCle = document.getElementById("firstRunAuthKey");
+  const bouton = document.getElementById("firstRunTest");
+  const hote = champHote ? champHote.value.trim() : "";
+  const utilisateur = champUtilisateur ? champUtilisateur.value.trim() : "";
+  const port = champPort && champPort.value.trim() ? champPort.value.trim() : "22";
+  const auth = radioCle && radioCle.checked ? "key" : "password";
+  const cle = champCle ? champCle.value.trim() : "";
+  const motDePasse = champMotDePasse ? champMotDePasse.value : "";
+
+  masquerErreurPremierEcran();
+  if (!hote || !utilisateur) {
+    afficherErreurPremierEcran({
+      titre: "Il manque une information",
+      message: "Écris l'adresse du serveur et l'identifiant.",
+      action: "Remplis les deux champs, puis réessaie.",
+    });
+    return Promise.resolve(false);
+  }
+
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Test en cours…";
+  }
+  const rendreBouton = () => {
+    if (bouton) {
+      bouton.disabled = false;
+      bouton.textContent = "Tester la connexion";
+    }
+  };
+  return eel.test_ssh_connection(hote, utilisateur, port, auth, motDePasse, cle)()
+    .then(resultat => {
+      if (resultat && resultat.ok) {
+        afficherConnexionReussie(resultat);
+        // Une phrase sur la cle doit rester lisible : on attend « Continuer ».
+        if (!resultat.key_message && !resultat.key_error) {
+          planifierFinPremierEcran();
+        }
+        return true;
+      }
+      afficherErreurPremierEcran(resultat || {});
+      return false;
+    })
+    .catch(() => {
+      afficherErreurPremierEcran({
+        titre: "Test impossible",
+        message: "Le test de connexion n'a pas pu se lancer.",
+        action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+      });
+      return false;
+    })
+    .finally(rendreBouton);
+}
+
+// Au demarrage : premier ecran seulement si aucun serveur n'est enregistre.
+function demarrerPremierEcran(state) {
+  if (premierEcranNecessaire(state)) {
+    afficherPremierEcran(state);
+    return;
+  }
+  masquerPremierEcran();
+}
+
 /* ─── Sante de la suite (centre de controle) ─── */
 
 const HEALTH_STATE_LABELS = {
@@ -1198,6 +3236,7 @@ const NOTIFY_FORMAT_DETAILS = {
 
 // Les trois facons d'exposer les applications, dans l'ordre de la maquette.
 const EXPOSITION_CHOICES = [
+  ["local-only", "Local (serveur seulement)"],
   ["local", "Réseau local (HTTP)"],
   ["https-local", "HTTPS local (certificat maison)"],
   ["domaine", "Nom de domaine"],
@@ -1330,6 +3369,8 @@ function resetHealthPanel(texte) {
     lu.className = "health-last" + (texte.startsWith("Lecture impossible") ? " health-last--blocked" : "");
   }
   lastHealthReport = null;
+  simpleUnknownMessage = texte;
+  renderSimpleMode(null);
   renderGlobalState(null);
   resetHealthCards();
 }
@@ -1502,6 +3543,8 @@ function renderHealthReport(rapport) {
   resume.textContent = HEALTH_STATE_LABELS[rapport.state] || rapport.label_state || rapport.state;
   renderGlobalState(rapport);
   renderBetaApps(rapport);
+  // Le mode simple reprend ce rapport tel quel : aucune lecture en plus.
+  renderSimpleMode(rapport);
   if (lu) {
     const heure = rapport.generated_at ? rapport.generated_at.slice(11, 19) : "";
     lu.textContent = `${rapport.summary || ""}${heure ? ` (lu a ${heure})` : ""}`;
@@ -1533,6 +3576,8 @@ async function refreshHealthPanel() {
     resume.className = "badge health-summary";
     resume.textContent = "Lecture...";
   }
+  simpleUnknownMessage = "Lecture de l'état en cours…";
+  renderSimpleMode(null);
   const lu = document.getElementById("healthLastRead");
   if (lu) lu.textContent = "Lecture des controles...";
 
@@ -1551,6 +3596,7 @@ async function refreshHealthPanel() {
   }
   lastHealthReport = rapport;
   renderHealthReport(rapport);
+  if (document.body.classList.contains("mode-simple")) refreshSimpleRepairs();
 }
 
 /* ─── Canal beta : commit deploye et etat des cinq apps ─── */
@@ -1560,6 +3606,9 @@ let betaStatusLoaded = false;
 
 function resetBetaCard() {
   betaStatusLoaded = false;
+  simpleChannels = null;
+  setSimpleChannel("");
+  renderSimpleVersions();
   const badge = document.getElementById("betaStateBadge");
   if (badge) {
     badge.className = "badge maintenance-badge";
@@ -1614,6 +3663,9 @@ async function refreshBetaStatus() {
   }
   if (!etat || etat.error) {
     const message = (etat && etat.error) || "Lecture impossible.";
+    simpleChannels = null;
+    setSimpleChannel("");
+    renderSimpleVersions();
     setActionCard("healthBetaValue", "healthBetaDetail", "Indisponible", message);
     maintenanceSet("betaCommit", "Commit d\u00e9ploy\u00e9 : " + message);
     if (badge) {
@@ -1624,6 +3676,8 @@ async function refreshBetaStatus() {
   }
   betaStatusLoaded = true;
   const actif = Number(etat.beta_containers) > 0;
+  setSimpleChannelsFromStatus(etat);
+  setSimpleChannel(actif ? "bêta" : "stable");
   setActionCard(
     "healthBetaValue", "healthBetaDetail",
     actif ? "B\u00eata active" : "Stable",
@@ -1816,6 +3870,12 @@ function noteModeInstallation() {
       "certificat restent à ta charge."
     );
   }
+  if (expositionMode === "https-local") {
+    return (
+      "HTTPS local : le serveur fabrique et renouvelle le certificat. " +
+      "Le certificat de l'établissement ci-dessous est facultatif."
+    );
+  }
   const entree = document.getElementById("healthConfig-FABSUITE_DOMAINE");
   const domaine = entree ? (entree.value || "").trim() : "";
   if (domaine) {
@@ -1836,9 +3896,128 @@ function appliquerModeInstallation() {
     bouton.setAttribute("aria-pressed", actif ? "true" : "false");
   });
   montrerBloc(document.getElementById("healthConfigDomaineBloc"), expositionMode === "domaine");
+  montrerBloc(
+    document.getElementById("healthConfigTlsCustom"),
+    expositionMode === "https-local"
+  );
   montrerBloc(document.getElementById("healthConfigOidcFields"), connexionMode === "sso");
   const note = document.getElementById("healthConfigModeNote");
   if (note) note.textContent = noteModeInstallation();
+}
+
+/** Certificat de l'établissement : deux fichiers envoyés au serveur.
+ *  La clé part par SFTP et n'est jamais lue, affichée ni journalisée. */
+function appendCustomTlsField(zone) {
+  const bloc = document.createElement("div");
+  bloc.className = "health-config-field health-mode-block";
+  bloc.id = "healthConfigTlsCustom";
+
+  const titre = document.createElement("div");
+  titre.className = "health-config-key mt-2";
+  titre.textContent =
+    "Certificat de l'établissement (facultatif) : remplace le certificat fabriqué par le serveur.";
+  bloc.appendChild(titre);
+
+  [
+    ["cert", "Certificat (PEM)", "healthTlsCertPath"],
+    ["key", "Clé privée (PEM)", "healthTlsKeyPath"],
+  ].forEach(([genre, libelle, id]) => {
+    const groupe = document.createElement("div");
+    groupe.className = "health-config-field";
+    const etiquette = document.createElement("label");
+    etiquette.textContent = libelle;
+    etiquette.htmlFor = id;
+    const entree = document.createElement("input");
+    entree.className = "form-control form-control-sm";
+    entree.id = id;
+    entree.type = "text";
+    entree.autocomplete = "off";
+    entree.placeholder = "Chemin sur ce poste";
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "btn btn-outline-secondary btn-sm mt-1";
+    bouton.textContent = "Choisir le fichier";
+    bouton.addEventListener("click", async () => {
+      try {
+        const reponse = await eel.choose_tls_file(genre)();
+        if (reponse && reponse.path) entree.value = reponse.path;
+        else if (reponse && reponse.error) {
+          show_alert("Fichier non choisi", reponse.error);
+        }
+      } catch (e) {
+        show_alert("Fichier non choisi", "Erreur : " + e);
+      }
+    });
+    groupe.append(etiquette, entree, bouton);
+    bloc.appendChild(groupe);
+  });
+
+  const aide = document.createElement("div");
+  aide.className = "health-config-key";
+  aide.textContent =
+    "Le certificat et sa clé doivent aller ensemble. Ils sont envoyés au serveur, " +
+    "puis Caddy les utilise. La clé n'est jamais affichée ni écrite dans le journal.";
+  bloc.appendChild(aide);
+
+  const importer = document.createElement("button");
+  importer.type = "button";
+  importer.className = "btn btn-outline-primary btn-sm mt-1";
+  importer.id = "healthTlsImport";
+  importer.textContent = "Installer et activer ce certificat";
+  importer.addEventListener("click", async () => {
+    const cert = document.getElementById("healthTlsCertPath");
+    const key = document.getElementById("healthTlsKeyPath");
+    const resultat = document.getElementById("healthTlsImportResult");
+    const certPath = cert ? (cert.value || "").trim() : "";
+    const keyPath = key ? (key.value || "").trim() : "";
+    if (!certPath || !keyPath) {
+      show_alert(
+        "Fichiers manquants",
+        "Choisis le certificat et sa clé privée avant d'installer."
+      );
+      return;
+    }
+    importer.disabled = true;
+    importer.textContent = "Envoi en cours…";
+    if (resultat) {
+      resultat.className = "health-config-key mt-1";
+      resultat.textContent = "Envoi du certificat au serveur…";
+    }
+    try {
+      const reponse = await eel.import_tls_certificate(certPath, keyPath)();
+      if (!reponse || reponse.ok === false) {
+        if (resultat) {
+          resultat.className = "health-config-key mt-1 text-danger";
+          resultat.textContent = (reponse && reponse.error) || "L'import a échoué.";
+        }
+        return;
+      }
+      if (resultat) {
+        resultat.className = "health-config-key mt-1";
+        resultat.textContent =
+          (reponse.message || "Le certificat est installé.") +
+          (reponse.fingerprint ? " Empreinte : " + reponse.fingerprint : "");
+      }
+      refreshSimpleSetup();
+      if (typeof refreshHealthPanel === "function") refreshHealthPanel();
+    } catch (e) {
+      if (resultat) {
+        resultat.className = "health-config-key mt-1 text-danger";
+        resultat.textContent = "Erreur : " + e;
+      }
+    } finally {
+      importer.disabled = false;
+      importer.textContent = "Installer et activer ce certificat";
+    }
+  });
+  bloc.appendChild(importer);
+
+  const resultat = document.createElement("div");
+  resultat.className = "health-config-key mt-1";
+  resultat.id = "healthTlsImportResult";
+  bloc.appendChild(resultat);
+
+  zone.appendChild(bloc);
 }
 
 /** Ligne « Connexion » et bande « Exposition » de la fenetre de configuration. */
@@ -1939,7 +4118,10 @@ function openHealthConfig(mode, options) {
   if (choix.exposition) expositionMode = choix.exposition;
   expositionTouched = false;
 
-  if (config.modes) appendModeChooser(zone);
+  if (config.modes) {
+    appendModeChooser(zone);
+    appendCustomTlsField(zone);
+  }
 
   // Les champs OIDC vivent dans un bloc : « Compte local » le masque sans
   // retirer les valeurs deja saisies.
@@ -3572,12 +5754,20 @@ function applyBackendState(state) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  simpleNotifyInit();
 
   // Chargement de l'etat Python sans bloquer l'initialisation : les boutons
   // restent utilisables meme si le backend repond lentement ou pas du tout.
   eel.get_state()()
-    .then(applyBackendState)
-    .catch((e) => console.error("Failed to load state:", e));
+    .then((state) => {
+      applyBackendState(state);
+      demarrerPremierEcran(state);
+    })
+    .catch((e) => {
+      console.error("Failed to load state:", e);
+      // Etat illisible : mieux vaut demander le serveur que rester muet.
+      demarrerPremierEcran(null);
+    });
 
   // Voyant de copie hors-site : lecture locale, sans SSH.
   refreshOffsiteState();
@@ -3818,6 +6008,130 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   resetMaintenanceDisplay();
   setMaintenanceTab("apps");
+
+  // Mode simple : choix memorise, bascule sans rechargement. Le mode simple
+  // est affiche par defaut tant que l'interface avancee n'a pas ete choisie.
+  const simpleBox = document.getElementById("simpleAdvanced");
+  if (simpleBox) {
+    simpleBox.addEventListener("change", e => setInterfaceMode(e.target.checked, true));
+  }
+  const sidebarBox = document.getElementById("sidebarAdvanced");
+  if (sidebarBox) {
+    sidebarBox.addEventListener("change", e => setInterfaceMode(e.target.checked, true));
+  }
+  const simpleUpdateBtn = document.getElementById("simpleUpdate");
+  if (simpleUpdateBtn) simpleUpdateBtn.addEventListener("click", runSimpleUpdate);
+  const simpleBackupBtn = document.getElementById("simpleBackup");
+  if (simpleBackupBtn) simpleBackupBtn.addEventListener("click", runSimpleBackup);
+  const simpleInstallBtn = document.getElementById("simpleInstallUpdate");
+  if (simpleInstallBtn) {
+    simpleInstallBtn.addEventListener("click", runSimpleInstallUpdate);
+  }
+  const simpleCopyBtn = document.getElementById("simpleCopyAddresses");
+  if (simpleCopyBtn) simpleCopyBtn.addEventListener("click", copierAdresses);
+  const simpleHttpsToHttpBtn = document.getElementById("simpleHttpsToHttp");
+  if (simpleHttpsToHttpBtn) {
+    simpleHttpsToHttpBtn.addEventListener("click", revenirHttpLocal);
+  }
+  const shortcutCreateBtn = document.getElementById("simpleShortcutCreate");
+  if (shortcutCreateBtn) {
+    shortcutCreateBtn.addEventListener("click", creerRaccourciBureau);
+  }
+  const shortcutLaterBtn = document.getElementById("simpleShortcutLater");
+  if (shortcutLaterBtn) shortcutLaterBtn.addEventListener("click", plusTardRaccourci);
+  const simpleStatusBtn = document.getElementById("simpleStatusAction");
+  if (simpleStatusBtn) {
+    simpleStatusBtn.addEventListener("click", () => {
+      const cible = document.getElementById("simpleInstallUpdate");
+      if (cible && cible.scrollIntoView) cible.scrollIntoView({ block: "center" });
+      if (cible && cible.focus) cible.focus();
+    });
+  }
+  Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
+    const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleMarquerChoixTouche();
+        renderSimpleSetup();
+      });
+    }
+  });
+  ["simpleAuthLocal", "simpleSsoRadio"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleMarquerChoixTouche();
+        renderSimpleSetup();
+      });
+    }
+  });
+  renderSimpleSetup();
+  renderSimpleAddresses();
+  const simpleJournalBtn = document.getElementById("simpleJournalToggle");
+  if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
+
+  // Premier ecran : deux choix, connexion testee, guide pas a pas.
+  const firstRunHasServer = document.getElementById("firstRunHasServer");
+  if (firstRunHasServer) {
+    firstRunHasServer.addEventListener("click", () => {
+      masquerErreurPremierEcran();
+      afficherVuePremierEcran("firstRunConnect");
+    });
+  }
+  const firstRunNoServer = document.getElementById("firstRunNoServer");
+  if (firstRunNoServer) {
+    firstRunNoServer.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunTutorial")
+    );
+  }
+  const firstRunConnectBack = document.getElementById("firstRunConnectBack");
+  if (firstRunConnectBack) {
+    firstRunConnectBack.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunChoice")
+    );
+  }
+  const firstRunTutorialBack = document.getElementById("firstRunTutorialBack");
+  if (firstRunTutorialBack) {
+    firstRunTutorialBack.addEventListener("click", () =>
+      afficherVuePremierEcran("firstRunChoice")
+    );
+  }
+  const firstRunTutorialContinue = document.getElementById("firstRunTutorialContinue");
+  if (firstRunTutorialContinue) {
+    firstRunTutorialContinue.addEventListener("click", () => {
+      // L'adresse notee a l'etape 4 evite de la retaper.
+      const notee = document.getElementById("tutorialHost");
+      const champHote = document.getElementById("firstRunHost");
+      if (notee && champHote && notee.value.trim()) {
+        champHote.value = notee.value.trim();
+      }
+      masquerErreurPremierEcran();
+      afficherVuePremierEcran("firstRunConnect");
+    });
+  }
+  const firstRunForm = document.getElementById("firstRunForm");
+  if (firstRunForm) {
+    firstRunForm.addEventListener("submit", evenement => {
+      evenement.preventDefault();
+      testerConnexionPremierEcran();
+    });
+  }
+  const firstRunAuthKey = document.getElementById("firstRunAuthKey");
+  if (firstRunAuthKey) {
+    firstRunAuthKey.addEventListener("change", () =>
+      choisirMethodePremierEcran("key")
+    );
+  }
+  const firstRunAuthPassword = document.getElementById("firstRunAuthPassword");
+  if (firstRunAuthPassword) {
+    firstRunAuthPassword.addEventListener("change", () =>
+      choisirMethodePremierEcran("password")
+    );
+  }
+  const firstRunContinue = document.getElementById("firstRunContinue");
+  if (firstRunContinue) firstRunContinue.addEventListener("click", terminerPremierEcran);
+  setInterfaceMode(simpleStorageRead() === "1", false);
+  renderSimpleJournal();
 
   // Initial UI state
   showView("sante");

@@ -22,9 +22,17 @@ SONDES = (
     "tests/test_tls_access.py",
     "FabHome/tests/test_tls_access.py",
 )
-# tests/test_beta_channel.py lie des sockets UNIX temporaires (pas d'ecoute
-# reseau) pour verifier le choix du demon Docker.
-AUTRES_BINDS = ("tests/e2e/support.py", "tests/test_beta_channel.py")
+# tests/test_beta_channel.py et tests/test_audit_docker_socket.py lient des
+# sockets UNIX temporaires (pas d'ecoute reseau) pour verifier le choix du
+# demon Docker et le repli de l'audit.
+AUTRES_BINDS = (
+    "tests/e2e/support.py",
+    "tests/test_beta_channel.py",
+    "tests/test_audit_docker_socket.py",
+    # tools/gui_capture/capture_gui.py prend un port libre sur 127.0.0.1
+    # pour servir web/ au navigateur des captures Playwright.
+    "tools/gui_capture/capture_gui.py",
+)
 
 DOSSIERS_IGNORES = {".git", ".venv", "node_modules", "__pycache__",
                     ".mission", "artifacts", "captures"}

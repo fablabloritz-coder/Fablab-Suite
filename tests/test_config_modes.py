@@ -179,10 +179,10 @@ class ConfigModesRenduTest(unittest.TestCase):
             )
         cls.scenarios = json.loads(proc.stdout)["scenarios"]
 
-    def test_trois_boutons_un_seul_actif(self):
+    def test_quatre_boutons_un_seul_actif(self):
         fenetre = self.scenarios["domaine_compte_local"]
 
-        self.assertEqual(fenetre["boutons"], 3)
+        self.assertEqual(fenetre["boutons"], 4)
         self.assertEqual(fenetre["actifs"], ["domaine"])
 
     def test_le_champ_domaine_n_apparait_qu_en_mode_domaine(self):

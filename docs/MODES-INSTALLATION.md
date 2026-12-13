@@ -92,8 +92,9 @@ et pas seulement le domaine :
 
 | `FABSUITE_EXPOSITION` | Bouton de la fenêtre | Champs affichés |
 |---|---|---|
-| `local` | Réseau local (HTTP) | Aucun champ de domaine, aucun champ OIDC hors SSO |
-| `https-local` | HTTPS local (certificat maison) | Idem, avec `TLS_*` à régler à la main |
+| `local-only` | Local (serveur seulement) | Aucun champ de domaine, aucun champ OIDC hors SSO. Les ports ne sont publiés que sur `127.0.0.1` |
+| `local` | Réseau, sans chiffrement (HTTP) | Aucun champ de domaine, aucun champ OIDC hors SSO. Les ports restent ouverts sur toutes les interfaces |
+| `https-local` | Chiffré (HTTPS local) | Idem, avec `TLS_*` à régler à la main |
 | `domaine` | Nom de domaine | Champ « Domaine public des applications » et aperçu des cinq adresses |
 
 Règles, pour éviter les surprises :
@@ -235,7 +236,8 @@ encore manuel.** Aujourd'hui :
 
 - la fenêtre « Centre de contrôle — configuration » pose les deux questions et
   écrit le fichier : « Connexion » (liste : Compte local, SSO OIDC) et
-  « Exposition » (trois boutons : Réseau local, HTTPS local, Nom de domaine).
+  « Exposition » (quatre boutons : Local serveur seulement, Réseau HTTP,
+  HTTPS local, Nom de domaine).
   Elle écrit `FABSUITE_EXPOSITION`, `FABSUITE_OIDC_ENABLED` et, en mode
   domaine, `FABSUITE_DOMAINE` ;
 - `./fabsuite-ubuntu.sh install` installe la suite sans poser aucune de ces deux
