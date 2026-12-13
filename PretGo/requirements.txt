@@ -3,5 +3,5 @@ flask
 waitress
 apscheduler==3.11.3
 pronotepy>=2.15.7,<3
-requests>=2.31,<3
+requests>=2.34.2,<3
 pycryptodome>=3.19,<4
