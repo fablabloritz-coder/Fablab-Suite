@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.47)
+# Captures — centre de contrôle (GUI 2.48)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -48,6 +48,10 @@ figées, avec les mêmes textes que le backend.
 | `avant-compte-admin-code2-390.png` | Le même message nu sur téléphone (390 px). |
 | `apres-compte-admin-code2-1440.png` | Après 2.47 : cause probable (suite_admin.py plus ancien), commande, code, 15 dernières lignes, version du helper, et bouton « Afficher la sortie complète ». |
 | `apres-compte-admin-code2-390.png` | Après 2.47 sur téléphone : le même détail reste lisible, la zone de copie s'ouvre sous le message. |
+| `apres-compte-admin-docker-succes-1440.png` | Après 2.48 : le compte SSH ne peut pas écrire, Docker en root a changé les cinq comptes. Les cinq apps et leur version, « Méthode : Docker (conteneur root jetable, image …) », le mot de passe affiché une fois. |
+| `apres-compte-admin-docker-succes-390.png` | Le même succès sur téléphone (390 px). |
+| `apres-compte-admin-docker-echec-1440.png` | Après 2.48 : ni écriture hôte ni Docker utilisable. La carte nomme la cause, chaque dossier avec son propriétaire, l'action `sudo chown -R` ou le groupe docker, et ouvre la sortie complète. |
+| `apres-compte-admin-docker-echec-390.png` | Le même échec sur téléphone : cause, dossiers et action restent lisibles. |
 | `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
 | `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
 | `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |

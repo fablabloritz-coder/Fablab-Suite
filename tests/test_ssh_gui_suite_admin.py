@@ -400,6 +400,43 @@ class SuiteAdminBackendTest(unittest.TestCase):
             '"password": "***"',
         )
 
+    def test_la_methode_docker_est_lue_dans_la_sortie(self):
+        sortie = (
+            "[suite-admin] Méthode : Docker (conteneur root jetable, image "
+            "fabhome), car le compte SSH ne peut pas écrire dans les dossiers "
+            "de données.\n" + SORTIE_OK
+        )
+
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            sortie, 0
+        )
+
+        self.assertTrue(resultat["ok"])
+        self.assertIn("Docker", resultat["method"])
+        self.assertEqual(resultat["password"], "genere-Secret_123")
+
+    def test_un_docker_absent_est_nomme_sans_code_nu(self):
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            "[suite-admin] ERREUR: le compte SSH ne peut pas écrire dans les "
+            "dossiers de données, et docker est absent.\n"
+            "[suite-admin] ACTION: un administrateur doit lancer « sudo chown "
+            "-R steven:steven <dossier> ». Rien n'a été modifié.",
+            1,
+        )
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("docker est absent", resultat["error"])
+        self.assertIn("sudo chown", resultat["error"])
+        self.assertNotIn("La commande a échoué (code 1).", resultat["error"])
+
+    def test_une_erreur_de_droits_nomme_le_chown(self):
+        cause = fabsuite_ssh_gui.FabSuiteBackend._suite_admin_cause(
+            "Permission denied: /srv/FabHome/data/admin_auth.json"
+        )
+
+        self.assertIn("Docker", cause)
+        self.assertIn("sudo chown", cause)
+
     def test_un_suite_admin_a_jour_n_est_pas_renvoye(self):
         backend = fabsuite_ssh_gui.FabSuiteBackend()
         backend._remote_helper_state = lambda dossier: {

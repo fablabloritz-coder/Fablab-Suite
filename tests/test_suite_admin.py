@@ -270,6 +270,43 @@ class JsonResetTest(unittest.TestCase):
             check_password_hash(donnees["password_hash"], "nouveau-pass")
         )
 
+    def test_un_fichier_reecrit_garde_son_proprietaire(self):
+        # Docker tourne en root : sans chown, admin_auth.json reste 0600 et
+        # appartient a root. L'application, qui tourne en `app`, ne peut plus
+        # le lire. Le fichier doit revenir a son proprietaire d'origine.
+        appels = []
+
+        def noter(chemin, uid, gid):
+            appels.append((str(chemin), uid, gid))
+
+        with mock.patch("suite_admin.os.chown", side_effect=noter):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertEqual(resultat["session_version"], 1)
+        info = self.path.stat()
+        cibles = [appel for appel in appels if appel[0] == str(self.path)]
+        self.assertTrue(cibles)
+        self.assertEqual(cibles[-1][1:], (info.st_uid, info.st_gid))
+        noms = {Path(appel[0]).name for appel in appels}
+        self.assertIn("audit.log", noms)
+        self.assertTrue(any(nom.startswith("admin_auth.json.bak-") for nom in noms))
+
+    def test_un_compte_cree_reprend_le_proprietaire_du_dossier(self):
+        self.path.unlink()
+        appels = []
+        with mock.patch(
+            "suite_admin.os.chown",
+            side_effect=lambda chemin, uid, gid: appels.append((str(chemin), uid, gid)),
+        ):
+            suite_admin._reset_json(self.root, "fabhome", "nouveau-pass", True, False)
+
+        dossier = self.path.parent.stat()
+        cibles = [appel for appel in appels if appel[0] == str(self.path)]
+        self.assertTrue(cibles)
+        self.assertEqual(cibles[-1][1:], (dossier.st_uid, dossier.st_gid))
+
     def test_generate_json_exige_show_password(self):
         code, _, erreur = self._run(
             [
