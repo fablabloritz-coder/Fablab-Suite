@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.21.0",
+      "date": "2026-12-13",
+      "title": "Une seule connexion pour les cinq applications",
+      "notes": [
+        "Le cookie admin commun de la suite ouvre aussi FabInventory ; la connexion avec le compte admin FabInventory ouvre les quatre autres applications.",
+        "La déconnexion et la réinitialisation du compte admin ferment les cinq sessions.",
+        "Un autre compte administrateur FabInventory reste local à FabInventory."
+      ]
+    },
+    {
       "version": "2.20.0",
       "date": "2026-12-13",
       "title": "Un seul rôle : administrateur",

@@ -6,6 +6,32 @@ action imperative.
 
 ---
 
+## 2026-12-13 — Une seule connexion admin pour les cinq applications
+
+**Objectif** : en administration locale (sans SSO), se connecter sur une des cinq applications ouvre les quatre autres, sans ressaisir le mot de passe. Une déconnexion les ferme toutes. Une réinitialisation du compte admin révoque les sessions partout.
+
+**Fait**
+- `fabsuite_core/auth.py` (5 copies identiques) gagne une session admin partagée : un cookie signé `fabsuite_suite_admin_<clé>` (HMAC-SHA256, clé dérivée de `FABSUITE_SESSION_SECRET`). Le nom porte les 10 premiers caractères de la clé : stable et bêta, qui partagent le même hôte, ne s'écrasent pas le cookie.
+- Le cookie ne remplace pas les cookies Flask : il porte seulement l'identité admin (`u`), la version de session de chaque application (`v`), le changement de mot de passe obligatoire (`m`), l'émission (`iat`), la dernière activité (`l`) et un nonce. Aucun mot de passe, aucun hash.
+- Chaque application vérifie **sa** version : `session_version` de son `admin_auth.json`, `auth_epoch` de la base pour FabInventory. Une application jamais visitée depuis la connexion est liée à la version 0 ; si elle a déjà été réinitialisée (version > 0), le cookie est refusé. Une version qui ne correspond plus supprime le cookie : les cinq se déconnectent.
+- Déconnexion : `session.clear()` plus suppression du cookie commun, dans les cinq applications. Une session locale marquée sans cookie commun est fermée à la requête suivante.
+- Durée : inactivité `FABSUITE_SESSION_IDLE_MINUTES` (120 min) et plafond absolu `FABSUITE_SHARED_SESSION_HOURS` (12 h, 0 désactive). `HttpOnly`, `SameSite=Lax`, `Secure` dès que la requête est HTTPS. Niveau 3 : `FABSUITE_SHARED_SESSION_DOMAIN` (déduit de `FABSUITE_DOMAINE`/`TLS_DOMAIN` par le helper) pour couvrir les cinq noms.
+- Changement de mot de passe obligatoire : le drapeau du cookie **et** celui du fichier local de l'application sont appliqués. Changer d'application ne contourne donc pas le changement.
+- FabInventory : le cookie commun ouvre son administration (rôle admin, epoch courant). La connexion avec le compte `admin` FabInventory pose le cookie commun ; un autre administrateur FabInventory reste local. Sa déconnexion supprime le cookie commun.
+- SSO inchangé : un parcours FabDesk ne pose ni ne lit le cookie commun ; le mode SSO garde le comportement application par application.
+- Verrouillage après 5 échecs : reste par application et par IP. Un compteur partagé serait plus strict, mais il demanderait un fichier commun inscriptible par les cinq conteneurs ; le besoin n'est pas démontré.
+- Déploiement : `FABSUITE_SESSION_SECRET` généré par `fabsuite-ubuntu.sh`, transmis aux cinq services Compose (racine et par application), secret propre à la bêta (`fabsuite_beta.py`). Sans la variable, rien ne change.
+- Tests : `tests/test_session_partagee.py` (21 tests : partage, liaison de version, révocation, déconnexion, signature, falsification, deux canaux, inactivité, plafond, changement forcé, SSO, Secure) et 4 tests dans `FabInventory/tests/test_session_isolation.py`.
+- Versions : FabHome 1.43.0, Fabtrack 2.26.0, PretGo 1.36.0, FabBoard 3.22.0, FabInventory 2.21.0. Notes et changelogs générés.
+
+**Limite assumée**
+- Aucun déploiement réel à cinq conteneurs n'a été lancé : le partage est prouvé par deux applications Flask de test sur le même hôte. Le comportement derrière Caddy (niveau 2 et niveau 3) reste à confirmer sur `servlefchr`.
+- Une copie volée du cookie reste valide jusqu'à l'expiration : la déconnexion supprime le cookie du navigateur, pas les copies. Le plafond de 12 h et la réinitialisation du compte admin bornent le risque (voir `SECURITY.md`).
+- Le changement de mot de passe reste par application : chaque `admin_auth.json` est distinct. Après un reset, chaque application redemande son propre changement ; le cookie commun supprime les cinq connexions, pas les cinq changements imposés.
+
+**Prochaine action** : sur `servlefchr`, mettre à jour, vérifier que `FABSUITE_SESSION_SECRET` est présent dans `.env`, puis se connecter une fois et ouvrir les quatre autres applications.
+
+
 ## 2026-12-13 — GUI 2.48 : la carte « Compte admin » passe par Docker quand le compte SSH n'a pas sudo
 
 **Objectif** : la carte 2.47 montre enfin la vraie sortie, et le vrai problème apparaît sur `servlefchr` : les cinq dossiers de données appartiennent à root (écrits par les conteneurs), le compte SSH `steven` n'a aucun sudo, et la base FabInventory est en lecture seule. La réinitialisation côté hôte ne pouvait donc jamais marcher.

@@ -655,6 +655,16 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.26.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de Fabtrack ouvre aussi FabHome, PretGo, FabBoard et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
 ### v2.25.0 — 2026-12-13
 
 #### Postes de comptoir

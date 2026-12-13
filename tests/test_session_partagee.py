@@ -1,0 +1,388 @@
+"""Session admin partagée entre les applications (administration locale).
+
+Avec ``FABSUITE_SESSION_SECRET``, les applications signent un même cookie
+commun : se connecter sur l'une ouvre les autres, une déconnexion les ferme
+toutes, et une réinitialisation du compte admin révoque le cookie périmé sur
+chaque application (version de session propre à chacune).
+
+Sans la variable, rien ne change : chaque application garde son cookie.
+"""
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FABHOME = os.path.join(ROOT, "FabHome")
+sys.path.insert(0, FABHOME)
+try:
+    import fabsuite_core.auth as auth  # noqa: E402
+    from fabsuite_core.auth import admin_required, init_admin_auth  # noqa: E402
+finally:
+    try:
+        sys.path.remove(FABHOME)
+    except ValueError:
+        pass
+
+from flask import Flask  # noqa: E402
+
+ENV = "FABSUITE_SESSION_SECRET"
+HOURS_ENV = "FABSUITE_SHARED_SESSION_HOURS"
+SHARED = "secret-partage-suite-de-test-0123456789abcdef"
+
+
+def _make_app(tmpdir, app_name, base_secret=SHARED, must_change=False):
+    app = Flask(__name__)
+    app.secret_key = base_secret
+    app.config["TESTING"] = True
+
+    @app.route("/secret")
+    @admin_required
+    def secret():
+        return "ok"
+
+    init_admin_auth(app, data_dir=tmpdir, app_name=app_name)
+    path = os.path.join(tmpdir, "admin_auth.json")
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    data["must_change_password"] = must_change
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+    return app
+
+
+class SharedSessionTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp_a = tempfile.TemporaryDirectory()
+        self._tmp_b = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_a.cleanup)
+        self.addCleanup(self._tmp_b.cleanup)
+        self.patch = patch.dict(os.environ, {ENV: SHARED, HOURS_ENV: ""})
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.a = _make_app(self._tmp_a.name, "appatest")
+        self.b = _make_app(self._tmp_b.name, "appbtest")
+
+    # ── Utilitaires ────────────────────────────────────────────────────────
+
+    def _login(self, app, password="1234"):
+        client = app.test_client()
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": password}
+        )
+        self.assertEqual(response.status_code, 302)
+        return client
+
+    def _shared_value(self, client):
+        cookie = client.get_cookie(auth.shared_session_cookie_name())
+        self.assertIsNotNone(cookie, "le cookie commun doit être posé")
+        return cookie.value
+
+    def _send(self, app, value, path="/secret"):
+        client = app.test_client()
+        client.set_cookie(auth.shared_session_cookie_name(), value)
+        return client, client.get(path)
+
+    def _payload(self, client):
+        return auth.decode_shared_session(self._shared_value(client))
+
+    def _mint(self, payload):
+        return auth.encode_shared_session(payload)
+
+    def _bump(self, tmpdir):
+        path = os.path.join(tmpdir, "admin_auth.json")
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = int(data.get("session_version", 0)) + 1
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+
+    def _deleted(self, response):
+        for header in response.headers.getlist("Set-Cookie"):
+            if header.startswith(auth.shared_session_cookie_name()):
+                return "=;" in header or "Max-Age=0" in header
+        return False
+
+    # ── Partage ────────────────────────────────────────────────────────────
+
+    def test_le_meme_nom_de_cookie_pour_les_deux_applications(self):
+        self.assertTrue(auth.shared_session_cookie_name())
+        self.assertEqual(
+            self.a.config["SESSION_COOKIE_NAME"],
+            "fabsuite_appatest_session",
+        )
+        self.assertEqual(
+            self.b.config["SESSION_COOKIE_NAME"],
+            "fabsuite_appbtest_session",
+        )
+
+    def test_connexion_sur_a_ouvre_b_sans_mot_de_passe(self):
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        self.assertEqual(payload["u"], "admin")
+        self.assertEqual(payload["v"], {"appatest": 0})
+
+        _client_b, response = self._send(self.b, self._shared_value(client_a))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, b"ok")
+
+    def test_b_lie_sa_propre_version_dans_le_cookie(self):
+        client_a = self._login(self.a)
+        client_b, response = self._send(self.b, self._shared_value(client_a))
+        self.assertEqual(response.status_code, 200)
+        payload = self._payload(client_b)
+        self.assertEqual(payload["v"], {"appatest": 0, "appbtest": 0})
+
+    def test_deconnexion_sur_a_ferme_b(self):
+        client_a = self._login(self.a)
+        valeur = self._shared_value(client_a)
+        client_b, avant = self._send(self.b, valeur)
+        self.assertEqual(avant.status_code, 200)
+
+        sortie = client_a.get("/admin/logout")
+        self.assertEqual(sortie.status_code, 302)
+        self.assertTrue(self._deleted(sortie))
+        # Le navigateur a supprimé le cookie commun pour tout l'hôte.
+        self.assertIsNone(client_a.get_cookie(auth.shared_session_cookie_name()))
+
+        client_b.delete_cookie(auth.shared_session_cookie_name())
+        apres = client_b.get("/secret")
+        self.assertEqual(apres.status_code, 302)
+        with client_b.session_transaction() as local:
+            self.assertNotIn("admin_logged_in", local)
+
+    def test_copie_du_cookie_reste_valide_jusqu_a_expiration(self):
+        """Une copie volée survit à la déconnexion : d'où la durée limitée.
+
+        La déconnexion supprime le cookie du navigateur ; un attaquant qui en
+        garde une copie reste connecté jusqu'à l'expiration absolue. Le reset
+        du compte admin (version de session) est la révocation immédiate.
+        """
+        client_a = self._login(self.a)
+        copie = self._shared_value(client_a)
+        client_a.get("/admin/logout")
+
+        _client_b, response = self._send(self.b, copie)
+        self.assertEqual(response.status_code, 200)
+
+    def test_cookie_absent_ferme_une_session_locale_marquee(self):
+        client = self.b.test_client()
+        own = self.b.secret_key
+        probe = Flask("probe")
+        probe.secret_key = own
+        serializer = probe.session_interface.get_signing_serializer(probe)
+        value = serializer.dumps(
+            {
+                "admin_logged_in": True,
+                "fabsuite_shared_admin": True,
+                "admin_username": "admin",
+            }
+        )
+        client.set_cookie("fabsuite_appbtest_session", value)
+        response = client.get("/secret")
+        self.assertEqual(response.status_code, 302)
+        with client.session_transaction() as local:
+            self.assertNotIn("admin_logged_in", local)
+
+    # ── Révocation ─────────────────────────────────────────────────────────
+
+    def test_reset_de_b_revoque_le_cookie_partage(self):
+        client_a = self._login(self.a)
+        client_b, avant = self._send(self.b, self._shared_value(client_a))
+        self.assertEqual(avant.status_code, 200)
+
+        self._bump(self._tmp_b.name)
+
+        client_b2, apres = self._send(self.b, self._shared_value(client_a))
+        self.assertEqual(apres.status_code, 302)
+        self.assertIn("/admin/login", apres.headers["Location"])
+        self.assertTrue(self._deleted(apres))
+        with client_b2.session_transaction() as local:
+            self.assertNotIn("admin_logged_in", local)
+
+    def test_reset_avant_la_premiere_visite_refuse_le_cookie(self):
+        """Une application réinitialisée n'a aucune version dans le cookie."""
+        self._bump(self._tmp_b.name)
+        client_a = self._login(self.a)
+        _client_b, response = self._send(self.b, self._shared_value(client_a))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_nouvelle_connexion_apres_reset_ouvre_les_deux(self):
+        self._bump(self._tmp_b.name)
+        client_a = self._login(self.a)
+        client_b, response = self._send(self.b, self._shared_value(client_a))
+        self.assertEqual(response.status_code, 302)
+
+        client_b_login = self._login(self.b)
+        # b a sa propre session ; le cookie qu'il pose contient sa version.
+        client_b2, response = self._send(
+            self.b, self._shared_value(client_b_login)
+        )
+        self.assertEqual(response.status_code, 200)
+
+    # ── Signature et périmètre du secret ───────────────────────────────────
+
+    def test_cookie_signature_par_une_autre_cle_refuse(self):
+        client_a = self._login(self.a)
+        valeur = self._shared_value(client_a)
+        autre = tempfile.TemporaryDirectory()
+        self.addCleanup(autre.cleanup)
+        with patch.dict(os.environ, {ENV: "un-autre-secret-de-suite-0123456789"}):
+            app_c = _make_app(autre.name, "appatest")
+            _client, response = self._send(app_c, valeur)
+        self.assertEqual(response.status_code, 302)
+
+    def test_cookie_falsifie_refuse(self):
+        client_a = self._login(self.a)
+        encoded, signature = self._shared_value(client_a).rsplit(".", 1)
+        # Un caractère du contenu change : la signature ne correspond plus.
+        milieu = len(encoded) // 2
+        remplacement = "A" if encoded[milieu] != "A" else "B"
+        falsifie = encoded[:milieu] + remplacement + encoded[milieu + 1:] + "." + signature
+        _client, response = self._send(self.b, falsifie)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_deux_secrets_donnent_deux_noms_de_cookie(self):
+        premier = auth.shared_session_cookie_name()
+        with patch.dict(os.environ, {ENV: "secret-beta-0123456789abcdef"}):
+            second = auth.shared_session_cookie_name()
+        self.assertNotEqual(premier, second)
+
+    # ── Durée de vie ───────────────────────────────────────────────────────
+
+    def test_cookie_trop_ancien_refuse(self):
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        payload["iat"] = time.time() - 13 * 3600
+        payload["l"] = time.time()
+        _client, response = self._send(self.b, self._mint(payload))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_cookie_inactif_refuse(self):
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        payload["l"] = time.time() - 3 * 3600
+        _client, response = self._send(self.b, self._mint(payload))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+
+    def test_activite_ravive_le_cookie(self):
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        payload["l"] = time.time() - 30 * 60
+        client_b, response = self._send(self.b, self._mint(payload))
+        self.assertEqual(response.status_code, 200)
+        rafraichi = auth.decode_shared_session(self._shared_value(client_b))
+        self.assertGreater(rafraichi["l"], time.time() - 60)
+
+    # ── Changement de mot de passe obligatoire ─────────────────────────────
+
+    def test_changement_force_s_applique_en_arrivant_sur_b(self):
+        autre = tempfile.TemporaryDirectory()
+        self.addCleanup(autre.cleanup)
+        app_c = _make_app(autre.name, "appctest", must_change=True)
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        payload["m"] = 1
+        _client_c, response = self._send(app_c, self._mint(payload), path="/secret")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/password", response.headers["Location"])
+
+    def test_changement_force_du_fichier_local_s_applique_aussi(self):
+        """Même avec m=0 dans le cookie, le fichier local impose le changement."""
+        autre = tempfile.TemporaryDirectory()
+        self.addCleanup(autre.cleanup)
+        app_c = _make_app(autre.name, "appctest", must_change=True)
+        client_a = self._login(self.a)
+        _client_c, response = self._send(
+            app_c, self._shared_value(client_a), path="/secret"
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/password", response.headers["Location"])
+
+    def test_cookie_ne_porte_aucun_mot_de_passe_ni_hash(self):
+        client_a = self._login(self.a)
+        valeur = self._shared_value(client_a)
+        self.assertNotIn("1234", valeur)
+        self.assertNotIn("scrypt", valeur)
+        payload = auth.decode_shared_session(valeur)
+        self.assertEqual(
+            set(payload), {"u", "v", "m", "iat", "l", "n"}
+        )
+
+    # ── Mode inactif et SSO ────────────────────────────────────────────────
+
+    def test_sans_secret_rien_ne_change(self):
+        with patch.dict(os.environ, {ENV: ""}):
+            client = self.a.test_client()
+            response = client.post(
+                "/admin/login", data={"username": "admin", "password": "1234"}
+            )
+            self.assertEqual(response.status_code, 302)
+            noms = [
+                header.split("=")[0]
+                for header in response.headers.getlist("Set-Cookie")
+            ]
+            self.assertNotIn(auth.shared_session_cookie_name(), noms)
+            self.assertFalse(auth.shared_session_enabled())
+            self.assertEqual(auth.shared_session_cookie_name(), "")
+
+    def test_session_sso_non_marquee_ne_pose_aucun_cookie(self):
+        client = self.a.test_client()
+        with client.session_transaction() as local:
+            local["admin_logged_in"] = True
+            local["oidc_sub"] = "utilisateur-1"
+        response = client.get("/secret")
+        self.assertEqual(response.status_code, 200)
+        noms = [header.split("=")[0] for header in response.headers.getlist("Set-Cookie")]
+        self.assertNotIn(auth.shared_session_cookie_name(), noms)
+        with client.session_transaction() as local:
+            self.assertTrue(local["admin_logged_in"])
+
+    def test_mode_sso_ignore_le_cookie_commun(self):
+        """FabDesk actif : le cookie commun n'ouvre rien et ne ferme rien."""
+        client_a = self._login(self.a)
+        valeur = self._shared_value(client_a)
+        with patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"}):
+            client_b, response = self._send(self.b, valeur)
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("/admin/login", response.headers["Location"])
+            with client_b.session_transaction() as local:
+                self.assertNotIn("admin_logged_in", local)
+
+            sso = self.b.test_client()
+            with sso.session_transaction() as local:
+                local["admin_logged_in"] = True
+                local["oidc_sub"] = "utilisateur-1"
+            page = sso.get("/secret")
+            self.assertEqual(page.status_code, 200)
+            with sso.session_transaction() as local:
+                self.assertEqual(local["oidc_sub"], "utilisateur-1")
+
+    def test_cookie_secure_quand_https(self):
+        with patch.dict(os.environ, {"COOKIE_SECURE": "1"}):
+            client = self.a.test_client()
+            response = client.post(
+                "/admin/login", data={"username": "admin", "password": "1234"}
+            )
+        entetes = [
+            header
+            for header in response.headers.getlist("Set-Cookie")
+            if header.startswith(auth.shared_session_cookie_name())
+        ]
+        self.assertTrue(entetes)
+        self.assertIn("Secure", entetes[0])
+        self.assertIn("HttpOnly", entetes[0])
+        self.assertIn("SameSite=Lax", entetes[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

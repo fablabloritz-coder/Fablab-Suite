@@ -304,6 +304,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.21.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Le cookie admin commun de la suite ouvre aussi FabInventory ; la connexion avec le compte admin FabInventory ouvre les quatre autres applications.
+- La déconnexion et la réinitialisation du compte admin ferment les cinq sessions.
+- Un autre compte administrateur FabInventory reste local à FabInventory.
+
+---
+
 ### v2.20.0 — 2026-12-13
 
 #### Un seul rôle : administrateur

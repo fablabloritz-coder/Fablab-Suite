@@ -8,6 +8,7 @@ signature est invalide, la session n'est jamais lue.
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 from flask import Flask
@@ -17,6 +18,9 @@ os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 BASE_SECRET = "fabinventory-isolation-base-secret-0123456789abcdef"
 os.environ["SECRET_KEY"] = BASE_SECRET
+# Session admin partagée de la suite : activée pour vérifier que FabInventory
+# accepte le cookie commun et le révoque sur une version périmée.
+os.environ["FABSUITE_SESSION_SECRET"] = "secret-partage-suite-isolation-0123456789"
 os.environ["ADMIN_PASSWORD"] = ""
 os.environ["TRUSTED_PROXIES"] = ""
 
@@ -26,9 +30,16 @@ if _APP_DIR not in sys.path:
 
 from app import (  # noqa: E402
     _BASE_SECRET_KEY,
+    _auth_epoch,
     _derive_session_secret,
     app,
+    get_db,
     init_db,
+)
+from fabsuite_core.auth import (  # noqa: E402
+    decode_shared_session,
+    encode_shared_session,
+    shared_session_cookie_name,
 )
 from tests.support import reset_temp_db  # noqa: E402
 
@@ -82,6 +93,68 @@ class SessionIsolationTests(unittest.TestCase):
         value = self._cookie(_derive_session_secret(BASE_SECRET, "fabinventory"))
         response = self._get_with(value)
         self.assertEqual(response.status_code, 200)
+
+    # ── Session admin partagée de la suite ────────────────────────────────
+
+    def _suite_cookie(self, version=None, must_change=0):
+        with app.app_context():
+            epoch = _auth_epoch(get_db()) if version is None else version
+        return encode_shared_session(
+            {
+                "u": "admin",
+                "v": {"fabinventory": epoch},
+                "m": must_change,
+                "iat": time.time(),
+                "l": time.time(),
+                "n": "test",
+            }
+        )
+
+    def test_cookie_commun_ouvre_l_administration(self):
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 200)
+        with client.session_transaction() as session:
+            self.assertEqual(session["admin_role"], "admin")
+            self.assertTrue(session["fabsuite_shared_admin"])
+
+    def test_cookie_commun_version_perimee_revoque(self):
+        client = app.test_client()
+        client.set_cookie(
+            shared_session_cookie_name(), self._suite_cookie(version=99)
+        )
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+        with client.session_transaction() as session:
+            self.assertNotIn("admin_logged_in", session)
+
+    def test_connexion_admin_pose_le_cookie_commun(self):
+        client = app.test_client()
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+        self.assertEqual(response.status_code, 302)
+        cookie = client.get_cookie(shared_session_cookie_name())
+        self.assertIsNotNone(cookie)
+        payload = decode_shared_session(cookie.value)
+        self.assertEqual(payload["u"], "admin")
+        self.assertIn("fabinventory", payload["v"])
+
+    def test_deconnexion_supprime_le_cookie_commun(self):
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        self.assertEqual(client.get("/admin/logiciels").status_code, 200)
+        response = client.get("/admin/logout")
+        self.assertEqual(response.status_code, 302)
+        entetes = [
+            header
+            for header in response.headers.getlist("Set-Cookie")
+            if header.startswith(shared_session_cookie_name())
+        ]
+        self.assertTrue(entetes)
+        self.assertTrue("=;" in entetes[0] or "Max-Age=0" in entetes[0])
 
     def test_cookie_pretgo_ne_laisse_aucune_session(self):
         pretgo_secret = _derive_session_secret(BASE_SECRET, "pretgo")

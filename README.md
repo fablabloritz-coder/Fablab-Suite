@@ -863,6 +863,14 @@ saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête
 Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
 une activité.
 
+En **administration locale** (sans SSO), les cinq applications partagent un cookie admin signé,
+activé par `FABSUITE_SESSION_SECRET` (généré par `fabsuite-ubuntu.sh`, secret propre à la bêta) :
+une connexion ouvre les cinq, une déconnexion les ferme toutes, et la carte « Compte admin »
+révoque les sessions partout. Le cookie dure au plus `FABSUITE_SHARED_SESSION_HOURS` (12 h, `0`
+pour désactiver) et expire après 120 minutes d'inactivité. Au niveau 3 (un nom par application),
+`FABSUITE_SHARED_SESSION_DOMAIN` (déduit de `FABSUITE_DOMAINE`) couvre les cinq noms. Sans la
+variable, chaque application garde son cookie. Voir `SECURITY.md`, « Session admin partagée ».
+
 Les **réglages d'administration** ont leur propre verrou : y entrer redemande le mot de passe, et
 ce déverrouillage expire après **30 minutes** (`FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` pour
 désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par application :
