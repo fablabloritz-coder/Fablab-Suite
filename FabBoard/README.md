@@ -628,6 +628,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.22.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de FabBoard ouvre aussi FabHome, Fabtrack, PretGo et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
 ### v3.21.0 — 2026-12-13
 
 #### Écritures réservées à l'administrateur

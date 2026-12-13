@@ -27,6 +27,7 @@ GIT_REPO_URL=https://example.invalid/suite.git
 INSTALL_DIR=/home/steven/fablab-suite
 TZ=Europe/Paris
 FLASK_SECRET_KEY=secret-stable
+FABSUITE_SESSION_SECRET=secret-session-stable
 PRETGO_API_TOKEN=jeton-partage
 FABHOME_PORT=3001
 FABTRACK_PORT=5555
@@ -114,6 +115,17 @@ class EnvironnementBetaTest(unittest.TestCase):
         self.assertNotEqual(self.valeurs["FLASK_SECRET_KEY"], "secret-stable")
         self.assertGreaterEqual(len(self.valeurs["FLASK_SECRET_KEY"]), 32)
         self.assertEqual(self.texte.count("FLASK_SECRET_KEY="), 1)
+
+    def test_secret_de_session_partagee_propre_a_la_beta(self):
+        # Le cookie commun n'est pas limite au port : la beta doit avoir son
+        # propre secret, sinon une session du stable ouvrirait la beta.
+        self.assertNotEqual(
+            self.valeurs["FABSUITE_SESSION_SECRET"], "secret-session-stable"
+        )
+        self.assertGreaterEqual(
+            len(self.valeurs["FABSUITE_SESSION_SECRET"]), 32
+        )
+        self.assertEqual(self.texte.count("FABSUITE_SESSION_SECRET="), 1)
 
     def test_aucune_valeur_sso_reprise(self):
         self.assertNotIn("FABSUITE_OIDC_", self.texte)

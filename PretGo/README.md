@@ -998,6 +998,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.36.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de PretGo ouvre aussi FabHome, Fabtrack, FabBoard et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
 ### v1.35.0 — 2026-12-13
 
 #### Modification et prolongation réservées à l'administrateur
