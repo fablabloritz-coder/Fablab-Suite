@@ -3435,6 +3435,16 @@ exit 0
                 "Vérifie que les ports 3443 à 3447 sont libres, puis réessaie. "
                 "Le mode avancé donne le journal de Caddy.",
             )
+        if (
+            "address already in use" in texte
+            or "port is already allocated" in texte
+            or "port already in use" in texte
+            or ("port" in texte and ("bind" in texte or "listen" in texte))
+        ):
+            return (
+                "Un port nécessaire est déjà utilisé par un autre programme.",
+                "Ferme l'autre programme, ou change le port dans le mode avancé, puis réessaie.",
+            )
         return (
             "Une étape n'a pas abouti.",
             "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
@@ -3742,7 +3752,7 @@ exit 0
                 "ok": False,
                 "titre": "Choix incomplet",
                 "message": "Choisis comment la suite est jointe.",
-                "action": "Sélectionne une des trois options, puis réessaie.",
+                "action": "Sélectionne une des quatre options, puis réessaie.",
             }
         if connexion not in ("local", "sso"):
             return {
@@ -3760,11 +3770,11 @@ exit 0
             }
         try:
             self._require_connection()
-        except (NonConnecte, ConnexionSSHPerdue) as exc:
+        except (NonConnecte, ConnexionSSHPerdue):
             return {
                 "ok": False,
                 "titre": "Serveur non connecté",
-                "message": str(exc),
+                "message": "La connexion au serveur n'est pas ouverte.",
                 "action": "Connecte-toi au serveur, puis réessaie.",
             }
 
@@ -4103,6 +4113,12 @@ exit 0
                         "[https-local] arret de Caddy non confirme : "
                         + str(exc)[:160]
                     )
+
+            if not installe and connexion == "local":
+                resume += (
+                    " Prochaine étape : ouvre FabHome, connecte-toi avec "
+                    "admin / 1234, puis choisis ton propre mot de passe."
+                )
 
             self._simple_progress(100, "C'est prêt.", "fin")
             self._simple_done(True, "C'est prêt", resume, action)

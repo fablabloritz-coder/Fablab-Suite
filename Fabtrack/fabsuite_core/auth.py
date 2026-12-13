@@ -51,6 +51,36 @@ from werkzeug.security import check_password_hash, generate_password_hash
 DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_PASSWORD = "1234"
 MIN_PASSWORD_LENGTH = 6
+# Mots de passe courts et courants : refuses avec une phrase simple. La liste
+# reste volontairement courte ; elle ne remplace pas une vraie politique.
+COMMON_WEAK_PASSWORDS = frozenset(
+    {
+        "1234",
+        "12345",
+        "123456",
+        "1234567",
+        "12345678",
+        "000000",
+        "111111",
+        "abc123",
+        "admin",
+        "admin123",
+        "admin1234",
+        "azerty",
+        "changeme",
+        "fabsuite",
+        "letmein",
+        "motdepasse",
+        "password",
+        "password1",
+        "qwerty",
+        "welcome",
+    }
+)
+WEAK_PASSWORD_MESSAGE = (
+    "Ce mot de passe est trop simple. Choisissez une phrase que vous seul "
+    "connaissez, avec plusieurs mots."
+)
 AUTH_FILENAME = "admin_auth.json"
 SESSION_SECRET_CONTEXT = "fabsuite-session"
 AUDIT_FILENAME = "audit.log"
@@ -239,6 +269,8 @@ class AdminAuth:
                 )
             if new_password == DEFAULT_ADMIN_PASSWORD:
                 return False, "Choisissez un mot de passe différent de 1234."
+            if new_password.strip().lower() in COMMON_WEAK_PASSWORDS:
+                return False, WEAK_PASSWORD_MESSAGE
             if new_password == current_password:
                 return False, "Le nouveau mot de passe doit être différent de l'actuel."
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -264,6 +296,8 @@ class AdminAuth:
             )
         if new_password == DEFAULT_ADMIN_PASSWORD:
             return False, "Choisissez un mot de passe différent de 1234."
+        if new_password.strip().lower() in COMMON_WEAK_PASSWORDS:
+            return False, WEAK_PASSWORD_MESSAGE
         with _STORE_LOCK:
             data = self._load()
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -563,14 +597,16 @@ _PASSWORD_TEMPLATE = """<!doctype html>
     <input type="hidden" name="next" value="{{ next }}">
     {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
     <div class="field"><label for="current">Mot de passe actuel</label>
-      <input id="current" type="password" name="current_password" autocomplete="current-password" required autofocus></div>
+      <input id="current" type="password" name="current_password" autocomplete="current-password" required autofocus>
+      {% if forced %}<p class="hint">À la première connexion, le mot de passe de départ est 1234.</p>{% endif %}</div>
     <div class="field"><label for="new">Nouveau mot de passe</label>
       <input id="new" type="password" name="new_password" autocomplete="new-password"
              minlength="{{ min_length }}" required>
-      <p class="hint">Au moins {{ min_length }} caractères, différent de 1234.</p></div>
+      <p class="hint">Choisissez une phrase facile à retenir, avec au moins {{ min_length }} signes. N'utilisez pas 1234.</p></div>
     <div class="field"><label for="confirm">Confirmer le nouveau mot de passe</label>
       <input id="confirm" type="password" name="confirm_password" autocomplete="new-password"
-             minlength="{{ min_length }}" required></div>
+             minlength="{{ min_length }}" required>
+      <p class="hint">Tapez le même mot de passe une seconde fois.</p></div>
     <button type="submit">Enregistrer</button>
   </form>
   <a class="logout" href="{{ logout_url }}">Se déconnecter</a>

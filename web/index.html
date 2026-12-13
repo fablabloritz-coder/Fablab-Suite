@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.36 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.37 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -113,7 +113,7 @@
             <div class="first-run-step-body">
               <h2>Installer Ubuntu sur la machine</h2>
               <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : Ubuntu démarre et affiche son bureau.</p>
-              <p class="first-run-step-where">Où vérifier : sur l'écran de la machine, une fois l'installation terminée.</p>
+              <p class="first-run-step-where">Où vérifier : branche un écran, un clavier et un câble réseau. Télécharge Ubuntu sur <a href="https://ubuntu.com/download/desktop" target="_blank" rel="noopener">ubuntu.com/download/desktop</a>, puis choisis « Installer Ubuntu ». Garde le nom d'utilisateur et le mot de passe que tu choisis : ils servent à la connexion, juste après.</p>
             </div>
           </li>
           <li class="first-run-step">
@@ -121,7 +121,7 @@
             <div class="first-run-step-body">
               <h2>Fixer son adresse IP</h2>
               <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse fixe, par exemple 192.168.1.50.</p>
-              <p class="first-run-step-where">Où vérifier : Réglages &rarr; Réseau dans Ubuntu, ou l'interface de ta box.</p>
+              <p class="first-run-step-where">Où vérifier : demande au responsable du réseau du lycée de réserver une adresse pour cette machine. Note-la. Sans adresse fixe, les autres postes risquent de ne plus la trouver après un redémarrage.</p>
             </div>
           </li>
           <li class="first-run-step">
@@ -129,7 +129,7 @@
             <div class="first-run-step-body">
               <h2>Activer SSH</h2>
               <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : « active (running) » à côté du service ssh.</p>
-              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>sudo systemctl status ssh</code>.</p>
+              <p class="first-run-step-where">Où vérifier : ouvre un terminal avec <code>Ctrl + Alt + T</code>, tape <code>sudo apt update &amp;&amp; sudo apt install -y openssh-server</code>, puis <code>sudo systemctl status ssh</code>.</p>
             </div>
           </li>
           <li class="first-run-step">
@@ -137,7 +137,7 @@
             <div class="first-run-step-body">
               <h2>Noter l'adresse IP</h2>
               <p class="first-run-step-see"><span aria-hidden="true">&#x2713;</span> Ce que tu dois voir : une adresse du type 192.168.1.50.</p>
-              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>hostname -I</code>.</p>
+              <p class="first-run-step-where">Où vérifier : dans le terminal du serveur, tape <code>hostname -I</code>. Recopie la première adresse dans le champ ci-dessous.</p>
             </div>
           </li>
         </ol>
@@ -177,7 +177,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.36 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.37 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -308,6 +308,7 @@
         <div class="simple-setup-head">
           <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
           <p class="simple-setup-lead">Choisis comment la suite est jointe et comment on s'y connecte. Un seul bouton fait le reste.</p>
+          <p class="simple-setup-tip" id="simpleSetupTip"><strong>Conseil :</strong> pour un FabLab, choisis « Chiffré (HTTPS local) ». Les autres postes y accèdent par le réseau, et le mot de passe ne circule pas en clair.</p>
         </div>
 
         <fieldset class="simple-choice-group">
@@ -329,8 +330,8 @@
           <label class="simple-choice">
             <input type="radio" name="simpleExposition" value="https-local" id="simpleExpoHttpsLocal">
             <span class="simple-choice-body">
-              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local)</span>
-              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste.</span>
+              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local) <span class="simple-choice-recommended">recommand&eacute;</span></span>
+              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste. Rien &agrave; fabriquer &agrave; la main : le serveur s'en occupe.</span>
             </span>
           </label>
           <label class="simple-choice">
@@ -459,7 +460,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.36</span>
+        <span class="badge bg-accent ms-auto">v2.37</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

@@ -2506,6 +2506,7 @@ const SIMPLE_EXPOSITION_IDS = {
 
 let simplePlan = null;
 let simplePlanLoaded = false;
+let simpleChoixTouche = false;
 let simpleRunning = false;
 let simpleProgressSeen = [];
 
@@ -2520,8 +2521,12 @@ function simpleChoixExposition() {
 function simpleChoixConnexion() {
   const local = document.getElementById("simpleAuthLocal");
   if (local && local.checked) return "local";
-  const sso = document.getElementById("simpleAuthSso");
+  const sso = document.getElementById("simpleSsoRadio");
   return sso && sso.checked ? "sso" : "local";
+}
+
+function simpleMarquerChoixTouche() {
+  simpleChoixTouche = true;
 }
 
 function simpleSetChoix(exposition, connexion) {
@@ -2530,7 +2535,7 @@ function simpleSetChoix(exposition, connexion) {
     if (el) el.checked = valeur === exposition;
   });
   const local = document.getElementById("simpleAuthLocal");
-  const sso = document.getElementById("simpleAuthSso");
+  const sso = document.getElementById("simpleSsoRadio");
   if (local) local.checked = connexion !== "sso";
   if (sso) sso.checked = connexion === "sso";
 }
@@ -2642,7 +2647,7 @@ async function refreshSimpleSetup() {
   } catch (e) {
     simplePlan = { error: String(e) };
   }
-  if (simplePlan && simplePlan.ok && !simplePlanLoaded) {
+  if (simplePlan && simplePlan.ok && !simplePlanLoaded && !simpleChoixTouche) {
     simpleSetChoix(simplePlan.exposition, simplePlan.connexion);
     simplePlanLoaded = true;
   }
@@ -6035,11 +6040,21 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   Object.keys(SIMPLE_EXPOSITION_IDS).forEach(valeur => {
     const el = document.getElementById(SIMPLE_EXPOSITION_IDS[valeur]);
-    if (el) el.addEventListener("change", renderSimpleSetup);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleMarquerChoixTouche();
+        renderSimpleSetup();
+      });
+    }
   });
-  ["simpleAuthLocal", "simpleAuthSso"].forEach(id => {
+  ["simpleAuthLocal", "simpleSsoRadio"].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("change", renderSimpleSetup);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleMarquerChoixTouche();
+        renderSimpleSetup();
+      });
+    }
   });
   renderSimpleSetup();
   renderSimpleAddresses();
