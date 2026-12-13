@@ -1213,6 +1213,36 @@ class BackendRepairTest(unittest.TestCase):
         self.assertNotIn("discord.com", journal)
         self.assertNotIn("secret", journal)
 
+    def test_timer_en_echec_dit_ce_qui_est_garde_sur_le_serveur(self):
+        enregistre = []
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True, "saved": valeurs}
+        )
+        self.backend.health_set_timer = lambda service, heure: {
+            "error": "sudo absent sur le serveur"
+        }
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": True,
+                "channel": "discord",
+                "webhook": "https://discord.com/api/webhooks/123/secret",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        # Le webhook est ecrit avant les timers : le resultat doit le dire,
+        # sinon l'ecran annonce une perte qui n'a pas eu lieu.
+        self.assertTrue(resultat.get("saved"), resultat)
+        self.assertFalse(resultat.get("ok"))
+        self.assertEqual(resultat.get("timer_service"), "backup")
+        self.assertIn("sudo absent", resultat.get("timer_error", ""))
+        self.assertEqual(
+            enregistre[0]["FABSUITE_NOTIFY_WEBHOOK_URL"],
+            "https://discord.com/api/webhooks/123/secret",
+        )
+
     def test_webhook_invalide_est_refuse_avant_toute_ecriture(self):
         enregistre = []
         self.backend.health_save_env = lambda valeurs: (
@@ -1755,6 +1785,27 @@ class AlertesSauvegardeJsTest(unittest.TestCase):
         mesure = self.mesures["heure_invalide"]
         self.assertEqual(mesure["appels"], 0)
         self.assertIn("invalide", mesure["resultat"])
+
+    def test_connexion_avant_lecture_de_l_etat_montre_le_webhook(self):
+        """La valeur est sur le serveur : l'ecran la montre malgre l'ordre."""
+        mesure = self.mesures["connexion_avant_etat"]
+        self.assertIn("Webhook Discord enregistré sur le serveur", mesure["resultat"])
+        self.assertTrue(mesure["cochee"])
+        self.assertTrue(mesure["discord"])
+
+    def test_enregistrement_partiel_dit_ce_qui_est_garde(self):
+        mesure = self.mesures["enregistrement_partiel"]
+        self.assertIn("gardées sur le serveur", mesure["resultat"])
+        self.assertIn("heure de sauvegarde", mesure["resultat"])
+        self.assertNotIn("impossible", mesure["resultat"].lower())
+
+    def test_fenetre_avancee_montre_l_etat_sans_l_adresse(self):
+        mesure = self.mesures["avance_etat"]
+        self.assertEqual(
+            mesure["texte"], "✓ Webhook Discord enregistré sur le serveur."
+        )
+        self.assertIn("déjà enregistré", mesure["placeholder"])
+        self.assertNotIn("discord.com", mesure["texte"])
 
 
 @unittest.skipUnless(NODE, "node introuvable : test du rendu ignore")
