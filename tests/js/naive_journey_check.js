@@ -190,7 +190,6 @@ async function main() {
   resultat.connexion = {
     visible: visible("firstRunConnect"),
     host: getElement("firstRunHost").value,
-    passwordHint: texte("firstRunPasswordRow"),
     boutonActif: !getElement("firstRunTest").disabled,
   };
 
