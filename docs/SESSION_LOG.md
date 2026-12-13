@@ -34,8 +34,11 @@ stable qui tourne. Un faux problème qui inquiétait Steven.
   inconnue, autre projet et autre dossier, autre programme) et le scénario JS
   `port_suite` (badge « Information », boutons « Mettre à jour la suite » et
   « Voir le mode avancé », pas d'arrêt).
-- Captures : `avant-reparation-port-ancienne-1440.png` (message de 2.39) et
-  `apres-reparation-port-suite-en-marche-1440.png` (nouvelle information).
+- Captures : `avant-reparation-port-suite-en-marche-1440.png` (capture
+  antérieure du même écran : « déjà pris par une ancienne installation » et
+  bouton d'arrêt) et `apres-reparation-port-suite-en-marche-1440.png`
+  (information, mise à jour proposée). Les trois autres captures de port sont
+  régénérées en 2.40.
 - Version GUI 2.39 -> 2.40, cache du lanceur 41 -> 42.
 
 **Limite assumée**

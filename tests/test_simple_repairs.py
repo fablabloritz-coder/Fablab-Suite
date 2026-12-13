@@ -429,6 +429,25 @@ class MemeInstallationPortTest(unittest.TestCase):
 
         self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
 
+    def test_meme_projet_autre_dossier_reste_la_meme_installation(self):
+        # Choix assume : deux stacks qui portent le meme nom de projet compose
+        # sont la meme suite. Seul un autre projet ou un autre dossier prouve
+        # une autre installation.
+        occupant = self._occupant(
+            "3001", "fabhome", projet="fabsuite", dossier="/srv/autre"
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertTrue(conflits[0]["same_installation"])
+
     def test_sans_identite_on_ne_parle_pas_d_ancienne_installation(self):
         occupant = self._occupant("3001", "fabhome-1", projet="", dossier="")
 
@@ -457,6 +476,32 @@ class MemeInstallationPortTest(unittest.TestCase):
 
         self.assertEqual([c["kind"] for c in conflits], ["old-suite"])
         self.assertIn("fabsuite-beta", " ".join(conflits[0]["details"]))
+
+    def test_application_en_marche_est_silencieuse_meme_via_le_proxy(self):
+        details = [
+            {
+                "name": "fabsuite-fabhome-1",
+                "app": "fabhome",
+                "state": "running",
+                "status": "running",
+                "health": "healthy",
+                "restart_policy": "unless-stopped",
+                "project": "fabsuite",
+                "working_dir": "/home/fablab/fablab-suite",
+                "ports": ["3001"],
+            }
+        ]
+        ecoute = [{"port": "3001", "process": "docker-proxy", "pid": "99"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            details,
+            [],
+            ecoute,
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual(conflits, [])
 
     def test_autre_programme_sur_le_port_reste_une_occupation(self):
         occupant = self._occupant("3001", "apache", projet="", dossier="")
@@ -1794,7 +1839,7 @@ class RenduRepairJsTest(unittest.TestCase):
 
     def test_port_de_la_suite_en_marche_propose_la_mise_a_jour(self):
         mesure = self.mesures["port_suite"]
-        self.assertEqual(mesure["badge"], "Information")
+        self.assertEqual(mesure["badge"], "✓ Information")
         self.assertIn("déjà installée et en marche", mesure["main"])
         self.assertIn("3001", mesure["main"])
         self.assertEqual(
@@ -1845,7 +1890,7 @@ class RenduRepairJsTest(unittest.TestCase):
 
     def test_pronote_injoignable_est_une_information(self):
         mesure = self.mesures["pronote"]
-        self.assertEqual(mesure["badge"], "Information")
+        self.assertEqual(mesure["badge"], "✓ Information")
         self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 

@@ -1949,7 +1949,8 @@ function simpleRepairBadgeText(problemes) {
     parties.push(`${attentions} point${attentions > 1 ? "s" : ""} à surveiller`);
   }
   if (!bloques && !attentions && problemes.length) {
-    return "Information";
+    // Chaque etat colore garde un symbole : ✓ pour une information.
+    return "✓ Information";
   }
   return parties.join(" · ") || "Vérification terminée";
 }

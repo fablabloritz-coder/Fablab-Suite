@@ -8696,6 +8696,29 @@ exit 0
                     return candidat
         return 0
 
+    @classmethod
+    def _repair_installation_kind(
+        cls, occupant, projet_courant, dossier_courant, projet_dossier
+    ):
+        """« same », « other » ou « unknown » pour un conteneur qui tient un port.
+
+        « other » demande une preuve : un projet connu qui differe, ou un dossier
+        connu qui differe. Sans preuve, on ne parle jamais d'ancienne installation.
+        """
+        projet = str(occupant.get("project") or "").strip()
+        dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
+        if (
+            (dossier and dossier_courant and dossier == dossier_courant)
+            or (projet and projet_courant and projet == projet_courant)
+            or (projet and projet_dossier and projet == projet_dossier)
+        ):
+            return "same"
+        if (projet and projet_courant and projet != projet_courant) or (
+            dossier and dossier_courant and dossier != dossier_courant
+        ):
+            return "other"
+        return "unknown"
+
     @staticmethod
     def _repair_chemin_normalise(chemin):
         """Chemin comparable : sans slash final, vide si inconnu."""
@@ -8714,27 +8737,11 @@ exit 0
         dossier_courant = self._repair_chemin_normalise(remote_dir)
         projet_dossier = os.path.basename(dossier_courant) if dossier_courant else ""
 
-        def meme_installation(occupant):
-            """Meme dossier ou meme projet compose : c'est la suite inspectee."""
-            projet = str(occupant.get("project") or "").strip()
-            dossier = self._repair_chemin_normalise(occupant.get("working_dir"))
-            if dossier and dossier_courant and dossier == dossier_courant:
-                return True
-            if projet and projet_courant and projet == projet_courant:
-                return True
-            return bool(projet and projet_dossier and projet == projet_dossier)
-
-        def autre_installation(occupant):
-            """Vrai seulement si le projet ou le dossier prouve une autre suite."""
-            if meme_installation(occupant):
-                return False
-            projet = str(occupant.get("project") or "").strip()
-            dossier = self._repair_chemin_normalise(occupant.get("working_dir"))
-            if projet and projet_courant and projet != projet_courant:
-                return True
-            if dossier and dossier_courant and dossier != dossier_courant:
-                return True
-            return False
+        def installation(occupant):
+            """Meme dossier, meme projet, autre projet, ou identite inconnue."""
+            return self._repair_installation_kind(
+                occupant, projet_courant, dossier_courant, projet_dossier
+            )
 
         domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
         ports_routeur = {
@@ -8768,6 +8775,19 @@ exit 0
         conflits = []
         for app_id, port in ports.items():
             port_s = str(port)
+            # L'application elle-meme tourne sur ce port : rien a signaler,
+            # meme si seul le proxy Docker apparait a l'ecoute.
+            if any(
+                str(c.get("app") or "") == app_id
+                and str(c.get("state") or "").lower() == "running"
+                and port_s in {str(p) for p in (c.get("ports") or [])}
+                and (
+                    str(c.get("name") or "") in noms_courants
+                    or installation(c) == "same"
+                )
+                for c in details
+            ):
+                continue
             hits = [
                 p
                 for p in ports_actifs
@@ -8861,7 +8881,7 @@ exit 0
                 if dossier:
                     identite += f", dossier {dossier}"
                 details_suite = [identite + "."]
-                if not autre_installation(hit):
+                if installation(hit) != "other":
                     # Meme dossier ou meme projet : la suite tourne deja, rien
                     # n'est casse. On ne parle pas d'« ancienne installation ».
                     conflits.append(
@@ -8873,7 +8893,7 @@ exit 0
                             "project": projet,
                             "container": nom,
                             "free_port": 0,
-                            "same_installation": bool(meme_installation(hit)),
+                            "same_installation": installation(hit) == "same",
                             "details": details_suite,
                         }
                     )
