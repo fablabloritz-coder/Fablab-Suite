@@ -112,7 +112,7 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 49)
+        self.assertEqual(int(schema.group(1)), 50)
 
     def test_suite_admin_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avant reset-suite-admin : sans lui dans

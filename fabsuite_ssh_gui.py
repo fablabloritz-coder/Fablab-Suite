@@ -5039,12 +5039,40 @@ exit 0
                 "Action : vérifie « Dossier distant » dans les réglages, puis "
                 "réessaie."
             )
+        if "docker est absent" in texte:
+            return (
+                "le compte SSH ne peut pas écrire dans les dossiers de données "
+                "et docker n'est pas installé. Action : un administrateur doit "
+                "rendre ces dossiers à ton compte (sudo chown -R), ou installer "
+                "docker et t'ajouter au groupe docker."
+            )
+        if "groupe docker" in texte or "lancer sans sudo" in texte:
+            return (
+                "docker est installé mais ton compte n'a pas le droit de le "
+                "lancer. Action : un administrateur t'ajoute au groupe docker "
+                "(sudo usermod -aG docker ton-compte), puis tu te reconnectes."
+            )
+        if "aucune image" in texte:
+            return (
+                "docker répond, mais aucune image des applications n'est "
+                "disponible pour lancer la réinitialisation en root. Action : "
+                "lance une installation ou une mise à jour pour construire les "
+                "images, puis réessaie."
+            )
+        if "readonly database" in texte or "read-only" in texte:
+            return (
+                "la base FabInventory est en lecture seule pour ton compte. "
+                "Action : la réinitialisation passe par Docker en root ; si ce "
+                "message revient, un administrateur doit rendre le dossier de "
+                "données à ton compte."
+            )
         if "permission denied" in texte:
             return (
-                "un fichier ou un dossier du serveur refuse l'écriture pour ton "
-                "compte SSH. Le chemin est dans les lignes ci-dessous : corrige "
-                "ses droits, ou utilise le chemin Docker proposé dans les "
-                "autres messages."
+                "un fichier du serveur refuse l'écriture, même depuis Docker en "
+                "root. Le chemin exact est dans les lignes ci-dessous. Action : "
+                "un administrateur doit rendre ce dossier à ton compte "
+                "(sudo chown -R), ou vérifier qu'il n'est pas monté en lecture "
+                "seule."
             )
         if "command not found" in texte:
             return (
@@ -5114,6 +5142,13 @@ exit 0
                 warnings.append(
                     {"app": str(resultat.get("app") or ""), "error": audit}
                 )
+            # Ecriture faite en root mais fichier non rendu a son proprietaire :
+            # l'application ne peut plus le lire. La carte doit le dire.
+            proprietaire = str(resultat.get("owner_error") or "").strip()
+            if proprietaire:
+                warnings.append(
+                    {"app": str(resultat.get("app") or ""), "error": proprietaire}
+                )
         mot_de_passe = ""
         for resultat in results:
             valeur = str(resultat.get("password") or "")
@@ -5132,6 +5167,15 @@ exit 0
         # complète que Steven peut copier.
         sortie_affichee = cls._mask_suite_admin_secrets(sortie, mot_de_passe)
         commande_affichee = cls._mask_suite_admin_secrets(commande)
+        # Méthode lue dans la sortie du helper : « hôte » ou « Docker en root ».
+        methode = ""
+        for ligne in sortie_affichee.splitlines():
+            texte_ligne = ligne.strip()
+            if texte_ligne.startswith(marqueur):
+                texte_ligne = texte_ligne[len(marqueur):].strip()
+            if texte_ligne.lower().startswith(("méthode :", "methode :")):
+                methode = texte_ligne
+                break
         derniere_sortie = [
             ligne for ligne in sortie_affichee.splitlines() if ligne.strip()
         ][-15:]
@@ -5139,19 +5183,41 @@ exit 0
         message = ""
         cause = ""
         if errors:
-            message = "\n".join(
+            lignes_message = [
                 f"{e['app']} : {e['error']}".strip(" :") for e in errors
-            )
+            ]
+            # Le helper nomme l'action faisable sur une ligne ACTION, meme
+            # quand le JSON contient deja les erreurs app par app.
+            for ligne in sortie_affichee.splitlines():
+                texte_action = ligne.strip()
+                if texte_action.startswith(marqueur):
+                    texte_action = texte_action[len(marqueur):].strip()
+                if texte_action.upper().startswith("ACTION"):
+                    lignes_message.append(texte_action)
+                    break
+            message = "\n".join(lignes_message)
         elif code != 0:
             # Pre-vol du helper : la cause est sur une ligne ERREUR, parfois
-            # sans JSON. On la remonte telle quelle, sans le prefixe technique.
+            # sans JSON. On remonte le bloc entier qui suit (dossiers,
+            # propriétaires, ACTION) : la carte doit nommer l'action faisable.
             lignes_erreur = []
+            lignes_utiles = []
             for ligne in sortie_affichee.splitlines():
                 texte = ligne.strip()
                 if texte.startswith(marqueur):
                     texte = texte[len(marqueur):].strip()
-                if "ERREUR" in texte.upper() and "lis les lignes" not in texte.lower():
-                    lignes_erreur.append(texte)
+                if "lis les lignes" in texte.lower():
+                    continue
+                lignes_utiles.append(texte)
+            for index, texte in enumerate(lignes_utiles):
+                if "ERREUR" in texte.upper():
+                    lignes_erreur = lignes_utiles[index:]
+                    break
+            while lignes_erreur and "réinitialisation incomplète" in (
+                lignes_erreur[-1].lower()
+            ):
+                lignes_erreur.pop()
+            lignes_erreur = [texte for texte in lignes_erreur if texte]
             if lignes_erreur:
                 message = "\n".join(lignes_erreur)
             else:
@@ -5176,6 +5242,7 @@ exit 0
             "warnings": warnings,
             "error": message,
             "code": code,
+            "method": methode,
             "command": commande_affichee,
             "output": sortie_affichee.strip(),
             "output_tail": derniere_sortie,

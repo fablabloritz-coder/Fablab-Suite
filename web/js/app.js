@@ -6338,6 +6338,11 @@ function suiteAdminResultText(reponse) {
   if (audits.length) {
     lignes.push(audits.join(" ; ") + ".");
   }
+  // « Méthode : hôte » ou « Méthode : Docker (…) » : le serveur dit par où
+  // l'écriture est passée, sans jargon.
+  if (donnees.method) {
+    lignes.push(donnees.method);
+  }
   if (donnees.ok && reussies.length) {
     lignes.push(
       "Les sessions ouvertes sont fermées : il faut se reconnecter."

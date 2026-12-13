@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.48 : la carte « Compte admin » passe par Docker quand le compte SSH n'a pas sudo
+
+**Objectif** : la carte 2.47 montre enfin la vraie sortie, et le vrai problème apparaît sur `servlefchr` : les cinq dossiers de données appartiennent à root (écrits par les conteneurs), le compte SSH `steven` n'a aucun sudo, et la base FabInventory est en lecture seule. La réinitialisation côté hôte ne pouvait donc jamais marcher.
+
+**Cause exacte**
+- `admin_auth.json` est écrit par le conteneur, en root. Le compte SSH ne peut ni le lire ni le remplacer : `[Errno 13] Permission denied` sur les quatre fichiers JSON, `attempt to write a readonly database` pour FabInventory.
+- Le helper lançait `python3 suite_admin.py` avec les droits du compte SSH. Aucun repli n'existait alors que `docker` est utilisable sans sudo : c'est la seule porte d'écriture en root du serveur.
+
+**Fait**
+- `fabsuite-ubuntu.sh` teste les cibles exactes (dossiers, `admin_auth.json`, base SQLite) avant d'écrire. Si tout est accessible, rien ne change : `suite_admin.py` tourne sur l'hôte comme avant.
+- Sinon, un seul conteneur jetable fait le même travail : `docker run --rm -u 0 --network none -w / -v <dossier>:<dossier> … -v <suite_admin.py>:/opt/fabsuite/suite_admin.py:ro --entrypoint python3 <image> /opt/fabsuite/suite_admin.py auth reset --app all --data-dirs … --generate --show-password --json --yes`. Même CLI, même JSON préfixé `[suite-admin] `, même mot de passe unique affiché une fois, applications arrêtées comprises.
+- L'image est celle d'une application déjà construite (`fabhome`, `fabtrack`, `pretgo`, `fabboard` ou `fabinventory`), retrouvée par `docker inspect` du conteneur puis par nom. Rien n'est téléchargé, le serveur peut être hors ligne. Module monté en lecture seule : une seule version du code. Surcharge possible par `FABSUITE_ADMIN_IMAGE`.
+- `suite_admin.py` rend chaque fichier écrit à son propriétaire d'origine (`admin_auth.json`, sauvegarde, `audit.log`, base SQLite et ses journaux `-wal`/`-shm`). Sans ce rappel, un fichier `0600` créé en root resterait illisible pour l'application, qui tourne en `app`.
+- Échecs nommés, chacun avec l'action faisable : docker absent (dossier exact, propriétaire, `sudo chown -R` ou installer docker), docker installé mais refusé au compte (groupe docker), aucune image de la suite (lancer `install`/`update`). La carte affiche le bloc entier, jamais un code nu.
+- La carte affiche la ligne « Méthode : Docker (conteneur root jetable, image …), car le compte SSH ne peut pas écrire dans les dossiers de données. » en succès comme en échec.
+- Revue de code : la ligne `ACTION` du helper est reprise même quand le JSON contient déjà les erreurs app par app ; un `chown` refusé en root devient un avertissement (le fichier resterait illisible pour l'application) ; un moteur Docker arrêté n'est plus confondu avec un refus de droit ; un dossier `-w` sans `+x` passe par Docker ; les tests vérifient `-u 0`, `--network none`, `--entrypoint python3` et chaque montage.
+- Tests : faux `docker` qui reproduit le privilège de root (dossiers rendus inscriptibles) — succès complet avec cinq apps, base SQLite en lecture seule seule cible, docker absent, docker sans droit, aucune image, absence de `--password-stdin` ; tests du propriétaire conservé (fichier existant et compte créé).
+- Captures : `apres-compte-admin-docker-{succes,echec}-{1440,390}.png` (`tools/gui_capture/capture_admin_docker.py`).
+- `HELPER_VERSION` v36 -> v37, version GUI 2.47 -> 2.48, cache du lanceur 49 -> 50.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai Ubuntu avec Docker : le faux `docker` simule le privilège de root, pas le moteur. Le nom exact de l'image, le montage des dossiers et le `chown` restent à confirmer par la sortie complète de Steven.
+
+
 ## 2026-12-13 — GUI 2.47 : un code 2 sans texte dit enfin sa cause
 
 **Objectif** : après la 2.46, Steven a relancé le centre de contrôle et vu seulement « Réinitialisation du compte admin en échec : La commande a échoué (code 2). » Aucune ligne `[suite-admin]`, aucune app, aucun dossier.

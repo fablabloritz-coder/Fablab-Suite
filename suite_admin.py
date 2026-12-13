@@ -166,6 +166,52 @@ def _write_json_atomic(path, data):
         raise
 
 
+def _target_owner(path):
+    """(uid, gid) a conserver quand on reecrit un fichier.
+
+    Le conteneur de reinitialisation tourne en root : sans ce rappel, le
+    fichier 0600 appartient a root apres l'ecriture et l'application, qui
+    tourne en `app`, ne peut plus le lire. On reprend le proprietaire du
+    fichier, ou a defaut celui du dossier. Hors root, `os.chown` echoue sans
+    consequence : le fichier est deja au bon proprietaire.
+    """
+    for candidat in (Path(path), Path(path).parent):
+        try:
+            info = candidat.stat()
+        except OSError:
+            continue
+        return info.st_uid, info.st_gid
+    return None
+
+
+def _give_back_to_owner(path, owner):
+    """Rend un fichier a son proprietaire d'origine. Jamais bloquant.
+
+    Renvoie False si le fichier n'a pas pu revenir a son proprietaire : en
+    root (conteneur Docker), un fichier 0600 reste alors illisible pour
+    l'application. L'appelant le dit au lieu de le cacher.
+    """
+    if not owner:
+        return True
+    try:
+        os.chown(path, owner[0], owner[1])
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
+def _owner_error(path, owner):
+    """Avertissement lisible quand un fichier ecrit en root reste a root."""
+    if not owner or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return ""
+    return (
+        f"{path} : le fichier est reste au proprietaire root au lieu de "
+        f"uid {owner[0]}, gid {owner[1]}. L'application ne pourra plus le lire. "
+        f"Action : un administrateur doit lancer « sudo chown "
+        f"{owner[0]}:{owner[1]} {shlex.quote(str(path))} »."
+    )
+
+
 def _backup_path(path):
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     candidate = path.with_name(f"{path.name}.bak-{stamp}")
@@ -176,7 +222,7 @@ def _backup_path(path):
     return candidate
 
 
-def _backup_file(path):
+def _backup_file(path, owner=None):
     backup = _backup_path(path)
     # `copyfile` ne copie pas les droits : un chmod refuse sur la sauvegarde
     # ne doit pas annuler le reset. Les metadonnees sont copiees au mieux.
@@ -189,6 +235,7 @@ def _backup_file(path):
         os.chmod(backup, 0o600)
     except OSError:
         pass
+    _give_back_to_owner(backup, owner)
     return backup
 
 
@@ -261,7 +308,7 @@ def _permission_message(cible, exc=None, label="dossier de données"):
     )
 
 
-def _append_audit(data_dir, app, session_version, force_change):
+def _append_audit(data_dir, app, session_version, force_change, owner=None):
     """Écrit ``auth_reset_cli`` dans le journal JSONL de l'application."""
     data_dir.mkdir(parents=True, exist_ok=True)
     entry = {
@@ -287,6 +334,7 @@ def _append_audit(data_dir, app, session_version, force_change):
         os.chmod(data_dir / "audit.log", 0o600)
     except OSError:
         pass
+    _give_back_to_owner(data_dir / "audit.log", owner)
 
 
 def _read_stdin_password():
@@ -433,8 +481,9 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
     if dry_run:
         return result
 
+    owner = _target_owner(path)
     try:
-        backup = _backup_file(path) if path.exists() else None
+        backup = _backup_file(path, owner) if path.exists() else None
     except OSError as exc:
         raise AdminCliError(
             "sauvegarde impossible : " + _permission_message(path.parent, exc)
@@ -450,10 +499,12 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
         _write_json_atomic(path, payload)
     except OSError as exc:
         raise AdminCliError(_permission_message(path.parent, exc)) from None
+    if not _give_back_to_owner(path, owner):
+        result["owner_error"] = _owner_error(path, owner)
     # Le mot de passe est deja ecrit. Un audit refuse ne doit pas transformer
     # ce succes en echec : l'avertissement suffit, et le secret reste rendu.
     try:
-        _append_audit(path.parent, app, new_version, force_change)
+        _append_audit(path.parent, app, new_version, force_change, owner)
     except OSError as exc:
         audit_path = path.parent / "audit.log"
         cible = audit_path if audit_path.exists() else path.parent
@@ -477,6 +528,7 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
     path = _fabinventory_path(root)
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
+    owner = _target_owner(path)
     try:
         connection = _connect_sqlite(path, wait)
     except sqlite3.Error as exc:
@@ -536,6 +588,7 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             os.chmod(backup, 0o600)
         except OSError:
             pass
+        _give_back_to_owner(backup, owner)
 
         columns = {
             row["name"]
@@ -581,6 +634,13 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
                 f"écriture refusée dans la base FabInventory : {path}. "
                 + _permission_message(path.parent, exc)
             ) from None
+        # Ecriture faite en root dans Docker : la base et ses journaux
+        # reviennent au proprietaire d'origine, sinon l'application ne peut
+        # plus ouvrir la base.
+        if not _give_back_to_owner(path, owner):
+            result["owner_error"] = _owner_error(path, owner)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            _give_back_to_owner(Path(str(path) + suffixe), owner)
         # L'audit est ecrit apres le mot de passe : un audit refuse ne doit
         # pas annuler une reinitialisation deja validee.
         if "audit_log" in tables:

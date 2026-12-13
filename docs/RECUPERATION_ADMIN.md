@@ -148,6 +148,33 @@ sans schéma `admin_users` / `app_meta`.
 Le CLI n'écrit pas de route HTTP et ne contacte aucun service. Il doit être
 exécuté avec les droits du compte qui possède les fichiers de données.
 
+## Compte SSH sans sudo : le passage par Docker
+
+Sur un serveur où les conteneurs écrivent en root, les fichiers de données
+appartiennent à root et un compte SSH sans sudo ne peut pas les modifier.
+`./fabsuite-ubuntu.sh reset-suite-admin --confirm --generate` teste alors les
+cibles exactes, puis relance le même `suite_admin.py` dans un conteneur
+jetable, avec l'uid 0 :
+
+```bash
+docker run --rm -u 0 --network none -w / \
+  -v /home/steven/fablab-suite/FabHome/data:/home/steven/fablab-suite/FabHome/data \
+  -v /home/steven/fablab-suite/suite_admin.py:/opt/fabsuite/suite_admin.py:ro \
+  --entrypoint python3 <image-d-une-application> /opt/fabsuite/suite_admin.py \
+  auth reset --app all --data-dirs ... --generate --show-password --json --yes
+```
+
+L'image est celle d'une application déjà construite, retrouvée par
+`docker inspect` puis par nom ; `FABSUITE_ADMIN_IMAGE` la force si besoin.
+Aucune image n'est téléchargée. Le module vient de l'hôte, en lecture seule.
+Chaque fichier écrit revient ensuite à son propriétaire d'origine, sinon
+l'application (utilisateur `app`) ne pourrait plus le lire.
+
+Si docker est absent, refusé au compte ou sans image de la suite, le helper
+s'arrête avant toute écriture et nomme le dossier, le propriétaire et l'action
+(`sudo chown -R` par un administrateur, ajout au groupe docker, ou
+`install`/`update` pour construire les images).
+
 ## Voie par email (PretGo)
 
 PretGo ajoute un lien **Mot de passe oublié** sur la page de connexion lorsque

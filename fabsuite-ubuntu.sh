@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-13-admin-compte-v36"
+HELPER_VERSION="2026-12-13-admin-compte-v37"
 
 usage() {
   cat <<'EOF'
@@ -4295,6 +4295,58 @@ run_reset_password() {
 }
 
 
+# ── Réinitialisation admin : hôte, ou Docker en root ────────────────────────
+# Le compte SSH peut ne pas avoir sudo (serveur tenu par quelqu'un d'autre).
+# Les fichiers de données sont alors écrits par les conteneurs, donc par root :
+# l'hôte refuse l'écriture. Docker reste utilisable sans sudo : un conteneur
+# jetable en root fait le même travail, avec le même module et les mêmes
+# arguments. Le JSON préfixé `[suite-admin] ` ne change pas.
+
+suite_admin_hote_inscriptible() {
+  # Un dossier doit être inscriptible ; un fichier existant doit être lisible
+  # et inscriptible. Un seul refus suffit à passer par Docker.
+  local cible
+  for cible in "$@"; do
+    if [[ -d "$cible" ]]; then
+      # Un dossier « inscriptible » mais sans +x ne permet pas de creer un
+      # fichier temporaire : c'est Docker qu'il faut.
+      [[ -w "$cible" && -x "$cible" ]] || return 1
+    else
+      [[ -r "$cible" && -w "$cible" ]] || return 1
+    fi
+  done
+  return 0
+}
+
+suite_admin_image_docker() {
+  # Image qui contient déjà python3 : celle d'une application de la suite.
+  # Rien n'est téléchargé, le serveur peut être hors ligne.
+  local service image=""
+  if [[ -n "${FABSUITE_ADMIN_IMAGE:-}" ]]; then
+    printf '%s' "$FABSUITE_ADMIN_IMAGE"
+    return 0
+  fi
+  for service in fabhome fabtrack pretgo fabboard fabinventory; do
+    image="$(docker inspect --format '{{.Config.Image}}' "$service" 2>/dev/null || true)"
+    if [[ -n "$image" ]] && docker image inspect "$image" >/dev/null 2>&1; then
+      printf '%s' "$image"
+      return 0
+    fi
+  done
+  image="$(docker image ls --format '{{.Repository}}' 2>/dev/null \
+    | grep -Em1 '(^|[-_/])(fabhome|fabtrack|pretgo|fabboard|fabinventory)([-_][a-z0-9]+)?$' \
+    || true)"
+  if [[ -n "$image" ]]; then
+    printf '%s' "$image"
+    return 0
+  fi
+  return 1
+}
+
+suite_admin_proprietaire() {
+  stat -c '%U:%G (uid %u, gid %g)' "$1" 2>/dev/null || echo "propriétaire inconnu"
+}
+
 run_reset_suite_admin() {
   require_cmd python3
 
@@ -4314,6 +4366,7 @@ run_reset_suite_admin() {
   fi
 
   local entree app_name var_name raw_path valeur dossier dirs="" absents=""
+  local -a dossiers_hote=() cibles_hote=()
   for entree in \
     "FabHome|FABHOME_DATA_PATH|./data" \
     "Fabtrack|FABTRACK_DATA_PATH|./docker-data/data" \
@@ -4327,6 +4380,7 @@ run_reset_suite_admin() {
     dossier="$(resolve_bind_source_path "$app_name" "$valeur")"
     if [[ -d "$dossier" ]]; then
       dirs="${dirs}${app_name,,}=${dossier},"
+      dossiers_hote+=("$dossier")
     else
       absents="${absents}${app_name}, "
     fi
@@ -4351,18 +4405,86 @@ run_reset_suite_admin() {
   fi
   export FABINVENTORY_DB_PATH="${inv_data}/fabinventory.db"
 
-  echo "[suite-admin] Compte admin partagé des cinq applications"
-  echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+  # Cibles exactes à tester : dossiers, fichiers de compte, base SQLite.
+  for dossier in "${dossiers_hote[@]}"; do
+    cibles_hote+=("$dossier")
+    if [[ -f "${dossier}/admin_auth.json" ]]; then
+      cibles_hote+=("${dossier}/admin_auth.json")
+    fi
+  done
+  cibles_hote+=("$inv_data")
+  if [[ -f "$FABINVENTORY_DB_PATH" ]]; then
+    cibles_hote+=("$FABINVENTORY_DB_PATH")
+  fi
 
   local sortie code=0
-  # Un seul mot de passe pour les cinq apps : il est généré une fois par
-  # suite_admin (--generate) et affiché une seule fois. `|| code=$?` est
-  # indispensable : sans lui, set -e coupe le script et le JSON deja ecrit
-  # (donc le mot de passe) ne serait jamais affiche.
-  sortie="$(python3 "$admin_script" auth reset --app all \
-    --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  if suite_admin_hote_inscriptible "${cibles_hote[@]}"; then
+    echo "[suite-admin] Compte admin partagé des cinq applications"
+    echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+    # Un seul mot de passe pour les cinq apps : il est généré une fois par
+    # suite_admin (--generate) et affiché une seule fois. `|| code=$?` est
+    # indispensable : sans lui, set -e coupe le script et le JSON deja ecrit
+    # (donc le mot de passe) ne serait jamais affiche.
+    sortie="$(python3 "$admin_script" auth reset --app all \
+      --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  else
+    # Le compte SSH ne peut pas écrire : Docker, en root, avec le même module.
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "[suite-admin] ERREUR: le compte SSH ne peut pas écrire dans les dossiers de données, et docker est absent."
+      local cible
+      for cible in "${cibles_hote[@]}"; do
+        echo "[suite-admin]   $cible, propriétaire $(suite_admin_proprietaire "$cible")"
+      done
+      echo "[suite-admin] ACTION: un administrateur doit lancer « sudo chown -R $(id -un):$(id -gn) <dossier> » sur ces dossiers, ou installer docker et ajouter ton compte au groupe docker. Rien n'a été modifié."
+      return 1
+    fi
+    local docker_erreur=""
+    if ! moteur_docker_repond; then
+      docker_erreur="$(docker info 2>&1 || true)"
+      case "$docker_erreur" in
+        *[Pp]ermission\ denied*)
+          echo "[suite-admin] ERREUR: docker est installé mais ton compte ne peut pas le lancer sans sudo."
+          echo "[suite-admin] ACTION: demande à un administrateur d'ajouter ton compte au groupe docker (« sudo usermod -aG docker $(id -un) »), puis reconnecte-toi. Rien n'a été modifié."
+          ;;
+        *)
+          echo "[suite-admin] ERREUR: le moteur Docker ne répond pas ($(socket_docker_vise 2>/dev/null || echo 'socket docker'))."
+          echo "[suite-admin] ACTION: démarre Docker sur le serveur (« sudo systemctl start docker »), puis réessaie. Rien n'a été modifié."
+          ;;
+      esac
+      return 1
+    fi
+    local image=""
+    image="$(suite_admin_image_docker || true)"
+    if [[ -z "$image" ]]; then
+      echo "[suite-admin] ERREUR: docker répond, mais aucune image de la suite n'est disponible pour lancer python3 en root (images attendues : fabhome, fabtrack, pretgo, fabboard, fabinventory)."
+      echo "[suite-admin] ACTION: lance « ./fabsuite-ubuntu.sh install » (ou update) pour construire les images, puis réessaie. Rien n'a été modifié."
+      return 1
+    fi
+    local -a montages=()
+    for dossier in "${dossiers_hote[@]}"; do
+      montages+=(-v "${dossier}:${dossier}")
+    done
+    montages+=(-v "${inv_data}:${inv_data}")
+    # Le module vient de l'hôte, en lecture seule : une seule version du code.
+    montages+=(-v "${admin_script}:/opt/fabsuite/suite_admin.py:ro")
+    echo "[suite-admin] Méthode : Docker (conteneur root jetable, image ${image}), car le compte SSH ne peut pas écrire dans les dossiers de données."
+    echo "[suite-admin] Compte admin partagé des cinq applications"
+    echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+    sortie="$(docker run --rm -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=${FABINVENTORY_DB_PATH}" \
+      "${montages[@]}" \
+      --entrypoint python3 "$image" /opt/fabsuite/suite_admin.py auth reset \
+      --app all --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  fi
   printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
   if [[ $code -ne 0 ]]; then
+    if printf '%s' "$sortie" | grep -q '"results"'; then
+      # Erreurs app par app : l'action dépend de la cause nommée.
+      echo "[suite-admin] ACTION: si une erreur parle de droits ou de base en lecture seule, un administrateur doit rendre ces fichiers au compte qui fait tourner les applications ; sinon corrige le fichier nommé, puis réessaie."
+    else
+      echo "[suite-admin] ERREUR: la réinitialisation n'a pas pu démarrer (code $code)."
+      echo "[suite-admin] ACTION: vérifie que « docker run --rm alpine true » marche sans sudo, puis relance « install » pour reconstruire l'image FabHome."
+    fi
     echo "[suite-admin] Réinitialisation incomplète : certaines applications ont échoué."
   fi
   return "$code"
