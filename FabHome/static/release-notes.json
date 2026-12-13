@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.42.1",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir : module partage",
+      "notes": [
+        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.42.1"
+    },
+    {
       "version": "1.42.0",
       "date": "2026-12-11",
       "title": "Adresses publiques déduites d'un seul domaine",

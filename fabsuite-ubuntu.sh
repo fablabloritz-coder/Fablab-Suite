@@ -2043,6 +2043,26 @@ ensure_backup_dir() {
   return 0
 }
 
+# Le registre des postes de comptoir doit exister avant le premier `docker
+# compose up` : Docker creerait le dossier en root et l'operateur ne pourrait
+# plus y ecrire. Il appartient a l'operateur et reste lisible par les
+# conteneurs (voir comptoir_admin.py).
+ensure_comptoir_dir() {
+  local dossier
+  dossier="$(resolve_comptoir_source_path)"
+  if ! mkdir -p "$dossier" 2>/dev/null; then
+    echo "[comptoir] ATTENTION: dossier non creable: ${dossier}" >&2
+    return 1
+  fi
+  chmod 755 "$dossier" 2>/dev/null || true
+  if [[ ! -w "$dossier" ]]; then
+    echo "[comptoir] ATTENTION: dossier non inscriptible par $(id -un): ${dossier}" >&2
+    echo "[comptoir] ACTION: sudo chown $(id -un) ${dossier}" >&2
+    return 1
+  fi
+  return 0
+}
+
 run_suite_backup() {
   require_cmd python3
 
@@ -4334,6 +4354,7 @@ run_install() {
   # Une installation neuve doit deja avoir son dossier de sauvegarde : le
   # fichier d'environnement peut annoncer un chemin qui n'existe pas encore.
   ensure_backup_dir || echo "[suite] ATTENTION: sans dossier de sauvegarde, aucun snapshot ne sera possible."
+  ensure_comptoir_dir || echo "[suite] ATTENTION: sans dossier comptoir, aucun poste de comptoir ne pourra etre declare."
 
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -4507,6 +4528,7 @@ run_update() {
   require_docker_compose
   acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
+  ensure_comptoir_dir || echo "[update] ATTENTION: dossier comptoir non pret; la carte des postes restera vide."
 
   if ! run_update_prebackup; then
     echo "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide."

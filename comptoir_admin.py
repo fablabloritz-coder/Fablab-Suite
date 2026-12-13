@@ -222,6 +222,15 @@ def main(argv=None) -> int:
             return _sortie({"ok": False, "error": str(exc)}, code=2)
         print(f"Erreur : {exc}", file=sys.stderr)
         return 2
+    except OSError as exc:
+        message = (
+            "Dossier du registre non inscriptible "
+            f"({exc.filename or root}). Verifiez les droits du dossier comptoir."
+        )
+        if arguments.json:
+            return _sortie({"ok": False, "error": message}, code=2)
+        print(f"Erreur : {message}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

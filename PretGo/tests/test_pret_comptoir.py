@@ -160,12 +160,25 @@ class PretComptoirTests(unittest.TestCase):
         self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
 
         comptoir_admin.revoquer(self.comptoir, self.poste['id'])
-        poste_module._CACHE.clear()
 
         reponse = self._modifier(pret_id, jours='30')
         self.assertEqual(reponse.status_code, 302)
         self.assertIn('/admin/login', reponse.headers['Location'])
         self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
+
+    def test_retour_trace_cle_nom_et_poste(self):
+        self._activer()
+        self._declarer('Élodie Dupont')
+        pret_id = self._inserer_pret()
+
+        reponse = self.client.post(f'/retour/{pret_id}', data={})
+        self.assertEqual(reponse.status_code, 302)
+        pret = self._pret(pret_id)
+        self.assertEqual(pret['retour_confirme'], 1)
+        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
+        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
 
     def test_suppression_refusee_sur_un_poste(self):
         self._activer()

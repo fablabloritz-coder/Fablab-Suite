@@ -655,6 +655,16 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.25.0 — 2026-12-13
+
+#### Postes de comptoir
+
+- Un poste de comptoir declare depuis le centre de controle ouvre Fabtrack sans mot de passe et ne le redemande plus ; la personne qui agit se declare en un clic dans le selecteur de profil.
+- La personne revoquee coupe l'acces a la requete suivante ; un poste ne cree jamais de session administrateur et n'allonge pas les 120 minutes d'inactivite des comptes normaux.
+- Les saisies et les etapes de mission enregistrent la cle stable, le nom fige et le poste d'origine ; les traces anterieures ne sont pas reecrites.
+
+---
+
 ### v2.24.7 — 2026-12-12
 
 #### Données indisponibles avec retour sur place

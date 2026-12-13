@@ -77,6 +77,11 @@ class HelperTests(unittest.TestCase):
         bloc = self.texte[debut:debut + 900]
         self.assertIn('abs_path="${INSTALL_DIR%/}/${raw_path#./}"', bloc)
 
+    def test_dossier_cree_avant_le_premier_demarrage(self):
+        # Docker creerait le dossier en root : le helper le prepare avant.
+        self.assertIn("ensure_comptoir_dir()", self.texte)
+        self.assertGreaterEqual(self.texte.count("ensure_comptoir_dir ||"), 2)
+
     def test_script_syntaxiquement_valide(self):
         resultat = subprocess.run(
             ["bash", "-n", str(HELPER)], capture_output=True, text=True, timeout=60

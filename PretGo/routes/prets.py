@@ -625,9 +625,14 @@ def confirmer_retour(pret_id):
     # Récupérer le materiel_id legacy avant de confirmer le retour
     pret = conn.execute('SELECT materiel_id FROM prets WHERE id = ?', (pret_id,)).fetchone()
 
+    auteur = auteur_trace()
     conn.execute(
-        'UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ? WHERE id = ?',
-        (now, signature, pret_id)
+        '''UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ?,
+           modifie_par_cle = ?, modifie_par_nom = ?,
+           modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+           WHERE id = ?''',
+        (now, signature, auteur['cle'], auteur['nom'],
+         auteur['poste_id'], auteur['poste_nom'], pret_id)
     )
     conn.execute(
         "UPDATE pret_materiels SET retour_confirme = 1, date_retour = ? "
@@ -694,9 +699,14 @@ def retourner_objet_pret(pret_id, pm_id):
 
     if restants == 0:
         # Tous les objets sont rendus : le prêt se clôture comme un retour complet.
+        auteur = auteur_trace()
         conn.execute(
-            'UPDATE prets SET date_retour = ?, retour_confirme = 1 WHERE id = ?',
-            (now, pret_id),
+            '''UPDATE prets SET date_retour = ?, retour_confirme = 1,
+               modifie_par_cle = ?, modifie_par_nom = ?,
+               modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+               WHERE id = ?''',
+            (now, auteur['cle'], auteur['nom'],
+             auteur['poste_id'], auteur['poste_nom'], pret_id),
         )
         flash('Dernier objet rendu : le prêt est clôturé.', 'success')
     else:
@@ -717,6 +727,7 @@ def retour_masse():
 
     conn = get_app_db()
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    auteur = auteur_trace()
     nb = 0
     for pid in pret_ids:
         if not pid.isdigit():
@@ -728,8 +739,12 @@ def retour_masse():
         if not pret:
             continue
         conn.execute(
-            'UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ? WHERE id = ?',
-            (now, '', pid)
+            '''UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ?,
+               modifie_par_cle = ?, modifie_par_nom = ?,
+               modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+               WHERE id = ?''',
+            (now, '', auteur['cle'], auteur['nom'],
+             auteur['poste_id'], auteur['poste_nom'], pid)
         )
         conn.execute(
             "UPDATE pret_materiels SET retour_confirme = 1, date_retour = ? "

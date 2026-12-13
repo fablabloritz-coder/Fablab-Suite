@@ -127,7 +127,7 @@
             </ul>
 
             <!-- Droite : theme et compte, une seule fois. -->
-            <div class="ft-droite{% if not fs_profil.authentifie %} ft-droite--invite{% endif %}">
+            <div class="ft-droite{% if not fs_profil.authentifie %}{% if fs_profil.poste %} ft-droite--poste{% else %} ft-droite--invite{% endif %}{% endif %}">
                 <button class="dark-mode-toggle" id="darkToggle" title="Mode sombre / clair"
                         aria-label="Mode sombre ou clair" onclick="toggleDarkMode()">
                     <i class="bi bi-moon-fill" id="darkIcon"></i>

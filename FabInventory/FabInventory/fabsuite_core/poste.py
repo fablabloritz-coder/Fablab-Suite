@@ -80,7 +80,7 @@ NOM_POSTE_MAX = 60
 NOM_PERSONNE_MAX = 80
 
 _CACHE_LOCK = threading.Lock()
-_CACHE: dict[str, tuple[int, int, tuple]] = {}
+_CACHE: dict[str, tuple[int, int, int, tuple]] = {}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -117,14 +117,14 @@ def charger_registre(dossier=None) -> tuple[dict, ...]:
     cle = str(chemin)
     with _CACHE_LOCK:
         cache = _CACHE.get(cle)
-        if cache and cache[0] == etat.st_mtime_ns and cache[1] == etat.st_size:
-            return cache[2]
+        if cache and cache[:3] == (etat.st_mtime_ns, etat.st_size, etat.st_ino):
+            return cache[3]
 
     postes = _lire_registre(chemin)
     if postes is None:  # fichier en cours d'écriture ou corrompu : pas de cache
         return ()
     with _CACHE_LOCK:
-        _CACHE[cle] = (etat.st_mtime_ns, etat.st_size, postes)
+        _CACHE[cle] = (etat.st_mtime_ns, etat.st_size, etat.st_ino, postes)
     return postes
 
 
@@ -134,6 +134,8 @@ def _lire_registre(chemin: Path):
     except (OSError, ValueError):
         return None
     if not isinstance(donnees, dict):
+        return None
+    if donnees.get("format") not in (None, 1):
         return None
     brutes = donnees.get("postes")
     if not isinstance(brutes, list):
@@ -153,6 +155,8 @@ def _poste_normalise(brute) -> dict | None:
     nom = _texte(brute.get("nom"))
     secret = _texte(brute.get("secret"))
     if not identifiant or not nom or not secret:
+        return None
+    if len(nom) > NOM_POSTE_MAX:
         return None
     return {
         "id": identifiant,
@@ -439,7 +443,9 @@ def create_poste_blueprint() -> Blueprint:
             nom = _texte(request.form.get("nom"))[:NOM_PERSONNE_MAX]
             cle = normaliser_nom(nom)
             if not cle:
-                return _page_refus("Indiquez votre nom pour continuer."), 400
+                return _page_refus(
+                    "Indiquez votre nom pour continuer.", titre="Nom requis"
+                ), 400
             enregistrer = provider.get("enregistrer")
             if callable(enregistrer):
                 try:
@@ -453,7 +459,9 @@ def create_poste_blueprint() -> Blueprint:
                 None,
             )
             if personne is None:
-                return _page_refus("Cette personne n'est pas dans la liste."), 400
+                return _page_refus(
+                    "Cette personne n'est pas dans la liste.", titre="Personne inconnue"
+                ), 400
             nom = personne["nom"]
 
         reponse = redirect(
@@ -471,12 +479,13 @@ def create_poste_blueprint() -> Blueprint:
 
 
 def _page_refus(message="Ce poste n'est pas déclaré, ou il a été révoqué. "
-                          "Demandez un nouveau lien au centre de contrôle."):
+                          "Demandez un nouveau lien au centre de contrôle.",
+                titre="Poste non reconnu"):
     return (
         "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\">"
-        "<title>Poste non reconnu</title>"
+        f"<title>{titre}</title>"
         "<body style=\"font-family:system-ui;padding:2rem\">"
-        "<h1>Poste non reconnu</h1>"
+        f"<h1>{titre}</h1>"
         f"<p>{message}</p>"
         "</body></html>"
     )

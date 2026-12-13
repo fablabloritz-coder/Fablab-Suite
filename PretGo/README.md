@@ -998,6 +998,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.34.0 — 2026-12-13
+
+#### Postes de comptoir
+
+- Un poste de comptoir declare depuis le centre de controle ouvre PretGo sans mot de passe ; la personne tape son nom une fois et les noms deja utilises sont proposes.
+- La modification, la prolongation et la confirmation de retour d'un pret enregistrent la cle stable (nom normalise), le nom tape et le poste ; la revocation coupe l'acces a la requete suivante.
+- Le poste ne cree jamais de session administrateur ; les suppressions, les reglages et l'export des statistiques demandent toujours une connexion.
+
+---
+
 ### v1.33.15 — 2026-12-12
 
 #### Tournée affichée depuis la base
