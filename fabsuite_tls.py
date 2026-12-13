@@ -275,7 +275,7 @@ def _generer(
                 "Le certificat local n'a pas pu être fabriqué. Vérifie que "
                 "le paquet openssl est complet, puis réessaie."
             )
-        os.chmod(temporaire_cert, 0o640)
+        os.chmod(temporaire_cert, 0o600)
         os.chmod(temporaire_key, 0o600)
         os.replace(temporaire_cert, dossier / CERT_FILE)
         os.replace(temporaire_key, dossier / KEY_FILE)
