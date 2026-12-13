@@ -2,6 +2,7 @@
 
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
 from fabsuite_core.auth import admin_required
+from fabsuite_core.poste import require_poste_ou_admin
 from models import get_db, init_db
 from datetime import datetime
 
@@ -573,7 +574,7 @@ def api_stock_archive_article(article_id):
 # ============================================================
 
 @bp.route('/api/mouvements', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_stock_add_mouvement():
     """Crée un mouvement de stock (entrée ou sortie)."""
     db = get_db()
@@ -626,7 +627,7 @@ def api_stock_add_mouvement():
 
 
 @bp.route('/api/mouvements/rapide', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_stock_mouvement_rapide():
     """Mouvement rapide en JSON (depuis modal stock)."""
     data = request.get_json()

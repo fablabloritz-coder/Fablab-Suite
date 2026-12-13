@@ -1414,6 +1414,26 @@ resolve_bind_source_path() {
   fi
 }
 
+# Le registre des postes de comptoir vit a la racine du monorepo, a cote du
+# fichier compose, et non dans le dossier d'une application : un chemin
+# relatif part donc de INSTALL_DIR, comme le fait Compose.
+resolve_comptoir_source_path() {
+  local raw_path="${1:-${FABSUITE_COMPTOIR_PATH:-./comptoir}}"
+  local abs_path=""
+
+  if [[ "$raw_path" = /* ]]; then
+    abs_path="$raw_path"
+  else
+    abs_path="${INSTALL_DIR%/}/${raw_path#./}"
+  fi
+
+  if command -v readlink >/dev/null 2>&1; then
+    readlink -m "$abs_path"
+  else
+    echo "$abs_path"
+  fi
+}
+
 container_bind_source_for_dest() {
   local container="$1"
   local dest="$2"
@@ -1850,6 +1870,7 @@ auto_fix_data_paths_from_running_containers() {
     "PretGo|pretgo|core-data|/app/data|PRETGO_DATA_PATH|./docker-data/data"
     "FabBoard|fabboard|core-data|/app/data|FABBOARD_DATA_PATH|./docker-data/data"
     "FabInventory|fabinventory|core-data|/data|FABINVENTORY_DATA_PATH|./docker-data/data"
+    "FabSuite|fabtrack|comptoir|/app/comptoir|FABSUITE_COMPTOIR_PATH|./comptoir"
   )
 
   local changed=0
@@ -1859,7 +1880,11 @@ auto_fix_data_paths_from_running_containers() {
     IFS='|' read -r app container label dest var_name default_rel <<< "$spec"
 
     raw_path="${!var_name:-$default_rel}"
-    expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    if [[ "$app" == "FabSuite" ]]; then
+      expected="$(resolve_comptoir_source_path "$raw_path")"
+    else
+      expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    fi
     current="$(container_bind_source_for_dest "$container" "$dest")"
 
     if [[ -z "$current" ]]; then
@@ -1910,6 +1935,7 @@ run_check_data_safety() {
     "PretGo|pretgo|core-data|/app/data|PRETGO_DATA_PATH|./docker-data/data"
     "FabBoard|fabboard|core-data|/app/data|FABBOARD_DATA_PATH|./docker-data/data"
     "FabInventory|fabinventory|core-data|/data|FABINVENTORY_DATA_PATH|./docker-data/data"
+    "FabSuite|fabtrack|comptoir|/app/comptoir|FABSUITE_COMPTOIR_PATH|./comptoir"
   )
 
   local risk_count=0
@@ -1920,7 +1946,11 @@ run_check_data_safety() {
 
     raw_path="${!var_name:-$default_rel}"
 
-    expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    if [[ "$app" == "FabSuite" ]]; then
+      expected="$(resolve_comptoir_source_path "$raw_path")"
+    else
+      expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    fi
     current="$(container_bind_source_for_dest "$container" "$dest")"
 
     if [[ -n "$current" ]]; then
@@ -2055,6 +2085,7 @@ run_suite_backup() {
     "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}|fabboard|/app/data"
     "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}|fabboard|/app/static/uploads"
     "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}|fabinventory|/data"
+    "FabSuite|comptoir|${FABSUITE_COMPTOIR_PATH:-./comptoir}|fabtrack|/app/comptoir"
   )
 
   # Meme resolution que check-data-safety : un chemin relatif part de
@@ -2063,7 +2094,11 @@ run_suite_backup() {
   local spec app role raw container container_path path
   for spec in "${specs[@]}"; do
     IFS='|' read -r app role raw container container_path <<< "$spec"
-    path="$(resolve_bind_source_path "$app" "$raw")"
+    if [[ "$app" == "FabSuite" ]]; then
+      path="$(resolve_comptoir_source_path "$raw")"
+    else
+      path="$(resolve_bind_source_path "$app" "$raw")"
+    fi
     args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
 

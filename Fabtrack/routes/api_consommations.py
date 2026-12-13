@@ -2,6 +2,7 @@
 
 from flask import Blueprint, request, jsonify, Response
 from fabsuite_core.auth import admin_required
+from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
 from models import (get_db, get_historique_seuils_affiche, get_seuils_alerte,
                     get_seuils_alerte_historique, list_school_years,
                     seuil_depuis_historique, set_seuils_alerte)
@@ -784,7 +785,7 @@ def api_get_consommation(id):
 
 
 @bp.route('/api/consommations', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_create_consommation():
     data = request.get_json(); db = get_db()
     try:
@@ -821,6 +822,7 @@ def api_create_consommation():
         nom_mach = _resolve_nom(db, 'machines', payload.get('machine_id'))
         nom_cls  = _resolve_nom(db, 'classes', payload.get('classe_id'))
         nom_mat  = _resolve_nom(db, 'materiaux', payload.get('materiau_id'))
+        trace = auteur_trace()
 
         cur = db.execute('''
             INSERT INTO consommations (
@@ -831,8 +833,9 @@ def api_create_consommation():
                 poids_grammes, longueur_mm, largeur_mm, surface_m2, epaisseur,
                 nb_feuilles, format_papier,
                 nb_feuilles_plastique, type_feuille, commentaire,
-                impression_couleur, projet_nom, projet_personnel
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                impression_couleur, projet_nom, projet_personnel,
+                identite_cle, identite_nom, poste_id, poste_nom
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ''', (
             payload.get('date_saisie', datetime.now().strftime('%Y-%m-%d %H:%M')),
             payload.get('preparateur_id'), payload.get('type_activite_id'),
@@ -851,6 +854,7 @@ def api_create_consommation():
             payload.get('impression_couleur',''),
             payload.get('projet_nom',''),
             _to_bool_int(payload.get('projet_personnel', 0)),
+            trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom'],
         ))
 
         _replace_consumption_referents(db, cur.lastrowid, referent_links)
@@ -872,7 +876,7 @@ def api_create_consommation():
 
 
 @bp.route('/api/consommations/batch', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_create_consommation_batch():
     """Crée plusieurs consommations en une seule requête (multi-action saisie)."""
     data = request.get_json()
@@ -893,6 +897,7 @@ def api_create_consommation_batch():
 
     db = get_db()
     ids = []
+    trace = auteur_trace()
     try:
         nom_prep = _resolve_nom(db, 'preparateurs', common['preparateur_id'])
         nom_cls  = _resolve_nom(db, 'classes', common['classe_id'])
@@ -946,8 +951,9 @@ def api_create_consommation_batch():
                     poids_grammes, longueur_mm, largeur_mm, surface_m2, epaisseur,
                     nb_feuilles, format_papier,
                     nb_feuilles_plastique, type_feuille, commentaire,
-                    impression_couleur, projet_nom, projet_personnel
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    impression_couleur, projet_nom, projet_personnel,
+                    identite_cle, identite_nom, poste_id, poste_nom
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ''', (
                 common['date_saisie'], common['preparateur_id'],
                 action_payload.get('type_activite_id'), action_payload.get('machine_id') or None,
@@ -963,6 +969,7 @@ def api_create_consommation_batch():
                 action_payload.get('nb_feuilles_plastique') or None,
                 action_payload.get('type_feuille') or None, action_payload.get('commentaire', ''),
                 action_payload.get('impression_couleur', ''), common['projet_nom'], common['projet_personnel'],
+                trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom'],
             ))
             conso_id = cur.lastrowid
             ids.append(conso_id)
@@ -985,7 +992,7 @@ def api_create_consommation_batch():
 
 
 @bp.route('/api/consommations/<int:id>/surface', methods=['PUT'])
-@admin_required
+@require_poste_ou_admin
 def api_update_consommation_surface(id):
     """Corrige la surface d'une saisie existante (et elle seule).
 
@@ -1011,11 +1018,14 @@ def api_update_consommation_surface(id):
 
         ancien = dict(row)
         nouveau = dict(ancien, surface_m2=round(surface, 4))
+        trace = auteur_trace()
 
         db.execute(
             "UPDATE consommations SET surface_m2=?, "
+            "identite_cle=?, identite_nom=?, poste_id=?, poste_nom=?, "
             "updated_at=datetime('now','localtime') WHERE id=?",
-            (nouveau['surface_m2'], id),
+            (nouveau['surface_m2'], trace['cle'], trace['nom'],
+             trace['poste_id'], trace['poste_nom'], id),
         )
         # La surface corrigée change la matière consommée : le stock suit
         # l'écart, avec la même règle que la modification (PR #307).
@@ -1050,7 +1060,7 @@ def api_delete_consommation(id):
 
 
 @bp.route('/api/consommations/<int:id>', methods=['PUT'])
-@admin_required
+@require_poste_ou_admin
 def api_update_consommation(id):
     data = request.get_json(); db = get_db()
     try:
@@ -1076,6 +1086,7 @@ def api_update_consommation(id):
         nom_mach = _resolve_nom(db, 'machines', payload.get('machine_id'))
         nom_cls  = _resolve_nom(db, 'classes', payload.get('classe_id'))
         nom_mat  = _resolve_nom(db, 'materiaux', payload.get('materiau_id'))
+        trace = auteur_trace()
 
         db.execute('''
             UPDATE consommations SET
@@ -1089,6 +1100,7 @@ def api_update_consommation(id):
                 impression_couleur=?,
                 projet_nom=?,
                 projet_personnel=?,
+                identite_cle=?, identite_nom=?, poste_id=?, poste_nom=?,
                 updated_at=datetime('now','localtime')
             WHERE id=?
         ''', (
@@ -1108,6 +1120,7 @@ def api_update_consommation(id):
             payload.get('impression_couleur',''),
             payload.get('projet_nom',''),
             _to_bool_int(payload.get('projet_personnel', 0)),
+            trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom'],
             id,
         ))
         _replace_consumption_referents(db, id, referent_links)

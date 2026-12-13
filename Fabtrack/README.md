@@ -629,6 +629,28 @@ chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
 `FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
 se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
 
+## Postes de comptoir
+
+Sur un ordinateur partagé (comptoir des prêts, poste atelier), Fabtrack peut
+ouvrir sans mot de passe si l'administrateur a déclaré ce poste depuis le
+centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
+
+- Le sélecteur de profil devient **« Qui êtes-vous ? »** : un clic sur le nom
+  du préparateur suffit, avec un filtre. La déclaration n'est pas une preuve ;
+  elle vaut pour la journée et pour ce navigateur.
+- **Le poste ne crée pas de session administrateur.** Il ouvre seulement les
+  écritures réversibles : saisies, modification d'une saisie, mouvements de
+  stock, création et suivi de mission. Paramètres, référentiel, sauvegardes et
+  suppressions demandent toujours une connexion ; `admin_required` s'applique.
+  Un poste validé puis révoqué perd l'accès à la requête suivante.
+- **Traces** : `consommations` et `mission_steps` gagnent `identite_cle`,
+  `identite_nom`, `poste_id` et `poste_nom`. La clé est stable
+  (`preparateur:<id>`), le nom est un instantané ; les anciennes lignes gardent
+  leurs valeurs vides et ne sont jamais réécrites.
+- **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
+  (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
+  Le lien d'activation est fourni par le centre de contrôle.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->

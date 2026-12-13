@@ -385,6 +385,12 @@ def init_db():
         ('lieu_id', 'INTEGER DEFAULT NULL'),
         ('liste_rouge_override', 'INTEGER DEFAULT 0'),
         ('liste_rouge_raison', "TEXT DEFAULT ''"),
+        # Trace de la dernière modification : clé stable + nom figé + poste.
+        # Les prêts antérieurs gardent des chaînes vides, jamais réécrites.
+        ('modifie_par_cle', "TEXT DEFAULT ''"),
+        ('modifie_par_nom', "TEXT DEFAULT ''"),
+        ('modifie_sur_poste_id', "TEXT DEFAULT ''"),
+        ('modifie_sur_poste_nom', "TEXT DEFAULT ''"),
     ]:
         try:
             cursor.execute(f'ALTER TABLE prets ADD COLUMN {col} {default}')

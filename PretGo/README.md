@@ -970,6 +970,30 @@ chaque application a son propre `PRETGO_OIDC_CLIENT_ID` et sa propre
 `PRETGO_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
 se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
 
+## Postes de comptoir
+
+Sur un ordinateur partagé (comptoir des prêts), PretGo peut ouvrir sans mot de
+passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
+(**carte « Postes de comptoir »**, mode avancé).
+
+- Le sélecteur de profil devient **« Qui êtes-vous ? »** : la personne tape
+  son nom une fois. La clé stable est le nom normalisé (minuscules, accents
+  retirés, espaces réduits), le nom affiché est ce qui a été tapé, et les noms
+  déjà utilisés sont proposés en suggestion. La déclaration vaut pour la
+  journée et pour ce navigateur ; elle n'est pas une preuve.
+- **Le poste ne crée pas de session administrateur.** Il ouvre uniquement les
+  actions réversibles d'un prêt : modification et prolongation. Supprimer un
+  prêt, changer un réglage, importer ou exporter depuis l'administration
+  demande toujours une connexion. Un poste révoqué perd l'accès à la requête
+  suivante.
+- **Traces** : `prets` gagne `modifie_par_cle`, `modifie_par_nom`,
+  `modifie_sur_poste_id` et `modifie_sur_poste_nom`, remplis à chaque
+  modification ou prolongation. Les anciennes lignes gardent des valeurs vides
+  et ne sont jamais réécrites.
+- **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
+  (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
+  Le lien d'activation est fourni par le centre de contrôle.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->

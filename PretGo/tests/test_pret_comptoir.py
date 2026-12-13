@@ -1,0 +1,268 @@
+"""Tests des postes de comptoir dans PretGo.
+
+Un poste déclaré ouvre les écritures réversibles (modification, prolongation)
+sans mot de passe, et sa révocation coupe l'accès à la requête suivante. La
+trace garde la clé stable (nom normalisé) et le nom tapé, tous les deux figés.
+"""
+
+import datetime
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(_APP_DIR)
+for _chemin in (_APP_DIR, _ROOT):
+    if _chemin not in sys.path:
+        sys.path.insert(0, _chemin)
+
+os.environ['TESTING'] = '1'
+
+import comptoir_admin  # noqa: E402
+import comptoir_personnes  # noqa: E402
+import database  # noqa: E402
+from fabsuite_core import poste as poste_module  # noqa: E402
+
+
+class PretComptoirTests(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='pretgo-comptoir-')
+        cls._orig_db = database.DATABASE_PATH
+        cls._orig_data = database.DATA_DIR
+        database.DATA_DIR = cls._tmpdir
+        database.DATABASE_PATH = os.path.join(cls._tmpdir, 'test.db')
+        database.init_db()
+
+        cls.comptoir = os.path.join(cls._tmpdir, 'comptoir')
+
+        import app as app_module
+        cls.app = app_module.app
+        cls.app.config.update(TESTING=True, SECRET_KEY='test-comptoir')
+        # Le poste lit le registre dans ce dossier, pas dans /tmp/comptoir.
+        cls.app.config[poste_module.ENV_COMPTOIR] = cls.comptoir
+        cls.client = cls.app.test_client()
+
+        conn = database.get_db()
+        try:
+            cls.personne_id = conn.execute(
+                "INSERT INTO personnes (nom, prenom, email, categorie) "
+                "VALUES ('Petit', 'Lina', 'lina.petit@example.org', 'eleve')"
+            ).lastrowid
+            cls.materiel_id = conn.execute(
+                "INSERT INTO inventaire (numero_inventaire, type_materiel, etat, actif) "
+                "VALUES ('CPT-A', 'Informatique', 'disponible', 1)"
+            ).lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        database.DATA_DIR = cls._orig_data
+        database.DATABASE_PATH = cls._orig_db
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        os.makedirs(self.comptoir, exist_ok=True)
+        try:
+            os.remove(os.path.join(self.comptoir, poste_module.FICHIER_REGISTRE))
+        except OSError:
+            pass
+        poste_module._CACHE.clear()
+        self.poste = comptoir_admin.ajouter(self.comptoir, 'Comptoir prêts')
+
+        with self.app.app_context():
+            noms_cookies = (
+                poste_module.nom_cookie_poste(),
+                poste_module.nom_cookie_personne(),
+            )
+        for nom in noms_cookies:
+            self.client.delete_cookie(nom)
+        with self.client.session_transaction() as session:
+            session.clear()
+
+        conn = database.get_db()
+        try:
+            conn.execute('DELETE FROM reservations')
+            conn.execute('DELETE FROM pret_materiels')
+            conn.execute('DELETE FROM prets')
+            conn.execute("UPDATE inventaire SET etat = 'disponible'")
+            conn.commit()
+        finally:
+            conn.close()
+
+    # ── Helpers ──────────────────────────────────────────────
+
+    def _activer(self):
+        return self.client.get(
+            poste_module.CHEMIN_ACTIVATION,
+            query_string={'poste': self.poste['id'], 'code': self.poste['secret']},
+        )
+
+    def _declarer(self, nom):
+        return self.client.post(poste_module.CHEMIN_PERSONNE, data={'nom': nom})
+
+    def _inserer_pret(self, jours=7):
+        conn = database.get_db()
+        try:
+            pret_id = conn.execute(
+                "INSERT INTO prets (personne_id, descriptif_objets, date_emprunt, "
+                "duree_pret_jours, type_duree, retour_confirme) "
+                "VALUES (?, ?, ?, ?, 'jours', 0)",
+                (
+                    self.personne_id,
+                    'Informatique (CPT-A)',
+                    datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    jours,
+                ),
+            ).lastrowid
+            conn.execute(
+                'INSERT INTO pret_materiels (pret_id, materiel_id, description) '
+                'VALUES (?, ?, ?)',
+                (pret_id, self.materiel_id, 'Informatique (CPT-A)'),
+            )
+            conn.execute("UPDATE inventaire SET etat = 'prete' WHERE id = ?", (self.materiel_id,))
+            conn.commit()
+            return pret_id
+        finally:
+            conn.close()
+
+    def _pret(self, pret_id):
+        conn = database.get_db()
+        try:
+            return conn.execute('SELECT * FROM prets WHERE id = ?', (pret_id,)).fetchone()
+        finally:
+            conn.close()
+
+    def _modifier(self, pret_id, jours='7'):
+        return self.client.post(
+            f'/pret/modifier/{pret_id}',
+            data={
+                'personne_id': str(self.personne_id),
+                'linked_items_description[]': 'Informatique (CPT-A)',
+                'linked_items_materiel_id[]': str(self.materiel_id),
+                'duree_type': 'jours',
+                'duree_jours': jours,
+            },
+        )
+
+    # ── Révocation ───────────────────────────────────────────
+
+    def test_poste_revoque_perd_l_acces_a_la_requete_suivante(self):
+        self._activer()
+        pret_id = self._inserer_pret(jours=7)
+
+        self.assertEqual(self._modifier(pret_id, jours='9').status_code, 302)
+        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
+
+        comptoir_admin.revoquer(self.comptoir, self.poste['id'])
+        poste_module._CACHE.clear()
+
+        reponse = self._modifier(pret_id, jours='30')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('/admin/login', reponse.headers['Location'])
+        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
+
+    def test_suppression_refusee_sur_un_poste(self):
+        self._activer()
+        pret_id = self._inserer_pret()
+        reponse = self.client.post(f'/pret/supprimer/{pret_id}')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('/admin/login', reponse.headers['Location'])
+        self.assertIsNotNone(self._pret(pret_id))
+
+    # ── Trace de modification ────────────────────────────────
+
+    def test_modification_trace_cle_nom_et_poste(self):
+        self._activer()
+        self.assertEqual(self._declarer('Élodie Dupont').status_code, 302)
+        pret_id = self._inserer_pret(jours=7)
+
+        self.assertEqual(self._modifier(pret_id, jours='10').status_code, 302)
+        pret = self._pret(pret_id)
+        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
+        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+
+    def test_prolongation_trace_cle_nom_et_poste(self):
+        self._activer()
+        self._declarer('Élodie Dupont')
+        pret_id = self._inserer_pret(jours=7)
+
+        reponse = self.client.post(
+            f'/pret/{pret_id}/prolonger',
+            data={'prolongation_type': 'jours', 'prolongation_jours': '21'},
+        )
+        self.assertEqual(reponse.status_code, 302)
+        pret = self._pret(pret_id)
+        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+
+    def test_la_cle_reste_apres_changement_de_nom_affiche(self):
+        self._activer()
+        self._declarer('Élodie Dupont')
+        premier = self._inserer_pret(jours=7)
+        self._modifier(premier, jours='10')
+
+        # Même personne, nom tapé autrement : même clé, nom affiché différent.
+        self._declarer('Elodie  DUPONT')
+        second = self._inserer_pret(jours=5)
+        self._modifier(second, jours='8')
+
+        self.assertEqual(self._pret(premier)['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(self._pret(second)['modifie_par_cle'], 'elodie dupont')
+        # Les traces ne sont pas réécrites : le premier nom reste figé.
+        self.assertEqual(self._pret(premier)['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(self._pret(second)['modifie_par_nom'], 'Elodie  DUPONT')
+
+    # ── Jamais de session admin ──────────────────────────────
+
+    def test_le_poste_n_ouvre_pas_de_session_admin(self):
+        self._activer()
+        self._declarer('Élodie Dupont')
+        pret_id = self._inserer_pret()
+
+        self.assertEqual(self._modifier(pret_id, jours='9').status_code, 302)
+        with self.client.session_transaction() as session:
+            self.assertNotIn('admin_logged_in', session)
+        self.assertEqual(self.client.get('/admin').status_code, 302)
+
+
+class SuggestionsTests(unittest.TestCase):
+    """Les noms déjà tapés sont proposés, sans doublon de clé stable."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._orig = database.DATA_DIR
+        database.DATA_DIR = self._tmp.name
+        self.addCleanup(setattr, database, 'DATA_DIR', self._orig)
+
+    def test_enregistrement_et_dedoublonnage(self):
+        comptoir_personnes.enregistrer('Élodie Dupont')
+        comptoir_personnes.enregistrer('Elodie  DUPONT')
+        noms = comptoir_personnes.lister()
+        self.assertEqual(len(noms), 1)
+        self.assertEqual(noms[0]['cle'], 'elodie dupont')
+        self.assertEqual(noms[0]['nom'], 'Elodie  DUPONT')
+
+    def test_nom_vide_ignore(self):
+        comptoir_personnes.enregistrer('   ')
+        self.assertEqual(comptoir_personnes.lister(), [])
+
+    def test_fichier_corrompu_ne_leve_pas(self):
+        with open(os.path.join(self._tmp.name, comptoir_personnes.FICHIER), 'w', encoding='utf-8') as f:
+            f.write('{pas du json')
+        self.assertEqual(comptoir_personnes.lister(), [])
+        comptoir_personnes.enregistrer('Alice')
+        self.assertEqual(len(comptoir_personnes.lister()), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

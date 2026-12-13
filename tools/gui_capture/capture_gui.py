@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 OUT = ROOT / "docs" / "captures" / "gui-mode-simple"
+OUT_POSTES = ROOT / "docs" / "captures" / "postes-comptoir"
 sys.path.insert(0, str(ROOT))
 
 from fabsuite_health import build_health_report  # noqa: E402
@@ -66,6 +67,12 @@ window.eel = new Proxy({}, {
       if (nom === "simple_save_backup_settings") {
         return Promise.resolve(window.__eelSave || {});
       }
+      if (nom === "postes_list") {
+        return Promise.resolve(window.__eelPostes || { postes: [] });
+      }
+      if (nom === "poste_add" || nom === "poste_revoke") {
+        return Promise.resolve({ ok: true });
+      }
       if (nom === "create_desktop_shortcut") {
         return Promise.resolve({ ok: true, path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk" });
       }
@@ -91,6 +98,37 @@ JOURNAL_SAIN = [
     ("18h06 controle sante : 0 blocage", "log_info"),
     ("18h06 canal stable : rien a faire", "log_normal"),
 ]
+
+POSTES_EXEMPLE = {
+    "ok": True,
+    "postes": [
+        {
+            "id": "p-1a2b3c4d",
+            "nom": "Comptoir prêts",
+            "cree_le": "2026-12-12 09:10:00",
+            "cree_par": "fablab",
+            "revoque_le": "",
+            "liens": [
+                {
+                    "app": "Fabtrack",
+                    "url": "http://192.168.1.50:5555/fabsuite/poste/activer?poste=p-1a2b3c4d&code=secret-1",
+                },
+                {
+                    "app": "PretGo",
+                    "url": "http://192.168.1.50:5000/fabsuite/poste/activer?poste=p-1a2b3c4d&code=secret-1",
+                },
+            ],
+        },
+        {
+            "id": "p-9f8e7d6c",
+            "nom": "Comptoir atelier",
+            "cree_le": "2026-11-20 14:00:00",
+            "cree_par": "fablab",
+            "revoque_le": "2026-12-01 17:30:00",
+            "liens": [],
+        },
+    ],
+}
 
 # Reponses de `beta_status` : versions installees lues sur le serveur.
 VERSIONS_STABLE = {
@@ -1134,10 +1172,12 @@ def injecter(page, journal, rapport, versions=None) -> None:
     )
 
 
-def capturer(page, fichier: str) -> None:
+def capturer(page, fichier: str, dossier=None) -> None:
     page.wait_for_timeout(120)
-    page.screenshot(path=str(OUT / fichier))
-    print(f"ecrit {OUT / fichier}")
+    cible = Path(dossier or OUT) / fichier
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(cible))
+    print(f"ecrit {cible}")
 
 
 def main() -> int:
@@ -1171,6 +1211,7 @@ def main() -> int:
             notify_preview=None,
             notify_test=None,
             save=None,
+            postes=None,
         ):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
@@ -1183,7 +1224,7 @@ def main() -> int:
                 "window.__eelPlan = %s; window.__eelRaccourci = %s; "
                 "window.__eelRepair = %s; window.__eelBackupSettings = %s; "
                 "window.__eelNotifyPreview = %s; window.__eelNotifyTest = %s; "
-                "window.__eelSave = %s;"
+                "window.__eelSave = %s; window.__eelPostes = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
@@ -1196,6 +1237,7 @@ def main() -> int:
                     json.dumps(notify_preview or {}, ensure_ascii=False),
                     json.dumps(notify_test or {}, ensure_ascii=False),
                     json.dumps(save or {}, ensure_ascii=False),
+                    json.dumps(postes or {"ok": True, "postes": []}, ensure_ascii=False),
                 )
             )
             page = contexte.new_page()
@@ -1792,6 +1834,24 @@ def main() -> int:
         injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
         capturer(page, "apres-interface-avancee-1440.png")
         contexte.close()
+
+        # Postes de comptoir : carte de l'interface avancee, un poste actif
+        # avec ses deux liens et un poste revoque.
+        for largeur, hauteur, nom in (
+            (1440, 900, "1440-comptoir.png"),
+            (390, 844, "390-comptoir.png"),
+        ):
+            contexte, page = page_pour(largeur, hauteur, postes=POSTES_EXEMPLE)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(true, false)"
+            )
+            page.wait_for_selector("#posteRows .poste-revoquer")
+            page.evaluate(
+                "() => document.getElementById('posteCard').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom, OUT_POSTES)
+            contexte.close()
 
         navigateur.close()
 
