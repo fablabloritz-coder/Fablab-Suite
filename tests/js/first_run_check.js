@@ -192,7 +192,7 @@ contexte.afficherConnexionReussie({
   ok: true,
   message: "Serveur fablab@192.168.1.50 enregistre.",
   key_message:
-    "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe.",
+    "C'est bon. La prochaine fois, plus de mot de passe : ce poste a maintenant sa clé.",
 });
 scenarios.cleInstallee = {
   texte: getElement("firstRunKeyMessage").textContent,

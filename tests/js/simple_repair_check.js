@@ -19,12 +19,17 @@ const source = fs.readFileSync(appPath, "utf8");
 const fauxDom = createFakeDom();
 const { document, window, getElement } = fauxDom;
 
+// Reponse de `simple_repair_scan` pour le scenario de l'encart d'etat.
+let scanReponse = null;
 const eel = new Proxy(
   {},
   {
     get(_cible, nom) {
       if (nom === "then") return undefined;
       if (nom === "expose") return () => {};
+      if (nom === "simple_repair_scan") {
+        return () => () => Promise.resolve(scanReponse || {});
+      }
       return () => () => Promise.resolve({});
     },
   }
@@ -497,6 +502,8 @@ scenarios.pronote = {
   boutons: lignes("simpleRepairActions"),
 };
 
+
+
 // 16. Une reparation deja tentee sans commande : on ne la rejoue pas, on
 // revérifie apres une correction manuelle.
 const epuise = {
@@ -525,4 +532,23 @@ scenarios.epuise = {
   boutons: lignes("simpleRepairActions"),
 };
 
-process.stdout.write(JSON.stringify({ scenarios }));
+// 15bis. Une simple information ne peint pas l'encart d'etat en rouge.
+(async () => {
+  vm.runInContext('currentMode = "ssh"; sshConnected = true;', contexte);
+  document.body.classList.add("mode-simple");
+  scanReponse = {
+    state: "ok",
+    problems: [pronote],
+    main: pronote,
+    others: [],
+    repaired: [],
+  };
+  await contexte.refreshSimpleRepairs();
+  scenarios.encartInfo = {
+    className: getElement("simpleStatus").className,
+    icone: getElement("simpleStatusIcon").textContent,
+    texte: getElement("simpleStatusText").textContent,
+  };
+
+  process.stdout.write(JSON.stringify({ scenarios }));
+})();

@@ -383,12 +383,22 @@ class AccesEtHeureTest(unittest.TestCase):
             "server_ip": "192.0.2.10",
             "resolved": ["192.0.2.10"],
             "resolves_here": True,
+            "public_ip": "198.51.100.7",
+            "public_ip_known": True,
             "router_running": True,
             "router_container": "npm",
             "suite_ok": True,
             "suite_port": 3001,
         }
         base.update(surcharges)
+        # Meme regle que le backend : le domaine atteint le serveur par son
+        # adresse locale, ou par son adresse publique quand une box redirige.
+        adresses = base.get("resolved") or []
+        base["reaches_server"] = any(
+            adresse in adresses
+            for adresse in (base.get("server_ip"), base.get("public_ip"))
+            if adresse
+        )
         return base
 
     def test_domaine_non_regle_renvoie_au_champ_du_centre_de_controle(self):
@@ -422,9 +432,85 @@ class AccesEtHeureTest(unittest.TestCase):
         self.assertEqual(principal["id"], "domain-other-address")
         self.assertIn("203.0.113.9", principal["cause"])
         self.assertIn("192.0.2.10", principal["cause"])
+        self.assertIn("198.51.100.7", principal["cause"])
         self.assertIn("hébergeur", principal["action"])
+        self.assertIn("box", principal["action"])
+        self.assertIn("Adresse locale du serveur : 192.0.2.10.", principal["details"])
+        self.assertIn(
+            "Adresse publique du serveur : 198.51.100.7.", principal["details"]
+        )
+        self.assertIn(
+            "Adresse du domaine fablab.example : 203.0.113.9.", principal["details"]
+        )
         self.assertEqual(principal["repair"], "")
         self.assertEqual(rapport["auto_actions"], [])
+
+    def test_domaine_derriere_la_box_n_est_pas_une_alerte(self):
+        """Le domaine resout vers l'adresse publique : montage normal."""
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["198.51.100.7"], resolves_here=False
+                )
+            )
+        )
+
+        self.assertEqual(rapport["problems"], [])
+        self.assertEqual(rapport["state"], "ok")
+        self.assertIsNone(rapport["main"])
+
+    def test_serveur_sans_internet_ne_bloque_rien(self):
+        """Sans adresse publique lue, on ne peut rien affirmer."""
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["203.0.113.9"],
+                    resolves_here=False,
+                    public_ip="",
+                    public_ip_known=False,
+                )
+            )
+        )
+
+        self.assertEqual([p["id"] for p in rapport["problems"]], [
+            "domain-address-unknown"
+        ])
+        principal = rapport["main"]
+        self.assertEqual(principal["severity"], "info")
+        self.assertNotIn("hébergeur", principal["action"])
+        self.assertIn("pas répondu sur Internet", principal["cause"])
+        self.assertEqual(principal["repair"], "")
+
+    def test_sous_domaine_des_applications_signale_quand_il_mene_ailleurs(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    subdomain="fabhome.fablab.example",
+                    subdomain_resolved=["203.0.113.9"],
+                    subdomain_reaches_server=False,
+                )
+            )
+        )
+
+        problemes = [p for p in rapport["problems"] if p["id"] == "subdomain-other-address"]
+        self.assertEqual(len(problemes), 1)
+        self.assertEqual(problemes[0]["severity"], "attention")
+        self.assertIn("fabhome.fablab.example", problemes[0]["cause"])
+        self.assertIn("203.0.113.9", problemes[0]["cause"])
+        self.assertIn("198.51.100.7", problemes[0]["cause"])
+
+    def test_sous_domaine_derriere_la_box_n_est_pas_une_alerte(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    subdomain="fabhome.fablab.example",
+                    subdomain_resolved=["198.51.100.7"],
+                    subdomain_reaches_server=True,
+                )
+            )
+        )
+
+        self.assertEqual(rapport["problems"], [])
 
     def test_routeur_arrete_demande_l_accord_et_ne_se_repete_pas(self):
         observations = _observations(
@@ -1623,6 +1709,70 @@ class RenduRepairJsTest(unittest.TestCase):
         self.assertEqual(mesure["badge"], "Information")
         self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_une_information_ne_peint_pas_l_encart_en_rouge(self):
+        mesure = self.mesures["encartInfo"]
+        self.assertIn("simple-status--ok", mesure["className"])
+        self.assertNotIn("simple-status--blocked", mesure["className"])
+        self.assertEqual(mesure["icone"], "✓")
+        self.assertEqual(mesure["texte"], "Tout va bien.")
+
+
+class DomaineResolutionTest(unittest.TestCase):
+    """Le backend lit l'adresse publique et verifie aussi le sous-domaine."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._repair_server_ip = lambda: "192.168.1.65"
+        self.backend._repair_router_container = lambda: "npm"
+        self.backend._repair_app_ports = lambda env: {"fabhome": 3001}
+        self.public = "31.37.43.104"
+        self.dns = {
+            "mawheart.fr": ["31.37.43.104"],
+            "fabhome.mawheart.fr": ["31.37.43.104"],
+        }
+
+    def _exec(self, commande, **kwargs):
+        if "api.ipify.org" in commande:
+            return (0, self.public + "\n") if self.public else (1, "")
+        if "127.0.0.1:81" in commande:
+            return 0, "200"
+        if "api/fabsuite/health" in commande:
+            return 0, ""
+        if "getent" in commande:
+            lignes = []
+            for nom, adresses in self.dns.items():
+                lignes.append(f"== {nom}")
+                lignes.extend(adresses)
+            return 0, "\n".join(lignes) + "\n"
+        return 0, ""
+
+    def test_le_domaine_est_compare_aux_adresses_locale_et_publique(self):
+        self.backend._exec_remote_capture = self._exec
+
+        domaine = self.backend._repair_domain({"FABSUITE_DOMAINE": "mawheart.fr"})
+
+        self.assertEqual(domaine["server_ip"], "192.168.1.65")
+        self.assertEqual(domaine["public_ip"], "31.37.43.104")
+        self.assertEqual(domaine["resolved"], ["31.37.43.104"])
+        self.assertFalse(domaine["resolves_here"])
+        self.assertTrue(domaine["reaches_server"])
+        self.assertEqual(domaine["subdomain"], "fabhome.mawheart.fr")
+        self.assertTrue(domaine["subdomain_reaches_server"])
+        self.assertEqual(
+            [ligne["name"] for ligne in domaine["checked"]],
+            ["mawheart.fr", "fabhome.mawheart.fr"],
+        )
+
+    def test_sans_internet_l_adresse_publique_reste_vide(self):
+        self.public = ""
+        self.backend._exec_remote_capture = self._exec
+
+        domaine = self.backend._repair_domain({"FABSUITE_DOMAINE": "mawheart.fr"})
+
+        self.assertEqual(domaine["public_ip"], "")
+        self.assertFalse(domaine["resolves_public"])
+        self.assertFalse(domaine["reaches_server"])
 
 
 if __name__ == "__main__":

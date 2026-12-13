@@ -191,7 +191,7 @@ CONNEXION_REUSSIE = {
     "message": "Serveur fablab@192.168.1.50 enregistré.",
     "action": "",
     "key_message": (
-        "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
+        "C'est bon. La prochaine fois, plus de mot de passe : ce poste a maintenant sa clé."
     ),
 }
 CONNEXION_CLE_ECHEC = dict(
@@ -583,16 +583,21 @@ REPAIR_DOMAINE_AUTRE = {
             "severity": "blocked",
             "title": "Le domaine pointe vers une autre adresse.",
             "cause": (
-                "Le domaine fablab.example résout vers 203.0.113.9, pas vers "
-                "ce serveur (192.0.2.10)."
+                "Le domaine fablab.example répond avec 203.0.113.9. Ce n'est "
+                "ni l'adresse locale de ce serveur (192.0.2.10) ni son adresse "
+                "publique (198.51.100.7)."
             ),
             "consequence": "Le site ne s'ouvre pas sur ce serveur.",
-            "action": "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+            "action": (
+                "Vérifie l'adresse chez l'hébergeur. Si ta box redirige le "
+                "domaine vers ce serveur, c'est l'adresse publique qui compte."
+            ),
             "auto": False,
             "confirm": "",
             "details": [
-                "Adresse du serveur : 192.0.2.10.",
-                "Adresse du domaine : 203.0.113.9.",
+                "Adresse locale du serveur : 192.0.2.10.",
+                "Adresse publique du serveur : 198.51.100.7.",
+                "Adresse du domaine fablab.example : 203.0.113.9.",
             ],
         }
     ],
@@ -1263,6 +1268,16 @@ def main() -> int:
         page.fill("#firstRunUser", "fablab")
         page.fill("#firstRunPassword", "mot-de-passe-de-test")
         capturer(page, "apres-premier-ecran-connexion-1440.png")
+        contexte.close()
+
+        # Le meme ecran avec « Cle SSH » cochee : le champ dit quand il sert.
+        contexte, page = page_pour(1440, 900, etat={})
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunHasServer")
+        page.fill("#firstRunHost", "192.168.1.50")
+        page.fill("#firstRunUser", "fablab")
+        page.click("#firstRunAuthKey")
+        capturer(page, "apres-premier-ecran-connexion-cle-1440.png")
         contexte.close()
 
         for cle, reponse in ECHECS_CONNEXION.items():

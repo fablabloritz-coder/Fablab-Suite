@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.38 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.39 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -79,18 +79,19 @@
 
           <fieldset class="first-run-auth">
             <legend>Connexion</legend>
-            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH <span class="first-run-tag">recommandé</span></label>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH</label>
             <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthPassword" value="password" checked> Mot de passe</label>
+            <p class="first-run-auth-note">Le mot de passe sert une seule fois. Ensuite, la fenêtre crée sa propre clé pour ce poste : tu n'as plus rien à taper.</p>
           </fieldset>
           <div class="first-run-field d-none" id="firstRunKeyRow">
             <label for="firstRunKeyPath">Fichier de la clé privée</label>
             <input type="text" id="firstRunKeyPath" placeholder="C:\Users\toi\.ssh\id_ed25519" spellcheck="false">
-            <small>Ton fichier de clé privée, sur ce poste.</small>
+            <small>Seulement si tu as déjà une clé sur ce poste. Sinon, laisse « Mot de passe » : la clé sera créée toute seule. Exemple de chemin : <code>C:\Users\toi\.ssh\id_ed25519</code>.</small>
           </div>
           <div class="first-run-field" id="firstRunPasswordRow">
             <label for="firstRunPassword">Mot de passe</label>
             <input type="password" id="firstRunPassword" autocomplete="off">
-            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. Pour ne plus le ressaisir, utilise une clé SSH.</small>
+            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. C'est normal : la clé sera posée automatiquement.</small>
           </div>
 
           <div class="first-run-error d-none" id="firstRunError" role="alert"></div>
@@ -177,7 +178,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.38 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.39 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -460,7 +461,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.38</span>
+        <span class="badge bg-accent ms-auto">v2.39</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

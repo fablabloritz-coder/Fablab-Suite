@@ -79,9 +79,29 @@ class PremierEcranMarkupTest(unittest.TestCase):
             self.assertIn(f'id="{identifiant}"', bloc)
         texte = " ".join(bloc.split())
         self.assertIn("Le mot de passe n'est jamais enregistré sur ce poste", texte)
-        self.assertIn("clé SSH", texte)
+        self.assertIn("Clé SSH", texte)
         self.assertIn('id="firstRunKeyPath"', bloc)
         self.assertIn('id="firstRunAuthKey"', bloc)
+
+    def test_le_mot_de_passe_est_le_choix_normal(self):
+        """La phrase sous les deux options dit que le mot de passe sert une fois."""
+        bloc = self._bloc()
+        texte = " ".join(bloc.split())
+        self.assertIn(
+            "Le mot de passe sert une seule fois. Ensuite, la fenêtre crée sa "
+            "propre clé pour ce poste : tu n'as plus rien à taper.",
+            texte,
+        )
+        self.assertIn("first-run-auth-note", bloc)
+        # Le choix normal reste en clair : plus de badge « recommandé » sur
+        # la clé SSH, qui laissait croire qu'un fichier de clé était requis.
+        self.assertIn(
+            "Seulement si tu as déjà une clé sur ce poste. Sinon, laisse "
+            "« Mot de passe » : la clé sera créée toute seule.",
+            texte,
+        )
+        self.assertIn("la clé sera posée automatiquement", texte)
+        self.assertIn("C:\\Users\\toi\\.ssh\\id_ed25519", texte)
 
     def test_guide_quatre_etapes_avec_verification(self):
         bloc = self._bloc()
@@ -402,18 +422,20 @@ class PremierEcranBackendTest(unittest.TestCase):
         self._brancher(client)
         resultat = self._tester()
         self.assertTrue(resultat["ok"])
-        self.assertIn("prochaine fois", resultat["key_message"])
+        self.assertIn("ce poste a maintenant sa clé", resultat["key_message"])
+        self.assertIn("plus de mot de passe", resultat["key_message"])
         self.assertEqual(self.backend.state["auth"], "key")
         self.assertEqual(self.backend.state["key_path"], str(self.cle_privee))
         self.assertEqual(self.backend.state["password"], "")
         self.assertTrue(any("authorized_keys" in c for c in client.commandes))
 
-    def test_cle_deja_presente_ne_propose_rien(self):
+    def test_cle_deja_presente_le_dit_simplement(self):
         client = _FauxClientPremierEcran(sortie_cle=b"DEJA\n")
         self._brancher(client)
         resultat = self._tester()
         self.assertTrue(resultat["ok"])
-        self.assertEqual(resultat["key_message"], "")
+        self.assertIn("avait déjà sa clé", resultat["key_message"])
+        self.assertIn("plus de mot de passe", resultat["key_message"])
         self.assertEqual(resultat["key_error"], "")
         self.assertEqual(self.backend.state["auth"], "key")
 
@@ -434,6 +456,7 @@ class PremierEcranBackendTest(unittest.TestCase):
             auth="key", key_path="~/.ssh/id_ed25519", password=""
         )
         self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["key_message"], "Ce poste se connecte déjà par sa clé.")
         self.assertEqual(self.backend.state["key_path"], "~/.ssh/id_ed25519")
         self.assertEqual(self.backend.state["password"], "")
         self.assertEqual(client.kwargs["key_filename"], "~/.ssh/id_ed25519")
