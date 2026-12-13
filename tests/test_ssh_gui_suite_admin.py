@@ -1,0 +1,264 @@
+"""Tests de la carte « Compte admin » du centre de contrôle.
+
+Le backend ne fait que lancer `reset-suite-admin` du helper ; le travail sur
+les cinq bases est fait par `suite_admin.py`. Ces tests figent le contrat :
+commande exacte, mot de passe jamais journalisé, refus en mode local, et carte
+présente en mode simple comme en mode avancé.
+"""
+
+import json
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+if "eel" not in sys.modules:
+    eel_stub = types.ModuleType("eel")
+    eel_stub.expose = lambda fonction: fonction
+    sys.modules["eel"] = eel_stub
+if "paramiko" not in sys.modules:
+    sys.modules["paramiko"] = types.ModuleType("paramiko")
+
+import fabsuite_ssh_gui  # noqa: E402
+
+HTML = ROOT / "web" / "index.html"
+APP_JS = ROOT / "web" / "js" / "app.js"
+HELPER = ROOT / "fabsuite-ubuntu.sh"
+
+SORTIE_OK = "\n".join(
+    [
+        "[suite-admin] Compte admin partagé des cinq applications",
+        "[suite-admin] Les applications peuvent rester démarrées ou arrêtées.",
+        "[suite-admin] {",
+        '[suite-admin]   "results": [',
+        "[suite-admin]     {",
+        '[suite-admin]       "app": "fabhome",',
+        '[suite-admin]       "session_version": 2,',
+        '[suite-admin]       "password": "genere-Secret_123"',
+        "[suite-admin]     },",
+        "[suite-admin]     {",
+        '[suite-admin]       "app": "fabtrack",',
+        '[suite-admin]       "session_version": 2,',
+        '[suite-admin]       "password": "genere-Secret_123"',
+        "[suite-admin]     },",
+        "[suite-admin]     {",
+        '[suite-admin]       "app": "fabinventory",',
+        '[suite-admin]       "session_version": 3,',
+        '[suite-admin]       "password": "genere-Secret_123"',
+        "[suite-admin]     }",
+        "[suite-admin]   ],",
+        '[suite-admin]   "errors": []',
+        "[suite-admin] }",
+    ]
+)
+
+SORTIE_ERREUR = "\n".join(
+    [
+        "[suite-admin] {",
+        '[suite-admin]   "results": [],',
+        '[suite-admin]   "errors": [',
+        '[suite-admin]     {"app": "fabinventory", "error": "base introuvable"}',
+        "[suite-admin]   ]",
+        "[suite-admin] }",
+    ]
+)
+
+
+class SuiteAdminBackendTest(unittest.TestCase):
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.backend.state["repo_url"] = fabsuite_ssh_gui.DEFAULT_MONOREPO_URL
+        self.commandes = []
+        self.logs = []
+        self.sortie = SORTIE_OK
+        self.code = 0
+        self.backend._require_connection = lambda: None
+        self.backend._is_local_mode = lambda: False
+        self.backend._ensure_remote_helper_ready = lambda: None
+        self.backend._log = lambda message: self.logs.append(message)
+        self.backend._exec_remote_capture = self._capture
+
+    def _capture(self, commande, **kwargs):
+        self.commandes.append((commande, kwargs))
+        return self.code, self.sortie
+
+    def test_envoie_la_commande_du_helper_et_ne_journalise_pas_la_sortie(self):
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(len(self.commandes), 1)
+        commande, kwargs = self.commandes[0]
+        self.assertIn("reset-suite-admin --confirm --generate", commande)
+        self.assertNotIn("--password-stdin", commande)
+        self.assertFalse(kwargs["log_output"])
+        self.assertEqual(kwargs["timeout_sec"], 300)
+        self.assertNotIn("stdin_data", kwargs)
+
+    def test_rend_le_mot_de_passe_une_fois_et_les_cinq_apps(self):
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertEqual(resultat["password"], "genere-Secret_123")
+        self.assertEqual(
+            [app["app"] for app in resultat["apps"]],
+            ["fabhome", "fabtrack", "fabinventory"],
+        )
+        self.assertEqual(resultat["error"], "")
+
+    def test_le_mot_de_passe_ne_finit_pas_dans_le_journal(self):
+        self.backend.suite_admin_reset()
+
+        journal = "\n".join(self.logs)
+        self.assertNotIn("genere-Secret_123", journal)
+        self.assertNotIn("genere-Secret_123", repr(self.backend.state))
+
+    def test_une_erreur_n_affiche_aucun_mot_de_passe(self):
+        self.code = 1
+        self.sortie = SORTIE_ERREUR
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["password"], "")
+        self.assertIn("fabinventory", resultat["error"])
+        self.assertIn("base introuvable", resultat["error"])
+        self.assertIn("échec", "\n".join(self.logs))
+
+    def test_une_sortie_illisible_ne_donne_pas_de_mot_de_passe(self):
+        resultat = self.backend._parse_suite_admin_output("bruit sans JSON", 0)
+
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["password"], "")
+        self.assertIn("sans confirmer", resultat["error"])
+
+    def test_mode_local_refuse_sans_lancer_de_commande(self):
+        self.backend._is_local_mode = lambda: True
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("SSH", resultat["error"])
+        self.assertEqual(self.commandes, [])
+
+    def test_hors_connexion_refuse_sans_lancer_de_commande(self):
+        def refuse():
+            raise fabsuite_ssh_gui.NonConnecte("pas de session")
+
+        self.backend._require_connection = refuse
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(self.commandes, [])
+
+    def test_l_etat_dit_si_le_sso_est_actif(self):
+        def capture(commande, **kwargs):
+            if "api.ipify" in commande or "getent" in commande:
+                return 0, ""
+            return 0, "FABSUITE_OIDC_ENABLED=1\n"
+
+        self.backend._resolve_remote_dir = lambda: "/opt/fabsuite"
+        self.backend._health_env_path = lambda dossier: "/opt/fabsuite/.env"
+        self.backend._exec_remote_capture = capture
+
+        etat = self.backend.suite_admin_state()
+
+        self.assertTrue(etat["connected"])
+        self.assertTrue(etat["sso"])
+
+    def test_une_phrase_de_suivi_apres_le_json_ne_casse_pas_le_parsing(self):
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            SORTIE_OK
+            + "\n[suite-admin] Réinitialisation incomplète : lis les lignes ci-dessus.",
+            1,
+        )
+
+        # Le mot de passe déjà écrit reste rendu, même si le code sort en 1.
+        self.assertEqual(resultat["password"], "genere-Secret_123")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("incomplète", resultat["error"])
+
+    def test_deux_clics_ne_lancent_qu_un_seul_reset(self):
+        self.backend._suite_admin_en_cours = True
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("déjà en cours", resultat["error"])
+        self.assertEqual(self.commandes, [])
+
+    def test_l_etat_sans_sso_reste_faux(self):
+        self.backend._resolve_remote_dir = lambda: "/opt/fabsuite"
+        self.backend._health_env_path = lambda dossier: "/opt/fabsuite/.env"
+        self.backend._exec_remote_capture = lambda commande, **kwargs: (
+            0,
+            "FABSUITE_DOMAINE=fablab.example\n",
+        )
+
+        etat = self.backend.suite_admin_state()
+
+        self.assertTrue(etat["connected"])
+        self.assertFalse(etat["sso"])
+
+
+class SuiteAdminMarkupTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.js = APP_JS.read_text(encoding="utf-8")
+        cls.helper = HELPER.read_text(encoding="utf-8")
+
+    def test_la_carte_est_dans_les_deux_modes(self):
+        self.assertEqual(self.html.count("data-suite-admin "), 2)
+        simple = self.html[
+            self.html.index('id="simpleShell"') : self.html.index('id="appShell"')
+        ]
+        avance = self.html[self.html.index('id="appShell"') :]
+        self.assertIn("data-suite-admin", simple)
+        self.assertIn("data-suite-admin", avance)
+
+    def test_le_mot_de_passe_est_dans_une_zone_selectionnable(self):
+        self.assertEqual(self.html.count("data-suite-admin-value"), 2)
+        self.assertIn("readonly", self.html)
+        self.assertIn("Ctrl+C", self.html)
+        # Aucun presse-papiers JavaScript dans la carte : le bloqueur de
+        # Steven le refuse. Les autres cartes du GUI ne sont pas concernees.
+        debut = self.js.index("Compte admin partage des cinq applications")
+        fin = self.js.index("document.addEventListener(\"DOMContentLoaded\"")
+        carte = self.js[debut:fin]
+        self.assertNotIn("navigator.clipboard", carte)
+        self.assertNotIn("execCommand", carte)
+
+    def test_le_texte_dit_le_sso_et_la_deconnexion(self):
+        self.assertIn("compte de secours local", self.js)
+        self.assertIn("compte partagé des cinq applications", self.js)
+        self.assertIn("Les sessions ouvertes sont fermées", self.js)
+        self.assertIn(
+            "Les données, les prêts et les autres comptes ne changent pas", self.js
+        )
+
+    def test_le_helper_porte_l_action_des_cinq_apps(self):
+        self.assertIn("reset-suite-admin)", self.helper)
+        self.assertIn("run_reset_suite_admin", self.helper)
+        self.assertIn("--app all", self.helper)
+        self.assertIn("--data-dirs", self.helper)
+        self.assertIn("FABINVENTORY_DB_PATH", self.helper)
+
+    def test_le_mot_de_passe_garde_un_symbole_et_une_couleur(self):
+        self.assertIn("suite-admin-password-title", self.html)
+        self.assertIn("&#x2713;", self.html)
+        self.assertIn(
+            ".suite-admin-status--ok",
+            (ROOT / "web/css/app.css").read_text(encoding="utf-8"),
+        )
+
+    def test_l_erreur_et_le_succes_ont_un_symbole(self):
+        self.assertIn('"! " +', self.js)
+        self.assertIn('"✓ C\'est fait"', self.js)
+
+
+if __name__ == "__main__":
+    unittest.main()

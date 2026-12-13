@@ -2419,6 +2419,44 @@ html.mode-avance .app-shell { display: flex; }
   border-left-color: #2f6f92;
 }
 .simple-repair--info .simple-repair-badge { color: #2f6f92; }
+
+/* Carte « Compte admin » : meme carte en mode simple et en mode avance. */
+.suite-admin-card {
+  background: #ffffff;
+  border: 1px solid #d9dee5;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin: 16px 0;
+}
+.suite-admin-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+.suite-admin-lead { margin: 0 0 4px; color: var(--text-primary); }
+.suite-admin-note { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.92rem; }
+.suite-admin-button { margin: 0; }
+.suite-admin-status { margin: 10px 0 0; font-weight: 600; }
+.suite-admin-status--ok { color: #1e6b3a; }
+.suite-admin-status--ko { color: #a02c20; }
+.suite-admin-password {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f4f7fa;
+  border: 1px solid #d9dee5;
+  border-radius: 8px;
+}
+.suite-admin-password-title { margin: 0 0 8px; color: #1e6b3a; font-weight: 600; }
+.suite-admin-password-value {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.05rem;
+}
+.suite-admin-password-hint { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
 .simple-repair-count {
   color: var(--text-secondary);
   font-size: 0.74rem;
