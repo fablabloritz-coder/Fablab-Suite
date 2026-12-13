@@ -73,7 +73,7 @@ class ResolveurPythonTest(unittest.TestCase):
             fichier = cache / rel
             fichier.parent.mkdir(parents=True, exist_ok=True)
             fichier.write_text("", encoding="utf-8")
-        # Le depot local (2.45) doit gagner contre ce cache ancien : le test
+        # Le depot local (2.46) doit gagner contre ce cache ancien : le test
         # verifie le resolveur Python, pas le choix de version.
         (cache / "web" / "index.html").write_text(
             "interface v0.1", encoding="utf-8"

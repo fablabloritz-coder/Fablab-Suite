@@ -66,6 +66,39 @@ SORTIE_ERREUR = "\n".join(
     ]
 )
 
+SORTIE_PARTIEL = "\n".join(
+    [
+        "[suite-admin] {",
+        '[suite-admin]   "results": [',
+        '[suite-admin]     {"app": "fabhome", "session_version": 2, '
+        '"password": "genere-Secret_123"},',
+        '[suite-admin]     {"app": "fabtrack", "session_version": 2, '
+        '"password": "genere-Secret_123"}',
+        "[suite-admin]   ],",
+        '[suite-admin]   "errors": [',
+        '[suite-admin]     {"app": "fabboard", "error": "dossier de données non '
+        'accessible en écriture (droits root) : /srv/FabBoard/data. '
+        'Propriétaire : root:root (uid 0, gid 0). Action : sudo chown -R '
+        'fablab:fablab /srv/FabBoard/data."}',
+        "[suite-admin]   ]",
+        "[suite-admin] }",
+    ]
+)
+
+SORTIE_AUDIT = "\n".join(
+    [
+        "[suite-admin] {",
+        '[suite-admin]   "results": [',
+        '[suite-admin]     {"app": "fabhome", "session_version": 2, '
+        '"password": "genere-Secret_123", "audit_error": "audit non écrit : '
+        'dossier de données non accessible en écriture (droits root) : '
+        '/srv/FabHome/data."}',
+        "[suite-admin]   ],",
+        '[suite-admin]   "errors": []',
+        "[suite-admin] }",
+    ]
+)
+
 
 class SuiteAdminBackendTest(unittest.TestCase):
     def setUp(self):
@@ -107,6 +140,35 @@ class SuiteAdminBackendTest(unittest.TestCase):
             ["fabhome", "fabtrack", "fabinventory"],
         )
         self.assertEqual(resultat["error"], "")
+        self.assertEqual(resultat["errors"], [])
+        self.assertEqual(resultat["warnings"], [])
+
+    def test_un_echec_partiel_garde_le_mot_de_passe_et_nomme_les_apps(self):
+        self.code = 1
+        self.sortie = SORTIE_PARTIEL
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["password"], "genere-Secret_123")
+        self.assertEqual(
+            [app["app"] for app in resultat["apps"]], ["fabhome", "fabtrack"]
+        )
+        self.assertEqual(resultat["apps"][0]["version"], 2)
+        self.assertEqual(resultat["errors"][0]["app"], "fabboard")
+        self.assertIn("droits root", resultat["error"])
+        self.assertNotIn("lis les lignes", resultat["error"])
+
+    def test_un_audit_refuse_reste_un_succes_avec_avertissement(self):
+        self.sortie = SORTIE_AUDIT
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["errors"], [])
+        self.assertEqual(resultat["warnings"][0]["app"], "fabhome")
+        self.assertIn("audit non écrit", resultat["warnings"][0]["error"])
+        self.assertEqual(resultat["password"], "genere-Secret_123")
 
     def test_le_mot_de_passe_ne_finit_pas_dans_le_journal(self):
         self.backend.suite_admin_reset()
@@ -126,6 +188,17 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertIn("fabinventory", resultat["error"])
         self.assertIn("base introuvable", resultat["error"])
         self.assertIn("échec", "\n".join(self.logs))
+
+    def test_une_erreur_de_pre_vol_du_helper_est_lue(self):
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            "[suite-admin] ERREUR: dossier de données absent pour fabboard.\n"
+            "[suite-admin] Rien n'a été modifié.",
+            1,
+        )
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("dossier de données absent", resultat["error"])
+        self.assertIn("fabboard", resultat["error"])
 
     def test_une_sortie_illisible_ne_donne_pas_de_mot_de_passe(self):
         resultat = self.backend._parse_suite_admin_output("bruit sans JSON", 0)
@@ -172,14 +245,15 @@ class SuiteAdminBackendTest(unittest.TestCase):
     def test_une_phrase_de_suivi_apres_le_json_ne_casse_pas_le_parsing(self):
         resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
             SORTIE_OK
-            + "\n[suite-admin] Réinitialisation incomplète : lis les lignes ci-dessus.",
+            + "\n[suite-admin] Réinitialisation incomplète : certaines applications ont échoué.",
             1,
         )
 
         # Le mot de passe déjà écrit reste rendu, même si le code sort en 1.
         self.assertEqual(resultat["password"], "genere-Secret_123")
         self.assertFalse(resultat["ok"])
-        self.assertIn("incomplète", resultat["error"])
+        self.assertIn("code 1", resultat["error"])
+        self.assertNotIn("lis les lignes", resultat["error"])
 
     def test_deux_clics_ne_lancent_qu_un_seul_reset(self):
         self.backend._suite_admin_en_cours = True
@@ -256,8 +330,12 @@ class SuiteAdminMarkupTest(unittest.TestCase):
         )
 
     def test_l_erreur_et_le_succes_ont_un_symbole(self):
-        self.assertIn('"! " +', self.js)
-        self.assertIn('"✓ C\'est fait"', self.js)
+        self.assertIn('"✓ "', self.js)
+        self.assertIn('"! "', self.js)
+        self.assertIn("suiteAdminResultText", self.js)
+        self.assertIn("Mot de passe changé pour", self.js)
+        self.assertIn("Échec pour", self.js)
+        self.assertIn("audit non écrit", self.js)
 
 
 if __name__ == "__main__":

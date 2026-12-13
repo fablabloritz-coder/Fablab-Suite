@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.45)
+# Captures — centre de contrôle (GUI 2.46)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -41,6 +41,9 @@ figées, avec les mêmes textes que le backend.
 | `avant-version-utilisee-lanceur-390.png` | Le même manque sur téléphone (390 px). |
 | `apres-version-utilisee-lanceur-1440.png` | Après 2.45 : « Canal bêta (lanceur) », « Interface 2.45 utilisée (cache du lanceur) — copie locale 2.37 ignorée ». |
 | `apres-version-utilisee-lanceur-390.png` | Après 2.45 sur téléphone : le canal et la version utilisée restent lisibles. |
+| `avant-compte-admin-echec-partiel-1440.png` | Avant 2.46 : une phrase unique, aucune app nommée, l'audit non écrit est invisible. |
+| `apres-compte-admin-echec-partiel-1440.png` | Après 2.46 : FabHome et Fabtrack réussies avec leur version, FabBoard nommée avec dossier, propriétaire et action, audit non écrit, mot de passe affiché. |
+| `apres-compte-admin-echec-partiel-390.png` | Après 2.46 sur téléphone : les mêmes faits restent lisibles. |
 | `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
 | `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
 | `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |

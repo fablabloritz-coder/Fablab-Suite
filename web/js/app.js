@@ -6298,6 +6298,51 @@ function suiteAdminStatus(carte, texte, etat) {
     "suite-admin-status" + (etat ? " suite-admin-status--" + etat : "");
 }
 
+function suiteAdminAppName(app) {
+  const libelles = {
+    fabhome: "FabHome",
+    fabtrack: "Fabtrack",
+    pretgo: "PretGo",
+    fabboard: "FabBoard",
+    fabinventory: "FabInventory",
+  };
+  return libelles[app] || app || "application inconnue";
+}
+
+// Une ligne par fait : mot de passe change, echec, audit non ecrit. Le secret
+// n'est jamais dans ce texte, seulement dans la zone dediee.
+function suiteAdminResultText(reponse) {
+  const donnees = reponse || {};
+  const reussies = (donnees.apps || []).map(
+    app => `${suiteAdminAppName(app.app)} (version ${app.version ?? "?"})`
+  );
+  const echecs = (donnees.errors || []).map(
+    echec => `${suiteAdminAppName(echec.app)} : ${echec.error || "erreur inconnue"}`
+  );
+  const audits = (donnees.warnings || []).map(
+    alerte => `${suiteAdminAppName(alerte.app)} : ${alerte.error || "audit non écrit"}`
+  );
+  const lignes = [];
+  if (reussies.length) {
+    lignes.push("Mot de passe changé pour " + reussies.join(", ") + ".");
+  }
+  if (echecs.length) {
+    lignes.push("Échec pour " + echecs.join(" ; ") + ".");
+  }
+  if (audits.length) {
+    lignes.push(audits.join(" ; ") + ".");
+  }
+  if (donnees.ok && reussies.length) {
+    lignes.push(
+      "Les sessions ouvertes sont fermées : il faut se reconnecter."
+    );
+  }
+  if (!lignes.length) {
+    lignes.push(donnees.error || "La réinitialisation n'a pas pu être faite.");
+  }
+  return lignes.join("\n");
+}
+
 async function resetSuiteAdmin(carte) {
   if (!carte) return;
   const bouton = carte.querySelector("[data-suite-admin-reset]");
@@ -6335,46 +6380,23 @@ async function resetSuiteAdmin(carte) {
     el.disabled = !sshConnected;
   });
   if (bouton) bouton.disabled = !sshConnected;
-  if (!reponse || !reponse.ok) {
-    suiteAdminStatus(
-      carte,
-      "! " +
-        ((reponse && reponse.error) ||
-          "La réinitialisation n'a pas pu être faite.") +
-        (reponse && reponse.password
-          ? " Certaines applications ont déjà ce mot de passe : note-le avant de recommencer."
-          : ""),
-      "ko"
-    );
-    // Un échec partiel laisse un mot de passe sur certaines apps : le montrer
-    // une seule fois évite de les verrouiller.
-    if (reponse && reponse.password) {
-      if (valeur) valeur.value = reponse.password;
-      if (zoneMotDePasse) zoneMotDePasse.classList.remove("d-none");
+  // Un échec partiel laisse un mot de passe sur certaines apps : le montrer
+  // une seule fois évite de les verrouiller. Le secret ne va que dans la
+  // zone dédiée, jamais dans le texte d'état ni dans le journal.
+  if (reponse && reponse.password) {
+    if (valeur) valeur.value = reponse.password;
+    if (zoneMotDePasse) {
+      zoneMotDePasse.classList.remove("d-none");
+      // Sur telephone, le statut est long : amene le mot de passe a l'ecran.
+      zoneMotDePasse.scrollIntoView({ block: "center" });
     }
-    return;
   }
-  const libelles = {
-    fabhome: "FabHome",
-    fabtrack: "Fabtrack",
-    pretgo: "PretGo",
-    fabboard: "FabBoard",
-    fabinventory: "FabInventory",
-  };
-  const noms = (reponse.apps || [])
-    .map(app => libelles[app.app] || app.app)
-    .filter(Boolean);
-  suiteAdminStatus(
-    carte,
-    "✓ C'est fait" +
-      (noms.length ? " pour " + noms.join(", ") : "") +
-      ". Les sessions ouvertes sont fermées : il faut se reconnecter.",
-    "ok"
-  );
-  if (valeur) valeur.value = reponse.password || "";
-  if (zoneMotDePasse && reponse.password) {
-    zoneMotDePasse.classList.remove("d-none");
-  }
+  const etat = reponse && reponse.ok
+    ? ((reponse.warnings || []).length ? "warn" : "ok")
+    : "ko";
+  const prefixe = reponse && reponse.ok ? "✓ " : "! ";
+  suiteAdminStatus(carte, prefixe + suiteAdminResultText(reponse), etat);
+  if (!reponse || !reponse.ok) return;
   refreshSuiteAdminState();
 }
 
