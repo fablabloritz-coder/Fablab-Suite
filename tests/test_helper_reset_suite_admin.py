@@ -295,14 +295,21 @@ class ResetSuiteAdminDockerTest(unittest.TestCase):
         self.inv.chmod(0o555)
 
     def tearDown(self):
+        # Les liens de `path_sans_docker` pointent vers les vrais binaires :
+        # un chmod les suivrait et rendrait `python3` inutilisable.
         for racine, dossiers, fichiers in os.walk(self.temp):
+            if os.path.islink(racine):
+                continue
             try:
                 os.chmod(racine, 0o755)
             except OSError:
                 pass
             for fichier in fichiers:
+                chemin = os.path.join(racine, fichier)
+                if os.path.islink(chemin):
+                    continue
                 try:
-                    os.chmod(os.path.join(racine, fichier), 0o644)
+                    os.chmod(chemin, 0o644)
                 except OSError:
                     pass
         shutil.rmtree(self.temp, ignore_errors=True)
