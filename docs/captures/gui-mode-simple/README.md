@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.36)
+# Captures — centre de contrôle (GUI 2.37)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -12,6 +12,13 @@ figées, avec les mêmes textes que le backend.
 | Fichier | Ce qu'il montre |
 |---|---|
 | `avant-interface-avancee-1440.png` | L'interface avant le chantier (GUI 2.25, code du commit précédent). |
+| `avant/premier-ecran-tutoriel-1440.png` | Avant la mission « utilisateur naïf » : guide sans lien Ubuntu ni commandes SSH. |
+| `avant/premier-ecran-tutoriel-etapes-1440.png` | Avant : les étapes 3 et 4, sans le détail du terminal. |
+| `avant/mise-en-route-installer-1440.png` | Avant : « Installer la suite », sans conseil de chiffrement. |
+| `avant/mise-en-route-https-1440.png` | Avant : HTTPS local sans badge « recommandé » ni phrase « rien à fabriquer ». |
+| `avant/adresses-local-1440.png` | Avant : les cinq adresses, sans changement de mise en page. |
+| `avant/premier-compte-admin-1440.png` | Avant : première connexion sans dire le mot de passe de départ ni ce qu'attend chaque champ. |
+| `apres-premier-compte-admin-1440.png` | Après : mot de passe de départ, phrase à retenir, confirmation expliquée. |
 | `apres-mode-simple-1440.png` | Mode simple, état normal, 1440 px. |
 | `apres-mode-simple-1280.png` | Mode simple, état normal, portable 1280 px. |
 | `apres-mode-simple-390.png` | Mode simple, état normal, téléphone 390 px. |

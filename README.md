@@ -2,6 +2,22 @@
 
 Suite d'applications Flask/SQLite pour piloter un FabLab avec un déploiement Docker simple.
 
+## Vous découvrez FabLab Suite ?
+
+Suivez ces quatre étapes, dans cet ordre. Vous n'avez pas besoin de connaître Linux.
+
+1. **Préparez une machine Ubuntu.** Il faut un écran, un clavier et un câble réseau. Ubuntu se télécharge sur [ubuntu.com/download/desktop](https://ubuntu.com/download/desktop).
+2. **Sur votre poste Windows, ouvrez PowerShell.** Cliquez sur Démarrer, tapez `PowerShell`, puis ouvrez « Windows PowerShell ». Si Python n'est pas installé, installez Python 3 depuis [python.org/downloads](https://www.python.org/downloads/) et cochez « Add Python to PATH ».
+3. **Collez cette commande unique dans PowerShell, puis appuyez sur Entrée.**
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main/run_fabsuite_ssh.ps1')))"
+   ```
+
+4. **Suivez la fenêtre qui s'ouvre.** Choisissez « Je n'en ai pas encore » si le serveur n'est pas prêt, puis laissez le guide vous accompagner. Au premier écran de connexion, utilisez le nom d'utilisateur et le mot de passe Ubuntu créés à l'étape 1. Le centre de contrôle installe la suite, pose une clé SSH et propose un raccourci sur le bureau.
+
+Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md](INSTALL_UBUNTU.md). Le parcours d'un débutant, les gênes trouvées et les corrections sont dans [docs/utilisateur-naif.md](docs/utilisateur-naif.md).
+
 ## Les cinq applications
 
 | Application | En une phrase | Port local | Version |

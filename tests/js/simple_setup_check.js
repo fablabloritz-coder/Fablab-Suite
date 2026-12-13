@@ -343,7 +343,7 @@ async function main() {
     sso_available: true,
   });
   getElement("simpleAuthLocal").checked = false;
-  getElement("simpleAuthSso").checked = true;
+  getElement("simpleSsoRadio").checked = true;
   contexte.renderSimpleSetup();
   resultat.ssoChoisi = {
     bouton: etatBouton(),
