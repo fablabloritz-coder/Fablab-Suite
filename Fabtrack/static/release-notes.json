@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.26.0",
+      "date": "2026-12-13",
+      "title": "Une seule connexion pour les cinq applications",
+      "notes": [
+        "Se connecter à l'administration de Fabtrack ouvre aussi FabHome, PretGo, FabBoard et FabInventory, sans ressaisir le mot de passe.",
+        "La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.",
+        "Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant."
+      ]
+    },
+    {
       "version": "2.25.0",
       "date": "2026-12-13",
       "title": "Postes de comptoir",

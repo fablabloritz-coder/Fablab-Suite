@@ -1697,6 +1697,28 @@ load_env() {
     echo "Generated FLASK_SECRET_KEY in $ENV_FILE"
   fi
 
+  # Session admin partagée des cinq applications (administration locale).
+  # Un seul secret pour le canal : se connecter sur une application ouvre les
+  # quatre autres. Vide, chaque application garde son cookie.
+  FABSUITE_SESSION_SECRET="${FABSUITE_SESSION_SECRET:-}"
+  if [[ -z "$FABSUITE_SESSION_SECRET" ]]; then
+    FABSUITE_SESSION_SECRET="$(generate_secret_key)"
+    set_env_var "FABSUITE_SESSION_SECRET" "$FABSUITE_SESSION_SECRET"
+    echo "Generated FABSUITE_SESSION_SECRET in $ENV_FILE"
+  fi
+  FABSUITE_SHARED_SESSION_HOURS="${FABSUITE_SHARED_SESSION_HOURS:-12}"
+  set_env_var "FABSUITE_SHARED_SESSION_HOURS" "$FABSUITE_SHARED_SESSION_HOURS"
+  # Niveau 3 : chaque application a son nom (fabhome.domaine, pretgo.domaine).
+  # Le cookie commun doit alors couvrir le domaine, sinon le navigateur ne
+  # l'envoie pas d'un nom à l'autre.
+  if [[ -z "${FABSUITE_SHARED_SESSION_DOMAIN:-}" ]]; then
+    _domaine_partage="${FABSUITE_DOMAINE:-${TLS_DOMAIN:-}}"
+    if [[ -n "$_domaine_partage" ]]; then
+      FABSUITE_SHARED_SESSION_DOMAIN=".${_domaine_partage#.}"
+      set_env_var "FABSUITE_SHARED_SESSION_DOMAIN" "$FABSUITE_SHARED_SESSION_DOMAIN"
+    fi
+  fi
+
   ensure_pretgo_token
 
   # Keep key defaults explicit in env file for readability.

@@ -18,6 +18,7 @@ avec des droits restreints. Supprimer ce fichier remet le compte à
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -1087,7 +1088,9 @@ def _render_unlock(brand, back_url, next_url, error=None, logo_url=None):
 #  BLUEPRINT
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=None):
+def _build_blueprint(
+    brand, login_redirect, forgot_password_url=None, logo_url=None, app_name=None
+):
     bp = Blueprint("fabsuite_admin", __name__, url_prefix="/admin")
 
     @bp.route("/login", methods=["GET", "POST"])
@@ -1131,6 +1134,11 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
                     session["must_change_password"] = (
                         _store().must_change_password()
                     )
+                    # Mode administration locale : le même cookie ouvre les
+                    # cinq applications de la suite (voir plus bas).
+                    mark_shared_session(
+                        app_name or current_app.name, _store().session_version()
+                    )
                     _audit("login_success")
                     if session["must_change_password"]:
                         return redirect(
@@ -1157,7 +1165,10 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
         # Le marqueur demande au navigateur de vider les brouillons de
         # saisie : sur un poste partagé, le suivant ne doit rien retrouver.
         separateur = "&" if "?" in login_redirect else "?"
-        return redirect(f"{login_redirect}{separateur}deconnexion=1")
+        # Une seule déconnexion ferme les cinq applications de la suite.
+        return delete_shared_session_cookie(
+            redirect(f"{login_redirect}{separateur}deconnexion=1")
+        )
 
     @bp.route("/password", methods=["GET", "POST"])
     def password():
@@ -1184,6 +1195,9 @@ def _build_blueprint(brand, login_redirect, forgot_password_url=None, logo_url=N
                     _audit("password_change")
                     session["session_version"] = _store().session_version()
                     session.pop("must_change_password", None)
+                    note_shared_session_version(
+                        app_name or current_app.name, _store().session_version()
+                    )
                     return redirect(next_url)
                 _audit("password_change_failure")
                 error = message
@@ -1546,6 +1560,339 @@ def _revoke_stale_session():
     return None
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+#  SESSION PARTAGÉE DE LA SUITE (administration locale, sans SSO)
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# En mode administration locale, les cinq applications partagent un seul
+# cookie signé : se connecter sur l'une ouvre les quatre autres, et une
+# déconnexion les ferme toutes. Le mode ne s'active que si
+# ``FABSUITE_SESSION_SECRET`` est défini : sans cette valeur, chaque
+# application garde exactement son cookie actuel.
+#
+# Ce cookie ne remplace pas les cookies Flask de chaque application : il porte
+# seulement l'identité admin partagée. Le cookie local reste la source des
+# jetons CSRF, du profil et de la session FabInventory (compte en base).
+#
+# Le contenu porte, pour chaque application, la version de session qu'elle
+# vérifie elle-même (``session_version`` des quatre fichiers admin_auth.json,
+# ``auth_epoch`` de FabInventory). Une réinitialisation du compte admin
+# incrémente ces versions : chaque application refuse alors le cookie périmé
+# et le supprime, ce qui déconnecte les cinq.
+
+SHARED_SESSION_SECRET_ENV = "FABSUITE_SESSION_SECRET"
+SHARED_SESSION_DOMAIN_ENV = "FABSUITE_SHARED_SESSION_DOMAIN"
+SHARED_SESSION_HOURS_ENV = "FABSUITE_SHARED_SESSION_HOURS"
+SHARED_SESSION_DEFAULT_HOURS = 12
+SHARED_SESSION_COOKIE_PREFIX = "fabsuite_suite_admin"
+_SHARED_SESSION_CONTEXT = "fabsuite-shared-admin-session"
+_SHARED_MARK = "fabsuite_shared_admin"
+_SHARED_VERSIONS = "fabsuite_shared_versions"
+_SHARED_ISSUED = "fabsuite_shared_issued"
+
+
+def shared_session_enabled():
+    """Vrai quand un secret de suite est configuré sur le serveur."""
+    return bool((os.environ.get(SHARED_SESSION_SECRET_ENV) or "").strip())
+
+
+def _shared_sso_active():
+    """Vrai quand FabDesk/Keycloak est actif.
+
+    Le mode SSO garde exactement son comportement : le cookie commun n'est ni
+    lu ni posé, et une session SSO n'est jamais fermée par cette fonction.
+    """
+    return (os.environ.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def _shared_signing_key():
+    """Clé de signature commune aux cinq applications (vide : mode inactif)."""
+    secret = (os.environ.get(SHARED_SESSION_SECRET_ENV) or "").strip()
+    if not secret:
+        return ""
+    return hmac.new(
+        secret.encode("utf-8"),
+        _SHARED_SESSION_CONTEXT.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def shared_session_cookie_name():
+    """Nom du cookie commun, propre au secret (donc au canal stable ou bêta).
+
+    Deux canaux du même serveur partagent le même hôte : un suffixe tiré du
+    secret évite qu'un cookie bêta écrase le cookie stable. Les cinq
+    applications d'un même canal calculent le même nom.
+    """
+    key = _shared_signing_key()
+    return f"{SHARED_SESSION_COOKIE_PREFIX}_{key[:10]}" if key else ""
+
+
+def _shared_max_age_seconds():
+    raw = (os.environ.get(SHARED_SESSION_HOURS_ENV) or "").strip()
+    if not raw:
+        hours = SHARED_SESSION_DEFAULT_HOURS
+    else:
+        try:
+            hours = int(float(raw))
+        except (TypeError, ValueError):
+            hours = SHARED_SESSION_DEFAULT_HOURS
+    return max(0, hours) * 3600
+
+
+def _b64_encode(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64_decode(text):
+    padding = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + padding)
+
+
+def encode_shared_session(payload):
+    """Signe le contenu du cookie commun : ``base64.json.base64.signature``."""
+    key = _shared_signing_key()
+    if not key:
+        return ""
+    body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    encoded = _b64_encode(body)
+    signature = hmac.new(
+        key.encode("ascii"), encoded.encode("ascii"), hashlib.sha256
+    ).digest()
+    return f"{encoded}.{_b64_encode(signature)}"
+
+
+def decode_shared_session(value):
+    """Vérifie la signature et rend le contenu, ou ``None``."""
+    key = _shared_signing_key()
+    if not key or not value or "." not in value:
+        return None
+    encoded, signature = value.rsplit(".", 1)
+    try:
+        expected = hmac.new(
+            key.encode("ascii"), encoded.encode("ascii"), hashlib.sha256
+        ).digest()
+        provided = _b64_decode(signature)
+        if not hmac.compare_digest(expected, provided):
+            return None
+        data = json.loads(_b64_decode(encoded).decode("utf-8"))
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _shared_cookie_domain():
+    """Domaine du cookie commun, ou chaîne vide (cookie limité à l'hôte).
+
+    ``FABSUITE_SHARED_SESSION_DOMAIN`` gagne. À défaut, le domaine public
+    ``FABSUITE_DOMAINE`` est repris : au niveau 3, chaque application a son
+    nom (fabhome.domaine, pretgo.domaine) et le cookie doit les couvrir. La
+    déduction ici évite de dépendre d'une réécriture du fichier d'env.
+    """
+    domain = (os.environ.get(SHARED_SESSION_DOMAIN_ENV) or "").strip()
+    if domain:
+        return domain
+    base = (os.environ.get("FABSUITE_DOMAINE") or "").strip().lstrip(".")
+    return f".{base}" if base else ""
+
+
+def _shared_cookie_options():
+    options = {
+        "path": "/",
+        "httponly": True,
+        "samesite": "Lax",
+        "secure": os.environ.get("COOKIE_SECURE", "0") == "1"
+        or (has_request_context() and request.is_secure),
+    }
+    domain = _shared_cookie_domain()
+    if domain:
+        options["domain"] = domain
+    return options
+
+
+def mark_shared_session(app_name, version, username=None):
+    """Marque la session locale comme session admin partagée.
+
+    Appelé par les connexions locales (compte admin commun et compte
+    FabInventory). Un parcours SSO n'appelle jamais cette fonction : le mode
+    FabDesk garde son comportement, application par application.
+    """
+    if not shared_session_enabled() or _shared_sso_active():
+        return False
+    try:
+        clean_version = max(0, int(version or 0))
+    except (TypeError, ValueError):
+        clean_version = 0
+    session[_SHARED_MARK] = True
+    session[_SHARED_VERSIONS] = {app_name: clean_version}
+    session[_SHARED_ISSUED] = time.time()
+    if username:
+        session["admin_username"] = username
+    return True
+
+
+def note_shared_session_version(app_name, version):
+    """Met à jour la version de l'application après un changement de mot de passe."""
+    if not shared_session_enabled() or not session.get(_SHARED_MARK):
+        return
+    versions = dict(session.get(_SHARED_VERSIONS) or {})
+    try:
+        versions[app_name] = max(0, int(version or 0))
+    except (TypeError, ValueError):
+        versions[app_name] = 0
+    session[_SHARED_VERSIONS] = versions
+
+
+def delete_shared_session_cookie(response):
+    """Supprime le cookie commun : une déconnexion ferme les cinq applications."""
+    if not shared_session_enabled():
+        return response
+    nom = shared_session_cookie_name()
+    domain = _shared_cookie_domain()
+    if domain:
+        response.delete_cookie(nom, path="/", domain=domain)
+    response.delete_cookie(nom, path="/")
+    return response
+
+
+def init_shared_admin_session(
+    app,
+    *,
+    app_name,
+    data_dir=None,
+    version_getter=None,
+):
+    """Active la session admin partagée sur une application locale.
+
+    Sans ``FABSUITE_SESSION_SECRET``, la fonction ne fait rien : le
+    comportement d'origine reste intact. ``version_getter`` sert à
+    FabInventory, dont la version est ``auth_epoch`` en base et non un
+    fichier ``admin_auth.json``.
+    """
+    if not shared_session_enabled():
+        return False
+    store = app.extensions.get("fabsuite_auth")
+    if store is None and data_dir:
+        store = AdminAuth(data_dir)
+
+    def _version():
+        if callable(version_getter):
+            return max(0, int(version_getter() or 0))
+        return store.session_version() if store else 0
+
+    def _drop(reason):
+        session.clear()
+        g.fabsuite_shared_drop = True
+        _audit(reason)
+
+    def _sync_shared_admin():
+        if _shared_sso_active() or _is_static_request():
+            return None
+        marque = bool(session.get(_SHARED_MARK))
+        raw = request.cookies.get(shared_session_cookie_name())
+        if not raw:
+            # Sans cookie commun, une session marquée est fermée : la
+            # déconnexion d'une application doit valoir pour les cinq.
+            if marque:
+                _drop("session_revoked")
+            return None
+        data = decode_shared_session(raw)
+        if data is None:
+            _drop("session_rejected")
+            return None
+        now = time.time()
+        try:
+            issued = float(data.get("iat") or 0)
+        except (TypeError, ValueError):
+            issued = 0.0
+        limite = _shared_max_age_seconds()
+        if limite and (issued <= 0 or now - issued > limite):
+            _drop("session_expired_idle")
+            return None
+        inactivite = _idle_limit_seconds()
+        try:
+            last = float(data.get("l") or 0)
+        except (TypeError, ValueError):
+            last = 0.0
+        if inactivite and last and now - last > inactivite:
+            _drop("session_expired_idle")
+            return None
+        try:
+            version = _version()
+        except (OSError, RuntimeError, ValueError):
+            _drop("session_rejected")
+            return None
+        versions = data.get("v")
+        versions = dict(versions) if isinstance(versions, dict) else {}
+        try:
+            entree = int(versions[app_name])
+        except (KeyError, TypeError, ValueError):
+            entree = None
+        if entree is None:
+            # Application jamais visitée depuis la connexion. La version 0
+            # signifie « jamais réinitialisée » : on la lie maintenant. Une
+            # version supérieure prouve un reset depuis la connexion.
+            if version != 0:
+                _drop("session_revoked")
+                return None
+        elif entree != version:
+            _drop("session_revoked")
+            return None
+        versions[app_name] = version
+        session["admin_logged_in"] = True
+        session["admin_username"] = str(data.get("u") or DEFAULT_ADMIN_USERNAME)
+        session[_SHARED_MARK] = True
+        session[_SHARED_VERSIONS] = versions
+        session[_SHARED_ISSUED] = issued or now
+        session["session_version"] = version
+        # Le changement obligatoire vient du fichier local de l'application :
+        # une application dont le mot de passe est déjà choisi ne le redemande
+        # pas parce qu'une autre application est encore sur le mot de passe
+        # temporaire. Chaque application reste seule juge de son propre état.
+        session["must_change_password"] = (
+            bool(store.must_change_password()) if store else False
+        )
+        # Le verrou court des réglages s'applique aussi à une session venue
+        # d'une autre application : sans cette clé, la garde laisse passer.
+        session.setdefault(_UNLOCK_KEY, 0)
+        session[_LAST_ACTIVITY_KEY] = now
+        return None
+
+    def _write_shared_admin_cookie(response):
+        if _shared_sso_active() or _is_static_request():
+            return response
+        nom = shared_session_cookie_name()
+        if g.get("fabsuite_shared_drop"):
+            return delete_shared_session_cookie(response)
+        if not session.get(_SHARED_MARK) or not session.get("admin_logged_in"):
+            return response
+        versions = dict(session.get(_SHARED_VERSIONS) or {})
+        versions.setdefault(app_name, session.get("session_version") or 0)
+        payload = {
+            "u": session.get("admin_username") or DEFAULT_ADMIN_USERNAME,
+            "v": versions,
+            "iat": session.get(_SHARED_ISSUED) or time.time(),
+            "l": time.time(),
+            "n": secrets.token_hex(8),
+        }
+        response.set_cookie(
+            nom,
+            encode_shared_session(payload),
+            max_age=_shared_max_age_seconds() or None,
+            **_shared_cookie_options(),
+        )
+        return response
+
+    app.before_request(_sync_shared_admin)
+    app.after_request(_write_shared_admin_cookie)
+    return True
+
+
 def init_admin_auth(
     app,
     *,
@@ -1609,7 +1956,11 @@ def init_admin_auth(
     app.extensions["fabsuite_audit"] = AuditLog(data_dir, app_name)
     app.register_blueprint(
         _build_blueprint(
-            brand or app_name, login_redirect, forgot_password_url, logo_url
+            brand or app_name,
+            login_redirect,
+            forgot_password_url,
+            logo_url,
+            app_name,
         )
     )
 
@@ -1696,6 +2047,7 @@ def init_admin_auth(
 
     init_proxy_support(app)
 
+    init_shared_admin_session(app, app_name=app_name, data_dir=data_dir)
     app.before_request(_expire_idle_session)
     app.before_request(_revoke_stale_session)
     app.before_request(_require_admin_unlock)

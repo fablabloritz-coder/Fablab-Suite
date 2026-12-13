@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.20.0"
+APP_VERSION = "2.21.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -207,9 +207,13 @@ from fabsuite_core.auth import (  # noqa: E402
     LOGIN_MAX_FAILURES,
     LOGIN_WINDOW_SECONDS,
     SESSION_IDLE_MESSAGE,
+    delete_shared_session_cookie,
     init_proxy_support,
     init_session_policy,
+    init_shared_admin_session,
     mark_draft_saved,
+    mark_shared_session,
+    note_shared_session_version,
 )
 
 init_proxy_support(app)
@@ -226,12 +230,44 @@ app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
 # règle vient de `fabsuite_core.auth`. Une seule connexion administrateur
 # ouvre toutes les pages /admin de la session : aucun verrou court ne
 # redemande le mot de passe page par page.
+# Session partagée de la suite (mode administration locale, sans SSO) : le
+# cookie signé commun est accepté ici comme partout. FabInventory n'a pas de
+# fichier admin_auth.json : sa version est `auth_epoch`, en base.
+# Sans FABSUITE_SESSION_SECRET, cette fonction ne fait rien.
+init_shared_admin_session(
+    app,
+    app_name="fabinventory",
+    version_getter=lambda: _auth_epoch(get_db()),
+)
+
 init_session_policy(
     app,
     login_endpoint="admin_login",
     unlock_endpoint="admin_unlock",
     logout_endpoint="admin_logout",
 )
+
+
+@app.before_request
+def _complete_shared_admin_session():
+    """Complète la session locale quand elle vient du cookie partagé.
+
+    Le cookie commun ne porte que l'identité admin de la suite. FabInventory
+    garde son cookie local et ses clés : ici on ajoute le rôle et l'epoch
+    courant, sans quoi la garde locale viderait la session juste après.
+    """
+    if not session.get("fabsuite_shared_admin"):
+        return None
+    if session.get("admin_logged_in"):
+        session["admin_role"] = ROLE_ADMIN
+        session.setdefault("admin_user_id", None)
+        session["auth_epoch"] = _auth_epoch(get_db())
+        # Le compte admin FabInventory encore sur le mot de passe par défaut
+        # impose le changement, même quand la session vient d'une autre
+        # application : changer d'application ne contourne pas la règle.
+        if _admin_password_is_default(get_db()):
+            session["force_password_change"] = True
+    return None
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
@@ -2181,6 +2217,13 @@ def admin_login():
             # mot de passe a la premiere entree.
             session['last_activity'] = time.time()
             session['admin_unlocked_at'] = 0
+            # Le compte administrateur historique ouvre aussi les quatre
+            # autres applications : c'est le compte admin commun de la suite.
+            # Un autre administrateur FabInventory reste local.
+            if username == DEFAULT_ADMIN_USERNAME:
+                mark_shared_session(
+                    "fabinventory", session['auth_epoch'], username=username
+                )
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
@@ -2209,7 +2252,10 @@ def admin_logout():
     session.clear()
     # Le marqueur demande au navigateur de vider les brouillons de saisie :
     # sur un poste partage, le suivant ne doit rien retrouver.
-    return redirect(url_for('admin_login', deconnexion=1))
+    # Une seule déconnexion ferme les cinq applications de la suite.
+    return delete_shared_session_cookie(
+        redirect(url_for('admin_login', deconnexion=1))
+    )
 
 
 @app.route("/admin/")
@@ -2814,6 +2860,14 @@ def admin_settings():
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
         user_id = session.get('admin_user_id')
+        if user_id is None and session.get("fabsuite_shared_admin"):
+            # Session venue du cookie commun : aucun identifiant local. Le
+            # changement obligatoire porte sur le compte admin historique.
+            seeded = db.execute(
+                "SELECT id FROM admin_users WHERE username=?",
+                (DEFAULT_ADMIN_USERNAME,),
+            ).fetchone()
+            user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
         if not user or not check_password_hash(user['password_hash'], old_password):
             error = "Mot de passe actuel incorrect."
@@ -2845,9 +2899,12 @@ def admin_settings():
             )
             db.commit()
             session['auth_epoch'] = new_epoch
+            session['admin_user_id'] = user_id
             # La ressaisie du mot de passe ouvre aussi la zone des reglages.
             session["admin_unlocked_at"] = time.time()
             session.pop("force_password_change", None)
+            session.pop("must_change_password", None)
+            note_shared_session_version("fabinventory", new_epoch)
             flash("Mot de passe modifié.", "success")
             return redirect(url_for('admin_dashboard'))
     return render_template(

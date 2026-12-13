@@ -60,6 +60,43 @@ rétablir l'ancien comportement avec `FABHOME_ALLOW_INSECURE_TLS=1`. Ce mode
 désactive la vérification TLS pour tous les appels sortants : ne l'activer que
 sur un réseau de confiance.
 
+## Session admin partagée des cinq applications
+
+Depuis FabHome 1.43.0, Fabtrack 2.26.0, PretGo 1.36.0, FabBoard 3.22.0 et
+FabInventory 2.21.0, en administration locale (sans SSO), les cinq
+applications peuvent partager un cookie admin signé, activé par
+`FABSUITE_SESSION_SECRET`. Se connecter sur une application ouvre les quatre
+autres ; une déconnexion les ferme toutes.
+
+Ce que le partage change en cas de vol de cookie :
+
+- un cookie volé ouvre **les cinq** administrations, pas une seule ;
+- la déconnexion ne le révoque pas : elle supprime le cookie du navigateur,
+  pas les copies qui circulent. Une copie reste valide jusqu'à l'expiration ;
+- la révocation immédiate est la réinitialisation du compte admin (carte
+  « Compte admin » ou `suite_admin.py`) : elle incrémente la version de
+  session de chaque application, et chaque application refuse alors le cookie.
+
+Ce qui borne le risque :
+
+- durée de vie absolue de 12 heures (`FABSUITE_SHARED_SESSION_HOURS`, 0 pour
+  désactiver) et expiration après 120 minutes d'inactivité ;
+- `HttpOnly` (aucun accès JavaScript), `SameSite=Lax`, `Secure` dès que la
+  requête est HTTPS ;
+- signature HMAC-SHA256 avec un secret propre au canal : un cookie du stable
+  n'ouvre pas la bêta, et inversement ;
+- le cookie ne contient ni mot de passe ni hash, seulement l'identité, les
+  versions de session et des horodatages ;
+- le mode SSO FabDesk n'utilise pas ce cookie : il garde son comportement
+  application par application ;
+- FabInventory n'a qu'un rôle administrateur : la connexion avec son compte
+  `admin` pose le cookie commun et ouvre donc aussi les quatre autres
+  applications. Un autre administrateur FabInventory reste local. Si ces
+  comptes doivent rester séparés, ne pas activer `FABSUITE_SESSION_SECRET`.
+
+Pour revenir au comportement précédent (un cookie par application), vider
+`FABSUITE_SESSION_SECRET` et redémarrer les cinq applications.
+
 ## Sauvegardes SQLite
 
 Les sauvegardes applicatives et les snapshots de la suite utilisent l'API
