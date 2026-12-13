@@ -522,12 +522,19 @@ def _port_problems(
     # Une installation FabLab Suite qui tourne sur nos ports n'est pas une
     # panne : une seule information, avec la mise a jour comme action.
     en_marche = [
-        c for c in conflicts if str(c.get("kind") or "") == "running-suite"
+        c
+        for c in conflicts
+        if str(c.get("kind") or "") in ("running-suite", "old-suite")
     ]
     if en_marche:
         liste = _liste_ports([str(c.get("port") or "") for c in en_marche])
         nombre = len({str(c.get("port") or "") for c in en_marche})
         meme = all(bool(c.get("same_installation")) for c in en_marche)
+        dossiers: list[str] = []
+        for conflit in en_marche:
+            dossier = str(conflit.get("working_dir") or "").strip()
+            if dossier and dossier not in dossiers:
+                dossiers.append(dossier)
         details: list[str] = []
         for conflit in en_marche:
             ligne = f"{_app_label(str(conflit.get('app') or ''))} : port {conflit.get('port')}."
@@ -536,21 +543,25 @@ def _port_problems(
             for texte in conflit.get("details") or []:
                 if texte not in details:
                     details.append(texte)
+        cause = "C'est la même installation que celle que je regarde."
+        if not meme:
+            cause = "Une installation FabLab Suite tourne déjà sur ce serveur."
+            if dossiers:
+                cause = (
+                    "Une installation FabLab Suite tourne déjà sur ce serveur, "
+                    "dans le dossier " + ", ".join(dossiers) + "."
+                )
         problemes.append(
             _problem(
                 "port-suite-running",
                 "info",
                 20,
                 (
-                    f"FabLab Suite est déjà installée et en marche sur le port {liste}."
+                    f"FabLab Suite est déjà en marche sur le port {liste}."
                     if nombre == 1
-                    else f"FabLab Suite est déjà installée et en marche sur les ports {liste}."
+                    else f"FabLab Suite est déjà en marche sur les ports {liste}."
                 ),
-                (
-                    "C'est la même installation que celle que je regarde."
-                    if meme
-                    else "Une installation FabLab Suite tourne déjà sur ce serveur."
-                ),
+                cause,
                 "Rien n'est à réparer : les applications ont déjà leur place.",
                 (
                     "Pour passer à la dernière version, ouvre « Mettre à jour la suite » "
@@ -563,7 +574,7 @@ def _port_problems(
             )
         )
     for conflit in conflicts:
-        if str(conflit.get("kind") or "") == "running-suite":
+        if str(conflit.get("kind") or "") in ("running-suite", "old-suite"):
             continue
         app_id = str(conflit.get("app") or "")
         label = _app_label(app_id)
@@ -572,33 +583,6 @@ def _port_problems(
         nom = str(conflit.get("name") or "").strip()
         projet = str(conflit.get("project") or "").strip()
         details = list(conflit.get("details") or [])
-        if kind == "old-suite":
-            ident = f"port-old-suite-{app_id}"
-            deja = ident in attempted
-            morceau = f"{nom} ({projet})" if projet else nom
-            problemes.append(
-                _problem(
-                    ident,
-                    "blocked",
-                    85,
-                    f"Le port {port} est déjà pris par une ancienne installation.",
-                    f"Le conteneur {morceau} utilise le port {port}.",
-                    f"{label} ne peut pas démarrer sur ce port.",
-                    (
-                        "L'arrêt a déjà été tenté. Ouvre le mode avancé pour voir l'ancienne installation."
-                        if deja
-                        else "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord."
-                    ),
-                    auto=False,
-                    repair="stop-old-suite",
-                    app=app_id,
-                    container=nom,
-                    confirm="" if deja else "Arrêter l'ancienne installation ? Ses données restent en place.",
-                    details=details,
-                    exhausted=deja,
-                )
-            )
-            continue
         if kind == "other":
             ident = f"port-other-{app_id}"
             deja = ident in attempted
@@ -713,8 +697,10 @@ def _domain_problems(
     # publique du serveur, pas vers son adresse locale. Les deux sont normales.
     public = str(domain.get("public_ip") or "").strip()
     public_connue = bool(domain.get("public_ip_known")) or bool(public)
-    atteint_le_serveur = domain.get("reaches_server")
-    if atteint_le_serveur is None:
+    if "reaches_server" in domain:
+        # None = adresse publique non lisible : on ne conclut pas.
+        atteint_le_serveur = domain.get("reaches_server")
+    else:
         # Rapport d'une version précédente : on garde l'ancien critère.
         atteint_le_serveur = domain.get("resolves_here")
     sous_domaine = str(
@@ -765,14 +751,13 @@ def _domain_problems(
                 94,
                 "Le domaine pointe vers une autre adresse.",
                 (
-                    f"Le domaine {nom} répond avec {', '.join(resolved)}. Ce n'est "
-                    f"ni l'adresse locale de ce serveur ({serveur or 'inconnue'}) "
-                    f"ni son adresse publique ({public})."
+                    f"Le domaine {nom} répond avec {', '.join(resolved)}, pas "
+                    f"avec l'adresse publique de ce serveur ({public})."
                 ),
                 "Le site ne s'ouvre pas sur ce serveur.",
                 (
-                    "Vérifie l'adresse chez l'hébergeur. Si ta box redirige le "
-                    "domaine vers ce serveur, c'est l'adresse publique qui compte."
+                    "Vérifie l'adresse chez l'hébergeur : l'enregistrement A doit "
+                    "pointer vers l'adresse publique du serveur."
                 ),
                 auto=False,
                 details=details,
@@ -780,7 +765,11 @@ def _domain_problems(
         ]
 
     problemes: list[dict[str, Any]] = []
-    if public_connue and sous_resolu and not domain.get("subdomain_reaches_server"):
+    if (
+        public_connue
+        and sous_resolu
+        and domain.get("subdomain_reaches_server") is False
+    ):
         problemes.append(
             _problem(
                 "subdomain-other-address",
@@ -789,9 +778,8 @@ def _domain_problems(
                 "Le sous-domaine des applications mène ailleurs.",
                 (
                     f"Le sous-domaine {sous_domaine} répond avec "
-                    f"{', '.join(sous_resolu)}. Ce n'est ni l'adresse locale de ce "
-                    f"serveur ({serveur or 'inconnue'}) ni son adresse publique "
-                    f"({public})."
+                    f"{', '.join(sous_resolu)}, pas avec l'adresse publique de ce "
+                    f"serveur ({public})."
                 ),
                 "Les applications passent par ce sous-domaine : elles risquent de "
                 "ne pas s'ouvrir.",

@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.43)
+# Captures — centre de contrôle (GUI 2.44)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -29,6 +29,14 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
 | `avant-connexion-perdue-1440.png` | Avant 2.43 : après relance, l'écran dit « Non lu : connexion SSH requise » alors que le serveur et la clé sont gardés. |
+| `avant-connexion-mode-simple-1440.png` | Avant 2.44 : serveur gardé en mode local, aucun bouton de connexion en mode simple ; il faut ouvrir le mode avancé. |
+| `apres-connexion-mode-simple-1440.png` | Après 2.44 : carte « Connexion au serveur » avec l'adresse, la clé du poste et « Se connecter ». |
+| `avant-connexion-mode-simple-390.png` | La même absence de connexion sur téléphone (390 px). |
+| `apres-connexion-mode-simple-390.png` | Après 2.44 sur téléphone : la carte reste lisible et le bouton accessible. |
+| `avant-problemes-suite-en-marche-1440.png` | Avant 2.44 : « Le port 3001 est déjà pris par une ancienne installation » et bouton d'arrêt, alors que c'est le stable. |
+| `apres-problemes-suite-en-marche-1440.png` | Après 2.44 : « FabLab Suite est déjà en marche sur les ports … », dossier du stable, « Mettre à jour la suite ». |
+| `avant-alertes-lecture-ratee-1440.png` | Avant 2.44 : une lecture en échec décoche la case et le canal Discord, comme s'il n'y avait aucune alerte. |
+| `apres-alertes-lecture-ratee-1440.png` | Après 2.44 : la case et Discord restent cochés, l'échec est écrit en rouge (« Configuration des alertes non lue »). |
 | `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
 | `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
 | `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |

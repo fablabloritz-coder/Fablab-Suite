@@ -6,6 +6,52 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.44 : quatre faux problèmes du centre de contrôle
+
+**Objectif** : Steven a testé la bêta sur `servlefchr` (Ubuntu 24.04, Docker) et
+vu quatre défauts : la suite stable prise pour une « ancienne installation », le
+domaine derrière la box signalé à tort, la connexion seulement en mode avancé,
+et la case d'alerte de sauvegarde décochée après connexion.
+
+**Fait**
+- Ports : `_repair_est_suite` reconnaît FabLab Suite au nom du conteneur, à
+  l'image ou au projet compose `fabsuite*`, même quand le dossier diffère. Le
+  stable (`~/fablab-suite`) vu depuis la bêta (`~/fablab-suite-beta`) devient
+  `running-suite` : « FabLab Suite est déjà en marche sur les ports 3001, 5555,
+  5580 et 5590. », avec le dossier et « Mettre à jour la suite ». Aucun rapport
+  ne propose plus d'arrêter une suite qui tourne (`old-suite` est traité comme
+  `running-suite`). `_repair_container_details` lit aussi l'image.
+- Domaine : la comparaison se fait avec l'adresse publique lue sur le serveur,
+  jamais avec l'adresse locale. Si l'adresse publique n'est pas lisible, le
+  centre de contrôle dit qu'il ne peut pas confirmer, sans conclure. Le
+  sous-domaine suit la même règle. Lecture publique mise en cache 60 s : le
+  scan et l'ouverture de l'onglet ne relancent pas deux requêtes.
+- Connexion : le mode simple affiche une carte « Connexion au serveur » avec
+  l'adresse, la clé du poste et « Se connecter ». Le bouton ouvre le même écran
+  de connexion, déjà rempli, mot de passe vide. La reprise automatique de la
+  2.43 est conservée ; aucun parcours ne demande le mode avancé.
+- Alertes : une lecture en échec ne décoche plus la case et ne change plus le
+  canal. La case est relue à la connexion, à l'ouverture de l'onglet Alertes et
+  au retour depuis le mode avancé ; l'échec s'affiche en clair (« Configuration
+  des alertes non lue : … »).
+- Tests : `tests/test_simple_repairs.py` (stable sur les quatre ports vu depuis
+  la bêta, aucun « ancienne installation », aucun arrêt ; domaine comparé à
+  l'adresse publique ; case gardée après échec) et
+  `tests/js/persistance_connexion_check.js` (carte du mode simple avec mode
+  local gardé). `tests/test_persistance_connexion.py` étendu.
+- Captures : `avant-`/`apres-connexion-mode-simple-{1440,390}.png`,
+  `avant-`/`apres-problemes-suite-en-marche-1440.png` et
+  `avant-`/`apres-alertes-lecture-ratee-1440.png` dans
+  `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_beta_fixes.py`).
+- Version GUI 2.43 -> 2.44, cache du lanceur 45 -> 46.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni sur le vrai `192.168.1.65` : les cas
+  « suite stable vue depuis la bêta », le domaine NAT et les échecs de lecture
+  sont couverts par les tests et des réponses figées, pas par une vérification
+  réelle sur le serveur.
+
+
 ## 2026-12-13 — GUI 2.43 : la connexion au serveur est reprise au lancement
 
 **Objectif** : après le webhook, Steven a signalé que la connexion SSH n'était

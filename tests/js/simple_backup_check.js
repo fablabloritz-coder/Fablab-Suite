@@ -260,6 +260,24 @@ async function principal() {
     placeholder: getElement("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL").placeholder,
   };
 
+  // 11. Lecture en echec : la case garde l'etat enregistre et l'ecran le dit.
+  // Une case decochee laisserait croire qu'aucune alerte n'est configuree.
+  getElement("simpleNotifyEnabled").checked = true;
+  getElement("simpleNotifyDiscord").checked = true;
+  getElement("simpleNotifyNone").checked = false;
+  reponses.simple_backup_settings = {
+    ok: true,
+    notify: { error: "Connexion perdue" },
+    backup_timer: {},
+    verify_timer: {},
+  };
+  await contexte.refreshSimpleBackupAlerts();
+  scenarios.lecture_ratee = {
+    cochee: Boolean(getElement("simpleNotifyEnabled").checked),
+    discord: Boolean(getElement("simpleNotifyDiscord").checked),
+    resultat: texte("simpleNotifyTestResult"),
+  };
+
   process.stdout.write(JSON.stringify({ scenarios }));
 }
 

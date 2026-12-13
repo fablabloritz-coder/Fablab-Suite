@@ -1772,6 +1772,55 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 0.76rem;
   line-height: 1.4;
 }
+/* Connexion au serveur en mode simple : adresse, cle du poste, un bouton. */
+.simple-conn {
+  padding: 12px 16px 13px;
+  background: #f4fafd;
+  border: 1px solid #cfe8f5;
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+}
+.simple-conn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.simple-conn-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.simple-conn-line {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-conn-key {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.simple-conn-state {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-conn-state--ok { color: #157347; }
+.simple-conn-state--note { color: #8a5a00; }
+.simple-conn-state--ko { color: #a12622; }
+@media (max-width: 700px) {
+  .simple-conn { padding: 11px 13px 12px; }
+  .simple-conn-head { align-items: flex-start; }
+}
+
 /* Reprise de connexion au lancement : une phrase, un geste. */
 .simple-status-conn {
   margin: 4px 0 0;

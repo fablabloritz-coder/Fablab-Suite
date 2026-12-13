@@ -370,6 +370,9 @@ class EcranConnexionJsTest(unittest.TestCase):
         self.assertTrue(mesure["premierEcranCache"])
         self.assertEqual(mesure["adresse"], "fablab@192.168.1.50")
         self.assertEqual(mesure["mode"], "ssh")
+        # La carte du mode simple montre l'adresse et la cle du poste.
+        self.assertIn("fablab@192.168.1.50", mesure["carteServeur"])
+        self.assertIn("fabsuite_ed25519", mesure["carteCle"])
 
     def test_serveur_injoignable_dit_une_phrase_et_propose_reconnecter(self):
         mesure = self.mesures["injoignable"]
@@ -415,6 +418,24 @@ class EcranConnexionJsTest(unittest.TestCase):
         mesure = self.mesures["mode_local"]
         self.assertEqual(mesure["appels"], 0)
         self.assertEqual(mesure["ligne"], "")
+
+    def test_connexion_reussie_met_la_carte_a_jour(self):
+        mesure = self.mesures["connexion_reussie_carte"]
+        self.assertIn("fablab@192.168.1.65", mesure["carteServeur"])
+        self.assertIn("fabsuite_ed25519", mesure["carteCle"])
+        self.assertNotIn("Aucun serveur", mesure["carteServeur"])
+
+    def test_le_mode_simple_propose_la_connexion(self):
+        """Meme en mode local garde, « Se connecter » ouvre l'ecran rempli."""
+        mesure = self.mesures["connexion_simple"]
+        self.assertIn("fablab@192.168.1.50", mesure["carteServeur"])
+        self.assertIn("fabsuite_ed25519", mesure["carteCle"])
+        self.assertTrue(mesure["premierEcranVisible"])
+        self.assertTrue(mesure["vueConnexionVisible"])
+        self.assertEqual(mesure["hote"], "192.168.1.50")
+        self.assertEqual(mesure["identifiant"], "fablab")
+        self.assertTrue(mesure["cleChoisie"])
+        self.assertEqual(mesure["motDePasse"], "")
 
 
 if __name__ == "__main__":

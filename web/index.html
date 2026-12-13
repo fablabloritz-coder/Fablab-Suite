@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.43 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.44 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -178,7 +178,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.43 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.44 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -195,6 +195,19 @@
         <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
         <p class="simple-gap" id="simpleGap"></p>
         <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
+      <!-- Connexion au serveur en mode simple : l'adresse et la clé du poste
+           sont visibles sans passer par le mode avancé. Le bouton ouvre le
+           même écran de connexion, déjà rempli, mot de passe vide. -->
+      <section class="simple-conn" id="simpleConnection" aria-labelledby="simpleConnectionTitle">
+        <div class="simple-conn-head">
+          <h2 class="simple-conn-title" id="simpleConnectionTitle">Connexion au serveur</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="simpleConnectionOpen">Se connecter</button>
+        </div>
+        <p class="simple-conn-line" id="simpleConnectionHost">Aucun serveur enregistré.</p>
+        <p class="simple-conn-key" id="simpleConnectionKey"></p>
+        <p class="simple-conn-state" id="simpleConnectionState" role="status"></p>
       </section>
 
       <!-- Le moteur de vérification : un problème principal, les autres en
@@ -479,7 +492,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.43</span>
+        <span class="badge bg-accent ms-auto">v2.44</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

@@ -427,7 +427,7 @@ REPAIR_PORT_SUITE = {
             "id": "port-suite-running",
             "severity": "info",
             "title": (
-                "FabLab Suite est déjà installée et en marche sur les ports "
+                "FabLab Suite est déjà en marche sur les ports "
                 "3001, 5555, 5580 et 5590."
             ),
             "cause": "C'est la même installation que celle que je regarde.",
