@@ -175,17 +175,19 @@ class WaitressProxyTests(unittest.TestCase):
 
 
 class CaddyFilesTests(unittest.TestCase):
-    def test_niveau_interne_utilise_l_autorite_locale(self):
+    def test_niveau_interne_utilise_le_certificat_du_serveur(self):
         text = (ROOT / "deploy/caddy/Caddyfile.interne").read_text(encoding="utf-8")
-        self.assertIn("tls internal", text)
+        self.assertNotIn("tls internal", text)
+        self.assertIn("tls {$TLS_CERT_FILE:", text)
+        self.assertIn("{$TLS_KEY_FILE:", text)
         for port in ("3443", "3444", "3445", "3446", "3447"):
-            self.assertIn(":%s {" % port, text)
+            self.assertIn("https://:%s {" % port, text)
         self.assertEqual(text.count("reverse_proxy {$CADDY_APP_HOST:host.docker.internal}:"), 5)
-        self.assertIn("{$TLS_HOST}", text)
+        self.assertIn("admin localhost:2019", text)
 
     def test_niveau_interne_presente_un_nom_sans_sni(self):
         text = (ROOT / "deploy/caddy/Caddyfile.interne").read_text(encoding="utf-8")
-        self.assertIn("default_sni {$TLS_HOST}", text)
+        self.assertIn("default_sni {$TLS_HOST:localhost}", text)
 
     def test_http3_est_coupe_pour_eviter_l_avertissement_quic(self):
         for name in ("Caddyfile.interne", "Caddyfile.acme"):

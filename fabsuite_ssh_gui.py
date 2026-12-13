@@ -49,6 +49,8 @@ from fabsuite_health import (
     parse_env,
     validate_domain_setting,
     validate_exposition_setting,
+    validate_tls_host_setting,
+    validate_tls_path_setting,
 )
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.adapters.local import LocalCommandExecutor
@@ -561,6 +563,14 @@ class FabSuiteBackend:
         @eel.expose
         def simple_open_url(url):
             return self.simple_open_url(url)
+
+        @eel.expose
+        def choose_tls_file(kind):
+            return self.choose_tls_file(kind)
+
+        @eel.expose
+        def import_tls_certificate(cert_path, key_path):
+            return self.import_tls_certificate(cert_path, key_path)
 
         @eel.expose
         def desktop_shortcut_status():
@@ -2220,6 +2230,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("suite_backup.py"),
+            self._resolve_local_installer_file("fabsuite_tls.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
@@ -2303,11 +2314,12 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        module_path = f"{remote_dir}/suite_backup.py"
-        self._exec_remote_simple(
-            f"chmod 0644 {shlex.quote(module_path)} && "
-            f"test -r {shlex.quote(module_path)}"
-        )
+        for module_name in ("suite_backup.py", "fabsuite_tls.py"):
+            module_path = f"{remote_dir}/{module_name}"
+            self._exec_remote_simple(
+                f"chmod 0644 {shlex.quote(module_path)} && "
+                f"test -r {shlex.quote(module_path)}"
+            )
 
     def _upload_backup_module(self, remote_dir, remote_path=None):
         """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
@@ -3417,6 +3429,12 @@ exit 0
                 "Le serveur a refusé les droits nécessaires.",
                 "Vérifie le mot de passe administrateur dans les options avancées, puis réessaie.",
             )
+        if "certificat" in texte or "caddy" in texte or "https local" in texte:
+            return (
+                "Le certificat local n'a pas pu être installé.",
+                "Vérifie que les ports 3443 à 3447 sont libres, puis réessaie. "
+                "Le mode avancé donne le journal de Caddy.",
+            )
         return (
             "Une étape n'a pas abouti.",
             "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
@@ -3456,6 +3474,79 @@ exit 0
                 "ok": False,
                 "error": f"Le navigateur n'a pas pu s'ouvrir : {exc}",
             }
+
+    @classmethod
+    def _parse_https_local_status(cls, sortie):
+        """Lit l'etat du certificat local, sans jamais recevoir de cle privee."""
+        valeurs = cls._parse_key_values(sortie, "[https-local] ")
+        if "configured" not in valeurs:
+            return {
+                "available": False,
+                "configured": False,
+                "error": "Le contrôle du certificat local n'a pas répondu.",
+            }
+        try:
+            jours = int(valeurs.get("days_left") or 0)
+        except ValueError:
+            jours = 0
+        try:
+            avant = int(valeurs.get("renew_before") or 30)
+        except ValueError:
+            avant = 30
+        return {
+            "available": True,
+            "configured": valeurs.get("configured") == "1",
+            "enabled": valeurs.get("enabled") == "1",
+            "mode": valeurs.get("mode", "auto"),
+            "timer": valeurs.get("timer") == "1",
+            "fingerprint": valeurs.get("fingerprint", ""),
+            "names": [
+                nom.strip()
+                for nom in valeurs.get("names", "").split(",")
+                if nom.strip()
+            ],
+            "end_date": valeurs.get("end_date", ""),
+            "days_left": jours,
+            "renew_before": avant,
+            "renew_now": valeurs.get("renew_now") == "1",
+            "key_present": valeurs.get("key_present") == "1",
+            "error": valeurs.get("error", ""),
+        }
+
+    def simple_https_local_status(self):
+        """Etat du HTTPS local pour le mode simple, lu par le helper."""
+        if self._is_local_mode():
+            return {
+                "available": False,
+                "configured": False,
+                "error": "Disponible uniquement en mode Serveur SSH.",
+            }
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "https-local-status", timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"available": False, "configured": False, "error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "available": False,
+                "configured": False,
+                "error": f"Connexion perdue : {exc.detail}",
+            }
+        except Exception as exc:
+            return {
+                "available": False,
+                "configured": False,
+                "error": str(exc)[:200],
+            }
+        etat = self._parse_https_local_status(sortie)
+        if not etat.get("available") and code != 0:
+            etat["error"] = (
+                "La copie du script sur le serveur ne connaît pas encore le "
+                "certificat local. Clique sur « Upload fichiers », puis réessaie."
+            )
+        return etat
 
     def _dossier_bureau(self):
         """Dossier Bureau du poste, y compris quand OneDrive le deplace."""
@@ -3616,9 +3707,15 @@ exit 0
         local_commit = etat.get(
             "stable_commit" if actif == "stable" else "beta_commit", ""
         )
+        tls = self.simple_https_local_status() if installe else {
+            "available": False,
+            "configured": False,
+            "enabled": False,
+        }
         return {
             "ok": True,
             "installed": installe,
+            "tls": tls,
             "active": actif,
             "update_available": bool(
                 installe
@@ -3718,6 +3815,192 @@ exit 0
         )
         return {"ok": True, "started": True}
 
+    def choose_tls_file(self, kind):
+        """Ouvre le selecteur de fichier du poste pour un certificat ou sa cle."""
+        genre = "key" if str(kind or "") == "key" else "cert"
+        titre = (
+            "Choisir la clé privée du certificat"
+            if genre == "key"
+            else "Choisir le certificat (PEM)"
+        )
+        try:
+            import tkinter
+            from tkinter import filedialog
+
+            fenetre = tkinter.Tk()
+            fenetre.withdraw()
+            try:
+                fenetre.attributes("-topmost", True)
+            except Exception:
+                pass
+            chemin = filedialog.askopenfilename(
+                parent=fenetre,
+                title=titre,
+                filetypes=[
+                    ("Certificat ou clé PEM", "*.pem *.crt *.cer *.key"),
+                    ("Tous les fichiers", "*.*"),
+                ],
+            )
+            fenetre.destroy()
+            return {"path": chemin} if chemin else {"cancelled": True}
+        except Exception as exc:
+            return {
+                "error": "Le sélecteur de fichier n'a pas pu s'ouvrir "
+                f"({exc}). Saisis le chemin complet dans le champ."
+            }
+
+    def import_tls_certificate(self, cert_path, key_path):
+        """Envoie un certificat et sa cle, sans jamais lire ni afficher la cle."""
+        if self._is_local_mode():
+            return {"ok": False, "error": "Disponible uniquement en mode Serveur SSH."}
+        cert = str(cert_path or "").strip()
+        key = str(key_path or "").strip()
+        if not cert or not key:
+            return {
+                "ok": False,
+                "error": "Choisis le certificat et sa clé privée.",
+            }
+        for libelle, chemin in (("certificat", cert), ("clé privée", key)):
+            if not os.path.isfile(chemin):
+                return {
+                    "ok": False,
+                    "error": f"Le fichier {libelle} est introuvable : {chemin}",
+                }
+            if os.path.getsize(chemin) > 1024 * 1024:
+                return {
+                    "ok": False,
+                    "error": f"Le fichier {libelle} dépasse 1 Mo. Vérifie le fichier choisi.",
+                }
+        try:
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+            jeton = os.urandom(6).hex()
+            temp_cert = f"{remote_dir}/.tls-import-{jeton}.crt"
+            temp_key = f"{remote_dir}/.tls-import-{jeton}.key"
+            self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+            sftp = self._open_sftp()
+            try:
+                sftp.put(cert, temp_cert)
+                sftp.put(key, temp_key)
+            finally:
+                self._close_sftp(sftp)
+            self._exec_remote_simple(
+                "chmod 0600 "
+                + shlex.quote(temp_cert)
+                + " "
+                + shlex.quote(temp_key)
+            )
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "import-tls-certificate",
+                    extra_args=[
+                        "--cert-source",
+                        temp_cert,
+                        "--key-source",
+                        temp_key,
+                    ],
+                    timeout_sec=120,
+                )
+            finally:
+                self._exec_remote_simple(
+                    "rm -f " + shlex.quote(temp_cert) + " " + shlex.quote(temp_key)
+                )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"L'envoi du certificat a échoué : {str(exc)[:200]}",
+            }
+        if code != 0:
+            detail = self._helper_error_detail(sortie, "[https-local] ERROR:")
+            return {
+                "ok": False,
+                "error": detail
+                or "Le certificat et sa clé n'ont pas pu être installés. "
+                "Vérifie que les deux fichiers vont ensemble.",
+            }
+        valeurs = self._parse_key_values(sortie, "[https-local] ")
+        resultat = self.health_save_env(
+            {
+                EXPOSITION_KEY: "https-local",
+                adresses.ENV_DOMAINE: "",
+                "TLS_CERT_FILE": "/etc/caddy/custom/cert.pem",
+                "TLS_KEY_FILE": "/etc/caddy/custom/key.pem",
+            }
+        )
+        if resultat.get("error"):
+            return {"ok": False, "error": resultat["error"]}
+        try:
+            message, action = self._simple_enable_https_local()
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": str(exc)
+                or "Le certificat est installé, mais Caddy n'a pas démarré.",
+            }
+        return {
+            "ok": True,
+            "message": message,
+            "action": action,
+            "fingerprint": valeurs.get("fingerprint", ""),
+            "names": valeurs.get("names", ""),
+        }
+
+    def _simple_enable_https_local(self):
+        """Fabrique le certificat et demarre Caddy, sans redemarrer les apps."""
+        hote = (
+            self._registration_host_for_server()
+            or self.state.get("host", "")
+        ).strip()
+        args = ["--host", hote] if hote else []
+        try:
+            code, sortie = self._run_helper_action_capture(
+                "enable-https-local", extra_args=args, timeout_sec=300
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"certificat local : {exc}") from exc
+        if code != 0:
+            detail = self._helper_error_detail(
+                sortie, "[https-local] ERROR:"
+            )
+            raise RuntimeError(
+                detail
+                or "Le certificat local n'a pas pu être installé. "
+                "Vérifie que les ports 3443 à 3447 sont libres."
+            )
+        etat = self._parse_https_local_status(sortie)
+        if not etat.get("configured"):
+            raise RuntimeError(
+                etat.get("error")
+                or "Le certificat local n'a pas été fabriqué. Réessaie."
+            )
+        if etat.get("mode") == "custom":
+            message = (
+                "Le certificat fourni par l'établissement est installé et "
+                "Caddy l'utilise. Les adresses HTTPS sont affichées ci-dessous."
+            )
+        else:
+            message = (
+                "Le certificat local est prêt pour localhost, l'adresse IP et le "
+                "nom du serveur. Les adresses HTTPS sont affichées ci-dessous."
+            )
+        action = ""
+        if not etat.get("timer"):
+            message += (
+                " Le renouvellement automatique n'est pas encore armé : "
+                "le certificat reste valable un an."
+            )
+            action = (
+                "Ajoute le mot de passe administrateur dans les options "
+                "avancées, puis clique de nouveau sur Appliquer les choix."
+            )
+        return message, action
+
     def _simple_install_update_worker(self, exposition, connexion):
         """Ordre impose : choix, fichiers, audit, puis install ou update."""
         try:
@@ -3736,12 +4019,21 @@ exit 0
                 env_avant.get("FABSUITE_OIDC_ENABLED", "")
             ).strip().lower() in ("1", "true", "yes", "on")
 
-            resultat = self.health_save_env(
-                {
-                    EXPOSITION_KEY: exposition,
-                    "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
-                }
-            )
+            valeurs = {
+                EXPOSITION_KEY: exposition,
+                "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
+            }
+            if exposition == "https-local":
+                # Pas de domaine : le certificat local remplace le certificat
+                # public. Les deux modes ne se cumulent jamais.
+                valeurs[adresses.ENV_DOMAINE] = ""
+                hote = (
+                    self._registration_host_for_server()
+                    or self.state.get("host", "")
+                ).strip()
+                if hote:
+                    valeurs["TLS_HOST"] = hote
+            resultat = self.health_save_env(valeurs)
             if resultat.get("error"):
                 raise RuntimeError(resultat["error"])
 
@@ -3791,8 +4083,29 @@ exit 0
                     self._run_operation_via_core(Operation.RESTART)
                     resume = "Vos choix sont appliqués."
 
+            action = ""
+            if exposition == "https-local":
+                self._simple_progress(
+                    88,
+                    "On fabrique le certificat local et on l'installe…",
+                    "certificat",
+                )
+                message, action = self._simple_enable_https_local()
+                resume += " " + message
+            elif exposition_avant == "https-local":
+                # Retour a HTTP : Caddy s'arrete, les ports HTTP restent ouverts.
+                try:
+                    self._run_helper_action_capture(
+                        "disable-https-local", timeout_sec=120
+                    )
+                except Exception as exc:
+                    self._log(
+                        "[https-local] arret de Caddy non confirme : "
+                        + str(exc)[:160]
+                    )
+
             self._simple_progress(100, "C'est prêt.", "fin")
-            self._simple_done(True, "C'est prêt", resume, "")
+            self._simple_done(True, "C'est prêt", resume, action)
         except Exception as exc:
             message, action = self._simple_failure(exc)
             self._simple_done(False, "L'action n'a pas abouti", message, action)
@@ -8575,7 +8888,37 @@ exit 0
         }
 
     def _repair_certificate(self, env, domain):
-        """Date d'expiration du certificat public, sans lire la cle privee."""
+        """Date d'expiration du certificat, sans lire la cle privee."""
+        if str(env.get("FABSUITE_EXPOSITION") or "").strip().lower() == "https-local":
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "https-local-status", timeout_sec=60
+                )
+            except Exception as exc:
+                return {
+                    "configured": True,
+                    "local": True,
+                    "error": f"Le certificat local n'a pas pu être lu : {str(exc)[:160]}",
+                }
+            etat = self._parse_https_local_status(sortie)
+            if not etat.get("configured"):
+                return {
+                    "configured": True,
+                    "local": True,
+                    "error": etat.get("error")
+                    or "Le certificat local est absent.",
+                }
+            jours = int(etat.get("days_left") or 0)
+            return {
+                "configured": True,
+                "local": True,
+                "days_left": jours,
+                "expired": jours <= 0,
+                "soon": 0 < jours <= 14,
+                "end_date_label": etat.get("end_date", ""),
+                "fingerprint": etat.get("fingerprint", ""),
+                "names": etat.get("names") or [],
+            }
         if not domain.get("configured"):
             return {"configured": False}
         if not domain.get("resolves_here") or not domain.get("router_running"):
@@ -8721,6 +9064,7 @@ exit 0
         )
         apps = self._repair_app_health(env, details)
         domain = self._repair_domain(env)
+        exposition, _ = deduce_exposition(env)
         certificate = self._repair_certificate(env, domain)
         temps = self._repair_time_offset()
         pronote = self._repair_pronote(conteneurs)
@@ -8745,6 +9089,7 @@ exit 0
             "backup": backup,
             "port_conflicts": port_conflicts,
             "domain": domain,
+            "exposition": exposition,
             "certificate": certificate,
             "time": temps,
             "pronote": pronote,
@@ -9094,6 +9439,28 @@ exit 0
 
     def _repair_renew_certificate(self, observations):
         """Lance le renouvellement, sans lire ni afficher la cle privee."""
+        if str(observations.get("exposition") or "") == "https-local":
+            try:
+                code, sortie = self._run_helper_action_capture(
+                    "renew-https-local", timeout_sec=300
+                )
+            except (NonConnecte, ConnexionSSHPerdue):
+                raise
+            except Exception as exc:
+                return False, f"Le certificat local n'a pas pu être renouvelé : {exc}"
+            if code != 0:
+                detail = self._helper_error_detail(sortie, "[https-local] ERROR:")
+                return (
+                    False,
+                    detail
+                    or "Le certificat local n'a pas pu être renouvelé. "
+                    "Ouvre le mode avancé pour voir Caddy.",
+                )
+            return (
+                True,
+                "Le certificat local a été vérifié. S'il était proche de la fin, "
+                "il a été renouvelé et Caddy l'a rechargé sans redémarrer.",
+            )
         domaine = observations.get("domain") or {}
         conteneur = str(domaine.get("router_container") or "").strip()
         if not conteneur:
@@ -9774,6 +10141,15 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower()
+            elif cle == "TLS_HOST":
+                erreur = validate_tls_host_setting(texte)
+                if erreur:
+                    return {"error": erreur}
+                texte = texte.lower().rstrip(".")
+            elif cle in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+                erreur = validate_tls_path_setting(texte)
+                if erreur:
+                    return {"error": erreur}
             propres[cle] = texte
         if EXPOSITION_KEY in propres:
             # Le mode local n'ecoute que sur la boucle locale du serveur. La

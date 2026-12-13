@@ -211,6 +211,34 @@ PLAN_DOMAINE = dict(PLAN_A_JOUR, exposition="domaine", addresses=ADRESSES_DOMAIN
 PLAN_LOCAL_ONLY = dict(
     PLAN_A_JOUR, exposition="local-only", addresses=ADRESSES_LOCAL_ONLY
 )
+TLS_LOCAL_OK = {
+    "available": True,
+    "configured": True,
+    "enabled": True,
+    "mode": "auto",
+    "timer": True,
+    "fingerprint": (
+        "56:53:11:00:12:F4:79:CA:51:C6:0E:0A:0E:CD:F1:C7:D6:"
+        "81:E8:19:CE:4C:BF:C5:0E:07:1C:52:58:47:3C:87"
+    ),
+    "names": ["localhost", "127.0.0.1", "::1", "serveur-fablab.local", "192.168.1.50"],
+    "end_date": "13/12/2027",
+    "days_left": 365,
+    "renew_before": 30,
+    "renew_now": False,
+    "key_present": True,
+    "error": "",
+}
+ADRESSES_HTTPS_LOCAL = [
+    {"nom": nom, "url": f"https://192.168.1.50:{3443 + i}", "note": ""}
+    for i, nom in enumerate(APPS)
+]
+PLAN_HTTPS_LOCAL = dict(
+    PLAN_A_JOUR,
+    exposition="https-local",
+    addresses=ADRESSES_HTTPS_LOCAL,
+    tls=TLS_LOCAL_OK,
+)
 ADRESSES_PORT_4001 = [
     {"nom": "FabHome", "url": "http://192.168.1.50:4001", "note": ""},
     {"nom": "Fabtrack", "url": "http://192.168.1.50:5555", "note": ""},
@@ -1282,6 +1310,78 @@ def main() -> int:
             page.click(choix)
             capturer(page, nom)
             contexte.close()
+
+        # HTTPS local choisi mais pas encore applique : le bloc annonce ce qui
+        # va etre fabrique, sans inventer d'empreinte.
+        contexte, page = page_pour(1440, 900, plan=PLAN_A_JOUR)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.click("#simpleExpoHttpsLocal")
+        page.wait_for_selector("#simpleHttpsPanel:not(.d-none)")
+        page.evaluate(
+            """() => {
+                const el = document.getElementById('simpleHttpsPanel');
+                const shell = document.querySelector('.simple-shell');
+                if (shell) shell.scrollTop = el.offsetTop - 90;
+                el.scrollIntoView({ block: 'start' });
+            }"""
+        )
+        capturer(page, "apres-https-local-choisi-1440.png")
+        contexte.close()
+
+        # HTTPS local : certificat installe, avertissement explique, empreinte,
+        # renouvellement automatique, adresses https et retour a HTTP.
+        contexte, page = page_pour(1440, 900, plan=PLAN_HTTPS_LOCAL)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.wait_for_selector("#simpleHttpsPanel:not(.d-none)")
+        page.evaluate(
+            """() => {
+                const el = document.getElementById('simpleHttpsPanel');
+                const shell = document.querySelector('.simple-shell');
+                if (shell) shell.scrollTop = el.offsetTop - 90;
+                el.scrollIntoView({ block: 'start' });
+            }"""
+        )
+        capturer(page, "apres-https-local-certificat-1440.png")
+        page.click(".simple-https-help summary")
+        capturer(page, "apres-https-local-avertissement-1440.png")
+        page.evaluate(
+            """() => {
+                const el = document.getElementById('simpleAddresses');
+                const shell = document.querySelector('.simple-shell');
+                if (shell) shell.scrollTop = el.offsetTop - 90;
+                el.scrollIntoView({ block: 'start' });
+            }"""
+        )
+        capturer(page, "apres-https-local-adresses-1440.png")
+        page.evaluate(
+            """() => {
+                const el = document.getElementById('simpleHttpsPanel');
+                const shell = document.querySelector('.simple-shell');
+                if (shell) shell.scrollTop = el.offsetTop - 90;
+                el.scrollIntoView({ block: 'start' });
+            }"""
+        )
+        page.click("#simpleHttpsToHttp")
+        page.wait_for_selector("#confirmModal.show")
+        capturer(page, "apres-https-local-retour-http-1440.png")
+        contexte.close()
+
+        # Mode avance : fournir le certificat et la cle de l'etablissement.
+        contexte, page = page_pour(1440, 900, plan=PLAN_HTTPS_LOCAL)
+        page.wait_for_selector("#firstRun.d-none", state="attached")
+        page.evaluate("() => window.setInterfaceMode && window.setInterfaceMode(false, false)")
+        injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
+        page.evaluate(
+            "() => window.openHealthConfig('oidc', {exposition: 'https-local'})"
+        )
+        page.wait_for_selector("#healthConfigTlsCustom:not(.d-none)")
+        page.wait_for_selector("#healthConfigModal.show")
+        capturer(page, "apres-https-local-mode-avance-1440.png")
+        contexte.close()
 
         contexte, page = page_pour(1440, 900, plan=PLAN_MISE_A_JOUR)
         page.wait_for_selector("#firstRun.d-none", state="attached")

@@ -475,6 +475,23 @@ class AccesEtHeureTest(unittest.TestCase):
         self.assertTrue(deja["main"]["exhausted"])
         self.assertEqual(deja["main"]["confirm"], "")
 
+    def test_certificat_local_bientot_perime_dit_le_serveur(self):
+        observations = _observations(
+            certificate={
+                "configured": True,
+                "local": True,
+                "days_left": 5,
+                "expired": False,
+                "end_date_label": "17/12/2026",
+            }
+        )
+        rapport = build_repair_report(observations)
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "cert-soon")
+        self.assertIn("serveur le renouvelle seul", principal["action"])
+        self.assertIn("Caddy", principal["confirm"])
+        self.assertNotIn("routeur", principal["confirm"].lower())
+
     def test_certificat_expire_explique_que_ce_n_est_pas_une_attaque(self):
         rapport = build_repair_report(
             _observations(

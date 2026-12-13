@@ -426,6 +426,10 @@ services:
       TLS_HOST: ${TLS_HOST:-localhost}
       TLS_DOMAIN: ${TLS_DOMAIN:-}
       TLS_EMAIL: ${TLS_EMAIL:-}
+      # Certificat local fabriqué par fabsuite_tls.py, ou certificat fourni
+      # par l'établissement (chemins vus depuis le conteneur).
+      TLS_CERT_FILE: ${TLS_CERT_FILE:-/etc/caddy/local/cert.pem}
+      TLS_KEY_FILE: ${TLS_KEY_FILE:-/etc/caddy/local/key.pem}
       # Ports publiés des applications jointes par Caddy. Le préfixe CADDY_
       # évite de déclarer une variable destinée à FabHome elle-même.
       CADDY_APP_HOST: ${CADDY_APP_HOST:-host.docker.internal}

@@ -16,6 +16,9 @@ RESTORE_SNAPSHOT=""
 RESTORE_DEST=""
 RESTORE_SOURCES=()
 COPY_TARGET=""
+TLS_HOST_ARG=""
+TLS_CERT_SOURCE=""
+TLS_KEY_SOURCE=""
 MAX_AGE_DAYS=""
 VERIFY_ALL=""
 VERIFY_MANUAL=""
@@ -65,6 +68,14 @@ Usage:
   ./fabsuite-ubuntu.sh install-backup-timer [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh backup-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh disable-backup-timer [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh enable-https-local [--host nom-ou-ip] [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh import-tls-certificate --cert-source /chemin/cert.pem --key-source /chemin/key.pem
+  ./fabsuite-ubuntu.sh https-local-status [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh renew-https-local [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh disable-https-local [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh install-tls-timer [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh tls-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh disable-tls-timer [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh clear-markers [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-failure --notify-service backup|verify --notify-code N [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh notify-reset --notify-service backup|verify [--env-file /path/to/fabsuite-ubuntu.env]
@@ -114,14 +125,14 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == --*=* ]]; then
     option_inline="${1%%=*}"
     case "$option_inline" in
-      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix)
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix|--host|--cert-source|--key-source)
         value_inline="${1#*=}"
         set -- "$option_inline" "$value_inline" "${@:2}"
         ;;
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -203,6 +214,30 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       MAX_AGE_DAYS="$2"
+      shift 2
+      ;;
+    --host)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --host requires a value"
+        exit 1
+      fi
+      TLS_HOST_ARG="$2"
+      shift 2
+      ;;
+    --cert-source)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --cert-source requires a value"
+        exit 1
+      fi
+      TLS_CERT_SOURCE="$2"
+      shift 2
+      ;;
+    --key-source)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --key-source requires a value"
+        exit 1
+      fi
+      TLS_KEY_SOURCE="$2"
       shift 2
       ;;
     --notify-service)
@@ -2688,6 +2723,430 @@ run_disable_backup_timer() {
   run_disable_timer "fabsuite-backup" "[backup-timer]"
 }
 
+# ─── HTTPS local automatique : certificat, Caddy, renouvellement ───
+#
+# Le certificat est fabriqué par fabsuite_tls.py sur le serveur. Une seule
+# base couvre localhost, les adresses IP et le nom d'hôte. La clé privée
+# reste dans deploy/caddy/local (ou custom) et n'est jamais affichée.
+
+tls_module() {
+  local candidat
+  for candidat in "${INSTALL_DIR}/fabsuite_tls.py" "${SCRIPT_DIR}/fabsuite_tls.py"; do
+    if [[ -f "$candidat" && -r "$candidat" ]]; then
+      printf '%s\n' "$candidat"
+      return 0
+    fi
+  done
+  echo "[https-local] ERROR: fabsuite_tls.py introuvable. Clique sur « Upload fichiers » puis réessaie." >&2
+  return 2
+}
+
+tls_dossier_local() {
+  printf '%s\n' "${INSTALL_DIR}/deploy/caddy/local"
+}
+
+tls_dossier_custom() {
+  printf '%s\n' "${INSTALL_DIR}/deploy/caddy/custom"
+}
+
+tls_chemin_hote() {
+  # Un chemin écrit dans le fichier d'environnement est vu par Caddy dans son
+  # conteneur. Le même fichier est monté depuis deploy/caddy sur l'hôte.
+  local chemin="$1"
+  case "$chemin" in
+    /etc/caddy/*) printf '%s/deploy/caddy/%s\n' "$INSTALL_DIR" "${chemin#/etc/caddy/}" ;;
+    *) printf '%s\n' "$chemin" ;;
+  esac
+}
+
+tls_mode_actif() {
+  local cert key
+  cert="${TLS_CERT_FILE:-}"
+  key="${TLS_KEY_FILE:-}"
+  if [[ -n "$cert" && -n "$key" ]]; then
+    if [[ -f "$(tls_chemin_hote "$cert")" && -f "$(tls_chemin_hote "$key")" ]]; then
+      printf 'custom\n'
+      return 0
+    fi
+    printf 'custom-missing\n'
+    return 0
+  fi
+  printf 'auto\n'
+}
+
+tls_dossier_actif() {
+  case "$(tls_mode_actif)" in
+    custom|custom-missing) tls_dossier_custom ;;
+    *) tls_dossier_local ;;
+  esac
+}
+
+tls_arguments_noms() {
+  local court complet ip
+  local -a args=()
+  court="$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)"
+  complet="$(hostname -f 2>/dev/null || true)"
+  if [[ -n "$court" ]]; then
+    args+=(--name "$court")
+    if [[ "$court" != *.* ]]; then
+      args+=(--name "${court}.local")
+    fi
+  fi
+  if [[ -n "$complet" && "$complet" != "$court" ]]; then
+    args+=(--name "$complet")
+  fi
+  for ip in $(hostname -I 2>/dev/null || true); do
+    args+=(--ip "$ip")
+  done
+  if [[ -n "$TLS_HOST_ARG" ]]; then
+    if [[ "$TLS_HOST_ARG" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ || "$TLS_HOST_ARG" == *:* ]]; then
+      args+=(--ip "$TLS_HOST_ARG")
+    else
+      args+=(--name "$TLS_HOST_ARG")
+    fi
+  elif [[ -n "${TLS_HOST:-}" ]]; then
+    if [[ "$TLS_HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ || "$TLS_HOST" == *:* ]]; then
+      args+=(--ip "$TLS_HOST")
+    else
+      args+=(--name "$TLS_HOST")
+    fi
+  fi
+  if [[ ${#args[@]} -gt 0 ]]; then
+    printf '%s\n' "${args[@]}"
+  fi
+}
+
+tls_lire_json() {
+  local fichier="$1" cle="$2"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2], ""); print(str(v).lower() if isinstance(v,bool) else v)' "$fichier" "$cle"
+}
+
+tls_afficher_etat() {
+  local fichier="$1" mode="$2" enabled="$3" timer="$4"
+  if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$fichier" 2>/dev/null; then
+    echo "[https-local] configured=0"
+    echo "[https-local] error=Le certificat local n'a pas pu être lu."
+    echo "[https-local] mode=${mode}"
+    echo "[https-local] enabled=${enabled}"
+    echo "[https-local] timer=${timer}"
+    return 0
+  fi
+  python3 - "$fichier" "$mode" "$enabled" "$timer" <<'PY'
+import json
+import sys
+
+donnees = json.load(open(sys.argv[1], encoding="utf-8"))
+prefixe = "[https-local] "
+
+def ligne(cle, valeur):
+    print(f"{prefixe}{cle}={valeur}")
+
+ligne("configured", "1" if donnees.get("configured") else "0")
+ligne("error", donnees.get("error") or "")
+ligne("mode", sys.argv[2])
+ligne("enabled", sys.argv[3])
+ligne("timer", sys.argv[4])
+ligne("fingerprint", donnees.get("fingerprint_sha256") or "")
+ligne("names", ",".join(donnees.get("names") or []))
+ligne("end_date", donnees.get("end_date_label") or "")
+ligne("days_left", donnees.get("days_left") or "")
+ligne("renew_before", donnees.get("renew_before_days") or "")
+ligne("renew_now", "1" if donnees.get("renew_now") else "0")
+ligne("key_present", "1" if donnees.get("key_present") else "0")
+PY
+}
+
+tls_timer_actif() {
+  local dossier
+  dossier="$(systemd_unit_dir)" || { printf '0\n'; return 0; }
+  if [[ -f "${dossier}/fabsuite-tls.timer" ]] && \
+     systemctl is-active fabsuite-tls.timer >/dev/null 2>&1; then
+    printf '1\n'
+  else
+    printf '0\n'
+  fi
+}
+
+run_https_local_status() {
+  echo "===== Suite HTTPS local status ====="
+  local module dossier mode timer
+  module="$(tls_module)" || return 2
+  mode="$(tls_mode_actif)"
+  dossier="$(tls_dossier_actif)"
+  timer="$(tls_timer_actif)"
+  local fichier
+  fichier="$(mktemp)"
+  trap 'rm -f "$fichier"' RETURN
+  if ! python3 "$module" status --dir "$dossier" --renew-before 30 >"$fichier" 2>/dev/null; then
+    echo "[https-local] configured=0"
+    echo "[https-local] error=Le certificat local n'a pas pu être lu."
+    echo "[https-local] mode=${mode}"
+    echo "[https-local] enabled=0"
+    echo "[https-local] timer=${timer}"
+    return 1
+  fi
+  local actif=0
+  if [[ "${FABSUITE_EXPOSITION:-}" == "https-local" ]] && \
+     docker ps --filter name=fabsuite-caddy --format '{{.State}}' 2>/dev/null | grep -q running; then
+    actif=1
+  fi
+  tls_afficher_etat "$fichier" "$mode" "$actif" "$timer"
+}
+
+run_import_tls_certificate() {
+  echo "===== Suite import certificat ====="
+  require_cmd openssl
+  if [[ -z "$TLS_CERT_SOURCE" || -z "$TLS_KEY_SOURCE" ]]; then
+    echo "[https-local] ERROR: indique --cert-source et --key-source." >&2
+    return 2
+  fi
+  local cert key dossier
+  cert="$(readlink -f -- "$TLS_CERT_SOURCE" 2>/dev/null || true)"
+  key="$(readlink -f -- "$TLS_KEY_SOURCE" 2>/dev/null || true)"
+  if [[ -z "$cert" || ! -f "$cert" || ! -r "$cert" ]]; then
+    echo "[https-local] ERROR: le certificat fourni est introuvable ou illisible." >&2
+    return 1
+  fi
+  if [[ -z "$key" || ! -f "$key" || ! -r "$key" ]]; then
+    echo "[https-local] ERROR: la clé privée fournie est introuvable ou illisible." >&2
+    return 1
+  fi
+  if [[ "$(stat -c '%s' "$cert")" -gt 1048576 || "$(stat -c '%s' "$key")" -gt 1048576 ]]; then
+    echo "[https-local] ERROR: un fichier dépasse 1 Mo. Vérifie qu'il s'agit bien du certificat et de sa clé." >&2
+    return 1
+  fi
+  if ! openssl x509 -in "$cert" -noout >/dev/null 2>&1; then
+    echo "[https-local] ERROR: le fichier certificat n'est pas au format PEM." >&2
+    return 1
+  fi
+  if ! openssl pkey -in "$key" -noout >/dev/null 2>&1; then
+    echo "[https-local] ERROR: le fichier clé n'est pas une clé privée PEM lisible." >&2
+    return 1
+  fi
+  local cert_pub key_pub
+  cert_pub="$(openssl x509 -in "$cert" -noout -pubkey 2>/dev/null)" || cert_pub=""
+  key_pub="$(openssl pkey -in "$key" -pubout 2>/dev/null)" || key_pub=""
+  if [[ -z "$cert_pub" || "$cert_pub" != "$key_pub" ]]; then
+    echo "[https-local] ERROR: la clé privée ne correspond pas au certificat." >&2
+    return 1
+  fi
+
+  dossier="$(tls_dossier_custom)"
+  mkdir -p "$dossier" || {
+    echo "[https-local] ERROR: le dossier deploy/caddy/custom n'a pas pu être créé." >&2
+    return 1
+  }
+  chmod 700 "$dossier" 2>/dev/null || true
+  if [[ -f "${dossier}/cert.pem" ]]; then
+    cp -p "${dossier}/cert.pem" "${dossier}/cert.pem.bak-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+  fi
+  if ! install -m 0644 "$cert" "${dossier}/cert.pem"; then
+    echo "[https-local] ERROR: le certificat n'a pas pu être installé dans deploy/caddy/custom." >&2
+    return 1
+  fi
+  if ! install -m 0600 "$key" "${dossier}/key.pem"; then
+    echo "[https-local] ERROR: la clé n'a pas pu être installée dans deploy/caddy/custom." >&2
+    return 1
+  fi
+  local empreinte noms
+  empreinte="$(openssl x509 -in "${dossier}/cert.pem" -noout -sha256 -fingerprint 2>/dev/null | sed 's/^.*=//')" || empreinte=""
+  noms="$(openssl x509 -in "${dossier}/cert.pem" -noout -ext subjectAltName 2>/dev/null | tr '\n' ' ' | sed 's/^.*subjectAltName: *//; s/  */ /g')" || noms=""
+  echo "[https-local] imported=1"
+  echo "[https-local] role=custom"
+  echo "[https-local] fingerprint=${empreinte}"
+  echo "[https-local] names=${noms}"
+  echo "[https-local] message=Le certificat fourni est installé. Enregistre les chemins puis applique le choix HTTPS pour démarrer Caddy."
+}
+
+run_enable_https_local() {
+  require_docker_compose
+  echo "===== Suite HTTPS local ====="
+  local module dossier mode fichier
+  module="$(tls_module)" || return 2
+  mode="$(tls_mode_actif)"
+  if [[ "$mode" == "custom-missing" ]]; then
+    echo "[https-local] ERROR: le certificat fourni ou sa clé est introuvable. Vérifie les deux fichiers dans le mode avancé." >&2
+    return 1
+  fi
+  dossier="$(tls_dossier_actif)"
+  fichier="$(mktemp)"
+  trap 'rm -f "$fichier"' RETURN
+
+  if [[ "$mode" == "custom" ]]; then
+    echo "[https-local] certificat fourni par l'établissement : aucune fabrication."
+  else
+    local -a noms=()
+    mapfile -t noms < <(tls_arguments_noms)
+    if ! python3 "$module" ensure --dir "$dossier" "${noms[@]}" >"$fichier" 2>/dev/null; then
+      echo "[https-local] ERROR: le certificat local n'a pas pu être fabriqué. Vérifie openssl et les droits du dossier deploy/caddy/local." >&2
+      return 1
+    fi
+    echo "[https-local] certificat local fabriqué ou vérifié."
+  fi
+
+  echo "[https-local] démarrage de Caddy sur les ports 3443 à 3447..."
+  if ! compose_root -f docker-compose.yml -f docker-compose.tls-interne.yml --profile tls up -d caddy >/dev/null 2>&1; then
+    echo "[https-local] ERROR: Caddy n'a pas pu démarrer. Vérifie que les ports 3443 à 3447 sont libres, puis réessaie." >&2
+    return 1
+  fi
+
+  local i=0
+  while [[ $i -lt 30 ]]; do
+    if curl -sk --max-time 3 https://127.0.0.1:3443/ >/dev/null 2>&1; then
+      break
+    fi
+    sleep 2
+    i=$((i+1))
+  done
+  if [[ $i -ge 30 ]]; then
+    echo "[https-local] ERROR: Caddy tourne, mais le port 3443 ne répond pas encore. Ouvre le mode avancé, onglet Journal, puis réessaie." >&2
+    return 1
+  fi
+
+  # `up -d` ne recrée pas un conteneur déjà lancé : sans ce rechargement, un
+  # certificat fraîchement importé resterait ignoré jusqu'au prochain
+  # redémarrage. `caddy reload` ne coupe pas les connexions.
+  if ! compose_root -f docker-compose.yml -f docker-compose.tls-interne.yml --profile tls exec -T caddy caddy reload --config /etc/caddy/Caddyfile.interne --adapter caddyfile >/dev/null 2>&1; then
+    echo "[https-local] ERROR: Caddy n'a pas rechargé le certificat. Ouvre le mode avancé, onglet Journal, puis réessaie." >&2
+    return 1
+  fi
+
+  local timer=0
+  if ( set -e; run_install_tls_timer ) >/dev/null 2>&1; then
+    timer=1
+  else
+    echo "[https-local] timer=0"
+    echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé. Ajoute le mot de passe administrateur dans le mode avancé, puis réessaie."
+  fi
+
+  python3 "$module" status --dir "$dossier" --renew-before 30 >"$fichier" 2>/dev/null || true
+  tls_afficher_etat "$fichier" "$mode" "1" "$timer"
+  echo "[https-local] enabled=1"
+  echo "[https-local] message=Le HTTPS local est prêt. Accepte l'avertissement du navigateur une fois par poste."
+}
+
+run_renew_https_local() {
+  echo "===== Suite HTTPS local renewal ====="
+  if [[ "${FABSUITE_EXPOSITION:-}" != "https-local" ]]; then
+    echo "[https-local] renewed=0"
+    echo "[https-local] message=Le mode HTTPS local n'est pas actif : rien à renouveler."
+    return 0
+  fi
+  local mode module dossier fichier changed
+  mode="$(tls_mode_actif)"
+  if [[ "$mode" == "custom" ]]; then
+    echo "[https-local] renewed=0"
+    echo "[https-local] message=Le certificat est fourni par l'établissement : son renouvellement reste à sa charge."
+    return 0
+  fi
+  if [[ "$mode" == "custom-missing" ]]; then
+    echo "[https-local] ERROR: le certificat fourni est introuvable." >&2
+    return 1
+  fi
+  module="$(tls_module)" || return 2
+  dossier="$(tls_dossier_local)"
+  fichier="$(mktemp)"
+  trap 'rm -f "$fichier"' RETURN
+  local -a noms=()
+  mapfile -t noms < <(tls_arguments_noms)
+  if ! python3 "$module" ensure --dir "$dossier" "${noms[@]}" >"$fichier" 2>/dev/null; then
+    echo "[https-local] ERROR: le renouvellement du certificat local a échoué." >&2
+    return 1
+  fi
+  changed="$(tls_lire_json "$fichier" changed)"
+  if [[ "$changed" == "True" || "$changed" == "true" || "$changed" == "1" ]]; then
+    if ! compose_root -f docker-compose.yml -f docker-compose.tls-interne.yml --profile tls exec -T caddy caddy reload --config /etc/caddy/Caddyfile.interne --adapter caddyfile >/dev/null 2>&1; then
+      echo "[https-local] ERROR: le certificat a été renouvelé, mais Caddy n'a pas rechargé. Relance l'action depuis le centre de contrôle." >&2
+      return 1
+    fi
+    echo "[https-local] renewed=1"
+    echo "[https-local] message=Le certificat local a été renouvelé et Caddy l'a rechargé sans redémarrer."
+  else
+    echo "[https-local] renewed=0"
+    echo "[https-local] message=Le certificat local est encore valable : rien à renouveler."
+  fi
+  python3 "$module" status --dir "$dossier" --renew-before 30 >"$fichier" 2>/dev/null || true
+  tls_afficher_etat "$fichier" "auto" "1" "$(tls_timer_actif)"
+}
+
+run_disable_https_local() {
+  require_docker_compose
+  echo "===== Suite HTTPS local disable ====="
+  if compose_root -f docker-compose.yml -f docker-compose.tls-interne.yml --profile tls stop caddy >/dev/null 2>&1; then
+    echo "[https-local] enabled=0"
+    echo "[https-local] message=Le HTTPS local est arrêté. Les adresses HTTP restent disponibles."
+    return 0
+  fi
+  echo "[https-local] ERROR: Caddy n'a pas pu être arrêté. Ouvre le mode avancé pour voir son état." >&2
+  return 1
+}
+
+run_install_tls_timer() {
+  require_cmd systemctl
+  echo "===== Suite TLS timer ====="
+  local run_user="${SUDO_USER:-$(id -un)}"
+  local calendar="${FABSUITE_TLS_ON_CALENDAR:-*-*-* 04:00:00}"
+  local unit_dir env_file
+  unit_dir="$(systemd_unit_dir)" || return 2
+  env_file="$(readlink -f -- "$ENV_FILE" 2>/dev/null || printf '%s' "$ENV_FILE")"
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' RETURN
+
+  cat >"${tmpdir}/fabsuite-tls.service" <<EOF
+[Unit]
+Description=FabLab Suite - renouvellement du certificat HTTPS local
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=${run_user}
+WorkingDirectory=${INSTALL_DIR}
+SyslogIdentifier=fabsuite-tls
+ExecStart=/bin/bash -c 'NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh renew-https-local --env-file "${env_file}"'
+EOF
+
+  cat >"${tmpdir}/fabsuite-tls.timer" <<EOF
+[Unit]
+Description=Renouvellement quotidien du certificat HTTPS local FabLab Suite
+
+[Timer]
+OnCalendar=${calendar}
+Persistent=true
+RandomizedDelaySec=30min
+Unit=fabsuite-tls.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+  echo "[tls-timer] utilisateur: ${run_user}"
+  echo "[tls-timer] calendrier: ${calendar}"
+  echo "[tls-timer] env file: ${env_file}"
+  echo "[tls-timer] dossier unites: ${unit_dir}"
+
+  run_privileged install -m 0644 "${tmpdir}/fabsuite-tls.service" "${unit_dir}/fabsuite-tls.service"
+  run_privileged install -m 0644 "${tmpdir}/fabsuite-tls.timer" "${unit_dir}/fabsuite-tls.timer"
+  run_privileged systemctl daemon-reload
+  run_privileged systemctl enable --now fabsuite-tls.timer
+  echo "[tls-timer] installe et active."
+  echo "[tls-timer] etat: systemctl list-timers fabsuite-tls.timer"
+}
+
+run_tls_timer_status() {
+  echo "===== Suite TLS timer status ====="
+  local statut=0
+  print_systemd_timer_status "fabsuite-tls" "[tls-timer]" || statut=$?
+  if [[ "$statut" -eq 1 ]]; then
+    return 0
+  fi
+  return "$statut"
+}
+
+run_disable_tls_timer() {
+  run_disable_timer "fabsuite-tls" "[tls-timer]"
+}
+
 notify_state_file() {
   local service="$1"
   local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
@@ -3364,6 +3823,13 @@ with_repo() {
   shift
   (
     cd "${INSTALL_DIR}/${app}"
+    docker compose --env-file "$ENV_FILE" "$@"
+  )
+}
+
+compose_root() {
+  (
+    cd "${INSTALL_DIR}"
     docker compose --env-file "$ENV_FILE" "$@"
   )
 }
@@ -4128,6 +4594,30 @@ case "$ACTION" in
     ;;
   disable-backup-timer)
     run_disable_backup_timer
+    ;;
+  enable-https-local)
+    run_enable_https_local
+    ;;
+  import-tls-certificate)
+    run_import_tls_certificate
+    ;;
+  https-local-status)
+    run_https_local_status
+    ;;
+  renew-https-local)
+    run_renew_https_local
+    ;;
+  disable-https-local)
+    run_disable_https_local
+    ;;
+  install-tls-timer)
+    run_install_tls_timer
+    ;;
+  tls-timer-status)
+    run_tls_timer_status
+    ;;
+  disable-tls-timer)
+    run_disable_tls_timer
     ;;
   clear-markers)
     run_clear_markers
