@@ -168,6 +168,26 @@ function set_connection_status(text, connected) {
   // alertes croyait le mode Local et restait sur « Connecte-toi » alors que
   // le webhook etait bien enregistre sur le serveur.
   if (connected) currentMode = "ssh";
+  // La ligne de reprise suit la session, quel que soit le bouton utilise.
+  // Sans cela, « Serveur injoignable » resterait affiche apres une connexion
+  // faite a la main depuis l'interface avancee.
+  if (connected) {
+    connexionDemarrage = "connecte";
+    const cible = String((document.getElementById("target") || {}).value || "").trim();
+    etatConnexionAuDemarrage(
+      cible ? `✓ Connecté à ${cible}.` : "✓ Connecté au serveur.",
+      "ok",
+      ""
+    );
+  } else if (connexionDemarrage === "connecte") {
+    const cible = String((document.getElementById("target") || {}).value || "").trim();
+    connexionDemarrage = "deconnecte";
+    etatConnexionAuDemarrage(
+      cible ? `Serveur enregistré : ${cible}. La session est fermée.` : "La session est fermée.",
+      "note",
+      "Se reconnecter"
+    );
+  }
   refreshModeUI();
   refreshSuiteAdminState();
   // Etats de la carte Sauvegarde : lecture des la connexion ; a la
@@ -3379,6 +3399,124 @@ function demarrerPremierEcran(state) {
   masquerPremierEcran();
 }
 
+/* ─── Preferences du poste : une seule relecture au demarrage ─── */
+
+// Tout ce que le poste garde (serveur, identifiant, cle, mode, canal) est
+// relu ici, une seule fois. Un nouveau reglage s'ajoute dans cette fonction :
+// il n'a pas besoin de son propre correctif au lancement.
+function restaurerPreferencesDuPoste(state) {
+  const donnees = state || {};
+  applyBackendState(donnees);
+  demarrerPremierEcran(donnees);
+  return tenterConnexionAuDemarrage(donnees);
+}
+
+// Etat de la reprise de connexion : une tentative par lancement, jamais de
+// fenetre. L'ecran dit ce qui se passe et propose un seul geste.
+let connexionDemarrage = "aucun";
+let connexionDemarrageTentee = false;
+
+function adresseServeur(donnees) {
+  const infos = firstRunInfos(donnees);
+  if (!infos.hote) return "";
+  return infos.utilisateur ? `${infos.utilisateur}@${infos.hote}` : infos.hote;
+}
+
+function etatConnexionAuDemarrage(texte, etat, action) {
+  const ligne = document.getElementById("simpleConnState");
+  const bouton = document.getElementById("simpleConnRetry");
+  if (ligne) {
+    ligne.textContent = texte || "";
+    ligne.className =
+      "simple-status-conn" + (etat ? " simple-status-conn--" + etat : "");
+  }
+  if (bouton) {
+    const libelle = action || "Se reconnecter";
+    bouton.textContent = libelle;
+    bouton.classList.toggle("d-none", !action);
+  }
+}
+
+function appliquerResultatConnexionDemarrage(resultat, donnees) {
+  const adresse = adresseServeur(donnees) || adresseServeur(resultat || {});
+  if (resultat && resultat.ok) {
+    connexionDemarrage = "connecte";
+    etatConnexionAuDemarrage(`✓ Connecté à ${adresse}.`, "ok", "");
+    return;
+  }
+  const raison = String((resultat && resultat.raison) || "injoignable");
+  if (raison === "mode-local" || raison === "aucun-serveur") {
+    connexionDemarrage = "aucun";
+    etatConnexionAuDemarrage("", "", "");
+    return;
+  }
+  if (raison === "mot-de-passe-requis" || raison === "cle-absente") {
+    connexionDemarrage = "mot-de-passe";
+    etatConnexionAuDemarrage(
+      `Serveur enregistré : ${adresse}. Le mot de passe n'est pas gardé : entre-le une fois pour rouvrir la session.`,
+      "note",
+      "Se connecter"
+    );
+    return;
+  }
+  if (raison === "cle-refusee" || raison === "securite") {
+    connexionDemarrage = "mot-de-passe";
+    etatConnexionAuDemarrage(
+      `La clé du poste n'a plus été acceptée par ${adresse}. Entre le mot de passe une fois : la clé sera reposée.`,
+      "note",
+      "Se connecter"
+    );
+    return;
+  }
+  connexionDemarrage = "injoignable";
+  etatConnexionAuDemarrage(
+    `Serveur injoignable : ${adresse}. Vérifie que la machine est allumée, puis clique sur « Se reconnecter ».`,
+    "ko",
+    "Se reconnecter"
+  );
+}
+
+function tenterConnexionAuDemarrage(donnees) {
+  const etat = donnees || {};
+  if (connexionDemarrageTentee) return Promise.resolve(connexionDemarrage);
+  if (String(etat.run_mode || "ssh") === "local") return Promise.resolve("aucun");
+  const adresse = adresseServeur(etat);
+  if (!adresse) return Promise.resolve("aucun");
+  connexionDemarrageTentee = true;
+  connexionDemarrage = "attente";
+  etatConnexionAuDemarrage(`Connexion à ${adresse}…`, "", "");
+  return eel.connexion_au_demarrage()()
+    .then(resultat => {
+      appliquerResultatConnexionDemarrage(resultat, etat);
+      return connexionDemarrage;
+    })
+    .catch(() => {
+      appliquerResultatConnexionDemarrage({ raison: "injoignable" }, etat);
+      return connexionDemarrage;
+    });
+}
+
+// Un seul bouton, deux gestes : « Se reconnecter » refait la tentative avec la
+// cle ; « Se connecter » ouvre l'ecran de connexion deja rempli (mot de passe
+// jamais garde, ou cle refusee par le serveur).
+function boutonConnexionDemarrage() {
+  if (connexionDemarrage === "mot-de-passe") {
+    return eel.get_state()()
+      .catch(() => ({}))
+      .then(etat => {
+        afficherPremierEcran(etat || {});
+        choisirMethodePremierEcran("password");
+        afficherVuePremierEcran("firstRunConnect");
+        masquerErreurPremierEcran();
+        return "formulaire";
+      });
+  }
+  connexionDemarrageTentee = false;
+  return eel.get_state()()
+    .catch(() => ({}))
+    .then(etat => tenterConnexionAuDemarrage(etat || {}));
+}
+
 /* ─── Sante de la suite (centre de controle) ─── */
 
 const HEALTH_STATE_LABELS = {
@@ -6123,8 +6261,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // restent utilisables meme si le backend repond lentement ou pas du tout.
   eel.get_state()()
     .then((state) => {
-      applyBackendState(state);
-      demarrerPremierEcran(state);
+      restaurerPreferencesDuPoste(state);
     })
     .catch((e) => {
       console.error("Failed to load state:", e);
@@ -6450,6 +6587,10 @@ document.addEventListener("DOMContentLoaded", () => {
   if (simpleJournalBtn) simpleJournalBtn.addEventListener("click", toggleSimpleJournal);
 
   // Premier ecran : deux choix, connexion testee, guide pas a pas.
+  const simpleConnRetry = document.getElementById("simpleConnRetry");
+  if (simpleConnRetry) {
+    simpleConnRetry.addEventListener("click", () => boutonConnexionDemarrage());
+  }
   const firstRunHasServer = document.getElementById("firstRunHasServer");
   if (firstRunHasServer) {
     firstRunHasServer.addEventListener("click", () => {

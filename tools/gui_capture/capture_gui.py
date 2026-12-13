@@ -46,6 +46,9 @@ window.eel = new Proxy({}, {
       if (nom === "test_ssh_connection") {
         return Promise.resolve(window.__eelConnexion || {});
       }
+      if (nom === "connexion_au_demarrage") {
+        return Promise.resolve(window.__eelDemarrage || {});
+      }
       if (nom === "simple_plan") {
         return Promise.resolve(window.__eelPlan || {});
       }

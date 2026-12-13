@@ -451,6 +451,9 @@ class FabSuiteBackend:
         self._last_helper_output = ""
         self._repair_install_command = ""
         self._docker_host_override = ""
+        # Derniere erreur brute d'une connexion : `demarrer_connexion` la
+        # traduit en phrase simple, sans fenetre d'alerte au lancement.
+        self._derniere_erreur_connexion = None
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -509,6 +512,10 @@ class FabSuiteBackend:
         @eel.expose
         def connect_ssh():
             self.connect_ssh()
+
+        @eel.expose
+        def connexion_au_demarrage():
+            return self.demarrer_connexion()
 
         @eel.expose
         def test_ssh_connection(host, user, port, auth, password, key_path):
@@ -1025,7 +1032,17 @@ class FabSuiteBackend:
             ).strip(),
         }
         try:
-            CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            # Ecriture atomique : un arret brutal ne laisse jamais un fichier
+            # a moitie ecrit, donc jamais un serveur oublie au lancement.
+            temporaire = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")
+            temporaire.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            # Le fichier ne contient aucune phrase secrete, mais il dit ou est
+            # le serveur : il reste lisible par le seul proprietaire.
+            try:
+                os.chmod(temporaire, 0o600)
+            except OSError:
+                pass
+            os.replace(temporaire, CONFIG_PATH)
         except Exception as exc:
             self._log(f"Warning: cannot save config: {exc}")
 
@@ -1159,6 +1176,91 @@ class FabSuiteBackend:
             self._log("Reconnexion refusee: action en cours.")
             return
         self._run_async("Connect SSH", self._connect_worker)
+
+    # ─── Lancement : reprendre la connexion gardee sur le poste ───
+
+    def demarrer_connexion(self):
+        """Au lancement, une seule tentative avec la cle deja posee.
+
+        Lit `self.state` (rempli une seule fois par `_load_config`) et ne
+        demande rien : ni mot de passe, ni fenetre d'alerte. Le front affiche
+        une phrase et propose « Se reconnecter ». Le mot de passe n'est jamais
+        garde : s'il manque, la reponse le dit et le front ouvre l'ecran de
+        connexion deja rempli.
+        """
+        base = {
+            "host": str(self.state.get("host", "")).strip(),
+            "user": str(self.state.get("user", "")).strip(),
+            "port": str(self.state.get("port", "22")).strip() or "22",
+        }
+        if str(self.state.get("run_mode", "ssh")).strip().lower() == "local":
+            return {"ok": False, "raison": "mode-local", **base}
+        host, user, port = base["host"], base["user"], base["port"]
+        if host or user:
+            try:
+                host, user, port = self._parse_ssh_target()
+                base = {"host": host, "user": user, "port": str(port)}
+                port = str(port)
+            except RuntimeError:
+                pass
+        if not host or not user:
+            return {"ok": False, "raison": "aucun-serveur", **base}
+        if self._action_running:
+            return {"ok": False, "raison": "action", **base}
+        auth = str(self.state.get("auth", "password")).strip()
+        cle = str(self.state.get("key_path", "")).strip()
+        if auth != "key" or not cle:
+            # Sans cle, il faudrait un mot de passe : il n'est pas garde.
+            return {"ok": False, "raison": "mot-de-passe-requis", **base}
+        if not Path(os.path.expanduser(cle)).is_file():
+            return {"ok": False, "raison": "cle-absente", **base}
+        self._derniere_erreur_connexion = None
+        try:
+            self._connect_worker(silencieux=True)
+        except Exception:
+            if self.client is not None:
+                # La session est ouverte : seul un pas suivant a echoue.
+                return {
+                    "ok": True,
+                    "raison": "connecte",
+                    "message": f"Connecté à {user}@{host}.",
+                    **base,
+                }
+            echec = self._derniere_erreur_connexion
+            if echec is not None:
+                try:
+                    port_num = int(port)
+                except (TypeError, ValueError):
+                    port_num = 22
+                classe = self._classer_echec_connexion(echec, host, user, port_num)
+            else:
+                classe = self._resultat_connexion(
+                    "inconnu",
+                    "Connexion impossible",
+                    f"Le serveur {host} n'a pas répondu.",
+                    "Vérifie que la machine est allumée, puis réessaie.",
+                )
+            raison = "injoignable"
+            if classe.get("code") == "identifiants":
+                raison = "cle-refusee"
+            elif classe.get("code") == "securite":
+                raison = "securite"
+            return {
+                "ok": False,
+                "raison": raison,
+                "code": classe.get("code", ""),
+                "titre": classe.get("titre", ""),
+                "detail": classe.get("message", ""),
+                "action": classe.get("action", ""),
+                **base,
+            }
+        self._log(f"Reconnexion au lancement: {user}@{host}:{port}")
+        return {
+            "ok": True,
+            "raison": "connecte",
+            "message": f"Connecté à {user}@{host}.",
+            **base,
+        }
 
     # ─── Premier ecran : test de connexion guide ───
 
@@ -1544,7 +1646,12 @@ class FabSuiteBackend:
             "key_error": resultat_cle.get("error", ""),
         }
 
-    def _connect_worker(self):
+    def _connect_worker(self, silencieux=False):
+        """Ouvre la session avec l'etat courant.
+
+        `silencieux=True` sert au lancement : l'echec remonte au front sous
+        forme de phrase, sans fenetre d'alerte.
+        """
         if paramiko is None:
             raise RuntimeError("paramiko is not installed. Run: pip install paramiko")
 
@@ -1588,7 +1695,11 @@ class FabSuiteBackend:
                 client.close()
             except Exception:
                 pass
-            self._alerter_connexion_impossible(exc, host, user, port)
+            # Garde l'erreur brute : au lancement, `demarrer_connexion` la
+            # traduit (cle refusee, serveur injoignable, ...) sans alerte.
+            self._derniere_erreur_connexion = exc
+            if not silencieux:
+                self._alerter_connexion_impossible(exc, host, user, port)
             raise RuntimeError(f"connexion SSH impossible: {exc}") from exc
         transport = client.get_transport()
         if transport is not None:
