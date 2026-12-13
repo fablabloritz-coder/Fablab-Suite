@@ -100,6 +100,9 @@ function reinitialiser() {
   );
   getElement("simpleConnState").textContent = "";
   getElement("simpleConnRetry").classList.add("d-none");
+  getElement("simpleConnectionHost").textContent = "";
+  getElement("simpleConnectionKey").textContent = "";
+  getElement("simpleConnectionState").textContent = "";
 }
 
 const scenarios = {};
@@ -127,6 +130,8 @@ async function principal() {
     adresse: getElement("target").value,
     cle: getElement("keyPath").value,
     mode: vm.runInContext("currentMode", contexte),
+    carteServeur: texte("simpleConnectionHost"),
+    carteCle: texte("simpleConnectionKey"),
   };
 
   // 2. Serveur eteint : une phrase, l'adresse reste, un geste propose.
@@ -223,6 +228,49 @@ async function principal() {
   scenarios.mode_local = {
     appels: appelsDe("connexion_au_demarrage").length,
     ligne: texte("simpleConnState"),
+  };
+
+  // 7. Mode local garde : le mode simple propose quand meme la connexion,
+  // deja remplie, sans passer par le mode avance.
+  reinitialiser();
+  reponses = {
+    get_state: Object.assign({}, etatRelance, { run_mode: "local" }),
+  };
+  await contexte.restaurerPreferencesDuPoste(
+    Object.assign({}, etatRelance, { run_mode: "local" })
+  );
+  await contexte.ouvrirConnexionSimple();
+  scenarios.connexion_simple = {
+    carteServeur: texte("simpleConnectionHost"),
+    carteCle: texte("simpleConnectionKey"),
+    premierEcranVisible: visible("firstRun"),
+    vueConnexionVisible: visible("firstRunConnect"),
+    hote: getElement("firstRunHost").value,
+    identifiant: getElement("firstRunUser").value,
+    cleChoisie: Boolean(getElement("firstRunAuthKey").checked),
+    motDePasse: getElement("firstRunPassword").value,
+  };
+
+  // 8. Premier ecran -> connexion reussie : la carte ne garde pas
+  // « Aucun serveur enregistre » alors que la session est ouverte.
+  reinitialiser();
+  vm.runInContext("dernierEtatPoste = {};", contexte);
+  reponses = {
+    test_ssh_connection: {
+      ok: true,
+      message: "Serveur fablab@192.168.1.65 enregistré.",
+      key_message: "C'est bon. La prochaine fois, plus de mot de passe.",
+      key: { private_path: "C:\\Users\\svc\\.ssh\\fabsuite_ed25519" },
+    },
+  };
+  contexte.afficherPremierEcran({});
+  getElement("firstRunHost").value = "192.168.1.65";
+  getElement("firstRunUser").value = "fablab";
+  getElement("firstRunPort").value = "22";
+  await contexte.testerConnexionPremierEcran();
+  scenarios.connexion_reussie_carte = {
+    carteServeur: texte("simpleConnectionHost"),
+    carteCle: texte("simpleConnectionKey"),
   };
 
   process.stdout.write(JSON.stringify({ scenarios }, null, 2));

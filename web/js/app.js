@@ -174,6 +174,18 @@ function set_connection_status(text, connected) {
   if (connected) {
     connexionDemarrage = "connecte";
     const cible = String((document.getElementById("target") || {}).value || "").trim();
+    // Une connexion faite a la main met aussi la carte a jour : elle ne
+    // garde jamais l'adresse d'avant la session.
+    if (cible) {
+      const cle = String((document.getElementById("keyPath") || {}).value || "").trim();
+      dernierEtatPoste = Object.assign({}, dernierEtatPoste, {
+        target: cible,
+        auth: cle ? "key" : "password",
+        key_path: cle,
+        run_mode: "ssh",
+      });
+      renderSimpleConnection(dernierEtatPoste);
+    }
     etatConnexionAuDemarrage(
       cible ? `✓ Connecté à ${cible}.` : "✓ Connecté au serveur.",
       "ok",
@@ -787,7 +799,12 @@ function showView(name) {
   }
   if (name === "nettoyage" && !cleanupInventory && sshConnected) refreshCleanupInventory();
   if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
-  if (name === "alertes" && sshConnected) refreshNotificationState();
+  if (name === "alertes" && sshConnected) {
+    refreshNotificationState();
+    // La case du mode simple relit le serveur a l'ouverture de l'onglet
+    // Alertes : elle ne garde jamais une valeur d'avant la connexion.
+    refreshSimpleBackupAlerts();
+  }
   if (name === "sante") refreshPostes();
 }
 
@@ -2121,7 +2138,6 @@ function renderSimpleRepair(rapport) {
       main.appendChild(note);
     }
     const libelles = {
-      "stop-old-suite": "Arrêter l'ancienne installation",
       "update-suite": "Mettre à jour la suite",
       "change-port": "Choisir un port libre",
       "restart-router": "Relancer le routeur",
@@ -2310,24 +2326,28 @@ async function refreshSimpleBackupAlerts() {
   }
   const notify = reponse.notify || {};
   simpleNotifyState = { loaded: !notify.error, notify };
-  const webhook = Boolean(notify.webhook);
-  const email = Boolean(notify.email);
-  const canal = webhook ? "discord" : email ? "email" : "none";
-  document.getElementById("simpleNotifyEnabled").checked = canal !== "none";
-  document.getElementById("simpleNotifyDiscord").checked = canal === "discord";
-  document.getElementById("simpleNotifyEmailChoice").checked = canal === "email";
-  document.getElementById("simpleNotifyNone").checked = canal === "none";
-  document.getElementById("simpleNotifyPrefix").value = notify.prefix || "";
-  document.getElementById("simpleNotifySuffix").value = notify.suffix || "";
-  const champWebhook = document.getElementById("simpleNotifyWebhook");
-  if (champWebhook) {
-    champWebhook.placeholder = webhook
-      ? "Webhook déjà enregistré — laisser vide pour le garder"
-      : "https://discord.com/api/webhooks/...";
-  }
-  const champEmail = document.getElementById("simpleNotifyEmail");
-  if (champEmail && email) {
-    champEmail.placeholder = "Adresse déjà enregistrée — laisser vide pour la garder";
+  if (!notify.error) {
+    // Seule une lecture reussie change la case. Un echec laisse la case et
+    // les champs tels quels : « non lue » ne veut pas dire « decochee ».
+    const webhook = Boolean(notify.webhook);
+    const email = Boolean(notify.email);
+    const canal = webhook ? "discord" : email ? "email" : "none";
+    document.getElementById("simpleNotifyEnabled").checked = canal !== "none";
+    document.getElementById("simpleNotifyDiscord").checked = canal === "discord";
+    document.getElementById("simpleNotifyEmailChoice").checked = canal === "email";
+    document.getElementById("simpleNotifyNone").checked = canal === "none";
+    document.getElementById("simpleNotifyPrefix").value = notify.prefix || "";
+    document.getElementById("simpleNotifySuffix").value = notify.suffix || "";
+    const champWebhook = document.getElementById("simpleNotifyWebhook");
+    if (champWebhook) {
+      champWebhook.placeholder = webhook
+        ? "Webhook déjà enregistré — laisser vide pour le garder"
+        : "https://discord.com/api/webhooks/...";
+    }
+    const champEmail = document.getElementById("simpleNotifyEmail");
+    if (champEmail && email) {
+      champEmail.placeholder = "Adresse déjà enregistrée — laisser vide pour la garder";
+    }
   }
   const heureBackup = timeFromCalendar(
     (reponse.backup_timer || {}).calendar,
@@ -2596,7 +2616,6 @@ async function confirmerReparation(probleme) {
       ? "restart-apps"
       : probleme.repair || "restart-apps";
   const progress = {
-    "stop-old-suite": "Arrêt en cours…",
     "change-port": "Changement de port en cours…",
     "restart-router": "Relance du routeur en cours…",
     "renew-cert": "Renouvellement du certificat en cours…",
@@ -2690,6 +2709,7 @@ function toggleSimpleJournal() {
 function renderSimpleMode(rapport) {
   renderSimpleChannel();
   renderSimpleVersions();
+  renderSimpleConnection();
   renderSimpleActions();
   const analyse = analyseSimple(rapport);
   renderSimpleStatus(analyse);
@@ -3296,6 +3316,14 @@ function masquerPremierEcran() {
 function terminerPremierEcran() {
   masquerPremierEcran();
   setInterfaceMode(false, false);
+  // Le backend connait maintenant le serveur et la cle : la carte du mode
+  // simple les reprend, sans afficher l'adresse d'avant la connexion.
+  eel.get_state()()
+    .then(etat => {
+      dernierEtatPoste = etat || {};
+      renderSimpleConnection(dernierEtatPoste);
+    })
+    .catch(() => {});
 }
 
 function planifierFinPremierEcran() {
@@ -3326,6 +3354,23 @@ function afficherConnexionReussie(resultat) {
   const serveur = document.getElementById("firstRunSuccessServer");
   if (serveur) {
     serveur.textContent = donnees.message || "Serveur enregistré.";
+  }
+  // La carte du mode simple suit la connexion qui vient d'aboutir : adresse
+  // du formulaire et cle posee, pour ne pas montrer « aucun serveur ».
+  const hote = String((document.getElementById("firstRunHost") || {}).value || "").trim();
+  const utilisateur = String((document.getElementById("firstRunUser") || {}).value || "").trim();
+  if (hote && utilisateur) {
+    const cle = String((donnees.key || {}).private_path || "").trim();
+    dernierEtatPoste = Object.assign({}, dernierEtatPoste, {
+      host: hote,
+      user: utilisateur,
+      target: `${utilisateur}@${hote}`,
+      port: String((document.getElementById("firstRunPort") || {}).value || "22").trim(),
+      auth: cle ? "key" : "password",
+      key_path: cle,
+      run_mode: "ssh",
+    });
+    renderSimpleConnection(dernierEtatPoste);
   }
   afficherMessageCle(donnees);
   afficherVuePremierEcran("firstRunSuccess");
@@ -3404,9 +3449,13 @@ function demarrerPremierEcran(state) {
 // Tout ce que le poste garde (serveur, identifiant, cle, mode, canal) est
 // relu ici, une seule fois. Un nouveau reglage s'ajoute dans cette fonction :
 // il n'a pas besoin de son propre correctif au lancement.
+let dernierEtatPoste = {};
+
 function restaurerPreferencesDuPoste(state) {
   const donnees = state || {};
+  dernierEtatPoste = donnees;
   applyBackendState(donnees);
+  renderSimpleConnection(donnees);
   demarrerPremierEcran(donnees);
   return tenterConnexionAuDemarrage(donnees);
 }
@@ -3430,10 +3479,38 @@ function etatConnexionAuDemarrage(texte, etat, action) {
     ligne.className =
       "simple-status-conn" + (etat ? " simple-status-conn--" + etat : "");
   }
+  // La carte de connexion du mode simple suit la meme phrase : une seule
+  // verite, quel que soit l'endroit ou la session est rouverte.
+  const carte = document.getElementById("simpleConnectionState");
+  if (carte) {
+    carte.textContent = texte || "";
+    carte.className =
+      "simple-conn-state" + (etat ? " simple-conn-state--" + etat : "");
+  }
   if (bouton) {
     const libelle = action || "Se reconnecter";
     bouton.textContent = libelle;
     bouton.classList.toggle("d-none", !action);
+  }
+}
+
+// Adresse et cle du poste, visibles en mode simple. Aucune information
+// secrete : le chemin de la cle seulement, jamais son contenu.
+function renderSimpleConnection(state) {
+  const donnees = state || dernierEtatPoste || {};
+  if (state) dernierEtatPoste = donnees;
+  const infos = firstRunInfos(donnees);
+  const cible = document.getElementById("simpleConnectionHost");
+  if (cible) {
+    cible.textContent = infos.hote
+      ? "Serveur : " + (infos.utilisateur ? `${infos.utilisateur}@${infos.hote}` : infos.hote)
+      : "Aucun serveur enregistré. Clique sur « Se connecter » pour en ajouter un.";
+  }
+  const cle = document.getElementById("simpleConnectionKey");
+  if (cle) {
+    cle.textContent = infos.cle
+      ? "Clé du poste : " + infos.cle
+      : "Clé du poste : ~/.ssh/fabsuite_ed25519, créée à la première connexion.";
   }
 }
 
@@ -3501,20 +3578,33 @@ function tenterConnexionAuDemarrage(donnees) {
 // jamais garde, ou cle refusee par le serveur).
 function boutonConnexionDemarrage() {
   if (connexionDemarrage === "mot-de-passe") {
-    return eel.get_state()()
-      .catch(() => ({}))
-      .then(etat => {
-        afficherPremierEcran(etat || {});
-        choisirMethodePremierEcran("password");
-        afficherVuePremierEcran("firstRunConnect");
-        masquerErreurPremierEcran();
-        return "formulaire";
-      });
+    // La cle a ete refusee ou manque : c'est bien le mot de passe qu'il
+    // faut redemander, pas la cle deja enregistree.
+    return ouvrirConnexionSimple("password");
   }
   connexionDemarrageTentee = false;
   return eel.get_state()()
     .catch(() => ({}))
     .then(etat => tenterConnexionAuDemarrage(etat || {}));
+}
+
+// Le mode simple propose toujours le meme ecran de connexion, deja rempli :
+// adresse enregistree, cle du poste, mot de passe vide. Aucun parcours de
+// connexion ne demande de passer par le mode avance.
+function ouvrirConnexionSimple(methode) {
+  return eel.get_state()()
+    .catch(() => ({}))
+    .then(etat => {
+      const donnees = etat || {};
+      dernierEtatPoste = donnees;
+      renderSimpleConnection(donnees);
+      afficherPremierEcran(donnees);
+      const choix = methode || (donnees.auth === "key" ? "key" : "password");
+      choisirMethodePremierEcran(choix === "key" ? "key" : "password");
+      afficherVuePremierEcran("firstRunConnect");
+      masquerErreurPremierEcran();
+      return "formulaire";
+    });
 }
 
 /* ─── Sante de la suite (centre de controle) ─── */
@@ -6590,6 +6680,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const simpleConnRetry = document.getElementById("simpleConnRetry");
   if (simpleConnRetry) {
     simpleConnRetry.addEventListener("click", () => boutonConnexionDemarrage());
+  }
+  const simpleConnectionOpen = document.getElementById("simpleConnectionOpen");
+  if (simpleConnectionOpen) {
+    simpleConnectionOpen.addEventListener("click", () => ouvrirConnexionSimple());
   }
   const firstRunHasServer = document.getElementById("firstRunHasServer");
   if (firstRunHasServer) {

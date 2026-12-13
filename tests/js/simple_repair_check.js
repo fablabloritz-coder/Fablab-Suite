@@ -229,40 +229,13 @@ scenarios.moteur_sans_droits = {
   boutons: lignes("simpleRepairActions"),
 };
 
-// 6. Port tenu par une ancienne installation : accord avant arret.
-contexte.renderSimpleRepair({
-  state: "blocked",
-  problems: [
-    {
-      id: "port-old-suite-fabhome",
-      severity: "blocked",
-      title: "Le port 3001 est déjà pris par une ancienne installation.",
-      cause: "Le conteneur fabhome-beta (projet fabsuite-beta) utilise le port 3001.",
-      consequence: "FabHome ne peut pas démarrer sur ce port.",
-      action:
-        "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord.",
-      auto: false,
-      repair: "stop-old-suite",
-      confirm: "Arrêter l'ancienne installation ? Ses données restent en place.",
-      details: ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
-    },
-  ],
-  main: null,
-  others: [],
-  repaired: [],
-});
-scenarios.port_ancienne = {
-  main: texte("simpleRepairMain"),
-  boutons: lignes("simpleRepairActions"),
-};
-
-// 6bis. Port tenu par la suite inspectee : information, mise a jour proposee,
+// 6. Port tenu par la suite inspectee : information, mise a jour proposee,
 // aucun arret.
 const portSuite = {
   id: "port-suite-running",
   severity: "info",
   title:
-    "FabLab Suite est déjà installée et en marche sur les ports 3001, 5555, 5580 et 5590.",
+    "FabLab Suite est déjà en marche sur les ports 3001, 5555, 5580 et 5590.",
   cause: "C'est la même installation que celle que je regarde.",
   consequence: "Rien n'est à réparer : les applications ont déjà leur place.",
   action:

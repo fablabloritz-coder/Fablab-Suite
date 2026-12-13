@@ -8802,6 +8802,7 @@ exit 0
                 {
                     "name": nom,
                     "app": app_id,
+                    "image": str((donnees.get("Config") or {}).get("Image") or ""),
                     "state": str(etat.get("Status") or ""),
                     "status": str(etat.get("Status") or ""),
                     "health": str(sante),
@@ -8870,6 +8871,7 @@ exit 0
                     {
                         "port": port,
                         "name": nom,
+                        "image": str(donnees.get("Image") or ""),
                         "project": projet,
                         "working_dir": str(
                             labels.get(
@@ -8974,6 +8976,30 @@ exit 0
                 if candidat not in used:
                     return candidat
         return 0
+
+    @classmethod
+    def _repair_est_suite(cls, occupant):
+        """Vrai si l'occupant est une application FabLab Suite.
+
+        Un conteneur de la suite reste la suite meme quand il vit dans un
+        autre dossier : la version stable (~/fablab-suite) et la beta
+        (~/fablab-suite-beta) sont deux installations de FabLab Suite. On
+        reconnait le nom du conteneur, l'image ou le projet compose
+        `fabsuite*`. Sans cette preuve, on ne parle jamais de la suite.
+        """
+        nom = str(occupant.get("name") or "").lower()
+        if any(container_pattern(app).search(nom) for app in REPAIR_APP_IDS):
+            return True
+        image = str(occupant.get("image") or "").lower()
+        projet = str(occupant.get("project") or "").strip().lower()
+        dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
+        base = os.path.basename(dossier).lower() if dossier else ""
+        marques = ("fabsuite", "fablab-suite", "fablab_suite")
+        if any(marque in image for marque in marques):
+            return True
+        if any(marque in projet for marque in marques):
+            return True
+        return any(base.startswith(marque) for marque in marques)
 
     @classmethod
     def _repair_installation_kind(
@@ -9134,6 +9160,7 @@ exit 0
                         "pid": pid,
                         "project": projet_courant,
                         "container": "",
+                        "working_dir": "",
                         "free_port": libre,
                         "details": details_port,
                     }
@@ -9149,50 +9176,40 @@ exit 0
                     for app in REPAIR_APP_IDS
                 )
             ]
-            if anciens:
-                hit = anciens[0]
-                nom = str(hit.get("name") or "")
-                projet = str(hit.get("project") or "")
-                dossier = self._repair_chemin_normalise(hit.get("working_dir"))
+            hit = anciens[0] if anciens else hits[0]
+            nom = str(hit.get("name") or "")
+            projet = str(hit.get("project") or "")
+            dossier = self._repair_chemin_normalise(hit.get("working_dir"))
+            if anciens or self._repair_est_suite(hit):
+                # C'est FabLab Suite elle-meme, meme si le dossier differe du
+                # dossier inspecte (stable contre beta, par exemple). Une
+                # suite qui tourne n'est jamais arretee : on propose la mise a
+                # jour, et on dit ou elle est installee.
                 identite = f"Conteneur : {nom}"
                 if projet:
                     identite += f" (projet {projet})"
                 if dossier:
                     identite += f", dossier {dossier}"
                 details_suite = [identite + "."]
-                if installation(hit) != "other":
-                    # Meme dossier ou meme projet : la suite tourne deja, rien
-                    # n'est casse. On ne parle pas d'« ancienne installation ».
-                    conflits.append(
-                        {
-                            "app": app_id,
-                            "port": port_s,
-                            "kind": "running-suite",
-                            "name": nom,
-                            "project": projet,
-                            "container": nom,
-                            "free_port": 0,
-                            "same_installation": installation(hit) == "same",
-                            "details": details_suite,
-                        }
+                if dossier:
+                    details_suite.append(
+                        f"Dossier de l'installation : {dossier}."
                     )
-                    continue
                 conflits.append(
                     {
                         "app": app_id,
                         "port": port_s,
-                        "kind": "old-suite",
+                        "kind": "running-suite",
                         "name": nom,
                         "project": projet,
                         "container": nom,
+                        "working_dir": dossier,
                         "free_port": 0,
+                        "same_installation": installation(hit) == "same",
                         "details": details_suite,
                     }
                 )
                 continue
-            hit = hits[0]
-            nom = str(hit.get("name") or "")
-            projet = str(hit.get("project") or "")
             libre = self._repair_choisir_port_libre(port, used)
             if libre:
                 used.add(libre)
@@ -9316,8 +9333,13 @@ exit 0
 
         Aucun service payant : deux URL publiques, puis une chaine vide si le
         serveur n'a pas Internet. Une adresse vide ne doit jamais declencher
-        d'alerte a elle seule.
+        d'alerte a elle seule. Deux lectures rapprochees (scan et ouverture de
+        l'onglet) partagent la meme reponse : la page n'attend pas deux fois.
         """
+        maintenant = time.monotonic()
+        cache = getattr(self, "_public_ip_cache", None)
+        if cache and maintenant - cache[0] < 60:
+            return cache[1]
         commande = (
             "curl -s --max-time 5 https://api.ipify.org 2>/dev/null || "
             "curl -s --max-time 5 https://ifconfig.me/ip 2>/dev/null || true"
@@ -9326,6 +9348,7 @@ exit 0
             commande, timeout_sec=15, log_output=False
         )
         if code != 0:
+            self._public_ip_cache = (maintenant, "")
             return ""
         for ligne in sortie.splitlines():
             morceau = ligne.strip()
@@ -9339,7 +9362,9 @@ exit 0
             # doivent jamais servir de preuve : mieux vaut ne rien affirmer.
             if adresse.is_private or adresse.is_loopback or adresse.is_reserved:
                 continue
+            self._public_ip_cache = (maintenant, morceau)
             return morceau
+        self._public_ip_cache = (maintenant, "")
         return ""
 
     def _repair_dns(self, noms):
@@ -9384,13 +9409,7 @@ exit 0
         public = self._repair_public_ip()
         resolves_local = bool(serveur and serveur in resolved)
         resolves_public = bool(public and public in resolved)
-        sous_rejoint = bool(
-            sous_resolu
-            and (
-                (serveur and serveur in sous_resolu)
-                or (public and public in sous_resolu)
-            )
-        )
+        sous_rejoint = bool(public and sous_resolu and public in sous_resolu)
         router_container = self._repair_router_container()
         code_http, http = self._exec_remote_capture(
             "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
@@ -9415,11 +9434,15 @@ exit 0
             "resolved": resolved,
             "resolves_here": resolves_local,
             "public_ip": public,
+            "public_ip_known": bool(public),
             "resolves_public": resolves_public,
-            "reaches_server": resolves_local or resolves_public,
+            # Le domaine public doit pointer vers l'adresse publique :
+            # derriere une box, l'adresse locale n'est jamais celle du A.
+            # Sans adresse publique lisible, None dit « je ne conclus pas ».
+            "reaches_server": resolves_public if public else None,
             "subdomain": sous_domaine,
             "subdomain_resolved": sous_resolu,
-            "subdomain_reaches_server": sous_rejoint,
+            "subdomain_reaches_server": sous_rejoint if public else None,
             "checked": [
                 {"name": domaine, "addresses": resolved},
                 {"name": sous_domaine, "addresses": sous_resolu},
