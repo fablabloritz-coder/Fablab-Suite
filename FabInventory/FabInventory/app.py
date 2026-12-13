@@ -238,7 +238,6 @@ init_shared_admin_session(
     app,
     app_name="fabinventory",
     version_getter=lambda: _auth_epoch(get_db()),
-    must_change_getter=lambda: False,
 )
 
 init_session_policy(
@@ -263,6 +262,11 @@ def _complete_shared_admin_session():
         session["admin_role"] = ROLE_ADMIN
         session.setdefault("admin_user_id", None)
         session["auth_epoch"] = _auth_epoch(get_db())
+        # Le compte admin FabInventory encore sur le mot de passe par défaut
+        # impose le changement, même quand la session vient d'une autre
+        # application : changer d'application ne contourne pas la règle.
+        if _admin_password_is_default(get_db()):
+            session["force_password_change"] = True
     return None
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
@@ -2218,10 +2222,7 @@ def admin_login():
             # Un autre administrateur FabInventory reste local.
             if username == DEFAULT_ADMIN_USERNAME:
                 mark_shared_session(
-                    "fabinventory",
-                    session['auth_epoch'],
-                    username=username,
-                    must_change=_admin_password_is_default(db),
+                    "fabinventory", session['auth_epoch'], username=username
                 )
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
@@ -2859,6 +2860,14 @@ def admin_settings():
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
         user_id = session.get('admin_user_id')
+        if user_id is None and session.get("fabsuite_shared_admin"):
+            # Session venue du cookie commun : aucun identifiant local. Le
+            # changement obligatoire porte sur le compte admin historique.
+            seeded = db.execute(
+                "SELECT id FROM admin_users WHERE username=?",
+                (DEFAULT_ADMIN_USERNAME,),
+            ).fetchone()
+            user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
         if not user or not check_password_hash(user['password_hash'], old_password):
             error = "Mot de passe actuel incorrect."
@@ -2890,6 +2899,7 @@ def admin_settings():
             )
             db.commit()
             session['auth_epoch'] = new_epoch
+            session['admin_user_id'] = user_id
             # La ressaisie du mot de passe ouvre aussi la zone des reglages.
             session["admin_unlocked_at"] = time.time()
             session.pop("force_password_change", None)

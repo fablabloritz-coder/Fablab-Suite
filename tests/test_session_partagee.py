@@ -45,7 +45,17 @@ def _make_app(tmpdir, app_name, base_secret=SHARED, must_change=False):
     def secret():
         return "ok"
 
-    init_admin_auth(app, data_dir=tmpdir, app_name=app_name)
+    @app.route("/parametres")
+    @admin_required
+    def parametres():
+        return "reglages"
+
+    init_admin_auth(
+        app,
+        data_dir=tmpdir,
+        app_name=app_name,
+        admin_zone_paths=("/parametres",),
+    )
     path = os.path.join(tmpdir, "admin_auth.json")
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
@@ -285,19 +295,8 @@ class SharedSessionTests(unittest.TestCase):
 
     # ── Changement de mot de passe obligatoire ─────────────────────────────
 
-    def test_changement_force_s_applique_en_arrivant_sur_b(self):
-        autre = tempfile.TemporaryDirectory()
-        self.addCleanup(autre.cleanup)
-        app_c = _make_app(autre.name, "appctest", must_change=True)
-        client_a = self._login(self.a)
-        payload = self._payload(client_a)
-        payload["m"] = 1
-        _client_c, response = self._send(app_c, self._mint(payload), path="/secret")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/password", response.headers["Location"])
-
-    def test_changement_force_du_fichier_local_s_applique_aussi(self):
-        """Même avec m=0 dans le cookie, le fichier local impose le changement."""
+    def test_changement_force_du_fichier_local_s_applique(self):
+        """Le fichier de l'application impose le changement, pas le cookie."""
         autre = tempfile.TemporaryDirectory()
         self.addCleanup(autre.cleanup)
         app_c = _make_app(autre.name, "appctest", must_change=True)
@@ -308,15 +307,47 @@ class SharedSessionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/password", response.headers["Location"])
 
+    def test_changement_de_mot_de_passe_ne_force_pas_les_autres(self):
+        """Une application dont le mot de passe est choisi ne le redemande pas."""
+        client_a = self._login(self.a)
+        change = client_a.post(
+            "/admin/password",
+            data={
+                "current_password": "1234",
+                "new_password": "nouveaupass",
+                "confirm_password": "nouveaupass",
+            },
+        )
+        self.assertEqual(change.status_code, 302)
+        payload = self._payload(client_a)
+        self.assertEqual(payload["v"]["appatest"], 1)
+
+        _client_b, response = self._send(
+            self.b, self._shared_value(client_a), path="/secret"
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_verrou_des_reglages_s_applique_a_la_session_partagee(self):
+        client_a = self._login(self.a)
+        client_b, response = self._send(
+            self.b, self._shared_value(client_a), path="/parametres"
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/unlock", response.headers["Location"])
+        # Le mot de passe redemandé ouvre les réglages de b.
+        ouverture = client_b.post(
+            "/admin/unlock", data={"password": "1234", "next": "/parametres"}
+        )
+        self.assertEqual(ouverture.status_code, 302)
+        self.assertEqual(client_b.get("/parametres").status_code, 200)
+
     def test_cookie_ne_porte_aucun_mot_de_passe_ni_hash(self):
         client_a = self._login(self.a)
         valeur = self._shared_value(client_a)
         self.assertNotIn("1234", valeur)
         self.assertNotIn("scrypt", valeur)
         payload = auth.decode_shared_session(valeur)
-        self.assertEqual(
-            set(payload), {"u", "v", "m", "iat", "l", "n"}
-        )
+        self.assertEqual(set(payload), {"u", "v", "iat", "l", "n"})
 
     # ── Mode inactif et SSO ────────────────────────────────────────────────
 
@@ -327,11 +358,14 @@ class SharedSessionTests(unittest.TestCase):
                 "/admin/login", data={"username": "admin", "password": "1234"}
             )
             self.assertEqual(response.status_code, 302)
-            noms = [
-                header.split("=")[0]
-                for header in response.headers.getlist("Set-Cookie")
-            ]
-            self.assertNotIn(auth.shared_session_cookie_name(), noms)
+            entetes = response.headers.getlist("Set-Cookie")
+            self.assertFalse(
+                [
+                    header
+                    for header in entetes
+                    if header.startswith(auth.SHARED_SESSION_COOKIE_PREFIX)
+                ]
+            )
             self.assertFalse(auth.shared_session_enabled())
             self.assertEqual(auth.shared_session_cookie_name(), "")
 
@@ -366,6 +400,21 @@ class SharedSessionTests(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             with sso.session_transaction() as local:
                 self.assertEqual(local["oidc_sub"], "utilisateur-1")
+
+    def test_domaine_public_repris_pour_le_cookie(self):
+        """Niveau 3 : le cookie couvre les cinq noms du domaine."""
+        with patch.dict(os.environ, {"FABSUITE_DOMAINE": "exemple.org"}):
+            client = self.a.test_client()
+            response = client.post(
+                "/admin/login", data={"username": "admin", "password": "1234"}
+            )
+        entetes = [
+            header
+            for header in response.headers.getlist("Set-Cookie")
+            if header.startswith(auth.shared_session_cookie_name())
+        ]
+        self.assertTrue(entetes)
+        self.assertIn("Domain=exemple.org", entetes[0])
 
     def test_cookie_secure_quand_https(self):
         with patch.dict(os.environ, {"COOKIE_SECURE": "1"}):
