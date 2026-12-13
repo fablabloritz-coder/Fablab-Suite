@@ -6323,6 +6323,12 @@ function suiteAdminResultText(reponse) {
     alerte => `${suiteAdminAppName(alerte.app)} : ${alerte.error || "audit non écrit"}`
   );
   const lignes = [];
+  // Aucun fait app par app : le message du backend porte la cause, la
+  // commande et la fin de sortie. Il ne doit jamais être remplacé par
+  // l'en-tête du helper.
+  if (!reussies.length && !echecs.length && !audits.length) {
+    lignes.push(donnees.error || "La réinitialisation n'a pas pu être faite.");
+  }
   if (reussies.length) {
     lignes.push("Mot de passe changé pour " + reussies.join(", ") + ".");
   }
@@ -6337,10 +6343,28 @@ function suiteAdminResultText(reponse) {
       "Les sessions ouvertes sont fermées : il faut se reconnecter."
     );
   }
-  if (!lignes.length) {
-    lignes.push(donnees.error || "La réinitialisation n'a pas pu être faite.");
+  // Sur un échec, le helper du serveur et le résultat du pré-vol expliquent
+  // ce qui a été tenté avant la commande.
+  if (!donnees.ok && donnees.helper_version) {
+    lignes.push("Helper serveur : " + donnees.helper_version + ".");
+  }
+  if (donnees.preflight) {
+    lignes.push(donnees.preflight);
   }
   return lignes.join("\n");
+}
+
+// Sortie brute du serveur, déjà filtrée côté Python (aucun mot de passe).
+// Elle s'ouvre dans une zone sélectionnable : aucun presse-papiers JS.
+function suiteAdminOutputText(reponse) {
+  const donnees = reponse || {};
+  const entete = [];
+  if (donnees.command) entete.push("Commande : " + donnees.command);
+  if (typeof donnees.code === "number") {
+    entete.push("Code de sortie : " + donnees.code);
+  }
+  const corps = donnees.output || "";
+  return entete.join("\n") + (entete.length && corps ? "\n\n" : "") + corps;
 }
 
 async function resetSuiteAdmin(carte) {
@@ -6348,8 +6372,17 @@ async function resetSuiteAdmin(carte) {
   const bouton = carte.querySelector("[data-suite-admin-reset]");
   const zoneMotDePasse = carte.querySelector("[data-suite-admin-password]");
   const valeur = carte.querySelector("[data-suite-admin-value]");
+  const zoneSortie = carte.querySelector("[data-suite-admin-output]");
+  const sortie = carte.querySelector("[data-suite-admin-output-value]");
+  const indiceSortie = carte.querySelector("[data-suite-admin-output-hint]");
   if (zoneMotDePasse) zoneMotDePasse.classList.add("d-none");
   if (valeur) valeur.value = "";
+  if (zoneSortie) zoneSortie.classList.add("d-none");
+  if (sortie) {
+    sortie.value = "";
+    sortie.classList.add("d-none");
+  }
+  if (indiceSortie) indiceSortie.classList.add("d-none");
   if (!sshConnected) {
     suiteAdminStatus(
       carte,
@@ -6391,6 +6424,11 @@ async function resetSuiteAdmin(carte) {
       zoneMotDePasse.scrollIntoView({ block: "center" });
     }
   }
+  const texteSortie = suiteAdminOutputText(reponse);
+  if (zoneSortie && reponse && !reponse.ok && texteSortie.trim()) {
+    zoneSortie.classList.remove("d-none");
+    if (sortie) sortie.value = texteSortie;
+  }
   const etat = reponse && reponse.ok
     ? ((reponse.warnings || []).length ? "warn" : "ok")
     : "ko";
@@ -6405,6 +6443,23 @@ function initSuiteAdmin() {
     const bouton = carte.querySelector("[data-suite-admin-reset]");
     if (bouton) {
       bouton.addEventListener("click", () => resetSuiteAdmin(carte));
+    }
+    const boutonSortie = carte.querySelector(
+      "[data-suite-admin-output-toggle]"
+    );
+    if (boutonSortie) {
+      boutonSortie.addEventListener("click", () => {
+        const zone = carte.querySelector("[data-suite-admin-output-value]");
+        const indice = carte.querySelector("[data-suite-admin-output-hint]");
+        if (!zone) return;
+        zone.classList.remove("d-none");
+        if (indice) indice.classList.remove("d-none");
+        zone.focus();
+        zone.select();
+        // La sélection ne doit pas laisser la vue au milieu d'une ligne.
+        zone.scrollLeft = 0;
+        zone.scrollTop = 0;
+      });
     }
   });
   renderSuiteAdmin();
