@@ -64,6 +64,49 @@ function Resolve-PythonCommand {
     throw "Python introuvable. Installe Python 3 puis relance."
 }
 
+# Version de l'interface lue dans un `web/index.html` : « interface v2.45 ».
+# Deux nombres separes, jamais une comparaison de texte : 2.100 > 2.99.
+function Get-InterfaceVersion {
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -Path $Path -PathType Leaf)) {
+        return $null
+    }
+    try {
+        $texte = Get-Content -Raw -Path $Path
+        $trouve = [regex]::Match($texte, 'interface\s+v(\d+)\.(\d+)')
+        if (-not $trouve.Success) {
+            return $null
+        }
+        $majeur = [int]$trouve.Groups[1].Value
+        $mineur = [int]$trouve.Groups[2].Value
+        return [pscustomobject]@{
+            Major = $majeur
+            Minor = $mineur
+            Text  = "${majeur}.${mineur}"
+        }
+    }
+    catch {
+        return $null
+    }
+}
+
+function Compare-InterfaceVersion {
+    param($Left, $Right)
+
+    if ($null -eq $Left) { return -1 }
+    if ($null -eq $Right) { return 1 }
+    if ($Left.Major -ne $Right.Major) {
+        if ($Left.Major -gt $Right.Major) { return 1 }
+        return -1
+    }
+    if ($Left.Minor -ne $Right.Minor) {
+        if ($Left.Minor -gt $Right.Minor) { return 1 }
+        return -1
+    }
+    return 0
+}
+
 function Test-FabSuiteWorkspace {
     param([string]$Path)
 
@@ -168,7 +211,7 @@ $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
 $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 46
+$cacheSchemaVersion = 47
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -340,15 +383,72 @@ else {
 $localGuiPath = Join-Path $scriptRoot "fabsuite_ssh_gui.py"
 $localHelperPath = Join-Path $scriptRoot "fabsuite-ubuntu.sh"
 $localWebPath = Join-Path $scriptRoot "web\index.html"
+$cacheWebPath = Join-Path $cacheRoot "web\index.html"
+
+# Une copie locale plus ancienne que le cache ne doit jamais gagner : elle
+# afficherait une ancienne interface et ferait croire que rien n'est arrive.
+$cacheVersion = Get-InterfaceVersion $cacheWebPath
+$localVersion = Get-InterfaceVersion $localWebPath
+$localComplete = (Test-Path $localGuiPath -PathType Leaf) -and (Test-Path $localHelperPath -PathType Leaf) -and (Test-Path $localWebPath -PathType Leaf)
 
 $guiToRun = $guiPath
-if ((Test-Path $localGuiPath -PathType Leaf) -and (Test-Path $localHelperPath -PathType Leaf) -and (Test-Path $localWebPath -PathType Leaf)) {
-    $guiToRun = $localGuiPath
-    Write-Info "GUI locale detectee: $guiToRun"
+$guiSource = "cache"
+$guiVersion = if ($null -ne $cacheVersion) { $cacheVersion.Text } else { "" }
+$localIgnored = ""
+
+if ($localComplete) {
+    if ($null -eq $cacheVersion) {
+        # Le cache vient d'etre telecharge : il reste la reference. On nomme
+        # quand meme la copie locale ecartee, pour que le journal soit clair.
+        if ($null -ne $localVersion) {
+            $localIgnored = $localVersion.Text
+            Write-WarnMsg "Version du cache illisible : copie locale en $($localVersion.Text) ignoree, interface du cache utilisee."
+        }
+        else {
+            Write-WarnMsg "Versions illisibles (cache et copie locale) : interface du cache utilisee."
+        }
+    }
+    elseif ($null -eq $localVersion) {
+        $localIgnored = "sans version lisible"
+        Write-WarnMsg "Copie locale sans version lisible ignoree, interface $($cacheVersion.Text) du cache utilisee."
+    }
+    else {
+        $comparaison = Compare-InterfaceVersion $localVersion $cacheVersion
+        if ($comparaison -gt 0) {
+            $guiToRun = $localGuiPath
+            $guiSource = "local"
+            $guiVersion = $localVersion.Text
+            Write-Info "GUI locale detectee: $guiToRun (interface v$($localVersion.Text), plus recente que le cache v$($cacheVersion.Text))"
+        }
+        elseif ($comparaison -lt 0) {
+            $localIgnored = $localVersion.Text
+            Write-WarnMsg "Copie locale en $($localVersion.Text) ignoree, interface $($cacheVersion.Text) du cache utilisee."
+        }
+        else {
+            Write-Info "Copie locale en $($localVersion.Text) identique au cache : cache utilise."
+        }
+    }
+}
+
+if ($guiSource -eq "cache") {
+    if ($guiVersion) {
+        Write-Info "GUI en cache utilisee: $guiToRun (interface v$guiVersion)"
+    }
+    else {
+        Write-Info "GUI en cache utilisee: $guiToRun (version illisible)"
+    }
+}
+
+# La fenetre affiche la source et la version reelles, meme sans connexion.
+if ($Branch -eq "beta") {
+    $env:FABSUITE_LAUNCH_CHANNEL = "beta"
 }
 else {
-    Write-Info "GUI en cache utilisee: $guiToRun"
+    $env:FABSUITE_LAUNCH_CHANNEL = "stable"
 }
+$env:FABSUITE_LAUNCH_SOURCE = $guiSource
+$env:FABSUITE_LAUNCH_VERSION = $guiVersion
+$env:FABSUITE_LAUNCH_LOCAL_IGNORED = $localIgnored
 
 Write-Info "Lancement de fabsuite_ssh_gui.py"
 $pythonArgs = @()

@@ -1667,6 +1667,11 @@ html.mode-avance .app-shell { display: flex; }
   font-weight: 600;
 }
 .simple-version { font-family: 'Consolas', monospace; font-size: 0.76rem; }
+.simple-launch-note {
+  flex-basis: 100%;
+  color: #cfd8df;
+  font-size: 0.74rem;
+}
 
 .simple-main {
   display: flex;

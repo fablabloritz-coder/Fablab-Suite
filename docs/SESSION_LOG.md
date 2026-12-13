@@ -6,6 +6,46 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.45 : le lanceur Windows ne peut plus exécuter une vieille copie locale
+
+**Objectif** : Steven a lancé le centre de contrôle et vu « interface v2.37 ·
+13/12/2026 » et « Canal non lu », alors que la bêta était en 2.44. Il a cru que
+les quatre corrections n'étaient pas arrivées.
+
+**Cause exacte**
+- `run_fabsuite_ssh.ps1` téléchargeait le cache, puis calculait `$scriptRoot`
+  depuis le dossier du `.ps1`. Dès qu'il trouvait `fabsuite_ssh_gui.py`,
+  `fabsuite-ubuntu.sh` et `web\index.html` à côté du lanceur, il exécutait ces
+  fichiers locaux sans comparer leur version à celle du cache. Un vieux dossier
+  copié à côté du raccourci gagnait donc contre la 2.44. Ces fichiers ne
+  connaissaient pas l'info de canal : d'où « Canal non lu ».
+
+**Fait**
+- Le lanceur lit `interface vX.YY` dans `web/index.html` du cache et de la copie
+  locale. Il garde la plus récente, en comparant deux nombres (`2.100` > `2.99`).
+  En cas d'égalité, ou si une version est illisible, le cache gagne.
+- Une copie locale plus ancienne est ignorée avec un journal explicite :
+  « Copie locale en 2.37 ignoree, interface 2.44 du cache utilisee. »
+- Le lanceur transmet à la fenêtre le canal, la source (cache ou dossier local),
+  la version réellement exécutée et la version locale ignorée. Le mode simple
+  affiche « Canal bêta (lanceur) », « Interface 2.45 utilisée (cache du
+  lanceur) — copie locale 2.37 ignorée ». Une déconnexion ne remet plus
+  « Canal non lu » à la place de ces informations.
+- Tests : `tests/test_launcher_gui_version.py` exécute le vrai script sous pwsh
+  (copie locale plus ancienne, plus récente, égalité, versions `2.100`/`2.99`,
+  versions illisibles, canal bêta). `tests/test_persistance_connexion.py`
+  vérifie que le canal du lanceur reste affiché après une déconnexion. `tests/test_launcher_python_command.py` garde son cache ancien
+  pour vérifier le résolveur Python.
+- Capture : `avant-`/`apres-version-utilisee-lanceur-{1440,390}.png` dans
+  `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_launcher_version.py`).
+- Version GUI 2.44 -> 2.45, cache du lanceur 46 -> 47.
+
+**Limite assumée**
+- Le test pwsh tourne sous Linux avec un faux `python` : il vérifie le choix du
+  fichier et les variables transmises, pas l'ouverture de la fenêtre Windows.
+  Rien n'a été lancé sur le poste de Steven ni sur `servlefchr`.
+
+
 ## 2026-12-13 — GUI 2.44 : quatre faux problèmes du centre de contrôle
 
 **Objectif** : Steven a testé la bêta sur `servlefchr` (Ubuntu 24.04, Docker) et

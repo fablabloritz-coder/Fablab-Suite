@@ -1443,6 +1443,10 @@ const SIMPLE_JOURNAL_PREVIEW = 5;
 const SIMPLE_ALERT_MAX = 3;
 let simpleJournalOpen = false;
 let simpleChannel = "";
+// Canal et version de l'interface que le lanceur Windows execute vraiment.
+// Ils restent affiches avant la connexion, et apres une deconnexion.
+let simpleLaunchChannel = "";
+let simpleLaunchSource = "";
 let simpleUnknownMessage = "";
 
 function simpleStorageRead() {
@@ -1482,7 +1486,8 @@ function setInterfaceMode(advanced, persist) {
 }
 
 function setSimpleChannel(valeur) {
-  simpleChannel = valeur || "";
+  const normalise = String(valeur || "").trim();
+  simpleChannel = normalise === "beta" ? "bêta" : normalise;
   renderSimpleChannel();
   renderSimpleActions();
 }
@@ -1490,10 +1495,50 @@ function setSimpleChannel(valeur) {
 function renderSimpleChannel() {
   const el = document.getElementById("simpleChannel");
   if (!el) return;
-  el.textContent = simpleChannel ? `Canal ${simpleChannel}` : "Canal non lu";
-  el.title = simpleChannel
-    ? "Canal installé sur le serveur."
-    : "Connecte-toi en SSH pour lire le canal installé.";
+  if (simpleChannel) {
+    el.textContent = `Canal ${simpleChannel}`;
+    el.title = "Canal installé sur le serveur.";
+  } else if (simpleLaunchChannel) {
+    el.textContent = `Canal ${simpleLaunchChannel} (lanceur)`;
+    el.title =
+      simpleLaunchSource === "local"
+        ? "Canal du dossier local exécuté par le lanceur. La connexion SSH lit le canal installé."
+        : "Canal du cache utilisé par le lanceur. La connexion SSH lit le canal installé.";
+  } else {
+    el.textContent = "Canal non lu";
+    el.title = "Connecte-toi en SSH pour lire le canal installé.";
+  }
+}
+
+// Le lanceur dit quelle interface il execute : cache telecharge ou copie
+// locale, et quelle version. Une copie locale ignoree est ecrite ici pour
+// qu'on ne se demande plus si les modifications sont prises.
+function appliquerInfosLancement(state) {
+  const donnees = state || {};
+  const canal = String(donnees.launch_channel || "").trim();
+  simpleLaunchChannel = canal === "beta" ? "bêta" : canal;
+
+  const note = document.getElementById("simpleLaunchNote");
+  const version = String(donnees.launch_version || "").trim();
+  const source = String(donnees.launch_source || "").trim();
+  const ignoree = String(donnees.launch_local_ignored || "").trim();
+  simpleLaunchSource = source;
+  if (note) {
+    if (!version && !source && !ignoree) {
+      note.textContent = "";
+      note.classList.add("d-none");
+    } else {
+      let texte = version
+        ? `Interface ${version} utilisée`
+        : "Interface du cache utilisée";
+      if (source === "cache") texte += " (cache du lanceur)";
+      else if (source === "local") texte += " (dossier local)";
+      if (ignoree) texte += ` — copie locale ${ignoree} ignorée`;
+      note.textContent = texte + ".";
+      note.classList.remove("d-none");
+    }
+  }
+  renderSimpleChannel();
 }
 
 // Versions installees des deux canaux : lues une fois avec le canal beta.
@@ -3454,6 +3499,7 @@ let dernierEtatPoste = {};
 function restaurerPreferencesDuPoste(state) {
   const donnees = state || {};
   dernierEtatPoste = donnees;
+  appliquerInfosLancement(donnees);
   applyBackendState(donnees);
   renderSimpleConnection(donnees);
   demarrerPremierEcran(donnees);

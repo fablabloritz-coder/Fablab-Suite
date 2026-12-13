@@ -66,6 +66,12 @@ class SimpleModeMarkupTest(unittest.TestCase):
         self.assertRegex(entete, r"interface v\d+\.\d+")
         self.assertRegex(entete, r"\d{2}/\d{2}/\d{4}")
 
+    def test_une_seule_version_d_interface_dans_le_html(self):
+        # Le lanceur lit la premiere ligne « interface vX.YY » : deux valeurs
+        # differentes dans la page feraient choisir une version perimee.
+        versions = set(re.findall(r"interface v(\d+\.\d+)", self.html))
+        self.assertEqual(len(versions), 1, versions)
+
     def test_quelle_version_est_active(self):
         debut = self.html.index('id="simpleShell"')
         fin = self.html.index('id="appShell"', debut)

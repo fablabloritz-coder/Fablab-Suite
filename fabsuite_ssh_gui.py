@@ -487,7 +487,15 @@ class FabSuiteBackend:
 
         @eel.expose
         def get_state():
-            return dict(self.state)
+            etat = dict(self.state)
+            # Le lanceur Windows dit quelle interface il execute vraiment :
+            # cache telecharge ou copie locale, et quelle version. Ces valeurs
+            # ne sont pas enregistrees dans les preferences du poste.
+            etat["launch_channel"] = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip()
+            etat["launch_source"] = os.environ.get("FABSUITE_LAUNCH_SOURCE", "").strip()
+            etat["launch_version"] = os.environ.get("FABSUITE_LAUNCH_VERSION", "").strip()
+            etat["launch_local_ignored"] = os.environ.get("FABSUITE_LAUNCH_LOCAL_IGNORED", "").strip()
+            return etat
 
         @eel.expose
         def set_state(key, value):

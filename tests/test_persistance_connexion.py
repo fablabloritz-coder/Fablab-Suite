@@ -419,6 +419,16 @@ class EcranConnexionJsTest(unittest.TestCase):
         self.assertEqual(mesure["appels"], 0)
         self.assertEqual(mesure["ligne"], "")
 
+    def test_le_canal_du_lanceur_reste_visible_apres_deconnexion(self):
+        mesure = self.mesures["lanceur"]
+        self.assertEqual(mesure["canal"], "Canal bêta (lanceur)")
+        self.assertIn("Interface 2.45 utilisée", mesure["note"])
+        self.assertIn("copie locale 2.37 ignorée", mesure["note"])
+        # Une deconnexion ne remet pas « Canal non lu » a la place.
+        mesure = self.mesures["lanceur_deconnecte"]
+        self.assertEqual(mesure["canal"], "Canal bêta (lanceur)")
+        self.assertIn("Interface 2.45 utilisée", mesure["note"])
+
     def test_connexion_reussie_met_la_carte_a_jour(self):
         mesure = self.mesures["connexion_reussie_carte"]
         self.assertIn("fablab@192.168.1.65", mesure["carteServeur"])
