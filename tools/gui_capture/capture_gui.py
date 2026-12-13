@@ -653,6 +653,34 @@ REPAIR_CERT_EXPIRE = {
     "journal": [],
     "counts": {"total": 1, "blocked": 1, "attention": 0},
 }
+REPAIR_EPUISE = {
+    "ok": True,
+    "state": "blocked",
+    "problems": [
+        {
+            "id": "docker-engine",
+            "severity": "blocked",
+            "title": "Le moteur des applications ne répond pas.",
+            "cause": "La réparation a déjà été tentée et n'a pas suffi.",
+            "consequence": "Les applications restent arrêtées.",
+            "action": (
+                "La réparation a déjà été tentée. Vérifie le serveur, puis "
+                "revérifie. Le mode avancé donne le journal complet."
+            ),
+            "auto": False,
+            "repair": "restart-docker",
+            "confirm": "",
+            "exhausted": True,
+            "command": "",
+            "details": [],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 1, "attention": 0},
+}
 REPAIR_HEURE_DECALEE = {
     "ok": True,
     "state": "attention",
@@ -1608,6 +1636,7 @@ def main() -> int:
             (REPAIR_ROUTEUR_ARRETE, "apres-reparation-routeur-arrete-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_CERT_BIENTOT, "apres-reparation-certificat-bientot-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_CERT_EXPIRE, "apres-reparation-certificat-expire-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_EPUISE, "apres-reparation-epuisee-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_HEURE_DECALEE, "apres-reparation-heure-decalee-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_HEURE_APRES, "apres-reparation-heure-resynchronisee-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PRONOTE, "apres-reparation-pronote-injoignable-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),

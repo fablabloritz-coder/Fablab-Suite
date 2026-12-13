@@ -391,8 +391,9 @@ class NonConnecte(RuntimeError):
 class GuiRemoteCommandExecutor(CommandExecutor):
     """Command executor bridge for deploy_core -> existing GUI SSH logger."""
 
-    def __init__(self, run_command_logged):
+    def __init__(self, run_command_logged, last_output=None):
         self.run_command_logged = run_command_logged
+        self.last_output = last_output or (lambda: "")
 
     @staticmethod
     def _timeout_for_step(step: StepSpec) -> int:
@@ -410,12 +411,14 @@ class GuiRemoteCommandExecutor(CommandExecutor):
             allow_failure=True,
             timeout_sec=timeout_sec,
         )
+        # La sortie du helper sert a nommer une cause precise (verrou deja
+        # tenu, disque plein). Elle reste locale : rien n'est affiche brut.
         return CommandResult(
             step_id=step.step_id,
             label=step.label,
             command=step.command,
             exit_code=code,
-            stdout="",
+            stdout=str(self.last_output() or "")[-4000:],
             stderr="",
         )
 
@@ -443,6 +446,7 @@ class FabSuiteBackend:
         # pas retente tant qu'il n'a pas disparu. Le jeu est vide a chaque
         # nouvelle connexion.
         self._repair_attempted: set[str] = set()
+        self._last_helper_output = ""
         self._repair_install_command = ""
         self._docker_host_override = ""
 
@@ -1827,7 +1831,8 @@ class FabSuiteBackend:
         return {"cancelled": True}
 
     def _exec_remote_logged(self, command, allow_failure=False, timeout_sec=180):
-        code, _ = self._exec_remote_capture(command, timeout_sec=timeout_sec)
+        code, sortie = self._exec_remote_capture(command, timeout_sec=timeout_sec)
+        self._last_helper_output = sortie or ""
         if code != 0 and not allow_failure:
             raise RuntimeError("Remote command failed")
         return code
@@ -2163,7 +2168,12 @@ class FabSuiteBackend:
                 prefix = f"{extra_env} {prefix}"
             ctx.extras["env_prefix"] = prefix
 
-            service = DeploymentService(GuiRemoteCommandExecutor(self._exec_remote_logged))
+            service = DeploymentService(
+                GuiRemoteCommandExecutor(
+                    self._exec_remote_logged,
+                    lambda: self._last_helper_output,
+                )
+            )
             result = service.run(operation, ctx)
         except ConnexionSSHPerdue as exc:
             # Une coupure ne doit pas devenir « Workflow interrompu » : l'alerte
@@ -3311,6 +3321,17 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
+            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
+            if failed.exit_code == 2 and (
+                "verrou" in detail or "autre installation" in detail
+            ):
+                self._show_alert(
+                    "Installation deja en cours",
+                    "Une autre installation ou mise a jour tourne sur ce serveur.\n\n"
+                    "Attends qu'elle se termine, puis relance. Cette tentative n'a "
+                    "rien modifie.",
+                )
+                raise RuntimeError("une autre installation est deja en cours: verrou")
             if failed.step_id == "data-safety" and failed.exit_code == 2:
                 self._show_alert(
                     "Alerte securite donnees",
@@ -3334,6 +3355,17 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
+            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
+            if failed.exit_code == 2 and (
+                "verrou" in detail or "autre installation" in detail
+            ):
+                self._show_alert(
+                    "Mise a jour deja en cours",
+                    "Une autre installation ou mise a jour tourne sur ce serveur.\n\n"
+                    "Attends qu'elle se termine, puis relance. Cette tentative n'a "
+                    "rien modifie.",
+                )
+                raise RuntimeError("une autre installation est deja en cours: verrou")
             if failed.step_id == "data-safety" and failed.exit_code == 2:
                 self._show_alert(
                     "Alerte securite donnees",
@@ -3414,10 +3446,45 @@ exit 0
                 "La connexion au serveur a été coupée.",
                 "Vérifie le réseau, reconnecte-toi, puis réessaie.",
             )
+        if (
+            "verrou" in texte
+            or "autre installation" in texte
+            or "deja en cours" in texte
+            or "déjà en cours" in texte
+        ):
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
+            )
         if "snapshot" in texte or "sauvegarde" in texte:
             return (
                 "La sauvegarde de sécurité n'a pas pu être faite, donc rien n'a été modifié.",
                 "Vérifie l'espace disque du serveur, puis réessaie.",
+            )
+        if (
+            "no space" in texte
+            or "disk full" in texte
+            or "espace disque" in texte
+            or "disque plein" in texte
+            or "enospc" in texte
+        ):
+            return (
+                "Le disque du serveur est plein : l'écriture s'est arrêtée.",
+                "Libère de la place dans le mode avancé, onglet Nettoyage, "
+                "puis clique sur « Revérifier ». Aucune donnée n'a été supprimée.",
+            )
+        if (
+            "not yet valid" in texte
+            or "certificate is not yet" in texte
+            or "clock" in texte
+            or ("heure" in texte and "certificat" in texte)
+        ):
+            return (
+                "L'heure du serveur a changé pendant l'opération : le certificat "
+                "a été refusé.",
+                "Clique sur « Revérifier » : le centre de contrôle propose de "
+                "resynchroniser l'heure. Rien n'a été supprimé.",
             )
         if "donnee" in texte or "data" in texte or "chemin" in texte:
             return (
@@ -9811,6 +9878,21 @@ exit 0
                     and p.get("repair") == "restart-app"
                 ]
                 if app_id:
+                    # Une application deja redemarree sans succes n'a plus de
+                    # confirmation : la relancer encore serait une boucle.
+                    # On rend le rapport tel quel, avec « Revérifier ».
+                    candidat = next(
+                        (
+                            p
+                            for p in rapport.get("problems") or []
+                            if p.get("app") == str(app_id)
+                            and p.get("confirm")
+                            and p.get("repair") == "restart-app"
+                        ),
+                        None,
+                    )
+                    if not candidat:
+                        return rapport
                     ids = [str(app_id)]
                 for ident in ids:
                     conteneur = next(

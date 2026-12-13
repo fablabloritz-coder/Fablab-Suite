@@ -1976,7 +1976,16 @@ function renderSimpleRepair(rapport) {
     actions.appendChild(
       simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
     );
-  } else if (principal.exhausted || !principal.auto) {
+  } else if (principal.exhausted) {
+    // La réparation a déjà été tentée : on ne la rejoue pas en boucle. Un
+    // simple « Revérifier » relit l'état après une correction faite à la main.
+    actions.appendChild(
+      simpleRepairButton("Revérifier", () => relancerVerificationDocker(), true)
+    );
+    actions.appendChild(
+      simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
+    );
+  } else if (!principal.auto) {
     actions.appendChild(
       simpleRepairButton("Voir le mode avancé", () => setInterfaceMode(true, true), false)
     );
