@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.42)
+# Captures — centre de contrôle (GUI 2.43)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -28,6 +28,10 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
+| `avant-connexion-perdue-1440.png` | Avant 2.43 : après relance, l'écran dit « Non lu : connexion SSH requise » alors que le serveur et la clé sont gardés. |
+| `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
+| `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
+| `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |
 | `avant-webhook-connecte-simple-1440.png` | Avant 2.42 : le webhook est sur le serveur, mais la section reste sur « Connecte-toi au serveur pour régler les alertes. » (la connexion arrive avant la lecture de l'état). |
 | `apres-webhook-connecte-simple-1440.png` | Après 2.42 : « ✓ Webhook Discord enregistré sur le serveur. », sans afficher l'adresse. |
 | `avant-webhook-connecte-avance-1440.png` | Avant 2.42 : la fenêtre « Canaux d'alerte » ne dit pas ce qui est enregistré. |
@@ -123,6 +127,14 @@ La capture du domaine derrière une box vient du vrai `build_repair_report` :
 
 ```bash
 .venv/bin/python tools/gui_capture/capture_domaine_box.py
+```
+
+La capture de la reprise de connexion au lancement se refait seule (l'« avant »
+vient du commit `ff05ac5`, code 2.42) :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_connexion_state.py avant
+.venv/bin/python tools/gui_capture/capture_connexion_state.py apres
 ```
 
 La capture des ports de la suite en marche se refait seule, sans relancer les

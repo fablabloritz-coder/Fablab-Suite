@@ -1772,6 +1772,22 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 0.76rem;
   line-height: 1.4;
 }
+/* Reprise de connexion au lancement : une phrase, un geste. */
+.simple-status-conn {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-status-conn--ok {
+  color: #157347;
+}
+.simple-status-conn--note {
+  color: #8a5a00;
+}
+.simple-status-conn--ko {
+  color: #a12622;
+}
 .simple-status-action {
   margin-top: 5px;
   padding: 0;

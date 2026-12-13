@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.43 : la connexion au serveur est reprise au lancement
+
+**Objectif** : après le webhook, Steven a signalé que la connexion SSH n'était
+pas gardée non plus : fermer puis rouvrir la fenêtre oblige à se reconnecter.
+
+**Cause exacte**
+- L'identité était bien gardée. Deux `FabSuiteBackend` neufs sur le même
+dossier de préférences prouvent que le second relit adresse, identifiant, port,
+chemin de clé et mode (`tests/test_persistance_connexion.py`). Le fichier est
+`~/.fabsuite_ssh_gui.json`.
+- Mais au lancement, personne ne rouvrait la session : la page lisait l'état
+(serveur, identifiant, clé, mode), remplissait les champs, puis s'arrêtait. Le
+backend n'avait aucune reprise, et la clé n'était jamais essayée sans un clic.
+`currentMode` / `sshConnected` restaient donc à « non connecté ».
+- Le fichier était écrit en 0644 (umask du poste), alors qu'il dit où est le
+serveur et quel compte l'administre.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `demarrer_connexion()`, exposé en
+`connexion_au_demarrage()` : une tentative avec la clé déjà posée, sans mot de
+passe et sans fenêtre d'alerte. Réponse simple : `connecte`, `injoignable`,
+`cle-refusee`, `mot-de-passe-requis`, `cle-absente`, `mode-local`,
+`aucun-serveur`. Le fichier local passe en écriture atomique et 0600.
+- `web/js/app.js` : une seule règle de relecture au démarrage,
+`restaurerPreferencesDuPoste(state)` (champs, mode local/SSH, premier écran,
+puis une seule tentative de connexion). Un réglage ajouté plus tard se branche
+ici. L'encart d'état gagne une ligne (`simpleConnState`) et un bouton
+(`simpleConnRetry`) : « ✓ Connecté à … », « Serveur injoignable : … » +
+« Se reconnecter », ou « Se connecter » qui ouvre le formulaire déjà rempli
+(mot de passe vide : il n'est jamais gardé).
+- Tests : `tests/test_persistance_connexion.py` (deux backends neufs ; clé
+présente / clé absente / clé refusée / serveur injoignable / mode local ;
+fichier en 0600, sans mot de passe ni condensat SHA-256, SHA-1 ou MD5) et
+`tests/js/persistance_connexion_check.js` (six scénarios d'écran, une seule
+tentative par lancement).
+- Captures : `avant-connexion-perdue-{1440,390}.png` (code de la 2.42) et
+`apres-connexion-reprise-{1440,390}.png` dans `docs/captures/gui-mode-simple/`.
+- Version GUI 2.42 -> 2.43, cache du lanceur 44 -> 45.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` : la connexion SSH est simulée (faux
+client paramiko, vrai code de connexion), les captures viennent d'une page
+locale.
+
+
 ## 2026-12-13 — GUI 2.42 : le webhook enregistré reste visible après relance
 
 **Objectif** : Steven a signalé qu'un webhook Discord enregistré dans
