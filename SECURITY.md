@@ -88,7 +88,11 @@ Ce qui borne le risque :
 - le cookie ne contient ni mot de passe ni hash, seulement l'identité, les
   versions de session et des horodatages ;
 - le mode SSO FabDesk n'utilise pas ce cookie : il garde son comportement
-  application par application.
+  application par application ;
+- FabInventory n'a qu'un rôle administrateur : la connexion avec son compte
+  `admin` pose le cookie commun et ouvre donc aussi les quatre autres
+  applications. Un autre administrateur FabInventory reste local. Si ces
+  comptes doivent rester séparés, ne pas activer `FABSUITE_SESSION_SECRET`.
 
 Pour revenir au comportement précédent (un cookie par application), vider
 `FABSUITE_SESSION_SECRET` et redémarrer les cinq applications.

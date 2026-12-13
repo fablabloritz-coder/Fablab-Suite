@@ -1686,6 +1686,21 @@ def decode_shared_session(value):
     return data if isinstance(data, dict) else None
 
 
+def _shared_cookie_domain():
+    """Domaine du cookie commun, ou chaîne vide (cookie limité à l'hôte).
+
+    ``FABSUITE_SHARED_SESSION_DOMAIN`` gagne. À défaut, le domaine public
+    ``FABSUITE_DOMAINE`` est repris : au niveau 3, chaque application a son
+    nom (fabhome.domaine, pretgo.domaine) et le cookie doit les couvrir. La
+    déduction ici évite de dépendre d'une réécriture du fichier d'env.
+    """
+    domain = (os.environ.get(SHARED_SESSION_DOMAIN_ENV) or "").strip()
+    if domain:
+        return domain
+    base = (os.environ.get("FABSUITE_DOMAINE") or "").strip().lstrip(".")
+    return f".{base}" if base else ""
+
+
 def _shared_cookie_options():
     options = {
         "path": "/",
@@ -1694,13 +1709,13 @@ def _shared_cookie_options():
         "secure": os.environ.get("COOKIE_SECURE", "0") == "1"
         or (has_request_context() and request.is_secure),
     }
-    domain = (os.environ.get(SHARED_SESSION_DOMAIN_ENV) or "").strip()
+    domain = _shared_cookie_domain()
     if domain:
         options["domain"] = domain
     return options
 
 
-def mark_shared_session(app_name, version, username=None, must_change=None):
+def mark_shared_session(app_name, version, username=None):
     """Marque la session locale comme session admin partagée.
 
     Appelé par les connexions locales (compte admin commun et compte
@@ -1718,8 +1733,6 @@ def mark_shared_session(app_name, version, username=None, must_change=None):
     session[_SHARED_ISSUED] = time.time()
     if username:
         session["admin_username"] = username
-    if must_change is not None:
-        session["must_change_password"] = bool(must_change)
     return True
 
 
@@ -1740,7 +1753,7 @@ def delete_shared_session_cookie(response):
     if not shared_session_enabled():
         return response
     nom = shared_session_cookie_name()
-    domain = (os.environ.get(SHARED_SESSION_DOMAIN_ENV) or "").strip()
+    domain = _shared_cookie_domain()
     if domain:
         response.delete_cookie(nom, path="/", domain=domain)
     response.delete_cookie(nom, path="/")
@@ -1753,7 +1766,6 @@ def init_shared_admin_session(
     app_name,
     data_dir=None,
     version_getter=None,
-    must_change_getter=None,
 ):
     """Active la session admin partagée sur une application locale.
 
@@ -1772,11 +1784,6 @@ def init_shared_admin_session(
         if callable(version_getter):
             return max(0, int(version_getter() or 0))
         return store.session_version() if store else 0
-
-    def _must_change():
-        if callable(must_change_getter):
-            return bool(must_change_getter())
-        return bool(store.must_change_password()) if store else False
 
     def _drop(reason):
         session.clear()
@@ -1843,7 +1850,16 @@ def init_shared_admin_session(
         session[_SHARED_VERSIONS] = versions
         session[_SHARED_ISSUED] = issued or now
         session["session_version"] = version
-        session["must_change_password"] = bool(data.get("m")) or _must_change()
+        # Le changement obligatoire vient du fichier local de l'application :
+        # une application dont le mot de passe est déjà choisi ne le redemande
+        # pas parce qu'une autre application est encore sur le mot de passe
+        # temporaire. Chaque application reste seule juge de son propre état.
+        session["must_change_password"] = (
+            bool(store.must_change_password()) if store else False
+        )
+        # Le verrou court des réglages s'applique aussi à une session venue
+        # d'une autre application : sans cette clé, la garde laisse passer.
+        session.setdefault(_UNLOCK_KEY, 0)
         session[_LAST_ACTIVITY_KEY] = now
         return None
 
@@ -1856,12 +1872,10 @@ def init_shared_admin_session(
         if not session.get(_SHARED_MARK) or not session.get("admin_logged_in"):
             return response
         versions = dict(session.get(_SHARED_VERSIONS) or {})
-        if not versions:
-            versions[app_name] = _version()
+        versions.setdefault(app_name, session.get("session_version") or 0)
         payload = {
             "u": session.get("admin_username") or DEFAULT_ADMIN_USERNAME,
             "v": versions,
-            "m": 1 if session.get("must_change_password") else 0,
             "iat": session.get(_SHARED_ISSUED) or time.time(),
             "l": time.time(),
             "n": secrets.token_hex(8),
