@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-13 — Postes de comptoir Fabtrack et PretGo
+
+**Objectif** : un poste declare par un admin ouvre Fabtrack et PretGo sans mot
+de passe ; la personne qui agit se declare, et chaque trace garde la cle
+stable, le nom fige et le poste d'origine. Un poste n'ouvre que les ecritures
+reversibles et ne cree jamais de session administrateur.
+
+**Fait**
+- `comptoir/postes.json` : registre unique, ecrit seulement par
+  `comptoir_admin.py` (`list`, `add`, `revoke`, JSON, verrou, ecriture
+  atomique), monte en lecture seule dans les deux conteneurs (0644/0755).
+- `fabsuite_core/poste.py` : activation signee, deux cookies par application
+  (`fabsuite_poste_<app>` 365 j, `fabsuite_poste_personne_<app>` pour la
+  journee), `require_poste_ou_admin`, `auteur_trace`, `normaliser_nom`. La
+  revocation coupe l'acces a la requete suivante, sans attente.
+- Selecteur de profil partage : sur un poste il devient la declaration de la
+  personne. Fabtrack propose les preparateurs actifs ; PretGo accepte un nom
+  tape librement, propose les noms deja utilises et garde le nom affiche tel
+  qu'il a ete saisi. Aucune liste d'adultes, aucun ecran d'administration.
+- Traces : `consommations` et `mission_steps` (Fabtrack), `prets` (PretGo :
+  modification, prolongation, retour) gagnent `identite_cle`, `identite_nom`,
+  `poste_id` et `poste_nom`. Les traces anterieures ne sont pas reecrites.
+- Centre de controle : carte « Postes de comptoir » dans l'interface avancee
+  (liste, creation, liens d'activation, revocation), fonctions Eel
+  `postes_list`, `poste_add`, `poste_revoke`.
+- Installation : `docker-compose.yml`, `fabsuite-ubuntu.sh` (dossier comptoir
+  cree au premier demarrage, sauvegarde `comptoir/`), `.env.example`,
+  `docs/IDENTITY.md` (postes, exports Fabtrack publics, traces).
+- Versions : Fabtrack 2.25.0, PretGo 1.34.0, interface 2.38, notes et
+  changelogs generes.
+
+**Verifie**
+- Captures Chromium reelles du selecteur Fabtrack sur poste declare
+  (`docs/captures/postes-comptoir/1-poste-avant-declaration.png`,
+  `2-liste-personnes.png`, `3-personne-declaree.png`) et de la carte du centre
+  de controle (`carte-centre-controle.png`, donnees d'exemple).
+
+**Non verifie**
+- Le serveur de Steven, un vrai poste physique et le mode SSH reel ; le SSO.
+
+**Prochaine action** : fusionner vers `beta`, puis verifier sur le serveur que
+la revocation coupe bien la requete suivante.
+
+---
+
 ## 2026-12-13 — GUI 2.36 : HTTPS local automatique
 
 **Objectif** : la phase 5e. Cocher « HTTPS local » dans le mode simple suffit :

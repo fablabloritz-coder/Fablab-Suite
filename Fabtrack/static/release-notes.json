@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "2.25.0",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir",
+      "notes": [
+        "Un poste de comptoir declare depuis le centre de controle ouvre Fabtrack sans mot de passe et ne le redemande plus ; la personne qui agit se declare en un clic dans le selecteur de profil.",
+        "La personne revoquee coupe l'acces a la requete suivante ; un poste ne cree jamais de session administrateur et n'allonge pas les 120 minutes d'inactivite des comptes normaux.",
+        "Les saisies et les etapes de mission enregistrent la cle stable, le nom fige et le poste d'origine ; les traces anterieures ne sont pas reecrites."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.25.0"
+    },
+    {
       "version": "2.24.7",
       "date": "2026-12-12",
       "title": "Données indisponibles avec retour sur place",

@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.37 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.38 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -177,7 +177,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.37 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.38 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -460,7 +460,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.37</span>
+        <span class="badge bg-accent ms-auto">v2.38</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -627,6 +627,49 @@
 
               <div class="maintenance-footer">
                 Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
+              </div>
+            </div>
+          </div>
+
+          <!-- Postes de comptoir (mode avance uniquement) -->
+          <div class="card card-dark mb-3" id="posteCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F5A5; Postes de comptoir</small>
+              <span class="badge maintenance-badge">AVANC&Eacute;</span>
+              <span class="small text-muted ms-auto" id="posteLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="posteRefresh" data-help="Lit le registre des postes de comptoir dans le dossier comptoir de l'installation. Aucune action n'est lancee.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note mt-1" id="posteIntro">
+                Un poste de comptoir est un ordinateur partag&eacute; qui ouvre Fabtrack et PretGo sans mot de passe&nbsp;; la personne qui agit se d&eacute;clare en un clic.
+              </p>
+              <p class="maintenance-note" id="posteHonesty">
+                La personne d&eacute;clar&eacute;e sur un poste n'est pas prouv&eacute;e&nbsp;: elle dit qui elle est.
+              </p>
+
+              <div class="row g-2 align-items-end mt-1">
+                <div class="col-12 col-lg-5">
+                  <label class="maintenance-stat-label" for="posteNom">Nom du poste</label>
+                  <input class="form-control form-control-sm" id="posteNom" type="text" maxlength="60"
+                         placeholder="Comptoir pr&ecirc;ts, Comptoir atelier&hellip;" autocomplete="off">
+                </div>
+                <div class="col-12 col-lg-3">
+                  <button class="btn btn-outline-primary btn-sm w-100" type="button" id="posteAdd"
+                          data-help="D&eacute;clare ce nom comme poste de comptoir, avec un secret propre. Les liens d'activation s'ouvrent une fois sur le navigateur du poste.">Enregistrer le poste</button>
+                </div>
+              </div>
+              <div class="small text-danger mt-1" id="posteError" role="status"></div>
+
+              <table class="table table-sm maintenance-table mt-2 mb-0">
+                <thead>
+                  <tr><th>Nom</th><th>&Eacute;tat</th><th>Cr&eacute;&eacute; par</th><th>Liens d'activation</th><th></th></tr>
+                </thead>
+                <tbody id="posteRows">
+                  <tr><td colspan="5" class="text-muted">Non lu.</td></tr>
+                </tbody>
+              </table>
+              <div class="maintenance-note mt-2">
+                Un poste r&eacute;voqu&eacute; perd l'acc&egrave;s &agrave; la requ&ecirc;te suivante. Le panneau admin et les actions irr&eacute;versibles demandent toujours une connexion.
               </div>
             </div>
           </div>

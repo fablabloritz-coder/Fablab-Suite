@@ -22,6 +22,7 @@ from pathlib import Path
 
 import fabsuite_beta
 import fabsuite_adresses as adresses
+from urllib.parse import quote
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
@@ -816,6 +817,18 @@ class FabSuiteBackend:
                 self._log("Suppression annulee.")
                 return
             self._run_async("Suppression dossier", lambda p=path: self._delete_dir_worker(p))
+
+        @eel.expose
+        def postes_list():
+            return self.postes_list()
+
+        @eel.expose
+        def poste_add(nom):
+            return self.poste_add(nom)
+
+        @eel.expose
+        def poste_revoke(poste_id):
+            return self.poste_revoke(poste_id)
 
     # ─── Logging (direct Eel calls — thread-safe via WebSocket) ───
 
@@ -10010,6 +10023,208 @@ exit 0
         rapport["remote_dir"] = remote_dir
         rapport["env_file"] = env_path
         return rapport
+
+    # ─── Postes de comptoir ───
+    #
+    # Le registre vit dans <installation>/comptoir/postes.json. Le GUI ne
+    # l'écrit jamais directement : il appelle comptoir_admin.py, seul auteur,
+    # en local ou par SSH. Les deux liens d'activation sont bâtis ici, à
+    # partir du domaine public ou de l'hôte et du port réel.
+
+    def _poste_racine(self):
+        """Dossier du registre, ou ``None`` s'il est distant."""
+        override = os.environ.get("FABSUITE_COMPTOIR_DIR", "").strip()
+        if override:
+            return Path(override).expanduser()
+        if self._is_local_mode():
+            return Path(self._resolve_local_workspace()) / "comptoir"
+        return None
+
+    def _poste_install_dir(self):
+        """Dossier du monorepo sur le serveur, pour lancer comptoir_admin.py."""
+        etat = self._remote_helper_state(self._resolve_remote_dir())
+        dossier = str(etat.get("install_dir") or "").strip()
+        if dossier:
+            return dossier
+        home = (self.remote_home or self._exec_remote_simple("echo $HOME")).strip()
+        return f"{home}/fablab-suite"
+
+    @staticmethod
+    def _poste_reponse(sortie, code):
+        """Dernière ligne JSON de comptoir_admin.py, ou une erreur lisible."""
+        for ligne in reversed(str(sortie or "").splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except ValueError:
+                continue
+            if isinstance(donnees, dict):
+                return donnees
+        if code == 0:
+            return {"ok": True, "postes": []}
+        return {
+            "ok": False,
+            "error": "Le registre des postes n'a pas répondu (comptoir_admin.py).",
+        }
+
+    def _poste_commande(self, arguments):
+        """Exécute comptoir_admin.py en local ou par SSH. Retourne son JSON."""
+        try:
+            if self._is_local_mode():
+                racine = self._poste_racine()
+                script = Path(self._resolve_local_workspace()) / "comptoir_admin.py"
+                if not script.is_file():
+                    return {
+                        "ok": False,
+                        "error": "comptoir_admin.py est absent. Mets à jour la suite, puis réessaie.",
+                    }
+                process = subprocess.run(
+                    [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                return self._poste_reponse(process.stdout or process.stderr, process.returncode)
+
+            self._require_connection()
+            install = self._poste_install_dir()
+            commande = " ".join(
+                [
+                    "python3",
+                    shlex.quote(f"{install}/comptoir_admin.py"),
+                    "--root",
+                    shlex.quote(f"{install}/comptoir"),
+                    "--json",
+                    *(shlex.quote(str(valeur)) for valeur in arguments),
+                ]
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+            return self._poste_reponse(sortie, code)
+        except NonConnecte as exc:
+            return {"ok": False, "error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"ok": False, "error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"Registre des postes illisible : {exc}"}
+
+    @staticmethod
+    def _poste_env(texte):
+        """Lit un fichier .env simple (KEY=VALUE), sans dépendance."""
+        valeurs = {}
+        for ligne in str(texte or "").splitlines():
+            ligne = ligne.strip()
+            if not ligne or ligne.startswith("#") or "=" not in ligne:
+                continue
+            cle, valeur = ligne.split("=", 1)
+            cle = cle.strip().removeprefix("export ").strip()
+            valeur = valeur.strip().strip('"').strip("'").strip()
+            if cle:
+                valeurs[cle] = valeur
+        return valeurs
+
+    def _poste_bases(self):
+        """Adresses des deux applications, pour les liens d'activation."""
+        env = {}
+        if self._is_local_mode():
+            hote = "127.0.0.1"
+            try:
+                env = self._poste_env(
+                    (Path(self._resolve_local_workspace()) / ".env").read_text(
+                        encoding="utf-8"
+                    )
+                )
+            except OSError:
+                env = {}
+        else:
+            hote = str(self.state.get("host") or "").strip()
+            try:
+                code, sortie = self._exec_remote_capture(
+                    f"cat {shlex.quote(self._health_env_path(self._resolve_remote_dir()))}",
+                    timeout_sec=15,
+                    log_output=False,
+                )
+                env = self._poste_env(sortie) if code == 0 else {}
+            except Exception:
+                env = {}
+
+        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        bases = {}
+        for app_id, variable, defaut in (
+            ("fabtrack", "FABTRACK_PORT", "5555"),
+            ("pretgo", "PRETGO_PORT", "5000"),
+        ):
+            if domaine:
+                bases[app_id] = adresses.url_app(app_id, domaine)
+            elif hote:
+                port = str(env.get(variable, "") or defaut).strip()
+                bases[app_id] = f"http://{hote}:{port}"
+            else:
+                bases[app_id] = ""
+        return bases
+
+    @staticmethod
+    def _poste_liens(poste, bases):
+        """Deux liens d'activation, un par application (cookie par origine)."""
+        if poste.get("revoque_le"):
+            return []
+        identifiant = quote(str(poste.get("id") or ""), safe="")
+        secret = quote(str(poste.get("secret") or ""), safe="")
+        liens = []
+        for app_id, libelle in (("fabtrack", "Fabtrack"), ("pretgo", "PretGo")):
+            base = str((bases or {}).get(app_id) or "").rstrip("/")
+            if not base:
+                continue
+            liens.append(
+                {
+                    "app": libelle,
+                    "url": f"{base}/fabsuite/poste/activer?poste={identifiant}&code={secret}",
+                }
+            )
+        return liens
+
+    def _poste_operateur(self):
+        if not self._is_local_mode():
+            utilisateur = str(self.state.get("user") or "").strip()
+            if utilisateur:
+                return utilisateur
+        return os.environ.get("USER") or os.environ.get("USERNAME") or ""
+
+    def postes_list(self):
+        """Liste les postes et joint leurs liens d'activation."""
+        reponse = self._poste_commande(["list"])
+        if not reponse.get("ok"):
+            return reponse
+        bases = self._poste_bases()
+        postes = reponse.get("postes") or []
+        for poste in postes:
+            if isinstance(poste, dict):
+                poste["liens"] = self._poste_liens(poste, bases)
+        return {"ok": True, "postes": postes, "bases": bases}
+
+    def poste_add(self, nom):
+        """Déclare un poste. Le nom est le seul champ demandé."""
+        nom = str(nom or "").strip()
+        if not nom:
+            return {"ok": False, "error": "Donnez un nom au poste."}
+        reponse = self._poste_commande(
+            ["--operateur", self._poste_operateur(), "add", "--nom", nom]
+        )
+        if reponse.get("ok"):
+            poste = reponse.get("poste") or {}
+            if isinstance(poste, dict):
+                poste["liens"] = self._poste_liens(poste, self._poste_bases())
+        return reponse
+
+    def poste_revoke(self, poste_id):
+        """Révoque un poste : son accès tombe à la requête suivante."""
+        poste_id = str(poste_id or "").strip()
+        if not poste_id:
+            return {"ok": False, "error": "Identifiant de poste manquant."}
+        return self._poste_commande(["revoke", "--id", poste_id])
 
     def action_health_restart_container(self, name):
         if self._is_local_mode():

@@ -17,6 +17,7 @@ from utils import (get_app_db, register_filters, register_context_processors,
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
+from fabsuite_core.poste import declarer_personnes, init_poste
 from routes import APP_VERSION, register_blueprints
 from routes.oidc import init_oidc_sso
 from scheduler import email_scheduler
@@ -184,6 +185,19 @@ init_admin_auth(
         '/admin/generer-demo',
     ),
 )
+
+# ── Postes de comptoir : ouverture sans mot de passe, personne déclarée ──
+# Le registre partagé vit dans <parent du data>/comptoir (ou
+# FABSUITE_COMPTOIR_DIR). Aucun compte administrateur n'est créé ni prolongé :
+# le poste n'ouvre que les écritures réversibles (voir require_poste_ou_admin).
+import comptoir_personnes  # noqa: E402  (module local, après DATA_DIR)
+
+init_poste(app, app_name='pretgo', data_dir=DATA_DIR)
+declarer_personnes(app, {
+    'mode': 'libre',
+    'liste': comptoir_personnes.lister,
+    'enregistrer': comptoir_personnes.enregistrer,
+})
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).

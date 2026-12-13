@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.20.7",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir : module partage",
+      "notes": [
+        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.7"
+    },
+    {
       "version": "3.20.6",
       "date": "2026-12-12",
       "title": "Données indisponibles avec retour sur place",

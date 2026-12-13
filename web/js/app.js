@@ -762,6 +762,127 @@ function showView(name) {
   if (name === "nettoyage" && !cleanupInventory && sshConnected) refreshCleanupInventory();
   if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
   if (name === "alertes" && sshConnected) refreshNotificationState();
+  if (name === "sante") refreshPostes();
+}
+
+/* ─── Postes de comptoir (interface avancée) ─── */
+
+let postesLoaded = false;
+
+function posteEchappe(valeur) {
+  return String(valeur == null ? "" : valeur).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function posteDateCourte(valeur) {
+  const texte = String(valeur || "").trim();
+  return texte ? texte.replace(" ", " · ") : "—";
+}
+
+async function refreshPostes(force = false) {
+  const corps = document.getElementById("posteRows");
+  if (!corps) return;
+  if (postesLoaded && !force) return;
+  if (!window.eel || typeof eel.postes_list !== "function") {
+    corps.innerHTML = '<tr><td colspan="5" class="text-muted">Centre de contrôle non initialisé.</td></tr>';
+    return;
+  }
+  postesLoaded = true;
+  corps.innerHTML = '<tr><td colspan="5" class="text-muted">Lecture…</td></tr>';
+  let reponse = {};
+  try {
+    reponse = await eel.postes_list()();
+  } catch (erreur) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  const dernier = document.getElementById("posteLastRead");
+  if (reponse && reponse.error) {
+    postesLoaded = false;
+    corps.innerHTML = `<tr><td colspan="5" class="text-muted">${posteEchappe(reponse.error)}</td></tr>`;
+    if (dernier) dernier.textContent = "Non lu";
+    return;
+  }
+  if (dernier) {
+    dernier.textContent = "Lu à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  }
+  const postes = (reponse && reponse.postes) || [];
+  if (!postes.length) {
+    corps.innerHTML = '<tr><td colspan="5" class="text-muted">Aucun poste déclaré.</td></tr>';
+    return;
+  }
+  corps.innerHTML = postes.map(poste => {
+    const revoque = Boolean(poste.revoque_le);
+    const etat = revoque
+      ? `<span class="text-danger">Révoqué le ${posteEchappe(posteDateCourte(poste.revoque_le))}</span>`
+      : '<span class="text-success">Actif</span>';
+    const liens = !revoque && Array.isArray(poste.liens) && poste.liens.length
+      ? poste.liens.map(lien => `<button type="button" class="btn btn-link btn-sm p-0 me-2 poste-copier" data-lien="${posteEchappe(lien.url)}" title="Copier le lien d'activation">${posteEchappe(lien.app)}</button>`).join("")
+      : '<span class="text-muted">Révoqué</span>';
+    const action = revoque
+      ? ""
+      : `<button type="button" class="btn btn-outline-danger btn-sm poste-revoquer" data-id="${posteEchappe(poste.id)}" data-nom="${posteEchappe(poste.nom)}">Révoquer</button>`;
+    return `<tr>
+      <td>${posteEchappe(poste.nom)}</td>
+      <td>${etat}</td>
+      <td>${posteEchappe(poste.cree_par || "—")}</td>
+      <td>${liens}</td>
+      <td class="text-end">${action}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function ajouterPoste() {
+  const champ = document.getElementById("posteNom");
+  const erreur = document.getElementById("posteError");
+  const nom = champ ? champ.value.trim() : "";
+  if (erreur) erreur.textContent = "";
+  if (!nom) {
+    if (erreur) erreur.textContent = "Donnez un nom au poste.";
+    return;
+  }
+  let reponse = {};
+  try {
+    reponse = await eel.poste_add(nom)();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  if (!reponse || !reponse.ok) {
+    if (erreur) erreur.textContent = (reponse && reponse.error) || "Enregistrement impossible.";
+    return;
+  }
+  if (champ) champ.value = "";
+  refreshPostes(true);
+}
+
+async function revoquerPoste(id, nom) {
+  if (!id) return;
+  const question = `Révoquer « ${nom || id} » ? Ce poste perdra l'accès immédiatement.`;
+  if (!window.confirm(question)) return;
+  let reponse = {};
+  try {
+    reponse = await eel.poste_revoke(id)();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  const erreur = document.getElementById("posteError");
+  if (!reponse || !reponse.ok) {
+    if (erreur) erreur.textContent = (reponse && reponse.error) || "Révocation impossible.";
+    return;
+  }
+  if (erreur) erreur.textContent = "";
+  refreshPostes(true);
+}
+
+async function copierLienPoste(lien) {
+  if (!lien) return;
+  try {
+    await navigator.clipboard.writeText(lien);
+    const info = document.getElementById("posteLastRead");
+    if (info) info.textContent = "Lien copié. Ouvrez-le sur le navigateur du poste.";
+  } catch (e) {
+    window.prompt("Copiez ce lien d'activation :", lien);
+  }
 }
 
 function openSidebar() {
@@ -5850,6 +5971,22 @@ document.addEventListener("DOMContentLoaded", () => {
       journalToggle.setAttribute("aria-expanded", String(!ouvert));
       journalToggle.classList.toggle("journal-toggle--open", !ouvert);
       if (!ouvert) renderJournalPreview();
+    });
+  }
+  const posteRefresh = document.getElementById("posteRefresh");
+  if (posteRefresh) posteRefresh.addEventListener("click", () => refreshPostes(true));
+  const posteAdd = document.getElementById("posteAdd");
+  if (posteAdd) posteAdd.addEventListener("click", ajouterPoste);
+  const posteRows = document.getElementById("posteRows");
+  if (posteRows) {
+    posteRows.addEventListener("click", evenement => {
+      const lien = evenement.target.closest(".poste-copier");
+      if (lien) {
+        copierLienPoste(lien.dataset.lien);
+        return;
+      }
+      const bouton = evenement.target.closest(".poste-revoquer");
+      if (bouton) revoquerPoste(bouton.dataset.id, bouton.dataset.nom);
     });
   }
   const cleanupScan = document.getElementById("cleanupScan");

@@ -38,7 +38,7 @@ from flask import (
 )
 from werkzeug.routing import BuildError
 
-from .identity import SOURCE_LOCAL, SOURCE_SSO, current_identity
+from .identity import SOURCE_LOCAL, SOURCE_SSO, current_identity, initiales as identity_initiales
 
 AVATAR_DIR = "avatars"
 AVATAR_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
@@ -89,17 +89,36 @@ def create_profile_blueprint() -> Blueprint:
 
 
 def construire_profil(identite=None) -> dict:
-    """Données du gabarit : rien n'est calculé dans Jinja."""
+    """Données du gabarit : rien n'est calculé dans Jinja.
+
+    Sur un poste de comptoir, le sélecteur devient la déclaration de la
+    personne qui agit : la pastille et le nom suivent la personne déclarée,
+    et la liste vient de l'application (préparateurs de Fabtrack, noms tapés
+    de PretGo). Sur un poste sans personne, le bouton demande « Qui
+    êtes-vous ? ». Hors poste, la sortie est identique à avant.
+    """
     identite = identite or current_identity()
     connecte = identite.est_authentifie
     retour = _retour()
     sso = sso_disponible()
+    poste, personne, personnes, mode = _etat_poste()
+
+    nom = identite.nom or "Se connecter"
+    initiales = identite.initiales
+    couleur = couleur_pastille(identite.identifiant or "anonyme")
+    if poste and personne:
+        nom = personne["nom"]
+        initiales = identity_initiales(personne["nom"])
+        couleur = couleur_pastille(personne["cle"])
+    elif poste:
+        nom = "Qui êtes-vous ?"
+
     return {
-        "nom": identite.nom or "Se connecter",
-        "initiales": identite.initiales,
+        "nom": nom,
+        "initiales": initiales,
         "identifiant": identite.identifiant,
         "avatar": url_avatar(identite.identifiant) if connecte else None,
-        "couleur": couleur_pastille(identite.identifiant or "anonyme"),
+        "couleur": couleur,
         "authentifie": connecte,
         "source": identite.source,
         "source_libelle": _SOURCE_LABELS.get(identite.source, ""),
@@ -108,6 +127,13 @@ def construire_profil(identite=None) -> dict:
         "changer_url": url_for("fabsuite_profil.changer_profil"),
         "sso": sso,
         "sso_url": _url_sso(retour) if sso else None,
+        "poste": poste,
+        "personne": personne,
+        "personnes": personnes,
+        "mode_personne": mode,
+        "retour": retour,
+        "declarer_url": _declarer_url(),
+        "csrf_token": _jeton_csrf() if poste else "",
     }
 
 
@@ -151,6 +177,48 @@ def couleur_pastille(identifiant) -> str:
     empreinte = hashlib.sha256(graine.encode("utf-8")).digest()
     teinte = empreinte[0] * 360 // 256
     return f"hsl({teinte} 58% 38%)"
+
+
+def _etat_poste():
+    """Poste courant, personne déclarée et personnes proposées.
+
+    Import tardif et silencieux : sans ``fabsuite_core.poste`` (autre
+    application de la suite) ou sans ``init_poste()``, le sélecteur reste
+    exactement celui d'avant.
+    """
+    try:
+        from . import poste as module
+    except Exception:  # pragma: no cover - copie sans poste
+        return None, None, [], "liste"
+    try:
+        courant = module.poste_courant()
+        if not courant:
+            return None, None, [], "liste"
+        return (
+            courant,
+            module.personne_declaree(),
+            module.personnes_proposees(limite=300),
+            module.mode_personne(),
+        )
+    except Exception:  # pragma: no cover - requête sans contexte
+        return None, None, [], "liste"
+
+
+def _declarer_url() -> str:
+    try:
+        return url_for("fabsuite_poste.declarer_personne")
+    except BuildError:
+        return "/fabsuite/poste/personne"
+
+
+def _jeton_csrf() -> str:
+    """Jeton commun de la suite, pour le formulaire de déclaration."""
+    try:
+        from .auth import _csrf_value
+
+        return _csrf_value()
+    except Exception:  # pragma: no cover - application sans compte commun
+        return ""
 
 
 def sso_disponible() -> bool:

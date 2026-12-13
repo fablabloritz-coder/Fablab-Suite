@@ -127,6 +127,9 @@ services:
     volumes:
       - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/app/data
       - ${FABTRACK_UPLOADS_PATH:-./Fabtrack/docker-data/uploads}:/app/static/uploads
+      # Registre partage des postes de comptoir : ecrit par comptoir_admin.py,
+      # lu seulement par les applications (jamais modifie ici).
+      - ${FABSUITE_COMPTOIR_PATH:-./comptoir}:/app/comptoir:ro
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -159,6 +162,8 @@ services:
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      # Registre des postes de comptoir, partage avec PretGo.
+      FABSUITE_COMPTOIR_DIR: /app/comptoir
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
@@ -195,6 +200,9 @@ services:
     volumes:
       - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/app/data
       - ${PRETGO_UPLOADS_PATH:-./PretGo/docker-data/uploads/materiel}:/app/static/uploads/materiel
+      # Registre partage des postes de comptoir : ecrit par comptoir_admin.py,
+      # lu seulement par les applications (jamais modifie ici).
+      - ${FABSUITE_COMPTOIR_PATH:-./comptoir}:/app/comptoir:ro
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -227,6 +235,8 @@ services:
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      # Registre des postes de comptoir, partage avec Fabtrack.
+      FABSUITE_COMPTOIR_DIR: /app/comptoir
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
       PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}

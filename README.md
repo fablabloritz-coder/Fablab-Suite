@@ -659,6 +659,34 @@ de passe, jeton CSRF ni corps de formulaire n'est écrit.
 FabInventory possède déjà son propre journal d'audit en base SQLite, visible
 dans son administration ; il conserve ce mécanisme.
 
+## Postes de comptoir
+
+Un poste de comptoir est un ordinateur partagé (comptoir des prêts, poste
+atelier). Déclaré une fois depuis le centre de contrôle, il ouvre Fabtrack et
+PretGo sans mot de passe : la personne qui agit se déclare sur le poste.
+
+- **Carte « Postes de comptoir »** du centre de contrôle, en mode avancé
+  seulement : lister, enregistrer (« Comptoir prêts »), révoquer. Elle donne un
+  lien d'activation par application (Fabtrack `:5555`, PretGo `:5000`) et dit
+  clairement que la personne déclarée n'est pas prouvée.
+- **Révocation immédiate** : le poste perd l'accès à la requête suivante, sans
+  redémarrage.
+- **Le poste n'est pas un compte** : il ne crée pas de session administrateur.
+  Le panneau admin, les suppressions et les réglages demandent toujours une
+  connexion ; `FABSUITE_SESSION_IDLE_MINUTES` (120 min) ne concerne que ces
+  comptes.
+- **Registre** : `comptoir/postes.json`, écrit par `comptoir_admin.py`, monté en
+  lecture seule dans Fabtrack et PretGo (`FABSUITE_COMPTOIR_PATH`, défaut
+  `./comptoir`). Il est inclus dans les sauvegardes.
+- **Droits** : `comptoir_admin.py` écrit le registre en `0644` dans un dossier
+  `0755`, parce que les conteneurs le lisent en lecture seule avec
+  l'utilisateur `app`, qui n'est pas celui qui l'écrit. Le fichier contient les
+  secrets des postes : la révocation en un clic est la parade, et il ne faut
+  pas élargir ces droits au-delà du serveur.
+
+Le contrat complet (cookies, portée, limites) est dans
+[`docs/IDENTITY.md`](docs/IDENTITY.md) §6.
+
 ## Tests et intégration continue
 
 ### Tests unitaires
