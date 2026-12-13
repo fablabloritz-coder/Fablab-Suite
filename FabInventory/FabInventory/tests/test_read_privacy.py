@@ -173,12 +173,6 @@ class ReadPrivacyTests(unittest.TestCase):
                 "VALUES (?, '9.9', 'Gratuit', 1, ?, ?)",
                 (logiciel_id, SECRET_PROF_URL, SECRET_PROF_COMMENT),
             )
-            db.execute(
-                "INSERT INTO admin_users "
-                "(username, password_hash, role, is_active) "
-                "VALUES ('tech-privacy', ?, 'technicien', 1)",
-                (generate_password_hash("tech-privacy-password"),),
-            )
             db.commit()
             self.master_id = master_id
             self.snapshot_id = snapshot_id
@@ -189,15 +183,6 @@ class ReadPrivacyTests(unittest.TestCase):
         self.anonymous = app.test_client()
         self.admin = app.test_client()
         login_admin(self.admin)
-        self.technicien = app.test_client()
-        response = self.technicien.post(
-            "/admin/login",
-            data={
-                "username": "tech-privacy",
-                "password": "tech-privacy-password",
-            },
-        )
-        self.assertEqual(response.status_code, 302)
 
     def _protected_paths(self):
         return (
@@ -226,8 +211,8 @@ class ReadPrivacyTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 302, path)
                 self.assertTrue(response.headers["Location"].endswith("/admin/login"))
 
-    def test_admin_et_technicien_accedent_aux_lectures_sensibles(self):
-        for client, label in ((self.admin, "admin"), (self.technicien, "technicien")):
+    def test_admin_accede_aux_lectures_sensibles(self):
+        for client, label in ((self.admin, "admin"),):
             for path in self._protected_paths():
                 with self.subTest(client=label, path=path):
                     self.assertEqual(client.get(path).status_code, 200, path)
@@ -249,7 +234,7 @@ class ReadPrivacyTests(unittest.TestCase):
         self.assertIn("PC-PRIV", public_html)
         self.assertNotIn(SECRET_MASTER_NOTE, public_html)
 
-        for client, label in ((self.admin, "admin"), (self.technicien, "technicien")):
+        for client, label in ((self.admin, "admin"),):
             with self.subTest(client=label):
                 self.assertIn(
                     SECRET_MASTER_NOTE,
@@ -281,7 +266,7 @@ class ReadPrivacyTests(unittest.TestCase):
         admin_pack = self.admin.get("/roadmap/minimal-pack").get_data(as_text=True)
         self.assertIn(SECRET_PACK_NOTE, admin_pack)
 
-        for client, label in ((self.admin, "admin"), (self.technicien, "technicien")):
+        for client, label in ((self.admin, "admin"),):
             for path in paths:
                 with self.subTest(client=label, path=path):
                     self.assertEqual(client.get(path).status_code, 200, path)
@@ -301,15 +286,10 @@ class ReadPrivacyTests(unittest.TestCase):
 
         public_flags = flags_from(public_html)
         staff_flags = flags_from(staff_html)
-        tech_flags = flags_from(
-            self.technicien.get(f"/master/{self.master_id}").get_data(as_text=True)
-        )
         self.assertEqual(public_flags["Firefox"]["license_type"], "")
         self.assertEqual(public_flags["Firefox"]["note"], "")
         self.assertEqual(staff_flags["Firefox"]["license_type"], "reseau")
         self.assertEqual(staff_flags["Firefox"]["note"], SECRET_NOTE)
-        self.assertEqual(tech_flags["Firefox"]["license_type"], "reseau")
-        self.assertEqual(tech_flags["Firefox"]["note"], SECRET_NOTE)
 
     def test_evolution_masque_reseau_et_serie_aux_anonymes(self):
         public = self.anonymous.get(

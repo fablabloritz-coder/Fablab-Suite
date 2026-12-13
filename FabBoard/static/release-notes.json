@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.21.0",
+      "date": "2026-12-13",
+      "title": "Écritures réservées à l'administrateur",
+      "notes": [
+        "Créer, modifier, réordonner ou supprimer une slide, envoyer un média, changer un réglage ou une source demande désormais une connexion administrateur.",
+        "L'écran TV, la lecture des slides, la liste des médias et le rendu des widgets restent publics : un visiteur n'écrit plus rien."
+      ]
+    },
+    {
       "version": "3.20.7",
       "date": "2026-12-13",
       "title": "Postes de comptoir : module partage",

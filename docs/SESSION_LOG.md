@@ -6,6 +6,55 @@ action imperative.
 
 ---
 
+## 2026-12-13 — Une seule règle de droits dans les cinq apps
+
+**Objectif** : deux profils seulement, visiteur et administrateur. Une fois
+admin, la lecture, le filtrage, l'export et l'impression ne redemandent pas le
+mot de passe ; seules les écritures gardent le verrou. Un poste de comptoir
+n'ouvre aucune lecture de plus que ce qui est déjà public.
+
+**Fait**
+- FabBoard : les écritures de slides, médias, réglages, thème et sources sont
+  explicitement en `@admin_required` ; l'écran TV, les lectures et le rendu des
+  widgets restent publics.
+- FabHome : déplacer une carte, réordonner les pages ou les liens et déplacer
+  un widget de grille passe en admin ; le tableau de bord et les tuiles restent
+  publics.
+- Fabtrack : la saisie d'une consommation, d'une mission et d'une étape garde
+  `require_poste_ou_admin` ; un visiteur sans poste n'écrit pas. Les exports
+  `/export` et `/api/history/export` restent publics.
+- PretGo : créer un prêt et enregistrer un retour restent ouverts ; modifier,
+  prolonger et supprimer redeviennent admin, comme les exports, les
+  statistiques et la tournée.
+- FabInventory : `ROLE_TECHNICIEN`, `staff_required` et `is_technicien` sont
+  supprimés. La migration 18 convertit les comptes techniciens en
+  administrateurs ; un rôle vide ou inconnu est refusé à la connexion. Une
+  seule page Comptes crée des administrateurs, sans action sur le compte
+  connecté.
+- `docs/IDENTITY.md` : la règle des exports est écrite noir sur blanc — un
+  seul export public, Fabtrack ; PretGo et FabInventory restent admin.
+- Versions : FabBoard 3.21.0, FabHome 1.42.2, PretGo 1.35.0, FabInventory
+  2.20.0. Fabtrack reste 2.25.0 (comportement déjà livré). Notes et changelogs
+  générés, aucun tag poussé.
+
+**Vérifié**
+- Tests : racine, contrat, Fabtrack (208), FabBoard (289), FabHome (347),
+  PretGo (505), FabInventory (53 modules) ; `ruff` sur les fichiers changés.
+- Captures réelles : `docs/captures/droits/1-fabtrack-poste-declare.png`
+  (saisie sur poste déclaré, « Alice Fablab » dans l'en-tête),
+  `2-fabboard-sans-admin.png` (écran TV public),
+  `3-fabinventory-comptes.png` (page Comptes après fusion).
+
+**Non vérifié**
+- Le serveur de Steven, un poste physique et le SSO réel ; la mise en page
+  mobile de la page Comptes.
+
+**Prochaine action** : fusionner vers `beta`, puis vérifier sur le serveur
+qu'un visiteur ne peut plus écrire dans FabBoard ni FabHome et qu'un ancien
+compte technicien FabInventory voit les rapports.
+
+---
+
 ## 2026-12-13 — Postes de comptoir Fabtrack et PretGo
 
 **Objectif** : un poste declare par un admin ouvre Fabtrack et PretGo sans mot

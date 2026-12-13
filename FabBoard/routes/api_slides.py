@@ -5,6 +5,8 @@ CRUD slides, layouts, widgets render
 
 from flask import Blueprint, request, jsonify, render_template
 from jinja2 import TemplateNotFound
+
+from fabsuite_core.auth import admin_required
 from models import (
     get_db, get_all_slides, get_slide_by_id, get_all_layouts,
     get_all_widgets_disponibles, normaliser_layout_config
@@ -105,6 +107,7 @@ def get_slide(id):
 
 
 @bp.route('/api/slides', methods=['POST'])
+@admin_required
 def create_slide():
     """Crée une nouvelle slide."""
     db = get_db()
@@ -185,6 +188,7 @@ def create_slide():
 
 
 @bp.route('/api/slides/<int:id>', methods=['PUT'])
+@admin_required
 def update_slide(id):
     """Met à jour une slide."""
     db = get_db()
@@ -317,6 +321,7 @@ def _compacter_ordre(db):
 
 
 @bp.route('/api/slides/<int:id>', methods=['DELETE'])
+@admin_required
 def delete_slide(id):
     """Supprime une slide."""
     db = get_db()
@@ -349,6 +354,7 @@ def delete_slide(id):
 
 
 @bp.route('/api/slides/reorder', methods=['PATCH'])
+@admin_required
 def reorder_slides():
     """Réordonne les slides."""
     db = get_db()
@@ -398,6 +404,7 @@ def display_slides():
 
 
 @bp.route('/api/slides/all', methods=['DELETE'])
+@admin_required
 def delete_all_slides():
     """Supprime toutes les slides et leurs widgets associés."""
     db = get_db()
@@ -414,6 +421,7 @@ def delete_all_slides():
 
 
 @bp.route('/api/slides/demo/generate', methods=['POST'])
+@admin_required
 def generate_demo_slides():
     """Génère des slides de démonstration complètes."""
     try:

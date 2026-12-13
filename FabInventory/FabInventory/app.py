@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.19.4"
+APP_VERSION = "2.20.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -461,7 +461,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 
 def _migrate_1_core_schema(db):
@@ -973,7 +973,7 @@ def _migrate_6_audit_log(db):
 
 
 def _migrate_7_admin_roles(db):
-    """Role des comptes : `admin` (tout) ou `technicien` (inventaire seulement)."""
+    """Colonne de role des comptes ; le role unique est `admin`."""
     cols = [row[1] for row in db.execute("PRAGMA table_info(admin_users)").fetchall()]
     if "role" not in cols:
         db.execute(
@@ -1168,6 +1168,18 @@ def _migrate_17_traces_auteur(db):
     )
 
 
+def _migrate_18_roles_admin_only(db):
+    """Un seul rôle : tout compte existant devient administrateur.
+
+    Le rôle `technicien` est supprimé (deux profils seulement : visiteur et
+    admin). Les comptes créés avant cette version gardent leur mot de passe et
+    leur état actif ; seul leur rôle change, une fois, par cette migration.
+    """
+    db.execute(
+        "UPDATE admin_users SET role = 'admin' WHERE role = 'technicien'"
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1239,6 +1251,7 @@ _SCHEMA_MIGRATIONS = [
     (15, "preferences de checklist par compte", _migrate_15_checklist_user_preferences),
     (16, "index des demandes", _migrate_16_demande_indexes),
     (17, "traces d'auteur", _migrate_17_traces_auteur),
+    (18, "role administrateur unique", _migrate_18_roles_admin_only),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1427,26 +1440,24 @@ app.secret_key = _derive_session_secret(_BASE_SECRET_KEY, "fabinventory")
 
 
 # ─── RÔLES ET DÉCORATEUR AUTH ADMIN ──────────────────────────────────────────
-# Deux rôles : `admin` (tout) et `technicien` (inventaire seulement). Les
-# écritures d'inventaire restent ouvertes à tout compte connecté (voir
-# `_require_admin_for_writes`) ; tout l'espace /admin — catalogue, paramètres,
-# professeurs, demandes, journal — est réservé au rôle administrateur.
+# Un seul rôle : `admin` (tout). Un visiteur n'a pas de session. Une session
+# sans rôle ou avec un rôle inconnu est refusée (fail-closed) : le rôle
+# `technicien` a disparu et la migration 18 convertit les anciens comptes.
 
 ROLE_ADMIN = "admin"
-ROLE_TECHNICIEN = "technicien"
 
 
 def _current_role():
-    """Rôle de la session, fail-closed : inconnu ou absent = technicien.
+    """Rôle de la session, fail-closed : seul `admin` ouvre des droits.
 
-    Une session sans rôle (ancienne session, cookie forgé) ne doit jamais
-    ouvrir les écrans administrateur. Le rôle exact `admin` seul les ouvre.
+    Une session sans rôle (ancienne session, cookie forgé) ou avec un rôle
+    inconnu ne doit jamais ouvrir les écrans administrateur.
     """
     if not session.get("admin_logged_in"):
         return None
     if session.get("admin_role") == ROLE_ADMIN:
         return ROLE_ADMIN
-    return ROLE_TECHNICIEN
+    return None
 
 
 def roles_required(*roles):
@@ -1463,10 +1474,8 @@ def roles_required(*roles):
     return decorator
 
 
-# Catalogue, paramètres, professeurs, demandes, journal : administrateur seul.
+# Tout l'espace /admin et les gestes d'inventaire : administrateur seul.
 admin_required = roles_required(ROLE_ADMIN)
-# Gestes d'inventaire rangés dans /admin (corbeille, restauration) : les deux rôles.
-staff_required = roles_required(ROLE_ADMIN, ROLE_TECHNICIEN)
 
 # Longueur minimale commune aux mots de passe (paramètres et comptes).
 MIN_PASSWORD_LENGTH = 6
@@ -1516,7 +1525,6 @@ def _inject_role():
     initiales = ''.join(mot[0] for mot in mots[:2]).upper()
     return {
         "is_admin": logged_in and role == ROLE_ADMIN,
-        "is_technicien": logged_in and role == ROLE_TECHNICIEN,
         "admin_name": nom,
         "admin_initials": initiales,
         "csrf_token": _csrf_value,
@@ -1526,7 +1534,7 @@ def _inject_role():
 
 @app.errorhandler(403)
 def forbidden(error):
-    """Un technicien reste hors du catalogue, des paramètres et des professeurs."""
+    """Une session sans rôle administrateur reste hors de l'administration."""
     if request.path.startswith("/api/"):
         return jsonify({"error": "Action réservée aux administrateurs"}), 403
     return render_template("403.html"), 403
@@ -2157,11 +2165,12 @@ def admin_login():
             user
             and user["is_active"]
             and check_password_hash(user["password_hash"], password)
+            and user["role"] == ROLE_ADMIN
         ):
             _clear_login_failures(client_ip)
-            # Seul le rôle exact `admin` garde tous les droits : un rôle vide,
-            # inconnu ou mal saisi retombe sur technicien (moindre privilège).
-            role = ROLE_ADMIN if user["role"] == ROLE_ADMIN else ROLE_TECHNICIEN
+            # Seul le rôle exact `admin` ouvre une session : un rôle vide ou
+            # inconnu est refusé comme un mauvais mot de passe.
+            role = ROLE_ADMIN
             session['admin_logged_in'] = True
             session['admin_username'] = username
             session['admin_user_id'] = user['id']
@@ -2850,22 +2859,30 @@ def admin_settings():
 
 
 # ─── COMPTES : CRÉATION, MOT DE PASSE, DÉSACTIVATION (ADMIN) ─────────────
-# Gestion minimale des comptes techniciens : la page ne touche jamais aux
-# comptes administrateurs (mot de passe par /admin/settings), ce qui evite
-# qu'un administrateur se retire lui-meme l'acces.
+# Une seule page de comptes, réservée aux administrateurs. Elle crée et gère
+# des comptes administrateurs, mais jamais le compte connecté : un
+# administrateur ne peut pas se retirer lui-même l'accès.
 
-def _technicien_account(db, user_id):
-    """Compte cible : jamais un administrateur, quel que soit le rôle stocké.
+def _managed_account(db, user_id):
+    """Compte cible : jamais le compte actuellement connecté.
 
-    La connexion traite tout rôle autre que `admin` comme technicien ; le filtre
-    doit donc exclure `admin` et non exiger `technicien`, sinon un compte au rôle
-    vide resterait actif sans pouvoir être révoqué.
+    La session SSO ne porte pas toujours l'identifiant numérique du compte :
+    le nom de connexion sert alors de repli, pour ne jamais désactiver ou
+    réinitialiser sa propre session.
     """
-    return db.execute(
-        "SELECT id, username, is_active FROM admin_users "
-        "WHERE id = ? AND COALESCE(role, '') <> ?",
-        (user_id, ROLE_ADMIN),
+    account = db.execute(
+        "SELECT id, username, is_active FROM admin_users WHERE id = ?",
+        (user_id,),
     ).fetchone()
+    if not account:
+        return None
+    connected = session.get("admin_user_id")
+    if connected is not None and str(connected) == str(account["id"]):
+        return None
+    connected_name = (session.get("admin_username") or "").strip()
+    if connected_name and connected_name == account["username"]:
+        return None
+    return account
 
 
 @app.route("/admin/comptes")
@@ -2879,6 +2896,7 @@ def admin_accounts():
     return render_template(
         "admin/accounts.html",
         accounts=accounts,
+        current_user_id=session.get("admin_user_id"),
         min_password=MIN_PASSWORD_LENGTH,
     )
 
@@ -2886,7 +2904,7 @@ def admin_accounts():
 @app.route("/admin/comptes/add", methods=["POST"])
 @admin_required
 def admin_accounts_add():
-    """Crée un compte technicien ; le rôle administrateur n'est pas créable ici."""
+    """Crée un compte administrateur ; c'est le seul rôle existant."""
     db = get_db()
     username = (request.form.get("username") or "").strip()
     password = request.form.get("password") or ""
@@ -2905,7 +2923,7 @@ def admin_accounts_add():
             cur = db.execute(
                 "INSERT INTO admin_users (username, password_hash, role) "
                 "VALUES (?, ?, ?)",
-                (username, generate_password_hash(password), ROLE_TECHNICIEN),
+                (username, generate_password_hash(password), ROLE_ADMIN),
             )
         except sqlite3.IntegrityError:
             db.rollback()
@@ -2917,10 +2935,10 @@ def admin_accounts_add():
             "utilisateur",
             cur.lastrowid,
             username,
-            "Compte technicien créé",
+            "Compte administrateur créé",
         )
         db.commit()
-        flash(f"Compte technicien « {username} » créé.", "success")
+        flash(f"Compte administrateur « {username} » créé.", "success")
     return redirect(url_for("admin_accounts"))
 
 
@@ -2928,9 +2946,9 @@ def admin_accounts_add():
 @admin_required
 def admin_accounts_password(user_id):
     db = get_db()
-    account = _technicien_account(db, user_id)
+    account = _managed_account(db, user_id)
     if not account:
-        flash("Compte technicien introuvable ou protégé.", "error")
+        flash("Compte introuvable ou protégé.", "error")
         return redirect(url_for("admin_accounts"))
     password = request.form.get("password") or ""
     confirm = request.form.get("confirm_password") or ""
@@ -2963,9 +2981,9 @@ def admin_accounts_password(user_id):
 @admin_required
 def admin_accounts_toggle(user_id):
     db = get_db()
-    account = _technicien_account(db, user_id)
+    account = _managed_account(db, user_id)
     if not account:
-        flash("Compte technicien introuvable ou protégé.", "error")
+        flash("Compte introuvable ou protégé.", "error")
         return redirect(url_for("admin_accounts"))
     active = 0 if account["is_active"] else 1
     db.execute("UPDATE admin_users SET is_active = ? WHERE id = ?", (active, user_id))
@@ -5703,21 +5721,21 @@ def index():
 
 
 @app.route("/sante")
-@staff_required
+@admin_required
 def fleet_health():
     db = get_db()
     return render_template("health.html", health=_build_fleet_health(db))
 
 
 @app.route("/reseau")
-@staff_required
+@admin_required
 def network_registry():
     db = get_db()
     return render_template("network_registry.html", health=_build_fleet_health(db))
 
 
 @app.route("/rapports")
-@staff_required
+@admin_required
 def parc_reports():
     db = get_db()
     versions = _parc_version_rows(db)
@@ -5733,7 +5751,7 @@ def parc_reports():
 
 
 @app.route("/rapports/export/licences.csv")
-@staff_required
+@admin_required
 def parc_reports_licences_csv():
     db = get_db()
     data = [
@@ -5762,7 +5780,7 @@ def parc_reports_licences_csv():
 
 
 @app.route("/rapports/export/importants.csv")
-@staff_required
+@admin_required
 def parc_reports_importants_csv():
     db = get_db()
     data = []
@@ -5799,7 +5817,7 @@ def parc_reports_importants_csv():
 
 
 @app.route("/rapports/export/importants/checklist")
-@staff_required
+@admin_required
 def parc_reports_importants_checklist():
     """Checklist imprimable des logiciels importants de tout le parc."""
     db = get_db()
@@ -5811,7 +5829,7 @@ def parc_reports_importants_checklist():
 
 
 @app.route("/rapports/export/importants/pdf")
-@staff_required
+@admin_required
 def parc_reports_importants_pdf():
     """Memes lignes que la checklist du parc, en PDF genere cote serveur."""
     db = get_db()
@@ -6333,7 +6351,7 @@ def _confirm_upload(confirm_token):
 
 
 @app.route("/master/new", methods=["GET", "POST"])
-@staff_required
+@admin_required
 def master_new():
     db = get_db()
     minimal_pack = db.execute(
@@ -6551,7 +6569,7 @@ def master_detail(master_id):
         flags[row["software_name"]] = {
             "important": row["is_important"],
             # La note peut contenir une cle ou un numero de contrat : elle
-            # n'est exposee qu'aux comptes admin/technicien connectes.
+            # n'est exposee qu'aux comptes administrateurs connectes.
             "note": row["note"] if session.get("admin_logged_in") else "",
             "is_licensed": row["is_licensed"],
             # Le type peut reveler la nature du secret (mot de passe,
@@ -6929,7 +6947,7 @@ def _master_export_rows(db, master_id):
 
 
 @app.route("/master/<int:master_id>/export")
-@staff_required
+@admin_required
 def master_export(master_id):
     """Export master software list as CSV with categories.
 
@@ -6989,7 +7007,7 @@ def master_export(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants.csv")
-@staff_required
+@admin_required
 def master_export_importants(master_id):
     """Export CSV limite aux logiciels marques importants sur ce master."""
     return master_export(master_id)
@@ -7113,7 +7131,7 @@ def _checklist_selection(db, master_id, args):
 
 
 @app.route("/master/<int:master_id>/export/importants/checklist")
-@staff_required
+@admin_required
 def master_export_importants_checklist(master_id):
     """Checklist imprimable d'un master, pour l'usage choisi."""
     db = get_db()
@@ -7188,7 +7206,7 @@ def master_export_importants_checklist(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants/checklist.csv")
-@staff_required
+@admin_required
 def master_export_importants_checklist_csv(master_id):
     """Checklist filtree en CSV, avec les memes lignes que la page."""
     db = get_db()
@@ -7250,7 +7268,7 @@ def master_export_importants_checklist_csv(master_id):
     "/master/<int:master_id>/export/importants/checklist/save",
     methods=["POST"],
 )
-@staff_required
+@admin_required
 def master_export_importants_checklist_save(master_id):
     """Enregistre une checklist avec les cases cochees dans l'historique."""
     db = get_db()
@@ -7445,7 +7463,7 @@ def _history_export_rows(runs, decisions):
 
 
 @app.route("/master/<int:master_id>/historique")
-@staff_required
+@admin_required
 def master_history(master_id):
     """Historique staff : checklists enregistrees et decisions d'absence."""
     db = get_db()
@@ -7491,7 +7509,7 @@ def master_history(master_id):
 
 
 @app.route("/master/<int:master_id>/historique.csv")
-@staff_required
+@admin_required
 def master_history_csv(master_id):
     """Export CSV de l'historique filtre, sans pagination."""
     db = get_db()
@@ -7516,7 +7534,7 @@ def master_history_csv(master_id):
 
 
 @app.route("/master/<int:master_id>/historique.pdf")
-@staff_required
+@admin_required
 def master_history_pdf(master_id):
     """Export PDF de l'historique filtre, sans pagination."""
     db = get_db()
@@ -7543,7 +7561,7 @@ def master_history_pdf(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants/pdf")
-@staff_required
+@admin_required
 def master_export_importants_pdf(master_id):
     """Memes lignes que la checklist du master, en PDF genere cote serveur."""
     db = get_db()
@@ -7585,7 +7603,7 @@ def master_export_importants_pdf(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap/from-importants", methods=["POST"])
-@staff_required
+@admin_required
 def master_roadmap_from_importants(master_id):
     """Genere ou complete la preparation avec les importants d'un master.
 
@@ -7680,7 +7698,7 @@ def master_roadmap_from_importants(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap")
-@staff_required
+@admin_required
 def master_roadmap(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -7708,7 +7726,7 @@ def master_roadmap(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap/print")
-@staff_required
+@admin_required
 def master_roadmap_print(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -8118,7 +8136,7 @@ def _restore_archived_snapshot(db, payload):
 
 
 @app.route("/admin/trash")
-@staff_required
+@admin_required
 def admin_trash():
     db = get_db()
     items = db.execute(
@@ -8165,7 +8183,7 @@ def admin_trash_purge():
 
 
 @app.route("/admin/trash/<int:item_id>/restore", methods=["POST"])
-@staff_required
+@admin_required
 def admin_trash_restore(item_id):
     db = get_db()
     item = db.execute(
@@ -8398,7 +8416,7 @@ def roadmap_apply_minimal_pack(master_id):
 
 
 @app.route("/preparation/lists/save", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_save():
     """Enregistre une liste nommee depuis une checklist ou une selection."""
     db = get_db()
@@ -8479,7 +8497,7 @@ def preparation_list_save():
 
 
 @app.route("/preparation/lists/<int:list_id>/apply", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_apply(list_id):
     """Ajoute les logiciels d'une liste nommee a la checklist d'un master."""
     db = get_db()
@@ -8511,7 +8529,7 @@ def preparation_list_apply(list_id):
 
 
 @app.route("/preparation/lists/<int:list_id>/delete", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_delete(list_id):
     """Supprime une liste nommee ; les checklists deja remplies restent intactes."""
     db = get_db()
@@ -8542,7 +8560,7 @@ def preparation_list_delete(list_id):
 
 
 @app.route("/roadmap/minimal-pack")
-@staff_required
+@admin_required
 def minimal_pack_page():
     db = get_db()
     minimal_pack = db.execute(
@@ -8654,7 +8672,7 @@ def minimal_pack_delete_item(item_id):
 
 
 @app.route("/snapshot/<int:snap_id>")
-@staff_required
+@admin_required
 def snapshot_detail(snap_id):
     db = get_db()
     snap = db.execute("SELECT s.*, m.pc_name, m.label FROM snapshots s JOIN masters m ON s.master_id = m.id WHERE s.id = ?", (snap_id,)).fetchone()

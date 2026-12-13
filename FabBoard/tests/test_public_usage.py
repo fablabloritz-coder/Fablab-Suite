@@ -58,6 +58,72 @@ class PublicDashboardTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         self.assertTrue(reponse.get_json()["success"])
 
+    def test_lecture_des_slides_et_des_medias_publique(self):
+        for path in ("/api/slides", "/api/display/slides",
+                     "/api/layouts", "/api/widgets", "/api/parametres",
+                     "/api/medias", "/api/sources", "/api/theme"):
+            with self.subTest(path=path):
+                reponse = self.client.get(path)
+                self.assertEqual(reponse.status_code, 200, path)
+
+    def test_ecritures_de_slides_medias_et_config_refusees(self):
+        """Aucune écriture de configuration n'est ouverte à un visiteur."""
+        client = self.client
+        writes = [
+            ("post", "/api/slides", {"nom": "Visiteur", "layout_id": 1}),
+            ("put", "/api/slides/1", {"nom": "Visiteur"}),
+            ("delete", "/api/slides/1", None),
+            ("patch", "/api/slides/reorder", {"order": []}),
+            ("delete", "/api/slides/all", None),
+            ("post", "/api/slides/demo/generate", {}),
+            ("post", "/api/upload", None),
+            ("post", "/api/upload-video", None),
+            ("delete", "/api/medias/inconnu.png", None),
+            ("put", "/api/parametres/titre", {"valeur": "Visiteur"}),
+            ("put", "/api/theme", {"mode": "clair"}),
+            ("post", "/api/sources", {"nom": "Visiteur"}),
+            ("put", "/api/sources/1", {"nom": "Visiteur"}),
+            ("delete", "/api/sources/1", None),
+            ("post", "/api/sources/1/test", {}),
+            ("post", "/api/sources/1/resync", {}),
+            ("post", "/api/cache/1/refresh", {}),
+            ("delete", "/api/cache", None),
+        ]
+        for method, path, payload in writes:
+            with self.subTest(path=f"{method.upper()} {path}"):
+                kwargs = {"json": payload} if payload is not None else {}
+                reponse = getattr(client, method)(path, **kwargs)
+                self.assertEqual(reponse.status_code, 401, path)
+
+    def test_ecriture_refusee_ne_modifie_rien(self):
+        db = models.get_db()
+        try:
+            avant = db.execute("SELECT COUNT(*) FROM slides").fetchone()[0]
+        finally:
+            db.close()
+        self.client.post("/api/slides", json={"nom": "Visiteur", "layout_id": 1})
+        db = models.get_db()
+        try:
+            apres = db.execute("SELECT COUNT(*) FROM slides").fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(apres, avant)
+
+    def test_admin_peut_toujours_ecrire(self):
+        admin = self.app.test_client()
+        with admin.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
+            session["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+        reponse = admin.put("/api/theme", json={"mode": "clair"})
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        reponse = admin.put(
+            "/api/parametres/titre", json={"valeur": "Admin"})
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+
     def test_parametres_proteges_sans_connexion(self):
         reponse = self.client.get("/parametres")
         self.assertEqual(reponse.status_code, 302)

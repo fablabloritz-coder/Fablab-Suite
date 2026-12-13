@@ -19,8 +19,8 @@ de l'identité), comme dans Fabtrack, FabHome, PretGo et FabBoard.
 
 Les rôles existants ne changent pas : une identité SSO doit être membre du
 groupe admin pour ouvrir la session (comme dans les quatre autres apps) ; les
-comptes locaux, le rôle technicien et le jeton professeur gardent leur
-comportement. Sans ``FABSUITE_OIDC_*``, les deux routes répondent 404 et rien
+comptes locaux et le jeton professeur gardent leur comportement ; tout compte
+local doit porter le rôle unique `admin`. Sans ``FABSUITE_OIDC_*``, les deux routes répondent 404 et rien
 d'autre ne change.
 """
 

@@ -51,10 +51,17 @@ le fournisseur pourra changer sans toucher aux applications.
   commune `require_authenticated`. Sans connexion, une page renvoie vers le
   formulaire de connexion et une API répond `401` en JSON.
 
-**Les exports de Fabtrack restent publics.** `/export` et
-`/api/history/export` font partie de la lecture : ils ne demandent aucune
-connexion et ne figurent pas dans la liste des actions à connexion. Ce n'est
-pas un oubli. Ne pas les y ajouter sans rouvrir ce contrat.
+**Un seul export public : Fabtrack.** `/export` et `/api/history/export` font
+partie de la lecture : ils ne demandent aucune connexion et ne figurent pas
+dans la liste des actions à connexion. Ce n'est pas un oubli. Ne pas les y
+ajouter sans rouvrir ce contrat.
+
+Tous les autres exports restent réservés à l'administrateur : les exports CSV,
+les statistiques et l'export de la tournée de PretGo (`/export*`,
+`/statistiques/export`, `/tournee/etablissement/export`), et les exports de
+rapports, de master et de snapshot de FabInventory. Lire une page publique
+n'ouvre jamais l'export de ses données. Un poste de comptoir n'ouvre aucun
+export.
 
 ### Qui a fait quoi
 
