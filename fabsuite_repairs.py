@@ -10,6 +10,7 @@ n'apparait qu'une fois, entre parentheses, dans la cause du premier probleme.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 APP_LABELS = {
@@ -34,6 +35,9 @@ DISK_MIN_FREE_BYTES = 2 * 1024**3
 DISK_MIN_FREE_RATIO = 0.10
 BOOT_UPTIME_DAYS = 30
 RESTART_POLICIES = ("always", "unless-stopped")
+# Meme seuil que `FABSUITE_BACKUP_MAX_AGE_DAYS` et `BACKUP_STALE_DAYS`.
+# Le backend transmet la valeur configuree ; ce repli ne sert qu'aux tests.
+BACKUP_STALE_DAYS = 7
 
 
 def format_bytes(octets: int | float | None) -> str:
@@ -271,6 +275,167 @@ def _app_problems(
             )
         )
     return problemes
+
+
+def _date_fr(valeur: str, avec_heure: bool = False) -> str:
+    """Date lisible en francais, sans recopier une date ISO brute."""
+    texte = str(valeur or "").strip()
+    if not texte:
+        return ""
+    try:
+        date = datetime.fromisoformat(texte.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if avec_heure and ("T" in texte or " " in texte):
+        return date.strftime("%d/%m/%Y à %H:%M")
+    return date.strftime("%d/%m/%Y")
+
+
+def _backup_date(backup: dict[str, Any]) -> str:
+    """Date du dernier snapshot valide, lue dans son nom si besoin."""
+    label = _date_fr(str(backup.get("last") or ""))
+    if label:
+        return label
+    nom = str(backup.get("last_name") or "")
+    if nom.startswith("suite-") and len(nom) >= 16:
+        return _date_fr(nom[6:16])
+    return ""
+
+
+def _backup_reason(detail: str) -> str:
+    """Traduit le detail technique du marqueur en une phrase simple."""
+    texte = str(detail or "").strip()
+    bas = texte.lower()
+    if "dossier de sauvegarde" in bas:
+        return "le dossier de sauvegarde n'est pas accessible."
+    if "precheck" in bas or "data safety" in bas:
+        return "le contrôle de sécurité des données a échoué."
+    if "suite_backup.py" in bas or "introuvable" in bas:
+        return "le programme de sauvegarde est introuvable sur le serveur."
+    if "snapshot invalide" in bas or "invalide" in bas:
+        return "la sauvegarde créée n'a pas pu être vérifiée."
+    if "espace" in bas or "disque" in bas or "no space" in bas:
+        return "le disque du serveur n'a plus assez de place."
+    if "permission" in bas or "droits" in bas:
+        return "le serveur n'a pas les droits d'écrire la sauvegarde."
+    if texte:
+        return "la sauvegarde n'a pas abouti."
+    return "la sauvegarde n'a pas abouti."
+
+
+def _backup_problems(backup: dict[str, Any]) -> list[dict[str, Any]]:
+    """Une seule alerte de sauvegarde, la plus utile, jamais une boucle."""
+    if not backup or backup.get("error") or backup.get("acknowledged"):
+        return []
+    try:
+        snapshots = int(backup.get("snapshots") or 0)
+        invalid = int(backup.get("invalid") or 0)
+    except (TypeError, ValueError):
+        return []
+
+    if snapshots <= 0:
+        return [
+            _problem(
+                "backup-none",
+                "info",
+                20,
+                "Aucune sauvegarde n'a encore été faite.",
+                "Ce serveur est nouveau : il n'a pas encore de sauvegarde.",
+                (
+                    "Une panne ou une erreur ne pourrait pas être annulée. "
+                    "Ce n'est pas une panne du serveur."
+                ),
+                (
+                    "Je peux lancer une première sauvegarde maintenant. "
+                    "Rien n'est supprimé et aucun horaire n'est changé."
+                ),
+                repair="run-backup",
+                confirm="Lancer une première sauvegarde maintenant ?",
+            )
+        ]
+
+    failed = dict(backup.get("failed") or {})
+    broken_since = str(backup.get("broken_since") or "").strip()
+    if failed or broken_since:
+        date = _date_fr(str(failed.get("date") or broken_since), avec_heure=True)
+        raison = _backup_reason(str(failed.get("detail") or ""))
+        cause = f"Le {date} : {raison}" if date else raison.capitalize()
+        return [
+            _problem(
+                "backup-failed",
+                "blocked",
+                80,
+                "La dernière sauvegarde a échoué.",
+                cause,
+                (
+                    "Sans sauvegarde récente, une panne ou une erreur ne peut pas "
+                    "être annulée."
+                ),
+                (
+                    "Je peux relancer une sauvegarde maintenant. Le mode avancé "
+                    "montre le journal complet. Je ne supprime ni ne restaure rien."
+                ),
+                repair="run-backup",
+                confirm="Relancer une sauvegarde maintenant ?",
+                details=["Le mode avancé, onglet Sauvegardes, donne le détail."],
+            )
+        ]
+
+    if invalid > 0:
+        return [
+            _problem(
+                "backup-broken",
+                "attention",
+                66,
+                "Une sauvegarde est cassée.",
+                (
+                    f"{invalid} sauvegarde{'s' if invalid > 1 else ''} ne peu"
+                    f"{'vent' if invalid > 1 else 't'} pas être lue{'s' if invalid > 1 else ''}."
+                ),
+                "Elle ne pourrait pas être utilisée pour remettre le serveur en état.",
+                (
+                    "Ouvre le mode avancé, onglet Sauvegardes, pour vérifier ou "
+                    "mettre de côté. Je ne supprime rien tout seul."
+                ),
+            )
+        ]
+
+    try:
+        age = float(backup.get("age_days"))
+    except (TypeError, ValueError):
+        age = None
+    try:
+        seuil = int(backup.get("max_age_days") or BACKUP_STALE_DAYS)
+    except (TypeError, ValueError):
+        seuil = BACKUP_STALE_DAYS
+    if age is not None and age > seuil:
+        jours = int(age)
+        date = _backup_date(backup)
+        cause = (
+            f"La dernière sauvegarde date du {date} : {jours} jours."
+            if date
+            else f"La dernière sauvegarde date de {jours} jours."
+        )
+        return [
+            _problem(
+                "backup-stale",
+                "attention",
+                64,
+                "La dernière sauvegarde est trop vieille.",
+                cause,
+                (
+                    "Une panne récente ne pourrait pas être annulée. Le seuil est "
+                    f"de {seuil} jours."
+                ),
+                (
+                    "Je peux lancer une sauvegarde maintenant. Rien n'est supprimé "
+                    "et aucun horaire n'est changé."
+                ),
+                repair="run-backup",
+                confirm="Lancer une sauvegarde maintenant ?",
+            )
+        ]
+    return []
 
 
 def _disk_problem(disk: dict[str, Any]) -> list[dict[str, Any]]:
@@ -735,6 +900,7 @@ def build_repair_report(
     cert = dict(observations.get("certificate") or {})
     temps = dict(observations.get("time") or {})
     pronote = dict(observations.get("pronote") or {})
+    backup = dict(observations.get("backup") or {})
     uptime = observations.get("uptime_days")
     try:
         uptime_days = float(uptime) if uptime is not None else None
@@ -747,6 +913,7 @@ def build_repair_report(
     problemes.extend(_certificate_problems(cert, deja))
     problemes.extend(_time_problems(temps, deja))
     problemes.extend(_pronote_problems(pronote, deja))
+    problemes.extend(_backup_problems(backup))
     problemes.extend(_disk_problem(disk))
     port_problemes = _port_problems(port_conflicts, deja)
     problemes.extend(port_problemes)

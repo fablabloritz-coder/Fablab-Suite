@@ -9,6 +9,7 @@ Deux familles de tests :
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -530,6 +531,146 @@ class AccesEtHeureTest(unittest.TestCase):
         self.assertIn("Rien à faire sur le serveur", principal["action"])
         self.assertEqual(rapport["auto_actions"], [])
 
+    def test_sauvegarde_en_echec_passe_avant_un_disque_plein(self):
+        rapport = build_repair_report(
+            _observations(
+                backup={
+                    "snapshots": 3,
+                    "valid": 3,
+                    "invalid": 0,
+                    "last": "/home/fablab/backups/suite-2026-12-10-033000",
+                    "age_days": 2,
+                    "failed": {
+                        "date": "2026-12-12T03:30:00",
+                        "code": "1",
+                        "detail": "dossier de sauvegarde inaccessible",
+                    },
+                },
+                disk={"free_bytes": 1 * 1024**3, "total_bytes": 100 * 1024**3},
+            )
+        )
+
+        self.assertEqual(rapport["main"]["id"], "backup-failed")
+        self.assertEqual(rapport["main"]["severity"], "blocked")
+        self.assertIn("12/12/2026", rapport["main"]["cause"])
+        self.assertIn("dossier de sauvegarde", rapport["main"]["cause"])
+        self.assertIn("disk-full", [p["id"] for p in rapport["others"]])
+
+    def test_un_acces_casse_passe_avant_une_sauvegarde_en_echec(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["203.0.113.9"], resolves_here=False
+                ),
+                backup={
+                    "snapshots": 3,
+                    "valid": 3,
+                    "invalid": 0,
+                    "failed": {
+                        "date": "2026-12-12T03:30:00",
+                        "code": "1",
+                        "detail": "snapshot invalide",
+                    },
+                },
+            )
+        )
+
+        self.assertEqual(rapport["main"]["id"], "domain-other-address")
+        self.assertIn("backup-failed", [p["id"] for p in rapport["others"]])
+
+    def test_sauvegarde_trop_vieille_dit_la_date_et_le_seuil(self):
+        rapport = build_repair_report(
+            _observations(
+                backup={
+                    "snapshots": 3,
+                    "valid": 3,
+                    "invalid": 0,
+                    "last": "/home/fablab/backups/suite-2026-12-03-033000",
+                    "last_name": "suite-2026-12-03-033000",
+                    "age_days": 9,
+                    "max_age_days": 7,
+                }
+            )
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "backup-stale")
+        self.assertEqual(principal["severity"], "attention")
+        self.assertIn("03/12/2026", principal["cause"])
+        self.assertIn("9 jours", principal["cause"])
+        self.assertIn("7 jours", principal["consequence"])
+        self.assertEqual(principal["repair"], "run-backup")
+
+    def test_aucune_sauvegarde_est_une_information_avec_une_proposition(self):
+        rapport = build_repair_report(
+            _observations(
+                backup={"snapshots": 0, "valid": 0, "invalid": 0, "last": ""}
+            )
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "backup-none")
+        self.assertEqual(principal["severity"], "info")
+        self.assertIn("pas une panne", principal["consequence"])
+        self.assertEqual(principal["repair"], "run-backup")
+        self.assertIn("première sauvegarde", principal["confirm"])
+
+    def test_sauvegarde_cassee_renvoie_au_mode_avance_sans_action(self):
+        rapport = build_repair_report(
+            _observations(
+                backup={
+                    "snapshots": 3,
+                    "valid": 2,
+                    "invalid": 1,
+                    "last": "/home/fablab/backups/suite-2026-12-10-033000",
+                    "age_days": 2,
+                }
+            )
+        )
+
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "backup-broken")
+        self.assertEqual(principal["repair"], "")
+        self.assertIn("mode avancé", principal["action"])
+        self.assertIn("Je ne supprime rien", principal["action"])
+
+    def test_une_alerte_deja_vue_ne_revient_pas(self):
+        backup = {
+            "snapshots": 3,
+            "valid": 3,
+            "invalid": 0,
+            "failed": {
+                "date": "2026-12-12T03:30:00",
+                "code": "1",
+                "detail": "dossier de sauvegarde inaccessible",
+            },
+            "acknowledged": True,
+        }
+        rapport = build_repair_report(_observations(backup=backup))
+
+        self.assertEqual(rapport["problems"], [])
+
+    def test_le_detail_technique_n_est_jamais_recopie(self):
+        rapport = build_repair_report(
+            _observations(
+                backup={
+                    "snapshots": 3,
+                    "valid": 3,
+                    "invalid": 0,
+                    "failed": {
+                        "date": "2026-12-12T03:30:00",
+                        "code": "1",
+                        "detail": "password=secret token=abc /srv/interne",
+                    },
+                }
+            )
+        )
+
+        texte = json.dumps(rapport, ensure_ascii=False)
+        self.assertNotIn("secret", texte)
+        self.assertNotIn("token=abc", texte)
+        self.assertNotIn("/srv/interne", texte)
+
     def test_un_acces_casse_passe_avant_un_disque_plein(self):
         rapport = build_repair_report(
             _observations(
@@ -644,6 +785,194 @@ class BackendRepairTest(unittest.TestCase):
         self.assertEqual(self.appels, ["fabsuite-fabtrack-1"])
         self.assertEqual(rapport["state"], "ok")
         self.assertEqual(rapport["problems"], [])
+
+    def test_lecture_du_marqueur_de_sauvegarde_en_echec(self):
+        self.backend._maintenance_backup = lambda remote_dir: {
+            "snapshots": 3,
+            "valid": 3,
+            "invalid": 0,
+            "root": "/home/fablab/backups",
+            "last": "/home/fablab/backups/suite-2026-12-10-033000",
+            "age_days": 2,
+        }
+        self.backend._exec_remote_capture = lambda *args, **kwargs: (
+            0,
+            "ECHEC 2026-12-12T03:30:00+01:00 code 1 - dossier de sauvegarde inaccessible\n",
+        )
+
+        etat = self.backend._repair_backup("/home/fablab/fablab-suite", {})
+
+        self.assertEqual(etat["failed"]["date"], "2026-12-12T03:30:00+01:00")
+        self.assertEqual(etat["failed"]["code"], "1")
+        self.assertIn("dossier de sauvegarde", etat["failed"]["detail"])
+        self.assertEqual(etat["max_age_days"], 7)
+
+    def test_relance_de_sauvegarde_reussie_est_journalisee(self):
+        appels = []
+        self.backend._run_helper_action_capture = lambda action: (
+            appels.append(action) or (0, "[backup] snapshot valide")
+        )
+
+        ok, message = self.backend._repair_run_backup({})
+
+        self.assertTrue(ok)
+        self.assertEqual(appels, ["backup"])
+        self.assertIn("créée et vérifiée", message)
+        self.assertTrue(any("[réparation]" in ligne for ligne in self.logs))
+
+    def test_relance_de_sauvegarde_echouee_ne_boucle_pas(self):
+        appels = []
+        self.backend._run_helper_action_capture = lambda action: (
+            appels.append(action) or (1, "[backup] ERREUR: disque plein")
+        )
+
+        ok, message = self.backend._repair_run_backup({})
+
+        self.assertFalse(ok)
+        self.assertEqual(appels, ["backup"])
+        self.assertIn("disque plein", message)
+
+    def test_action_run_backup_est_acceptee(self):
+        avant = _observations(
+            backup={"snapshots": 0, "valid": 0, "invalid": 0, "last": ""}
+        )
+        apres = _observations(
+            backup={
+                "snapshots": 1,
+                "valid": 1,
+                "invalid": 0,
+                "last": "/home/fablab/backups/suite-2026-12-12-033000",
+                "age_days": 0,
+            }
+        )
+        lectures = iter([avant, apres, apres])
+        self.backend._repair_observations = lambda: next(lectures)
+        self.backend._repair_run_backup = lambda obs: (
+            True,
+            "La sauvegarde a été créée et vérifiée.",
+        )
+
+        rapport = self.backend.simple_repair_action("run-backup")
+
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(rapport["repaired"][0]["kind"], "backup")
+
+    def test_enregistrement_sans_alerte_efface_les_cibles(self):
+        enregistre = []
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True, "saved": valeurs}
+        )
+        self.backend.health_set_timer = lambda service, heure: {
+            "ok": True,
+            "calendar": f"*-*-* {heure}:00",
+        }
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": False,
+                "channel": "discord",
+                "webhook": "https://discord.com/api/webhooks/123/secret",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(enregistre[0]["FABSUITE_NOTIFY_WEBHOOK_URL"], "")
+        self.assertEqual(enregistre[0]["FABSUITE_NOTIFY_EMAIL"], "")
+        self.assertEqual(enregistre[0]["FABSUITE_NOTIFY_FORMAT"], "generic")
+
+    def test_webhook_discord_deja_enregistre_est_garde_si_le_champ_est_vide(self):
+        enregistre = []
+        self.backend.notify_status = lambda: {
+            "webhook": True,
+            "email": False,
+            "format": "discord",
+        }
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True, "saved": valeurs}
+        )
+        self.backend.health_set_timer = lambda service, heure: {
+            "ok": True,
+            "calendar": f"*-*-* {heure}:00",
+        }
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": True,
+                "channel": "discord",
+                "webhook": "",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        self.assertTrue(resultat["ok"])
+        self.assertNotIn("FABSUITE_NOTIFY_WEBHOOK_URL", enregistre[0])
+        self.assertEqual(enregistre[0]["FABSUITE_NOTIFY_FORMAT"], "discord")
+
+    def test_enregistrement_ne_journalise_aucun_secret(self):
+        self.backend.notify_status = lambda: {
+            "webhook": True,
+            "email": False,
+            "format": "discord",
+        }
+        self.backend.health_save_env = lambda valeurs: {"ok": True, "saved": valeurs}
+        self.backend.health_set_timer = lambda service, heure: {
+            "ok": True,
+            "calendar": f"*-*-* {heure}:00",
+        }
+
+        self.backend.simple_save_backup_settings(
+            {
+                "enabled": True,
+                "channel": "discord",
+                "webhook": "https://discord.com/api/webhooks/123/secret",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        journal = " ".join(self.logs)
+        self.assertNotIn("discord.com", journal)
+        self.assertNotIn("secret", journal)
+
+    def test_webhook_invalide_est_refuse_avant_toute_ecriture(self):
+        enregistre = []
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True}
+        )
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": True,
+                "channel": "discord",
+                "webhook": "pas une adresse",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        self.assertIn("URL de webhook invalide", resultat["error"])
+        self.assertEqual(enregistre, [])
+
+    def test_heure_invalide_ne_modifie_rien(self):
+        enregistre = []
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True}
+        )
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": False,
+                "channel": "none",
+                "backup_time": "25:00",
+                "verify_time": "04:30",
+            }
+        )
+
+        self.assertIn("Heure de sauvegarde invalide", resultat["error"])
+        self.assertEqual(enregistre, [])
 
     def test_lecture_du_routeur_du_domaine(self):
         self.backend._exec_remote_capture = lambda *args, **kwargs: (
@@ -1050,7 +1379,106 @@ class BackendRepairTest(unittest.TestCase):
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVER = ROOT / "tests" / "js" / "simple_repair_check.js"
+BACKUP_DRIVER = ROOT / "tests" / "js" / "simple_backup_check.js"
+HTML = ROOT / "web" / "index.html"
+CSS = ROOT / "web" / "css" / "app.css"
 NODE = shutil.which("node")
+
+
+class AlertesSauvegardeMarkupTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.css = CSS.read_text(encoding="utf-8")
+
+    def test_section_avec_case_decochee_et_trois_choix(self):
+        debut = self.html.index('id="simpleBackupAlerts"')
+        fin = self.html.index('id="simpleAlert"', debut)
+        bloc = self.html[debut:fin]
+
+        self.assertIn('id="simpleNotifyEnabled"', bloc)
+        self.assertNotIn('id="simpleNotifyEnabled" checked', bloc)
+        self.assertEqual(
+            re.findall(r'name="simpleNotifyChannel" value="([^"]+)"', bloc),
+            ["discord", "email", "none"],
+        )
+        self.assertIn('id="simpleNotifyPreview"', bloc)
+        self.assertIn('id="simpleNotifyTest"', bloc)
+        self.assertIn('id="simpleBackupTime"', bloc)
+        self.assertIn('id="simpleVerifyTime"', bloc)
+        self.assertIn('id="simpleBackupSave"', bloc)
+
+    def test_css_de_la_section(self):
+        self.assertIn(".simple-backup-alerts {", self.css)
+        self.assertIn(".simple-backup-preview", self.css)
+        self.assertIn(".simple-backup-hours-row", self.css)
+
+
+@unittest.skipUnless(NODE, "node introuvable : test des alertes ignore")
+class AlertesSauvegardeJsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        proc = subprocess.run(
+            [NODE, str(BACKUP_DRIVER), str(ROOT / "web" / "js" / "app.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+        if proc.returncode != 0:
+            raise AssertionError(
+                "le pilote JS des alertes a echoue (code %s) :\n%s"
+                % (proc.returncode, proc.stderr)
+            )
+        cls.mesures = json.loads(proc.stdout)["scenarios"]
+
+    def test_case_decochee_par_defaut(self):
+        mesure = self.mesures["defaut"]
+        self.assertFalse(mesure["cochee"])
+        self.assertEqual(mesure["canal"], "none")
+        # Les trois choix restent visibles pour que l'utilisateur sache ce
+        # qu'il pourra choisir ; seule la case est decochee.
+        self.assertFalse(mesure["champsCaches"])
+        self.assertEqual(mesure["heureBackup"], "03:30")
+        self.assertEqual(mesure["heureVerify"], "04:30")
+
+    def test_webhook_discord_existant_est_affiche_avec_apercu(self):
+        mesure = self.mesures["discord"]
+        self.assertTrue(mesure["cochee"])
+        self.assertTrue(mesure["discord"])
+        self.assertTrue(mesure["champsVisibles"])
+        self.assertIn("déjà enregistré", mesure["placeholder"])
+        self.assertIn("la sauvegarde planifiee a echoue", mesure["apercu"])
+
+    def test_essai_reussi_dit_le_resultat(self):
+        mesure = self.mesures["essai_reussi"]
+        self.assertEqual(mesure["appels"], 1)
+        self.assertIn("envoyé", mesure["resultat"])
+        self.assertIn("HTTP 204", mesure["resultat"])
+        self.assertEqual(mesure["selection"]["FABSUITE_NOTIFY_FORMAT"], "discord")
+
+    def test_essai_refuse_dit_la_raison(self):
+        mesure = self.mesures["essai_refuse"]
+        self.assertIn("refusé", mesure["resultat"])
+        self.assertIn("HTTP 404", mesure["resultat"])
+        self.assertIn("webhook", mesure["resultat"].lower())
+
+    def test_aucun_envoi_quand_la_case_est_decochee(self):
+        mesure = self.mesures["sans_envoi"]
+        self.assertEqual(mesure["appels"], 0)
+        self.assertIn("rien n'a été envoyé", mesure["resultat"])
+
+    def test_enregistrement_sans_alerte_envoie_le_choix_none(self):
+        mesure = self.mesures["enregistrement_sans_alerte"]
+        self.assertFalse(mesure["payload"]["enabled"])
+        self.assertEqual(mesure["payload"]["channel"], "none")
+        self.assertIn("Aucune alerte", mesure["resultat"])
+
+    def test_heure_invalide_ne_part_pas_au_serveur(self):
+        mesure = self.mesures["heure_invalide"]
+        self.assertEqual(mesure["appels"], 0)
+        self.assertIn("invalide", mesure["resultat"])
 
 
 @unittest.skipUnless(NODE, "node introuvable : test du rendu ignore")
