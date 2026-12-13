@@ -12,8 +12,8 @@ def login_admin(client):
     """Ouvre une session administrateur dans le client de test.
 
     Le role est explicite : l'application est fail-closed et une session sans
-    role ou avec un role inconnu retombe sur technicien. Les tests du role
-    technicien passent par une vraie connexion (`test_admin_roles.py`).
+    role ou avec un role inconnu n'ouvre aucun droit. Les tests de connexion
+    passent par une vraie connexion (`test_admin_roles.py`).
     """
     epoch = 0
     chemin = os.environ.get("DB_PATH")

@@ -11,7 +11,7 @@ from reservations_logic import (
     find_reservation_conflicts_for_loan,
     parse_db_datetime,
 )
-from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
+from fabsuite_core.poste import auteur_trace
 from utils import (get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret,
                    appliquer_etat_materiel, normaliser_etat_materiel,
                    verifier_mot_de_passe_admin, TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
@@ -802,7 +802,7 @@ def detail_pret(pret_id):
 
 
 @bp.route('/pret/modifier/<int:pret_id>', methods=['GET', 'POST'])
-@require_poste_ou_admin
+@admin_required
 def modifier_pret(pret_id):
     conn = get_app_db()
 
@@ -932,7 +932,7 @@ def modifier_pret(pret_id):
 
 
 @bp.route('/pret/<int:pret_id>/prolonger', methods=['POST'])
-@require_poste_ou_admin
+@admin_required
 def prolonger_pret(pret_id):
     """Prolonge un prêt actif sans repasser par le formulaire de modification."""
     conn = get_app_db()

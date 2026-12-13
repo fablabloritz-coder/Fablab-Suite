@@ -1,8 +1,8 @@
 """Tests des postes de comptoir dans PretGo.
 
-Un poste déclaré ouvre les écritures réversibles (modification, prolongation)
-sans mot de passe, et sa révocation coupe l'accès à la requête suivante. La
-trace garde la clé stable (nom normalisé) et le nom tapé, tous les deux figés.
+Un poste déclaré ne modifie ni ne prolonge un prêt : ces actions restent
+réservées à l'administrateur. Le retour reste ouvert et sa trace garde la clé
+stable (nom normalisé) et le nom tapé, tous les deux figés.
 """
 
 import datetime
@@ -152,19 +152,22 @@ class PretComptoirTests(unittest.TestCase):
 
     # ── Révocation ───────────────────────────────────────────
 
-    def test_poste_revoque_perd_l_acces_a_la_requete_suivante(self):
+    def test_un_poste_declare_ne_modifie_pas_un_pret(self):
+        """Même déclaré, un poste ne touche pas à la modification d'un prêt."""
         self._activer()
+        self._declarer('Élodie Dupont')
         pret_id = self._inserer_pret(jours=7)
 
-        self.assertEqual(self._modifier(pret_id, jours='9').status_code, 302)
-        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
+        reponse = self._modifier(pret_id, jours='9')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('/admin/login', reponse.headers['Location'])
+        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 7)
 
         comptoir_admin.revoquer(self.comptoir, self.poste['id'])
-
         reponse = self._modifier(pret_id, jours='30')
         self.assertEqual(reponse.status_code, 302)
         self.assertIn('/admin/login', reponse.headers['Location'])
-        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 9)
+        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 7)
 
     def test_retour_trace_cle_nom_et_poste(self):
         self._activer()
@@ -188,23 +191,22 @@ class PretComptoirTests(unittest.TestCase):
         self.assertIn('/admin/login', reponse.headers['Location'])
         self.assertIsNotNone(self._pret(pret_id))
 
-    # ── Trace de modification ────────────────────────────────
+    # ── Modification et prolongation : administrateur seulement ──
 
-    def test_modification_trace_cle_nom_et_poste(self):
-        self._activer()
-        self.assertEqual(self._declarer('Élodie Dupont').status_code, 302)
+    def _login_admin(self):
+        with self.client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['must_change_password'] = False
+
+    def test_un_admin_modifie_un_pret(self):
+        self._login_admin()
         pret_id = self._inserer_pret(jours=7)
 
         self.assertEqual(self._modifier(pret_id, jours='10').status_code, 302)
-        pret = self._pret(pret_id)
-        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
-        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
-        self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
-        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+        self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 10)
 
-    def test_prolongation_trace_cle_nom_et_poste(self):
-        self._activer()
-        self._declarer('Élodie Dupont')
+    def test_un_admin_prolonge_un_pret(self):
+        self._login_admin()
         pret_id = self._inserer_pret(jours=7)
 
         reponse = self.client.post(
@@ -212,21 +214,19 @@ class PretComptoirTests(unittest.TestCase):
             data={'prolongation_type': 'jours', 'prolongation_jours': '21'},
         )
         self.assertEqual(reponse.status_code, 302)
-        pret = self._pret(pret_id)
-        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
-        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
-        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+        self.assertNotIn('/admin/login', reponse.headers['Location'])
+        self.assertIsNotNone(self._pret(pret_id)['date_retour_prevue'])
 
     def test_la_cle_reste_apres_changement_de_nom_affiche(self):
         self._activer()
         self._declarer('Élodie Dupont')
         premier = self._inserer_pret(jours=7)
-        self._modifier(premier, jours='10')
+        self.client.post(f'/retour/{premier}', data={})
 
         # Même personne, nom tapé autrement : même clé, nom affiché différent.
         self._declarer('Elodie  DUPONT')
         second = self._inserer_pret(jours=5)
-        self._modifier(second, jours='8')
+        self.client.post(f'/retour/{second}', data={})
 
         self.assertEqual(self._pret(premier)['modifie_par_cle'], 'elodie dupont')
         self.assertEqual(self._pret(second)['modifie_par_cle'], 'elodie dupont')
@@ -241,7 +241,9 @@ class PretComptoirTests(unittest.TestCase):
         self._declarer('Élodie Dupont')
         pret_id = self._inserer_pret()
 
-        self.assertEqual(self._modifier(pret_id, jours='9').status_code, 302)
+        reponse = self._modifier(pret_id, jours='9')
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('/admin/login', reponse.headers['Location'])
         with self.client.session_transaction() as session:
             self.assertNotIn('admin_logged_in', session)
         self.assertEqual(self.client.get('/admin').status_code, 302)

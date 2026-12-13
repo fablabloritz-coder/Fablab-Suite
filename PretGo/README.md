@@ -998,6 +998,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.35.0 — 2026-12-13
+
+#### Modification et prolongation réservées à l'administrateur
+
+- Créer un prêt et enregistrer un retour restent ouverts au comptoir, sans connexion.
+- Modifier, prolonger ou supprimer un prêt redevient une action d'administration ; les exports, les statistiques et la tournée aussi.
+
+---
+
 ### v1.34.0 — 2026-12-13
 
 #### Postes de comptoir

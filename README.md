@@ -611,7 +611,7 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes (admin/technicien) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes en base avec un rôle unique `admin` (migration 18 : les anciens comptes techniciens deviennent administrateurs) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
 

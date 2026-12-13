@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.42.2",
+      "date": "2026-12-13",
+      "title": "Réorganisation du tableau de bord réservée à l'administrateur",
+      "notes": [
+        "Déplacer une carte, réordonner les pages ou les liens et déplacer un widget de grille demandent une connexion administrateur.",
+        "La lecture du tableau de bord, des tuiles et du lanceur reste publique."
+      ]
+    },
+    {
       "version": "1.42.1",
       "date": "2026-12-13",
       "title": "Postes de comptoir : module partage",

@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.20.0",
+      "date": "2026-12-13",
+      "title": "Un seul rôle : administrateur",
+      "notes": [
+        "Le rôle technicien disparaît : les routes d'inventaire, les rapports et les exports demandent une connexion administrateur.",
+        "La migration 18 convertit les comptes techniciens existants en administrateurs ; un rôle vide ou inconnu est refusé.",
+        "La page Comptes crée des administrateurs et ne permet jamais d'agir sur le compte connecté."
+      ]
+    },
+    {
       "version": "2.19.4",
       "date": "2026-12-13",
       "title": "Postes de comptoir : module partage",

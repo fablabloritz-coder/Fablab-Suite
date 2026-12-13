@@ -4,6 +4,7 @@ Dashboard data, paramètres, thème, météo, GIF resolver, heure serveur
 """
 
 from flask import Blueprint, request, jsonify
+from fabsuite_core.auth import admin_required
 from models import get_db, get_theme, update_theme
 from planning import lire_planning, planning_configure
 from datetime import datetime, timedelta
@@ -285,6 +286,7 @@ def get_parametres():
 
 
 @bp.route('/api/parametres/<cle>', methods=['PUT'])
+@admin_required
 def update_parametre(cle):
     """Modifier un paramètre."""
     db = get_db()
@@ -515,6 +517,7 @@ def get_theme_config():
 
 
 @bp.route('/api/theme', methods=['PUT'])
+@admin_required
 def update_theme_config():
     """Met à jour le thème."""
     try:

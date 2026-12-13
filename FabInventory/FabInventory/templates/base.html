@@ -56,12 +56,8 @@
         <li class="nav-item"><a class="nav-link fi-lien {% if request.endpoint and request.endpoint.startswith('parc_reports') %}active{% endif %}" href="/rapports"><i class="bi bi-clipboard-data me-1"></i>Rapports parc</a></li>
       </ul>
       <ul class="navbar-nav ms-auto fi-compte">
-        {% if is_admin or is_technicien %}
-          {% if is_admin %}
+        {% if is_admin %}
           <li class="nav-item"><a class="nav-link fi-lien fi-admin" href="/admin/"><i class="bi bi-shield-lock me-1"></i>Admin</a></li>
-          {% else %}
-          <li class="nav-item"><span class="nav-link fi-lien fi-admin"><i class="bi bi-tools me-1"></i>Technicien</span></li>
-          {% endif %}
           <li class="nav-item dropdown">
             <a class="nav-link fi-avatar-lien dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Compte de {{ admin_name }}">
               <span class="fi-avatar" aria-hidden="true">{{ admin_initials }}</span>

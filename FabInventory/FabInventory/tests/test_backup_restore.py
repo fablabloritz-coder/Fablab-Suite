@@ -349,9 +349,9 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertIn("plus recente", restored.get_data(as_text=True))
         self.assertEqual(self._counts(), (1, 1))
 
-    def test_technicien_ne_peut_pas_sauvegarder_ni_restaurer(self):
+    def test_role_inconnu_ne_peut_pas_sauvegarder_ni_restaurer(self):
         with self.client.session_transaction() as session:
-            session["admin_role"] = "technicien"
+            session["admin_role"] = "inconnu"
 
         self.assertEqual(self.client.get("/admin/backup").status_code, 403)
         self.assertEqual(
