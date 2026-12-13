@@ -164,6 +164,7 @@ function set_connection_status(text, connected) {
     "status-dot " + (connected ? "text-success" : "text-danger");
   sshConnected = !!connected;
   refreshModeUI();
+  refreshSuiteAdminState();
   // Etats de la carte Sauvegarde : lecture des la connexion ; a la
   // deconnexion on repasse a inconnu, sans appel au backend (plus de cible).
   refreshBackupCardStates();
@@ -5908,8 +5909,151 @@ function applyBackendState(state) {
   refreshModeUI();
 }
 
+/* ─── Compte admin partage des cinq applications ─── */
+
+// Une seule carte, deux emplacements (mode simple et mode avance). Aucun
+// identifiant unique n'est duplique : tout passe par data-suite-admin.
+let suiteAdminInfo = { connected: false, sso: false };
+
+function suiteAdminCards() {
+  return Array.from(document.querySelectorAll("[data-suite-admin]"));
+}
+
+function renderSuiteAdmin() {
+  suiteAdminCards().forEach(carte => {
+    const note = carte.querySelector("[data-suite-admin-note]");
+    const bouton = carte.querySelector("[data-suite-admin-reset]");
+    if (note) {
+      note.textContent = suiteAdminInfo.sso
+        ? "Le SSO est actif : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
+        : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas.";
+    }
+    if (bouton) bouton.disabled = !sshConnected;
+  });
+}
+
+async function refreshSuiteAdminState() {
+  if (!sshConnected) {
+    suiteAdminInfo = { connected: false, sso: false };
+    renderSuiteAdmin();
+    return;
+  }
+  try {
+    const etat = await eel.suite_admin_state()();
+    if (etat && typeof etat === "object") {
+      suiteAdminInfo = {
+        connected: Boolean(etat.connected),
+        sso: Boolean(etat.sso),
+      };
+    }
+  } catch (e) {
+    suiteAdminInfo = { connected: false, sso: false };
+  }
+  renderSuiteAdmin();
+}
+
+function suiteAdminStatus(carte, texte, etat) {
+  const zone = carte.querySelector("[data-suite-admin-status]");
+  if (!zone) return;
+  zone.textContent = texte || "";
+  zone.className =
+    "suite-admin-status" + (etat ? " suite-admin-status--" + etat : "");
+}
+
+async function resetSuiteAdmin(carte) {
+  if (!carte) return;
+  const bouton = carte.querySelector("[data-suite-admin-reset]");
+  const zoneMotDePasse = carte.querySelector("[data-suite-admin-password]");
+  const valeur = carte.querySelector("[data-suite-admin-value]");
+  if (zoneMotDePasse) zoneMotDePasse.classList.add("d-none");
+  if (valeur) valeur.value = "";
+  if (!sshConnected) {
+    suiteAdminStatus(
+      carte,
+      "Connecte-toi au serveur pour changer le compte admin.",
+      "ko"
+    );
+    return;
+  }
+  // Les deux montages (simple et santé) se bloquent ensemble : deux resets
+  // en parallèle perdraient le premier mot de passe.
+  const boutons = suiteAdminCards()
+    .map(el => el.querySelector("[data-suite-admin-reset]"))
+    .filter(Boolean);
+  boutons.forEach(el => {
+    el.disabled = true;
+  });
+  suiteAdminStatus(carte, "Je prépare le compte admin…", "");
+  let reponse;
+  try {
+    reponse = await eel.suite_admin_reset()();
+  } catch (e) {
+    reponse = {
+      ok: false,
+      error: "Le centre de contrôle n'a pas répondu : " + e,
+    };
+  }
+  boutons.forEach(el => {
+    el.disabled = !sshConnected;
+  });
+  if (bouton) bouton.disabled = !sshConnected;
+  if (!reponse || !reponse.ok) {
+    suiteAdminStatus(
+      carte,
+      "! " +
+        ((reponse && reponse.error) ||
+          "La réinitialisation n'a pas pu être faite.") +
+        (reponse && reponse.password
+          ? " Certaines applications ont déjà ce mot de passe : note-le avant de recommencer."
+          : ""),
+      "ko"
+    );
+    // Un échec partiel laisse un mot de passe sur certaines apps : le montrer
+    // une seule fois évite de les verrouiller.
+    if (reponse && reponse.password) {
+      if (valeur) valeur.value = reponse.password;
+      if (zoneMotDePasse) zoneMotDePasse.classList.remove("d-none");
+    }
+    return;
+  }
+  const libelles = {
+    fabhome: "FabHome",
+    fabtrack: "Fabtrack",
+    pretgo: "PretGo",
+    fabboard: "FabBoard",
+    fabinventory: "FabInventory",
+  };
+  const noms = (reponse.apps || [])
+    .map(app => libelles[app.app] || app.app)
+    .filter(Boolean);
+  suiteAdminStatus(
+    carte,
+    "✓ C'est fait" +
+      (noms.length ? " pour " + noms.join(", ") : "") +
+      ". Les sessions ouvertes sont fermées : il faut se reconnecter.",
+    "ok"
+  );
+  if (valeur) valeur.value = reponse.password || "";
+  if (zoneMotDePasse && reponse.password) {
+    zoneMotDePasse.classList.remove("d-none");
+  }
+  refreshSuiteAdminState();
+}
+
+function initSuiteAdmin() {
+  suiteAdminCards().forEach(carte => {
+    const bouton = carte.querySelector("[data-suite-admin-reset]");
+    if (bouton) {
+      bouton.addEventListener("click", () => resetSuiteAdmin(carte));
+    }
+  });
+  renderSuiteAdmin();
+  refreshSuiteAdminState();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   simpleNotifyInit();
+  initSuiteAdmin();
 
   // Chargement de l'etat Python sans bloquer l'initialisation : les boutons
   // restent utilisables meme si le backend repond lentement ou pas du tout.

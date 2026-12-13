@@ -244,6 +244,197 @@ class JsonResetTest(unittest.TestCase):
         self.assertIn("--show-password", erreur)
 
 
+class CinqBasesTest(unittest.TestCase):
+    """Un seul geste pour les cinq apps, memes dossiers que le compose."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.ancien_hash = generate_password_hash("ancien-pass")
+        self.dirs = {}
+        for app, rel in (
+            ("fabhome", "FabHome/data"),
+            ("fabtrack", "Fabtrack/docker-data/data"),
+            ("pretgo", "PretGo/docker-data/data"),
+            ("fabboard", "FabBoard/docker-data/data"),
+        ):
+            dossier = self.root / rel
+            dossier.mkdir(parents=True)
+            (dossier / "admin_auth.json").write_text(
+                json.dumps(
+                    {
+                        "username": "admin",
+                        "password_hash": self.ancien_hash,
+                        "must_change_password": False,
+                        "session_version": 1,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.dirs[app] = dossier
+        self.inv_dir = self.root / "FabInventory/docker-data/data"
+        self.inv_dir.mkdir(parents=True)
+        self.db_path = self.inv_dir / "fabinventory.db"
+        connexion = sqlite3.connect(self.db_path)
+        connexion.executescript(
+            """
+            CREATE TABLE admin_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1
+            );
+            CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+            CREATE TABLE materiels (id INTEGER PRIMARY KEY, nom TEXT);
+            INSERT INTO admin_users (username, password_hash) VALUES ('admin', 'ancien');
+            INSERT INTO app_meta (key, value) VALUES ('auth_epoch', '1');
+            INSERT INTO materiels (nom) VALUES ('Perceuse');
+            """
+        )
+        connexion.commit()
+        connexion.close()
+
+    def _args(self, *extra):
+        cartographie = ",".join(
+            f"{app}={dossier}" for app, dossier in self.dirs.items()
+        )
+        return [
+            "auth",
+            "reset",
+            "--app",
+            "all",
+            "--data-dirs",
+            cartographie,
+            "--yes",
+            "--json",
+            *extra,
+        ]
+
+    def _run(self, extra, stdin="nouveau-pass\n", env=None):
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch.dict(
+            os.environ, env or {}, clear=False
+        ), redirect_stdout(sortie), redirect_stderr(erreur):
+            code = suite_admin.main(self._args(*extra))
+        donnees = {}
+        if sortie.getvalue().strip():
+            donnees = json.loads(sortie.getvalue())
+        return code, donnees, erreur.getvalue()
+
+    def _env_fabinventory(self):
+        return {"FABINVENTORY_DB_PATH": str(self.db_path)}
+
+    def test_les_cinq_bases_recoivent_le_meme_mot_de_passe(self):
+        code, donnees, erreur = self._run(
+            ["--password-stdin"], env=self._env_fabinventory()
+        )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(donnees["errors"], [])
+        self.assertEqual(
+            sorted(resultat["app"] for resultat in donnees["results"]),
+            ["fabboard", "fabhome", "fabinventory", "fabtrack", "pretgo"],
+        )
+        for app, dossier in self.dirs.items():
+            contenu = json.loads(
+                (dossier / "admin_auth.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(
+                check_password_hash(contenu["password_hash"], "nouveau-pass"), app
+            )
+            self.assertEqual(contenu["session_version"], 2, app)
+            self.assertEqual(
+                len(list(dossier.glob("admin_auth.json.bak-*"))), 1, app
+            )
+
+        connexion = sqlite3.connect(self.db_path)
+        connexion.row_factory = sqlite3.Row
+        try:
+            compte = connexion.execute(
+                "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+            ).fetchone()
+            self.assertTrue(
+                check_password_hash(compte["password_hash"], "nouveau-pass")
+            )
+            meta = {
+                ligne["key"]: ligne["value"]
+                for ligne in connexion.execute("SELECT key, value FROM app_meta")
+            }
+            self.assertEqual(meta["auth_epoch"], "2")
+            self.assertEqual(
+                connexion.execute("SELECT COUNT(*) FROM materiels").fetchone()[0],
+                1,
+            )
+        finally:
+            connexion.close()
+
+    def test_reset_fonctionne_sans_application_demarree(self):
+        # Aucune commande n'est lancee : ce reset ne depend ni de Docker ni
+        # d'une application en marche, seulement des fichiers sur le disque.
+        with mock.patch("subprocess.run") as run, mock.patch(
+            "subprocess.Popen"
+        ) as popen:
+            code, donnees, erreur = self._run(
+                ["--password-stdin"], env=self._env_fabinventory()
+            )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(len(donnees["results"]), 5)
+        run.assert_not_called()
+        popen.assert_not_called()
+
+    def test_mot_de_passe_trop_court_refuse(self):
+        avant = {
+            app: (dossier / "admin_auth.json").read_bytes()
+            for app, dossier in self.dirs.items()
+        }
+
+        code, _, erreur = self._run(
+            ["--password-stdin"], stdin="12345\n", env=self._env_fabinventory()
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn(
+            f"au moins {suite_admin.MIN_PASSWORD_LENGTH} caracteres", erreur
+        )
+        for app, dossier in self.dirs.items():
+            self.assertEqual((dossier / "admin_auth.json").read_bytes(), avant[app])
+            self.assertEqual(list(dossier.glob("*.bak-*")), [])
+
+    def test_un_dossier_absent_est_une_erreur_pas_une_ecriture_ailleurs(self):
+        cartographie = ",".join(
+            f"{app}={dossier}"
+            for app, dossier in self.dirs.items()
+            if app != "fabboard"
+        )
+        sortie = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), mock.patch.dict(
+            os.environ, self._env_fabinventory(), clear=False
+        ), redirect_stdout(sortie):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "reset",
+                    "--app",
+                    "all",
+                    "--data-dirs",
+                    cartographie,
+                    "--yes",
+                    "--json",
+                    "--password-stdin",
+                ]
+            )
+
+        donnees = json.loads(sortie.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual([e["app"] for e in donnees["errors"]], ["fabboard"])
+        self.assertFalse(
+            (self.root / "FabBoard" / "data" / "admin_auth.json").exists()
+        )
+
+
 class FabInventoryResetTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-12-audit-socket-v35"
+HELPER_VERSION="2026-12-13-admin-compte-v36"
 
 usage() {
   cat <<'EOF'
@@ -111,6 +111,7 @@ Examples:
   ./fabsuite-ubuntu.sh report --target /media/sauvegardes
   ./fabsuite-ubuntu.sh reset-password --confirm
   ./fabsuite-ubuntu.sh reset-password --confirm --generate
+  ./fabsuite-ubuntu.sh reset-suite-admin --confirm
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
   ./fabsuite-ubuntu.sh logs Fabtrack
@@ -132,7 +133,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -4294,6 +4295,79 @@ run_reset_password() {
 }
 
 
+run_reset_suite_admin() {
+  require_cmd python3
+
+  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
+    echo "ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
+    return 1
+  fi
+
+  local admin_script="${INSTALL_DIR}/suite_admin.py"
+  if [[ ! -f "$admin_script" ]]; then
+    admin_script="${SCRIPT_DIR}/suite_admin.py"
+  fi
+  if [[ ! -f "$admin_script" ]]; then
+    echo "ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
+    return 1
+  fi
+
+  local entree app_name var_name raw_path valeur dossier dirs="" absents=""
+  for entree in \
+    "FabHome|FABHOME_DATA_PATH|./data" \
+    "Fabtrack|FABTRACK_DATA_PATH|./docker-data/data" \
+    "PretGo|PRETGO_DATA_PATH|./docker-data/data" \
+    "FabBoard|FABBOARD_DATA_PATH|./docker-data/data"; do
+    app_name="${entree%%|*}"
+    var_name="${entree#*|}"
+    var_name="${var_name%%|*}"
+    raw_path="${entree##*|}"
+    valeur="${!var_name:-$raw_path}"
+    dossier="$(resolve_bind_source_path "$app_name" "$valeur")"
+    if [[ -d "$dossier" ]]; then
+      dirs="${dirs}${app_name,,}=${dossier},"
+    else
+      absents="${absents}${app_name}, "
+    fi
+  done
+  dirs="${dirs%,}"
+
+  # FabInventory est une base SQLite : suite_admin la localise avec cette
+  # variable, même application arrêtée. Aucun autre moyen n'est deviné ici.
+  local inv_data=""
+  inv_data="$(resolve_bind_source_path "FabInventory" "${FABINVENTORY_DATA_PATH:-./docker-data/data}")"
+  if [[ ! -d "$inv_data" ]]; then
+    absents="${absents}FabInventory, "
+  fi
+
+  # Pre-vol : rien n'est ecrit si une app manque. Sinon les premieres apps
+  # seraient reinitialisees avec un mot de passe que personne ne verrait.
+  if [[ -n "$absents" || -z "$dirs" ]]; then
+    absents="${absents%, }"
+    echo "ERREUR: dossier de données absent pour ${absents:-aucune application}."
+    echo "Rien n'a été modifié. Lancez d'abord install, puis réessayez."
+    return 1
+  fi
+  export FABINVENTORY_DB_PATH="${inv_data}/fabinventory.db"
+
+  echo "[suite-admin] Compte admin partagé des cinq applications"
+  echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+
+  local sortie code=0
+  # Un seul mot de passe pour les cinq apps : il est généré une fois par
+  # suite_admin (--generate) et affiché une seule fois. `|| code=$?` est
+  # indispensable : sans lui, set -e coupe le script et le JSON deja ecrit
+  # (donc le mot de passe) ne serait jamais affiche.
+  sortie="$(python3 "$admin_script" auth reset --app all \
+    --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
+  if [[ $code -ne 0 ]]; then
+    echo "[suite-admin] Réinitialisation incomplète : lis les lignes ci-dessus."
+  fi
+  return "$code"
+}
+
 operation_lock_file() {
   if [[ -n "${FABSUITE_OPERATION_LOCK_FILE:-}" ]]; then
     printf '%s' "$FABSUITE_OPERATION_LOCK_FILE"
@@ -4732,6 +4806,9 @@ case "$ACTION" in
     ;;
   reset-password)
     run_reset_password
+    ;;
+  reset-suite-admin)
+    run_reset_suite_admin
     ;;
   install)
     run_install

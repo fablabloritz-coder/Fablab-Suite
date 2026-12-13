@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.40)
+# Captures — centre de contrôle (GUI 2.41)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -28,6 +28,8 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
+| `apres-compte-admin-simple-1440.png` | Après 2.41 : carte « Compte admin » en mode simple, après un clic, mot de passe affiché une seule fois dans une zone sélectionnable. |
+| `apres-compte-admin-avance-1440.png` | Après 2.41 : la même carte en mode santé, avant le clic. L'avant est `apres-mode-simple-1440.png`, sans la carte. |
 | `apres-premier-ecran-choix-390.png` | Les deux choix sur téléphone. |
 | `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion, « Mot de passe » coché : la phrase dit qu'il sert une seule fois, puis la clé est créée pour ce poste. |
 | `apres-premier-ecran-connexion-cle-1440.png` | Le même écran, « Clé SSH » coché : le champ dit qu'il ne sert que si une clé existe déjà sur ce poste. |

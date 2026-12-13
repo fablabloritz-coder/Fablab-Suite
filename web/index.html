@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.40 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.41 &middot; 13/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -178,7 +178,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.40 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.41 &middot; 13/12/2026</span>
       </div>
     </header>
 
@@ -300,6 +300,22 @@
         <div class="simple-shortcut-actions">
           <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
           <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
+        </div>
+      </section>
+
+      <!-- Compte admin partage : un seul geste pour les cinq apps. Le mot de
+           passe s'affiche une fois, dans une zone selectionnable (aucun
+           presse-papiers JavaScript). -->
+      <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleSimple">
+        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte admin</h2>
+        <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
+        <p class="suite-admin-note" data-suite-admin-note></p>
+        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
+        <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
+        <div class="suite-admin-password d-none" data-suite-admin-password>
+          <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
+          <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
+          <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
         </div>
       </section>
 
@@ -461,7 +477,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.40</span>
+        <span class="badge bg-accent ms-auto">v2.41</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -517,6 +533,20 @@
               <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" data-health-action="configure-domaine" data-help="Ouvre la fenetre de configuration sur le champ « Domaine public des applications » et place le curseur dedans. Le domaine regle les adresses https:// des cinq applications.">Domaine public</button>
             </div>
           </div>
+
+          <!-- Compte admin partage : meme carte qu'en mode simple. -->
+          <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleAdvanced">
+            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte admin</h2>
+            <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
+            <p class="suite-admin-note" data-suite-admin-note></p>
+            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
+            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
+            <div class="suite-admin-password d-none" data-suite-admin-password>
+              <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
+              <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
+              <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+            </div>
+          </section>
 
           <div class="stat-grid">
             <div class="stat-card">

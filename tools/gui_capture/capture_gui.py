@@ -67,6 +67,12 @@ window.eel = new Proxy({}, {
       if (nom === "simple_save_backup_settings") {
         return Promise.resolve(window.__eelSave || {});
       }
+      if (nom === "suite_admin_state") {
+        return Promise.resolve(window.__eelSuiteAdminState || { connected: true, sso: false });
+      }
+      if (nom === "suite_admin_reset") {
+        return Promise.resolve(window.__eelSuiteAdminReset || {});
+      }
       if (nom === "postes_list") {
         return Promise.resolve(window.__eelPostes || { postes: [] });
       }

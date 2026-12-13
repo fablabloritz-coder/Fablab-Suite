@@ -777,6 +777,14 @@ class FabSuiteBackend:
             return self.simple_repair_action(action, app_id, problem_id)
 
         @eel.expose
+        def suite_admin_state():
+            return self.suite_admin_state()
+
+        @eel.expose
+        def suite_admin_reset():
+            return self.suite_admin_reset()
+
+        @eel.expose
         def action_health_restart_container(name):
             self.action_health_restart_container(name)
 
@@ -4757,6 +4765,159 @@ exit 0
             self._show_ssh_only_info("Sauvegarde de la suite")
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
+
+    def suite_admin_state(self):
+        """Ce que la carte « Compte admin » doit dire, sans aucun secret."""
+        connected = False
+        try:
+            self._require_connection()
+            connected = True
+        except (NonConnecte, ConnexionSSHPerdue):
+            connected = False
+        sso = False
+        if connected:
+            try:
+                chemin = self._health_env_path(self._resolve_remote_dir())
+                code, sortie = self._exec_remote_capture(
+                    f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+                )
+                if code == 0:
+                    env = parse_env(sortie)
+                    sso = str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
+                        "1",
+                        "true",
+                        "oui",
+                        "yes",
+                        "on",
+                    )
+            except Exception:
+                sso = False
+        return {"connected": connected, "sso": bool(sso)}
+
+    @staticmethod
+    def _parse_suite_admin_output(sortie, code):
+        """Lit le JSON prefixe du helper, sans jamais journaliser le secret."""
+        marqueur = "[suite-admin] "
+        lignes = [
+            ligne[len(marqueur):]
+            for ligne in (sortie or "").splitlines()
+            if ligne.startswith(marqueur)
+        ]
+        donnees = {}
+        texte = "\n".join(lignes).strip()
+        # Le helper prefixe aussi ses phrases de suivi : le JSON commence au
+        # premier « { » et finit au dernier « } ».
+        debut = texte.find("{")
+        fin = texte.rfind("}")
+        if debut >= 0 and fin > debut:
+            texte = texte[debut : fin + 1]
+        if texte:
+            try:
+                donnees = json.loads(texte)
+            except (TypeError, ValueError):
+                donnees = {}
+        if not isinstance(donnees, dict):
+            donnees = {}
+        results = [r for r in donnees.get("results") or [] if isinstance(r, dict)]
+        errors = [e for e in donnees.get("errors") or [] if isinstance(e, dict)]
+        mot_de_passe = ""
+        for resultat in results:
+            valeur = str(resultat.get("password") or "")
+            if valeur:
+                mot_de_passe = valeur
+                break
+        apps = [
+            {
+                "app": str(resultat.get("app") or ""),
+                "version": resultat.get("session_version"),
+            }
+            for resultat in results
+        ]
+        ok = code == 0 and bool(results) and not errors
+        message = ""
+        if not ok:
+            if errors:
+                message = "\n".join(
+                    f"{e.get('app', '')} : {e.get('error', '')}".strip(" :")
+                    for e in errors
+                )
+            elif code != 0:
+                for ligne in (sortie or "").splitlines():
+                    haut = ligne.upper()
+                    if "ERREUR" in haut or "INCOMPL" in haut:
+                        message = ligne.strip()
+                        break
+                message = message or f"La commande a échoué (code {code})."
+            else:
+                message = (
+                    "Le serveur a répondu sans confirmer la modification ; "
+                    "vérifie l'état avant de réessayer."
+                )
+        # Le mot de passe est rendu même en échec partiel : certaines apps
+        # ont déjà ce mot de passe, il ne doit pas être perdu.
+        return {
+            "ok": ok,
+            "password": mot_de_passe,
+            "apps": apps,
+            "errors": errors,
+            "error": message,
+        }
+
+    def suite_admin_reset(self):
+        """Crée ou réinitialise le compte admin des cinq apps, d'un seul geste.
+
+        Le travail est fait par `suite_admin.py` sur le serveur, même quand les
+        applications sont arrêtées : aucun conteneur n'est touché ici. Le mot
+        de passe ne revient que dans cette réponse, jamais sur le disque du
+        poste et jamais dans le journal.
+        """
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "error": (
+                    "Connecte-toi au serveur (mode SSH) pour changer le compte "
+                    "admin."
+                ),
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "error": str(exc)}
+        # Un seul reset à la fois : deux clics perdraient le premier mot de
+        # passe, que personne ne verrait plus jamais.
+        if getattr(self, "_suite_admin_en_cours", False):
+            return {
+                "ok": False,
+                "error": (
+                    "La réinitialisation est déjà en cours. Attends la fin, puis "
+                    "réessaie."
+                ),
+            }
+        self._suite_admin_en_cours = True
+        try:
+            self._ensure_remote_helper_ready()
+            commande = self._helper_command(
+                "reset-suite-admin", extra_args=["--confirm", "--generate"]
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=300, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La réinitialisation n'a pas pu être faite : {exc}",
+            }
+        finally:
+            self._suite_admin_en_cours = False
+        resultat = self._parse_suite_admin_output(sortie, code)
+        self._log(
+            "Compte admin des cinq applications réinitialisé."
+            if resultat["ok"]
+            else "Réinitialisation du compte admin en échec."
+        )
+        return resultat
 
     def action_reset_pretgo_password(
         self, mode, password="", password_confirm="", confirmation=""

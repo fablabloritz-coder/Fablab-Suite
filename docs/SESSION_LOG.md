@@ -6,6 +6,65 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.41 : le compte admin des cinq apps depuis le centre de contrôle
+
+**Objectif** : créer ou réinitialiser le compte admin partagé des cinq apps
+depuis le centre de contrôle, sans terminal, même quand aucune app ne tourne.
+
+**Fait**
+- `suite_admin.py` : `MIN_PASSWORD_LENGTH = 6`, refus avant toute écriture
+  (aucune sauvegarde créée), et option `--data-dirs app=/dossier,…` pour viser
+  les vrais dossiers serveur (`FabHome/data`, les autres
+  `*/docker-data/data`). Un dossier absent est une erreur : jamais de
+  retombée sur `--root`, donc jamais d'écriture au mauvais endroit.
+- `fabsuite-ubuntu.sh` : action `reset-suite-admin` qui résout les quatre
+  dossiers JSON (`resolve_bind_source_path`), exporte `FABINVENTORY_DB_PATH`,
+  puis lance `suite_admin.py auth reset --app all --data-dirs … --generate
+  --show-password --json --yes`. Un seul mot de passe pour les cinq apps,
+  sortie JSON préfixée `[suite-admin] `.
+  - Pré-vol : si un dossier de données manque, refus **avant** la moindre
+    écriture. Sans cela, quatre apps changeaient de mot de passe et la
+    cinquième échouait : personne ne voyait le mot de passe.
+  - `|| code=$?` autour de la capture : `set -e` coupait le script dès que
+    `suite_admin.py` sortait en 1, et le JSON (donc le mot de passe) restait
+    invisible.
+- `HELPER_VERSION` -> `2026-12-13-admin-compte-v36` : sans ce bump, un serveur
+  déjà en v35 n'aurait jamais reçu l'action `reset-suite-admin`.
+- `fabsuite_ssh_gui.py` : un seul reset à la fois (`_suite_admin_en_cours`),
+  et le mot de passe est rendu même sur échec partiel (les apps déjà changées
+  restent accessibles).
+- `fabsuite_ssh_gui.py` : `suite_admin_state` (connexion + `FABSUITE_OIDC_ENABLED`),
+  `_parse_suite_admin_output` et `suite_admin_reset` (timeout 300 s,
+  `log_output=False`, aucun mot de passe journalisé ni gardé dans l'état).
+- `web/index.html` : carte « Compte admin » montée deux fois (mode simple et
+  santé), une seule initialisation. `web/js/app.js` : état, reset, phrases SSO
+  et local, succès vert « ✓ C'est fait pour FabHome, … Les sessions ouvertes
+  sont fermées : il faut se reconnecter. ». `web/css/app.css` : styles de la
+  carte.
+- Mot de passe affiché une seule fois dans une zone `readonly` :
+  « Sélectionne le texte, puis fais Ctrl+C ». Aucun presse-papiers JavaScript.
+- Tests : `CinqBasesTest` (cinq bases, même mot de passe, aucune commande
+  lancée, mot de passe court refusé, dossier absent = erreur),
+  `test_helper_reset_suite_admin.py` (le vrai bash sur une fausse
+  installation : cinq apps, refus avant écriture),
+  `test_ssh_gui_suite_admin.py` (commande du helper, parsing, mot de passe hors
+  journal, échec partiel, double clic, mode local refusé, SSO, carte dans les
+  deux modes, pas de `navigator.clipboard`), et `reset-suite-admin` dans la
+  table d'arguments du helper.
+- Captures : `apres-compte-admin-simple-1440.png` (mode simple, après le clic)
+  et `apres-compte-admin-avance-1440.png` (mode santé). L'avant est
+  `apres-mode-simple-1440.png`, sans la carte.
+- Version GUI 2.40 -> 2.41, cache du lanceur 42 -> 43.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai serveur : le reset cinq apps est vérifié en
+  local sur un faux dossier d'installation (bases JSON et SQLite), pas sur
+  `servlefchr`.
+- Le mode SSO est vérifié par le texte et l'état (`FABSUITE_OIDC_ENABLED`), pas
+  par une connexion OIDC réelle.
+
+---
+
 ## 2026-12-13 — GUI 2.40 : la suite en marche n'est plus une « ancienne installation »
 
 **Objectif** : le mode simple disait que les ports 3001, 5555, 5580 et 5590

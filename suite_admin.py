@@ -35,6 +35,9 @@ from pathlib import Path
 AUTH_FILENAME = "admin_auth.json"
 SALT_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 SALT_LENGTH = 16
+# Meme minimum que la carte du centre de controle : un mot de passe plus
+# court est refuse avant toute ecriture.
+MIN_PASSWORD_LENGTH = 6
 SCRYPT_N = 32768
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -93,6 +96,11 @@ def hash_password(password):
     """Produit ``scrypt:32768:8:1$<salt>$<hash>``, format vérifié par Werkzeug."""
     if not password:
         raise AdminCliError("Le mot de passe ne peut pas être vide.")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise AdminCliError(
+            f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} "
+            "caracteres."
+        )
     salt = "".join(secrets.choice(SALT_CHARS) for _ in range(SALT_LENGTH))
     hashed = hashlib.scrypt(
         password.encode("utf-8"),
@@ -534,6 +542,17 @@ def build_parser():
     )
     reset.add_argument("--dry-run", action="store_true", help="Ne rien écrire.")
     reset.add_argument(
+        "--data-dirs",
+        default="",
+        metavar="APP=DOSSIER,...",
+        help=(
+            "Dossiers reels des applications JSON, ex. "
+            "\"fabhome=/srv/fabsuite/FabHome/data,pretgo=/srv/fabsuite/PretGo/docker-data/data\". "
+            "Avec --app all : un dossier absent est une erreur, jamais une "
+            "retombee sur --root. FabInventory garde FABINVENTORY_DB_PATH."
+        ),
+    )
+    reset.add_argument(
         "--show-password",
         action="store_true",
         help="Avec --json, inclure le mot de passe généré.",
@@ -592,6 +611,35 @@ def _run_status(args):
     return 0 if not any(entry["error"] for entry in entries) else 1
 
 
+def _parse_data_dirs(value):
+    """« fabhome=/a,pretgo=/b » -> ``{app: Path}``. Erreur lisible sinon."""
+    mapping = {}
+    texte = str(value or "").strip()
+    if not texte:
+        return mapping
+    for morceau in texte.split(","):
+        morceau = morceau.strip()
+        if not morceau:
+            continue
+        app, separateur, chemin = morceau.partition("=")
+        app = app.strip().lower()
+        chemin = chemin.strip()
+        if not separateur or app not in APP_NAMES or not chemin:
+            raise AdminCliError(
+                f"--data-dirs attend « application=/dossier » : {morceau!r}."
+            )
+        if app == "fabinventory":
+            raise AdminCliError(
+                "--data-dirs ne s'applique pas a FabInventory (SQLite) ; "
+                "utilisez FABINVENTORY_DB_PATH."
+            )
+        dossier = Path(chemin).expanduser().resolve()
+        if not dossier.is_dir():
+            raise AdminCliError(f"{dossier} : dossier de donnees introuvable.")
+        mapping[app] = dossier
+    return mapping
+
+
 def _run_reset(args):
     if args.generate == args.password_stdin:
         raise AdminCliError("Choisir exactement --generate ou --password-stdin.")
@@ -611,6 +659,11 @@ def _run_reset(args):
             "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
             "utilisez FABINVENTORY_DB_PATH."
         )
+    dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
+    if dirs and args.data_dir:
+        raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
+    if dirs and args.app != "all":
+        raise AdminCliError("--data-dirs exige --app all.")
     if args.data_dir:
         data_path = Path(args.data_dir).expanduser().resolve()
         if not data_path.is_dir():
@@ -628,12 +681,33 @@ def _run_reset(args):
             password = generate_password()
         else:
             password = _read_stdin_password()
+        if password and len(password) < MIN_PASSWORD_LENGTH:
+            # Avant toute ecriture : aucune sauvegarde, aucun fichier touche.
+            raise AdminCliError(
+                f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} "
+                "caracteres."
+            )
 
     if args.app == "all" and not args.json and not args.dry_run:
         print("Applications concernées : " + ", ".join(apps))
     results = []
     errors = []
+    sans_dossier = set()
+    if dirs:
+        # Avec des dossiers explicites, aucune retombee sur --root : un app
+        # sans dossier est dite en erreur, jamais ecrite au mauvais endroit.
+        for app in apps:
+            if app != "fabinventory" and app not in dirs:
+                sans_dossier.add(app)
+                errors.append(
+                    {
+                        "app": app,
+                        "error": "dossier de donnees non fourni (--data-dirs).",
+                    }
+                )
     for app in apps:
+        if app in sans_dossier:
+            continue
         try:
             if app == "fabinventory":
                 result = _reset_fabinventory(
@@ -650,7 +724,7 @@ def _run_reset(args):
                     password,
                     args.force_change,
                     args.dry_run,
-                    args.data_dir,
+                    dirs.get(app, args.data_dir),
                 )
             if not args.dry_run and args.generate and not args.json:
                 result["password"] = password
