@@ -1,6 +1,7 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
 import base64
+import ipaddress
 import json
 import importlib
 import os
@@ -8962,10 +8963,19 @@ exit 0
         )
         if code != 0:
             return ""
-        for morceau in reversed(sortie.split()):
-            morceau = morceau.strip()
-            if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", morceau):
-                return morceau
+        for ligne in sortie.splitlines():
+            morceau = ligne.strip()
+            if not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", morceau):
+                continue
+            try:
+                adresse = ipaddress.ip_address(morceau)
+            except ValueError:
+                continue
+            # Une page d'erreur, un portail captif ou une adresse privée ne
+            # doivent jamais servir de preuve : mieux vaut ne rien affirmer.
+            if adresse.is_private or adresse.is_loopback or adresse.is_reserved:
+                continue
+            return morceau
         return ""
 
     def _repair_dns(self, noms):

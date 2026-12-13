@@ -1710,6 +1710,13 @@ class RenduRepairJsTest(unittest.TestCase):
         self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 
+    def test_une_information_ne_peint_pas_l_encart_en_rouge(self):
+        mesure = self.mesures["encartInfo"]
+        self.assertIn("simple-status--ok", mesure["className"])
+        self.assertNotIn("simple-status--blocked", mesure["className"])
+        self.assertEqual(mesure["icone"], "✓")
+        self.assertEqual(mesure["texte"], "Tout va bien.")
+
 
 class DomaineResolutionTest(unittest.TestCase):
     """Le backend lit l'adresse publique et verifie aussi le sous-domaine."""

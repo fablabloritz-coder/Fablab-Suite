@@ -1764,10 +1764,23 @@ function renderSimpleStatus(analyse) {
     montrerAction = false;
   } else if (problemesRepair.length) {
     // Le bandeau de reparation porte deja la cause et l'action : l'encart
-    // d'etat reste un resume, sans recompter les memes problemes.
-    etat = lastRepairReport.state === "attention" ? "attention" : "blocked";
-    titre = "Un problème est signalé.";
-    hint = "La cause et l'action sont dans le bandeau ci-dessus.";
+    // d'etat reste un resume, sans recompter les memes problemes. Une simple
+    // information ne doit pas peindre l'ecran en rouge.
+    const bloquant = problemesRepair.some(p => p.severity === "blocked");
+    const aSurveiller = problemesRepair.some(p => p.severity === "attention");
+    if (bloquant) {
+      etat = "blocked";
+      titre = "Un problème est signalé.";
+      hint = "La cause et l'action sont dans le bandeau ci-dessus.";
+    } else if (aSurveiller) {
+      etat = "attention";
+      titre = "Un point à surveiller.";
+      hint = "La cause et l'action sont dans le bandeau ci-dessus.";
+    } else {
+      etat = "ok";
+      titre = "Tout va bien.";
+      hint = "Un point d'information est affiché ci-dessus.";
+    }
     montrerAction = false;
   } else if (analyse.state === "blocked") {
     // Un vrai probleme passe avant une mise a jour : on ne propose pas de
@@ -1802,7 +1815,10 @@ function renderSimpleStatus(analyse) {
   }
   let iconeTexte = analyse.icon;
   if (lastRepairReport) {
-    iconeTexte = lastRepairReport.error || problemesRepair.length ? "!" : "✓";
+    const inquietant =
+      lastRepairReport.error ||
+      problemesRepair.some(p => p.severity !== "info");
+    iconeTexte = inquietant ? "!" : "✓";
   }
   if (icone) icone.textContent = iconeTexte;
   if (texte) texte.textContent = titre;

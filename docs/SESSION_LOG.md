@@ -8,9 +8,10 @@ action imperative.
 
 ## 2026-12-13 — GUI 2.39 : le mot de passe est le choix normal
 
-**Objectif** : à la première connexion, Steven a cru qu'il devait fournir un
-fichier de clé privée alors que « Mot de passe » suffit. L'écran dit
-maintenant ce qui se passe, sans jargon.
+**Objectif** : deux corrections vues par Steven. À la première connexion, il a
+cru devoir fournir un fichier de clé privée alors que « Mot de passe » suffit.
+Et le mode simple criait « Le domaine pointe vers une autre adresse » alors
+que son serveur est derrière une box, ce qui est un montage normal.
 
 **Fait**
 - `web/index.html` : sous les deux options de « Connexion », une phrase
@@ -30,23 +31,54 @@ maintenant ce qui se passe, sans jargon.
   succès attend « Continuer » quand une phrase sur la clé s'affiche, pour
   qu'elle reste lisible.
 - `web/css/app.css` : style sobre de la phrase, en petit sous les options.
+- `fabsuite_ssh_gui.py` : `_repair_public_ip` lit l'adresse publique du serveur
+  depuis le serveur lui-même (`api.ipify.org`, puis `ifconfig.me`), et refuse
+  une adresse privée ou une page d'erreur. `_repair_dns` lit le domaine nu **et**
+  le sous-domaine `fabhome.<domaine>` en un seul appel. `_repair_domain` renvoie
+  l'adresse publique, `resolves_public`, `reaches_server` (adresse locale ou
+  publique), le sous-domaine et les deux noms vérifiés.
+- `fabsuite_repairs.py` : le domaine derrière une box n'est plus une alerte.
+  L'alerte bloquante ne reste que si le domaine ne résout vers rien, ou s'il
+  répond avec une adresse qui n'est ni l'adresse locale ni l'adresse publique.
+  Sans Internet, un seul point d'information : rien n'est affirmé. Un
+  sous-domaine qui mène ailleurs est signalé à part, en « à surveiller ».
+  Le détail dit toujours l'adresse locale, l'adresse publique, puis l'adresse
+  du domaine et du sous-domaine.
+- `web/js/app.js` : l'encart d'état ne passe plus en rouge pour une simple
+  information. Rouge = un point bloquant, orange = à surveiller, vert sinon.
 - Tests : `tests/test_first_run.py` (phrase permanente, aide des deux états,
-  trois messages de succès), `tests/js/first_run_check.js` aligné. Suite
-  racine : 1318 tests OK (5 ignorés), `ruff` OK, `node --check` OK. Le seul
-  échec est `test_suite_cleanup.test_chemin_hors_racine_est_refuse`, bloqué
-  par un fichier `/tmp/hors-racine.zip` d'un autre dossier de travail.
-- Captures : `apres-premier-ecran-connexion-1440.png` (mot de passe) et
-  `apres-premier-ecran-connexion-cle-1440.png` (clé SSH), plus le succès.
+  trois messages de succès), `tests/js/first_run_check.js` aligné. Pour le
+  domaine : cas NAT (IP publique différente de l'IP locale, pas d'alerte),
+  domaine réellement ailleurs (alerte juste, adresses comparées dans le
+  détail), serveur sans Internet (information, aucune alerte bloquante),
+  sous-domaine ailleurs, sous-domaine derrière la box, et lecture de l'adresse
+  publique sans Internet par le backend. Suite racine : 1363 tests OK
+  (5 ignorés), `ruff` OK, `node --check` OK. Le seul échec local est
+  `test_suite_cleanup.test_chemin_hors_racine_est_refuse`, bloqué par un
+  fichier `/tmp/hors-racine.zip` d'un autre dossier de travail. FabInventory :
+  53 modules OK.
+- Captures : `apres-premier-ecran-connexion-1440.png` (mot de passe),
+  `apres-premier-ecran-connexion-cle-1440.png` (clé SSH), le succès,
+  `apres-mode-simple-domaine-box-1440.png` (domaine derrière une box, écran
+  vert) et `apres-reparation-domaine-autre-adresse-1440.png` (alerte réelle
+  avec les trois adresses).
 - Version GUI 2.38 -> 2.39, cache du lanceur 40 -> 41.
 
 **Limite assumée**
 - Aucune connexion à un vrai serveur SSH : les captures viennent d'un faux
   `/eel.js` et les messages sont vérifiés par les tests du backend.
+- Aucune vraie box ni vrai serveur derrière un routeur : le NAT, l'adresse
+  publique et les résolutions DNS sont simulés dans les tests et les captures.
+- Derrière une box, le contrôle du certificat HTTPS reste sauté (il compare
+  encore l'adresse locale seule). Il ne bloque rien, mais il ne surveille pas
+  le certificat public dans ce montage : à traiter dans un lot séparé.
 
 **Reste à faire (Steven)**
 - Relancer le lanceur avec `-Update` (cache 41), puis regarder l'écran de
   connexion : la phrase sous les options, l'aide de « Clé SSH » et le message
   après une connexion en mot de passe.
+- Sur le serveur derrière la box, lancer une vérification du mode simple :
+  aucune alerte sur le domaine ne doit plus apparaître.
 
 
 ---
