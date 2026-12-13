@@ -407,6 +407,43 @@ REPAIR_PORT_ANCIENNE = {
     "journal": [],
     "counts": {"total": 1, "blocked": 1, "attention": 0},
 }
+REPAIR_PORT_SUITE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [
+        {
+            "id": "port-suite-running",
+            "severity": "info",
+            "title": (
+                "FabLab Suite est déjà installée et en marche sur les ports "
+                "3001, 5555, 5580 et 5590."
+            ),
+            "cause": "C'est la même installation que celle que je regarde.",
+            "consequence": (
+                "Rien n'est à réparer : les applications ont déjà leur place."
+            ),
+            "action": (
+                "Pour passer à la dernière version, ouvre « Mettre à jour la "
+                "suite » ci-dessous. Rien n'est arrêté."
+            ),
+            "auto": False,
+            "repair": "update-suite",
+            "confirm": "",
+            "command": "run_fabsuite_ssh.ps1 -Update",
+            "details": [
+                "FabHome : port 3001.",
+                "Fabtrack : port 5555.",
+                "Fabboard : port 5580.",
+                "FabInventory : port 5590.",
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 0},
+}
 REPAIR_PORT_AUTRE = {
     "ok": True,
     "state": "blocked",
@@ -949,6 +986,7 @@ REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
 REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
 REPAIR_MOTEUR_SANS_DROITS["main"] = REPAIR_MOTEUR_SANS_DROITS["problems"][0]
 REPAIR_PORT_ANCIENNE["main"] = REPAIR_PORT_ANCIENNE["problems"][0]
+REPAIR_PORT_SUITE["main"] = REPAIR_PORT_SUITE["problems"][0]
 REPAIR_PORT_AUTRE["main"] = REPAIR_PORT_AUTRE["problems"][0]
 REPAIR_PORT_INCONNU["main"] = REPAIR_PORT_INCONNU["problems"][0]
 REPAIR_DOMAINE_NON_REGLE["main"] = REPAIR_DOMAINE_NON_REGLE["problems"][0]
@@ -1685,6 +1723,7 @@ def main() -> int:
             (REPAIR_MOTEUR_INSTALLE, "apres-reparation-moteur-installe-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_MOTEUR_SANS_DROITS, "apres-reparation-moteur-sans-droits-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_ANCIENNE, "apres-reparation-port-ancienne-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PORT_SUITE, "apres-reparation-port-suite-en-marche-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_AUTRE, "apres-reparation-port-autre-decision-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_AUTRE_REPARE, "apres-reparation-port-autre-adresses-1440.png", 1440, 900, PLAN_PORT_4001, "#simpleAddresses"),
             (REPAIR_PORT_INCONNU, "apres-reparation-port-inconnu-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),

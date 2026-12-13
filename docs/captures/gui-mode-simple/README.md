@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.39)
+# Captures — centre de contrôle (GUI 2.40)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -69,7 +69,9 @@ figées, avec les mêmes textes que le backend.
 | `apres-reparation-plusieurs-390.png` | Les trois problèmes sur téléphone, un seul en grand. |
 | `apres-reparation-moteur-installe-1440.png` | Moteur absent : installation faite, bandeau vert « Réparé tout seul ». |
 | `apres-reparation-moteur-sans-droits-1440.png` | Moteur absent sans droits : la ligne exacte à lancer et le bouton « J'ai lancé la ligne, revérifier ». |
-| `apres-reparation-port-ancienne-1440.png` | Port tenu par une ancienne installation : le conteneur nommé, l'accord demandé avant l'arrêt. |
+| `apres-reparation-port-suite-en-marche-1440.png` | Port tenu par la suite inspectée : « FabLab Suite est déjà installée et en marche », encart vert, bouton « Mettre à jour la suite », aucun arrêt proposé. |
+| `avant-reparation-port-suite-en-marche-1440.png` | Avant 2.40 (capture antérieure du même écran) : « déjà pris par une ancienne installation », bouton d'arrêt. |
+| `apres-reparation-port-ancienne-1440.png` | Port tenu par une autre installation (autre projet, autre dossier) : le conteneur nommé, l'accord demandé avant l'arrêt. |
 | `apres-reparation-port-autre-decision-1440.png` | Port tenu par Apache : le port libre 4001 proposé, l'accord demandé avant le changement. |
 | `apres-reparation-port-autre-adresses-1440.png` | Après le changement : FabHome écoute sur 4001 et « Vos adresses » est à jour. |
 | `apres-reparation-port-inconnu-1440.png` | Port tenu par un programme inconnu : rien n'est touché, renvoi au mode avancé. |
@@ -111,6 +113,13 @@ La capture du domaine derrière une box vient du vrai `build_repair_report` :
 
 ```bash
 .venv/bin/python tools/gui_capture/capture_domaine_box.py
+```
+
+La capture des ports de la suite en marche se refait seule, sans relancer les
+71 autres :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_ports_suite.py
 ```
 
 La capture « avant » vient du code précédent : elle se régénère en servant une

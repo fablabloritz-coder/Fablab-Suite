@@ -6,6 +6,51 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.40 : la suite en marche n'est plus une « ancienne installation »
+
+**Objectif** : le mode simple disait que les ports 3001, 5555, 5580 et 5590
+étaient « pris par une ancienne installation », alors que c'est le FabLab Suite
+stable qui tourne. Un faux problème qui inquiétait Steven.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `_repair_container_details` et
+  `_repair_all_container_ports` lisent aussi le dossier de l'installation
+  (`com.docker.compose.project.working_dir`). `_repair_port_conflicts` reçoit le
+  dossier inspecté et reconnaît la même installation par le dossier **ou** par
+  le projet compose (`_repair_chemin_normalise`, `meme_installation`,
+  `autre_installation`). Un conteneur de la suite laissé sur ce dossier ou ce
+  projet devient `running-suite` : plus aucun arrêt proposé.
+- `fabsuite_repairs.py` : `_port_problems` réunit ces ports en une seule
+  information, « FabLab Suite est déjà installée et en marche sur les ports
+  3001, 5555, 5580 et 5590. », avec la mise à jour comme action
+  (`repair="update-suite"`, `command="run_fabsuite_ssh.ps1 -Update"`). Un projet
+  ou un dossier qui prouve une autre suite garde le message « ancienne
+  installation » et l'arrêt sur accord. Un conteneur dont l'identité est
+  inconnue reste une information, jamais une ancienne installation.
+- `web/js/app.js` : l'information seule laisse l'encart vert
+  (`simple-repair--info` et badge vert « Information »), et le bouton « Mettre à
+  jour la suite » amène au bouton d'installation. Aucun bouton d'arrêt.
+- Tests : `MemeInstallationPortTest` (même dossier, même projet, identité
+  inconnue, autre projet et autre dossier, autre programme) et le scénario JS
+  `port_suite` (badge « Information », boutons « Mettre à jour la suite » et
+  « Voir le mode avancé », pas d'arrêt).
+- Captures : `avant-reparation-port-suite-en-marche-1440.png` (capture
+  antérieure du même écran : « déjà pris par une ancienne installation » et
+  bouton d'arrêt) et `apres-reparation-port-suite-en-marche-1440.png`
+  (information, mise à jour proposée). Les trois autres captures de port sont
+  régénérées en 2.40.
+- Version GUI 2.39 -> 2.40, cache du lanceur 41 -> 42.
+
+**Limite assumée**
+- Aucun vrai serveur avec deux installations ici : la reconnaissance est
+  vérifiée par les tests (dossier, projet, identité inconnue), pas par une box
+  ni un vrai `docker compose` distant.
+- Le libellé « ancienne installation » reste possible quand le projet compose
+  et le dossier sont tous deux connus et différents : c'est le cas d'une vraie
+  seconde installation, pas du stable.
+
+---
+
 ## 2026-12-13 — GUI 2.39 : le mot de passe est le choix normal
 
 **Objectif** : deux corrections vues par Steven. À la première connexion, il a

@@ -375,6 +375,179 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(rapport["counts"]["attention"], 0)
 
 
+class MemeInstallationPortTest(unittest.TestCase):
+    """Un port tenu par la suite inspectee n'est pas une ancienne installation."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+
+    @staticmethod
+    def _env():
+        return {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+            "COMPOSE_PROJECT_NAME": "fabsuite",
+        }
+
+    @staticmethod
+    def _occupant(port, nom, projet="fabsuite", dossier=""):
+        return {
+            "port": port,
+            "name": nom,
+            "project": projet,
+            "working_dir": dossier,
+            "state": "running",
+        }
+
+    def test_meme_dossier_est_reconnu_comme_la_meme_installation(self):
+        occupant = self._occupant(
+            "3001", "fabhome", dossier="/home/fablab/fablab-suite/"
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual(len(conflits), 1)
+        self.assertEqual(conflits[0]["kind"], "running-suite")
+        self.assertTrue(conflits[0]["same_installation"])
+        self.assertEqual(conflits[0]["free_port"], 0)
+
+    def test_meme_projet_est_reconnu_comme_la_meme_installation(self):
+        occupant = self._occupant("5555", "fabtrack")
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], [], remote_dir="/srv/ailleurs"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+
+    def test_meme_projet_autre_dossier_reste_la_meme_installation(self):
+        # Choix assume : deux stacks qui portent le meme nom de projet compose
+        # sont la meme suite. Seul un autre projet ou un autre dossier prouve
+        # une autre installation.
+        occupant = self._occupant(
+            "3001", "fabhome", projet="fabsuite", dossier="/srv/autre"
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertTrue(conflits[0]["same_installation"])
+
+    def test_sans_identite_on_ne_parle_pas_d_ancienne_installation(self):
+        occupant = self._occupant("3001", "fabhome-1", projet="", dossier="")
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], [], remote_dir="/home/fablab/fablab-suite"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertFalse(conflits[0]["same_installation"])
+
+    def test_autre_projet_et_autre_dossier_reste_une_ancienne_installation(self):
+        occupant = self._occupant(
+            "3001",
+            "fabhome-beta",
+            projet="fabsuite-beta",
+            dossier="/home/fablab/fablab-suite-beta",
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["old-suite"])
+        self.assertIn("fabsuite-beta", " ".join(conflits[0]["details"]))
+
+    def test_application_en_marche_est_silencieuse_meme_via_le_proxy(self):
+        details = [
+            {
+                "name": "fabsuite-fabhome-1",
+                "app": "fabhome",
+                "state": "running",
+                "status": "running",
+                "health": "healthy",
+                "restart_policy": "unless-stopped",
+                "project": "fabsuite",
+                "working_dir": "/home/fablab/fablab-suite",
+                "ports": ["3001"],
+            }
+        ]
+        ecoute = [{"port": "3001", "process": "docker-proxy", "pid": "99"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            details,
+            [],
+            ecoute,
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual(conflits, [])
+
+    def test_autre_programme_sur_le_port_reste_une_occupation(self):
+        occupant = self._occupant("3001", "apache", projet="", dossier="")
+        ecoute = [{"port": "3001", "process": "apache2", "pid": "123"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], ecoute, remote_dir="/srv/fabsuite"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["other"])
+        self.assertNotEqual(conflits[0]["free_port"], 0)
+
+    def test_la_suite_en_marche_donne_une_information_et_la_mise_a_jour(self):
+        conflits = [
+            {
+                "app": "fabhome" if port == "3001" else "fabtrack",
+                "port": port,
+                "kind": "running-suite",
+                "name": f"fabsuite-{port}-1",
+                "project": "fabsuite",
+                "container": f"fabsuite-{port}-1",
+                "free_port": 0,
+                "same_installation": True,
+                "details": ["Conteneur : fabsuite-" + port + "-1 (projet fabsuite)."],
+            }
+            for port in ("3001", "5555", "5580", "5590")
+        ]
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
+
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(len(rapport["problems"]), 1)
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "port-suite-running")
+        self.assertEqual(principal["severity"], "info")
+        self.assertEqual(principal["repair"], "update-suite")
+        self.assertEqual(principal["confirm"], "")
+        self.assertIn("déjà installée et en marche", principal["title"])
+        self.assertIn("3001", principal["title"])
+        self.assertIn("5590", principal["title"])
+        self.assertNotIn("ancienne", principal["title"])
+        self.assertIn("Mettre à jour la suite", principal["action"])
+        self.assertIn("-Update", principal["command"])
+        self.assertNotIn("Arrêter", principal["action"])
+        self.assertEqual(rapport["counts"]["blocked"], 0)
+
+
 class AccesEtHeureTest(unittest.TestCase):
     def _domaine(self, **surcharges):
         base = {
@@ -1664,6 +1837,17 @@ class RenduRepairJsTest(unittest.TestCase):
         self.assertIn("Je ne touche à rien", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 
+    def test_port_de_la_suite_en_marche_propose_la_mise_a_jour(self):
+        mesure = self.mesures["port_suite"]
+        self.assertEqual(mesure["badge"], "✓ Information")
+        self.assertIn("déjà installée et en marche", mesure["main"])
+        self.assertIn("3001", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"],
+            ["Mettre à jour la suite", "Voir le mode avancé"],
+        )
+        self.assertNotIn("Arrêter", " ".join(mesure["boutons"]))
+
     def test_domaine_non_regle_renvoie_au_centre_de_controle(self):
         mesure = self.mesures["domaine_non_regle"]
         self.assertIn("centre de contrôle", mesure["main"])
@@ -1706,7 +1890,7 @@ class RenduRepairJsTest(unittest.TestCase):
 
     def test_pronote_injoignable_est_une_information(self):
         mesure = self.mesures["pronote"]
-        self.assertEqual(mesure["badge"], "Information")
+        self.assertEqual(mesure["badge"], "✓ Information")
         self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
 
