@@ -85,6 +85,16 @@ SORTIE_PARTIEL = "\n".join(
     ]
 )
 
+SORTIE_ARGUMENT_INCONNU = "\n".join(
+    [
+        "[suite-admin] usage: suite_admin.py [-h] {auth} ...",
+        "[suite-admin] suite_admin.py: error: unrecognized arguments: "
+        "--data-dirs fabhome=/srv/fabsuite/FabHome/data",
+        "[suite-admin] Réinitialisation incomplète : certaines applications "
+        "ont échoué.",
+    ]
+)
+
 SORTIE_AUDIT = "\n".join(
     [
         "[suite-admin] {",
@@ -112,6 +122,10 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._is_local_mode = lambda: False
         self.backend._ensure_remote_helper_ready = lambda: None
+        self.backend._ensure_remote_admin_module = lambda dossier: (
+            "",
+            "2026-12-13-admin-compte-v36",
+        )
         self.backend._log = lambda message: self.logs.append(message)
         self.backend._exec_remote_capture = self._capture
 
@@ -255,6 +269,156 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertIn("code 1", resultat["error"])
         self.assertNotIn("lis les lignes", resultat["error"])
 
+    def test_un_code_2_sans_sortie_dit_la_commande_et_le_code(self):
+        # Le cas exact de Steven : code 2, aucune ligne exploitable.
+        self.code = 2
+        self.sortie = ""
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("code 2", resultat["error"])
+        self.assertIn("Commande :", resultat["error"])
+        self.assertIn("reset-suite-admin --confirm --generate", resultat["error"])
+        self.assertIn("aucun texte", resultat["error"])
+        self.assertIn("reconnecte", resultat["error"])
+        self.assertNotEqual(resultat["error"], "La commande a échoué (code 2).")
+        self.assertEqual(resultat["code"], 2)
+
+    def test_un_code_2_argparse_dit_que_suite_admin_est_ancien(self):
+        # Un suite_admin.py plus ancien refuse --data-dirs et argparse sort
+        # en 2, sans ligne ERREUR.
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            SORTIE_ARGUMENT_INCONNU,
+            2,
+            "cd /opt/fabsuite && ./fabsuite-ubuntu.sh reset-suite-admin "
+            "--confirm --generate",
+        )
+
+        self.assertFalse(resultat["ok"])
+        self.assertIn("plus ancien", resultat["error"])
+        self.assertIn("unrecognized arguments", resultat["error"])
+        self.assertIn("reset-suite-admin", resultat["error"])
+
+    def test_le_parser_garde_les_15_dernieres_lignes(self):
+        sortie = "\n".join(f"[suite-admin] ligne {i}" for i in range(1, 31))
+
+        resultat = fabsuite_ssh_gui.FabSuiteBackend._parse_suite_admin_output(
+            sortie, 2, "commande"
+        )
+
+        self.assertIn("ligne 16", resultat["error"])
+        self.assertIn("ligne 30", resultat["error"])
+        self.assertNotIn("ligne 15", resultat["error"])
+        self.assertEqual(len(resultat["output_tail"]), 15)
+
+    def test_la_sortie_complete_cache_le_mot_de_passe_et_le_sudo(self):
+        self.backend.state["sudo_password"] = "Sudo-Secret_9"
+
+        resultat = self.backend.suite_admin_reset()
+
+        self.assertNotIn("genere-Secret_123", resultat["output"])
+        self.assertNotIn("Sudo-Secret_9", resultat["output"])
+        self.assertNotIn("Sudo-Secret_9", resultat["command"])
+        self.assertIn("***", resultat["output"])
+
+    def test_un_suite_admin_ancien_est_envoye_avant_l_appel(self):
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._remote_helper_state = lambda dossier: {
+            "helper_version": "2026-12-13-admin-compte-v36",
+            "install_dir": "/home/fablab/fablab-suite",
+            "module_install": "/home/fablab/fablab-suite/suite_backup.py",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            0,
+            "chemin=/home/fablab/fablab-suite/suite_admin.py\nadmin_ok=0\n",
+        )
+        envoyes = []
+        backend._upload_admin_module = envoyes.append
+        logs = []
+        backend._log = logs.append
+
+        note, version = backend._ensure_remote_admin_module("/opt/fabsuite")
+
+        self.assertEqual(
+            envoyes, ["/home/fablab/fablab-suite/suite_admin.py"]
+        )
+        self.assertEqual(version, "2026-12-13-admin-compte-v36")
+        self.assertIn("mis à jour", note)
+        self.assertTrue(any("suite_admin.py" in ligne for ligne in logs))
+
+    def test_un_envoi_de_suite_admin_rate_ne_bloque_pas(self):
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._remote_helper_state = lambda dossier: {
+            "helper_version": "2026-12-13-admin-compte-v36",
+            "install_dir": "/home/fablab/fablab-suite",
+            "module_install": "/home/fablab/fablab-suite/suite_backup.py",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            0,
+            "chemin=/home/fablab/fablab-suite/suite_admin.py\nadmin_ok=0\n",
+        )
+
+        def refuse(chemin):
+            raise RuntimeError("dossier en lecture seule")
+
+        backend._upload_admin_module = refuse
+
+        note, _version = backend._ensure_remote_admin_module("/opt/fabsuite")
+
+        self.assertIn("n'a pas pu être mis à jour", note)
+        self.assertIn("lecture seule", note)
+
+    def test_un_suite_admin_absent_part_au_dossier_des_scripts(self):
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._remote_helper_state = lambda dossier: {
+            "helper_version": "2026-12-13-admin-compte-v36",
+            "install_dir": "/home/fablab/fablab-suite",
+            "module_install": "/home/fablab/fablab-suite/suite_backup.py",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            0,
+            "chemin=\nadmin_ok=0\n",
+        )
+        envoyes = []
+        backend._upload_admin_module = envoyes.append
+        backend._log = lambda message: None
+
+        backend._ensure_remote_admin_module("/opt/fabsuite")
+
+        self.assertEqual(envoyes, ["/opt/fabsuite/suite_admin.py"])
+
+    def test_le_masquage_gere_les_guillemets(self):
+        masque = fabsuite_ssh_gui.FabSuiteBackend._mask_suite_admin_secrets
+
+        self.assertEqual(
+            masque("SUDO_PASSWORD='a'\"'\"'b' ./helper"),
+            "SUDO_PASSWORD=*** ./helper",
+        )
+        self.assertEqual(
+            masque('"password": "a\\"b"'),
+            '"password": "***"',
+        )
+
+    def test_un_suite_admin_a_jour_n_est_pas_renvoye(self):
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._remote_helper_state = lambda dossier: {
+            "helper_version": "2026-12-13-admin-compte-v36",
+            "install_dir": "/home/fablab/fablab-suite",
+            "module_install": "/home/fablab/fablab-suite/suite_backup.py",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            0,
+            "chemin=/home/fablab/fablab-suite/suite_admin.py\nadmin_ok=1\n",
+        )
+        envoyes = []
+        backend._upload_admin_module = envoyes.append
+
+        note, _version = backend._ensure_remote_admin_module("/opt/fabsuite")
+
+        self.assertEqual(note, "")
+        self.assertEqual(envoyes, [])
+
     def test_deux_clics_ne_lancent_qu_un_seul_reset(self):
         self.backend._suite_admin_en_cours = True
 
@@ -327,6 +491,22 @@ class SuiteAdminMarkupTest(unittest.TestCase):
         self.assertIn(
             ".suite-admin-status--ok",
             (ROOT / "web/css/app.css").read_text(encoding="utf-8"),
+        )
+
+    def test_la_sortie_complete_est_accessibles_dans_les_deux_cartes(self):
+        self.assertEqual(self.html.count("data-suite-admin-output-value"), 2)
+        self.assertEqual(self.html.count("data-suite-admin-output-toggle"), 2)
+        self.assertIn("Afficher la sortie compl", self.html)
+        self.assertIn("Ctrl+C pour le copier", self.html)
+        # La sortie complete ne s'affiche que sur un echec.
+        self.assertIn("!reponse.ok && texteSortie.trim()", self.js)
+        self.assertIn("suiteAdminOutputText", self.js)
+        self.assertIn("data-suite-admin-output-value", self.js)
+        # Le message du backend ne doit pas etre remplace par l'en-tete du
+        # helper quand aucune app n'est nommee.
+        self.assertIn(
+            "if (!reussies.length && !echecs.length && !audits.length)",
+            self.js,
         )
 
     def test_l_erreur_et_le_succes_ont_un_symbole(self):

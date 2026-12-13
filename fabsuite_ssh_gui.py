@@ -2485,24 +2485,24 @@ class FabSuiteBackend:
                 f"test -r {shlex.quote(module_path)}"
             )
 
-    def _upload_backup_module(self, remote_dir, remote_path=None):
-        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
-        module = self._resolve_local_installer_file("suite_backup.py")
+    def _upload_module(self, filename, remote_path, label):
+        """Envoie un module Python du depot, normalise et lisible."""
+        module = self._resolve_local_installer_file(filename)
         if not module.exists():
             raise RuntimeError(self._local_file_manquant_message(module))
 
-        remote_path = remote_path or f"{remote_dir}/suite_backup.py"
-        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        parent = remote_path.rsplit("/", 1)[0] if "/" in remote_path else "."
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(parent)}")
         sftp = self._open_sftp()
         try:
-            self._log(f"Sync module de sauvegarde -> {remote_path}")
+            self._log(f"Sync {label} -> {remote_path}")
             sftp.put(str(module), remote_path)
         except _erreurs_transport() as exc:
             # Une erreur d'ecriture SFTP (droit, disque plein) n'est pas une
             # coupure SSH : garder la session ouverte et nommer le chemin.
             if self._est_erreur_ecriture_sftp(exc):
                 raise RuntimeError(
-                    f"Impossible d'envoyer suite_backup.py vers {remote_path}: "
+                    f"Impossible d'envoyer {filename} vers {remote_path}: "
                     f"{exc}. {self._conseil_ecriture_sftp()}"
                 ) from exc
             raise self._connexion_perdue(exc) from exc
@@ -2514,7 +2514,19 @@ class FabSuiteBackend:
             f"chmod 0644 {shlex.quote(remote_path)} && "
             f"test -r {shlex.quote(remote_path)}"
         )
-        self._log(f"Module de sauvegarde source local: {module}")
+        self._log(f"{label} source local: {module}")
+
+    def _upload_backup_module(self, remote_dir, remote_path=None):
+        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
+        self._upload_module(
+            "suite_backup.py",
+            remote_path or f"{remote_dir}/suite_backup.py",
+            "Module de sauvegarde",
+        )
+
+    def _upload_admin_module(self, remote_path):
+        """Envoie suite_admin.py a l'emplacement exact utilise par le helper."""
+        self._upload_module("suite_admin.py", remote_path, "Module compte admin")
 
     def _upload_helper_script_only(self, remote_dir, force_module=False):
         """Envoie le helper courant, et le module de sauvegarde si demande.
@@ -2797,6 +2809,72 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             return module_path
         self._upload_backup_module(remote_dir)
         return f"{remote_dir}/suite_backup.py"
+
+    def _ensure_remote_admin_module(self, remote_dir):
+        """Remplace le suite_admin.py du serveur s'il ne connait pas --data-dirs.
+
+        Le helper prefere `${INSTALL_DIR}/suite_admin.py` et retombe sur
+        `${SCRIPT_DIR}/suite_admin.py`. Une copie INSTALL_DIR laissee par un
+        ancien `update` refuse `--data-dirs` : argparse sort alors en 2 sans
+        ligne ERREUR. Retourne `(note, version_helper)`.
+        """
+        etat = self._remote_helper_state(remote_dir)
+        version_helper = str(etat.get("helper_version") or "")
+        install_dir = str(etat.get("install_dir") or "")
+        module_install = str(etat.get("module_install") or "")
+        if "/" in module_install:
+            install_admin = module_install.rsplit("/", 1)[0] + "/suite_admin.py"
+        else:
+            install_admin = f"{install_dir}/suite_admin.py"
+        script_admin = f"{remote_dir}/suite_admin.py"
+
+        sonde = f"""set +e
+A={shlex.quote(install_admin)}
+B={shlex.quote(script_admin)}
+chemin=""
+if [ -f "$A" ]; then chemin="$A"; elif [ -f "$B" ]; then chemin="$B"; fi
+printf 'chemin=%s\\n' "$chemin"
+if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null; then
+  echo admin_ok=1
+else
+  echo admin_ok=0
+fi
+"""
+        _code, sortie = self._exec_remote_capture(
+            sonde, timeout_sec=30, log_output=False
+        )
+        chemin = ""
+        admin_ok = False
+        for ligne in (sortie or "").splitlines():
+            if ligne.startswith("chemin="):
+                chemin = ligne[len("chemin="):].strip()
+            elif ligne.strip() == "admin_ok=1":
+                admin_ok = True
+        if admin_ok:
+            return "", version_helper
+
+        # Meme choix que le helper : la copie INSTALL_DIR si elle existe,
+        # sinon celle du dossier des scripts (que le helper utilisera).
+        cible = chemin or script_admin
+        try:
+            self._upload_admin_module(cible)
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return (
+                f"suite_admin.py du serveur n'a pas pu être mis à jour "
+                f"({cible}) : {exc}",
+                version_helper,
+            )
+        self._log(
+            "suite_admin.py du serveur absent ou plus ancien : "
+            f"version à jour envoyée vers {cible} avant l'appel."
+        )
+        return (
+            "Le centre de contrôle a mis à jour suite_admin.py du serveur "
+            f"({cible}) avant l'appel.",
+            version_helper,
+        )
 
     def _local_helper_version(self):
         """Version du helper livre avec cette version du GUI."""
@@ -4914,7 +4992,90 @@ exit 0
         return {"connected": connected, "sso": bool(sso)}
 
     @staticmethod
-    def _parse_suite_admin_output(sortie, code):
+    def _mask_suite_admin_secrets(texte, secret=""):
+        """Retire le mot de passe et le mot de passe sudo d'un texte affiche."""
+        texte = str(texte or "")
+        # Un mot de passe sudo peut contenir une apostrophe : shlex.quote
+        # produit alors plusieurs morceaux colles ('a'"'"'b'). On consomme le
+        # mot shell entier, pas seulement le premier morceau.
+        texte = re.sub(
+            r"(SUDO_PASSWORD=)(?:'[^']*'|\"[^\"]*\"|[^\s'\"]+)+",
+            r"\1***",
+            texte,
+        )
+        texte = re.sub(
+            r'("password"\s*:\s*)"(?:[^"\\]|\\.)*"', r'\1"***"', texte
+        )
+        texte = re.sub(r"(Mot de passe g[ée]n[ée]r[ée][^\n:]*:\s*)\S+", r"\1***", texte)
+        if secret:
+            texte = texte.replace(secret, "***")
+        return texte
+
+    @staticmethod
+    def _suite_admin_cause(sortie):
+        """Cause lisible d'un code non nul, quand le serveur n'a pas d'ERREUR."""
+        texte = (sortie or "").lower()
+        if "unrecognized arguments" in texte or "suite_admin.py: error" in texte:
+            return (
+                "le suite_admin.py du serveur ne connaît pas une option de "
+                "cette action : il est plus ancien que le centre de contrôle. "
+                "Le centre de contrôle envoie sa version à jour avant l'appel ; "
+                "si ce message revient, ce fichier n'a pas pu être remplacé "
+                "(droits du dossier)."
+            )
+        if "syntax error" in texte or "unexpected token" in texte:
+            return (
+                "le helper du serveur est incomplet (envoi interrompu). "
+                "Action : clique sur « ↑ Upload fichiers », puis réessaie."
+            )
+        if "no space left on device" in texte:
+            return (
+                "le disque du serveur est plein. "
+                "Action : libère de la place, puis réessaie."
+            )
+        if "cd:" in texte or "no such file or directory" in texte:
+            return (
+                "le dossier distant du helper est absent ou illisible. "
+                "Action : vérifie « Dossier distant » dans les réglages, puis "
+                "réessaie."
+            )
+        if "permission denied" in texte:
+            return (
+                "un fichier ou un dossier du serveur refuse l'écriture pour ton "
+                "compte SSH. Le chemin est dans les lignes ci-dessous : corrige "
+                "ses droits, ou utilise le chemin Docker proposé dans les "
+                "autres messages."
+            )
+        if "command not found" in texte:
+            return (
+                "une commande attendue manque sur le serveur (par exemple "
+                "python3 ou docker). Action : installe-la, puis réessaie."
+            )
+        if not texte.strip():
+            return (
+                "le serveur n'a pas démarré le script : la session SSH a "
+                "peut-être fermé le canal avant le premier écho. Action : "
+                "reconnecte-toi, puis réessaie."
+            )
+        return ""
+
+    @staticmethod
+    def _suite_admin_failure_message(derniere, code, commande, cause):
+        """Message de secours : cause, commande, code et fin de sortie."""
+        morceaux = [f"La commande a échoué (code {code})."]
+        if cause:
+            morceaux.append("Cause probable : " + cause)
+        if commande:
+            morceaux.append("Commande : " + commande)
+        if derniere:
+            morceaux.append("Dernières lignes du serveur :")
+            morceaux.extend("  " + ligne.strip() for ligne in derniere)
+        else:
+            morceaux.append("Le serveur n'a renvoyé aucun texte.")
+        return "\n".join(morceaux)
+
+    @classmethod
+    def _parse_suite_admin_output(cls, sortie, code, commande=""):
         """Lit le JSON prefixe du helper, sans jamais journaliser le secret."""
         marqueur = "[suite-admin] "
         lignes = [
@@ -4967,8 +5128,16 @@ exit 0
             }
             for resultat in results
         ]
+        # Aucun secret ne sort de la carte, ni dans le texte ni dans la sortie
+        # complète que Steven peut copier.
+        sortie_affichee = cls._mask_suite_admin_secrets(sortie, mot_de_passe)
+        commande_affichee = cls._mask_suite_admin_secrets(commande)
+        derniere_sortie = [
+            ligne for ligne in sortie_affichee.splitlines() if ligne.strip()
+        ][-15:]
         ok = code == 0 and bool(results) and not errors
         message = ""
+        cause = ""
         if errors:
             message = "\n".join(
                 f"{e['app']} : {e['error']}".strip(" :") for e in errors
@@ -4977,15 +5146,21 @@ exit 0
             # Pre-vol du helper : la cause est sur une ligne ERREUR, parfois
             # sans JSON. On la remonte telle quelle, sans le prefixe technique.
             lignes_erreur = []
-            for ligne in (sortie or "").splitlines():
+            for ligne in sortie_affichee.splitlines():
                 texte = ligne.strip()
                 if texte.startswith(marqueur):
                     texte = texte[len(marqueur):].strip()
                 if "ERREUR" in texte.upper() and "lis les lignes" not in texte.lower():
                     lignes_erreur.append(texte)
-            message = "\n".join(lignes_erreur) or (
-                f"La commande a échoué (code {code})."
-            )
+            if lignes_erreur:
+                message = "\n".join(lignes_erreur)
+            else:
+                # Aucune erreur structuree : jamais un code nu. La carte
+                # montre la cause probable, la commande et la fin de sortie.
+                cause = cls._suite_admin_cause(sortie_affichee)
+                message = cls._suite_admin_failure_message(
+                    derniere_sortie, code, commande_affichee, cause
+                )
         elif not results:
             message = (
                 "Le serveur a répondu sans confirmer la modification ; "
@@ -5000,6 +5175,10 @@ exit 0
             "errors": errors,
             "warnings": warnings,
             "error": message,
+            "code": code,
+            "command": commande_affichee,
+            "output": sortie_affichee.strip(),
+            "output_tail": derniere_sortie,
         }
 
     def suite_admin_reset(self):
@@ -5033,8 +5212,26 @@ exit 0
                 ),
             }
         self._suite_admin_en_cours = True
+        preflight = ""
+        version_helper = ""
         try:
             self._ensure_remote_helper_ready()
+            # Le helper peut etre a jour alors que le suite_admin.py qu'il
+            # lance ne connait pas --data-dirs (copie INSTALL_DIR plus
+            # ancienne) : argparse sort alors en 2, sans ligne ERREUR.
+            try:
+                preflight, version_helper = self._ensure_remote_admin_module(
+                    self._resolve_remote_dir()
+                )
+            except (NonConnecte, ConnexionSSHPerdue):
+                raise
+            except Exception as exc:
+                # Un contrôle en échec ne bloque pas le reset : la sortie
+                # brute du serveur dira la cause.
+                preflight = (
+                    "Contrôle de suite_admin.py impossible avant l'appel : "
+                    f"{exc}"
+                )
             commande = self._helper_command(
                 "reset-suite-admin", extra_args=["--confirm", "--generate"]
             )
@@ -5050,7 +5247,9 @@ exit 0
             }
         finally:
             self._suite_admin_en_cours = False
-        resultat = self._parse_suite_admin_output(sortie, code)
+        resultat = self._parse_suite_admin_output(sortie, code, commande)
+        resultat["preflight"] = preflight
+        resultat["helper_version"] = version_helper
         if resultat["ok"]:
             self._log("Compte admin des cinq applications réinitialisé.")
         else:

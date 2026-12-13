@@ -2535,6 +2535,26 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 1.05rem;
 }
 .suite-admin-password-hint { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
+.suite-admin-output { margin-top: 12px; }
+.suite-admin-output-toggle {
+  margin: 0;
+  padding: 0;
+  color: #2f6f92;
+  font-size: 0.88rem;
+  text-decoration: underline;
+}
+.suite-admin-output-value {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.82rem;
+  white-space: pre;
+}
+.suite-admin-output-hint { margin: 6px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
 .simple-repair-count {
   color: var(--text-secondary);
   font-size: 0.74rem;

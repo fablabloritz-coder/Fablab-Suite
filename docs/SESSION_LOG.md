@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-13 — GUI 2.47 : un code 2 sans texte dit enfin sa cause
+
+**Objectif** : après la 2.46, Steven a relancé le centre de contrôle et vu seulement « Réinitialisation du compte admin en échec : La commande a échoué (code 2). » Aucune ligne `[suite-admin]`, aucune app, aucun dossier.
+
+**Cause exacte**
+- Le helper v36 est bien envoyé par le GUI, mais il lance `${INSTALL_DIR}/suite_admin.py`. Cette copie vient du dernier `update` complet et ne connaît pas `--data-dirs`, ajouté avec la carte en 2.45. Python `argparse` refuse l'option, écrit `usage: ...` et `suite_admin.py: error: unrecognized arguments: --data-dirs ...` sur stderr, puis sort en **2**.
+- Le helper capture bien ce texte (`2>&1`) et le préfixe `[suite-admin] `. Le parseur ne cherchait que `ERREUR` (pas `error`) : il tombait sur la branche de secours et remplaçait tout par « La commande a échoué (code 2). ».
+- Le test `test_un_code_2_argparse_dit_que_suite_admin_est_ancien` reproduit cette sortie exacte.
+
+**Fait**
+- `_parse_suite_admin_output(sortie, code, commande)` : sans erreur structurée, la carte affiche la cause probable, la commande distante, le code et les **15 dernières lignes** du serveur. « La commande a échoué (code N). » seul n'est plus jamais la réponse.
+- Causes nommées : `suite_admin.py` plus ancien (argparse), helper incomplet (erreur de syntaxe), disque plein, droits refusés, commande absente, dossier distant absent, sortie vide (canal fermé avant le premier écho).
+- Avant l'appel, `_ensure_remote_admin_module` vérifie que le `suite_admin.py` utilisé par le helper contient `--data-dirs`. Sinon il envoie la version du GUI au chemin exact (`INSTALL_DIR` ou dossier des scripts), le journalise, et la carte le dit. `HELPER_VERSION` reste comparé et mis à jour par `_ensure_remote_helper_ready`.
+- La carte affiche le `HELPER_VERSION` du serveur en cas d'échec, et un bouton « Afficher la sortie complète » ouvre une zone sélectionnable (Ctrl+C, aucun presse-papiers JavaScript) avec la commande, le code et toute la sortie. Elle ne s'affiche que sur un échec.
+- `run_fabsuite_ssh.ps1` : `suite_admin.py` ajouté aux fichiers obligatoires du cache. Sans lui, le GUI ne pouvait pas envoyer la version à jour au serveur.
+- Le mot de passe généré et `SUDO_PASSWORD` sont masqués (`***`) dans le message, la commande et la sortie complète.
+- Tests : code 2 sans sortie, code 2 argparse, 15 dernières lignes, masquage du secret et du sudo, envoi d'un `suite_admin.py` ancien, absence d'envoi quand il est à jour, bouton présent dans les deux cartes.
+- Captures : `avant-`/`apres-compte-admin-code2-{1440,390}.png` (`tools/gui_capture/capture_admin_code2.py`).
+- Version GUI 2.46 -> 2.47, cache du lanceur 48 -> 49.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni sur un vrai Ubuntu. La sortie argparse, le code 2 et l'envoi du module sont simulés. La cause reste à confirmer par la sortie complète de Steven si le message revient.
+
+
 ## 2026-12-13 — GUI 2.46 : la carte « Compte admin » garde le mot de passe et dit la vraie cause
 
 **Objectif** : Steven a vu « Réinitialisation incomplète : lis les lignes ci-dessus », « Exit code: 2 » et « Réinitialisation du compte admin en échec ». La carte n'affichait pas les lignes, donc ni l'app en échec, ni la cause, ni le mot de passe.
