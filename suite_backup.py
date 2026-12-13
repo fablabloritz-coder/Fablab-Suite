@@ -1283,24 +1283,51 @@ def _ecrire_snapshot(
     }
 
     chemin_manifeste = dossier / "manifest.json"
-    chemin_manifeste.write_text(
-        json.dumps(manifeste, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    try:
+        chemin_manifeste.write_text(
+            json.dumps(manifeste, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    except OSError as exc:
+        # Disque plein pendant l'ecriture du manifeste : aucun marqueur n'est
+        # ecrit, donc le snapshot reste invalide et le dernier bon n'est pas
+        # remplace. L'appelant recoit un echec lisible, pas une trace brute.
+        manifeste["status"] = "failed"
+        manifeste.setdefault("errors", []).append(
+            f"ecriture du manifeste impossible ({exc})"
+        )
+        return SnapshotResult(
+            directory=dossier, status="failed", manifest=manifeste
+        )
 
     if statut != "ok":
         return SnapshotResult(directory=dossier, status=statut, manifest=manifeste)
 
-    (dossier / "snapshot.ok").write_text(
-        "\n".join(
-            (
-                f"snapshot={dossier.name}",
-                f"created_at={manifeste['created_at']}",
-                f"manifest_sha256={_sha256(chemin_manifeste)}",
-                "",
-            )
-        ),
-        encoding="utf-8",
-    )
+    # Le marqueur est ecrit a cote puis renomme : un disque plein ne laisse
+    # jamais un `snapshot.ok` partiel qui ferait passer ce snapshot pour bon.
+    marqueur = dossier / "snapshot.ok"
+    temporaire = dossier / ".snapshot.ok.tmp"
+    try:
+        temporaire.write_text(
+            "\n".join(
+                (
+                    f"snapshot={dossier.name}",
+                    f"created_at={manifeste['created_at']}",
+                    f"manifest_sha256={_sha256(chemin_manifeste)}",
+                    "",
+                )
+            ),
+            encoding="utf-8",
+        )
+        temporaire.replace(marqueur)
+    except OSError as exc:
+        temporaire.unlink(missing_ok=True)
+        manifeste["status"] = "failed"
+        manifeste.setdefault("errors", []).append(
+            f"ecriture du marqueur snapshot.ok impossible ({exc})"
+        )
+        return SnapshotResult(
+            directory=dossier, status="failed", manifest=manifeste
+        )
     return SnapshotResult(directory=dossier, status=statut, manifest=manifeste)
 
 

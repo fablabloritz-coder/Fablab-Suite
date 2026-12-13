@@ -497,4 +497,32 @@ scenarios.pronote = {
   boutons: lignes("simpleRepairActions"),
 };
 
+// 16. Une reparation deja tentee sans commande : on ne la rejoue pas, on
+// revérifie apres une correction manuelle.
+const epuise = {
+  id: "docker-engine",
+  title: "Le moteur des applications ne répond pas",
+  cause: "La réparation a déjà été tentée et n'a pas suffi.",
+  consequence: "Les applications restent arrêtées.",
+  action: "La réparation a déjà été tentée. Vérifie le serveur, puis revérifie.",
+  severity: "blocked",
+  auto: false,
+  repair: "restart-docker",
+  confirm: "",
+  exhausted: true,
+  command: "",
+  details: [],
+};
+contexte.renderSimpleRepair({
+  state: "blocked",
+  problems: [epuise],
+  main: epuise,
+  others: [],
+  repaired: [],
+});
+scenarios.epuise = {
+  main: texte("simpleRepairMain"),
+  boutons: lignes("simpleRepairActions"),
+};
+
 process.stdout.write(JSON.stringify({ scenarios }));

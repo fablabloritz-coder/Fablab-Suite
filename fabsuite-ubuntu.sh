@@ -4239,11 +4239,45 @@ run_reset_password() {
 }
 
 
+operation_lock_file() {
+  if [[ -n "${FABSUITE_OPERATION_LOCK_FILE:-}" ]]; then
+    printf '%s' "$FABSUITE_OPERATION_LOCK_FILE"
+    return 0
+  fi
+  printf '%s/.fabsuite-operation-%s.lock' "${TMPDIR:-/tmp}" "$(id -u)"
+}
+
+# Un seul install/update a la fois sur le serveur. Deux GUI ou deux personnes
+# peuvent lancer la meme operation : le verrou serveur est la seule garantie
+# commune aux deux postes. Il est libere automatiquement si le shell meurt.
+acquire_operation_lock() {
+  local lock
+  lock="$(operation_lock_file)"
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "[suite] ERROR: le verrou d'installation (flock) est indisponible."
+    echo "[suite] ACTION: installe util-linux (sudo apt install util-linux), puis relance. Rien n'a ete modifie."
+    return 2
+  fi
+  if ! { : >>"$lock"; } 2>/dev/null; then
+    echo "[suite] ERROR: le fichier de verrou n'est pas accessible: $lock"
+    echo "[suite] ACTION: verifie les droits du dossier temporaire, puis relance. Rien n'a ete modifie."
+    return 2
+  fi
+  exec 9>"$lock"
+  if ! flock -n 9; then
+    echo "[suite] ERROR: une autre installation ou mise a jour est deja en cours sur ce serveur."
+    echo "[suite] ACTION: attends qu'elle se termine, puis relance. Rien n'a ete modifie."
+    return 2
+  fi
+  echo "[suite] verrou d'installation acquis: $lock"
+}
+
 run_install() {
   require_cmd git
   require_docker_compose
   # Un moteur injoignable ne doit pas produire cinq erreurs de ports.
   verifier_moteur_docker || exit 1
+  acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
 
   local failed=""
@@ -4297,6 +4331,7 @@ run_install() {
 
 run_bootstrap() {
   require_cmd git
+  acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
   bootstrap_repo
 }
@@ -4435,6 +4470,7 @@ run_update_prebackup() {
 run_update() {
   require_cmd git
   require_docker_compose
+  acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
 
   if ! run_update_prebackup; then
