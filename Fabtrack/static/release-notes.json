@@ -7,7 +7,8 @@
       "notes": [
         "Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.",
         "Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.24.7"
     },
     {
       "version": "2.24.6",
