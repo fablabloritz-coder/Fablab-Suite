@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.44.0",
+      "date": "2026-12-14",
+      "title": "En-tête collant et filet d'accent en bas",
+      "notes": [
+        "Le trait de 1 px sous l'en-tête devient un filet plein de 5 px dans l'accent FabHome #f9dd70 ; l'en-tête déjà fixé garde sa hauteur et son fond opaque.",
+        "La palette d'édition collante se place sous l'en-tête : elle ne passe plus derrière la barre."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.44.0"
+    },
+    {
       "version": "1.43.0",
       "date": "2026-12-13",
       "title": "Une seule connexion pour les cinq applications",

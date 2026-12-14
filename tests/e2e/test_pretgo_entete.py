@@ -5,7 +5,8 @@ des onglets de section à droite du logo, puis des actions pleines à droite.
 Ce scénario vérifie ce que la maquette promet, et ce que la refonte devait
 supprimer :
 
-1. le filet plein de 5 px `#0369a1` est en haut de la barre ;
+1. le filet plein de 5 px `#0369a1` est en bas de la barre, qui reste
+   collée en haut de la fenêtre (`position: sticky`) ;
 2. la barre ne déborde pas à 1440, 1400 et 1280 px, et le logo, « Admin » et
    le compte restent entièrement dans la fenêtre (défaut connu à 1440 px
    avant la refonte : 119 px de débordement, compte hors écran) ;
@@ -78,9 +79,10 @@ MESURE = """
   return {
     fenetre: window.innerWidth,
     filet: {
-      epaisseur: style(nav, 'borderTopWidth'),
-      couleur: style(nav, 'borderTopColor'),
-      bas: style(nav, 'borderBottomWidth'),
+      epaisseur: style(nav, 'borderBottomWidth'),
+      couleur: style(nav, 'borderBottomColor'),
+      haut: style(nav, 'borderTopWidth'),
+      position: style(nav, 'position'),
     },
     debordement_boite: boite.scrollWidth - boite.clientWidth,
     debordement_page: document.documentElement.scrollWidth
@@ -230,8 +232,13 @@ class PretGoEnteteTests(unittest.TestCase):
 
         self.assertEqual(
             mesure["filet"],
-            {"epaisseur": "5px", "couleur": "rgb(3, 105, 161)", "bas": "0px"},
-            "le filet plein de 5 px #0369a1 doit être en haut de la barre",
+            {
+                "epaisseur": "5px",
+                "couleur": "rgb(3, 105, 161)",
+                "haut": "0px",
+                "position": "sticky",
+            },
+            "le filet plein de 5 px #0369a1 doit être en bas d'une barre collante",
         )
         self.assertEqual(
             mesure["debordement_boite"], 0,

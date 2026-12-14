@@ -219,13 +219,20 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; marg
    HEADER SYSTÈME
    ══════════════════════════════════════════ */
 .system-header {
+    /* L'en-tete reste colle en haut de la fenetre (`fixed` : le tableau de
+       bord compte sa hauteur dans `body`, le passer en `sticky` decalerait
+       toute la page). */
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
     height: 52px;
-    background: rgba(20,20,20,0.95);
-    border-bottom: 1px solid rgba(255,255,255,0.1);
+    /* Fond opaque : le contenu ne doit pas apparaitre sous la barre. */
+    background: #141414;
+    /* Filet plein de 5 px en bas de l'en-tete, dans l'accent FabHome des
+       jetons partages. Il remplace le trait de 1 px (decision de Steven du
+       14 decembre 2026) : un seul trait, et il defile avec la barre. */
+    border-bottom: 5px solid var(--fs-app-home, #f9dd70);
     backdrop-filter: blur(20px);
     display: flex;
     align-items: center;
@@ -868,7 +875,9 @@ body.edit-mode .grid-board::before {
     gap: 0.75rem;
     max-height: calc(100vh - 180px);
     position: sticky;
-    top: 2rem;
+    /* 68 px = en-tete de 52 px (filet de 5 px compris) + 16 px de respiration :
+       la palette ne passe jamais sous la barre. */
+    top: calc(52px + 1rem);
     overflow-y: auto;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);

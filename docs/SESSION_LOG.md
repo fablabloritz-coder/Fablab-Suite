@@ -6,6 +6,26 @@ action imperative.
 
 ---
 
+## 2026-12-14 — En-tête collant et filet d'accent en bas (cinq applications)
+
+**Objectif** : Steven veut le filet plein de 5 px en bas de l'en-tête sur les cinq applications, et un en-tête qui reste visible pendant le défilement, sans double trait ni saut de mise en page.
+
+**Fait**
+- `FabHome/static/css/style.css` : le trait de 1 px du tableau de bord devient un filet de 5 px `#f9dd70` ; fond opaque `#141414` ; la palette d'édition collante passe de `top: 2rem` à `calc(52px + 1rem)`.
+- `Fabtrack/static/css/style.css` et `FabBoard/static/css/style.css` : filet dans l'accent des jetons partagés (`#99e38a`, `#caade5`), puis `position: sticky; top: 0; z-index: 1020` déclaré dans le CSS de l'application.
+- `PretGo/static/css/style.css` : le filet `#0369a1` passe du haut vers le bas ; l'en-tête devient `sticky` et garde son `z-index: 3`.
+- `FabInventory/FabInventory/static/css/style.css` : `sticky`, `z-index: 1020`, filet `#fea087`.
+- `docs/STYLE-FABSUITE.md` (1.3 et 1.8), `tests/e2e/test_pretgo_entete.py`, `tests/e2e/README.md` et `PretGo/README.md` suivent le nouveau filet.
+- Versions : FabHome 1.44.0, Fabtrack 2.27.0, PretGo 1.37.0, FabBoard 3.23.0, FabInventory 2.22.0 ; notes et changelogs régénérés avec `--max-entries 200` (aucune version perdue).
+
+**Vérifié**
+- Playwright sur les cinq applications : en-tête à `top: 0` après défilement, filet de 5 px en bas, aucun débordement horizontal à 1280 et 390 px ; menu FabInventory au-dessus du contenu ; `test_pretgo_entete` et `test_pretgo_menu` verts.
+- Captures avant/après dans `docs/captures/entete-*` : en haut, page défilée, 390 px.
+- Racine 1562 tests : seuls les 10 tests de tags de `test_release_versions.py` échouent (exclus en CI avant tag) ; Fabtrack 208 OK.
+
+**Non vérifié**
+- L'application réelle sur le poste de Steven ; les menus de FabBoard et Fabtrack (aucun menu ouvert dans la barre à 1280 px).
+
 ## 2026-12-14 — CodeQL : onze alertes corrigées (hachage, droits, journal, redirections)
 
 **Objectif** : la PR `beta` → `main` est verte partout sauf CodeQL, qui signale onze alertes nouvelles. Ce lot les corrige sans changer l'interface ni les données enregistrées.

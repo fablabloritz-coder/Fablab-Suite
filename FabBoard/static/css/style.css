@@ -211,11 +211,20 @@ body.light-mode .table {
 .navbar.fb-entete,
 body.light-mode .navbar.fb-entete {
     background: var(--fb-ink) !important;
-    border-bottom: 5px solid var(--fb-accent);
+    /* Filet plein de 5 px en bas de l'en-tete, dans l'accent FabBoard des
+       jetons partages (decision de Steven du 14 decembre 2026). Il fait
+       partie de la barre et defile avec elle. */
+    border-bottom: 5px solid var(--fs-app-board, #caade5);
     box-shadow: none;
     min-height: 64px;
     padding: 0;
     overflow: visible;
+    /* En-tete collant : la barre reste en haut de la fenetre, au-dessus du
+       contenu, et ses menus restent dans son contexte d'empilement. 1020
+       est la valeur de `.sticky-top` de Bootstrap, sous les modales (1050). */
+    position: sticky;
+    top: 0;
+    z-index: 1020;
 }
 
 .fb-entete .fb-entete-boite {

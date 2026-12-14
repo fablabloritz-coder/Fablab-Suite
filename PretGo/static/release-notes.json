@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.37.0",
+      "date": "2026-12-14",
+      "title": "En-tête collant et filet d'accent en bas",
+      "notes": [
+        "Le filet plein de 5 px #0369a1 passe du haut vers le bas de l'en-tête (décision de Steven du 14 décembre 2026).",
+        "L'en-tête devient collant : la barre reste en haut de la fenêtre pendant le défilement, garde son fond encre opaque et passe au-dessus du contenu ; ses menus restent au-dessus des cartes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.37.0"
+    },
+    {
       "version": "1.36.0",
       "date": "2026-12-13",
       "title": "Une seule connexion pour les cinq applications",
@@ -817,5 +827,5 @@
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.2"
     }
   ],
-  "_source": "git"
+  "_source": "manuel"
 }

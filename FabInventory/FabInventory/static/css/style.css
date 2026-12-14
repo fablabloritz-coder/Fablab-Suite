@@ -792,8 +792,17 @@ body {
 
 .fi-entete {
   background: var(--fi-encre);
-  border-bottom: 5px solid var(--fi-brand);
+  /* Filet plein de 5 px en bas de l'en-tete, dans l'accent FabInventory des
+     jetons partages (decision de Steven du 14 decembre 2026). Il fait partie
+     de la barre et defile avec elle. */
+  border-bottom: 5px solid var(--fs-app-inventory, #fea087);
   min-height: var(--fi-coquille-hauteur);
+  /* En-tete collant : la barre reste en haut de la fenetre, au-dessus du
+     contenu, et ses menus restent dans son contexte d'empilement. 1020 est
+     la valeur de `.sticky-top` de Bootstrap, sous les modales (1050). */
+  position: sticky;
+  top: 0;
+  z-index: 1020;
 }
 .fi-entete-boite {
   display: flex;

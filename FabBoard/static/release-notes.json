@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.23.0",
+      "date": "2026-12-14",
+      "title": "En-tête collant et filet d'accent en bas",
+      "notes": [
+        "Le filet plein de 5 px prend l'accent FabBoard des jetons partagés #caade5 ; il reste en bas de l'en-tête et défile avec lui.",
+        "L'en-tête est déclaré collant dans le CSS de l'application : la barre reste en haut de la fenêtre, au-dessus du contenu, et ses menus restent au-dessus des cartes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.23.0"
+    },
+    {
       "version": "3.22.0",
       "date": "2026-12-13",
       "title": "Une seule connexion pour les cinq applications",
