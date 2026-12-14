@@ -4,7 +4,6 @@ L'écran existe comme dans les quatre autres applications : un changement,
 cinq applications. L'agent est simulé ici ; aucune écriture réelle de la
 suite n'est tentée.
 """
-import hashlib
 import os
 import sys
 import tempfile
@@ -135,7 +134,7 @@ class AdminPasswordPageTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["fabsuite_retry"] = {
                 "apps": ["fabtrack"],
-                "hash": hashlib.sha256(NOUVEAU.encode("utf-8")).hexdigest(),
+                "hash": app_module._empreinte_reprise(NOUVEAU),
                 "at": time.time(),
             }
         with mock.patch.object(
@@ -170,6 +169,29 @@ class AdminPasswordPageTests(unittest.TestCase):
         self.assertIn("Mot de passe enregistré", accepte.get_data(as_text=True))
         self.assertEqual(agent.call_args.kwargs.get("apps"), ["fabtrack"])
         self.assertEqual(agent.call_args.kwargs.get("password"), NOUVEAU)
+
+    def test_ancien_format_de_reprise_refuse(self):
+        self._connexion()
+        with self.client.session_transaction() as session:
+            session["fabsuite_retry"] = {
+                "apps": ["fabtrack"],
+                # Ancien SHA-256 sans sel : impossible a verifier avec un vrai
+                # hachage, donc la personne recommence le changement.
+                "hash": "a" * 64,
+                "at": time.time(),
+            }
+        with mock.patch.object(
+            app_module.suite_password, "change_admin_password"
+        ) as agent:
+            response = self.client.post(
+                "/admin/password/retry",
+                data={"new_password": NOUVEAU, "confirm_password": NOUVEAU},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "La reprise a expiré", response.get_data(as_text=True)
+        )
+        agent.assert_not_called()
 
     def test_mode_sso_change_seulement_le_compte_local(self):
         self._connexion()

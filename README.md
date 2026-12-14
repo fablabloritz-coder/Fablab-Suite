@@ -678,11 +678,13 @@ PretGo sans mot de passe : la personne qui agit se déclare sur le poste.
 - **Registre** : `comptoir/postes.json`, écrit par `comptoir_admin.py`, monté en
   lecture seule dans Fabtrack et PretGo (`FABSUITE_COMPTOIR_PATH`, défaut
   `./comptoir`). Il est inclus dans les sauvegardes.
-- **Droits** : `comptoir_admin.py` écrit le registre en `0644` dans un dossier
-  `0755`, parce que les conteneurs le lisent en lecture seule avec
-  l'utilisateur `app`, qui n'est pas celui qui l'écrit. Le fichier contient les
-  secrets des postes : la révocation en un clic est la parade, et il ne faut
-  pas élargir ces droits au-delà du serveur.
+- **Droits** : `comptoir_admin.py` écrit le registre en `0600` dans un dossier
+  `0700` : il contient les secrets des postes. Les conteneurs Fabtrack et
+  PretGo tournent sous l'utilisateur `app`, qui n'est pas celui qui écrit ;
+  leur point d'entrée (root) dépose donc une copie privée en mémoire (`0700`,
+  fichier `0600`), rafraîchie en une seconde quand le registre change. Le
+  fichier du serveur reste lisible par le seul opérateur, et la révocation
+  reste la parade.
 
 Le contrat complet (cookies, portée, limites) est dans
 [`docs/IDENTITY.md`](docs/IDENTITY.md) §6.

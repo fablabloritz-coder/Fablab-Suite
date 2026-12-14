@@ -12,8 +12,14 @@ if os.path.join(ROOT, "FabHome") not in sys.path:
     sys.path.insert(0, os.path.join(ROOT, "FabHome"))
 
 from flask import Flask, jsonify, render_template_string  # noqa: E402
+from werkzeug.security import generate_password_hash  # noqa: E402
 
-from fabsuite_core.auth import init_admin_auth  # noqa: E402
+from fabsuite_core.auth import (  # noqa: E402
+    AdminAuth,
+    empreinte_reprise,
+    init_admin_auth,
+    reprise_correspond,
+)
 
 
 class SecurityCommonTests(unittest.TestCase):
@@ -227,6 +233,56 @@ class SecurityCommonTests(unittest.TestCase):
             response.headers["Content-Security-Policy"],
         )
         self.assertNotIn("X-Frame-Options", response.headers)
+
+
+class MotDePasseHachageTests(unittest.TestCase):
+    """Hachage des mots de passe : reprise et migration d'ancien format."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.store = AdminAuth(self._tmp.name)
+        self.store.ensure_account()
+
+    def _donnees(self):
+        with open(self.store.path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def _remplacer_empreinte(self, empreinte):
+        donnees = self._donnees()
+        donnees["password_hash"] = empreinte
+        with open(self.store.path, "w", encoding="utf-8") as handle:
+            json.dump(donnees, handle)
+
+    def test_empreinte_de_reprise_est_un_vrai_hachage(self):
+        empreinte = empreinte_reprise("nouveaupass")
+        self.assertTrue(empreinte.startswith("scrypt:"))
+        self.assertNotIn("nouveaupass", empreinte)
+        self.assertTrue(reprise_correspond({"hash": empreinte}, "nouveaupass"))
+        self.assertFalse(reprise_correspond({"hash": empreinte}, "autre"))
+
+    def test_ancien_format_de_reprise_refuse(self):
+        # L'ancien SHA-256 sans sel ne peut plus etre verifie : la reprise est
+        # refusee et la personne recommence le changement.
+        self.assertFalse(reprise_correspond({"hash": "a" * 64}, "nouveaupass"))
+        self.assertFalse(reprise_correspond({"hash": ""}, "nouveaupass"))
+        self.assertFalse(reprise_correspond({}, "nouveaupass"))
+
+    def test_ancienne_methode_acceptee_puis_reenregistree(self):
+        self._remplacer_empreinte(
+            generate_password_hash("ancien-pass", method="pbkdf2:sha256")
+        )
+        self.assertTrue(self._donnees()["password_hash"].startswith("pbkdf2:"))
+        self.assertTrue(self.store.verify("admin", "ancien-pass"))
+        self.assertTrue(self._donnees()["password_hash"].startswith("scrypt:"))
+        self.assertTrue(self.store.verify("admin", "ancien-pass"))
+        self.assertEqual(self.store.session_version(), 0)
+
+    def test_mauvais_mot_de_passe_ne_reecrit_pas_l_empreinte(self):
+        ancienne = generate_password_hash("ancien-pass", method="pbkdf2:sha256")
+        self._remplacer_empreinte(ancienne)
+        self.assertFalse(self.store.verify("admin", "faux"))
+        self.assertEqual(self._donnees()["password_hash"], ancienne)
 
 
 if __name__ == "__main__":
