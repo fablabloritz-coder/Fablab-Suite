@@ -296,7 +296,7 @@ async function main() {
     ok: true,
     installed: true,
     update_available: true,
-    ahead: 3,
+    local_seulement: 3,
     exposition: "local",
     connexion: "local",
     sso_available: false,

@@ -151,8 +151,8 @@ VERSIONS_STABLE = {
     "beta_date": "2026-12-10",
     "beta_installed": True,
     "beta_containers": 0,
-    "beta_ahead": 0,
-    "stable_ahead": 2,
+    "beta_local_seulement": 0,
+    "stable_local_seulement": 2,
 }
 VERSIONS_BETA = {
     "stable_commit": "0f0fa3d",
@@ -162,8 +162,8 @@ VERSIONS_BETA = {
     "beta_date": "2026-12-12",
     "beta_installed": True,
     "beta_containers": 2,
-    "beta_ahead": 3,
-    "stable_ahead": 0,
+    "beta_local_seulement": 3,
+    "stable_local_seulement": 0,
 }
 # Reponses du test de connexion du premier ecran (memes textes que le backend).
 ECHECS_CONNEXION = {
@@ -1023,8 +1023,8 @@ VERSIONS_IDENTIQUES = {
     "beta_date": "2026-12-12",
     "beta_installed": True,
     "beta_containers": 0,
-    "beta_ahead": 0,
-    "stable_ahead": 0,
+    "beta_local_seulement": 0,
+    "stable_local_seulement": 0,
 }
 
 JOURNAL_PROBLEME = [

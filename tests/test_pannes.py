@@ -115,8 +115,8 @@ class SimpleWorkerTest(unittest.TestCase):
             "beta_containers": 0,
             "stable_installed": True,
             "beta_installed": False,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
         self.backend._install_worker = lambda: None
         self.backend._update_worker = lambda: None
@@ -149,8 +149,8 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
 
         resultat = self.lancer()
@@ -172,8 +172,8 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
 
         self.lancer()
@@ -184,8 +184,8 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": True,
             "beta_installed": False,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
         self.done.clear()
         self.backend._simple_install_update_worker("local-only", "local")
@@ -232,8 +232,8 @@ class SimpleWorkerTest(unittest.TestCase):
                     self.backend.beta_status = lambda: {
                         "stable_installed": False,
                         "beta_installed": False,
-                        "stable_ahead": 0,
-                        "beta_ahead": 0,
+                        "stable_local_seulement": 0,
+                        "beta_local_seulement": 0,
                     }
 
                 resultat = self.lancer()
@@ -260,8 +260,8 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
 
         resultat = self.lancer()
