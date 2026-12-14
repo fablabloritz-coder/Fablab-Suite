@@ -4926,8 +4926,8 @@ class GuiBetaStatusTest(unittest.TestCase):
             "stable_date=2026-12-09\n"
             "stable_installed=1\n"
             "beta_installed=1\n"
-            "beta_ahead=3\n"
-            "stable_ahead=0\n"
+            "beta_local_seulement=3\n"
+            "stable_local_seulement=0\n"
             "beta_containers=2\n",
         )
 
@@ -4941,8 +4941,8 @@ class GuiBetaStatusTest(unittest.TestCase):
         self.assertEqual(etat["stable_date"], "2026-12-09")
         self.assertTrue(etat["stable_installed"])
         self.assertTrue(etat["beta_installed"])
-        self.assertEqual(etat["beta_ahead"], 3)
-        self.assertEqual(etat["stable_ahead"], 0)
+        self.assertEqual(etat["beta_local_seulement"], 3)
+        self.assertEqual(etat["stable_local_seulement"], 0)
         self.assertEqual(etat["error"], "")
 
     def test_champs_absents_ne_sont_pas_inventes(self):
@@ -4957,8 +4957,8 @@ class GuiBetaStatusTest(unittest.TestCase):
         self.assertEqual(etat["beta_date"], "")
         self.assertFalse(etat["stable_installed"])
         self.assertFalse(etat["beta_installed"])
-        self.assertEqual(etat["beta_ahead"], 0)
-        self.assertEqual(etat["stable_ahead"], 0)
+        self.assertEqual(etat["beta_local_seulement"], 0)
+        self.assertEqual(etat["stable_local_seulement"], 0)
 
     def test_la_lecture_ne_modifie_rien(self):
         commandes = []

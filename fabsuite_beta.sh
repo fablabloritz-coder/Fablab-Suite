@@ -525,19 +525,38 @@ cmd_preflight() {
     echo "beta_branche_etat=$ETAT_BETA"
     echo "beta_retard_commits=$RETARD_BETA"
     echo "beta_avance_commits=$AVANCE_BETA"
-    sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
-    code=$?
-    if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
-      echo "beta_reseau=absent"
-      echo "beta_distant_commit="
+    # Fraicheur : contre `origin/<branche>` apres un `fetch`, jamais contre
+    # l'autre dossier local. Sans fetch reussi, `beta_ecart` reste vide :
+    # le GUI ne peut pas annoncer « deja a jour ».
+    if [[ -d "$BETA_DIR/.git" ]]; then
+      if GIT_TERMINAL_PROMPT=0 timeout 60 \
+          git -C "$BETA_DIR" fetch --quiet origin "$BRANCHE_SOURCE" \
+          >/dev/null 2>&1; then
+        echo "beta_reseau=ok"
+        echo "beta_distant_commit=$(git -C "$BETA_DIR" rev-parse "origin/$BRANCHE_SOURCE" 2>/dev/null)"
+        echo "beta_ecart=$(git -C "$BETA_DIR" rev-list --count "HEAD..origin/$BRANCHE_SOURCE" 2>/dev/null)"
+      else
+        echo "beta_reseau=absent"
+        echo "beta_distant_commit="
+        echo "beta_ecart="
+      fi
     else
-      echo "beta_reseau=ok"
-      echo "beta_distant_commit=$(printf '%s\n' "$sortie" | awk '{print $1; exit}')"
+      sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
+      code=$?
+      if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
+        echo "beta_reseau=absent"
+        echo "beta_distant_commit="
+      else
+        echo "beta_reseau=ok"
+        echo "beta_distant_commit=$(printf '%s\n' "$sortie" | awk '{print $1; exit}')"
+      fi
+      echo "beta_ecart="
     fi
   else
     echo "beta_branche_cible=$BRANCHE_SOURCE"
     echo "beta_reseau=absent"
     echo "beta_distant_commit="
+    echo "beta_ecart="
   fi
 
   local actifs=0

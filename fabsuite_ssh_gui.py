@@ -209,6 +209,114 @@ def _entier_ou_zero(valeur):
     except ValueError:
         return 0
 
+
+def commande_ecart_version(dossier, branche):
+    """Commande shell qui mesure l'ecart avec la branche distante.
+
+    Seule lecture qui interroge le depot : un `fetch` explicite, puis
+    `rev-list --count HEAD..origin/<branche>`. Sans cela, un dossier local
+    laisse au 8/12 ne peut pas savoir que la branche a avance. `fetch` ne
+    touche que les refs de `.git`, jamais les fichiers de travail.
+    """
+    dossier = str(dossier or "").strip()
+    branche = str(branche or "").strip() or "main"
+    qd = shlex.quote(dossier)
+    qb = shlex.quote(branche)
+    cible = shlex.quote("origin/" + branche)
+    return (
+        f"cd {qd} 2>/dev/null || {{ echo 'erreur=dossier introuvable'; "
+        "exit 3; }; "
+        f"git fetch --quiet origin {qb} >/dev/null 2>&1; "
+        "fetch_code=$?; "
+        'echo "fetch_code=$fetch_code"; '
+        f"echo 'branche='{qb}; "
+        'echo "installe_commit=$(git rev-parse --short HEAD 2>/dev/null)"; '
+        'echo "installe_date=$(git log -1 --format=%cs 2>/dev/null)"; '
+        f'echo "disponible_commit=$(git rev-parse --short {cible} '
+        '2>/dev/null)"; '
+        f'echo "disponible_date=$(git log -1 --format=%cs {cible} '
+        '2>/dev/null)"; '
+        'if [ "$fetch_code" -eq 0 ]; then '
+        f'echo "ecart=$(git rev-list --count HEAD..{cible} 2>/dev/null)"; '
+        "fi; true"
+    )
+
+
+def parse_ecart_version(sortie, code=0):
+    """Lecture de `commande_ecart_version`, sans conclusion inventee.
+
+    `ecart` vaut un entier seulement quand le fetch a reussi. Sinon il vaut
+    None et `erreur` nomme la cause : l'appelant ne peut pas dire « a jour ».
+    """
+    valeurs = {}
+    for ligne in (sortie or "").splitlines():
+        cle, separateur, valeur = ligne.partition("=")
+        if separateur:
+            valeurs[cle.strip()] = valeur.strip()
+    ecart = None
+    if valeurs.get("fetch_code") == "0" and str(
+        valeurs.get("ecart", "")
+    ).isdigit():
+        ecart = int(valeurs["ecart"])
+    erreur = valeurs.get("erreur", "")
+    if not erreur and ecart is None:
+        if valeurs.get("fetch_code") not in (None, "0"):
+            erreur = (
+                "Le dépôt n'a pas pu être interrogé (réseau absent ou dépôt "
+                "injoignable)."
+            )
+        else:
+            erreur = f"La version disponible n'a pas pu être lue (code {code})."
+    # Sans fetch reussi, `origin/<branche>` peut etre une vieille reference :
+    # ses reperes ne sont pas « la version disponible » et restent vides.
+    disponible = ecart is not None
+    return {
+        "branche": valeurs.get("branche", ""),
+        "ecart": ecart,
+        "installe_commit": valeurs.get("installe_commit", ""),
+        "installe_date": valeurs.get("installe_date", ""),
+        "disponible_commit": (
+            valeurs.get("disponible_commit", "") if disponible else ""
+        ),
+        "disponible_date": valeurs.get("disponible_date", "") if disponible else "",
+        "erreur": erreur,
+    }
+
+
+def _marqueur_version(date, commit):
+    """« le 2026-12-08 (0f0fa3d) », jamais une valeur inventee."""
+    date = str(date or "").strip()
+    commit = str(commit or "").strip()
+    if date and commit:
+        return f"le {date} ({commit})"
+    if date:
+        return f"le {date}"
+    if commit:
+        return f"version {commit}"
+    return ""
+
+
+def marqueurs_version(verif):
+    """Deux reperes lisibles : code installe, version disponible."""
+    parties = []
+    installe = _marqueur_version(
+        (verif or {}).get("installe_date"), (verif or {}).get("installe_commit")
+    )
+    disponible = _marqueur_version(
+        (verif or {}).get("disponible_date"),
+        (verif or {}).get("disponible_commit"),
+    )
+    if installe:
+        parties.append(f"installé {installe}")
+    if disponible:
+        parties.append(f"disponible {disponible}")
+    return " · ".join(parties)
+
+
+def _premiere_majuscule(texte):
+    texte = str(texte or "")
+    return texte[:1].upper() + texte[1:] if texte else ""
+
 # Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
 # moment ou le poste de l'AED est generalement allume.
@@ -4061,6 +4169,33 @@ exit 0
             }
         return {"ok": True, "path": str(chemin)}
 
+    def _ecart_avec_origine(self, dossier, branche):
+        """Ecart reel avec la branche distante, apres un fetch.
+
+        Appele au moment d'une mise a jour, jamais a l'ouverture de l'ecran :
+        la lecture d'etat reste sans ecriture. Un echec du fetch ne leve pas :
+        il rend `ecart=None` et `erreur`, pour que la mise a jour parte quand
+        meme et que le journal nomme la cause.
+        """
+        commande = commande_ecart_version(dossier, branche)
+        try:
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=120, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "branche": branche,
+                "ecart": None,
+                "installe_commit": "",
+                "installe_date": "",
+                "disponible_commit": "",
+                "disponible_date": "",
+                "erreur": f"Le dépôt n'a pas pu être interrogé : {exc}",
+            }
+        return parse_ecart_version(sortie, code)
+
     def simple_plan(self):
         """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
         if self._is_local_mode():
@@ -4105,7 +4240,8 @@ exit 0
             and not str(env.get(adresses.ENV_DOMAINE, "")).strip()
         ):
             exposition = "local-only"
-        ecart = int(etat.get(f"{actif}_ahead") or 0)
+        # Ecart entre les deux copies locales : il ne prouve pas la fraicheur.
+        ecart = int(etat.get(f"{actif}_local_seulement") or 0)
 
         # Version distante : lecture seule (`ls-remote`), sans fetch ni
         # modification. Sans reponse, l'ecran ne pretend pas que tout est a
@@ -4148,7 +4284,7 @@ exit 0
                 and remote_commit != local_commit
             ),
             "remote_error": remote_error,
-            "ahead": ecart,
+            "local_seulement": ecart,
             "exposition": exposition,
             "addresses": self.simple_addresses(env, exposition),
             "connexion": "sso" if oidc else "local",
@@ -4478,7 +4614,30 @@ exit 0
             installe = bool(
                 etat.get("stable_installed") or etat.get("beta_installed")
             )
-            ecart = int(etat.get(f"{actif}_ahead") or 0)
+            # Ecart avec la branche distante : un fetch explicite, uniquement
+            # ici (une mise a jour), pour que la lecture d'etat reste sans
+            # ecriture. Sans lecture, l'ecart est inconnu : on ne dit pas « a
+            # jour » et l'update part, `bootstrap_repo` tranche.
+            verif = {"ecart": None, "erreur": ""}
+            if installe:
+                dossier = (
+                    (etat.get("beta_dir") or "").strip()
+                    if actif == "beta"
+                    else self._resolve_remote_dir()
+                )
+                branche = (
+                    "beta"
+                    if actif == "beta"
+                    else (str(env_avant.get("GIT_BRANCH", "")).strip() or "main")
+                )
+                self._simple_progress(
+                    40, "On vérifie la version disponible…", "version"
+                )
+                verif = self._ecart_avec_origine(dossier, branche)
+                if verif.get("erreur"):
+                    self._log("Vérification de version : " + verif["erreur"])
+            ecart = verif.get("ecart")
+            reperes = marqueurs_version(verif)
             choix_change = (exposition != exposition_avant) or (
                 (connexion == "sso") != oidc_avant
             )
@@ -4487,17 +4646,31 @@ exit 0
                 self._simple_progress(50, "On installe la suite…", "suite")
                 self._install_worker()
                 resume = "La suite est installée."
-            elif ecart > 0:
+            elif ecart != 0:
                 self._simple_progress(50, "On met à jour la suite…", "suite")
                 if actif == "beta":
                     # La beta tourne : c'est elle qu'on met a jour, pas le stable.
                     self._install_beta_worker()
                 else:
                     self._update_worker()
-                resume = "La suite est à jour."
+                if ecart is None:
+                    resume = (
+                        "La suite a été mise à jour. La version disponible "
+                        "n'a pas pu être lue avant la mise à jour."
+                    )
+                else:
+                    resume = "La suite a été mise à jour."
+                    if reperes:
+                        resume += f" Avant : {reperes}."
             else:
                 self._simple_progress(50, "La suite est déjà à jour.", "suite")
                 resume = "La suite était déjà à jour."
+                if reperes:
+                    resume = (
+                        "La suite est déjà à jour. "
+                        + _premiere_majuscule(reperes)
+                        + "."
+                    )
                 if choix_change:
                     self._simple_progress(
                         78,
@@ -4785,7 +4958,13 @@ exit 0
         )
 
     def beta_status(self):
-        """Lit le canal beta sans rien modifier : commits, ref et conteneurs."""
+        """Lit le canal beta sans rien modifier : commits, ref et conteneurs.
+
+        Les champs `*_local_seulement` comparent les deux dossiers locaux : ce
+        ne sont pas des preuves de fraicheur (aucun fetch ici, et l'autre
+        dossier peut etre en retard). L'ecart avec le depot se lit a part, par
+        `_ecart_avec_origine`, au moment d'une mise a jour.
+        """
         if self._is_local_mode():
             return {"error": "Le canal beta se lit en mode Serveur SSH."}
         commande = DOCKER_DISTANT + (
@@ -4798,12 +4977,14 @@ exit 0
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
             # Dates et ecarts lus dans les deux copies deja presentes. Aucune
-            # commande n'ecrit : pas de fetch, checkout ni reset.
+            # commande n'ecrit : pas de fetch, checkout ni reset. Un ecart
+            # « local seulement » dit ce qu'un dossier a et que l'autre n'a
+            # pas ; il ne dit jamais si le depot a avance.
             'echo "beta_date=$(git -C "$beta" log -1 --format=%cs 2>/dev/null)"; '
             'echo "stable_date=$(git -C "$stable" log -1 --format=%cs 2>/dev/null)"; '
-            'echo "beta_ahead=$(git -C "$beta" rev-list --count '
+            'echo "beta_local_seulement=$(git -C "$beta" rev-list --count '
             '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
-            'echo "stable_ahead=$(git -C "$stable" rev-list --count '
+            'echo "stable_local_seulement=$(git -C "$stable" rev-list --count '
             '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
             'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
             'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
@@ -4835,8 +5016,12 @@ exit 0
             "stable_date": valeurs.get("stable_date", ""),
             "stable_installed": valeurs.get("stable_installed") == "1",
             "beta_installed": valeurs.get("beta_installed") == "1",
-            "beta_ahead": _entier_ou_zero(valeurs.get("beta_ahead")),
-            "stable_ahead": _entier_ou_zero(valeurs.get("stable_ahead")),
+            "beta_local_seulement": _entier_ou_zero(
+                valeurs.get("beta_local_seulement")
+            ),
+            "stable_local_seulement": _entier_ou_zero(
+                valeurs.get("stable_local_seulement")
+            ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
             "error": "",
         }

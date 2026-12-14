@@ -273,11 +273,38 @@ class RefusBetaTest(unittest.TestCase):
             beta_branche_actuelle="beta",
             beta_commit="d72fc30",
             beta_distant_commit="d72fc303d47ae0e699ac1d5131aa9e0d49282d83",
+            beta_ecart="0",
             beta_etat="actif",
         )
         self.assertIsNone(beta.refus(faits))
         self.assertTrue(beta.beta_deja_a_jour(faits, "beta"))
         self.assertFalse(beta.beta_deja_a_jour(faits, "main"))
+
+    def test_beta_en_retard_sur_origin_n_est_pas_a_jour(self):
+        # Meme commit court lisible, mais 3 commits de `origin/beta` manquent.
+        faits = dict(
+            self.PRET,
+            beta_dossier="present",
+            beta_branche_actuelle="beta",
+            beta_commit="d72fc30",
+            beta_ecart="3",
+            beta_etat="actif",
+        )
+        self.assertFalse(beta.beta_deja_a_jour(faits, "beta"))
+
+    def test_fetch_rate_n_annonce_pas_beta_a_jour(self):
+        # Sans lecture de `origin/beta`, aucune preuve : on ne dit pas « a jour ».
+        for valeur in ("", None):
+            faits = dict(
+                self.PRET,
+                beta_dossier="present",
+                beta_branche_actuelle="beta",
+                beta_commit="d72fc30",
+                beta_distant_commit="d72fc30",
+                beta_ecart=valeur,
+                beta_etat="actif",
+            )
+            self.assertFalse(beta.beta_deja_a_jour(faits, "beta"), valeur)
 
     def test_beta_en_avance_sur_main_est_acceptee(self):
         # La beta d'integration porte des commits absents de main : c'est
@@ -294,7 +321,7 @@ class RefusBetaTest(unittest.TestCase):
             beta_dossier="present",
             beta_branche_actuelle="beta",
             beta_commit="d72fc30",
-            beta_distant_commit="d72fc30",
+            beta_ecart="0",
             beta_etat="arrete",
         )
         self.assertFalse(beta.beta_deja_a_jour(faits, "beta"))
@@ -339,6 +366,19 @@ class RefusBetaTest(unittest.TestCase):
         self.assertIn("ports", titre)
         self.assertIn("3101,5655", message)
         self.assertIn("Revenir au stable", message)
+
+    def test_preflight_compare_la_beta_a_origin_apres_un_fetch(self):
+        # La fraicheur se lit contre la reference distante, jamais contre
+        # l'autre dossier local : fetch explicite puis rev-list HEAD..origin.
+        texte = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        preflight = texte.split("cmd_preflight()", 1)[1].split(
+            "cmd_prepare()", 1
+        )[0]
+        self.assertIn('fetch --quiet origin "$BRANCHE_SOURCE"', preflight)
+        self.assertIn(
+            'rev-list --count "HEAD..origin/$BRANCHE_SOURCE"', preflight
+        )
+        self.assertIn('echo "beta_ecart=', preflight)
 
     def test_parse_preflight(self):
         faits = beta.parse_preflight(
@@ -889,7 +929,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.51<", self.html)
+        self.assertIn(">v2.52<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)
@@ -917,7 +957,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 53)
+        self.assertEqual(int(schema.group(1)), 54)
 
     def test_le_script_beta_suit_beta(self):
         script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")

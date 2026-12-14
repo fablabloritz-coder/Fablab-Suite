@@ -1601,7 +1601,9 @@ function setSimpleChannelsFromStatus(etat) {
       installed: drapeau === false ? false : Boolean(commit || date || drapeau === true),
       commit,
       date,
-      ahead: Number(etat[prefixe + "_ahead"]) || 0,
+      // Commits que cet autre dossier n'a pas : comparaison locale, jamais
+      // une preuve que le depot a avance.
+      localSeulement: Number(etat[prefixe + "_local_seulement"]) || 0,
     };
   };
   simpleChannels = {
@@ -1620,9 +1622,9 @@ function simpleNewestChannel() {
   if (!stable || !beta) return "";
   // Une installation absente n'a pas de date : aucune comparaison.
   if (!stable.installed || !beta.installed) return "";
-  if (stable.ahead === 0 && beta.ahead === 0) return "same";
-  if (beta.ahead === 0) return "stable";
-  if (stable.ahead === 0) return "beta";
+  if (stable.localSeulement === 0 && beta.localSeulement === 0) return "same";
+  if (beta.localSeulement === 0) return "stable";
+  if (stable.localSeulement === 0) return "beta";
   if (stable.date && beta.date && stable.date !== beta.date) {
     return stable.date > beta.date ? "stable" : "beta";
   }
@@ -1685,11 +1687,11 @@ function renderSimpleVersions() {
       ecart.textContent = "Les deux versions sont identiques.";
     } else if (recente === "beta") {
       ecart.textContent =
-        `La bêta a ${simplePlural(simpleChannels.beta.ahead, "nouveauté", "nouveautés")} ` +
+        `La bêta a ${simplePlural(simpleChannels.beta.localSeulement, "nouveauté", "nouveautés")} ` +
         "que le stable n'a pas encore.";
     } else if (recente === "stable") {
       ecart.textContent =
-        `Le stable a ${simplePlural(simpleChannels.stable.ahead, "changement", "changements")} ` +
+        `Le stable a ${simplePlural(simpleChannels.stable.localSeulement, "changement", "changements")} ` +
         "que la bêta n'a pas encore.";
     } else if (recente === "differ") {
       ecart.textContent = "Les deux canaux ont des changements différents.";

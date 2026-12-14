@@ -15,10 +15,12 @@ Aucune connexion SSH reelle : les methodes distantes sont remplacees.
 
 import html as html_module
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -105,7 +107,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.51", self.html)
+        self.assertIn("interface v2.52", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -284,8 +286,11 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             "stable_installed": True,
             "beta_installed": True,
             "beta_containers": 0,
-            "stable_ahead": 0,
-            "beta_ahead": 0,
+            "beta_dir": "/home/fablab/fablab-suite-beta",
+            "stable_commit": "0f0fa3d",
+            "beta_commit": "0f0fa3d",
+            "stable_local_seulement": 0,
+            "beta_local_seulement": 0,
         }
         etat.update(valeurs)
         return etat
@@ -383,7 +388,25 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertTrue(resultat["started"])
         self.assertEqual(lance, ["Installer / mettre à jour"])
 
-    def _worker(self, etat, env_avant="FABSUITE_EXPOSITION='local'\nFABSUITE_OIDC_ENABLED='0'\n"):
+    def _verif(self, **valeurs):
+        verif = {
+            "branche": "main",
+            "ecart": 0,
+            "installe_commit": "0f0fa3d",
+            "installe_date": "2026-12-08",
+            "disponible_commit": "0f0fa3d",
+            "disponible_date": "2026-12-08",
+            "erreur": "",
+        }
+        verif.update(valeurs)
+        return verif
+
+    def _worker(
+        self,
+        etat,
+        env_avant="FABSUITE_EXPOSITION='local'\nFABSUITE_OIDC_ENABLED='0'\n",
+        verif=None,
+    ):
         backend = self._backend(env_avant)
         ordre = []
         progres = []
@@ -402,6 +425,14 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._install_worker = lambda: ordre.append("install")
         backend._update_worker = lambda: ordre.append("update")
         backend._run_operation_via_core = lambda operation: ordre.append("restart")
+        backend.verifications = []
+        backend.journaux = []
+        backend._log = lambda texte: backend.journaux.append(texte)
+        backend._install_beta_worker = lambda *a, **k: ordre.append("beta")
+        backend._ecart_avec_origine = lambda dossier, branche: (
+            backend.verifications.append((dossier, branche))
+            or self._verif(**(verif or {}))
+        )
         return backend, ordre, progres, fins, enregistre
 
     def test_ordre_impose_install(self):
@@ -420,12 +451,93 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertIn("installée", fins[-1][2])
 
     def test_ordre_impose_update(self):
-        backend, ordre, _progres, fins, _enregistre = self._worker(
-            self._etat(stable_ahead=3)
+        backend, ordre, progres, fins, _enregistre = self._worker(
+            self._etat(), verif={"ecart": 3}
         )
         backend._simple_install_update_worker("local", "local")
         self.assertEqual(ordre, ["fichiers", "audit", "update"])
-        self.assertIn("à jour", fins[-1][2])
+        self.assertEqual(
+            [etape for _pct, etape in progres],
+            ["choix", "fichiers", "audit", "version", "suite", "fin"],
+        )
+        self.assertIn("mise à jour", fins[-1][2])
+        self.assertNotIn("déjà à jour", fins[-1][2])
+        self.assertIn("installé le 2026-12-08 (0f0fa3d)", fins[-1][2])
+        self.assertIn("disponible le 2026-12-08 (0f0fa3d)", fins[-1][2])
+
+    def test_version_lue_sur_le_stable_avec_sa_branche(self):
+        backend, _ordre, _progres, _fins, _enregistre = self._worker(
+            self._etat(), env_avant="FABSUITE_EXPOSITION='local'\nGIT_BRANCH=main\n"
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(
+            backend.verifications,
+            [("/home/fablab/fablab-suite", "main")],
+        )
+
+    def test_a_jour_sur_le_stable_regarde_le_bon_dossier(self):
+        backend, _ordre, _progres, _fins, _enregistre = self._worker(self._etat())
+        backend._simple_install_update_worker("local", "local")
+        # Sans GIT_BRANCH dans l'environnement, la branche stable est main.
+        self.assertEqual(backend.verifications[0][1], "main")
+        self.assertTrue(backend.verifications[0][0].endswith("fablab-suite"))
+
+    def test_a_jour_montre_les_deux_reperes(self):
+        backend, ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(),
+            verif={
+                "ecart": 0,
+                "installe_date": "2026-12-08",
+                "installe_commit": "0f0fa3d",
+                "disponible_date": "2026-12-08",
+                "disponible_commit": "0f0fa3d",
+            },
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(ordre, ["fichiers", "audit"])
+        message = fins[-1][2]
+        self.assertIn("déjà à jour", message)
+        self.assertIn("Installé le 2026-12-08 (0f0fa3d)", message)
+        self.assertIn("disponible le 2026-12-08 (0f0fa3d)", message)
+
+    def test_fetch_en_echec_ne_dit_jamais_a_jour(self):
+        backend, ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(),
+            verif={
+                "ecart": None,
+                "disponible_commit": "",
+                "disponible_date": "",
+                "erreur": "Le dépôt n'a pas pu être interrogé (réseau absent).",
+            },
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(ordre, ["fichiers", "audit", "update"])
+        message = fins[-1][2]
+        self.assertNotIn("déjà à jour", message)
+        self.assertIn("mise à jour", message)
+        self.assertTrue(
+            any("réseau absent" in ligne for ligne in backend.journaux),
+            backend.journaux,
+        )
+
+    def test_a_jour_quand_le_fetch_repond_zero(self):
+        backend, ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(), verif={"ecart": 0}
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(ordre, ["fichiers", "audit"])
+        self.assertIn("déjà à jour", fins[-1][2])
+
+    def test_beta_active_met_a_jour_la_beta_avec_origin_beta(self):
+        backend, ordre, _progres, _fins, _enregistre = self._worker(
+            self._etat(beta_containers=5), verif={"ecart": 2, "branche": "beta"}
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertIn("beta", ordre)
+        self.assertEqual(
+            backend.verifications,
+            [("/home/fablab/fablab-suite-beta", "beta")],
+        )
 
     def test_a_jour_avec_choix_change_redemarre(self):
         backend, ordre, _progres, fins, _enregistre = self._worker(
@@ -501,6 +613,161 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertIn("sauvegarde", classer(RuntimeError("snapshot invalide"))[0])
         self.assertIn("données", classer(RuntimeError("chemin data invalide"))[0])
         self.assertIn("Une étape", classer(RuntimeError("code 7"))[0])
+
+
+GIT = shutil.which("git")
+
+
+@unittest.skipUnless(GIT, "git introuvable : test de l'ecart ignore")
+class EcartVersionDepotsReelsTest(unittest.TestCase):
+    """Ecart avec `origin`, mesure par la vraie commande sur de vrais depots.
+
+    Aucun faux git : un depot nu local sert d'`origin`, deux clones jouent le
+    serveur et le dossier installe. Le temps des commits est fixe.
+    """
+
+    DATES = [
+        "2026-12-08T10:00:00+0100",
+        "2026-12-13T10:00:00+0100",
+        "2026-12-13T11:00:00+0100",
+        "2026-12-13T12:00:00+0100",
+    ]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.racine = Path(self._tmp.name)
+        self.origin = self.racine / "origin.git"
+        self._git("init", "--bare", "-b", "main", str(self.origin))
+        self.amont = self.racine / "amont"
+        self._git("clone", str(self.origin), str(self.amont))
+        self._commit(self.amont, 0)
+        self._git("push", "-u", "origin", "main", cwd=self.amont)
+        self.installe = self.racine / "installe"
+        self._git("clone", str(self.origin), str(self.installe))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *arguments, cwd=None, date=None):
+        environ = dict(os.environ)
+        environ.update(
+            {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+                "GIT_TERMINAL_PROMPT": "0",
+            }
+        )
+        if date:
+            # `%cs` lit la date de commit : sans cela, aujourd'hui.
+            environ["GIT_COMMITTER_DATE"] = date
+        return subprocess.run(
+            [GIT, *arguments],
+            cwd=str(cwd or self.racine),
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=60,
+        )
+
+    def _commit(self, depot, index):
+        date = self.DATES[index]
+        (depot / "suivi.txt").write_text(f"etape {index}\n", encoding="utf-8")
+        self._git("add", "suivi.txt", cwd=depot)
+        resultat = self._git(
+            "commit",
+            "-m",
+            f"etape {index}",
+            f"--date={date}",
+            cwd=depot,
+            date=date,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+
+    def _publier(self, nombre):
+        for index in range(1, nombre + 1):
+            self._commit(self.amont, index)
+        resultat = self._git("push", "origin", "main", cwd=self.amont)
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+
+    def _ecart(self, dossier, branche="main"):
+        commande = fabsuite_ssh_gui.commande_ecart_version(
+            str(dossier), branche
+        )
+        resultat = subprocess.run(
+            ["bash", "-c", commande],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+        return fabsuite_ssh_gui.parse_ecart_version(
+            resultat.stdout, resultat.returncode
+        )
+
+    def _commit_local(self, depot):
+        (depot / "local.txt").write_text("local\n", encoding="utf-8")
+        self._git("add", "local.txt", cwd=depot)
+        resultat = self._git(
+            "commit",
+            "-m",
+            "travail local",
+            "--date=2026-12-20T10:00:00+0100",
+            cwd=depot,
+            date="2026-12-20T10:00:00+0100",
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+
+    def test_dossier_en_retard_de_trois_commits(self):
+        self._publier(3)
+        verif = self._ecart(self.installe)
+        self.assertEqual(verif["ecart"], 3, verif)
+        self.assertEqual(verif["erreur"], "")
+        self.assertEqual(verif["branche"], "main")
+        self.assertEqual(verif["installe_date"], "2026-12-08")
+        self.assertEqual(verif["disponible_date"], "2026-12-13")
+        self.assertNotEqual(verif["installe_commit"], verif["disponible_commit"])
+        court = self._git(
+            "rev-parse", "--short", "origin/main", cwd=self.installe
+        ).stdout.strip()
+        self.assertEqual(verif["disponible_commit"], court)
+
+    def test_dossier_a_jour_ecart_zero_avec_les_deux_dates(self):
+        verif = self._ecart(self.installe)
+        self.assertEqual(verif["ecart"], 0, verif)
+        self.assertEqual(verif["erreur"], "")
+        self.assertEqual(verif["installe_date"], "2026-12-08")
+        self.assertEqual(verif["disponible_date"], "2026-12-08")
+        self.assertEqual(verif["installe_commit"], verif["disponible_commit"])
+
+    def test_commit_seulement_local_ne_compte_pas_comme_mise_a_jour(self):
+        # Sens de comparaison : `HEAD..origin/main` ignore un commit present
+        # seulement dans le dossier local.
+        self._commit_local(self.installe)
+        verif = self._ecart(self.installe)
+        self.assertEqual(verif["ecart"], 0, verif)
+        self.assertEqual(verif["disponible_date"], "2026-12-08")
+        self.assertEqual(verif["installe_date"], "2026-12-20")
+
+    def test_fetch_en_echec_nomme_la_cause_sans_ecart(self):
+        self._git(
+            "remote", "set-url", "origin", str(self.racine / "absent.git"),
+            cwd=self.installe,
+        )
+        verif = self._ecart(self.installe)
+        self.assertIsNone(verif["ecart"], verif)
+        self.assertIn("interrogé", verif["erreur"])
+        self.assertEqual(verif["installe_date"], "2026-12-08")
+        self.assertEqual(verif["disponible_date"], "")
+
+    def test_parse_ne_devine_pas_un_ecart_sans_fetch_reussi(self):
+        verif = fabsuite_ssh_gui.parse_ecart_version(
+            "fetch_code=128\ninstalle_commit=abc1234\ninstalle_date=2026-12-08\n",
+            0,
+        )
+        self.assertIsNone(verif["ecart"])
+        self.assertTrue(verif["erreur"])
 
 
 if __name__ == "__main__":
