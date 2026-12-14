@@ -128,6 +128,18 @@ class CheminInterneTests(unittest.TestCase):
             with self.subTest(chemin=chemin):
                 self.assertEqual(POSTE.chemin_interne(chemin, "/"), chemin)
 
+    def test_cible_de_redirection_reconstruite(self):
+        self.assertEqual(POSTE.cible_redirection("/__qui"), "/__qui")
+        self.assertEqual(POSTE.cible_redirection("/"), "/")
+        for valeur in (
+            "https://exemple.test/piege",
+            "//exemple.test/piege",
+            "/\\exemple.test",
+            None,
+        ):
+            with self.subTest(valeur=valeur):
+                self.assertEqual(POSTE.cible_redirection(valeur), "/")
+
     def test_refuse_tout_le_reste(self):
         for valeur in (
             "",

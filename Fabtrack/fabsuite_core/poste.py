@@ -55,7 +55,7 @@ from flask import (
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from . import identity
-from .security import chemin_interne
+from .security import cible_redirection, chemin_interne
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Constantes publiques
@@ -422,7 +422,7 @@ def create_poste_blueprint() -> Blueprint:
         poste = poste_du_registre(request.args.get("poste"), request.args.get("code"))
         if not poste:
             return _page_refus(), 403
-        reponse = redirect(chemin_interne(request.args.get("next"), "/"))
+        reponse = redirect(cible_redirection(request.args.get("next")))
         _ecrire_cookie(
             reponse,
             nom_cookie_poste(),
@@ -466,7 +466,7 @@ def create_poste_blueprint() -> Blueprint:
             nom = personne["nom"]
 
         reponse = redirect(
-            chemin_interne(request.form.get("next") or request.referrer, "/")
+            cible_redirection(request.form.get("next") or request.referrer)
         )
         _ecrire_cookie(
             reponse,

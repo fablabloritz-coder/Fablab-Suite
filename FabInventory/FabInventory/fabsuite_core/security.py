@@ -42,6 +42,19 @@ def chemin_interne(valeur, defaut=None):
     return texte
 
 
+def cible_redirection(valeur, defaut="/"):
+    """Cible de redirection interne, reconstruite depuis la racine du site.
+
+    Même garde que ``chemin_interne``, puis la valeur est réécrite en
+    « / » + le reste du chemin : le début de l'URL est fixé par le code, donc
+    une valeur reçue ne peut jamais désigner un autre site.
+    """
+    cible = chemin_interne(valeur, defaut)
+    if not isinstance(cible, str) or not cible.startswith("/"):
+        return "/"
+    return "/" + cible[1:]
+
+
 def load_secret_key(data_dir="data", env_var="FLASK_SECRET_KEY"):
     """Charge ou génère la clé secrète Flask.
 
