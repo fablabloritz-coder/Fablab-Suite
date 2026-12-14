@@ -6,6 +6,7 @@ import re
 from flask import Blueprint, jsonify, request, session
 
 import models
+from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 
 bp = Blueprint('api_dashboard', __name__)
@@ -207,6 +208,7 @@ def api_delete_group(gid):
 
 
 @bp.route('/api/groups/<int:gid>/move', methods=['POST'])
+@admin_required
 def api_move_group(gid):
     data = request.get_json() or {}
     if 'grid_row' not in data or 'grid_col' not in data:
@@ -287,6 +289,7 @@ def api_delete_link(lid):
 
 
 @bp.route('/api/links/reorder', methods=['POST'])
+@admin_required
 def api_reorder_links():
     data = request.get_json() or {}
     group_id = data.get('group_id')
@@ -404,6 +407,7 @@ def api_update_grid_widget(wid):
 
 
 @bp.route('/api/grid-widgets/<int:wid>/move', methods=['POST'])
+@admin_required
 def api_move_grid_widget(wid):
     """Déplacer un widget sur la grille"""
     try:
@@ -493,6 +497,7 @@ def api_delete_page(pid):
 
 
 @bp.route('/api/pages/reorder', methods=['POST'])
+@admin_required
 def api_reorder_pages():
     data = request.get_json() or {}
     ids = data.get('order', [])

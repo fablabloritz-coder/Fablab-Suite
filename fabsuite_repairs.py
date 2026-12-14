@@ -504,11 +504,78 @@ def _boot_problem(
     ]
 
 
+def _liste_ports(ports: list[str]) -> str:
+    uniques: list[str] = []
+    for port in ports:
+        texte = str(port or "").strip()
+        if texte and texte not in uniques:
+            uniques.append(texte)
+    if len(uniques) <= 1:
+        return "".join(uniques)
+    return ", ".join(uniques[:-1]) + " et " + uniques[-1]
+
+
 def _port_problems(
     conflicts: list[dict[str, Any]], attempted: set[str]
 ) -> list[dict[str, Any]]:
     problemes: list[dict[str, Any]] = []
+    # Une installation FabLab Suite qui tourne sur nos ports n'est pas une
+    # panne : une seule information, avec la mise a jour comme action.
+    en_marche = [
+        c
+        for c in conflicts
+        if str(c.get("kind") or "") in ("running-suite", "old-suite")
+    ]
+    if en_marche:
+        liste = _liste_ports([str(c.get("port") or "") for c in en_marche])
+        nombre = len({str(c.get("port") or "") for c in en_marche})
+        meme = all(bool(c.get("same_installation")) for c in en_marche)
+        dossiers: list[str] = []
+        for conflit in en_marche:
+            dossier = str(conflit.get("working_dir") or "").strip()
+            if dossier and dossier not in dossiers:
+                dossiers.append(dossier)
+        details: list[str] = []
+        for conflit in en_marche:
+            ligne = f"{_app_label(str(conflit.get('app') or ''))} : port {conflit.get('port')}."
+            if ligne not in details:
+                details.append(ligne)
+            for texte in conflit.get("details") or []:
+                if texte not in details:
+                    details.append(texte)
+        cause = "C'est la même installation que celle que je regarde."
+        if not meme:
+            cause = "Une installation FabLab Suite tourne déjà sur ce serveur."
+            if dossiers:
+                cause = (
+                    "Une installation FabLab Suite tourne déjà sur ce serveur, "
+                    "dans le dossier " + ", ".join(dossiers) + "."
+                )
+        problemes.append(
+            _problem(
+                "port-suite-running",
+                "info",
+                20,
+                (
+                    f"FabLab Suite est déjà en marche sur le port {liste}."
+                    if nombre == 1
+                    else f"FabLab Suite est déjà en marche sur les ports {liste}."
+                ),
+                cause,
+                "Rien n'est à réparer : les applications ont déjà leur place.",
+                (
+                    "Pour passer à la dernière version, ouvre « Mettre à jour la suite » "
+                    "ci-dessous. Rien n'est arrêté."
+                ),
+                auto=False,
+                repair="update-suite",
+                command="run_fabsuite_ssh.ps1 -Update",
+                details=details,
+            )
+        )
     for conflit in conflicts:
+        if str(conflit.get("kind") or "") in ("running-suite", "old-suite"):
+            continue
         app_id = str(conflit.get("app") or "")
         label = _app_label(app_id)
         port = str(conflit.get("port") or "")
@@ -516,33 +583,6 @@ def _port_problems(
         nom = str(conflit.get("name") or "").strip()
         projet = str(conflit.get("project") or "").strip()
         details = list(conflit.get("details") or [])
-        if kind == "old-suite":
-            ident = f"port-old-suite-{app_id}"
-            deja = ident in attempted
-            morceau = f"{nom} ({projet})" if projet else nom
-            problemes.append(
-                _problem(
-                    ident,
-                    "blocked",
-                    85,
-                    f"Le port {port} est déjà pris par une ancienne installation.",
-                    f"Le conteneur {morceau} utilise le port {port}.",
-                    f"{label} ne peut pas démarrer sur ce port.",
-                    (
-                        "L'arrêt a déjà été tenté. Ouvre le mode avancé pour voir l'ancienne installation."
-                        if deja
-                        else "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord."
-                    ),
-                    auto=False,
-                    repair="stop-old-suite",
-                    app=app_id,
-                    container=nom,
-                    confirm="" if deja else "Arrêter l'ancienne installation ? Ses données restent en place.",
-                    details=details,
-                    exhausted=deja,
-                )
-            )
-            continue
         if kind == "other":
             ident = f"port-other-{app_id}"
             deja = ident in attempted
@@ -653,7 +693,57 @@ def _domain_problems(
                 ],
             )
         ]
-    if not domain.get("resolves_here"):
+    # Le domaine peut passer par la box : dans ce cas il résout vers l'adresse
+    # publique du serveur, pas vers son adresse locale. Les deux sont normales.
+    public = str(domain.get("public_ip") or "").strip()
+    public_connue = bool(domain.get("public_ip_known")) or bool(public)
+    if "reaches_server" in domain:
+        # None = adresse publique non lisible : on ne conclut pas.
+        atteint_le_serveur = domain.get("reaches_server")
+    else:
+        # Rapport d'une version précédente : on garde l'ancien critère.
+        atteint_le_serveur = domain.get("resolves_here")
+    sous_domaine = str(
+        domain.get("subdomain") or (f"fabhome.{nom}" if nom else "")
+    ).strip()
+    sous_resolu = [
+        str(a) for a in (domain.get("subdomain_resolved") or []) if str(a).strip()
+    ]
+    details = [
+        f"Adresse locale du serveur : {serveur or 'inconnue'}.",
+        (
+            f"Adresse publique du serveur : {public}."
+            if public_connue
+            else "Adresse publique du serveur : pas lue (le serveur n'a pas "
+            "répondu sur Internet)."
+        ),
+        f"Adresse du domaine {nom} : {', '.join(resolved)}.",
+    ]
+    if sous_resolu:
+        details.append(
+            f"Adresse du sous-domaine {sous_domaine} : {', '.join(sous_resolu)}."
+        )
+
+    if not atteint_le_serveur:
+        if not public_connue:
+            # Sans adresse publique, rien ne prouve que le domaine est ailleurs.
+            return [
+                _problem(
+                    "domain-address-unknown",
+                    "info",
+                    35,
+                    "Je ne peux pas confirmer l'adresse du domaine.",
+                    (
+                        f"Le domaine {nom} répond avec {', '.join(resolved)}. "
+                        "Le serveur n'a pas répondu sur Internet, donc je ne peux "
+                        "pas dire si c'est bien lui."
+                    ),
+                    "Rien ne bloque si le site s'ouvre.",
+                    "Rien à faire ici. Ouvre le mode avancé si le site ne s'ouvre pas.",
+                    auto=False,
+                    details=details,
+                )
+            ]
         return [
             _problem(
                 "domain-other-address",
@@ -661,20 +751,48 @@ def _domain_problems(
                 94,
                 "Le domaine pointe vers une autre adresse.",
                 (
-                    f"Le domaine {nom} résout vers {', '.join(resolved)}, "
-                    f"pas vers ce serveur ({serveur or 'adresse inconnue'})."
+                    f"Le domaine {nom} répond avec {', '.join(resolved)}, pas "
+                    f"avec l'adresse publique de ce serveur ({public})."
                 ),
                 "Le site ne s'ouvre pas sur ce serveur.",
-                "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+                (
+                    "Vérifie l'adresse chez l'hébergeur : l'enregistrement A doit "
+                    "pointer vers l'adresse publique du serveur."
+                ),
                 auto=False,
-                details=[
-                    f"Adresse du serveur : {serveur or 'inconnue'}.",
-                    f"Adresse du domaine : {', '.join(resolved)}.",
-                ],
+                details=details,
             )
         ]
 
     problemes: list[dict[str, Any]] = []
+    if (
+        public_connue
+        and sous_resolu
+        and domain.get("subdomain_reaches_server") is False
+    ):
+        problemes.append(
+            _problem(
+                "subdomain-other-address",
+                "attention",
+                60,
+                "Le sous-domaine des applications mène ailleurs.",
+                (
+                    f"Le sous-domaine {sous_domaine} répond avec "
+                    f"{', '.join(sous_resolu)}, pas avec l'adresse publique de ce "
+                    f"serveur ({public})."
+                ),
+                "Les applications passent par ce sous-domaine : elles risquent de "
+                "ne pas s'ouvrir.",
+                "Vérifie l'adresse de ce sous-domaine chez l'hébergeur.",
+                auto=False,
+                details=[
+                    f"Adresse locale du serveur : {serveur or 'inconnue'}.",
+                    f"Adresse publique du serveur : {public}.",
+                    f"Adresse du sous-domaine {sous_domaine} : "
+                    f"{', '.join(sous_resolu)}.",
+                ],
+            )
+        )
     if not domain.get("router_running"):
         deja = "router-stopped" in attempted
         problemes.append(

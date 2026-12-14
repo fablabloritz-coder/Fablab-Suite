@@ -1,6 +1,34 @@
 {
   "history": [
     {
+      "version": "3.22.0",
+      "date": "2026-12-13",
+      "title": "Une seule connexion pour les cinq applications",
+      "notes": [
+        "Se connecter à l'administration de FabBoard ouvre aussi FabHome, Fabtrack, PretGo et FabInventory, sans ressaisir le mot de passe.",
+        "La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.",
+        "Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant."
+      ]
+    },
+    {
+      "version": "3.21.0",
+      "date": "2026-12-13",
+      "title": "Écritures réservées à l'administrateur",
+      "notes": [
+        "Créer, modifier, réordonner ou supprimer une slide, envoyer un média, changer un réglage ou une source demande désormais une connexion administrateur.",
+        "L'écran TV, la lecture des slides, la liste des médias et le rendu des widgets restent publics : un visiteur n'écrit plus rien."
+      ]
+    },
+    {
+      "version": "3.20.7",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir : module partage",
+      "notes": [
+        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.7"
+    },
+    {
       "version": "3.20.6",
       "date": "2026-12-12",
       "title": "Données indisponibles avec retour sur place",

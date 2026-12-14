@@ -30,7 +30,7 @@
 
 <!-- Top bar -->
 <nav class="navbar navbar-dark admin-topbar px-3 py-2" style="height:64px;">
-  <a class="navbar-brand fw-bold d-inline-flex align-items-center" href="{{ '/admin/' if is_admin else '/' }}"><img class="admin-logo" src="{{ url_for('static', filename='img/logo-inventory.png') }}" alt="FabInventory" width="2086" height="508"> <span class="badge bg-primary ms-2 fs-6">{{ 'Admin' if is_admin else 'Technicien' }}</span></a>
+  <a class="navbar-brand fw-bold d-inline-flex align-items-center" href="{{ '/admin/' if is_admin else '/' }}"><img class="admin-logo" src="{{ url_for('static', filename='img/logo-inventory.png') }}" alt="FabInventory" width="2086" height="508"> <span class="badge bg-primary ms-2 fs-6">Admin</span></a>
   <div class="d-flex align-items-center gap-3">
     <a href="/" class="text-light text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Retour inventaire</a>
     <span class="text-secondary small">|</span>
@@ -87,6 +87,9 @@
     </a>
     <a href="/admin/export-pdf" class="nav-link d-flex align-items-center {% if request.endpoint == 'admin_export_pdf' %}active{% endif %}">
       <i class="bi bi-file-earmark-pdf me-2"></i>Export des demandes d'installation
+    </a>
+    <a href="/admin/password" class="nav-link d-flex align-items-center {% if request.endpoint in ['admin_password', 'admin_password_retry'] %}active{% endif %}">
+      <i class="bi bi-key me-2"></i>Mot de passe
     </a>
     <a href="/admin/settings" class="nav-link d-flex align-items-center {% if request.endpoint == 'admin_settings' %}active{% endif %}">
       <i class="bi bi-gear me-2"></i>Paramètres

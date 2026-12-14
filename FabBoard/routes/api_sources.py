@@ -4,6 +4,7 @@ CRUD sources de données, cache, sync worker
 """
 
 from flask import Blueprint, request, jsonify
+from fabsuite_core.auth import admin_required
 from models import get_db
 import json
 import os
@@ -443,6 +444,7 @@ def get_source_types():
 
 
 @bp.route('/api/sources', methods=['POST'])
+@admin_required
 def create_source():
     """Créer une nouvelle source de données."""
     db = get_db()
@@ -477,6 +479,7 @@ def create_source():
 
 
 @bp.route('/api/sources/<int:id>', methods=['PUT'])
+@admin_required
 def update_source(id):
     """Modifier une source de données."""
     db = get_db()
@@ -519,6 +522,7 @@ def update_source(id):
 
 
 @bp.route('/api/sources/<int:id>', methods=['DELETE'])
+@admin_required
 def delete_source(id):
     """Supprimer une source de données."""
     db = get_db()
@@ -536,6 +540,7 @@ def delete_source(id):
 
 
 @bp.route('/api/sources/<int:id>/test', methods=['POST'])
+@admin_required
 def test_source(id):
     """Teste la connectivité d'une source configurée."""
     db = get_db()
@@ -665,6 +670,7 @@ def test_source(id):
 
 
 @bp.route('/api/sources/<int:id>/resync', methods=['POST'])
+@admin_required
 def resync_source(id):
     """Force une re-synchronisation immédiate d'une source."""
     db = get_db()
@@ -842,6 +848,7 @@ def get_cache(source_id):
 
 
 @bp.route('/api/cache', methods=['DELETE'])
+@admin_required
 def cleanup_cache():
     """Nettoie les caches expirés."""
     try:
@@ -865,6 +872,7 @@ def cleanup_cache():
 
 
 @bp.route('/api/cache/<int:source_id>/refresh', methods=['POST'])
+@admin_required
 def refresh_cache(source_id):
     """Force la synchronisation d'une source."""
     try:

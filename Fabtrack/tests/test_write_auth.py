@@ -15,7 +15,10 @@ import models
 from auth_support import login_admin
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-EXEMPT_ENDPOINTS = ("fabsuite.", "fabsuite_admin.", "static")
+# ``fabsuite_poste.`` déclare la personne sur un poste de comptoir : cette
+# écriture ne pose qu'un cookie, jamais une session, et refuse (403) sans
+# poste déclaré. Elle est publique par construction, comme la connexion.
+EXEMPT_ENDPOINTS = ("fabsuite.", "fabsuite_poste.", "fabsuite_admin.", "static")
 
 
 class WriteAuthMatrixTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-# Captures — centre de contrôle (GUI 2.37)
+# Captures — centre de contrôle (GUI 2.48)
 
 Captures Playwright du dossier `web/`, régénérées par
 `tools/gui_capture/capture_gui.py`. Le script sert la page en local avec un faux
@@ -20,6 +20,7 @@ figées, avec les mêmes textes que le backend.
 | `avant/premier-compte-admin-1440.png` | Avant : première connexion sans dire le mot de passe de départ ni ce qu'attend chaque champ. |
 | `apres-premier-compte-admin-1440.png` | Après : mot de passe de départ, phrase à retenir, confirmation expliquée. |
 | `apres-mode-simple-1440.png` | Mode simple, état normal, 1440 px. |
+| `apres-mode-simple-domaine-box-1440.png` | Domaine derrière une box (`mawheart.fr` → adresse publique, serveur en 192.168.1.65) : le contrôle reste vert, aucune alerte sur le domaine. Rapport produit par le vrai `build_repair_report`. |
 | `apres-mode-simple-1280.png` | Mode simple, état normal, portable 1280 px. |
 | `apres-mode-simple-390.png` | Mode simple, état normal, téléphone 390 px. |
 | `apres-mode-simple-probleme-1440.png` | Problème simulé : sauvegarde en échec et Fabtrack arrêté. |
@@ -27,13 +28,51 @@ figées, avec les mêmes textes que le backend.
 | `apres-mode-simple-version-beta-1440.png` | Bêta active, trois nouveautés d'avance sur le stable. |
 | `apres-mode-simple-version-identiques-1440.png` | Les deux canaux au même commit : versions identiques. |
 | `apres-premier-ecran-choix-1440.png` | Premier écran : les deux choix, aucun serveur enregistré. |
+| `avant-connexion-perdue-1440.png` | Avant 2.43 : après relance, l'écran dit « Non lu : connexion SSH requise » alors que le serveur et la clé sont gardés. |
+| `avant-connexion-mode-simple-1440.png` | Avant 2.44 : serveur gardé en mode local, aucun bouton de connexion en mode simple ; il faut ouvrir le mode avancé. |
+| `apres-connexion-mode-simple-1440.png` | Après 2.44 : carte « Connexion au serveur » avec l'adresse, la clé du poste et « Se connecter ». |
+| `avant-connexion-mode-simple-390.png` | La même absence de connexion sur téléphone (390 px). |
+| `apres-connexion-mode-simple-390.png` | Après 2.44 sur téléphone : la carte reste lisible et le bouton accessible. |
+| `avant-problemes-suite-en-marche-1440.png` | Avant 2.44 : « Le port 3001 est déjà pris par une ancienne installation » et bouton d'arrêt, alors que c'est le stable. |
+| `apres-problemes-suite-en-marche-1440.png` | Après 2.44 : « FabLab Suite est déjà en marche sur les ports … », dossier du stable, « Mettre à jour la suite ». |
+| `avant-alertes-lecture-ratee-1440.png` | Avant 2.44 : une lecture en échec décoche la case et le canal Discord, comme s'il n'y avait aucune alerte. |
+| `apres-alertes-lecture-ratee-1440.png` | Après 2.44 : la case et Discord restent cochés, l'échec est écrit en rouge (« Configuration des alertes non lue »). |
+| `avant-version-utilisee-lanceur-1440.png` | Avant 2.45 : « Canal non lu », aucune indication de la copie réellement exécutée. |
+| `avant-version-utilisee-lanceur-390.png` | Le même manque sur téléphone (390 px). |
+| `apres-version-utilisee-lanceur-1440.png` | Après 2.45 : « Canal bêta (lanceur) », « Interface 2.45 utilisée (cache du lanceur) — copie locale 2.37 ignorée ». |
+| `apres-version-utilisee-lanceur-390.png` | Après 2.45 sur téléphone : le canal et la version utilisée restent lisibles. |
+| `avant-compte-admin-echec-partiel-1440.png` | Avant 2.46 : une phrase unique, aucune app nommée, l'audit non écrit est invisible. |
+| `apres-compte-admin-echec-partiel-1440.png` | Après 2.46 : FabHome et Fabtrack réussies avec leur version, FabBoard nommée avec dossier, propriétaire et action, audit non écrit, mot de passe affiché. |
+| `apres-compte-admin-echec-partiel-390.png` | Après 2.46 sur téléphone : les mêmes faits restent lisibles. |
+| `avant-compte-admin-code2-1440.png` | Avant 2.47 : un code 2 sans texte donne seulement « La commande a échoué (code 2). ». |
+| `avant-compte-admin-code2-390.png` | Le même message nu sur téléphone (390 px). |
+| `apres-compte-admin-code2-1440.png` | Après 2.47 : cause probable (suite_admin.py plus ancien), commande, code, 15 dernières lignes, version du helper, et bouton « Afficher la sortie complète ». |
+| `apres-compte-admin-code2-390.png` | Après 2.47 sur téléphone : le même détail reste lisible, la zone de copie s'ouvre sous le message. |
+| `apres-compte-admin-docker-succes-1440.png` | Après 2.48 : le compte SSH ne peut pas écrire, Docker en root a changé les cinq comptes. Les cinq apps et leur version, « Méthode : Docker (conteneur root jetable, image …) », le mot de passe affiché une fois. |
+| `apres-compte-admin-docker-succes-390.png` | Le même succès sur téléphone (390 px). |
+| `apres-compte-admin-docker-echec-1440.png` | Après 2.48 : ni écriture hôte ni Docker utilisable. La carte nomme la cause, chaque dossier avec son propriétaire, l'action `sudo chown -R` ou le groupe docker, et ouvre la sortie complète. |
+| `apres-compte-admin-docker-echec-390.png` | Le même échec sur téléphone : cause, dossiers et action restent lisibles. |
+| `apres-connexion-reprise-1440.png` | Après 2.43 : la session se rouvre seule, « ✓ Connecté à fablab@192.168.1.50. », sans rien retaper. |
+| `avant-connexion-perdue-390.png` | La même relance avant 2.43, téléphone 390 px. |
+| `apres-connexion-reprise-390.png` | Après 2.43 sur téléphone : la phrase de connexion reste lisible. |
+| `avant-webhook-connecte-simple-1440.png` | Avant 2.42 : le webhook est sur le serveur, mais la section reste sur « Connecte-toi au serveur pour régler les alertes. » (la connexion arrive avant la lecture de l'état). |
+| `apres-webhook-connecte-simple-1440.png` | Après 2.42 : « ✓ Webhook Discord enregistré sur le serveur. », sans afficher l'adresse. |
+| `avant-webhook-connecte-avance-1440.png` | Avant 2.42 : la fenêtre « Canaux d'alerte » ne dit pas ce qui est enregistré. |
+| `apres-webhook-connecte-avance-1440.png` | Après 2.42 : la même phrase en vert dans la fenêtre, l'URL restant masquée. |
+| `avant-webhook-connecte-simple-390.png` | Les deux états ci-dessus, téléphone 390 px. |
+| `apres-webhook-connecte-simple-390.png` | Après 2.42 sur téléphone : la phrase et le placeholder restent lisibles. |
+| `avant-webhook-connecte-avance-390.png` | La fenêtre avant 2.42 sur téléphone. |
+| `apres-webhook-connecte-avance-390.png` | La fenêtre après 2.42 sur téléphone. |
+| `apres-compte-admin-simple-1440.png` | Après 2.41 : carte « Compte admin » en mode simple, après un clic, mot de passe affiché une seule fois dans une zone sélectionnable. |
+| `apres-compte-admin-avance-1440.png` | Après 2.41 : la même carte en mode santé, avant le clic. L'avant est `apres-mode-simple-1440.png`, sans la carte. |
 | `apres-premier-ecran-choix-390.png` | Les deux choix sur téléphone. |
-| `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion : adresse, identifiant, mot de passe jamais enregistré. |
+| `apres-premier-ecran-connexion-1440.png` | Formulaire de connexion, « Mot de passe » coché : la phrase dit qu'il sert une seule fois, puis la clé est créée pour ce poste. |
+| `apres-premier-ecran-connexion-cle-1440.png` | Le même écran, « Clé SSH » coché : le champ dit qu'il ne sert que si une clé existe déjà sur ce poste. |
 | `apres-premier-ecran-echec-injoignable-1440.png` | Échec : serveur injoignable, avec l'action à faire. |
 | `apres-premier-ecran-echec-ssh-ferme-1440.png` | Échec : SSH fermé. |
 | `apres-premier-ecran-echec-identifiants-1440.png` | Échec : identifiants refusés. |
 | `apres-premier-ecran-echec-droits-1440.png` | Échec : droits insuffisants. |
-| `apres-premier-ecran-succes-1440.png` | Connexion réussie, avec la phrase de la clé posée. |
+| `apres-premier-ecran-succes-1440.png` | Connexion réussie en mot de passe : « la prochaine fois, plus de mot de passe : ce poste a maintenant sa clé ». |
 | `apres-premier-ecran-cle-echec-1440.png` | Clé impossible : la connexion reste bonne et le mot de passe reste disponible. |
 | `apres-premier-ecran-tutoriel-1440.png` | Guide en quatre étapes, pour qui n'a pas encore de serveur. |
 | `apres-premier-ecran-tutoriel-etapes-1440.png` | Les étapes 3 et 4 du guide, avec où vérifier. |
@@ -67,7 +106,9 @@ figées, avec les mêmes textes que le backend.
 | `apres-reparation-plusieurs-390.png` | Les trois problèmes sur téléphone, un seul en grand. |
 | `apres-reparation-moteur-installe-1440.png` | Moteur absent : installation faite, bandeau vert « Réparé tout seul ». |
 | `apres-reparation-moteur-sans-droits-1440.png` | Moteur absent sans droits : la ligne exacte à lancer et le bouton « J'ai lancé la ligne, revérifier ». |
-| `apres-reparation-port-ancienne-1440.png` | Port tenu par une ancienne installation : le conteneur nommé, l'accord demandé avant l'arrêt. |
+| `apres-reparation-port-suite-en-marche-1440.png` | Port tenu par la suite inspectée : « FabLab Suite est déjà installée et en marche », encart vert, bouton « Mettre à jour la suite », aucun arrêt proposé. |
+| `avant-reparation-port-suite-en-marche-1440.png` | Avant 2.40 (capture antérieure du même écran) : « déjà pris par une ancienne installation », bouton d'arrêt. |
+| `apres-reparation-port-ancienne-1440.png` | Port tenu par une autre installation (autre projet, autre dossier) : le conteneur nommé, l'accord demandé avant l'arrêt. |
 | `apres-reparation-port-autre-decision-1440.png` | Port tenu par Apache : le port libre 4001 proposé, l'accord demandé avant le changement. |
 | `apres-reparation-port-autre-adresses-1440.png` | Après le changement : FabHome écoute sur 4001 et « Vos adresses » est à jour. |
 | `apres-reparation-port-inconnu-1440.png` | Port tenu par un programme inconnu : rien n'est touché, renvoi au mode avancé. |
@@ -105,6 +146,27 @@ tests/e2e/install_chromium_libs.sh      # écrit env.sh
 .venv/bin/python tools/gui_capture/capture_gui.py
 ```
 
+La capture du domaine derrière une box vient du vrai `build_repair_report` :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_domaine_box.py
+```
+
+La capture de la reprise de connexion au lancement se refait seule (l'« avant »
+vient du commit `ff05ac5`, code 2.42) :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_connexion_state.py avant
+.venv/bin/python tools/gui_capture/capture_connexion_state.py apres
+```
+
+La capture des ports de la suite en marche se refait seule, sans relancer les
+71 autres :
+
+```bash
+.venv/bin/python tools/gui_capture/capture_ports_suite.py
+```
+
 La capture « avant » vient du code précédent : elle se régénère en servant une
 copie de `web/` extraite du commit d'avant (`git show <commit>:web/...`). Elle
 est conservée telle quelle dans ce dossier.
@@ -127,6 +189,10 @@ est conservée telle quelle dans ce dossier.
   moteur, pas un vrai redémarrage Docker ni un vrai disque plein. Les tests
   `tests/test_simple_repairs.py` couvrent la détection, l'ordre et la règle
   « une réparation n'est jamais faite deux fois de suite ».
+- Le domaine derrière une box n'est pas testé sur une vraie box : l'adresse
+  publique, les résolutions DNS et le NAT sont simulés. Les tests
+  `tests/test_simple_repairs.py` couvrent les trois cas (NAT, domaine
+  ailleurs, serveur sans Internet) et le détail affiché.
 - Le certificat HTTPS local est réellement fabriqué et lu par
   `tests/test_tls_local.py`, et le Caddyfile est validé avec le binaire Caddy.
   Mais aucun conteneur Caddy, timer systemd ni navigateur du réseau local n'est

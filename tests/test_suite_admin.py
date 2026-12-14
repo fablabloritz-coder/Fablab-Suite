@@ -5,6 +5,7 @@ une sauvegarde, incrémenter la version de session et ne jamais écrire de secre
 dans le journal d'audit.
 """
 
+import errno
 import io
 import json
 import os
@@ -227,6 +228,99 @@ class JsonResetTest(unittest.TestCase):
             (self.root / "PretGo" / "data" / "admin_auth.json").exists()
         )
 
+    def test_audit_refuse_garde_le_mot_de_passe_et_la_version(self):
+        # Cause du defaut : l'audit est ecrit apres le mot de passe. Un refus
+        # d'ecriture ne doit pas effacer ce qui est deja reussi.
+        with mock.patch(
+            "suite_admin._append_audit",
+            side_effect=PermissionError(
+                13, "Permission denied", str(self.path.parent / "audit.log")
+            ),
+        ):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertEqual(resultat["session_version"], 1)
+        self.assertIn("audit non écrit", resultat["audit_error"])
+        self.assertIn(str(self.path.parent), resultat["audit_error"])
+        donnees = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertTrue(
+            check_password_hash(donnees["password_hash"], "nouveau-pass")
+        )
+
+    def test_chmod_refuse_ne_perd_pas_le_mot_de_passe(self):
+        vrai_chmod = os.chmod
+
+        def refuser_les_fichiers_ecrits(path, mode, **kwargs):
+            if ".admin_auth-" in str(path) or ".bak-" in str(path):
+                raise PermissionError(13, "Permission denied", str(path))
+            return vrai_chmod(path, mode, **kwargs)
+
+        with mock.patch(
+            "suite_admin.os.chmod", side_effect=refuser_les_fichiers_ecrits
+        ):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertEqual(resultat["session_version"], 1)
+        donnees = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertTrue(
+            check_password_hash(donnees["password_hash"], "nouveau-pass")
+        )
+
+    def test_un_fichier_reecrit_garde_son_proprietaire(self):
+        # Docker tourne en root : sans chown, admin_auth.json reste 0600 et
+        # appartient a root. L'application, qui tourne en `app`, ne peut plus
+        # le lire. Le fichier doit revenir a son proprietaire d'origine.
+        appels = []
+
+        def noter(chemin, uid, gid):
+            appels.append((str(chemin), uid, gid))
+
+        with mock.patch("suite_admin.os.chown", side_effect=noter):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertEqual(resultat["session_version"], 1)
+        info = self.path.stat()
+        cibles = [appel for appel in appels if appel[0] == str(self.path)]
+        self.assertTrue(cibles)
+        self.assertEqual(cibles[-1][1:], (info.st_uid, info.st_gid))
+        noms = {Path(appel[0]).name for appel in appels}
+        self.assertIn("audit.log", noms)
+        self.assertTrue(any(nom.startswith("admin_auth.json.bak-") for nom in noms))
+
+    def test_un_compte_cree_reprend_le_proprietaire_du_dossier(self):
+        self.path.unlink()
+        appels = []
+        with mock.patch(
+            "suite_admin.os.chown",
+            side_effect=lambda chemin, uid, gid: appels.append((str(chemin), uid, gid)),
+        ):
+            suite_admin._reset_json(self.root, "fabhome", "nouveau-pass", True, False)
+
+        dossier = self.path.parent.stat()
+        cibles = [appel for appel in appels if appel[0] == str(self.path)]
+        self.assertTrue(cibles)
+        self.assertEqual(cibles[-1][1:], (dossier.st_uid, dossier.st_gid))
+
+    def test_un_chown_refuse_en_root_est_signale(self):
+        # En root (conteneur Docker), un chown rate laisse un fichier 0600
+        # illisible pour l'application : le resultat doit le dire.
+        with mock.patch(
+            "suite_admin.os.chown", side_effect=PermissionError(1, "refus") 
+        ), mock.patch("suite_admin.os.geteuid", return_value=0, create=True):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "nouveau-pass", True, False
+            )
+
+        self.assertIn("owner_error", resultat)
+        self.assertIn("sudo chown", resultat["owner_error"])
+        self.assertEqual(resultat["session_version"], 1)
+
     def test_generate_json_exige_show_password(self):
         code, _, erreur = self._run(
             [
@@ -242,6 +336,261 @@ class JsonResetTest(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn("--show-password", erreur)
+
+
+class CinqBasesTest(unittest.TestCase):
+    """Un seul geste pour les cinq apps, memes dossiers que le compose."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.ancien_hash = generate_password_hash("ancien-pass")
+        self.dirs = {}
+        for app, rel in (
+            ("fabhome", "FabHome/data"),
+            ("fabtrack", "Fabtrack/docker-data/data"),
+            ("pretgo", "PretGo/docker-data/data"),
+            ("fabboard", "FabBoard/docker-data/data"),
+        ):
+            dossier = self.root / rel
+            dossier.mkdir(parents=True)
+            (dossier / "admin_auth.json").write_text(
+                json.dumps(
+                    {
+                        "username": "admin",
+                        "password_hash": self.ancien_hash,
+                        "must_change_password": False,
+                        "session_version": 1,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.dirs[app] = dossier
+        self.inv_dir = self.root / "FabInventory/docker-data/data"
+        self.inv_dir.mkdir(parents=True)
+        self.db_path = self.inv_dir / "fabinventory.db"
+        connexion = sqlite3.connect(self.db_path)
+        connexion.executescript(
+            """
+            CREATE TABLE admin_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1
+            );
+            CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+            CREATE TABLE materiels (id INTEGER PRIMARY KEY, nom TEXT);
+            INSERT INTO admin_users (username, password_hash) VALUES ('admin', 'ancien');
+            INSERT INTO app_meta (key, value) VALUES ('auth_epoch', '1');
+            INSERT INTO materiels (nom) VALUES ('Perceuse');
+            """
+        )
+        connexion.commit()
+        connexion.close()
+
+    def _args(self, *extra):
+        cartographie = ",".join(
+            f"{app}={dossier}" for app, dossier in self.dirs.items()
+        )
+        return [
+            "auth",
+            "reset",
+            "--app",
+            "all",
+            "--data-dirs",
+            cartographie,
+            "--yes",
+            "--json",
+            *extra,
+        ]
+
+    def _run(self, extra, stdin="nouveau-pass\n", env=None):
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch.dict(
+            os.environ, env or {}, clear=False
+        ), redirect_stdout(sortie), redirect_stderr(erreur):
+            code = suite_admin.main(self._args(*extra))
+        donnees = {}
+        if sortie.getvalue().strip():
+            donnees = json.loads(sortie.getvalue())
+        return code, donnees, erreur.getvalue()
+
+    def _env_fabinventory(self):
+        return {"FABINVENTORY_DB_PATH": str(self.db_path)}
+
+    def test_les_cinq_bases_recoivent_le_meme_mot_de_passe(self):
+        code, donnees, erreur = self._run(
+            ["--password-stdin"], env=self._env_fabinventory()
+        )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(donnees["errors"], [])
+        self.assertEqual(
+            sorted(resultat["app"] for resultat in donnees["results"]),
+            ["fabboard", "fabhome", "fabinventory", "fabtrack", "pretgo"],
+        )
+        for app, dossier in self.dirs.items():
+            contenu = json.loads(
+                (dossier / "admin_auth.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(
+                check_password_hash(contenu["password_hash"], "nouveau-pass"), app
+            )
+            self.assertEqual(contenu["session_version"], 2, app)
+            self.assertEqual(
+                len(list(dossier.glob("admin_auth.json.bak-*"))), 1, app
+            )
+
+        connexion = sqlite3.connect(self.db_path)
+        connexion.row_factory = sqlite3.Row
+        try:
+            compte = connexion.execute(
+                "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+            ).fetchone()
+            self.assertTrue(
+                check_password_hash(compte["password_hash"], "nouveau-pass")
+            )
+            meta = {
+                ligne["key"]: ligne["value"]
+                for ligne in connexion.execute("SELECT key, value FROM app_meta")
+            }
+            self.assertEqual(meta["auth_epoch"], "2")
+            self.assertEqual(
+                connexion.execute("SELECT COUNT(*) FROM materiels").fetchone()[0],
+                1,
+            )
+        finally:
+            connexion.close()
+
+    def test_reset_fonctionne_sans_application_demarree(self):
+        # Aucune commande n'est lancee : ce reset ne depend ni de Docker ni
+        # d'une application en marche, seulement des fichiers sur le disque.
+        with mock.patch("subprocess.run") as run, mock.patch(
+            "subprocess.Popen"
+        ) as popen:
+            code, donnees, erreur = self._run(
+                ["--password-stdin"], env=self._env_fabinventory()
+            )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(len(donnees["results"]), 5)
+        run.assert_not_called()
+        popen.assert_not_called()
+
+    def test_cli_audit_refuse_rend_quand_meme_le_mot_de_passe(self):
+        with mock.patch(
+            "suite_admin._append_audit",
+            side_effect=PermissionError(
+                13, "Permission denied", "audit.log"
+            ),
+        ):
+            code, donnees, erreur = self._run(
+                ["--generate", "--show-password"], env=self._env_fabinventory()
+            )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(donnees["errors"], [])
+        self.assertTrue(donnees["results"][0]["audit_error"])
+        self.assertTrue(donnees["results"][0]["password"])
+
+    def test_dossier_non_inscriptible_dit_le_dossier_le_proprietaire_et_l_action(self):
+        original = suite_admin._write_json_atomic
+
+        def refuser_fabhome(path, donnees):
+            if "FabHome" in str(path):
+                raise PermissionError(13, "Permission denied", str(path))
+            return original(path, donnees)
+
+        with mock.patch(
+            "suite_admin._write_json_atomic", side_effect=refuser_fabhome
+        ), mock.patch(
+            "suite_admin._owner_label",
+            return_value="root:root (uid 0, gid 0)",
+        ):
+            code, donnees, erreur = self._run(
+                ["--password-stdin"], env=self._env_fabinventory()
+            )
+
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            [resultat["app"] for resultat in donnees["results"]],
+            ["fabtrack", "pretgo", "fabboard", "fabinventory"],
+        )
+        self.assertEqual([echec["app"] for echec in donnees["errors"]], ["fabhome"])
+        message = donnees["errors"][0]["error"]
+        self.assertIn(str(self.dirs["fabhome"]), message)
+        self.assertIn("Propriétaire :", message)
+        self.assertIn("Action :", message)
+        self.assertIn("docker run", message)
+        ancien = json.loads(
+            (self.dirs["fabhome"] / "admin_auth.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(ancien["session_version"], 1)
+
+    def test_disque_plein_n_est_pas_un_probleme_de_droits(self):
+        with mock.patch(
+            "suite_admin._write_json_atomic",
+            side_effect=OSError(errno.ENOSPC, "No space left on device"),
+        ):
+            code, donnees, erreur = self._run(
+                ["--password-stdin"], env=self._env_fabinventory()
+            )
+
+        self.assertEqual(code, 1)
+        message = donnees["errors"][0]["error"]
+        self.assertIn("disque plein", message)
+        self.assertNotIn("droits root", message)
+
+    def test_mot_de_passe_trop_court_refuse(self):
+        avant = {
+            app: (dossier / "admin_auth.json").read_bytes()
+            for app, dossier in self.dirs.items()
+        }
+
+        code, _, erreur = self._run(
+            ["--password-stdin"], stdin="12345\n", env=self._env_fabinventory()
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn(
+            f"au moins {suite_admin.MIN_PASSWORD_LENGTH} caracteres", erreur
+        )
+        for app, dossier in self.dirs.items():
+            self.assertEqual((dossier / "admin_auth.json").read_bytes(), avant[app])
+            self.assertEqual(list(dossier.glob("*.bak-*")), [])
+
+    def test_un_dossier_absent_est_une_erreur_pas_une_ecriture_ailleurs(self):
+        cartographie = ",".join(
+            f"{app}={dossier}"
+            for app, dossier in self.dirs.items()
+            if app != "fabboard"
+        )
+        sortie = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), mock.patch.dict(
+            os.environ, self._env_fabinventory(), clear=False
+        ), redirect_stdout(sortie):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "reset",
+                    "--app",
+                    "all",
+                    "--data-dirs",
+                    cartographie,
+                    "--yes",
+                    "--json",
+                    "--password-stdin",
+                ]
+            )
+
+        donnees = json.loads(sortie.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual([e["app"] for e in donnees["errors"]], ["fabboard"])
+        self.assertFalse(
+            (self.root / "FabBoard" / "data" / "admin_auth.json").exists()
+        )
 
 
 class FabInventoryResetTest(unittest.TestCase):
@@ -334,6 +683,81 @@ class FabInventoryResetTest(unittest.TestCase):
         self.assertEqual(len(sauvegardes), 1)
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(sauvegardes[0].stat().st_mode), 0o600)
+
+    def test_audit_refuse_ne_perd_pas_le_mot_de_passe_fabinventory(self):
+        connexion = sqlite3.connect(self.db_path)
+        connexion.execute(
+            "CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_log "
+            "BEGIN SELECT RAISE(ABORT, 'audit refuse'); END;"
+        )
+        connexion.commit()
+        connexion.close()
+
+        sortie = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), redirect_stdout(
+            sortie
+        ):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "reset",
+                    "--app",
+                    "fabinventory",
+                    "--yes",
+                    "--password-stdin",
+                    "--root",
+                    str(self.root),
+                    "--json",
+                ]
+            )
+
+        self.assertEqual(code, 0)
+        resultat = json.loads(sortie.getvalue())["results"][0]
+        self.assertIn("audit non écrit", resultat["audit_error"])
+        connexion = sqlite3.connect(self.db_path)
+        connexion.row_factory = sqlite3.Row
+        try:
+            compte = connexion.execute(
+                "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+            ).fetchone()
+            self.assertTrue(
+                check_password_hash(compte["password_hash"], "nouveau-pass")
+            )
+            meta = connexion.execute(
+                "SELECT value FROM app_meta WHERE key = 'auth_epoch'"
+            ).fetchone()
+            self.assertEqual(meta["value"], "1")
+        finally:
+            connexion.close()
+
+    def test_base_non_accessible_dit_le_dossier_et_l_action(self):
+        sortie = io.StringIO()
+        with mock.patch(
+            "suite_admin._connect_sqlite",
+            side_effect=sqlite3.OperationalError("unable to open database file"),
+        ), mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), redirect_stdout(
+            sortie
+        ):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "reset",
+                    "--app",
+                    "fabinventory",
+                    "--yes",
+                    "--password-stdin",
+                    "--root",
+                    str(self.root),
+                    "--json",
+                ]
+            )
+
+        donnees = json.loads(sortie.getvalue())
+        self.assertEqual(code, 1)
+        message = donnees["errors"][0]["error"]
+        self.assertIn(str(self.db_path.parent), message)
+        self.assertIn("Propriétaire :", message)
+        self.assertIn("Action :", message)
 
     def test_status_lit_l_epoch_sqlite(self):
         sortie = io.StringIO()

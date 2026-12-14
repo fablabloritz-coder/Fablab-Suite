@@ -970,9 +970,62 @@ chaque application a son propre `PRETGO_OIDC_CLIENT_ID` et sa propre
 `PRETGO_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
 se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
 
+## Postes de comptoir
+
+Sur un ordinateur partagé (comptoir des prêts), PretGo peut ouvrir sans mot de
+passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
+(**carte « Postes de comptoir »**, mode avancé).
+
+- Le sélecteur de profil devient **« Qui êtes-vous ? »** : la personne tape
+  son nom une fois. La clé stable est le nom normalisé (minuscules, accents
+  retirés, espaces réduits), le nom affiché est ce qui a été tapé, et les noms
+  déjà utilisés sont proposés en suggestion. La déclaration vaut pour la
+  journée et pour ce navigateur ; elle n'est pas une preuve.
+- **Le poste ne crée pas de session administrateur.** Il ouvre uniquement les
+  actions réversibles d'un prêt : modification et prolongation. Supprimer un
+  prêt, changer un réglage, importer ou exporter depuis l'administration
+  demande toujours une connexion. Un poste révoqué perd l'accès à la requête
+  suivante.
+- **Traces** : `prets` gagne `modifie_par_cle`, `modifie_par_nom`,
+  `modifie_sur_poste_id` et `modifie_sur_poste_nom`, remplis à chaque
+  modification ou prolongation. Les anciennes lignes gardent des valeurs vides
+  et ne sont jamais réécrites.
+- **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
+  (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
+  Le lien d'activation est fourni par le centre de contrôle.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.36.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de PretGo ouvre aussi FabHome, Fabtrack, FabBoard et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
+### v1.35.0 — 2026-12-13
+
+#### Modification et prolongation réservées à l'administrateur
+
+- Créer un prêt et enregistrer un retour restent ouverts au comptoir, sans connexion.
+- Modifier, prolonger ou supprimer un prêt redevient une action d'administration ; les exports, les statistiques et la tournée aussi.
+
+---
+
+### v1.34.0 — 2026-12-13
+
+#### Postes de comptoir
+
+- Un poste de comptoir declare depuis le centre de controle ouvre PretGo sans mot de passe ; la personne tape son nom une fois et les noms deja utilises sont proposes.
+- La modification, la prolongation et la confirmation de retour d'un pret enregistrent la cle stable (nom normalise), le nom tape et le poste ; la revocation coupe l'acces a la requete suivante.
+- Le poste ne cree jamais de session administrateur ; les suppressions, les reglages et l'export des statistiques demandent toujours une connexion.
+
+---
 
 ### v1.33.15 — 2026-12-12
 

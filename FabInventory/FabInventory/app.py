@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.19.3"
+APP_VERSION = "2.21.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -207,10 +207,17 @@ from fabsuite_core.auth import (  # noqa: E402
     LOGIN_MAX_FAILURES,
     LOGIN_WINDOW_SECONDS,
     SESSION_IDLE_MESSAGE,
+    delete_shared_session_cookie,
     init_proxy_support,
     init_session_policy,
+    init_shared_admin_session,
     mark_draft_saved,
+    mark_shared_session,
+    note_shared_session_version,
+    password_policy_error,
+    sso_enabled,
 )
+from fabsuite_core import suite_password  # noqa: E402
 
 init_proxy_support(app)
 
@@ -226,12 +233,44 @@ app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
 # règle vient de `fabsuite_core.auth`. Une seule connexion administrateur
 # ouvre toutes les pages /admin de la session : aucun verrou court ne
 # redemande le mot de passe page par page.
+# Session partagée de la suite (mode administration locale, sans SSO) : le
+# cookie signé commun est accepté ici comme partout. FabInventory n'a pas de
+# fichier admin_auth.json : sa version est `auth_epoch`, en base.
+# Sans FABSUITE_SESSION_SECRET, cette fonction ne fait rien.
+init_shared_admin_session(
+    app,
+    app_name="fabinventory",
+    version_getter=lambda: _auth_epoch(get_db()),
+)
+
 init_session_policy(
     app,
     login_endpoint="admin_login",
     unlock_endpoint="admin_unlock",
     logout_endpoint="admin_logout",
 )
+
+
+@app.before_request
+def _complete_shared_admin_session():
+    """Complète la session locale quand elle vient du cookie partagé.
+
+    Le cookie commun ne porte que l'identité admin de la suite. FabInventory
+    garde son cookie local et ses clés : ici on ajoute le rôle et l'epoch
+    courant, sans quoi la garde locale viderait la session juste après.
+    """
+    if not session.get("fabsuite_shared_admin"):
+        return None
+    if session.get("admin_logged_in"):
+        session["admin_role"] = ROLE_ADMIN
+        session.setdefault("admin_user_id", None)
+        session["auth_epoch"] = _auth_epoch(get_db())
+        # Le compte admin FabInventory encore sur le mot de passe par défaut
+        # impose le changement, même quand la session vient d'une autre
+        # application : changer d'application ne contourne pas la règle.
+        if _admin_password_is_default(get_db()):
+            session["force_password_change"] = True
+    return None
 
 # ─── JETON CSRF ──────────────────────────────────────────────────────────────
 # Les formulaires et les appels fetch/jQuery de meme origine recoivent le jeton
@@ -461,7 +500,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 
 def _migrate_1_core_schema(db):
@@ -973,7 +1012,7 @@ def _migrate_6_audit_log(db):
 
 
 def _migrate_7_admin_roles(db):
-    """Role des comptes : `admin` (tout) ou `technicien` (inventaire seulement)."""
+    """Colonne de role des comptes ; le role unique est `admin`."""
     cols = [row[1] for row in db.execute("PRAGMA table_info(admin_users)").fetchall()]
     if "role" not in cols:
         db.execute(
@@ -1168,6 +1207,18 @@ def _migrate_17_traces_auteur(db):
     )
 
 
+def _migrate_18_roles_admin_only(db):
+    """Un seul rôle : tout compte existant devient administrateur.
+
+    Le rôle `technicien` est supprimé (deux profils seulement : visiteur et
+    admin). Les comptes créés avant cette version gardent leur mot de passe et
+    leur état actif ; seul leur rôle change, une fois, par cette migration.
+    """
+    db.execute(
+        "UPDATE admin_users SET role = 'admin' WHERE role = 'technicien'"
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1239,6 +1290,7 @@ _SCHEMA_MIGRATIONS = [
     (15, "preferences de checklist par compte", _migrate_15_checklist_user_preferences),
     (16, "index des demandes", _migrate_16_demande_indexes),
     (17, "traces d'auteur", _migrate_17_traces_auteur),
+    (18, "role administrateur unique", _migrate_18_roles_admin_only),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1427,26 +1479,24 @@ app.secret_key = _derive_session_secret(_BASE_SECRET_KEY, "fabinventory")
 
 
 # ─── RÔLES ET DÉCORATEUR AUTH ADMIN ──────────────────────────────────────────
-# Deux rôles : `admin` (tout) et `technicien` (inventaire seulement). Les
-# écritures d'inventaire restent ouvertes à tout compte connecté (voir
-# `_require_admin_for_writes`) ; tout l'espace /admin — catalogue, paramètres,
-# professeurs, demandes, journal — est réservé au rôle administrateur.
+# Un seul rôle : `admin` (tout). Un visiteur n'a pas de session. Une session
+# sans rôle ou avec un rôle inconnu est refusée (fail-closed) : le rôle
+# `technicien` a disparu et la migration 18 convertit les anciens comptes.
 
 ROLE_ADMIN = "admin"
-ROLE_TECHNICIEN = "technicien"
 
 
 def _current_role():
-    """Rôle de la session, fail-closed : inconnu ou absent = technicien.
+    """Rôle de la session, fail-closed : seul `admin` ouvre des droits.
 
-    Une session sans rôle (ancienne session, cookie forgé) ne doit jamais
-    ouvrir les écrans administrateur. Le rôle exact `admin` seul les ouvre.
+    Une session sans rôle (ancienne session, cookie forgé) ou avec un rôle
+    inconnu ne doit jamais ouvrir les écrans administrateur.
     """
     if not session.get("admin_logged_in"):
         return None
     if session.get("admin_role") == ROLE_ADMIN:
         return ROLE_ADMIN
-    return ROLE_TECHNICIEN
+    return None
 
 
 def roles_required(*roles):
@@ -1463,10 +1513,8 @@ def roles_required(*roles):
     return decorator
 
 
-# Catalogue, paramètres, professeurs, demandes, journal : administrateur seul.
+# Tout l'espace /admin et les gestes d'inventaire : administrateur seul.
 admin_required = roles_required(ROLE_ADMIN)
-# Gestes d'inventaire rangés dans /admin (corbeille, restauration) : les deux rôles.
-staff_required = roles_required(ROLE_ADMIN, ROLE_TECHNICIEN)
 
 # Longueur minimale commune aux mots de passe (paramètres et comptes).
 MIN_PASSWORD_LENGTH = 6
@@ -1516,7 +1564,6 @@ def _inject_role():
     initiales = ''.join(mot[0] for mot in mots[:2]).upper()
     return {
         "is_admin": logged_in and role == ROLE_ADMIN,
-        "is_technicien": logged_in and role == ROLE_TECHNICIEN,
         "admin_name": nom,
         "admin_initials": initiales,
         "csrf_token": _csrf_value,
@@ -1526,7 +1573,7 @@ def _inject_role():
 
 @app.errorhandler(403)
 def forbidden(error):
-    """Un technicien reste hors du catalogue, des paramètres et des professeurs."""
+    """Une session sans rôle administrateur reste hors de l'administration."""
     if request.path.startswith("/api/"):
         return jsonify({"error": "Action réservée aux administrateurs"}), 403
     return render_template("403.html"), 403
@@ -2157,11 +2204,15 @@ def admin_login():
             user
             and user["is_active"]
             and check_password_hash(user["password_hash"], password)
+            and user["role"] == ROLE_ADMIN
         ):
             _clear_login_failures(client_ip)
-            # Seul le rôle exact `admin` garde tous les droits : un rôle vide,
-            # inconnu ou mal saisi retombe sur technicien (moindre privilège).
-            role = ROLE_ADMIN if user["role"] == ROLE_ADMIN else ROLE_TECHNICIEN
+            # Ancien format de hachage : réenregistré au format courant, sans
+            # changer le mot de passe du compte.
+            _reenregistrer_hash_ancien(db, user, password)
+            # Seul le rôle exact `admin` ouvre une session : un rôle vide ou
+            # inconnu est refusé comme un mauvais mot de passe.
+            role = ROLE_ADMIN
             session['admin_logged_in'] = True
             session['admin_username'] = username
             session['admin_user_id'] = user['id']
@@ -2172,6 +2223,13 @@ def admin_login():
             # mot de passe a la premiere entree.
             session['last_activity'] = time.time()
             session['admin_unlocked_at'] = 0
+            # Le compte administrateur historique ouvre aussi les quatre
+            # autres applications : c'est le compte admin commun de la suite.
+            # Un autre administrateur FabInventory reste local.
+            if username == DEFAULT_ADMIN_USERNAME:
+                mark_shared_session(
+                    "fabinventory", session['auth_epoch'], username=username
+                )
             # Premiere connexion avec le mot de passe par defaut : on impose le
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
@@ -2200,7 +2258,10 @@ def admin_logout():
     session.clear()
     # Le marqueur demande au navigateur de vider les brouillons de saisie :
     # sur un poste partage, le suivant ne doit rien retrouver.
-    return redirect(url_for('admin_login', deconnexion=1))
+    # Une seule déconnexion ferme les cinq applications de la suite.
+    return delete_shared_session_cookie(
+        redirect(url_for('admin_login', deconnexion=1))
+    )
 
 
 @app.route("/admin/")
@@ -2795,77 +2856,460 @@ def admin_unlock():
     return redirect(url_for("admin_settings"))
 
 
+def _is_hash_werkzeug(valeur):
+    """Vrai pour un hash que ``check_password_hash`` sait vérifier."""
+    return isinstance(valeur, str) and valeur.startswith(
+        ("scrypt:", "pbkdf2:", "argon2:")
+    )
+
+
+def _empreinte_reprise(password):
+    """Empreinte vérifiable du mot de passe retapé, jamais le mot de passe.
+
+    La session de reprise ne garde que ce hachage (werkzeug) : il sert
+    seulement à vérifier que la personne retape le même mot de passe pendant
+    les quinze minutes de la reprise.
+    """
+    return generate_password_hash(password or "")
+
+
+def _reprise_correspond(retry, password):
+    """Vrai si le mot de passe retapé correspond à l'empreinte de reprise."""
+    empreinte = str((retry or {}).get("hash") or "")
+    if not _is_hash_werkzeug(empreinte):
+        return False
+    try:
+        return bool(check_password_hash(empreinte, password or ""))
+    except (ValueError, TypeError):
+        return False
+
+
+def _reenregistrer_hash_ancien(db, user, password):
+    """Réenregistre un hash d'ancienne méthode au format courant.
+
+    Les valeurs déjà enregistrées continuent de fonctionner : la vérification
+    vient de réussir et le compte garde le même mot de passe. Une écriture
+    impossible ne bloque jamais la connexion.
+    """
+    empreinte = str(user["password_hash"] or "")
+    if empreinte.startswith("scrypt:"):
+        return
+    try:
+        db.execute(
+            "UPDATE admin_users SET password_hash=? WHERE id=?",
+            (generate_password_hash(password), user["id"]),
+        )
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+
+
+def _suite_echanges(result, password):
+    """Liste lisible des applications en échec et garde la reprise possible."""
+    echecs = [
+        {
+            "label": suite_password.app_label(echec.get("app")),
+            "cause": echec.get("cause") or "cause inconnue",
+        }
+        for echec in (result or {}).get("failed") or []
+    ]
+    session["fabsuite_retry"] = {
+        "apps": [echec.get("app") for echec in (result or {}).get("failed") or []],
+        "hash": _empreinte_reprise(password),
+        "at": time.time(),
+    }
+    return echecs
+
+
 @app.route("/admin/settings", methods=["GET", "POST"])
 @admin_required
 def admin_settings():
     db = get_db()
     error = None
+    suite_failed = []
     if request.method == "POST":
         old_password = request.form.get("old_password") or ""
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
+        suite_retry = request.form.get("suite_retry") == "1"
         user_id = session.get('admin_user_id')
+        if user_id is None and session.get("fabsuite_shared_admin"):
+            # Session venue du cookie commun : aucun identifiant local. Le
+            # changement obligatoire porte sur le compte admin historique.
+            seeded = db.execute(
+                "SELECT id FROM admin_users WHERE username=?",
+                (DEFAULT_ADMIN_USERNAME,),
+            ).fetchone()
+            user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
+        retry = session.get("fabsuite_retry") or {}
         if not user or not check_password_hash(user['password_hash'], old_password):
             error = "Mot de passe actuel incorrect."
         elif new_password != confirm:
             error = "Les mots de passe ne correspondent pas."
-        elif len(new_password) < MIN_PASSWORD_LENGTH:
-            error = f"Le mot de passe doit faire au moins {MIN_PASSWORD_LENGTH} caractères."
+        elif user["username"] == DEFAULT_ADMIN_USERNAME and not sso_enabled():
+            # Compte admin de la suite, hors SSO : une seule écriture pour les cinq.
+            if suite_retry:
+                age = time.time() - float(retry.get("at") or 0)
+                if not retry.get("apps") or age > 900:
+                    error = (
+                        "La reprise a expiré. Recommence le changement de mot "
+                        "de passe depuis le début."
+                    )
+                    session.pop("fabsuite_retry", None)
+                elif not _reprise_correspond(retry, new_password):
+                    if _is_hash_werkzeug(retry.get("hash")):
+                        error = "Tape exactement le mot de passe que tu viens de choisir."
+                    else:
+                        # Reprise ouverte avant la mise à jour (ancien SHA-256) :
+                        # elle ne peut plus être vérifiée, la personne recommence.
+                        error = (
+                            "La reprise a expiré. Recommence le changement de "
+                            "mot de passe depuis le début."
+                        )
+                        session.pop("fabsuite_retry", None)
+                else:
+                    result = suite_password.change_admin_password(
+                        apps=retry.get("apps"), password=new_password
+                    )
+                    if result.get("ok"):
+                        session["auth_epoch"] = _auth_epoch(db)
+                        session.pop("force_password_change", None)
+                        session.pop("must_change_password", None)
+                        session["admin_unlocked_at"] = time.time()
+                        session.pop("fabsuite_retry", None)
+                        note_shared_session_version(
+                            "fabinventory", session["auth_epoch"]
+                        )
+                        flash(
+                            "✅ Mot de passe enregistré. Les sessions ouvertes "
+                            "sur les cinq applications sont fermées.",
+                            "success",
+                        )
+                        return redirect(url_for('admin_dashboard'))
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
+            else:
+                problem = password_policy_error(new_password, old_password)
+                if problem:
+                    error = problem
+                else:
+                    result = suite_password.change_admin_password(
+                        password=new_password
+                    )
+                    if result.get("ok"):
+                        session["auth_epoch"] = _auth_epoch(db)
+                        session.pop("force_password_change", None)
+                        session.pop("must_change_password", None)
+                        session["admin_unlocked_at"] = time.time()
+                        session.pop("fabsuite_retry", None)
+                        note_shared_session_version(
+                            "fabinventory", session["auth_epoch"]
+                        )
+                        _audit(
+                            db,
+                            "settings",
+                            "utilisateur",
+                            user_id,
+                            session.get("admin_username") or "",
+                            "Mot de passe partagé écrit sur les cinq applications",
+                        )
+                        db.commit()
+                        flash(
+                            "✅ Mot de passe enregistré. Les sessions ouvertes "
+                            "sur les cinq applications sont fermées.",
+                            "success",
+                        )
+                        return redirect(url_for('admin_dashboard'))
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
         else:
-            db.execute(
-                "UPDATE admin_users SET password_hash=? WHERE id=?",
-                (generate_password_hash(new_password), user_id)
-            )
-            new_epoch = _bump_auth_epoch(db)
-            # Le drapeau ne concerne que le compte seede `admin` : un autre
-            # administrateur ne doit pas pouvoir lever l'obligation en changeant
-            # son propre mot de passe.
-            if session.get("admin_username") == DEFAULT_ADMIN_USERNAME:
+            problem = password_policy_error(new_password, old_password)
+            if problem:
+                error = problem
+            else:
                 db.execute(
-                    "INSERT OR REPLACE INTO app_meta (key, value) "
-                    "VALUES ('admin_password_is_default', '0')"
+                    "UPDATE admin_users SET password_hash=? WHERE id=?",
+                    (generate_password_hash(new_password), user_id)
                 )
-            _audit(
-                db,
-                "settings",
-                "utilisateur",
-                user_id,
-                session.get("admin_username") or "",
-                "Mot de passe modifié",
-            )
-            db.commit()
-            session['auth_epoch'] = new_epoch
-            # La ressaisie du mot de passe ouvre aussi la zone des reglages.
-            session["admin_unlocked_at"] = time.time()
-            session.pop("force_password_change", None)
-            flash("Mot de passe modifié.", "success")
-            return redirect(url_for('admin_dashboard'))
+                if user["username"] == DEFAULT_ADMIN_USERNAME:
+                    # Mode SSO : le compte admin reste un secours local, mais le
+                    # drapeau de mot de passe par defaut doit tomber.
+                    db.execute(
+                        "UPDATE app_meta SET value='0' "
+                        "WHERE key='admin_password_is_default'"
+                    )
+                new_epoch = _bump_auth_epoch(db)
+                _audit(
+                    db,
+                    "settings",
+                    "utilisateur",
+                    user_id,
+                    session.get("admin_username") or "",
+                    "Mot de passe modifié",
+                )
+                db.commit()
+                session['auth_epoch'] = new_epoch
+                session['admin_user_id'] = user_id
+                # La ressaisie du mot de passe ouvre aussi la zone des reglages.
+                session["admin_unlocked_at"] = time.time()
+                session.pop("force_password_change", None)
+                session.pop("must_change_password", None)
+                note_shared_session_version("fabinventory", new_epoch)
+                flash("Mot de passe modifié.", "success")
+                return redirect(url_for('admin_dashboard'))
     return render_template(
         "admin/settings.html",
         error=error,
         admin_user=_get_admin_user(),
         must_change_password=bool(session.get("force_password_change")),
+        suite_failed=suite_failed,
+        suite_note=not sso_enabled(),
+        sso_active=sso_enabled(),
+    )
+
+
+# ─── MOT DE PASSE DE LA SUITE (ÉCRAN DÉDIÉ) ───────────────────────────────
+# Même écran que les quatre autres applications : un changement, cinq
+# applications, avec la reprise des seules applications en échec.
+
+
+def _admin_du_changement(db):
+    """Compte admin de la session, ou compte historique du cookie commun."""
+    user_id = session.get("admin_user_id")
+    if user_id is None and (
+        session.get("fabsuite_shared_admin")
+        or session.get("admin_username") == DEFAULT_ADMIN_USERNAME
+    ):
+        seeded = db.execute(
+            "SELECT id FROM admin_users WHERE username=?",
+            (DEFAULT_ADMIN_USERNAME,),
+        ).fetchone()
+        user_id = seeded["id"] if seeded else None
+    if user_id is None:
+        return None, None
+    return (
+        db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone(),
+        user_id,
+    )
+
+
+def _session_apres_mot_de_passe(db, user_id=None):
+    """Même mise à jour de session que `/admin/settings` après succès."""
+    db.commit()
+    session["auth_epoch"] = _auth_epoch(db)
+    if user_id is not None:
+        session["admin_user_id"] = user_id
+    session.pop("force_password_change", None)
+    session.pop("must_change_password", None)
+    session["admin_unlocked_at"] = time.time()
+    session.pop("fabsuite_retry", None)
+    note_shared_session_version("fabinventory", session["auth_epoch"])
+
+
+def _ecrire_mot_de_passe_local(db, user_id, username, new_password, resume):
+    """Écriture locale (mode SSO ou compte non partagé), avec audit."""
+    db.execute(
+        "UPDATE admin_users SET password_hash=? WHERE id=?",
+        (generate_password_hash(new_password), user_id),
+    )
+    if username == DEFAULT_ADMIN_USERNAME:
+        db.execute(
+            "UPDATE app_meta SET value='0' WHERE key='admin_password_is_default'"
+        )
+    _audit(
+        db,
+        "settings",
+        "utilisateur",
+        user_id,
+        session.get("admin_username") or "",
+        resume,
+    )
+    db.commit()
+
+
+def _rendre_mot_de_passe(
+    *, error=None, suite_failed=None, suite_ok=False, forced=False, next_url=None
+):
+    return render_template(
+        "admin/password.html",
+        error=error,
+        suite_failed=suite_failed or [],
+        suite_ok=suite_ok,
+        forced=forced,
+        next_url=next_url or url_for("admin_dashboard"),
+        sso_active=sso_enabled(),
+        suite_note=not sso_enabled(),
+        admin_user=_get_admin_user(),
+        min_length=MIN_PASSWORD_LENGTH,
+    )
+
+
+@app.route("/admin/password", methods=["GET", "POST"])
+def admin_password():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=url_for("admin_password")))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    db = get_db()
+    next_url = request.values.get("next") or url_for("admin_dashboard")
+    if not str(next_url).startswith("/") or str(next_url).startswith("//"):
+        next_url = url_for("admin_dashboard")
+    error = None
+    suite_failed = []
+    suite_ok = False
+    forced = bool(session.get("force_password_change"))
+
+    if request.method == "POST":
+        current = request.form.get("current_password") or ""
+        new_password = request.form.get("new_password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        user, user_id = _admin_du_changement(db)
+        if not user or not check_password_hash(user["password_hash"], current):
+            error = "Le mot de passe actuel est incorrect."
+        elif new_password != confirm:
+            error = "Les deux mots de passe ne correspondent pas."
+        else:
+            problem = password_policy_error(new_password, current)
+            if problem:
+                error = problem
+            elif sso_enabled():
+                # Mode SSO : le compte local reste un secours, application par
+                # application. Aucun compte de la suite n'est touché.
+                _ecrire_mot_de_passe_local(
+                    db,
+                    user_id,
+                    user["username"],
+                    new_password,
+                    "Mot de passe modifié (compte de secours local)",
+                )
+                _session_apres_mot_de_passe(db, user_id)
+                suite_ok = True
+            else:
+                result = suite_password.change_admin_password(
+                    password=new_password
+                )
+                if result.get("ok"):
+                    _audit(
+                        db,
+                        "settings",
+                        "utilisateur",
+                        user_id,
+                        session.get("admin_username") or "",
+                        "Mot de passe partagé écrit sur les cinq applications",
+                    )
+                    _session_apres_mot_de_passe(db, user_id)
+                    suite_ok = True
+                else:
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
+
+    return _rendre_mot_de_passe(
+        error=error,
+        suite_failed=suite_failed,
+        suite_ok=suite_ok,
+        forced=forced,
+        next_url=next_url,
+    )
+
+
+@app.route("/admin/password/retry", methods=["POST"])
+def admin_password_retry():
+    """Réessaie seulement les applications restées en échec.
+
+    Le mot de passe n'est pas gardé côté serveur : la session garde son
+    empreinte SHA-256 et la liste des applications, comme sur les quatre
+    autres applications. La personne retape le même mot de passe.
+    """
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=url_for("admin_password")))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    db = get_db()
+    next_url = request.form.get("next") or url_for("admin_dashboard")
+    if not str(next_url).startswith("/") or str(next_url).startswith("//"):
+        next_url = url_for("admin_dashboard")
+    retry = session.get("fabsuite_retry") or {}
+    new_password = request.form.get("new_password") or ""
+    confirm = request.form.get("confirm_password") or ""
+    error = None
+    suite_failed = []
+    suite_ok = False
+    age = time.time() - float(retry.get("at") or 0)
+    _user, user_id = _admin_du_changement(db)
+    if not retry.get("apps") or age > 900:
+        error = (
+            "La reprise a expiré. Recommence le changement de mot de passe "
+            "depuis le début."
+        )
+        session.pop("fabsuite_retry", None)
+    elif new_password != confirm:
+        error = "Les deux mots de passe ne correspondent pas."
+    elif not _reprise_correspond(retry, new_password):
+        if _is_hash_werkzeug(retry.get("hash")):
+            error = "Tape exactement le mot de passe que tu viens de choisir."
+        else:
+            # Reprise ouverte avant la mise à jour (ancien SHA-256) : elle ne
+            # peut plus être vérifiée, la personne recommence.
+            error = (
+                "La reprise a expiré. Recommence le changement de mot de "
+                "passe depuis le début."
+            )
+            session.pop("fabsuite_retry", None)
+    else:
+        result = suite_password.change_admin_password(
+            apps=retry.get("apps"), password=new_password
+        )
+        if result.get("ok"):
+            if user_id is not None:
+                _audit(
+                    db,
+                    "settings",
+                    "utilisateur",
+                    user_id,
+                    session.get("admin_username") or "",
+                    "Mot de passe partagé écrit sur les applications en échec",
+                )
+            _session_apres_mot_de_passe(db, user_id)
+            suite_ok = True
+        else:
+            error = result.get("error")
+            suite_failed = _suite_echanges(result, new_password)
+
+    return _rendre_mot_de_passe(
+        error=error,
+        suite_failed=suite_failed,
+        suite_ok=suite_ok,
+        forced=bool(session.get("force_password_change")),
+        next_url=next_url,
     )
 
 
 # ─── COMPTES : CRÉATION, MOT DE PASSE, DÉSACTIVATION (ADMIN) ─────────────
-# Gestion minimale des comptes techniciens : la page ne touche jamais aux
-# comptes administrateurs (mot de passe par /admin/settings), ce qui evite
-# qu'un administrateur se retire lui-meme l'acces.
+# Une seule page de comptes, réservée aux administrateurs. Elle crée et gère
+# des comptes administrateurs, mais jamais le compte connecté : un
+# administrateur ne peut pas se retirer lui-même l'accès.
 
-def _technicien_account(db, user_id):
-    """Compte cible : jamais un administrateur, quel que soit le rôle stocké.
+def _managed_account(db, user_id):
+    """Compte cible : jamais le compte actuellement connecté.
 
-    La connexion traite tout rôle autre que `admin` comme technicien ; le filtre
-    doit donc exclure `admin` et non exiger `technicien`, sinon un compte au rôle
-    vide resterait actif sans pouvoir être révoqué.
+    La session SSO ne porte pas toujours l'identifiant numérique du compte :
+    le nom de connexion sert alors de repli, pour ne jamais désactiver ou
+    réinitialiser sa propre session.
     """
-    return db.execute(
-        "SELECT id, username, is_active FROM admin_users "
-        "WHERE id = ? AND COALESCE(role, '') <> ?",
-        (user_id, ROLE_ADMIN),
+    account = db.execute(
+        "SELECT id, username, is_active FROM admin_users WHERE id = ?",
+        (user_id,),
     ).fetchone()
+    if not account:
+        return None
+    connected = session.get("admin_user_id")
+    if connected is not None and str(connected) == str(account["id"]):
+        return None
+    connected_name = (session.get("admin_username") or "").strip()
+    if connected_name and connected_name == account["username"]:
+        return None
+    return account
 
 
 @app.route("/admin/comptes")
@@ -2879,6 +3323,7 @@ def admin_accounts():
     return render_template(
         "admin/accounts.html",
         accounts=accounts,
+        current_user_id=session.get("admin_user_id"),
         min_password=MIN_PASSWORD_LENGTH,
     )
 
@@ -2886,7 +3331,7 @@ def admin_accounts():
 @app.route("/admin/comptes/add", methods=["POST"])
 @admin_required
 def admin_accounts_add():
-    """Crée un compte technicien ; le rôle administrateur n'est pas créable ici."""
+    """Crée un compte administrateur ; c'est le seul rôle existant."""
     db = get_db()
     username = (request.form.get("username") or "").strip()
     password = request.form.get("password") or ""
@@ -2905,7 +3350,7 @@ def admin_accounts_add():
             cur = db.execute(
                 "INSERT INTO admin_users (username, password_hash, role) "
                 "VALUES (?, ?, ?)",
-                (username, generate_password_hash(password), ROLE_TECHNICIEN),
+                (username, generate_password_hash(password), ROLE_ADMIN),
             )
         except sqlite3.IntegrityError:
             db.rollback()
@@ -2917,10 +3362,10 @@ def admin_accounts_add():
             "utilisateur",
             cur.lastrowid,
             username,
-            "Compte technicien créé",
+            "Compte administrateur créé",
         )
         db.commit()
-        flash(f"Compte technicien « {username} » créé.", "success")
+        flash(f"Compte administrateur « {username} » créé.", "success")
     return redirect(url_for("admin_accounts"))
 
 
@@ -2928,9 +3373,9 @@ def admin_accounts_add():
 @admin_required
 def admin_accounts_password(user_id):
     db = get_db()
-    account = _technicien_account(db, user_id)
+    account = _managed_account(db, user_id)
     if not account:
-        flash("Compte technicien introuvable ou protégé.", "error")
+        flash("Compte introuvable ou protégé.", "error")
         return redirect(url_for("admin_accounts"))
     password = request.form.get("password") or ""
     confirm = request.form.get("confirm_password") or ""
@@ -2963,9 +3408,9 @@ def admin_accounts_password(user_id):
 @admin_required
 def admin_accounts_toggle(user_id):
     db = get_db()
-    account = _technicien_account(db, user_id)
+    account = _managed_account(db, user_id)
     if not account:
-        flash("Compte technicien introuvable ou protégé.", "error")
+        flash("Compte introuvable ou protégé.", "error")
         return redirect(url_for("admin_accounts"))
     active = 0 if account["is_active"] else 1
     db.execute("UPDATE admin_users SET is_active = ? WHERE id = ?", (active, user_id))
@@ -5703,21 +6148,21 @@ def index():
 
 
 @app.route("/sante")
-@staff_required
+@admin_required
 def fleet_health():
     db = get_db()
     return render_template("health.html", health=_build_fleet_health(db))
 
 
 @app.route("/reseau")
-@staff_required
+@admin_required
 def network_registry():
     db = get_db()
     return render_template("network_registry.html", health=_build_fleet_health(db))
 
 
 @app.route("/rapports")
-@staff_required
+@admin_required
 def parc_reports():
     db = get_db()
     versions = _parc_version_rows(db)
@@ -5733,7 +6178,7 @@ def parc_reports():
 
 
 @app.route("/rapports/export/licences.csv")
-@staff_required
+@admin_required
 def parc_reports_licences_csv():
     db = get_db()
     data = [
@@ -5762,7 +6207,7 @@ def parc_reports_licences_csv():
 
 
 @app.route("/rapports/export/importants.csv")
-@staff_required
+@admin_required
 def parc_reports_importants_csv():
     db = get_db()
     data = []
@@ -5799,7 +6244,7 @@ def parc_reports_importants_csv():
 
 
 @app.route("/rapports/export/importants/checklist")
-@staff_required
+@admin_required
 def parc_reports_importants_checklist():
     """Checklist imprimable des logiciels importants de tout le parc."""
     db = get_db()
@@ -5811,7 +6256,7 @@ def parc_reports_importants_checklist():
 
 
 @app.route("/rapports/export/importants/pdf")
-@staff_required
+@admin_required
 def parc_reports_importants_pdf():
     """Memes lignes que la checklist du parc, en PDF genere cote serveur."""
     db = get_db()
@@ -6333,7 +6778,7 @@ def _confirm_upload(confirm_token):
 
 
 @app.route("/master/new", methods=["GET", "POST"])
-@staff_required
+@admin_required
 def master_new():
     db = get_db()
     minimal_pack = db.execute(
@@ -6551,7 +6996,7 @@ def master_detail(master_id):
         flags[row["software_name"]] = {
             "important": row["is_important"],
             # La note peut contenir une cle ou un numero de contrat : elle
-            # n'est exposee qu'aux comptes admin/technicien connectes.
+            # n'est exposee qu'aux comptes administrateurs connectes.
             "note": row["note"] if session.get("admin_logged_in") else "",
             "is_licensed": row["is_licensed"],
             # Le type peut reveler la nature du secret (mot de passe,
@@ -6929,7 +7374,7 @@ def _master_export_rows(db, master_id):
 
 
 @app.route("/master/<int:master_id>/export")
-@staff_required
+@admin_required
 def master_export(master_id):
     """Export master software list as CSV with categories.
 
@@ -6989,7 +7434,7 @@ def master_export(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants.csv")
-@staff_required
+@admin_required
 def master_export_importants(master_id):
     """Export CSV limite aux logiciels marques importants sur ce master."""
     return master_export(master_id)
@@ -7113,7 +7558,7 @@ def _checklist_selection(db, master_id, args):
 
 
 @app.route("/master/<int:master_id>/export/importants/checklist")
-@staff_required
+@admin_required
 def master_export_importants_checklist(master_id):
     """Checklist imprimable d'un master, pour l'usage choisi."""
     db = get_db()
@@ -7188,7 +7633,7 @@ def master_export_importants_checklist(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants/checklist.csv")
-@staff_required
+@admin_required
 def master_export_importants_checklist_csv(master_id):
     """Checklist filtree en CSV, avec les memes lignes que la page."""
     db = get_db()
@@ -7250,7 +7695,7 @@ def master_export_importants_checklist_csv(master_id):
     "/master/<int:master_id>/export/importants/checklist/save",
     methods=["POST"],
 )
-@staff_required
+@admin_required
 def master_export_importants_checklist_save(master_id):
     """Enregistre une checklist avec les cases cochees dans l'historique."""
     db = get_db()
@@ -7445,7 +7890,7 @@ def _history_export_rows(runs, decisions):
 
 
 @app.route("/master/<int:master_id>/historique")
-@staff_required
+@admin_required
 def master_history(master_id):
     """Historique staff : checklists enregistrees et decisions d'absence."""
     db = get_db()
@@ -7491,7 +7936,7 @@ def master_history(master_id):
 
 
 @app.route("/master/<int:master_id>/historique.csv")
-@staff_required
+@admin_required
 def master_history_csv(master_id):
     """Export CSV de l'historique filtre, sans pagination."""
     db = get_db()
@@ -7516,7 +7961,7 @@ def master_history_csv(master_id):
 
 
 @app.route("/master/<int:master_id>/historique.pdf")
-@staff_required
+@admin_required
 def master_history_pdf(master_id):
     """Export PDF de l'historique filtre, sans pagination."""
     db = get_db()
@@ -7543,7 +7988,7 @@ def master_history_pdf(master_id):
 
 
 @app.route("/master/<int:master_id>/export/importants/pdf")
-@staff_required
+@admin_required
 def master_export_importants_pdf(master_id):
     """Memes lignes que la checklist du master, en PDF genere cote serveur."""
     db = get_db()
@@ -7585,7 +8030,7 @@ def master_export_importants_pdf(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap/from-importants", methods=["POST"])
-@staff_required
+@admin_required
 def master_roadmap_from_importants(master_id):
     """Genere ou complete la preparation avec les importants d'un master.
 
@@ -7680,7 +8125,7 @@ def master_roadmap_from_importants(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap")
-@staff_required
+@admin_required
 def master_roadmap(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -7708,7 +8153,7 @@ def master_roadmap(master_id):
 
 
 @app.route("/master/<int:master_id>/roadmap/print")
-@staff_required
+@admin_required
 def master_roadmap_print(master_id):
     db = get_db()
     master = _get_preparation_master(db, master_id)
@@ -8118,7 +8563,7 @@ def _restore_archived_snapshot(db, payload):
 
 
 @app.route("/admin/trash")
-@staff_required
+@admin_required
 def admin_trash():
     db = get_db()
     items = db.execute(
@@ -8165,7 +8610,7 @@ def admin_trash_purge():
 
 
 @app.route("/admin/trash/<int:item_id>/restore", methods=["POST"])
-@staff_required
+@admin_required
 def admin_trash_restore(item_id):
     db = get_db()
     item = db.execute(
@@ -8398,7 +8843,7 @@ def roadmap_apply_minimal_pack(master_id):
 
 
 @app.route("/preparation/lists/save", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_save():
     """Enregistre une liste nommee depuis une checklist ou une selection."""
     db = get_db()
@@ -8479,7 +8924,7 @@ def preparation_list_save():
 
 
 @app.route("/preparation/lists/<int:list_id>/apply", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_apply(list_id):
     """Ajoute les logiciels d'une liste nommee a la checklist d'un master."""
     db = get_db()
@@ -8511,7 +8956,7 @@ def preparation_list_apply(list_id):
 
 
 @app.route("/preparation/lists/<int:list_id>/delete", methods=["POST"])
-@staff_required
+@admin_required
 def preparation_list_delete(list_id):
     """Supprime une liste nommee ; les checklists deja remplies restent intactes."""
     db = get_db()
@@ -8542,7 +8987,7 @@ def preparation_list_delete(list_id):
 
 
 @app.route("/roadmap/minimal-pack")
-@staff_required
+@admin_required
 def minimal_pack_page():
     db = get_db()
     minimal_pack = db.execute(
@@ -8654,7 +9099,7 @@ def minimal_pack_delete_item(item_id):
 
 
 @app.route("/snapshot/<int:snap_id>")
-@staff_required
+@admin_required
 def snapshot_detail(snap_id):
     db = get_db()
     snap = db.execute("SELECT s.*, m.pc_name, m.label FROM snapshots s JOIN masters m ON s.master_id = m.id WHERE s.id = ?", (snap_id,)).fetchone()

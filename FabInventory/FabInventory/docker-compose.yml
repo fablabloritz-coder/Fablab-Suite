@@ -11,6 +11,7 @@ services:
       - "5590:5590"
     volumes:
       - fabinventory-data:/data
+      - ${FABSUITE_ADMIN_DIR:-../../suite-admin}:/suite-admin
     environment:
       # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
       - FABSUITE_APP_ID=fabinventory
@@ -18,6 +19,11 @@ services:
       - SECRET_KEY=${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans .env}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - FABSUITE_SESSION_IDLE_MINUTES=${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      - FABSUITE_SESSION_SECRET=${FABSUITE_SESSION_SECRET:-}
+      - FABSUITE_ADMIN_SOCKET=/suite-admin/run/admin.sock
+      - FABSUITE_ADMIN_TOKEN_FILE=/suite-admin/run/token
+      - FABSUITE_SHARED_SESSION_HOURS=${FABSUITE_SHARED_SESSION_HOURS:-12}
+      - FABSUITE_SHARED_SESSION_DOMAIN=${FABSUITE_SHARED_SESSION_DOMAIN:-}
       - FABSUITE_ADMIN_UNLOCK_MINUTES=${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.83.0.0/16}
       - DB_PATH=/data/fabinventory.db

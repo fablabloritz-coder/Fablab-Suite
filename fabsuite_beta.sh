@@ -412,12 +412,38 @@ etat_beta_vs_main() {
   elif git -C "$tmp" merge-base --is-ancestor "$beta" "$main"; then
     ETAT_BETA="en_retard"
     RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+  elif delta_main_est_fusions "$tmp" "$beta" "$main"; then
+    # main ne contient que des fusions de branches deja presentes dans beta :
+    # avancer depuis beta n'ecrase aucun travail. C'est le cas normal quand des
+    # PR fusionnees dans beta ont ensuite ete fusionnees dans main.
+    ETAT_BETA="beta_en_avance_fusions"
+    RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+    AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
   else
     ETAT_BETA="divergente"
     RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
     AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
   fi
   rm -rf "$tmp"
+}
+
+# Vrai quand chaque commit de main absent de beta est une fusion (au moins
+# deux parents) dont toutes les branches fusionnees sont deja dans beta.
+# Un commit ordinaire, ou une fusion qui apporte un travail inconnu de beta,
+# renvoie faux : rien n'est jamais force ni ecrase.
+delta_main_est_fusions() {
+  local depot="$1" beta="$2" main="$3" commit parents parent commits
+  # Un git qui ne sait pas repondre ne vaut pas un accord : on refuse.
+  commits="$(git -C "$depot" rev-list "$beta..$main" 2>/dev/null)" || return 1
+  [[ -n "$commits" ]] || return 1
+  for commit in $commits; do
+    parents=($(git -C "$depot" rev-list --parents -n 1 "$commit" 2>/dev/null))
+    [[ ${#parents[@]} -ge 3 ]] || return 1
+    for parent in "${parents[@]:2}"; do
+      git -C "$depot" merge-base --is-ancestor "$parent" "$beta" 2>/dev/null || return 1
+    done
+  done
+  return 0
 }
 
 # Garde-fou : la beta n'installe que si `beta` est a jour ou en avance sur
@@ -427,6 +453,9 @@ refuser_si_beta_decalee() {
   etat_beta_vs_main "$repo"
   case "$ETAT_BETA" in
     a_jour|beta_en_avance) return 0 ;;
+    beta_en_avance_fusions)
+      log "garde-fou: beta est en avance de ${AVANCE_BETA:-?} commit(s) sur main ; les ${RETARD_BETA:-?} commit(s) de main absents de beta sont des fusions deja presentes dans beta. La mise a jour avance sans rien ecraser."
+      return 0 ;;
     en_retard)
       echec "la branche beta est en retard de ${RETARD_BETA:-?} commit(s) sur main. Rien n'a ete modifie. Sur GitHub, ouvre une PR de main vers beta et fusionne-la, puis relance « Installer la beta »."
       return 6 ;;
@@ -496,19 +525,38 @@ cmd_preflight() {
     echo "beta_branche_etat=$ETAT_BETA"
     echo "beta_retard_commits=$RETARD_BETA"
     echo "beta_avance_commits=$AVANCE_BETA"
-    sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
-    code=$?
-    if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
-      echo "beta_reseau=absent"
-      echo "beta_distant_commit="
+    # Fraicheur : contre `origin/<branche>` apres un `fetch`, jamais contre
+    # l'autre dossier local. Sans fetch reussi, `beta_ecart` reste vide :
+    # le GUI ne peut pas annoncer « deja a jour ».
+    if [[ -d "$BETA_DIR/.git" ]]; then
+      if GIT_TERMINAL_PROMPT=0 timeout 60 \
+          git -C "$BETA_DIR" fetch --quiet origin "$BRANCHE_SOURCE" \
+          >/dev/null 2>&1; then
+        echo "beta_reseau=ok"
+        echo "beta_distant_commit=$(git -C "$BETA_DIR" rev-parse "origin/$BRANCHE_SOURCE" 2>/dev/null)"
+        echo "beta_ecart=$(git -C "$BETA_DIR" rev-list --count "HEAD..origin/$BRANCHE_SOURCE" 2>/dev/null)"
+      else
+        echo "beta_reseau=absent"
+        echo "beta_distant_commit="
+        echo "beta_ecart="
+      fi
     else
-      echo "beta_reseau=ok"
-      echo "beta_distant_commit=$(printf '%s\n' "$sortie" | awk '{print $1; exit}')"
+      sortie="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$repo" "refs/heads/$BRANCHE_SOURCE" 2>/dev/null)"
+      code=$?
+      if [[ $code -ne 0 ]] || [[ -z "$sortie" ]]; then
+        echo "beta_reseau=absent"
+        echo "beta_distant_commit="
+      else
+        echo "beta_reseau=ok"
+        echo "beta_distant_commit=$(printf '%s\n' "$sortie" | awk '{print $1; exit}')"
+      fi
+      echo "beta_ecart="
     fi
   else
     echo "beta_branche_cible=$BRANCHE_SOURCE"
     echo "beta_reseau=absent"
     echo "beta_distant_commit="
+    echo "beta_ecart="
   fi
 
   local actifs=0
@@ -760,6 +808,47 @@ print("[beta] urls: %d application(s) FabHome pointent vers la beta" % modifies)
 PY
 }
 
+# ─── agent des mots de passe ──────────────────────────────────────────────
+
+# Meme agent root que le stable, avec les dossiers de la beta. Les cinq
+# applications de la beta montent $BETA_DIR/suite-admin : le socket est donc
+# partage sans toucher au stable. Un echec ne bloque pas la beta : l'ecran de
+# mot de passe dit la cause et l'action.
+demarrer_agent_beta() {
+  local journal="${TMPDIR:-/tmp}/fabsuite-admin-agent-beta.log"
+  if ! command -v docker >/dev/null 2>&1 || ! moteur_docker_repond; then
+    log "ATTENTION: docker absent ou muet, l'agent des mots de passe de la beta n'a pas demarre"
+    return 0
+  fi
+  if ! mkdir -p "$BETA_DIR/suite-admin/run" 2>/dev/null; then
+    if [[ -d "$BETA_DIR/suite-admin" ]]; then
+      # Docker cree le dossier en root:root au premier demarrage ; l'agent
+      # root cree lui-meme run et le jeton. Ce n'est pas une erreur.
+      log "agent: $BETA_DIR/suite-admin appartient a root (cree par Docker) ; l'agent root y cree run et le jeton"
+    else
+      log "ATTENTION: impossible de creer $BETA_DIR/suite-admin ; l'agent des mots de passe ne demarrera pas"
+      return 0
+    fi
+  fi
+  if ( cd "$BETA_DIR" && docker compose --project-name fabsuite-beta-agent \
+      --env-file "$BETA_ENV" -f docker-compose.yml up -d suite-admin ) \
+      >"$journal" 2>&1; then
+    log "agent: demarre (socket $BETA_DIR/suite-admin/run/admin.sock, un changement pour les cinq applications)"
+    return 0
+  fi
+  log "ATTENTION: l'agent des mots de passe de la beta n'a pas demarre"
+  log "agent: CAUSE $(tail -n 3 "$journal" 2>/dev/null | tr '\n' ' ')"
+  log "agent: ACTION relance « Installer la beta » ; si l'echec revient, verifie les journaux Docker"
+  return 0
+}
+
+arreter_agent_beta() {
+  [[ -d "$BETA_DIR" ]] || return 0
+  ( cd "$BETA_DIR" && docker compose --project-name fabsuite-beta-agent \
+      --env-file "$BETA_ENV" -f docker-compose.yml down --remove-orphans suite-admin ) \
+      >/dev/null 2>&1 || true
+}
+
 # ─── install ──────────────────────────────────────────────────────────────
 
 attendre_ports() {
@@ -964,6 +1053,7 @@ cmd_install() {
   fi
 
   attendre_ports || return 4
+  demarrer_agent_beta
   log "etat: actif"
   for app in "${APPS[@]}"; do
     log "url: $app http://127.0.0.1:$(port_beta "$app")"
@@ -983,6 +1073,7 @@ cmd_stop() {
       [[ -f "$dossier/docker-compose.beta.yml" ]] || continue
       compose_app "$app" down --remove-orphans >/dev/null 2>&1 || true
     done
+    arreter_agent_beta
   fi
   log "etat: arrete (donnees de la beta conservees)"
 }

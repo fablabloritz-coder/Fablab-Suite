@@ -288,6 +288,33 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.43.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de FabHome ouvre aussi Fabtrack, PretGo, FabBoard et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
+### v1.42.2 — 2026-12-13
+
+#### Réorganisation du tableau de bord réservée à l'administrateur
+
+- Déplacer une carte, réordonner les pages ou les liens et déplacer un widget de grille demandent une connexion administrateur.
+- La lecture du tableau de bord, des tuiles et du lanceur reste publique.
+
+---
+
+### v1.42.1 — 2026-12-13
+
+#### Postes de comptoir : module partage
+
+- La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application.
+
+---
+
 ### v1.42.0 — 2026-12-11
 
 #### Adresses publiques déduites d'un seul domaine

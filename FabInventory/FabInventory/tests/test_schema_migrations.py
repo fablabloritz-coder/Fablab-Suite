@@ -295,6 +295,35 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertEqual(len(masters), 1)
             self.assertEqual(_versions(db), list(range(1, SCHEMA_VERSION + 1)))
 
+    def test_migration_18_convertit_les_anciens_roles_en_admin(self):
+        """Les comptes techniciens existants deviennent administrateurs."""
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('ancien-tech', 'hash', 'technicien', 1)"
+            )
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('ancien-vide', 'hash', '', 0)"
+            )
+            db.execute("DELETE FROM schema_version WHERE version = 18")
+            db.commit()
+
+            init_db()
+
+            rangs = {
+                row["username"]: (row["role"], row["is_active"])
+                for row in db.execute(
+                    "SELECT username, role, is_active FROM admin_users"
+                ).fetchall()
+            }
+            self.assertEqual(_versions(db), list(range(1, SCHEMA_VERSION + 1)))
+        self.assertEqual(rangs["ancien-tech"], ("admin", 1))
+        # Un rôle inconnu reste refusé : seule la connexion `technicien` migre.
+        self.assertEqual(rangs["ancien-vide"], ("", 0))
+        self.assertEqual(rangs["admin"], ("admin", 1))
+
     def test_migration_15_reconstruit_les_preferences_par_utilisateur(self):
         """La preference partagee de la v14 ne fuit pas vers un compte."""
         with app.app_context():

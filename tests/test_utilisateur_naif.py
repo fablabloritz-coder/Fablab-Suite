@@ -93,7 +93,7 @@ class DocumentationDebutantTest(unittest.TestCase):
     def test_le_conseil_de_chiffrement_est_visible(self):
         self.assertIn('id="simpleSetupTip"', self.html)
         self.assertIn("Chiffré (HTTPS local)", self.html)
-        self.assertIn("recommandé", self.html)
+        self.assertIn("simple-choice-recommended", self.html)
         self.assertIn("fabriquer", self.html)
         self.assertIn(".simple-setup-tip", (ROOT / "web" / "css" / "app.css").read_text())
 

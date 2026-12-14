@@ -19,12 +19,17 @@ const source = fs.readFileSync(appPath, "utf8");
 const fauxDom = createFakeDom();
 const { document, window, getElement } = fauxDom;
 
+// Reponse de `simple_repair_scan` pour le scenario de l'encart d'etat.
+let scanReponse = null;
 const eel = new Proxy(
   {},
   {
     get(_cible, nom) {
       if (nom === "then") return undefined;
       if (nom === "expose") return () => {};
+      if (nom === "simple_repair_scan") {
+        return () => () => Promise.resolve(scanReponse || {});
+      }
       return () => () => Promise.resolve({});
     },
   }
@@ -224,29 +229,32 @@ scenarios.moteur_sans_droits = {
   boutons: lignes("simpleRepairActions"),
 };
 
-// 6. Port tenu par une ancienne installation : accord avant arret.
+// 6. Port tenu par la suite inspectee : information, mise a jour proposee,
+// aucun arret.
+const portSuite = {
+  id: "port-suite-running",
+  severity: "info",
+  title:
+    "FabLab Suite est déjà en marche sur les ports 3001, 5555, 5580 et 5590.",
+  cause: "C'est la même installation que celle que je regarde.",
+  consequence: "Rien n'est à réparer : les applications ont déjà leur place.",
+  action:
+    "Pour passer à la dernière version, ouvre « Mettre à jour la suite » ci-dessous. Rien n'est arrêté.",
+  auto: false,
+  repair: "update-suite",
+  confirm: "",
+  command: "run_fabsuite_ssh.ps1 -Update",
+  details: ["FabHome : port 3001.", "Fabtrack : port 5555."],
+};
 contexte.renderSimpleRepair({
-  state: "blocked",
-  problems: [
-    {
-      id: "port-old-suite-fabhome",
-      severity: "blocked",
-      title: "Le port 3001 est déjà pris par une ancienne installation.",
-      cause: "Le conteneur fabhome-beta (projet fabsuite-beta) utilise le port 3001.",
-      consequence: "FabHome ne peut pas démarrer sur ce port.",
-      action:
-        "Je peux arrêter proprement l'ancienne installation. Rien n'est arrêté sans ton accord.",
-      auto: false,
-      repair: "stop-old-suite",
-      confirm: "Arrêter l'ancienne installation ? Ses données restent en place.",
-      details: ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
-    },
-  ],
-  main: null,
+  state: "ok",
+  problems: [portSuite],
+  main: portSuite,
   others: [],
   repaired: [],
 });
-scenarios.port_ancienne = {
+scenarios.port_suite = {
+  badge: getElement("simpleRepairBadge").textContent,
   main: texte("simpleRepairMain"),
   boutons: lignes("simpleRepairActions"),
 };
@@ -497,6 +505,8 @@ scenarios.pronote = {
   boutons: lignes("simpleRepairActions"),
 };
 
+
+
 // 16. Une reparation deja tentee sans commande : on ne la rejoue pas, on
 // revérifie apres une correction manuelle.
 const epuise = {
@@ -525,4 +535,23 @@ scenarios.epuise = {
   boutons: lignes("simpleRepairActions"),
 };
 
-process.stdout.write(JSON.stringify({ scenarios }));
+// 15bis. Une simple information ne peint pas l'encart d'etat en rouge.
+(async () => {
+  vm.runInContext('currentMode = "ssh"; sshConnected = true;', contexte);
+  document.body.classList.add("mode-simple");
+  scanReponse = {
+    state: "ok",
+    problems: [pronote],
+    main: pronote,
+    others: [],
+    repaired: [],
+  };
+  await contexte.refreshSimpleRepairs();
+  scenarios.encartInfo = {
+    className: getElement("simpleStatus").className,
+    icone: getElement("simpleStatusIcon").textContent,
+    texte: getElement("simpleStatusText").textContent,
+  };
+
+  process.stdout.write(JSON.stringify({ scenarios }));
+})();

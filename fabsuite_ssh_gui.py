@@ -1,6 +1,7 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
 import base64
+import ipaddress
 import json
 import importlib
 import os
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import fabsuite_beta
 import fabsuite_adresses as adresses
+from urllib.parse import quote
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
@@ -206,6 +208,114 @@ def _entier_ou_zero(valeur):
         return int(str(valeur or "0").strip())
     except ValueError:
         return 0
+
+
+def commande_ecart_version(dossier, branche):
+    """Commande shell qui mesure l'ecart avec la branche distante.
+
+    Seule lecture qui interroge le depot : un `fetch` explicite, puis
+    `rev-list --count HEAD..origin/<branche>`. Sans cela, un dossier local
+    laisse au 8/12 ne peut pas savoir que la branche a avance. `fetch` ne
+    touche que les refs de `.git`, jamais les fichiers de travail.
+    """
+    dossier = str(dossier or "").strip()
+    branche = str(branche or "").strip() or "main"
+    qd = shlex.quote(dossier)
+    qb = shlex.quote(branche)
+    cible = shlex.quote("origin/" + branche)
+    return (
+        f"cd {qd} 2>/dev/null || {{ echo 'erreur=dossier introuvable'; "
+        "exit 3; }; "
+        f"git fetch --quiet origin {qb} >/dev/null 2>&1; "
+        "fetch_code=$?; "
+        'echo "fetch_code=$fetch_code"; '
+        f"echo 'branche='{qb}; "
+        'echo "installe_commit=$(git rev-parse --short HEAD 2>/dev/null)"; '
+        'echo "installe_date=$(git log -1 --format=%cs 2>/dev/null)"; '
+        f'echo "disponible_commit=$(git rev-parse --short {cible} '
+        '2>/dev/null)"; '
+        f'echo "disponible_date=$(git log -1 --format=%cs {cible} '
+        '2>/dev/null)"; '
+        'if [ "$fetch_code" -eq 0 ]; then '
+        f'echo "ecart=$(git rev-list --count HEAD..{cible} 2>/dev/null)"; '
+        "fi; true"
+    )
+
+
+def parse_ecart_version(sortie, code=0):
+    """Lecture de `commande_ecart_version`, sans conclusion inventee.
+
+    `ecart` vaut un entier seulement quand le fetch a reussi. Sinon il vaut
+    None et `erreur` nomme la cause : l'appelant ne peut pas dire « a jour ».
+    """
+    valeurs = {}
+    for ligne in (sortie or "").splitlines():
+        cle, separateur, valeur = ligne.partition("=")
+        if separateur:
+            valeurs[cle.strip()] = valeur.strip()
+    ecart = None
+    if valeurs.get("fetch_code") == "0" and str(
+        valeurs.get("ecart", "")
+    ).isdigit():
+        ecart = int(valeurs["ecart"])
+    erreur = valeurs.get("erreur", "")
+    if not erreur and ecart is None:
+        if valeurs.get("fetch_code") not in (None, "0"):
+            erreur = (
+                "Le dépôt n'a pas pu être interrogé (réseau absent ou dépôt "
+                "injoignable)."
+            )
+        else:
+            erreur = f"La version disponible n'a pas pu être lue (code {code})."
+    # Sans fetch reussi, `origin/<branche>` peut etre une vieille reference :
+    # ses reperes ne sont pas « la version disponible » et restent vides.
+    disponible = ecart is not None
+    return {
+        "branche": valeurs.get("branche", ""),
+        "ecart": ecart,
+        "installe_commit": valeurs.get("installe_commit", ""),
+        "installe_date": valeurs.get("installe_date", ""),
+        "disponible_commit": (
+            valeurs.get("disponible_commit", "") if disponible else ""
+        ),
+        "disponible_date": valeurs.get("disponible_date", "") if disponible else "",
+        "erreur": erreur,
+    }
+
+
+def _marqueur_version(date, commit):
+    """« le 2026-12-08 (0f0fa3d) », jamais une valeur inventee."""
+    date = str(date or "").strip()
+    commit = str(commit or "").strip()
+    if date and commit:
+        return f"le {date} ({commit})"
+    if date:
+        return f"le {date}"
+    if commit:
+        return f"version {commit}"
+    return ""
+
+
+def marqueurs_version(verif):
+    """Deux reperes lisibles : code installe, version disponible."""
+    parties = []
+    installe = _marqueur_version(
+        (verif or {}).get("installe_date"), (verif or {}).get("installe_commit")
+    )
+    disponible = _marqueur_version(
+        (verif or {}).get("disponible_date"),
+        (verif or {}).get("disponible_commit"),
+    )
+    if installe:
+        parties.append(f"installé {installe}")
+    if disponible:
+        parties.append(f"disponible {disponible}")
+    return " · ".join(parties)
+
+
+def _premiere_majuscule(texte):
+    texte = str(texte or "")
+    return texte[:1].upper() + texte[1:] if texte else ""
 
 # Copie hors-site : tache planifiee du poste Windows (nom stable, utilise par
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
@@ -449,6 +559,9 @@ class FabSuiteBackend:
         self._last_helper_output = ""
         self._repair_install_command = ""
         self._docker_host_override = ""
+        # Derniere erreur brute d'une connexion : `demarrer_connexion` la
+        # traduit en phrase simple, sans fenetre d'alerte au lancement.
+        self._derniere_erreur_connexion = None
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -482,7 +595,15 @@ class FabSuiteBackend:
 
         @eel.expose
         def get_state():
-            return dict(self.state)
+            etat = dict(self.state)
+            # Le lanceur Windows dit quelle interface il execute vraiment :
+            # cache telecharge ou copie locale, et quelle version. Ces valeurs
+            # ne sont pas enregistrees dans les preferences du poste.
+            etat["launch_channel"] = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip()
+            etat["launch_source"] = os.environ.get("FABSUITE_LAUNCH_SOURCE", "").strip()
+            etat["launch_version"] = os.environ.get("FABSUITE_LAUNCH_VERSION", "").strip()
+            etat["launch_local_ignored"] = os.environ.get("FABSUITE_LAUNCH_LOCAL_IGNORED", "").strip()
+            return etat
 
         @eel.expose
         def set_state(key, value):
@@ -509,12 +630,20 @@ class FabSuiteBackend:
             self.connect_ssh()
 
         @eel.expose
+        def connexion_au_demarrage():
+            return self.demarrer_connexion()
+
+        @eel.expose
         def test_ssh_connection(host, user, port, auth, password, key_path):
             return self.test_ssh_connection(host, user, port, auth, password, key_path)
 
         @eel.expose
         def disconnect_ssh():
             self.disconnect_ssh()
+
+        @eel.expose
+        def oublier_serveur(retirer_cle=False):
+            return self.oublier_serveur(bool(retirer_cle))
 
         @eel.expose
         def clear_output():
@@ -775,6 +904,14 @@ class FabSuiteBackend:
             return self.simple_repair_action(action, app_id, problem_id)
 
         @eel.expose
+        def suite_admin_state():
+            return self.suite_admin_state()
+
+        @eel.expose
+        def suite_admin_reset():
+            return self.suite_admin_reset()
+
+        @eel.expose
         def action_health_restart_container(name):
             self.action_health_restart_container(name)
 
@@ -816,6 +953,18 @@ class FabSuiteBackend:
                 self._log("Suppression annulee.")
                 return
             self._run_async("Suppression dossier", lambda p=path: self._delete_dir_worker(p))
+
+        @eel.expose
+        def postes_list():
+            return self.postes_list()
+
+        @eel.expose
+        def poste_add(nom):
+            return self.poste_add(nom)
+
+        @eel.expose
+        def poste_revoke(poste_id):
+            return self.poste_revoke(poste_id)
 
     # ─── Logging (direct Eel calls — thread-safe via WebSocket) ───
 
@@ -1003,9 +1152,130 @@ class FabSuiteBackend:
             ).strip(),
         }
         try:
-            CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            # Ecriture atomique : un arret brutal ne laisse jamais un fichier
+            # a moitie ecrit, donc jamais un serveur oublie au lancement.
+            temporaire = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")
+            temporaire.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            # Le fichier ne contient aucune phrase secrete, mais il dit ou est
+            # le serveur : il reste lisible par le seul proprietaire.
+            try:
+                os.chmod(temporaire, 0o600)
+            except OSError:
+                pass
+            os.replace(temporaire, CONFIG_PATH)
         except Exception as exc:
             self._log(f"Warning: cannot save config: {exc}")
+
+    def _cle_locale_existante(self):
+        """Chemin de la cle du poste si elle existe deja, sinon chaine vide.
+
+        Ne cree jamais de cle : un oubli ne doit pas fabriquer de fichier.
+        """
+        try:
+            privee = self._dossier_cle_locale() / "fabsuite_ed25519"
+            return str(privee) if privee.is_file() else ""
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _script_retrait_cle(ligne):
+        """Script distant : retire notre seule ligne de `authorized_keys`.
+
+        Le fichier est sauvegarde avant modification. `cat >` garde le meme
+        fichier, donc les permissions restent inchangees. Les autres lignes ne
+        sont jamais touchees.
+        """
+        import base64 as _base64
+
+        encodee = _base64.b64encode(ligne.encode("utf-8")).decode("ascii")
+        return (
+            "key=$(printf %s " + shlex.quote(encodee) + " | base64 -d) || exit 3\n"
+            'f="$HOME/.ssh/authorized_keys"\n'
+            'if [ ! -f "$f" ]; then echo ABSENTE; exit 0; fi\n'
+            'if ! grep -qxF -- "$key" "$f" 2>/dev/null; then echo ABSENTE; exit 0; fi\n'
+            'cp -p "$f" "$f.fabsuite-$(date +%Y%m%d-%H%M%S).bak" || exit 9\n'
+            'tmp=$(mktemp) || exit 10\n'
+            'grep -vxF -- "$key" "$f" > "$tmp" || true\n'
+            'cat "$tmp" > "$f" || exit 11\n'
+            'rm -f "$tmp"\n'
+            "echo RETIREE\n"
+        )
+
+    def _retirer_cle_serveur(self):
+        """Retire du serveur la cle du poste. Retourne (fait, message)."""
+        try:
+            dossier = self._dossier_cle_locale()
+            privee = dossier / "fabsuite_ed25519"
+            publique = dossier / "fabsuite_ed25519.pub"
+            if publique.is_file():
+                ligne = publique.read_text(encoding="utf-8").strip()
+            elif privee.is_file():
+                # Cle privee deja la : le fichier public se reconstruit, sans
+                # jamais ecraser de cle existante.
+                _chemin, ligne = self._cle_locale()
+                ligne = ligne.strip()
+            else:
+                ligne = ""
+        except Exception:
+            ligne = ""
+        if not ligne:
+            return False, (
+                "La clé de ce poste est introuvable : rien n'a été retiré du serveur."
+            )
+        if self.client is None:
+            return False, (
+                "Aucune session SSH : la clé n'a pas pu être retirée du serveur."
+            )
+        try:
+            sortie = self._exec_remote_simple(self._script_retrait_cle(ligne)).strip()
+        except Exception:
+            return False, (
+                "Le retrait de la clé sur le serveur n'a pas abouti : "
+                "la clé reste sur le serveur."
+            )
+        if "RETIREE" in sortie:
+            return True, "La clé de ce poste a été retirée du serveur."
+        if "ABSENTE" in sortie:
+            return False, (
+                "La clé de ce poste n'était pas dans authorized_keys : "
+                "rien n'a été retiré du serveur."
+            )
+        return False, (
+            "Le retrait de la clé sur le serveur n'a pas abouti : "
+            "la clé reste sur le serveur."
+        )
+
+    def oublier_serveur(self, retirer_cle=False):
+        """Oublie le serveur enregistre sur ce poste.
+
+        Efface l'hote, l'utilisateur, le port et le chemin de la cle. Le mot de
+        passe n'est jamais ecrit sur le disque. Les donnees du serveur et les
+        journaux locaux ne sont pas touches. Le premier ecran revient ensuite.
+        La cle du poste reste sur le disque ; `retirer_cle` retire seulement
+        sa ligne de `authorized_keys` sur le serveur, avant la coupure.
+        """
+        resultat = {"ok": True, "cle_locale": self._cle_locale_existante()}
+        if retirer_cle:
+            fait, message = self._retirer_cle_serveur()
+            resultat["cle_retiree"] = bool(fait)
+            resultat["cle_message"] = message
+        if self.client is not None:
+            try:
+                self.disconnect_ssh(silent=True)
+            except Exception:
+                # Une session deja coupee ne doit pas garder l'adresse.
+                self.client = None
+        self.state["host"] = ""
+        self.state["user"] = ""
+        self.state["target"] = ""
+        self.state["password"] = ""
+        self.state["key_path"] = ""
+        self.state["port"] = "22"
+        self.state["auth"] = "password"
+        self._save_config()
+        self._log("Serveur oublie : le premier ecran revient au prochain lancement.")
+        resultat["state"] = dict(self.state)
+        return resultat
 
     # ─── SSH target parsing ───
 
@@ -1137,6 +1407,91 @@ class FabSuiteBackend:
             self._log("Reconnexion refusee: action en cours.")
             return
         self._run_async("Connect SSH", self._connect_worker)
+
+    # ─── Lancement : reprendre la connexion gardee sur le poste ───
+
+    def demarrer_connexion(self):
+        """Au lancement, une seule tentative avec la cle deja posee.
+
+        Lit `self.state` (rempli une seule fois par `_load_config`) et ne
+        demande rien : ni mot de passe, ni fenetre d'alerte. Le front affiche
+        une phrase et propose « Se reconnecter ». Le mot de passe n'est jamais
+        garde : s'il manque, la reponse le dit et le front ouvre l'ecran de
+        connexion deja rempli.
+        """
+        base = {
+            "host": str(self.state.get("host", "")).strip(),
+            "user": str(self.state.get("user", "")).strip(),
+            "port": str(self.state.get("port", "22")).strip() or "22",
+        }
+        if str(self.state.get("run_mode", "ssh")).strip().lower() == "local":
+            return {"ok": False, "raison": "mode-local", **base}
+        host, user, port = base["host"], base["user"], base["port"]
+        if host or user:
+            try:
+                host, user, port = self._parse_ssh_target()
+                base = {"host": host, "user": user, "port": str(port)}
+                port = str(port)
+            except RuntimeError:
+                pass
+        if not host or not user:
+            return {"ok": False, "raison": "aucun-serveur", **base}
+        if self._action_running:
+            return {"ok": False, "raison": "action", **base}
+        auth = str(self.state.get("auth", "password")).strip()
+        cle = str(self.state.get("key_path", "")).strip()
+        if auth != "key" or not cle:
+            # Sans cle, il faudrait un mot de passe : il n'est pas garde.
+            return {"ok": False, "raison": "mot-de-passe-requis", **base}
+        if not Path(os.path.expanduser(cle)).is_file():
+            return {"ok": False, "raison": "cle-absente", **base}
+        self._derniere_erreur_connexion = None
+        try:
+            self._connect_worker(silencieux=True)
+        except Exception:
+            if self.client is not None:
+                # La session est ouverte : seul un pas suivant a echoue.
+                return {
+                    "ok": True,
+                    "raison": "connecte",
+                    "message": f"Connecté à {user}@{host}.",
+                    **base,
+                }
+            echec = self._derniere_erreur_connexion
+            if echec is not None:
+                try:
+                    port_num = int(port)
+                except (TypeError, ValueError):
+                    port_num = 22
+                classe = self._classer_echec_connexion(echec, host, user, port_num)
+            else:
+                classe = self._resultat_connexion(
+                    "inconnu",
+                    "Connexion impossible",
+                    f"Le serveur {host} n'a pas répondu.",
+                    "Vérifie que la machine est allumée, puis réessaie.",
+                )
+            raison = "injoignable"
+            if classe.get("code") == "identifiants":
+                raison = "cle-refusee"
+            elif classe.get("code") == "securite":
+                raison = "securite"
+            return {
+                "ok": False,
+                "raison": raison,
+                "code": classe.get("code", ""),
+                "titre": classe.get("titre", ""),
+                "detail": classe.get("message", ""),
+                "action": classe.get("action", ""),
+                **base,
+            }
+        self._log(f"Reconnexion au lancement: {user}@{host}:{port}")
+        return {
+            "ok": True,
+            "raison": "connecte",
+            "message": f"Connecté à {user}@{host}.",
+            **base,
+        }
 
     # ─── Premier ecran : test de connexion guide ───
 
@@ -1321,6 +1676,23 @@ class FabSuiteBackend:
             }
         return {"ok": False, "error": "Le serveur n'a pas confirmé la clé."}
 
+    @staticmethod
+    def _message_cle(auth, resultat_cle):
+        """Phrase de succes qui dit ce qui vient de se passer, sans jargon."""
+        if not resultat_cle.get("ok"):
+            return ""
+        if auth == "key":
+            return "Ce poste se connecte déjà par sa clé."
+        if resultat_cle.get("installed"):
+            return (
+                "C'est bon. La prochaine fois, plus de mot de passe : "
+                "ce poste a maintenant sa clé."
+            )
+        return (
+            "C'est bon. Ce poste avait déjà sa clé : "
+            "la prochaine fois, plus de mot de passe."
+        )
+
     def test_ssh_connection(self, host, user, port, auth, password, key_path):
         """Teste une connexion sans rien enregistrer en cas d'echec.
 
@@ -1501,15 +1873,16 @@ class FabSuiteBackend:
             "message": f"Serveur {user}@{host} enregistré.",
             "action": "",
             "key": resultat_cle,
-            "key_message": (
-                "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
-                if resultat_cle.get("installed")
-                else ""
-            ),
+            "key_message": self._message_cle(auth, resultat_cle),
             "key_error": resultat_cle.get("error", ""),
         }
 
-    def _connect_worker(self):
+    def _connect_worker(self, silencieux=False):
+        """Ouvre la session avec l'etat courant.
+
+        `silencieux=True` sert au lancement : l'echec remonte au front sous
+        forme de phrase, sans fenetre d'alerte.
+        """
         if paramiko is None:
             raise RuntimeError("paramiko is not installed. Run: pip install paramiko")
 
@@ -1553,7 +1926,11 @@ class FabSuiteBackend:
                 client.close()
             except Exception:
                 pass
-            self._alerter_connexion_impossible(exc, host, user, port)
+            # Garde l'erreur brute : au lancement, `demarrer_connexion` la
+            # traduit (cle refusee, serveur injoignable, ...) sans alerte.
+            self._derniere_erreur_connexion = exc
+            if not silencieux:
+                self._alerter_connexion_impossible(exc, host, user, port)
             raise RuntimeError(f"connexion SSH impossible: {exc}") from exc
         transport = client.get_transport()
         if transport is not None:
@@ -2331,24 +2708,24 @@ class FabSuiteBackend:
                 f"test -r {shlex.quote(module_path)}"
             )
 
-    def _upload_backup_module(self, remote_dir, remote_path=None):
-        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
-        module = self._resolve_local_installer_file("suite_backup.py")
+    def _upload_module(self, filename, remote_path, label):
+        """Envoie un module Python du depot, normalise et lisible."""
+        module = self._resolve_local_installer_file(filename)
         if not module.exists():
             raise RuntimeError(self._local_file_manquant_message(module))
 
-        remote_path = remote_path or f"{remote_dir}/suite_backup.py"
-        self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
+        parent = remote_path.rsplit("/", 1)[0] if "/" in remote_path else "."
+        self._exec_remote_simple(f"mkdir -p {shlex.quote(parent)}")
         sftp = self._open_sftp()
         try:
-            self._log(f"Sync module de sauvegarde -> {remote_path}")
+            self._log(f"Sync {label} -> {remote_path}")
             sftp.put(str(module), remote_path)
         except _erreurs_transport() as exc:
             # Une erreur d'ecriture SFTP (droit, disque plein) n'est pas une
             # coupure SSH : garder la session ouverte et nommer le chemin.
             if self._est_erreur_ecriture_sftp(exc):
                 raise RuntimeError(
-                    f"Impossible d'envoyer suite_backup.py vers {remote_path}: "
+                    f"Impossible d'envoyer {filename} vers {remote_path}: "
                     f"{exc}. {self._conseil_ecriture_sftp()}"
                 ) from exc
             raise self._connexion_perdue(exc) from exc
@@ -2360,7 +2737,19 @@ class FabSuiteBackend:
             f"chmod 0644 {shlex.quote(remote_path)} && "
             f"test -r {shlex.quote(remote_path)}"
         )
-        self._log(f"Module de sauvegarde source local: {module}")
+        self._log(f"{label} source local: {module}")
+
+    def _upload_backup_module(self, remote_dir, remote_path=None):
+        """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
+        self._upload_module(
+            "suite_backup.py",
+            remote_path or f"{remote_dir}/suite_backup.py",
+            "Module de sauvegarde",
+        )
+
+    def _upload_admin_module(self, remote_path):
+        """Envoie suite_admin.py a l'emplacement exact utilise par le helper."""
+        self._upload_module("suite_admin.py", remote_path, "Module compte admin")
 
     def _upload_helper_script_only(self, remote_dir, force_module=False):
         """Envoie le helper courant, et le module de sauvegarde si demande.
@@ -2643,6 +3032,72 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             return module_path
         self._upload_backup_module(remote_dir)
         return f"{remote_dir}/suite_backup.py"
+
+    def _ensure_remote_admin_module(self, remote_dir):
+        """Remplace le suite_admin.py du serveur s'il ne connait pas --data-dirs.
+
+        Le helper prefere `${INSTALL_DIR}/suite_admin.py` et retombe sur
+        `${SCRIPT_DIR}/suite_admin.py`. Une copie INSTALL_DIR laissee par un
+        ancien `update` refuse `--data-dirs` : argparse sort alors en 2 sans
+        ligne ERREUR. Retourne `(note, version_helper)`.
+        """
+        etat = self._remote_helper_state(remote_dir)
+        version_helper = str(etat.get("helper_version") or "")
+        install_dir = str(etat.get("install_dir") or "")
+        module_install = str(etat.get("module_install") or "")
+        if "/" in module_install:
+            install_admin = module_install.rsplit("/", 1)[0] + "/suite_admin.py"
+        else:
+            install_admin = f"{install_dir}/suite_admin.py"
+        script_admin = f"{remote_dir}/suite_admin.py"
+
+        sonde = f"""set +e
+A={shlex.quote(install_admin)}
+B={shlex.quote(script_admin)}
+chemin=""
+if [ -f "$A" ]; then chemin="$A"; elif [ -f "$B" ]; then chemin="$B"; fi
+printf 'chemin=%s\\n' "$chemin"
+if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null; then
+  echo admin_ok=1
+else
+  echo admin_ok=0
+fi
+"""
+        _code, sortie = self._exec_remote_capture(
+            sonde, timeout_sec=30, log_output=False
+        )
+        chemin = ""
+        admin_ok = False
+        for ligne in (sortie or "").splitlines():
+            if ligne.startswith("chemin="):
+                chemin = ligne[len("chemin="):].strip()
+            elif ligne.strip() == "admin_ok=1":
+                admin_ok = True
+        if admin_ok:
+            return "", version_helper
+
+        # Meme choix que le helper : la copie INSTALL_DIR si elle existe,
+        # sinon celle du dossier des scripts (que le helper utilisera).
+        cible = chemin or script_admin
+        try:
+            self._upload_admin_module(cible)
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return (
+                f"suite_admin.py du serveur n'a pas pu être mis à jour "
+                f"({cible}) : {exc}",
+                version_helper,
+            )
+        self._log(
+            "suite_admin.py du serveur absent ou plus ancien : "
+            f"version à jour envoyée vers {cible} avant l'appel."
+        )
+        return (
+            "Le centre de contrôle a mis à jour suite_admin.py du serveur "
+            f"({cible}) avant l'appel.",
+            version_helper,
+        )
 
     def _local_helper_version(self):
         """Version du helper livre avec cette version du GUI."""
@@ -3714,6 +4169,33 @@ exit 0
             }
         return {"ok": True, "path": str(chemin)}
 
+    def _ecart_avec_origine(self, dossier, branche):
+        """Ecart reel avec la branche distante, apres un fetch.
+
+        Appele au moment d'une mise a jour, jamais a l'ouverture de l'ecran :
+        la lecture d'etat reste sans ecriture. Un echec du fetch ne leve pas :
+        il rend `ecart=None` et `erreur`, pour que la mise a jour parte quand
+        meme et que le journal nomme la cause.
+        """
+        commande = commande_ecart_version(dossier, branche)
+        try:
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=120, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "branche": branche,
+                "ecart": None,
+                "installe_commit": "",
+                "installe_date": "",
+                "disponible_commit": "",
+                "disponible_date": "",
+                "erreur": f"Le dépôt n'a pas pu être interrogé : {exc}",
+            }
+        return parse_ecart_version(sortie, code)
+
     def simple_plan(self):
         """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
         if self._is_local_mode():
@@ -3758,7 +4240,8 @@ exit 0
             and not str(env.get(adresses.ENV_DOMAINE, "")).strip()
         ):
             exposition = "local-only"
-        ecart = int(etat.get(f"{actif}_ahead") or 0)
+        # Ecart entre les deux copies locales : il ne prouve pas la fraicheur.
+        ecart = int(etat.get(f"{actif}_local_seulement") or 0)
 
         # Version distante : lecture seule (`ls-remote`), sans fetch ni
         # modification. Sans reponse, l'ecran ne pretend pas que tout est a
@@ -3801,7 +4284,7 @@ exit 0
                 and remote_commit != local_commit
             ),
             "remote_error": remote_error,
-            "ahead": ecart,
+            "local_seulement": ecart,
             "exposition": exposition,
             "addresses": self.simple_addresses(env, exposition),
             "connexion": "sso" if oidc else "local",
@@ -4131,7 +4614,30 @@ exit 0
             installe = bool(
                 etat.get("stable_installed") or etat.get("beta_installed")
             )
-            ecart = int(etat.get(f"{actif}_ahead") or 0)
+            # Ecart avec la branche distante : un fetch explicite, uniquement
+            # ici (une mise a jour), pour que la lecture d'etat reste sans
+            # ecriture. Sans lecture, l'ecart est inconnu : on ne dit pas « a
+            # jour » et l'update part, `bootstrap_repo` tranche.
+            verif = {"ecart": None, "erreur": ""}
+            if installe:
+                dossier = (
+                    (etat.get("beta_dir") or "").strip()
+                    if actif == "beta"
+                    else self._resolve_remote_dir()
+                )
+                branche = (
+                    "beta"
+                    if actif == "beta"
+                    else (str(env_avant.get("GIT_BRANCH", "")).strip() or "main")
+                )
+                self._simple_progress(
+                    40, "On vérifie la version disponible…", "version"
+                )
+                verif = self._ecart_avec_origine(dossier, branche)
+                if verif.get("erreur"):
+                    self._log("Vérification de version : " + verif["erreur"])
+            ecart = verif.get("ecart")
+            reperes = marqueurs_version(verif)
             choix_change = (exposition != exposition_avant) or (
                 (connexion == "sso") != oidc_avant
             )
@@ -4140,17 +4646,31 @@ exit 0
                 self._simple_progress(50, "On installe la suite…", "suite")
                 self._install_worker()
                 resume = "La suite est installée."
-            elif ecart > 0:
+            elif ecart != 0:
                 self._simple_progress(50, "On met à jour la suite…", "suite")
                 if actif == "beta":
                     # La beta tourne : c'est elle qu'on met a jour, pas le stable.
                     self._install_beta_worker()
                 else:
                     self._update_worker()
-                resume = "La suite est à jour."
+                if ecart is None:
+                    resume = (
+                        "La suite a été mise à jour. La version disponible "
+                        "n'a pas pu être lue avant la mise à jour."
+                    )
+                else:
+                    resume = "La suite a été mise à jour."
+                    if reperes:
+                        resume += f" Avant : {reperes}."
             else:
                 self._simple_progress(50, "La suite est déjà à jour.", "suite")
                 resume = "La suite était déjà à jour."
+                if reperes:
+                    resume = (
+                        "La suite est déjà à jour. "
+                        + _premiere_majuscule(reperes)
+                        + "."
+                    )
                 if choix_change:
                     self._simple_progress(
                         78,
@@ -4438,7 +4958,13 @@ exit 0
         )
 
     def beta_status(self):
-        """Lit le canal beta sans rien modifier : commits, ref et conteneurs."""
+        """Lit le canal beta sans rien modifier : commits, ref et conteneurs.
+
+        Les champs `*_local_seulement` comparent les deux dossiers locaux : ce
+        ne sont pas des preuves de fraicheur (aucun fetch ici, et l'autre
+        dossier peut etre en retard). L'ecart avec le depot se lit a part, par
+        `_ecart_avec_origine`, au moment d'une mise a jour.
+        """
         if self._is_local_mode():
             return {"error": "Le canal beta se lit en mode Serveur SSH."}
         commande = DOCKER_DISTANT + (
@@ -4451,12 +4977,14 @@ exit 0
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
             # Dates et ecarts lus dans les deux copies deja presentes. Aucune
-            # commande n'ecrit : pas de fetch, checkout ni reset.
+            # commande n'ecrit : pas de fetch, checkout ni reset. Un ecart
+            # « local seulement » dit ce qu'un dossier a et que l'autre n'a
+            # pas ; il ne dit jamais si le depot a avance.
             'echo "beta_date=$(git -C "$beta" log -1 --format=%cs 2>/dev/null)"; '
             'echo "stable_date=$(git -C "$stable" log -1 --format=%cs 2>/dev/null)"; '
-            'echo "beta_ahead=$(git -C "$beta" rev-list --count '
+            'echo "beta_local_seulement=$(git -C "$beta" rev-list --count '
             '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
-            'echo "stable_ahead=$(git -C "$stable" rev-list --count '
+            'echo "stable_local_seulement=$(git -C "$stable" rev-list --count '
             '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
             'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
             'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
@@ -4488,8 +5016,12 @@ exit 0
             "stable_date": valeurs.get("stable_date", ""),
             "stable_installed": valeurs.get("stable_installed") == "1",
             "beta_installed": valeurs.get("beta_installed") == "1",
-            "beta_ahead": _entier_ou_zero(valeurs.get("beta_ahead")),
-            "stable_ahead": _entier_ou_zero(valeurs.get("stable_ahead")),
+            "beta_local_seulement": _entier_ou_zero(
+                valeurs.get("beta_local_seulement")
+            ),
+            "stable_local_seulement": _entier_ou_zero(
+                valeurs.get("stable_local_seulement")
+            ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
             "error": "",
         }
@@ -4730,6 +5262,372 @@ exit 0
             self._show_ssh_only_info("Sauvegarde de la suite")
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
+
+    def suite_admin_state(self):
+        """Ce que la carte « Compte admin » doit dire, sans aucun secret."""
+        connected = False
+        try:
+            self._require_connection()
+            connected = True
+        except (NonConnecte, ConnexionSSHPerdue):
+            connected = False
+        sso = False
+        if connected:
+            try:
+                chemin = self._health_env_path(self._resolve_remote_dir())
+                code, sortie = self._exec_remote_capture(
+                    f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+                )
+                if code == 0:
+                    env = parse_env(sortie)
+                    sso = str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
+                        "1",
+                        "true",
+                        "oui",
+                        "yes",
+                        "on",
+                    )
+            except Exception:
+                sso = False
+        return {"connected": connected, "sso": bool(sso)}
+
+    @staticmethod
+    def _mask_suite_admin_secrets(texte, secret=""):
+        """Retire le mot de passe et le mot de passe sudo d'un texte affiche."""
+        texte = str(texte or "")
+        # Un mot de passe sudo peut contenir une apostrophe : shlex.quote
+        # produit alors plusieurs morceaux colles ('a'"'"'b'). On consomme le
+        # mot shell entier, pas seulement le premier morceau.
+        texte = re.sub(
+            r"(SUDO_PASSWORD=)(?:'[^']*'|\"[^\"]*\"|[^\s'\"]+)+",
+            r"\1***",
+            texte,
+        )
+        texte = re.sub(
+            r'("password"\s*:\s*)"(?:[^"\\]|\\.)*"', r'\1"***"', texte
+        )
+        texte = re.sub(r"(Mot de passe g[ée]n[ée]r[ée][^\n:]*:\s*)\S+", r"\1***", texte)
+        if secret:
+            texte = texte.replace(secret, "***")
+        return texte
+
+    @staticmethod
+    def _suite_admin_cause(sortie):
+        """Cause lisible d'un code non nul, quand le serveur n'a pas d'ERREUR."""
+        texte = (sortie or "").lower()
+        if "unrecognized arguments" in texte or "suite_admin.py: error" in texte:
+            return (
+                "le suite_admin.py du serveur ne connaît pas une option de "
+                "cette action : il est plus ancien que le centre de contrôle. "
+                "Le centre de contrôle envoie sa version à jour avant l'appel ; "
+                "si ce message revient, ce fichier n'a pas pu être remplacé "
+                "(droits du dossier)."
+            )
+        if "syntax error" in texte or "unexpected token" in texte:
+            return (
+                "le helper du serveur est incomplet (envoi interrompu). "
+                "Action : clique sur « ↑ Upload fichiers », puis réessaie."
+            )
+        if "no space left on device" in texte:
+            return (
+                "le disque du serveur est plein. "
+                "Action : libère de la place, puis réessaie."
+            )
+        if "cd:" in texte or "no such file or directory" in texte:
+            return (
+                "le dossier distant du helper est absent ou illisible. "
+                "Action : vérifie « Dossier distant » dans les réglages, puis "
+                "réessaie."
+            )
+        if "docker est absent" in texte:
+            return (
+                "le compte SSH ne peut pas écrire dans les dossiers de données "
+                "et docker n'est pas installé. Action : un administrateur doit "
+                "rendre ces dossiers à ton compte (sudo chown -R), ou installer "
+                "docker et t'ajouter au groupe docker."
+            )
+        if "groupe docker" in texte or "lancer sans sudo" in texte:
+            return (
+                "docker est installé mais ton compte n'a pas le droit de le "
+                "lancer. Action : un administrateur t'ajoute au groupe docker "
+                "(sudo usermod -aG docker ton-compte), puis tu te reconnectes."
+            )
+        if "aucune image" in texte:
+            return (
+                "docker répond, mais aucune image des applications n'est "
+                "disponible pour lancer la réinitialisation en root. Action : "
+                "lance une installation ou une mise à jour pour construire les "
+                "images, puis réessaie."
+            )
+        if "readonly database" in texte or "read-only" in texte:
+            return (
+                "la base FabInventory est en lecture seule pour ton compte. "
+                "Action : la réinitialisation passe par Docker en root ; si ce "
+                "message revient, un administrateur doit rendre le dossier de "
+                "données à ton compte."
+            )
+        if "permission denied" in texte:
+            return (
+                "un fichier du serveur refuse l'écriture, même depuis Docker en "
+                "root. Le chemin exact est dans les lignes ci-dessous. Action : "
+                "un administrateur doit rendre ce dossier à ton compte "
+                "(sudo chown -R), ou vérifier qu'il n'est pas monté en lecture "
+                "seule."
+            )
+        if "command not found" in texte:
+            return (
+                "une commande attendue manque sur le serveur (par exemple "
+                "python3 ou docker). Action : installe-la, puis réessaie."
+            )
+        if not texte.strip():
+            return (
+                "le serveur n'a pas démarré le script : la session SSH a "
+                "peut-être fermé le canal avant le premier écho. Action : "
+                "reconnecte-toi, puis réessaie."
+            )
+        return ""
+
+    @staticmethod
+    def _suite_admin_failure_message(derniere, code, commande, cause):
+        """Message de secours : cause, commande, code et fin de sortie."""
+        morceaux = [f"La commande a échoué (code {code})."]
+        if cause:
+            morceaux.append("Cause probable : " + cause)
+        if commande:
+            morceaux.append("Commande : " + commande)
+        if derniere:
+            morceaux.append("Dernières lignes du serveur :")
+            morceaux.extend("  " + ligne.strip() for ligne in derniere)
+        else:
+            morceaux.append("Le serveur n'a renvoyé aucun texte.")
+        return "\n".join(morceaux)
+
+    @classmethod
+    def _parse_suite_admin_output(cls, sortie, code, commande=""):
+        """Lit le JSON prefixe du helper, sans jamais journaliser le secret."""
+        marqueur = "[suite-admin] "
+        lignes = [
+            ligne[len(marqueur):]
+            for ligne in (sortie or "").splitlines()
+            if ligne.startswith(marqueur)
+        ]
+        donnees = {}
+        texte = "\n".join(lignes).strip()
+        # Le helper prefixe aussi ses phrases de suivi : le JSON commence au
+        # premier « { » et finit au dernier « } ».
+        debut = texte.find("{")
+        fin = texte.rfind("}")
+        if debut >= 0 and fin > debut:
+            texte = texte[debut : fin + 1]
+        if texte:
+            try:
+                donnees = json.loads(texte)
+            except (TypeError, ValueError):
+                donnees = {}
+        if not isinstance(donnees, dict):
+            donnees = {}
+        results = [r for r in donnees.get("results") or [] if isinstance(r, dict)]
+        errors = [
+            {
+                "app": str(e.get("app") or ""),
+                "error": str(e.get("error") or "erreur inconnue"),
+            }
+            for e in donnees.get("errors") or []
+            if isinstance(e, dict)
+        ]
+        warnings = []
+        for resultat in results:
+            audit = str(resultat.get("audit_error") or "").strip()
+            if audit:
+                warnings.append(
+                    {"app": str(resultat.get("app") or ""), "error": audit}
+                )
+            # Ecriture faite en root mais fichier non rendu a son proprietaire :
+            # l'application ne peut plus le lire. La carte doit le dire.
+            proprietaire = str(resultat.get("owner_error") or "").strip()
+            if proprietaire:
+                warnings.append(
+                    {"app": str(resultat.get("app") or ""), "error": proprietaire}
+                )
+        mot_de_passe = ""
+        for resultat in results:
+            valeur = str(resultat.get("password") or "")
+            if valeur:
+                mot_de_passe = valeur
+                break
+        apps = [
+            {
+                "app": str(resultat.get("app") or ""),
+                "version": resultat.get("session_version"),
+                "ok": True,
+            }
+            for resultat in results
+        ]
+        # Aucun secret ne sort de la carte, ni dans le texte ni dans la sortie
+        # complète que Steven peut copier.
+        sortie_affichee = cls._mask_suite_admin_secrets(sortie, mot_de_passe)
+        commande_affichee = cls._mask_suite_admin_secrets(commande)
+        # Méthode lue dans la sortie du helper : « hôte » ou « Docker en root ».
+        methode = ""
+        for ligne in sortie_affichee.splitlines():
+            texte_ligne = ligne.strip()
+            if texte_ligne.startswith(marqueur):
+                texte_ligne = texte_ligne[len(marqueur):].strip()
+            if texte_ligne.lower().startswith(("méthode :", "methode :")):
+                methode = texte_ligne
+                break
+        derniere_sortie = [
+            ligne for ligne in sortie_affichee.splitlines() if ligne.strip()
+        ][-15:]
+        ok = code == 0 and bool(results) and not errors
+        message = ""
+        cause = ""
+        if errors:
+            lignes_message = [
+                f"{e['app']} : {e['error']}".strip(" :") for e in errors
+            ]
+            # Le helper nomme l'action faisable sur une ligne ACTION, meme
+            # quand le JSON contient deja les erreurs app par app.
+            for ligne in sortie_affichee.splitlines():
+                texte_action = ligne.strip()
+                if texte_action.startswith(marqueur):
+                    texte_action = texte_action[len(marqueur):].strip()
+                if texte_action.upper().startswith("ACTION"):
+                    lignes_message.append(texte_action)
+                    break
+            message = "\n".join(lignes_message)
+        elif code != 0:
+            # Pre-vol du helper : la cause est sur une ligne ERREUR, parfois
+            # sans JSON. On remonte le bloc entier qui suit (dossiers,
+            # propriétaires, ACTION) : la carte doit nommer l'action faisable.
+            lignes_erreur = []
+            lignes_utiles = []
+            for ligne in sortie_affichee.splitlines():
+                texte = ligne.strip()
+                if texte.startswith(marqueur):
+                    texte = texte[len(marqueur):].strip()
+                if "lis les lignes" in texte.lower():
+                    continue
+                lignes_utiles.append(texte)
+            for index, texte in enumerate(lignes_utiles):
+                if "ERREUR" in texte.upper():
+                    lignes_erreur = lignes_utiles[index:]
+                    break
+            while lignes_erreur and "réinitialisation incomplète" in (
+                lignes_erreur[-1].lower()
+            ):
+                lignes_erreur.pop()
+            lignes_erreur = [texte for texte in lignes_erreur if texte]
+            if lignes_erreur:
+                message = "\n".join(lignes_erreur)
+            else:
+                # Aucune erreur structuree : jamais un code nu. La carte
+                # montre la cause probable, la commande et la fin de sortie.
+                cause = cls._suite_admin_cause(sortie_affichee)
+                message = cls._suite_admin_failure_message(
+                    derniere_sortie, code, commande_affichee, cause
+                )
+        elif not results:
+            message = (
+                "Le serveur a répondu sans confirmer la modification ; "
+                "vérifie l'état avant de réessayer."
+            )
+        # Le mot de passe est rendu même en échec partiel : certaines apps
+        # ont déjà ce mot de passe, il ne doit pas être perdu.
+        return {
+            "ok": ok,
+            "password": mot_de_passe,
+            "apps": apps,
+            "errors": errors,
+            "warnings": warnings,
+            "error": message,
+            "code": code,
+            "method": methode,
+            "command": commande_affichee,
+            "output": sortie_affichee.strip(),
+            "output_tail": derniere_sortie,
+        }
+
+    def suite_admin_reset(self):
+        """Crée ou réinitialise le compte admin des cinq apps, d'un seul geste.
+
+        Le travail est fait par `suite_admin.py` sur le serveur, même quand les
+        applications sont arrêtées : aucun conteneur n'est touché ici. Le mot
+        de passe ne revient que dans cette réponse, jamais sur le disque du
+        poste et jamais dans le journal.
+        """
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "error": (
+                    "Connecte-toi au serveur (mode SSH) pour changer le compte "
+                    "admin."
+                ),
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "error": str(exc)}
+        # Un seul reset à la fois : deux clics perdraient le premier mot de
+        # passe, que personne ne verrait plus jamais.
+        if getattr(self, "_suite_admin_en_cours", False):
+            return {
+                "ok": False,
+                "error": (
+                    "La réinitialisation est déjà en cours. Attends la fin, puis "
+                    "réessaie."
+                ),
+            }
+        self._suite_admin_en_cours = True
+        preflight = ""
+        version_helper = ""
+        try:
+            self._ensure_remote_helper_ready()
+            # Le helper peut etre a jour alors que le suite_admin.py qu'il
+            # lance ne connait pas --data-dirs (copie INSTALL_DIR plus
+            # ancienne) : argparse sort alors en 2, sans ligne ERREUR.
+            try:
+                preflight, version_helper = self._ensure_remote_admin_module(
+                    self._resolve_remote_dir()
+                )
+            except (NonConnecte, ConnexionSSHPerdue):
+                raise
+            except Exception as exc:
+                # Un contrôle en échec ne bloque pas le reset : la sortie
+                # brute du serveur dira la cause.
+                preflight = (
+                    "Contrôle de suite_admin.py impossible avant l'appel : "
+                    f"{exc}"
+                )
+            commande = self._helper_command(
+                "reset-suite-admin", extra_args=["--confirm", "--generate"]
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=300, log_output=False
+            )
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"La réinitialisation n'a pas pu être faite : {exc}",
+            }
+        finally:
+            self._suite_admin_en_cours = False
+        resultat = self._parse_suite_admin_output(sortie, code, commande)
+        resultat["preflight"] = preflight
+        resultat["helper_version"] = version_helper
+        if resultat["ok"]:
+            self._log("Compte admin des cinq applications réinitialisé.")
+        else:
+            detail = resultat.get("error") or "erreur inconnue"
+            self._log(f"Réinitialisation du compte admin en échec : {detail}")
+        for avertissement in resultat.get("warnings") or []:
+            self._log(
+                f"Compte admin : {avertissement['app']} : "
+                f"{avertissement['error']}"
+            )
+        return resultat
 
     def action_reset_pretgo_password(
         self, mode, password="", password_confirm="", confirmation=""
@@ -5985,9 +6883,16 @@ exit 0
         for service, (heure, _calendrier) in heures.items():
             resultat = self.health_set_timer(service, heure)
             if resultat.get("error"):
+                # Le fichier d'environnement est deja ecrit : l'alerte est
+                # gardee. `saved` le dit explicitement, pour que l'ecran
+                # n'annonce pas un enregistrement perdu alors que seul un
+                # timer a echoue.
                 return {
                     "ok": False,
+                    "saved": True,
                     "error": resultat["error"],
+                    "timer_error": resultat["error"],
+                    "timer_service": service,
                     "notify": enregistrement,
                     "parts": parts,
                 }
@@ -8496,12 +9401,17 @@ exit 0
                 {
                     "name": nom,
                     "app": app_id,
+                    "image": str((donnees.get("Config") or {}).get("Image") or ""),
                     "state": str(etat.get("Status") or ""),
                     "status": str(etat.get("Status") or ""),
                     "health": str(sante),
                     "restart_policy": str(politique.get("Name") or ""),
                     "project": str(
                         labels.get("com.docker.compose.project") or ""
+                    ),
+                    "working_dir": str(
+                        labels.get("com.docker.compose.project.working_dir")
+                        or ""
                     ),
                     "ports": ports,
                 }
@@ -8560,7 +9470,14 @@ exit 0
                     {
                         "port": port,
                         "name": nom,
+                        "image": str(donnees.get("Image") or ""),
                         "project": projet,
+                        "working_dir": str(
+                            labels.get(
+                                "com.docker.compose.project.working_dir"
+                            )
+                            or ""
+                        ),
                         "state": etat,
                     }
                 )
@@ -8659,11 +9576,77 @@ exit 0
                     return candidat
         return 0
 
-    def _repair_port_conflicts(self, env, details, all_ports, listeners):
+    @classmethod
+    def _repair_est_suite(cls, occupant):
+        """Vrai si l'occupant est une application FabLab Suite.
+
+        Un conteneur de la suite reste la suite meme quand il vit dans un
+        autre dossier : la version stable (~/fablab-suite) et la beta
+        (~/fablab-suite-beta) sont deux installations de FabLab Suite. On
+        reconnait le nom du conteneur, l'image ou le projet compose
+        `fabsuite*`. Sans cette preuve, on ne parle jamais de la suite.
+        """
+        nom = str(occupant.get("name") or "").lower()
+        if any(container_pattern(app).search(nom) for app in REPAIR_APP_IDS):
+            return True
+        image = str(occupant.get("image") or "").lower()
+        projet = str(occupant.get("project") or "").strip().lower()
+        dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
+        base = os.path.basename(dossier).lower() if dossier else ""
+        marques = ("fabsuite", "fablab-suite", "fablab_suite")
+        if any(marque in image for marque in marques):
+            return True
+        if any(marque in projet for marque in marques):
+            return True
+        return any(base.startswith(marque) for marque in marques)
+
+    @classmethod
+    def _repair_installation_kind(
+        cls, occupant, projet_courant, dossier_courant, projet_dossier
+    ):
+        """« same », « other » ou « unknown » pour un conteneur qui tient un port.
+
+        « other » demande une preuve : un projet connu qui differe, ou un dossier
+        connu qui differe. Sans preuve, on ne parle jamais d'ancienne installation.
+        """
+        projet = str(occupant.get("project") or "").strip()
+        dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
+        if (
+            (dossier and dossier_courant and dossier == dossier_courant)
+            or (projet and projet_courant and projet == projet_courant)
+            or (projet and projet_dossier and projet == projet_dossier)
+        ):
+            return "same"
+        if (projet and projet_courant and projet != projet_courant) or (
+            dossier and dossier_courant and dossier != dossier_courant
+        ):
+            return "other"
+        return "unknown"
+
+    @staticmethod
+    def _repair_chemin_normalise(chemin):
+        """Chemin comparable : sans slash final, vide si inconnu."""
+        texte = str(chemin or "").strip()
+        if not texte:
+            return ""
+        return os.path.normpath(texte).rstrip("/")
+
+    def _repair_port_conflicts(
+        self, env, details, all_ports, listeners, remote_dir=""
+    ):
         """Un conflit par port configure, avec son origine et un port libre."""
         ports = self._repair_app_ports(env)
         projet_courant = self._repair_current_project(details, env)
         noms_courants = self._repair_current_container_names(details, env)
+        dossier_courant = self._repair_chemin_normalise(remote_dir)
+        projet_dossier = os.path.basename(dossier_courant) if dossier_courant else ""
+
+        def installation(occupant):
+            """Meme dossier, meme projet, autre projet, ou identite inconnue."""
+            return self._repair_installation_kind(
+                occupant, projet_courant, dossier_courant, projet_dossier
+            )
+
         domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
         ports_routeur = {
             str(env.get("TLS_HTTP_PORT") or "80"),
@@ -8696,6 +9679,19 @@ exit 0
         conflits = []
         for app_id, port in ports.items():
             port_s = str(port)
+            # L'application elle-meme tourne sur ce port : rien a signaler,
+            # meme si seul le proxy Docker apparait a l'ecoute.
+            if any(
+                str(c.get("app") or "") == app_id
+                and str(c.get("state") or "").lower() == "running"
+                and port_s in {str(p) for p in (c.get("ports") or [])}
+                and (
+                    str(c.get("name") or "") in noms_courants
+                    or installation(c) == "same"
+                )
+                for c in details
+            ):
+                continue
             hits = [
                 p
                 for p in ports_actifs
@@ -8763,6 +9759,7 @@ exit 0
                         "pid": pid,
                         "project": projet_courant,
                         "container": "",
+                        "working_dir": "",
                         "free_port": libre,
                         "details": details_port,
                     }
@@ -8778,30 +9775,40 @@ exit 0
                     for app in REPAIR_APP_IDS
                 )
             ]
-            if anciens:
-                hit = anciens[0]
-                nom = str(hit.get("name") or "")
-                projet = str(hit.get("project") or "")
+            hit = anciens[0] if anciens else hits[0]
+            nom = str(hit.get("name") or "")
+            projet = str(hit.get("project") or "")
+            dossier = self._repair_chemin_normalise(hit.get("working_dir"))
+            if anciens or self._repair_est_suite(hit):
+                # C'est FabLab Suite elle-meme, meme si le dossier differe du
+                # dossier inspecte (stable contre beta, par exemple). Une
+                # suite qui tourne n'est jamais arretee : on propose la mise a
+                # jour, et on dit ou elle est installee.
+                identite = f"Conteneur : {nom}"
+                if projet:
+                    identite += f" (projet {projet})"
+                if dossier:
+                    identite += f", dossier {dossier}"
+                details_suite = [identite + "."]
+                if dossier:
+                    details_suite.append(
+                        f"Dossier de l'installation : {dossier}."
+                    )
                 conflits.append(
                     {
                         "app": app_id,
                         "port": port_s,
-                        "kind": "old-suite",
+                        "kind": "running-suite",
                         "name": nom,
                         "project": projet,
                         "container": nom,
+                        "working_dir": dossier,
                         "free_port": 0,
-                        "details": [
-                            f"Conteneur : {nom}"
-                            + (f" (projet {projet})" if projet else "")
-                            + "."
-                        ],
+                        "same_installation": installation(hit) == "same",
+                        "details": details_suite,
                     }
                 )
                 continue
-            hit = hits[0]
-            nom = str(hit.get("name") or "")
-            projet = str(hit.get("project") or "")
             libre = self._repair_choisir_port_libre(port, used)
             if libre:
                 used.add(libre)
@@ -8920,26 +9927,88 @@ exit 0
                 return nom
         return ""
 
+    def _repair_public_ip(self):
+        """Adresse publique du serveur, vue depuis le serveur lui-meme.
+
+        Aucun service payant : deux URL publiques, puis une chaine vide si le
+        serveur n'a pas Internet. Une adresse vide ne doit jamais declencher
+        d'alerte a elle seule. Deux lectures rapprochees (scan et ouverture de
+        l'onglet) partagent la meme reponse : la page n'attend pas deux fois.
+        """
+        maintenant = time.monotonic()
+        cache = getattr(self, "_public_ip_cache", None)
+        if cache and maintenant - cache[0] < 60:
+            return cache[1]
+        commande = (
+            "curl -s --max-time 5 https://api.ipify.org 2>/dev/null || "
+            "curl -s --max-time 5 https://ifconfig.me/ip 2>/dev/null || true"
+        )
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=15, log_output=False
+        )
+        if code != 0:
+            self._public_ip_cache = (maintenant, "")
+            return ""
+        for ligne in sortie.splitlines():
+            morceau = ligne.strip()
+            if not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", morceau):
+                continue
+            try:
+                adresse = ipaddress.ip_address(morceau)
+            except ValueError:
+                continue
+            # Une page d'erreur, un portail captif ou une adresse privée ne
+            # doivent jamais servir de preuve : mieux vaut ne rien affirmer.
+            if adresse.is_private or adresse.is_loopback or adresse.is_reserved:
+                continue
+            self._public_ip_cache = (maintenant, morceau)
+            return morceau
+        self._public_ip_cache = (maintenant, "")
+        return ""
+
+    def _repair_dns(self, noms):
+        """Adresses A de chaque nom, lues depuis le serveur."""
+        noms = [str(nom) for nom in noms if str(nom or "").strip()]
+        if not noms:
+            return {}
+        liste = " ".join(shlex.quote(nom) for nom in noms)
+        script = (
+            f"for nom in {liste}; do echo \"== $nom\"; "
+            "if command -v getent >/dev/null 2>&1; then "
+            "getent ahostsv4 \"$nom\" 2>/dev/null | awk '{print $1}' | sort -u; "
+            "elif command -v dig >/dev/null 2>&1; then "
+            "dig +short A \"$nom\" 2>/dev/null; fi; done"
+        )
+        code, sortie = self._exec_remote_capture(
+            script, timeout_sec=20, log_output=False
+        )
+        resultat = {nom: [] for nom in noms}
+        if code != 0:
+            return resultat
+        courant = ""
+        for ligne in sortie.splitlines():
+            ligne = ligne.strip()
+            if ligne.startswith("== "):
+                courant = ligne[3:].strip()
+                continue
+            if courant and re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ligne):
+                resultat.setdefault(courant, []).append(ligne)
+        return resultat
+
     def _repair_domain(self, env):
         """Domaine, resolution, routeur NPM et suite derriere le routeur."""
         domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
         if not domaine:
             return {"configured": False}
         serveur = self._repair_server_ip()
-        script = (
-            "if command -v getent >/dev/null 2>&1; then "
-            f"getent ahostsv4 {shlex.quote(domaine)} 2>/dev/null | awk '{{print $1}}' | sort -u; "
-            "elif command -v dig >/dev/null 2>&1; then "
-            f"dig +short A {shlex.quote(domaine)} 2>/dev/null; fi"
-        )
-        code, sortie = self._exec_remote_capture(
-            script, timeout_sec=15, log_output=False
-        )
-        resolved = (
-            [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
-            if code == 0
-            else []
-        )
+        sous_domaine = f"fabhome.{domaine}"
+        adresses = self._repair_dns([domaine, sous_domaine])
+        resolved = adresses.get(domaine) or []
+        sous_resolu = adresses.get(sous_domaine) or []
+        public = self._repair_public_ip()
+        resolves_local = bool(serveur and serveur in resolved)
+        resolves_public = bool(public and public in resolved)
+        sous_rejoint = bool(public and sous_resolu and public in sous_resolu)
         router_container = self._repair_router_container()
         code_http, http = self._exec_remote_capture(
             "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
@@ -8962,7 +10031,21 @@ exit 0
             "domain": domaine,
             "server_ip": serveur,
             "resolved": resolved,
-            "resolves_here": bool(serveur and serveur in resolved),
+            "resolves_here": resolves_local,
+            "public_ip": public,
+            "public_ip_known": bool(public),
+            "resolves_public": resolves_public,
+            # Le domaine public doit pointer vers l'adresse publique :
+            # derriere une box, l'adresse locale n'est jamais celle du A.
+            # Sans adresse publique lisible, None dit « je ne conclus pas ».
+            "reaches_server": resolves_public if public else None,
+            "subdomain": sous_domaine,
+            "subdomain_resolved": sous_resolu,
+            "subdomain_reaches_server": sous_rejoint if public else None,
+            "checked": [
+                {"name": domaine, "addresses": resolved},
+                {"name": sous_domaine, "addresses": sous_resolu},
+            ],
             "router_running": router_running,
             "router_http": http_code,
             "router_container": router_container,
@@ -9143,7 +10226,7 @@ exit 0
         all_ports = self._repair_all_container_ports()
         listeners = self._repair_listening_ports()
         port_conflicts = self._repair_port_conflicts(
-            env, details, all_ports, listeners
+            env, details, all_ports, listeners, remote_dir=remote_dir
         )
         apps = self._repair_app_health(env, details)
         domain = self._repair_domain(env)
@@ -10010,6 +11093,208 @@ exit 0
         rapport["remote_dir"] = remote_dir
         rapport["env_file"] = env_path
         return rapport
+
+    # ─── Postes de comptoir ───
+    #
+    # Le registre vit dans <installation>/comptoir/postes.json. Le GUI ne
+    # l'écrit jamais directement : il appelle comptoir_admin.py, seul auteur,
+    # en local ou par SSH. Les deux liens d'activation sont bâtis ici, à
+    # partir du domaine public ou de l'hôte et du port réel.
+
+    def _poste_racine(self):
+        """Dossier du registre, ou ``None`` s'il est distant."""
+        override = os.environ.get("FABSUITE_COMPTOIR_DIR", "").strip()
+        if override:
+            return Path(override).expanduser()
+        if self._is_local_mode():
+            return Path(self._resolve_local_workspace()) / "comptoir"
+        return None
+
+    def _poste_install_dir(self):
+        """Dossier du monorepo sur le serveur, pour lancer comptoir_admin.py."""
+        etat = self._remote_helper_state(self._resolve_remote_dir())
+        dossier = str(etat.get("install_dir") or "").strip()
+        if dossier:
+            return dossier
+        home = (self.remote_home or self._exec_remote_simple("echo $HOME")).strip()
+        return f"{home}/fablab-suite"
+
+    @staticmethod
+    def _poste_reponse(sortie, code):
+        """Dernière ligne JSON de comptoir_admin.py, ou une erreur lisible."""
+        for ligne in reversed(str(sortie or "").splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                donnees = json.loads(ligne)
+            except ValueError:
+                continue
+            if isinstance(donnees, dict):
+                return donnees
+        if code == 0:
+            return {"ok": True, "postes": []}
+        return {
+            "ok": False,
+            "error": "Le registre des postes n'a pas répondu (comptoir_admin.py).",
+        }
+
+    def _poste_commande(self, arguments):
+        """Exécute comptoir_admin.py en local ou par SSH. Retourne son JSON."""
+        try:
+            if self._is_local_mode():
+                racine = self._poste_racine()
+                script = Path(self._resolve_local_workspace()) / "comptoir_admin.py"
+                if not script.is_file():
+                    return {
+                        "ok": False,
+                        "error": "comptoir_admin.py est absent. Mets à jour la suite, puis réessaie.",
+                    }
+                process = subprocess.run(
+                    [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                return self._poste_reponse(process.stdout or process.stderr, process.returncode)
+
+            self._require_connection()
+            install = self._poste_install_dir()
+            commande = " ".join(
+                [
+                    "python3",
+                    shlex.quote(f"{install}/comptoir_admin.py"),
+                    "--root",
+                    shlex.quote(f"{install}/comptoir"),
+                    "--json",
+                    *(shlex.quote(str(valeur)) for valeur in arguments),
+                ]
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+            return self._poste_reponse(sortie, code)
+        except NonConnecte as exc:
+            return {"ok": False, "error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"ok": False, "error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"Registre des postes illisible : {exc}"}
+
+    @staticmethod
+    def _poste_env(texte):
+        """Lit un fichier .env simple (KEY=VALUE), sans dépendance."""
+        valeurs = {}
+        for ligne in str(texte or "").splitlines():
+            ligne = ligne.strip()
+            if not ligne or ligne.startswith("#") or "=" not in ligne:
+                continue
+            cle, valeur = ligne.split("=", 1)
+            cle = cle.strip().removeprefix("export ").strip()
+            valeur = valeur.strip().strip('"').strip("'").strip()
+            if cle:
+                valeurs[cle] = valeur
+        return valeurs
+
+    def _poste_bases(self):
+        """Adresses des deux applications, pour les liens d'activation."""
+        env = {}
+        if self._is_local_mode():
+            hote = "127.0.0.1"
+            try:
+                env = self._poste_env(
+                    (Path(self._resolve_local_workspace()) / ".env").read_text(
+                        encoding="utf-8"
+                    )
+                )
+            except OSError:
+                env = {}
+        else:
+            hote = str(self.state.get("host") or "").strip()
+            try:
+                code, sortie = self._exec_remote_capture(
+                    f"cat {shlex.quote(self._health_env_path(self._resolve_remote_dir()))}",
+                    timeout_sec=15,
+                    log_output=False,
+                )
+                env = self._poste_env(sortie) if code == 0 else {}
+            except Exception:
+                env = {}
+
+        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        bases = {}
+        for app_id, variable, defaut in (
+            ("fabtrack", "FABTRACK_PORT", "5555"),
+            ("pretgo", "PRETGO_PORT", "5000"),
+        ):
+            if domaine:
+                bases[app_id] = adresses.url_app(app_id, domaine)
+            elif hote:
+                port = str(env.get(variable, "") or defaut).strip()
+                bases[app_id] = f"http://{hote}:{port}"
+            else:
+                bases[app_id] = ""
+        return bases
+
+    @staticmethod
+    def _poste_liens(poste, bases):
+        """Deux liens d'activation, un par application (cookie par origine)."""
+        if poste.get("revoque_le"):
+            return []
+        identifiant = quote(str(poste.get("id") or ""), safe="")
+        secret = quote(str(poste.get("secret") or ""), safe="")
+        liens = []
+        for app_id, libelle in (("fabtrack", "Fabtrack"), ("pretgo", "PretGo")):
+            base = str((bases or {}).get(app_id) or "").rstrip("/")
+            if not base:
+                continue
+            liens.append(
+                {
+                    "app": libelle,
+                    "url": f"{base}/fabsuite/poste/activer?poste={identifiant}&code={secret}",
+                }
+            )
+        return liens
+
+    def _poste_operateur(self):
+        if not self._is_local_mode():
+            utilisateur = str(self.state.get("user") or "").strip()
+            if utilisateur:
+                return utilisateur
+        return os.environ.get("USER") or os.environ.get("USERNAME") or ""
+
+    def postes_list(self):
+        """Liste les postes et joint leurs liens d'activation."""
+        reponse = self._poste_commande(["list"])
+        if not reponse.get("ok"):
+            return reponse
+        bases = self._poste_bases()
+        postes = reponse.get("postes") or []
+        for poste in postes:
+            if isinstance(poste, dict):
+                poste["liens"] = self._poste_liens(poste, bases)
+        return {"ok": True, "postes": postes, "bases": bases}
+
+    def poste_add(self, nom):
+        """Déclare un poste. Le nom est le seul champ demandé."""
+        nom = str(nom or "").strip()
+        if not nom:
+            return {"ok": False, "error": "Donnez un nom au poste."}
+        reponse = self._poste_commande(
+            ["--operateur", self._poste_operateur(), "add", "--nom", nom]
+        )
+        if reponse.get("ok"):
+            poste = reponse.get("poste") or {}
+            if isinstance(poste, dict):
+                poste["liens"] = self._poste_liens(poste, self._poste_bases())
+        return reponse
+
+    def poste_revoke(self, poste_id):
+        """Révoque un poste : son accès tombe à la requête suivante."""
+        poste_id = str(poste_id or "").strip()
+        if not poste_id:
+            return {"ok": False, "error": "Identifiant de poste manquant."}
+        return self._poste_commande(["revoke", "--id", poste_id])
 
     def action_health_restart_container(self, name):
         if self._is_local_mode():

@@ -131,13 +131,13 @@ class ChecklistExtensionsTests(unittest.TestCase):
     def _history(self):
         return self.client.get(f"/master/{self.master_id}/historique")
 
-    def _login_technicien(self, username="tech-checklist"):
+    def _login_autre_admin(self, username="tech-checklist"):
         with app.app_context():
             db = get_db()
             db.execute(
                 "INSERT INTO admin_users "
                 "(username, password_hash, role, is_active) "
-                "VALUES (?, ?, 'technicien', 1)",
+                "VALUES (?, ?, 'admin', 1)",
                 (username, generate_password_hash("tech-checklist-pass")),
             )
             db.commit()
@@ -265,8 +265,8 @@ class ChecklistExtensionsTests(unittest.TestCase):
 
         # Un autre compte n'herite pas du choix de l'admin : la preference est
         # bien attachee au compte connecte, pas au master.
-        technicien = self._login_technicien()
-        independent = technicien.get(
+        autre_admin = self._login_autre_admin()
+        independent = autre_admin.get(
             f"/master/{self.master_id}/export/importants/checklist"
         )
         self.assertEqual(independent.status_code, 200)
@@ -274,7 +274,7 @@ class ChecklistExtensionsTests(unittest.TestCase):
             "Checklist des logiciels importants",
             independent.get_data(as_text=True),
         )
-        technicien.get(
+        autre_admin.get(
             f"/master/{self.master_id}/export/importants/checklist"
             "?usage=pending"
         )

@@ -74,7 +74,7 @@ class SmokeAuditTests(unittest.TestCase):
         with app.app_context():
             reset_temp_db(init_db)
             _invalidate_counts_cache()
-        # Les parcours critiques sont ceux d'un technicien connecte.
+        # Les parcours critiques sont ceux d'un administrateur connecte.
         self._login()
 
     # ── Helpers ──────────────────────────────────────────────────────────────

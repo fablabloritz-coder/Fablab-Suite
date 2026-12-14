@@ -51,6 +51,18 @@ le fournisseur pourra changer sans toucher aux applications.
   commune `require_authenticated`. Sans connexion, une page renvoie vers le
   formulaire de connexion et une API répond `401` en JSON.
 
+**Un seul export public : Fabtrack.** `/export` et `/api/history/export` font
+partie de la lecture : ils ne demandent aucune connexion et ne figurent pas
+dans la liste des actions à connexion. Ce n'est pas un oubli. Ne pas les y
+ajouter sans rouvrir ce contrat.
+
+Tous les autres exports restent réservés à l'administrateur : les exports CSV,
+les statistiques et l'export de la tournée de PretGo (`/export*`,
+`/statistiques/export`, `/tournee/etablissement/export`), et les exports de
+rapports, de master et de snapshot de FabInventory. Lire une page publique
+n'ouvre jamais l'export de ses données. Un poste de comptoir n'ouvre aucun
+export.
+
 ### Qui a fait quoi
 
 Toute trace d'auteur — journal, historique, dernière modification, prêt —
@@ -78,11 +90,14 @@ Depuis P59, deux traces suivent ce contrat :
 Les enregistrements antérieurs gardent leur nom et un identifiant vide : ils
 restent lisibles tels quels et ne sont jamais réécrits.
 
-Les traces de Fabtrack (consommation, étape de mission, mouvement de stock)
-désignent un préparateur choisi dans le référentiel, pas la session : elles
-n'ont pas d'identifiant stable de `current_identity()` et restent en l'état.
-Les rattacher demande de trancher entre « la session remplace le sélecteur » et
-« le préparateur reçoit une identité stable » (P60).
+Les traces de Fabtrack (consommation, étape de mission) enregistrent désormais
+deux choses en plus du préparateur choisi dans le référentiel : `identite_cle`
+avec `identite_nom` (la clé stable et le nom figé de la personne déclarée sur
+un poste, sinon de la session) et `poste_id` avec `poste_nom` (d'où l'action
+est partie). Le préparateur du référentiel reste une référence métier ; la
+question de savoir s'il doit disparaître au profit de la personne déclarée
+reste ouverte (P60). Les traces antérieures gardent des chaînes vides et ne
+sont jamais réécrites.
 
 Conséquence pour Fabtrack : quand le SSO est configuré, le choix manuel du
 préparateur devient inutile — c'est la session qui dit qui agit — et le
@@ -145,6 +160,8 @@ Il expose :
 - `require_authenticated` — la garde des écritures ;
 - `auteur_courant()` — le couple `(identifiant, nom affiché)` à figer dans une
   trace d'écriture ;
+- `poste.py` — les postes de comptoir, décrits au §6 (registre, cookies,
+  garde des écritures réversibles, `auteur_trace()`) ;
 - `initiales(nom)` — le calcul des initiales, réutilisable par l'interface.
 
 Le **sélecteur de profil** (pièce 3) vit à côté, dans `fabsuite_core/profile.py`
@@ -173,11 +190,47 @@ les routes historiques `/admin/login` et `/admin/logout` : seule la sortie du
 sélecteur passe par un alias qui redirige vers `/admin/logout`, pour ne pas
 dupliquer le traitement de déconnexion.
 
-## 6. Ce qui reste ouvert
+## 6. Postes de comptoir
+
+Un poste de comptoir est un ordinateur partagé — comptoir des prêts, poste
+atelier — déclaré une fois par un administrateur depuis le centre de contrôle.
+Il ouvre ensuite Fabtrack et PretGo sans mot de passe.
+
+- **Un registre unique**, `comptoir/postes.json`, partagé par Fabtrack et
+  PretGo (monté en lecture seule). Il porte l'identifiant stable, le nom du
+  poste, son secret et la date de révocation. Un poste révoqué perd l'accès à
+  la requête suivante : le registre est relu dès que le fichier change.
+- **Deux cookies par application** (`fabsuite_poste_<app>` et
+  `fabsuite_poste_personne_<app>`). Le premier est durable (365 jours) : le
+  poste ne redemande plus son lien d'activation. Le second est un cookie de
+  session : la personne déclarée tombe à la fermeture du navigateur ou au
+  changement de jour.
+- **Un poste ne crée ni ne prolonge jamais de session administrateur.** Il ne
+  pose pas `admin_logged_in` et ne touche pas à
+  `FABSUITE_SESSION_IDLE_MINUTES` (120 minutes pour les comptes normaux). Sur
+  un poste, seules les écritures réversibles passent ; le panneau admin, les
+  suppressions, les réglages et les exports protégés exigent une connexion.
+- **La personne déclarée n'est pas une preuve.** Elle dit qui elle est : un
+  clic dans la liste des préparateurs pour Fabtrack, un nom tapé pour PretGo.
+  La trace enregistre la clé stable, le nom figé et le poste.
+- **L'activation se fait par origine** : un cookie ne traverse pas deux ports,
+  donc chaque application reçoit son lien (`:5555`, `:5000`). Un navigateur
+  nettoyé redemande le lien une fois ; des données copiées d'un poste à
+  l'autre sont traitées comme le même poste, d'où la révocation en un clic.
+- **Indépendant du mode local/SSO.** Le poste n'est jamais comparé au compte
+  `admin` : le jour où chaque poste a son propre compte SSO, la couture est le
+  cookie de poste.
+
+Code : `fabsuite_core/poste.py` (copie identique dans les cinq applications),
+`comptoir_admin.py` (écriture du registre, appelé par le centre de contrôle),
+et la carte « Postes de comptoir » du centre de contrôle, en mode avancé.
+
+## 7. Ce qui reste ouvert
 
 - Relier au compte les écritures qui ne portent encore aucun auteur
-  (notamment FabHome et FabBoard), et trancher le cas des traces de Fabtrack
-  qui désignent un préparateur du référentiel (voir « Qui a fait quoi »).
+  (notamment FabHome et FabBoard), et trancher si le préparateur choisi dans
+  Fabtrack doit disparaître au profit de la personne déclarée (voir « Qui a
+  fait quoi »).
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
 

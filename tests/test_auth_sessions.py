@@ -38,6 +38,11 @@ from flask import Flask, request  # noqa: E402
 
 class SessionVersionTests(unittest.TestCase):
     def setUp(self):
+        # Mode SSO : le changement ne touche que le compte local, sans agent.
+        # Le parcours « un changement, cinq applications » a ses propres tests
+        # (tests/test_suite_password_bridge.py, FabHome/tests/test_password_suite.py).
+        os.environ["FABSUITE_OIDC_ENABLED"] = "1"
+        self.addCleanup(os.environ.pop, "FABSUITE_OIDC_ENABLED", None)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.app = Flask(__name__)
@@ -110,7 +115,8 @@ class SessionVersionTests(unittest.TestCase):
                 "confirm_password": "nouveaupass",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Mot de passe enregistré", response.get_data(as_text=True))
         with open(self._data_path(), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["session_version"], 1)
 
@@ -137,7 +143,8 @@ class SessionVersionTests(unittest.TestCase):
                 "confirm_password": "nouveaupass",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Mot de passe enregistré", response.get_data(as_text=True))
         with client.session_transaction() as session:
             self.assertEqual(session["session_version"], 1)
         self.assertEqual(client.get("/secret").status_code, 200)
@@ -159,7 +166,8 @@ class SessionVersionTests(unittest.TestCase):
                 "confirm_password": "nouveaupass",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Mot de passe enregistré", response.get_data(as_text=True))
         self.assertEqual(premier.get("/secret").status_code, 200)
 
         response = second.get("/secret")

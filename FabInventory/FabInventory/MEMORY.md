@@ -22,7 +22,7 @@
 > sauvegarde/SSH restent dépendants de `systemd` et des outils Ubuntu.
 
 > **Mise à jour 2026-11-28 (confidentialité des lectures et limitation des connexions).**
-> `staff_required` protège `/reseau`, `/rapports`, les deux exports de rapports,
+> `admin_required` protège `/reseau`, `/rapports`, les deux exports de rapports,
 > `/master/<id>/export` et `/snapshot/<id>`. La note de licence
 > `software_flags.note` est vide hors session ; `/master/<id>/evolution` masque
 > le numéro de série et la section réseau aux anonymes tout en conservant la
@@ -30,7 +30,7 @@
 > logiciels. La connexion est limitée à 5 échecs par IP sur 15 minutes
 > (`Retry-After`) ; `TRUSTED_PROXIES` encadre la lecture de `X-Forwarded-For`.
 > Les pages de préparation `/master/new`, `/master/<id>/roadmap`, son
-> impression et `/roadmap/minimal-pack` sont réservées au staff ;
+> impression et `/roadmap/minimal-pack` sont réservées aux administrateurs ;
 > `software_flags.license_type` est masqué sur la fiche master publique.
 > Suite de référence : 34 modules, 221 tests.
 

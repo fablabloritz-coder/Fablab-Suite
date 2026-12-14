@@ -1096,6 +1096,13 @@ def _migrate_db(c):
         if col not in ccols:
             c.execute(f"ALTER TABLE consommations ADD COLUMN {col} TEXT DEFAULT ''")
 
+    # Trace d'identité (poste de comptoir ou session) : la clé stable et le nom
+    # figé sont séparés, et le poste dit d'où l'action est partie. Les saisies
+    # antérieures gardent des chaînes vides, jamais réécrites.
+    for col in ('identite_cle', 'identite_nom', 'poste_id', 'poste_nom'):
+        if col not in ccols:
+            c.execute(f"ALTER TABLE consommations ADD COLUMN {col} TEXT DEFAULT ''")
+
     c.executescript('''
         CREATE TABLE IF NOT EXISTS consommation_referents (
             consommation_id INTEGER NOT NULL,
@@ -1348,6 +1355,11 @@ def _ensure_mission_steps_schema(c):
         c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_nom TEXT DEFAULT ''")
     if 'auteur_image' not in scols:
         c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_image TEXT DEFAULT ''")
+    # Identité de la session ou du poste de comptoir, à côté de l'auteur choisi
+    # dans le référentiel : clé stable et nom figé, plus le poste d'origine.
+    for col in ('identite_cle', 'identite_nom', 'poste_id', 'poste_nom'):
+        if col not in scols:
+            c.execute(f"ALTER TABLE mission_steps ADD COLUMN {col} TEXT DEFAULT ''")
     c.execute('CREATE INDEX IF NOT EXISTS idx_mission_steps_auteur ON mission_steps(auteur_id)')
 
 

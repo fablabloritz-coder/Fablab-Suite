@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-12-audit-socket-v35"
+HELPER_VERSION="2026-12-14-correctifs-agent-v39"
 
 usage() {
   cat <<'EOF'
@@ -111,6 +111,7 @@ Examples:
   ./fabsuite-ubuntu.sh report --target /media/sauvegardes
   ./fabsuite-ubuntu.sh reset-password --confirm
   ./fabsuite-ubuntu.sh reset-password --confirm --generate
+  ./fabsuite-ubuntu.sh reset-suite-admin --confirm
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
   ./fabsuite-ubuntu.sh logs Fabtrack
@@ -132,7 +133,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -1414,6 +1415,26 @@ resolve_bind_source_path() {
   fi
 }
 
+# Le registre des postes de comptoir vit a la racine du monorepo, a cote du
+# fichier compose, et non dans le dossier d'une application : un chemin
+# relatif part donc de INSTALL_DIR, comme le fait Compose.
+resolve_comptoir_source_path() {
+  local raw_path="${1:-${FABSUITE_COMPTOIR_PATH:-./comptoir}}"
+  local abs_path=""
+
+  if [[ "$raw_path" = /* ]]; then
+    abs_path="$raw_path"
+  else
+    abs_path="${INSTALL_DIR%/}/${raw_path#./}"
+  fi
+
+  if command -v readlink >/dev/null 2>&1; then
+    readlink -m "$abs_path"
+  else
+    echo "$abs_path"
+  fi
+}
+
 container_bind_source_for_dest() {
   local container="$1"
   local dest="$2"
@@ -1676,6 +1697,28 @@ load_env() {
     echo "Generated FLASK_SECRET_KEY in $ENV_FILE"
   fi
 
+  # Session admin partagée des cinq applications (administration locale).
+  # Un seul secret pour le canal : se connecter sur une application ouvre les
+  # quatre autres. Vide, chaque application garde son cookie.
+  FABSUITE_SESSION_SECRET="${FABSUITE_SESSION_SECRET:-}"
+  if [[ -z "$FABSUITE_SESSION_SECRET" ]]; then
+    FABSUITE_SESSION_SECRET="$(generate_secret_key)"
+    set_env_var "FABSUITE_SESSION_SECRET" "$FABSUITE_SESSION_SECRET"
+    echo "Generated FABSUITE_SESSION_SECRET in $ENV_FILE"
+  fi
+  FABSUITE_SHARED_SESSION_HOURS="${FABSUITE_SHARED_SESSION_HOURS:-12}"
+  set_env_var "FABSUITE_SHARED_SESSION_HOURS" "$FABSUITE_SHARED_SESSION_HOURS"
+  # Niveau 3 : chaque application a son nom (fabhome.domaine, pretgo.domaine).
+  # Le cookie commun doit alors couvrir le domaine, sinon le navigateur ne
+  # l'envoie pas d'un nom à l'autre.
+  if [[ -z "${FABSUITE_SHARED_SESSION_DOMAIN:-}" ]]; then
+    _domaine_partage="${FABSUITE_DOMAINE:-${TLS_DOMAIN:-}}"
+    if [[ -n "$_domaine_partage" ]]; then
+      FABSUITE_SHARED_SESSION_DOMAIN=".${_domaine_partage#.}"
+      set_env_var "FABSUITE_SHARED_SESSION_DOMAIN" "$FABSUITE_SHARED_SESSION_DOMAIN"
+    fi
+  fi
+
   ensure_pretgo_token
 
   # Keep key defaults explicit in env file for readability.
@@ -1850,6 +1893,7 @@ auto_fix_data_paths_from_running_containers() {
     "PretGo|pretgo|core-data|/app/data|PRETGO_DATA_PATH|./docker-data/data"
     "FabBoard|fabboard|core-data|/app/data|FABBOARD_DATA_PATH|./docker-data/data"
     "FabInventory|fabinventory|core-data|/data|FABINVENTORY_DATA_PATH|./docker-data/data"
+    "FabSuite|fabtrack|comptoir|/app/comptoir|FABSUITE_COMPTOIR_PATH|./comptoir"
   )
 
   local changed=0
@@ -1859,7 +1903,11 @@ auto_fix_data_paths_from_running_containers() {
     IFS='|' read -r app container label dest var_name default_rel <<< "$spec"
 
     raw_path="${!var_name:-$default_rel}"
-    expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    if [[ "$app" == "FabSuite" ]]; then
+      expected="$(resolve_comptoir_source_path "$raw_path")"
+    else
+      expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    fi
     current="$(container_bind_source_for_dest "$container" "$dest")"
 
     if [[ -z "$current" ]]; then
@@ -1910,6 +1958,7 @@ run_check_data_safety() {
     "PretGo|pretgo|core-data|/app/data|PRETGO_DATA_PATH|./docker-data/data"
     "FabBoard|fabboard|core-data|/app/data|FABBOARD_DATA_PATH|./docker-data/data"
     "FabInventory|fabinventory|core-data|/data|FABINVENTORY_DATA_PATH|./docker-data/data"
+    "FabSuite|fabtrack|comptoir|/app/comptoir|FABSUITE_COMPTOIR_PATH|./comptoir"
   )
 
   local risk_count=0
@@ -1920,7 +1969,11 @@ run_check_data_safety() {
 
     raw_path="${!var_name:-$default_rel}"
 
-    expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    if [[ "$app" == "FabSuite" ]]; then
+      expected="$(resolve_comptoir_source_path "$raw_path")"
+    else
+      expected="$(resolve_bind_source_path "$app" "$raw_path")"
+    fi
     current="$(container_bind_source_for_dest "$container" "$dest")"
 
     if [[ -n "$current" ]]; then
@@ -2013,6 +2066,27 @@ ensure_backup_dir() {
   return 0
 }
 
+# Le registre des postes de comptoir doit exister avant le premier `docker
+# compose up` : Docker creerait le dossier en root et l'operateur ne pourrait
+# plus y ecrire. Il appartient a l'operateur, en 0700 : le fichier porte les
+# secrets des postes, et chaque conteneur en tient une copie privee (voir
+# comptoir_admin.py et les points d'entree Fabtrack / PretGo).
+ensure_comptoir_dir() {
+  local dossier
+  dossier="$(resolve_comptoir_source_path)"
+  if ! mkdir -p "$dossier" 2>/dev/null; then
+    echo "[comptoir] ATTENTION: dossier non creable: ${dossier}" >&2
+    return 1
+  fi
+  chmod 700 "$dossier" 2>/dev/null || true
+  if [[ ! -w "$dossier" ]]; then
+    echo "[comptoir] ATTENTION: dossier non inscriptible par $(id -un): ${dossier}" >&2
+    echo "[comptoir] ACTION: sudo chown $(id -un) ${dossier}" >&2
+    return 1
+  fi
+  return 0
+}
+
 run_suite_backup() {
   require_cmd python3
 
@@ -2055,6 +2129,7 @@ run_suite_backup() {
     "FabBoard|data|${FABBOARD_DATA_PATH:-./docker-data/data}|fabboard|/app/data"
     "FabBoard|uploads|${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}|fabboard|/app/static/uploads"
     "FabInventory|data|${FABINVENTORY_DATA_PATH:-./docker-data/data}|fabinventory|/data"
+    "FabSuite|comptoir|${FABSUITE_COMPTOIR_PATH:-./comptoir}|fabtrack|/app/comptoir"
   )
 
   # Meme resolution que check-data-safety : un chemin relatif part de
@@ -2063,7 +2138,11 @@ run_suite_backup() {
   local spec app role raw container container_path path
   for spec in "${specs[@]}"; do
     IFS='|' read -r app role raw container container_path <<< "$spec"
-    path="$(resolve_bind_source_path "$app" "$raw")"
+    if [[ "$app" == "FabSuite" ]]; then
+      path="$(resolve_comptoir_source_path "$raw")"
+    else
+      path="$(resolve_bind_source_path "$app" "$raw")"
+    fi
     args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
 
@@ -4196,7 +4275,7 @@ run_reset_password() {
   if [[ -n "${RESET_GENERATE:-}" ]]; then
     if ! python3 "$admin_script" auth reset --app pretgo \
       --data-dir "$data_dir" --yes --generate; then
-      echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+      echo "ERREUR: réinitialisation impossible. Vérifie les droits du dossier de données PretGo, puis réessaie."
       return 1
     fi
     return 0
@@ -4231,13 +4310,208 @@ run_reset_password() {
   if ! printf '%s\n' "$mot_de_passe" | python3 "$admin_script" auth reset \
     --app pretgo --data-dir "$data_dir" --yes --password-stdin; then
     unset mot_de_passe confirmation
-    echo "ERREUR: réinitialisation impossible. Si le volume appartient à root, relancez avec sudo."
+    echo "ERREUR: réinitialisation impossible. Vérifie les droits du dossier de données PretGo, puis réessaie."
     return 1
   fi
   unset mot_de_passe confirmation
   echo "[reset-password] Terminé. Les sessions admin ouvertes seront refusées."
 }
 
+
+# ── Réinitialisation admin : hôte, ou Docker en root ────────────────────────
+# Le compte SSH peut ne pas avoir sudo (serveur tenu par quelqu'un d'autre).
+# Les fichiers de données sont alors écrits par les conteneurs, donc par root :
+# l'hôte refuse l'écriture. Docker reste utilisable sans sudo : un conteneur
+# jetable en root fait le même travail, avec le même module et les mêmes
+# arguments. Le JSON préfixé `[suite-admin] ` ne change pas.
+
+suite_admin_hote_inscriptible() {
+  # Un dossier doit être inscriptible ; un fichier existant doit être lisible
+  # et inscriptible. Un seul refus suffit à passer par Docker.
+  local cible
+  for cible in "$@"; do
+    if [[ -d "$cible" ]]; then
+      # Un dossier « inscriptible » mais sans +x ne permet pas de creer un
+      # fichier temporaire : c'est Docker qu'il faut.
+      [[ -w "$cible" && -x "$cible" ]] || return 1
+    else
+      [[ -r "$cible" && -w "$cible" ]] || return 1
+    fi
+  done
+  return 0
+}
+
+suite_admin_image_docker() {
+  # Image qui contient déjà python3 : celle d'une application de la suite.
+  # Rien n'est téléchargé, le serveur peut être hors ligne.
+  local service image=""
+  if [[ -n "${FABSUITE_ADMIN_IMAGE:-}" ]]; then
+    printf '%s' "$FABSUITE_ADMIN_IMAGE"
+    return 0
+  fi
+  for service in fabhome fabtrack pretgo fabboard fabinventory; do
+    image="$(docker inspect --format '{{.Config.Image}}' "$service" 2>/dev/null || true)"
+    if [[ -n "$image" ]] && docker image inspect "$image" >/dev/null 2>&1; then
+      printf '%s' "$image"
+      return 0
+    fi
+  done
+  image="$(docker image ls --format '{{.Repository}}' 2>/dev/null \
+    | grep -Em1 '(^|[-_/])(fabhome|fabtrack|pretgo|fabboard|fabinventory)([-_][a-z0-9]+)?$' \
+    || true)"
+  if [[ -n "$image" ]]; then
+    printf '%s' "$image"
+    return 0
+  fi
+  return 1
+}
+
+suite_admin_proprietaire() {
+  stat -c '%U:%G (uid %u, gid %g)' "$1" 2>/dev/null || echo "propriétaire inconnu"
+}
+
+run_reset_suite_admin() {
+  require_cmd python3
+
+  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
+    echo "[suite-admin] ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "[suite-admin] Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
+    return 1
+  fi
+
+  local admin_script="${INSTALL_DIR}/suite_admin.py"
+  if [[ ! -f "$admin_script" ]]; then
+    admin_script="${SCRIPT_DIR}/suite_admin.py"
+  fi
+  if [[ ! -f "$admin_script" ]]; then
+    echo "[suite-admin] ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
+    return 1
+  fi
+
+  local entree app_name var_name raw_path valeur dossier dirs="" absents=""
+  local -a dossiers_hote=() cibles_hote=()
+  for entree in \
+    "FabHome|FABHOME_DATA_PATH|./data" \
+    "Fabtrack|FABTRACK_DATA_PATH|./docker-data/data" \
+    "PretGo|PRETGO_DATA_PATH|./docker-data/data" \
+    "FabBoard|FABBOARD_DATA_PATH|./docker-data/data"; do
+    app_name="${entree%%|*}"
+    var_name="${entree#*|}"
+    var_name="${var_name%%|*}"
+    raw_path="${entree##*|}"
+    valeur="${!var_name:-$raw_path}"
+    dossier="$(resolve_bind_source_path "$app_name" "$valeur")"
+    if [[ -d "$dossier" ]]; then
+      dirs="${dirs}${app_name,,}=${dossier},"
+      dossiers_hote+=("$dossier")
+    else
+      absents="${absents}${app_name}, "
+    fi
+  done
+  dirs="${dirs%,}"
+
+  # FabInventory est une base SQLite : suite_admin la localise avec cette
+  # variable, même application arrêtée. Aucun autre moyen n'est deviné ici.
+  local inv_data=""
+  inv_data="$(resolve_bind_source_path "FabInventory" "${FABINVENTORY_DATA_PATH:-./docker-data/data}")"
+  if [[ ! -d "$inv_data" ]]; then
+    absents="${absents}FabInventory, "
+  fi
+
+  # Pre-vol : rien n'est ecrit si une app manque. Sinon les premieres apps
+  # seraient reinitialisees avec un mot de passe que personne ne verrait.
+  if [[ -n "$absents" || -z "$dirs" ]]; then
+    absents="${absents%, }"
+    echo "[suite-admin] ERREUR: dossier de données absent pour ${absents:-aucune application}."
+    echo "[suite-admin] Rien n'a été modifié. Lancez d'abord install, puis réessayez."
+    return 1
+  fi
+  export FABINVENTORY_DB_PATH="${inv_data}/fabinventory.db"
+
+  # Cibles exactes à tester : dossiers, fichiers de compte, base SQLite.
+  for dossier in "${dossiers_hote[@]}"; do
+    cibles_hote+=("$dossier")
+    if [[ -f "${dossier}/admin_auth.json" ]]; then
+      cibles_hote+=("${dossier}/admin_auth.json")
+    fi
+  done
+  cibles_hote+=("$inv_data")
+  if [[ -f "$FABINVENTORY_DB_PATH" ]]; then
+    cibles_hote+=("$FABINVENTORY_DB_PATH")
+  fi
+
+  local sortie code=0
+  if suite_admin_hote_inscriptible "${cibles_hote[@]}"; then
+    echo "[suite-admin] Compte admin partagé des cinq applications"
+    echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+    # Un seul mot de passe pour les cinq apps : il est généré une fois par
+    # suite_admin (--generate) et affiché une seule fois. `|| code=$?` est
+    # indispensable : sans lui, set -e coupe le script et le JSON deja ecrit
+    # (donc le mot de passe) ne serait jamais affiche.
+    sortie="$(python3 "$admin_script" auth reset --app all \
+      --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  else
+    # Le compte SSH ne peut pas écrire : Docker, en root, avec le même module.
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "[suite-admin] ERREUR: le compte SSH ne peut pas écrire dans les dossiers de données, et docker est absent."
+      local cible
+      for cible in "${cibles_hote[@]}"; do
+        echo "[suite-admin]   $cible, propriétaire $(suite_admin_proprietaire "$cible")"
+      done
+      echo "[suite-admin] ACTION: un administrateur doit lancer « sudo chown -R $(id -un):$(id -gn) <dossier> » sur ces dossiers, ou installer docker et ajouter ton compte au groupe docker. Rien n'a été modifié."
+      return 1
+    fi
+    local docker_erreur=""
+    if ! moteur_docker_repond; then
+      docker_erreur="$(docker info 2>&1 || true)"
+      case "$docker_erreur" in
+        *[Pp]ermission\ denied*)
+          echo "[suite-admin] ERREUR: docker est installé mais ton compte ne peut pas le lancer sans sudo."
+          echo "[suite-admin] ACTION: demande à un administrateur d'ajouter ton compte au groupe docker (« sudo usermod -aG docker $(id -un) »), puis reconnecte-toi. Rien n'a été modifié."
+          ;;
+        *)
+          echo "[suite-admin] ERREUR: le moteur Docker ne répond pas ($(socket_docker_vise 2>/dev/null || echo 'socket docker'))."
+          echo "[suite-admin] ACTION: démarre Docker sur le serveur (« sudo systemctl start docker »), puis réessaie. Rien n'a été modifié."
+          ;;
+      esac
+      return 1
+    fi
+    local image=""
+    image="$(suite_admin_image_docker || true)"
+    if [[ -z "$image" ]]; then
+      echo "[suite-admin] ERREUR: docker répond, mais aucune image de la suite n'est disponible pour lancer python3 en root (images attendues : fabhome, fabtrack, pretgo, fabboard, fabinventory)."
+      echo "[suite-admin] ACTION: lance « ./fabsuite-ubuntu.sh install » (ou update) pour construire les images, puis réessaie. Rien n'a été modifié."
+      return 1
+    fi
+    local -a montages=()
+    for dossier in "${dossiers_hote[@]}"; do
+      montages+=(-v "${dossier}:${dossier}")
+    done
+    montages+=(-v "${inv_data}:${inv_data}")
+    # Le module vient de l'hôte, en lecture seule : une seule version du code.
+    montages+=(-v "${admin_script}:/opt/fabsuite/suite_admin.py:ro")
+    echo "[suite-admin] Méthode : Docker (conteneur root jetable, image ${image}), car le compte SSH ne peut pas écrire dans les dossiers de données."
+    echo "[suite-admin] Compte admin partagé des cinq applications"
+    echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
+    sortie="$(docker run --rm -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=${FABINVENTORY_DB_PATH}" \
+      "${montages[@]}" \
+      --entrypoint python3 "$image" /opt/fabsuite/suite_admin.py auth reset \
+      --app all --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+  fi
+  printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
+  if [[ $code -ne 0 ]]; then
+    if printf '%s' "$sortie" | grep -q '"results"'; then
+      # Erreurs app par app : l'action dépend de la cause nommée.
+      echo "[suite-admin] ACTION: si une erreur parle de droits ou de base en lecture seule, un administrateur doit rendre ces fichiers au compte qui fait tourner les applications ; sinon corrige le fichier nommé, puis réessaie."
+    else
+      echo "[suite-admin] ERREUR: la réinitialisation n'a pas pu démarrer (code $code)."
+      echo "[suite-admin] ACTION: vérifie que « docker run --rm alpine true » marche sans sudo, puis relance « install » pour reconstruire l'image FabHome."
+    fi
+    echo "[suite-admin] Réinitialisation incomplète : certaines applications ont échoué."
+  fi
+  return "$code"
+}
 
 operation_lock_file() {
   if [[ -n "${FABSUITE_OPERATION_LOCK_FILE:-}" ]]; then
@@ -4299,6 +4573,7 @@ run_install() {
   # Une installation neuve doit deja avoir son dossier de sauvegarde : le
   # fichier d'environnement peut annoncer un chemin qui n'existe pas encore.
   ensure_backup_dir || echo "[suite] ATTENTION: sans dossier de sauvegarde, aucun snapshot ne sera possible."
+  ensure_comptoir_dir || echo "[suite] ATTENTION: sans dossier comptoir, aucun poste de comptoir ne pourra etre declare."
 
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -4324,6 +4599,7 @@ run_install() {
     exit 1
   fi
 
+  ensure_admin_agent
   echo
   echo "Installation terminee : ${#app_list[@]} applications saines."
   autoregister_suite_apps
@@ -4334,6 +4610,45 @@ run_bootstrap() {
   acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
   bootstrap_repo
+}
+
+# Agent des mots de passe : conteneur root dedie, socket Unix locale.
+# Il installe le pont « un changement, cinq applications » sans donner a une
+# application le pouvoir de lancer des conteneurs. Un echec de l'agent ne
+# casse pas la suite : l'ecran de mot de passe dit la cause et l'action.
+ensure_admin_agent() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "[suite-admin] AVERTISSEMENT: docker absent, l'agent des mots de passe n'a pas demarre."
+    echo "[suite-admin] ACTION: installe docker, puis relance install."
+    return 0
+  fi
+  if ! moteur_docker_repond; then
+    echo "[suite-admin] AVERTISSEMENT: le moteur Docker ne repond pas, l'agent des mots de passe n'a pas demarre."
+    echo "[suite-admin] ACTION: demarre Docker (sudo systemctl start docker), puis relance install ou update."
+    return 0
+  fi
+  # Docker cree ${INSTALL_DIR}/suite-admin en root:root au premier demarrage :
+  # le mkdir du compte SSH echoue alors sans consequence, car l'agent root
+  # cree lui-meme run/ et le jeton. Le dire, au lieu de le cacher.
+  if ! mkdir -p "${INSTALL_DIR}/suite-admin/run" 2>/dev/null; then
+    if [[ -d "${INSTALL_DIR}/suite-admin" ]]; then
+      echo "[suite-admin] Le dossier suite-admin existe en root (cree par Docker) : l'agent root y cree run et le jeton. Rien a faire."
+    else
+      echo "[suite-admin] AVERTISSEMENT: impossible de creer ${INSTALL_DIR}/suite-admin."
+      echo "[suite-admin] CAUSE: le compte $(id -un) ne peut pas ecrire dans ${INSTALL_DIR}."
+      echo "[suite-admin] ACTION: un administrateur doit lancer « sudo mkdir -p ${INSTALL_DIR}/suite-admin && sudo chown $(id -un):$(id -gn) ${INSTALL_DIR}/suite-admin », puis relancer."
+    fi
+  fi
+  echo "[suite-admin] Agent des mots de passe (socket locale ${INSTALL_DIR}/suite-admin/run/admin.sock)"
+  local journal="${TMPDIR:-/tmp}/fabsuite-admin-agent.log"
+  if compose_root -f docker-compose.yml up -d suite-admin >"$journal" 2>&1; then
+    echo "[suite-admin] Agent demarre : un changement de mot de passe s'applique aux cinq applications."
+    return 0
+  fi
+  echo "[suite-admin] AVERTISSEMENT: l'agent des mots de passe n'a pas demarre."
+  echo "[suite-admin] CAUSE: $(tail -n 3 "$journal" 2>/dev/null | tr '\n' ' ')"
+  echo "[suite-admin] ACTION: relance « Mettre a jour la suite » depuis le centre de controle. Si l'echec revient, verifie l'espace disque et les journaux Docker."
+  return 0
 }
 
 run_start() {
@@ -4347,6 +4662,7 @@ run_start() {
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi
   done
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -4379,6 +4695,9 @@ run_restart() {
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi
   done
+  # L'agent survit a un redemarrage des applications : on le relance aussi,
+  # pour qu'un conteneur arrete ou recree revienne avec la meme socket.
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -4472,6 +4791,7 @@ run_update() {
   require_docker_compose
   acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
+  ensure_comptoir_dir || echo "[update] ATTENTION: dossier comptoir non pret; la carte des postes restera vide."
 
   if ! run_update_prebackup; then
     echo "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide."
@@ -4506,6 +4826,7 @@ run_update() {
   for app in "${app_list[@]}"; do
     update_app "$app" || { echo "WARNING: [$app] update failed"; failed="$failed $app"; }
   done
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -4675,6 +4996,9 @@ case "$ACTION" in
     ;;
   reset-password)
     run_reset_password
+    ;;
+  reset-suite-admin)
+    run_reset_suite_admin
     ;;
   install)
     run_install

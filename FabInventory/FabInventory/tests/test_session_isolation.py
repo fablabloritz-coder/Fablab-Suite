@@ -8,7 +8,9 @@ signature est invalide, la session n'est jamais lue.
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 from flask import Flask
 
@@ -17,6 +19,9 @@ os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 BASE_SECRET = "fabinventory-isolation-base-secret-0123456789abcdef"
 os.environ["SECRET_KEY"] = BASE_SECRET
+# Session admin partagée de la suite : activée pour vérifier que FabInventory
+# accepte le cookie commun et le révoque sur une version périmée.
+os.environ["FABSUITE_SESSION_SECRET"] = "secret-partage-suite-isolation-0123456789"
 os.environ["ADMIN_PASSWORD"] = ""
 os.environ["TRUSTED_PROXIES"] = ""
 
@@ -24,13 +29,22 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
+import app as app_module  # noqa: E402
 from app import (  # noqa: E402
     _BASE_SECRET_KEY,
+    _auth_epoch,
     _derive_session_secret,
     app,
+    get_db,
     init_db,
 )
+from fabsuite_core.auth import (  # noqa: E402
+    decode_shared_session,
+    encode_shared_session,
+    shared_session_cookie_name,
+)
 from tests.support import reset_temp_db  # noqa: E402
+from werkzeug.security import generate_password_hash  # noqa: E402
 
 PAYLOAD = {
     "admin_logged_in": True,
@@ -82,6 +96,126 @@ class SessionIsolationTests(unittest.TestCase):
         value = self._cookie(_derive_session_secret(BASE_SECRET, "fabinventory"))
         response = self._get_with(value)
         self.assertEqual(response.status_code, 200)
+
+    # ── Session admin partagée de la suite ────────────────────────────────
+
+    def _mot_de_passe_choisi(self):
+        """Le compte admin n'est plus sur le mot de passe par défaut."""
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('admin_password_is_default', '0')"
+            )
+            db.commit()
+
+    def _suite_cookie(self, version=None):
+        with app.app_context():
+            epoch = _auth_epoch(get_db()) if version is None else version
+        return encode_shared_session(
+            {
+                "u": "admin",
+                "v": {"fabinventory": epoch},
+                "iat": time.time(),
+                "l": time.time(),
+                "n": "test",
+            }
+        )
+
+    def test_cookie_commun_ouvre_l_administration(self):
+        self._mot_de_passe_choisi()
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 200)
+        with client.session_transaction() as session:
+            self.assertEqual(session["admin_role"], "admin")
+            self.assertTrue(session["fabsuite_shared_admin"])
+
+    def test_cookie_commun_impose_le_changement_du_mot_de_passe(self):
+        """Le compte admin encore sur 1234 impose le changement, même ici."""
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/settings", response.headers["Location"])
+
+    def test_changement_du_mot_de_passe_depuis_le_cookie_commun(self):
+        def ecrire_cinq(**_kwargs):
+            """Agent simule : l'ecriture porte sur le compte admin local."""
+            with app.app_context():
+                db = get_db()
+                db.execute(
+                    "UPDATE admin_users SET password_hash=? WHERE username=?",
+                    (generate_password_hash("nouveaupass"), "admin"),
+                )
+                db.execute(
+                    "UPDATE app_meta SET value='0' "
+                    "WHERE key='admin_password_is_default'"
+                )
+                db.commit()
+            return {"ok": True, "results": [{"app": "fabinventory", "ok": True}]}
+
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        with mock.patch.object(
+            app_module.suite_password, "change_admin_password", ecrire_cinq
+        ):
+            response = client.post(
+                "/admin/settings",
+                data={
+                    "old_password": "1234",
+                    "new_password": "nouveaupass",
+                    "confirm_password": "nouveaupass",
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("/admin/settings", response.headers["Location"])
+        self.assertEqual(client.get("/admin/logiciels").status_code, 200)
+        # Le cookie réémis porte la nouvelle version : pas de révocation.
+        payload = decode_shared_session(
+            client.get_cookie(shared_session_cookie_name()).value
+        )
+        with app.app_context():
+            self.assertEqual(payload["v"]["fabinventory"], _auth_epoch(get_db()))
+
+    def test_cookie_commun_version_perimee_revoque(self):
+        client = app.test_client()
+        client.set_cookie(
+            shared_session_cookie_name(), self._suite_cookie(version=99)
+        )
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+        with client.session_transaction() as session:
+            self.assertNotIn("admin_logged_in", session)
+
+    def test_connexion_admin_pose_le_cookie_commun(self):
+        client = app.test_client()
+        response = client.post(
+            "/admin/login", data={"username": "admin", "password": "1234"}
+        )
+        self.assertEqual(response.status_code, 302)
+        cookie = client.get_cookie(shared_session_cookie_name())
+        self.assertIsNotNone(cookie)
+        payload = decode_shared_session(cookie.value)
+        self.assertEqual(payload["u"], "admin")
+        self.assertIn("fabinventory", payload["v"])
+
+    def test_deconnexion_supprime_le_cookie_commun(self):
+        self._mot_de_passe_choisi()
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
+        self.assertEqual(client.get("/admin/logiciels").status_code, 200)
+        response = client.get("/admin/logout")
+        self.assertEqual(response.status_code, 302)
+        entetes = [
+            header
+            for header in response.headers.getlist("Set-Cookie")
+            if header.startswith(shared_session_cookie_name())
+        ]
+        self.assertTrue(entetes)
+        self.assertTrue("=;" in entetes[0] or "Max-Age=0" in entetes[0])
 
     def test_cookie_pretgo_ne_laisse_aucune_session(self):
         pretgo_secret = _derive_session_secret(BASE_SECRET, "pretgo")

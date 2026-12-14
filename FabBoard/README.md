@@ -628,6 +628,33 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.22.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de FabBoard ouvre aussi FabHome, Fabtrack, PretGo et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
+### v3.21.0 — 2026-12-13
+
+#### Écritures réservées à l'administrateur
+
+- Créer, modifier, réordonner ou supprimer une slide, envoyer un média, changer un réglage ou une source demande désormais une connexion administrateur.
+- L'écran TV, la lecture des slides, la liste des médias et le rendu des widgets restent publics : un visiteur n'écrit plus rien.
+
+---
+
+### v3.20.7 — 2026-12-13
+
+#### Postes de comptoir : module partage
+
+- La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application.
+
+---
+
 ### v3.20.6 — 2026-12-12
 
 #### Données indisponibles avec retour sur place

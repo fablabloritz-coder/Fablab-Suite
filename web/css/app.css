@@ -1462,13 +1462,19 @@ body.premier-ecran { overflow: hidden; }
   margin-right: 14px;
   font-size: 0.84rem;
 }
-.first-run-tag {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #dff1fb;
-  color: #255e7c;
-  font-size: 0.68rem;
-  font-weight: 700;
+.first-run-field small code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #eef2f6;
+  color: #2f3d4c;
+  font-size: 0.72rem;
+}
+.first-run-auth-note {
+  margin: 6px 0 0;
+  max-width: 34rem;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.45;
 }
 .first-run-error {
   padding: 10px 12px;
@@ -1483,6 +1489,24 @@ body.premier-ecran { overflow: hidden; }
 }
 .first-run-error-title { color: #a02c20; }
 .first-run-error-action { margin-top: 4px; color: var(--text-secondary); }
+/* Confirmation d'oubli d'un serveur : meme cadre que les erreurs, ton calme. */
+.first-run-confirm {
+  background: #fffaf0;
+  border-color: #f0d8a8;
+  border-left-color: #b7791f;
+}
+.first-run-confirm .first-run-error-title { color: #8a5a00; }
+.first-run-forget-key {
+  display: flex;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.first-run-confirm-cases p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
 .first-run-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1661,6 +1685,11 @@ html.mode-avance .app-shell { display: flex; }
   font-weight: 600;
 }
 .simple-version { font-family: 'Consolas', monospace; font-size: 0.76rem; }
+.simple-launch-note {
+  flex-basis: 100%;
+  color: #cfd8df;
+  font-size: 0.74rem;
+}
 
 .simple-main {
   display: flex;
@@ -1765,6 +1794,71 @@ html.mode-avance .app-shell { display: flex; }
   color: var(--text-secondary);
   font-size: 0.76rem;
   line-height: 1.4;
+}
+/* Connexion au serveur en mode simple : adresse, cle du poste, un bouton. */
+.simple-conn {
+  padding: 12px 16px 13px;
+  background: #f4fafd;
+  border: 1px solid #cfe8f5;
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+}
+.simple-conn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.simple-conn-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.simple-conn-line {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-conn-key {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.simple-conn-state {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-conn-state--ok { color: #157347; }
+.simple-conn-state--note { color: #8a5a00; }
+.simple-conn-state--ko { color: #a12622; }
+@media (max-width: 700px) {
+  .simple-conn { padding: 11px 13px 12px; }
+  .simple-conn-head { align-items: flex-start; }
+}
+
+/* Reprise de connexion au lancement : une phrase, un geste. */
+.simple-status-conn {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.simple-status-conn--ok {
+  color: #157347;
+}
+.simple-status-conn--note {
+  color: #8a5a00;
+}
+.simple-status-conn--ko {
+  color: #a12622;
 }
 .simple-status-action {
   margin-top: 5px;
@@ -2413,6 +2507,72 @@ html.mode-avance .app-shell { display: flex; }
   border-left-color: #2f6f92;
 }
 .simple-repair--info .simple-repair-badge { color: #2f6f92; }
+
+/* Carte « Compte admin » : meme carte en mode simple et en mode avance. */
+.suite-admin-card {
+  background: #ffffff;
+  border: 1px solid #d9dee5;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin: 16px 0;
+}
+.suite-admin-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+.suite-admin-lead { margin: 0 0 4px; color: var(--text-primary); }
+.suite-admin-note { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.92rem; }
+.suite-admin-button { margin: 0; }
+.suite-admin-status {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.suite-admin-status--ok { color: #1e6b3a; }
+.suite-admin-status--warn { color: #8a5a00; }
+.suite-admin-status--ko { color: #a02c20; }
+.suite-admin-password {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f4f7fa;
+  border: 1px solid #d9dee5;
+  border-radius: 8px;
+}
+.suite-admin-password-title { margin: 0 0 8px; color: #1e6b3a; font-weight: 600; }
+.suite-admin-password-value {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.05rem;
+}
+.suite-admin-password-hint { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
+.suite-admin-output { margin-top: 12px; }
+.suite-admin-output-toggle {
+  margin: 0;
+  padding: 0;
+  color: #2f6f92;
+  font-size: 0.88rem;
+  text-decoration: underline;
+}
+.suite-admin-output-value {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.82rem;
+  white-space: pre;
+}
+.suite-admin-output-hint { margin: 6px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
 .simple-repair-count {
   color: var(--text-secondary);
   font-size: 0.74rem;
@@ -2674,6 +2834,26 @@ html.mode-avance .app-shell { display: flex; }
 .sidebar-foot {
   padding: 8px 16px 10px;
   border-top: 1px solid #eef0f3;
+}
+/* Entree « Premier ecran » : discrete, mais toujours visible en mode avance. */
+.sidebar-first-run {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid #e3e7ec;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar-first-run:hover,
+.sidebar-first-run:focus-visible {
+  border-color: #75c4ed;
+  color: var(--text-primary);
+  outline: none;
 }
 
 @media (max-width: 900px) {

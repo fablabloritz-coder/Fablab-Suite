@@ -69,6 +69,7 @@ CLEFS_REMPLACEES = (
         # Un secret propre a la beta : un cookie du stable ne doit jamais
         # etre lisible par la beta (les cookies ne sont pas limites au port).
         "FLASK_SECRET_KEY",
+        "FABSUITE_SESSION_SECRET",
         "FABSUITE_BACKUP_DIR",
         "FABSUITE_RESTORE_DIR",
         "FABSUITE_BACKUP_COPY_DIR",
@@ -179,6 +180,9 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
         f"GIT_BRANCH={branche}",
         "FABSUITE_CHANNEL=beta",
         f"FLASK_SECRET_KEY={secret}",
+        # La session admin partagee de la beta a son propre secret : le cookie
+        # commun du stable ne doit jamais ouvrir la beta, et inversement.
+        f"FABSUITE_SESSION_SECRET={secrets.token_hex(24)}",
     ]
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.
@@ -339,18 +343,19 @@ def refus(faits):
 
 
 def beta_deja_a_jour(faits, branche):
-    """Vrai quand la bêta est déjà sur la branche demandée, au bon commit."""
+    """Vrai quand la bêta ne manque aucun commit de `origin/<branche>`.
+
+    La comparaison se fait avec la reference distante lue apres un `fetch`
+    (`beta_ecart`), jamais avec l'autre dossier local. Sans cette lecture
+    (reseau absent), la reponse est False : on ne pretend pas « a jour ».
+    """
     if faits.get("beta_dossier") not in ("present", "branche_autre"):
         return False
     if faits.get("beta_etat") != "actif":
         return False
     if faits.get("beta_branche_actuelle") != branche:
         return False
-    local = (faits.get("beta_commit") or "").strip()
-    distant = (faits.get("beta_distant_commit") or "").strip()
-    if not local or not distant:
-        return False
-    return distant.startswith(local) or local.startswith(distant)
+    return str(faits.get("beta_ecart") or "").strip() == "0"
 
 
 def message_beta_a_jour(faits):

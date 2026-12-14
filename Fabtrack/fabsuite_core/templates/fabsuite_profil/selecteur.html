@@ -1,6 +1,8 @@
 {# Sélecteur de profil FabLab Suite — haut à gauche, discret.
    Données fournies par fabsuite_core.profile.construire_profil() ; aucune
-   logique ici, seulement l'affichage. #}
+   logique ici, seulement l'affichage.
+   Sur un poste de comptoir, le menu devient la déclaration de la personne :
+   liste cliquable (Fabtrack) ou nom tapé avec suggestions (PretGo). #}
 {% set p = fs_profil %}
 <div class="fs-profil" data-fs-profil>
     <button type="button" class="fs-profil-bouton" data-fs-profil-bouton
@@ -9,7 +11,7 @@
         <span class="fs-profil-pastille" style="--fs-profil-couleur: {{ p.couleur }};">
             {% if p.avatar %}
             <img class="fs-profil-image" src="{{ p.avatar }}" alt="">
-            {% elif p.authentifie %}
+            {% elif p.authentifie or (p.poste and p.personne) %}
             <span class="fs-profil-initiales" aria-hidden="true">{{ p.initiales or '·' }}</span>
             {% else %}
             <svg class="fs-profil-silhouette" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -26,7 +28,57 @@
 
     <div class="fs-profil-menu" id="fs-profil-menu" data-fs-profil-menu
          role="menu" aria-label="Profil" hidden>
+        {% if p.poste %}
+        <div class="fs-profil-entete" role="none">
+            <span class="fs-profil-entete-nom">
+                {% if p.personne %}{{ p.personne.nom }}{% else %}Personne non déclarée{% endif %}
+            </span>
+            <span class="fs-profil-entete-source">Poste : {{ p.poste.nom }}</span>
+        </div>
+        <form class="fs-profil-declaration" method="post" action="{{ p.declarer_url }}">
+            <input type="hidden" name="_csrf_token" value="{{ p.csrf_token }}">
+            <input type="hidden" name="next" value="{{ p.retour }}">
+            {% if p.mode_personne == 'libre' %}
+            <label class="fs-profil-etiquette" for="fs-profil-nom">Qui êtes-vous ?</label>
+            <input class="fs-profil-saisie" id="fs-profil-nom" name="nom" type="text"
+                   list="fs-profil-suggestions" maxlength="80" autocomplete="off"
+                   required placeholder="Votre nom">
+            <datalist id="fs-profil-suggestions">
+                {% for personne in p.personnes %}<option value="{{ personne.nom }}"></option>{% endfor %}
+            </datalist>
+            <button type="submit" class="fs-profil-lien fs-profil-lien--principal fs-profil-valider">
+                Je suis cette personne
+            </button>
+            {% else %}
+            <label class="fs-profil-etiquette" for="fs-profil-filtre">Qui êtes-vous ?</label>
+            <input class="fs-profil-saisie" id="fs-profil-filtre" type="search"
+                   data-fs-profil-filtre autocomplete="off" placeholder="Filtrer les noms">
+            <div class="fs-profil-liste">
+                {% for personne in p.personnes %}
+                <button type="submit" class="fs-profil-personne" name="cle"
+                        value="{{ personne.cle }}" data-fs-profil-nom="{{ personne.nom }}">
+                    {{ personne.nom }}
+                </button>
+                {% endfor %}
+                {% if not p.personnes %}
+                <p class="fs-profil-note">Aucune personne disponible.</p>
+                {% endif %}
+            </div>
+            {% endif %}
+            <p class="fs-profil-note">
+                La personne déclarée n'est pas vérifiée : elle dit qui elle est.
+            </p>
+        </form>
         {% if p.authentifie %}
+        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem">
+            Se déconnecter
+        </a>
+        {% else %}
+        <a class="fs-profil-lien fs-profil-lien--discret" href="{{ p.login_url }}" role="menuitem">
+            Connexion administrateur
+        </a>
+        {% endif %}
+        {% elif p.authentifie %}
         <div class="fs-profil-entete" role="none">
             <span class="fs-profil-entete-nom">{{ p.nom }}</span>
             <span class="fs-profil-entete-source">{{ p.source_libelle }}</span>

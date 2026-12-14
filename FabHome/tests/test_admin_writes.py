@@ -93,12 +93,45 @@ class FabHomeAdminWritesTests(unittest.TestCase):
             ("put", "/api/widgets",
              {"clock": {"enabled": False, "config": {}}}),
             ("post", "/api/pages", {"name": "Anonyme"}),
+            ("post", "/api/links/reorder", {"group_id": 1, "order": []}),
+            ("post", "/api/pages/reorder", {"order": []}),
+            ("post", "/api/groups/1/move", {"grid_row": 0, "grid_col": 0}),
+            ("post", "/api/grid-widgets/1/move",
+             {"grid_row": 0, "grid_col": 0}),
         ]
         for method, path, payload in writes:
             with self.subTest(path=path):
                 kwargs = {"json": payload} if payload is not None else {}
                 response = getattr(client, method)(path, **kwargs)
                 self.assertEqual(response.status_code, 401, path)
+
+    def test_reorganisation_refusee_ne_change_pas_l_ordre(self):
+        client = self.app.test_client()
+        pages_avant = [(p["id"], p["sort_order"])
+                       for p in self.models.get_pages(1)]
+        groupes_avant = {
+            g["id"]: g.get("sort_order")
+            for g in self.models.get_groups()
+        }
+        client.post("/api/pages/reorder",
+                    json={"order": list(reversed([p[0] for p in pages_avant]))})
+        client.post("/api/links/reorder",
+                    json={"group_id": 1, "order": []})
+        client.post("/api/groups/1/move",
+                    json={"grid_row": 0, "grid_col": 0})
+        self.assertEqual(
+            [(p["id"], p["sort_order"]) for p in self.models.get_pages(1)],
+            pages_avant)
+        self.assertEqual(
+            {g["id"]: g.get("sort_order")
+             for g in self.models.get_groups()},
+            groupes_avant)
+
+    def test_lecture_du_tableau_de_bord_publique(self):
+        client = self.app.test_client()
+        for path in ("/", "/tableau-de-bord", "/api/icons"):
+            with self.subTest(path=path):
+                self.assertEqual(client.get(path).status_code, 200, path)
 
     def test_switch_de_profil_reste_public(self):
         client = self.app.test_client()

@@ -6,6 +6,7 @@ Suivi de consommation pour Fablab (Loritz)
 from flask import Flask, render_template, request, jsonify, session
 from models import get_db, init_db, DATA_DIR, FABTRACK_SCHEMA_VERSION
 from fabsuite_core.auth import init_admin_auth
+from fabsuite_core.poste import init_poste, declarer_personnes, poste_courant
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import APP_VERSION, register_blueprints
@@ -80,6 +81,34 @@ init_admin_auth(
 init_oidc_sso(app)
 
 
+# ── Postes de comptoir : registre partagé et personne déclarée ──
+# Le poste ouvre les écritures réversibles (saisies, stock, missions). Il ne
+# crée jamais de session administrateur et ces écritures ne durent pas : la
+# révocation coupe l'accès à la requête suivante (voir fabsuite_core/poste.py).
+def _personnes_comptoir():
+    """Préparateurs actifs proposés sur un poste de comptoir."""
+    try:
+        db = get_db()
+        try:
+            lignes = db.execute(
+                'SELECT id, nom FROM preparateurs WHERE actif = 1 ORDER BY nom'
+            ).fetchall()
+        finally:
+            db.close()
+        return [
+            {'cle': f"preparateur:{ligne['id']}", 'nom': ligne['nom']}
+            for ligne in lignes
+        ]
+    except Exception:
+        # Un référentiel illisible ne casse pas la page : liste vide.
+        logging.exception('Liste des préparateurs indisponible pour le comptoir')
+        return []
+
+
+init_poste(app, app_name='fabtrack', data_dir=DATA_DIR)
+declarer_personnes(app, {'mode': 'liste', 'liste': _personnes_comptoir})
+
+
 _API_WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
 
 
@@ -97,6 +126,10 @@ def _api_writes_require_admin_json():
     if request.endpoint and request.endpoint.startswith('fabsuite.'):
         return None
     if session.get('admin_logged_in'):
+        return None
+    # Un poste de comptoir valide ouvre les écritures réversibles, jamais une
+    # session administrateur : il ne pose pas `admin_logged_in`.
+    if poste_courant():
         return None
     return jsonify(error="Authentification administrateur requise"), 401
 

@@ -180,6 +180,7 @@ class GuiHelperArgumentsTest(unittest.TestCase):
         ),
         ("reset-password", None, ["--confirm", "--generate"]),
         ("reset-password", None, ["--confirm", "--password-stdin"]),
+        ("reset-suite-admin", None, ["--confirm", "--generate"]),
         ("install", None, []),
         ("bootstrap", None, []),
         ("update", None, []),

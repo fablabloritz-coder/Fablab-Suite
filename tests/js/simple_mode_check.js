@@ -296,28 +296,28 @@ function lireVersions() {
 contexte.setSimpleChannelsFromStatus({
   stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
   beta_commit: "4f2a9c1", beta_date: "2026-12-11", beta_installed: true,
-  beta_containers: 0, beta_ahead: 0, stable_ahead: 1,
+  beta_containers: 0, beta_local_seulement: 0, stable_local_seulement: 1,
 });
 scenarios.versionsStable = lireVersions();
 
 contexte.setSimpleChannelsFromStatus({
   stable_commit: "0f0fa3d", stable_date: "2026-12-09", stable_installed: true,
   beta_commit: "4f2a9c1", beta_date: "2026-12-12", beta_installed: true,
-  beta_containers: 2, beta_ahead: 3, stable_ahead: 0,
+  beta_containers: 2, beta_local_seulement: 3, stable_local_seulement: 0,
 });
 scenarios.versionsBeta = lireVersions();
 
 contexte.setSimpleChannelsFromStatus({
   stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
   beta_commit: "0f0fa3d", beta_date: "2026-12-12", beta_installed: true,
-  beta_containers: 0, beta_ahead: 0, stable_ahead: 0,
+  beta_containers: 0, beta_local_seulement: 0, stable_local_seulement: 0,
 });
 scenarios.versionsIdentiques = lireVersions();
 
 contexte.setSimpleChannelsFromStatus({
   stable_commit: "0f0fa3d", stable_date: "2026-12-12", stable_installed: true,
   beta_commit: "", beta_date: "", beta_installed: false,
-  beta_containers: 0, beta_ahead: 0, stable_ahead: 0,
+  beta_containers: 0, beta_local_seulement: 0, stable_local_seulement: 0,
 });
 scenarios.versionsSansBeta = lireVersions();
 

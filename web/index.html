@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.37 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.52 &middot; 14/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -50,7 +50,13 @@
             <span class="first-run-choice-sub">Un guide t'accompagne pas à pas.</span>
           </button>
         </div>
-        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée.</p>
+        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée : dans le menu de gauche, en bas, « Premier écran ».</p>
+        <!-- Après un oubli : résultat côté serveur, puis clé du poste encore là. -->
+        <p class="first-run-key d-none" id="firstRunForgetNote" role="status"></p>
+        <p class="first-run-key d-none" id="firstRunKeyNote" role="status"></p>
+        <div class="first-run-actions">
+          <button type="button" class="first-run-link d-none" id="firstRunChoiceClose">Retour à l'interface avancée</button>
+        </div>
       </section>
 
       <!-- 2. Connexion à un serveur existant. -->
@@ -79,18 +85,19 @@
 
           <fieldset class="first-run-auth">
             <legend>Connexion</legend>
-            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH <span class="first-run-tag">recommandé</span></label>
+            <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthKey" value="key"> Clé SSH</label>
             <label class="first-run-radio"><input type="radio" name="firstRunAuth" id="firstRunAuthPassword" value="password" checked> Mot de passe</label>
+            <p class="first-run-auth-note">Le mot de passe sert une seule fois. Ensuite, la fenêtre crée sa propre clé pour ce poste : tu n'as plus rien à taper.</p>
           </fieldset>
           <div class="first-run-field d-none" id="firstRunKeyRow">
             <label for="firstRunKeyPath">Fichier de la clé privée</label>
             <input type="text" id="firstRunKeyPath" placeholder="C:\Users\toi\.ssh\id_ed25519" spellcheck="false">
-            <small>Ton fichier de clé privée, sur ce poste.</small>
+            <small>Seulement si tu as déjà une clé sur ce poste. Sinon, laisse « Mot de passe » : la clé sera créée toute seule. Exemple de chemin : <code>C:\Users\toi\.ssh\id_ed25519</code>.</small>
           </div>
           <div class="first-run-field" id="firstRunPasswordRow">
             <label for="firstRunPassword">Mot de passe</label>
             <input type="password" id="firstRunPassword" autocomplete="off">
-            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. Pour ne plus le ressaisir, utilise une clé SSH.</small>
+            <small><strong>Le mot de passe n'est jamais enregistré sur ce poste.</strong> Il sert seulement à ouvrir la session. C'est normal : la clé sera posée automatiquement.</small>
           </div>
 
           <div class="first-run-error d-none" id="firstRunError" role="alert"></div>
@@ -149,6 +156,42 @@
         <div class="first-run-actions">
           <button type="button" class="btn btn-primary first-run-submit" id="firstRunTutorialContinue">C'est fait, je continue</button>
           <button type="button" class="first-run-link" id="firstRunTutorialBack">Retour</button>
+          <!-- Affiché seulement quand le guide est rouvert depuis l'interface
+               avancée : on revient alors à l'interface avancée, sans rien effacer. -->
+          <button type="button" class="first-run-link d-none" id="firstRunTutorialClose">Retour à l'interface avancée</button>
+        </div>
+      </section>
+
+      <!-- Gestion du serveur enregistré, ouverte depuis l'interface avancée :
+           revoir le guide, ou oublier le serveur et revenir au choix initial. -->
+      <section class="first-run-view d-none" id="firstRunServer">
+        <p class="first-run-eyebrow">Premier écran</p>
+        <h1 class="first-run-title">Changer de serveur</h1>
+        <p class="first-run-lead">Serveur enregistré sur ce poste : <strong id="firstRunServerAddress">adresse inconnue</strong>.</p>
+        <p class="first-run-lead">Tu peux revoir le guide pour préparer une machine, ou oublier le serveur enregistré et revenir au choix du premier lancement.</p>
+        <div class="first-run-actions">
+          <button type="button" class="btn btn-outline-secondary first-run-submit" id="firstRunGuide">Revoir le guide « Je n'en ai pas encore »</button>
+          <button type="button" class="btn btn-outline-danger first-run-submit" id="firstRunForget">Oublier ce serveur</button>
+        </div>
+
+        <!-- Confirmation : ce qui est effacé, ce qui reste. -->
+        <div class="first-run-error first-run-confirm d-none" id="firstRunForgetConfirm" role="alert">
+          <strong class="first-run-error-title">Oublier ce serveur ?</strong>
+          <div>Ce poste effacera l'hôte, l'identifiant, le port et le chemin de la clé SSH enregistrés. Un mot de passe n'est jamais enregistré ici.</div>
+          <div class="first-run-error-action">À faire : confirme seulement si tu veux revenir au premier écran. Les données du serveur ne sont pas touchées. Les journaux locaux sont gardés.</div>
+          <label class="first-run-radio first-run-forget-key"><input type="checkbox" id="firstRunForgetKey"> Retirer aussi ma clé de ce serveur</label>
+          <div class="first-run-confirm-cases">
+            <p>Sans cette case : le serveur garde l'accès par clé de ce poste. La reconnexion marche sans rien retaper.</p>
+            <p>Avec cette case : le serveur ne garde plus cet accès. Il faudra remettre la clé, ou se connecter avec un mot de passe.</p>
+          </div>
+          <div class="first-run-actions">
+            <button type="button" class="btn btn-danger btn-sm" id="firstRunForgetConfirmOk">Oublier ce serveur</button>
+            <button type="button" class="first-run-link" id="firstRunForgetCancel">Annuler</button>
+          </div>
+        </div>
+
+        <div class="first-run-actions">
+          <button type="button" class="first-run-link" id="firstRunServerClose">Retour à l'interface avancée</button>
         </div>
       </section>
 
@@ -177,7 +220,8 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.37 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.52 &middot; 14/12/2026</span>
+        <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
 
@@ -194,6 +238,19 @@
         <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
         <p class="simple-gap" id="simpleGap"></p>
         <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
+      <!-- Connexion au serveur en mode simple : l'adresse et la clé du poste
+           sont visibles sans passer par le mode avancé. Le bouton ouvre le
+           même écran de connexion, déjà rempli, mot de passe vide. -->
+      <section class="simple-conn" id="simpleConnection" aria-labelledby="simpleConnectionTitle">
+        <div class="simple-conn-head">
+          <h2 class="simple-conn-title" id="simpleConnectionTitle">Connexion au serveur</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="simpleConnectionOpen">Se connecter</button>
+        </div>
+        <p class="simple-conn-line" id="simpleConnectionHost">Aucun serveur enregistré.</p>
+        <p class="simple-conn-key" id="simpleConnectionKey"></p>
+        <p class="simple-conn-state" id="simpleConnectionState" role="status"></p>
       </section>
 
       <!-- Le moteur de vérification : un problème principal, les autres en
@@ -286,7 +343,9 @@
           <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
           <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
           <p class="simple-status-extra" id="simpleStatusExtra"></p>
+          <p class="simple-status-conn" id="simpleConnState" role="status"></p>
           <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
+          <button type="button" class="simple-status-action d-none" id="simpleConnRetry">Se reconnecter</button>
         </div>
       </section>
 
@@ -299,6 +358,28 @@
         <div class="simple-shortcut-actions">
           <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
           <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
+        </div>
+      </section>
+
+      <!-- Compte admin partage : un seul geste pour les cinq apps. Le mot de
+           passe s'affiche une fois, dans une zone selectionnable (aucun
+           presse-papiers JavaScript). -->
+      <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleSimple">
+        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte admin</h2>
+        <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
+        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
+        <p class="suite-admin-note" data-suite-admin-note></p>
+        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
+        <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
+        <div class="suite-admin-password d-none" data-suite-admin-password>
+          <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
+          <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
+          <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+        </div>
+        <div class="suite-admin-output d-none" data-suite-admin-output>
+          <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
+          <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
+          <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
         </div>
       </section>
 
@@ -460,7 +541,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.37</span>
+        <span class="badge bg-accent ms-auto">v2.52</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -478,6 +559,9 @@
       <!-- Bascule visible aussi depuis l'interface avancée : décocher ramène au
            mode simple, sans rien retirer du menu ni des vues. -->
       <div class="sidebar-foot">
+        <!-- Retour au premier écran depuis l'interface avancée : revoir le
+             guide, ou oublier le serveur enregistré. Rien n'est effacé ici. -->
+        <button type="button" class="sidebar-first-run" id="sidebarPremierEcran">Premier écran</button>
         <label class="sidebar-advanced" for="sidebarAdvanced">
           <input type="checkbox" id="sidebarAdvanced" checked>
           <span>Interface avanc&eacute;e</span>
@@ -516,6 +600,26 @@
               <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" data-health-action="configure-domaine" data-help="Ouvre la fenetre de configuration sur le champ « Domaine public des applications » et place le curseur dedans. Le domaine regle les adresses https:// des cinq applications.">Domaine public</button>
             </div>
           </div>
+
+          <!-- Compte admin partage : meme carte qu'en mode simple. -->
+          <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleAdvanced">
+            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte admin</h2>
+            <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
+        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
+            <p class="suite-admin-note" data-suite-admin-note></p>
+            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
+            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
+            <div class="suite-admin-password d-none" data-suite-admin-password>
+              <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
+              <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
+              <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+            </div>
+            <div class="suite-admin-output d-none" data-suite-admin-output>
+              <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
+              <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
+              <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
+            </div>
+          </section>
 
           <div class="stat-grid">
             <div class="stat-card">
@@ -627,6 +731,49 @@
 
               <div class="maintenance-footer">
                 Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
+              </div>
+            </div>
+          </div>
+
+          <!-- Postes de comptoir (mode avance uniquement) -->
+          <div class="card card-dark mb-3" id="posteCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F5A5; Postes de comptoir</small>
+              <span class="badge maintenance-badge">AVANC&Eacute;</span>
+              <span class="small text-muted ms-auto" id="posteLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="posteRefresh" data-help="Lit le registre des postes de comptoir dans le dossier comptoir de l'installation. Aucune action n'est lancee.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note mt-1" id="posteIntro">
+                Un poste de comptoir est un ordinateur partag&eacute; qui ouvre Fabtrack et PretGo sans mot de passe&nbsp;; la personne qui agit se d&eacute;clare en un clic.
+              </p>
+              <p class="maintenance-note" id="posteHonesty">
+                La personne d&eacute;clar&eacute;e sur un poste n'est pas prouv&eacute;e&nbsp;: elle dit qui elle est.
+              </p>
+
+              <div class="row g-2 align-items-end mt-1">
+                <div class="col-12 col-lg-5">
+                  <label class="maintenance-stat-label" for="posteNom">Nom du poste</label>
+                  <input class="form-control form-control-sm" id="posteNom" type="text" maxlength="60"
+                         placeholder="Comptoir pr&ecirc;ts, Comptoir atelier&hellip;" autocomplete="off">
+                </div>
+                <div class="col-12 col-lg-3">
+                  <button class="btn btn-outline-primary btn-sm w-100" type="button" id="posteAdd"
+                          data-help="D&eacute;clare ce nom comme poste de comptoir, avec un secret propre. Les liens d'activation s'ouvrent une fois sur le navigateur du poste.">Enregistrer le poste</button>
+                </div>
+              </div>
+              <div class="small text-danger mt-1" id="posteError" role="status"></div>
+
+              <table class="table table-sm maintenance-table mt-2 mb-0">
+                <thead>
+                  <tr><th>Nom</th><th>&Eacute;tat</th><th>Cr&eacute;&eacute; par</th><th>Liens d'activation</th><th></th></tr>
+                </thead>
+                <tbody id="posteRows">
+                  <tr><td colspan="5" class="text-muted">Non lu.</td></tr>
+                </tbody>
+              </table>
+              <div class="maintenance-note mt-2">
+                Un poste r&eacute;voqu&eacute; perd l'acc&egrave;s &agrave; la requ&ecirc;te suivante. Le panneau admin et les actions irr&eacute;versibles demandent toujours une connexion.
               </div>
             </div>
           </div>

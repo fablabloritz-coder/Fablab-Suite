@@ -611,7 +611,7 @@ Chaque application possède **un compte d'administration**, avec les mêmes iden
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes (admin/technicien) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes en base avec un rôle unique `admin` (migration 18 : les anciens comptes techniciens deviennent administrateurs) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
 
 ### Mot de passe administrateur oublié
 
@@ -658,6 +658,36 @@ de passe, jeton CSRF ni corps de formulaire n'est écrit.
 
 FabInventory possède déjà son propre journal d'audit en base SQLite, visible
 dans son administration ; il conserve ce mécanisme.
+
+## Postes de comptoir
+
+Un poste de comptoir est un ordinateur partagé (comptoir des prêts, poste
+atelier). Déclaré une fois depuis le centre de contrôle, il ouvre Fabtrack et
+PretGo sans mot de passe : la personne qui agit se déclare sur le poste.
+
+- **Carte « Postes de comptoir »** du centre de contrôle, en mode avancé
+  seulement : lister, enregistrer (« Comptoir prêts »), révoquer. Elle donne un
+  lien d'activation par application (Fabtrack `:5555`, PretGo `:5000`) et dit
+  clairement que la personne déclarée n'est pas prouvée.
+- **Révocation immédiate** : le poste perd l'accès à la requête suivante, sans
+  redémarrage.
+- **Le poste n'est pas un compte** : il ne crée pas de session administrateur.
+  Le panneau admin, les suppressions et les réglages demandent toujours une
+  connexion ; `FABSUITE_SESSION_IDLE_MINUTES` (120 min) ne concerne que ces
+  comptes.
+- **Registre** : `comptoir/postes.json`, écrit par `comptoir_admin.py`, monté en
+  lecture seule dans Fabtrack et PretGo (`FABSUITE_COMPTOIR_PATH`, défaut
+  `./comptoir`). Il est inclus dans les sauvegardes.
+- **Droits** : `comptoir_admin.py` écrit le registre en `0600` dans un dossier
+  `0700` : il contient les secrets des postes. Les conteneurs Fabtrack et
+  PretGo tournent sous l'utilisateur `app`, qui n'est pas celui qui écrit ;
+  leur point d'entrée (root) dépose donc une copie privée en mémoire (`0700`,
+  fichier `0600`), rafraîchie en une seconde quand le registre change. Le
+  fichier du serveur reste lisible par le seul opérateur, et la révocation
+  reste la parade.
+
+Le contrat complet (cookies, portée, limites) est dans
+[`docs/IDENTITY.md`](docs/IDENTITY.md) §6.
 
 ## Tests et intégration continue
 
@@ -834,6 +864,14 @@ saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête
 À l'expiration, la connexion revient avec le message « Session expirée après inactivité.
 Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
 une activité.
+
+En **administration locale** (sans SSO), les cinq applications partagent un cookie admin signé,
+activé par `FABSUITE_SESSION_SECRET` (généré par `fabsuite-ubuntu.sh`, secret propre à la bêta) :
+une connexion ouvre les cinq, une déconnexion les ferme toutes, et la carte « Compte admin »
+révoque les sessions partout. Le cookie dure au plus `FABSUITE_SHARED_SESSION_HOURS` (12 h, `0`
+pour désactiver) et expire après 120 minutes d'inactivité. Au niveau 3 (un nom par application),
+`FABSUITE_SHARED_SESSION_DOMAIN` (déduit de `FABSUITE_DOMAINE`) couvre les cinq noms. Sans la
+variable, chaque application garde son cookie. Voir `SECURITY.md`, « Session admin partagée ».
 
 Les **réglages d'administration** ont leur propre verrou : y entrer redemande le mot de passe, et
 ce déverrouillage expire après **30 minutes** (`FABSUITE_ADMIN_UNLOCK_MINUTES`, `0` pour
