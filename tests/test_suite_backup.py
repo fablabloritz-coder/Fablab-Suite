@@ -5441,6 +5441,54 @@ class CopieRestaurationTest(unittest.TestCase):
             verification.warnings,
         )
 
+    def test_snapshot_ignore_une_copie_avec_suffixe_de_collision(self):
+        (self.source / "admin_auth.json.bak-20261213-101010-2").write_bytes(
+            b"SQLite format 3\x00" + b"\xff" * 64
+        )
+
+        resultat = suite_backup.creer_snapshot(
+            [suite_backup.Source("Fabtrack", "data", self.source)], self.dest
+        )
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        with tarfile.open(resultat.directory / "Fabtrack-data.tgz", "r:gz") as tar:
+            noms = {membre.name for membre in tar}
+        self.assertFalse(any(".bak-" in nom for nom in noms), noms)
+
+    def test_snapshot_garde_un_fichier_de_donnees_au_nom_proche(self):
+        (self.source / "notes.bak-important.txt").write_text(
+            "piece jointe\n", encoding="utf-8"
+        )
+
+        resultat = suite_backup.creer_snapshot(
+            [suite_backup.Source("Fabtrack", "data", self.source)], self.dest
+        )
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        with tarfile.open(resultat.directory / "Fabtrack-data.tgz", "r:gz") as tar:
+            noms = {membre.name for membre in tar}
+        self.assertIn("Fabtrack/data/notes.bak-important.txt", noms)
+
+    @unittest.skipIf(os.name == "nt", "chmod 000 sans effet sous Windows")
+    def test_fichier_illisible_hors_copie_bak_reste_une_erreur(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("root lit les fichiers 0000")
+        illisible = self.source / "donnees.txt"
+        illisible.write_text("contenu\n", encoding="utf-8")
+        illisible.chmod(0)
+        try:
+            resultat = suite_backup.creer_snapshot(
+                [suite_backup.Source("Fabtrack", "data", self.source)], self.dest
+            )
+        finally:
+            illisible.chmod(0o600)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertTrue(
+            any("donnees.txt" in erreur for erreur in resultat.errors),
+            resultat.errors,
+        )
+
     def test_reset_rend_la_copie_bak_au_proprietaire_et_le_dit(self):
         data = self.root / "data"
         data.mkdir()

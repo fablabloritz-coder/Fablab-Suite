@@ -87,7 +87,7 @@ créent pas une deuxième suite. Le verrou serveur est libéré par le noyau.
 # pendant l'installation
 sudo reboot
 # après le retour :
-cd /srv/fablab-suite && NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh install
+cd ~/fablab-suite && NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh install
 ```
 
 ## 5. Deux personnes installent en même temps, ou double clic
@@ -102,7 +102,7 @@ fenêtre, le deuxième clic est déjà refusé par « Action en cours ».
 **Reproduire.** Deux terminaux sur le serveur :
 
 ```bash
-cd /srv/fablab-suite
+cd ~/fablab-suite
 NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh update &
 NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh update
 # le second doit sortir avec le code 2 et le message « deja en cours »
@@ -130,10 +130,10 @@ sudo systemctl restart ssh
 
 ## 7. Une application tombe en boucle
 
-**À l'écran.** « Fabtrack ne répond pas. » Le bandeau propose un redémarrage
-avec accord. Après une tentative qui ne suffit pas, il dit que la réparation a
-déjà été tentée, propose **Revérifier** et renvoie au mode avancé. Il ne
-redémarre pas l'application une deuxième fois tout seul.
+**À l'écran.** « L'application Fabtrack ne répond plus. » Le bandeau propose un
+redémarrage avec accord. Après une tentative qui ne suffit pas, il dit que la
+réparation a déjà été tentée, propose **Revérifier** et renvoie au mode
+avancé. Il ne redémarre pas l'application une deuxième fois tout seul.
 
 **Que faire.** Regarder le journal de l'application dans le mode avancé,
 corriger la cause, puis **Revérifier**.
@@ -141,7 +141,7 @@ corriger la cause, puis **Revérifier**.
 **Reproduire.**
 
 ```bash
-for i in $(seq 10); do docker kill fabsuite-fabtrack-1; sleep 2; done
+for i in $(seq 10); do docker kill fabtrack; sleep 2; done   # fabtrack-beta sur la beta
 ```
 
 ## 8. La sauvegarde tombe sur un disque plein
@@ -156,10 +156,10 @@ la dernière bonne sauvegarde est toujours listée.
 **Reproduire.** Remplir le disque de sauvegarde pendant l'écriture :
 
 ```bash
-df -h /home/fablab/backups
-sudo fallocate -l 20G /home/fablab/backups/remplissage || true
-cd /srv/fablab-suite && ./fabsuite-ubuntu.sh backup
-sudo rm -f /home/fablab/backups/remplissage
+df -h ~/backup-fabsuite
+sudo fallocate -l 20G ~/backup-fabsuite/remplissage || true
+cd ~/fablab-suite && ./fabsuite-ubuntu.sh backup
+sudo rm -f ~/backup-fabsuite/remplissage
 ./fabsuite-ubuntu.sh backup
 ```
 
