@@ -214,7 +214,10 @@ from fabsuite_core.auth import (  # noqa: E402
     mark_draft_saved,
     mark_shared_session,
     note_shared_session_version,
+    password_policy_error,
+    sso_enabled,
 )
+from fabsuite_core import suite_password  # noqa: E402
 
 init_proxy_support(app)
 
@@ -2850,15 +2853,34 @@ def admin_unlock():
     return redirect(url_for("admin_settings"))
 
 
+def _suite_echanges(result, password):
+    """Liste lisible des applications en échec et garde la reprise possible."""
+    echecs = [
+        {
+            "label": suite_password.app_label(echec.get("app")),
+            "cause": echec.get("cause") or "cause inconnue",
+        }
+        for echec in (result or {}).get("failed") or []
+    ]
+    session["fabsuite_retry"] = {
+        "apps": [echec.get("app") for echec in (result or {}).get("failed") or []],
+        "hash": hashlib.sha256((password or "").encode("utf-8")).hexdigest(),
+        "at": time.time(),
+    }
+    return echecs
+
+
 @app.route("/admin/settings", methods=["GET", "POST"])
 @admin_required
 def admin_settings():
     db = get_db()
     error = None
+    suite_failed = []
     if request.method == "POST":
         old_password = request.form.get("old_password") or ""
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
+        suite_retry = request.form.get("suite_retry") == "1"
         user_id = session.get('admin_user_id')
         if user_id is None and session.get("fabsuite_shared_admin"):
             # Session venue du cookie commun : aucun identifiant local. Le
@@ -2869,49 +2891,117 @@ def admin_settings():
             ).fetchone()
             user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
+        retry = session.get("fabsuite_retry") or {}
         if not user or not check_password_hash(user['password_hash'], old_password):
             error = "Mot de passe actuel incorrect."
         elif new_password != confirm:
             error = "Les mots de passe ne correspondent pas."
-        elif len(new_password) < MIN_PASSWORD_LENGTH:
-            error = f"Le mot de passe doit faire au moins {MIN_PASSWORD_LENGTH} caractères."
+        elif user["username"] == DEFAULT_ADMIN_USERNAME:
+            # Compte admin de la suite : une seule écriture pour les cinq.
+            if suite_retry:
+                age = time.time() - float(retry.get("at") or 0)
+                empreinte = hashlib.sha256(
+                    (new_password or "").encode("utf-8")
+                ).hexdigest()
+                if not retry.get("apps") or age > 900:
+                    error = (
+                        "La reprise a expiré. Recommence le changement de mot "
+                        "de passe depuis le début."
+                    )
+                    session.pop("fabsuite_retry", None)
+                elif empreinte != retry.get("hash"):
+                    error = "Tape exactement le mot de passe que tu viens de choisir."
+                else:
+                    result = suite_password.change_admin_password(
+                        apps=retry.get("apps"), password=new_password
+                    )
+                    if result.get("ok"):
+                        session["auth_epoch"] = _auth_epoch(db)
+                        session.pop("force_password_change", None)
+                        session.pop("must_change_password", None)
+                        session["admin_unlocked_at"] = time.time()
+                        session.pop("fabsuite_retry", None)
+                        note_shared_session_version(
+                            "fabinventory", session["auth_epoch"]
+                        )
+                        flash(
+                            "✅ Mot de passe enregistré. Les sessions ouvertes "
+                            "sur les cinq applications sont fermées.",
+                            "success",
+                        )
+                        return redirect(url_for('admin_dashboard'))
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
+            else:
+                problem = password_policy_error(new_password, old_password)
+                if problem:
+                    error = problem
+                else:
+                    result = suite_password.change_admin_password(
+                        password=new_password
+                    )
+                    if result.get("ok"):
+                        session["auth_epoch"] = _auth_epoch(db)
+                        session.pop("force_password_change", None)
+                        session.pop("must_change_password", None)
+                        session["admin_unlocked_at"] = time.time()
+                        session.pop("fabsuite_retry", None)
+                        note_shared_session_version(
+                            "fabinventory", session["auth_epoch"]
+                        )
+                        _audit(
+                            db,
+                            "settings",
+                            "utilisateur",
+                            user_id,
+                            session.get("admin_username") or "",
+                            "Mot de passe partagé écrit sur les cinq applications",
+                        )
+                        db.commit()
+                        flash(
+                            "✅ Mot de passe enregistré. Les sessions ouvertes "
+                            "sur les cinq applications sont fermées.",
+                            "success",
+                        )
+                        return redirect(url_for('admin_dashboard'))
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
         else:
-            db.execute(
-                "UPDATE admin_users SET password_hash=? WHERE id=?",
-                (generate_password_hash(new_password), user_id)
-            )
-            new_epoch = _bump_auth_epoch(db)
-            # Le drapeau ne concerne que le compte seede `admin` : un autre
-            # administrateur ne doit pas pouvoir lever l'obligation en changeant
-            # son propre mot de passe.
-            if session.get("admin_username") == DEFAULT_ADMIN_USERNAME:
+            problem = password_policy_error(new_password, old_password)
+            if problem:
+                error = problem
+            else:
                 db.execute(
-                    "INSERT OR REPLACE INTO app_meta (key, value) "
-                    "VALUES ('admin_password_is_default', '0')"
+                    "UPDATE admin_users SET password_hash=? WHERE id=?",
+                    (generate_password_hash(new_password), user_id)
                 )
-            _audit(
-                db,
-                "settings",
-                "utilisateur",
-                user_id,
-                session.get("admin_username") or "",
-                "Mot de passe modifié",
-            )
-            db.commit()
-            session['auth_epoch'] = new_epoch
-            session['admin_user_id'] = user_id
-            # La ressaisie du mot de passe ouvre aussi la zone des reglages.
-            session["admin_unlocked_at"] = time.time()
-            session.pop("force_password_change", None)
-            session.pop("must_change_password", None)
-            note_shared_session_version("fabinventory", new_epoch)
-            flash("Mot de passe modifié.", "success")
-            return redirect(url_for('admin_dashboard'))
+                new_epoch = _bump_auth_epoch(db)
+                _audit(
+                    db,
+                    "settings",
+                    "utilisateur",
+                    user_id,
+                    session.get("admin_username") or "",
+                    "Mot de passe modifié",
+                )
+                db.commit()
+                session['auth_epoch'] = new_epoch
+                session['admin_user_id'] = user_id
+                # La ressaisie du mot de passe ouvre aussi la zone des reglages.
+                session["admin_unlocked_at"] = time.time()
+                session.pop("force_password_change", None)
+                session.pop("must_change_password", None)
+                note_shared_session_version("fabinventory", new_epoch)
+                flash("Mot de passe modifié.", "success")
+                return redirect(url_for('admin_dashboard'))
     return render_template(
         "admin/settings.html",
         error=error,
         admin_user=_get_admin_user(),
         must_change_password=bool(session.get("force_password_change")),
+        suite_failed=suite_failed,
+        suite_note=not sso_enabled(),
+        sso_active=sso_enabled(),
     )
 
 

@@ -44,6 +44,38 @@ SCRYPT_N = 32768
 SCRYPT_R = 8
 SCRYPT_P = 1
 
+DEFAULT_ADMIN_PASSWORD = "1234"
+# Meme liste que les cinq applications (`fabsuite_core/auth.py`) : un mot de
+# passe refuse par l'ecran doit aussi etre refuse par le CLI et l'agent.
+COMMON_WEAK_PASSWORDS = frozenset(
+    {
+        "1234",
+        "12345",
+        "123456",
+        "1234567",
+        "12345678",
+        "000000",
+        "111111",
+        "abc123",
+        "admin",
+        "admin123",
+        "admin1234",
+        "azerty",
+        "changeme",
+        "fabsuite",
+        "letmein",
+        "motdepasse",
+        "password",
+        "password1",
+        "qwerty",
+        "welcome",
+    }
+)
+WEAK_PASSWORD_MESSAGE = (
+    "Ce mot de passe est trop simple. Choisis une phrase que tu es seul a "
+    "connaitre, avec plusieurs mots."
+)
+
 APP_NAMES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 APP_DIRS = {
     "fabhome": "FabHome",
@@ -94,15 +126,30 @@ def _app_path(root, app, data_dir=None):
 
 # ── Hachage compatible werkzeug (scrypt) ─────────────────────────────────────
 
-def hash_password(password):
-    """Produit ``scrypt:32768:8:1$<salt>$<hash>``, format vérifié par Werkzeug."""
+def password_error(password):
+    """Regle unique des cinq applications, ou None si le mot de passe convient."""
     if not password:
-        raise AdminCliError("Le mot de passe ne peut pas être vide.")
+        return "Le mot de passe ne peut pas etre vide."
     if len(password) < MIN_PASSWORD_LENGTH:
-        raise AdminCliError(
+        return (
             f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} "
             "caracteres."
         )
+    if password == DEFAULT_ADMIN_PASSWORD:
+        return "Choisis un mot de passe different de 1234."
+    if password.strip().lower() in COMMON_WEAK_PASSWORDS:
+        return WEAK_PASSWORD_MESSAGE
+    return None
+
+
+def hash_password(password):
+    """Produit ``scrypt:32768:8:1$<salt>$<hash>``, format vérifié par Werkzeug.
+
+    Le hachage ne juge pas le mot de passe : la règle est appliquée avant
+    toute écriture, dans ``_run_reset`` et par les cinq applications.
+    """
+    if not password:
+        raise AdminCliError("Le mot de passe ne peut pas etre vide.")
     salt = "".join(secrets.choice(SALT_CHARS) for _ in range(SALT_LENGTH))
     hashed = hashlib.scrypt(
         password.encode("utf-8"),
@@ -118,6 +165,47 @@ def hash_password(password):
 def generate_password():
     """Mot de passe aléatoire URL-safe, affiché une seule fois."""
     return secrets.token_urlsafe(18)
+
+
+def verify_hash(stored, password):
+    """Verifie un hash werkzeug sans dependre de Flask ni de Werkzeug.
+
+    Formats acceptes : ``scrypt`` et ``pbkdf2``, ceux que Werkzeug ecrit. Un
+    hash inconnu est dit invalide, jamais accepte par defaut.
+    """
+    if not isinstance(stored, str) or not password:
+        return False
+    try:
+        methode, separateur, reste = stored.partition("$")
+        if not separateur:
+            return False
+        # Format werkzeug : « scrypt:N:r:p$sel$hash » (deux champs apres le
+        # prefixe), « pbkdf2:algo:iterations$sel$hash ».
+        sel, separateur, attendu = reste.partition("$")
+        if not separateur:
+            return False
+        brut = password.encode("utf-8")
+        if methode.startswith("scrypt:"):
+            n, r, p = (int(valeur) for valeur in methode.split(":")[1:4])
+            calcule = hashlib.scrypt(
+                brut,
+                salt=sel.encode("utf-8"),
+                n=n,
+                r=r,
+                p=p,
+                maxmem=132 * n * r * p,
+            ).hex()
+        elif methode.startswith("pbkdf2:"):
+            algorithme, _, iterations = methode.partition(":")
+            nom = algorithme.split(":", 1)[1] or "sha256"
+            calcule = hashlib.pbkdf2_hmac(
+                nom, brut, sel.encode("utf-8"), int(iterations)
+            ).hex()
+        else:
+            return False
+    except (ValueError, TypeError):
+        return False
+    return secrets.compare_digest(calcule, attendu)
 
 
 # ── Lecture / écriture ───────────────────────────────────────────────────────
@@ -681,6 +769,100 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         connection.close()
 
 
+# ── Relecture sans écriture ────────────────────────────────────────────────
+
+def _verify_json(path, password):
+    data = _read_json(path)
+    if data is None:
+        raise AdminCliError(f"{path} : compte administrateur absent.")
+    return verify_hash(data.get("password_hash"), password)
+
+
+def _verify_fabinventory(path, password, wait):
+    if not path.is_file():
+        raise AdminCliError(f"{path} : base FabInventory introuvable.")
+    try:
+        connection = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, timeout=max(0.5, float(wait or 5))
+        )
+        connection.row_factory = sqlite3.Row
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory non accessible : {path}. "
+            + _permission_message(path.parent, exc)
+        ) from None
+    try:
+        row = connection.execute(
+            "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+        ).fetchone()
+        if not row:
+            raise AdminCliError(f"{path} : compte admin absent de la base.")
+        return verify_hash(row["password_hash"], password)
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory illisible : {path} ({exc}). "
+            "Ferme FabInventory, puis reessaie."
+        ) from None
+    finally:
+        connection.close()
+
+
+def _run_verify(args):
+    """Relit les cinq comptes et dit lequel accepte le mot de passe.
+
+    Aucune ecriture : ni sauvegarde, ni version de session, ni audit. C'est
+    la preuve demandee apres un changement : les cinq acceptent, ou la liste
+    exacte des applications qui refusent.
+    """
+    if not args.password_stdin:
+        raise AdminCliError("auth verify lit le mot de passe avec --password-stdin.")
+    dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
+    if dirs and args.data_dir:
+        raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
+    apps = _parse_apps(args.app)
+    if dirs:
+        missing = [
+            app for app in apps if app != "fabinventory" and app not in dirs
+        ]
+        if missing:
+            raise AdminCliError(
+                "dossier de donnees non fourni (--data-dirs) pour "
+                + ", ".join(missing)
+                + "."
+            )
+    password = _read_stdin_password()
+    root = _root(args.root)
+    results = []
+    errors = []
+    for app in apps:
+        try:
+            if app == "fabinventory":
+                ok = _verify_fabinventory(_fabinventory_path(root), password, args.wait)
+                path = _fabinventory_path(root)
+            else:
+                path = _auth_path(root, app, dirs.get(app, args.data_dir))
+                ok = _verify_json(path, password)
+            results.append(
+                {"app": app, "ok": bool(ok), "path": str(path), "error": ""}
+            )
+        except (AdminCliError, OSError, sqlite3.Error) as exc:
+            errors.append({"app": app, "error": str(exc)})
+    if args.json:
+        print(
+            json.dumps(
+                {"results": results, "errors": errors}, ensure_ascii=False, indent=2
+            )
+        )
+    else:
+        for result in results:
+            etat = "OK" if result["ok"] else "REFUSE"
+            print(f"[{etat}] {result['app']} : {result['path']}")
+        for error in errors:
+            print(f"[ERREUR] {error['app']} : {error['error']}", file=sys.stderr)
+    refuse = any(not result["ok"] for result in results)
+    return 0 if not refuse and not errors else 1
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 def _add_common(parser):
@@ -701,6 +883,29 @@ def _add_common(parser):
     )
 
 
+def _parse_apps(value):
+    """« all », un nom, ou une liste « fabhome,pretgo » -> tuple d'applications."""
+    texte = str(value or "all").strip().lower()
+    if texte == "all":
+        return APP_NAMES
+    apps = []
+    for morceau in texte.split(","):
+        nom = morceau.strip()
+        if not nom:
+            continue
+        if nom not in APP_NAMES:
+            raise AdminCliError(
+                f"application inconnue : {nom!r} (attendu : "
+                + ", ".join(("all",) + APP_NAMES)
+                + ")."
+            )
+        if nom not in apps:
+            apps.append(nom)
+    if not apps:
+        raise AdminCliError("aucune application demandee.")
+    return tuple(apps)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="suite_admin.py",
@@ -712,11 +917,21 @@ def build_parser():
 
     status = actions.add_parser("status", help="État des comptes, sans secret.")
     _add_common(status)
-    status.add_argument("--app", choices=("all",) + APP_NAMES, default="all")
+    status.add_argument(
+        "--app",
+        default="all",
+        metavar="APP[,APP]",
+        help="Application, liste separee par des virgules, ou all (defaut).",
+    )
 
     reset = actions.add_parser("reset", help="Réinitialiser un compte admin.")
     _add_common(reset)
-    reset.add_argument("--app", choices=("all",) + APP_NAMES, required=True)
+    reset.add_argument(
+        "--app",
+        required=True,
+        metavar="APP[,APP]",
+        help="Application, liste « fabhome,pretgo », ou all.",
+    )
     reset.add_argument(
         "--generate",
         action="store_true",
@@ -776,6 +991,36 @@ def build_parser():
         action="store_true",
         help="Confirme --no-force-change.",
     )
+
+    verify = actions.add_parser(
+        "verify", help="Relire les comptes : disent-ils oui au meme mot de passe ?"
+    )
+    _add_common(verify)
+    verify.add_argument(
+        "--app",
+        default="all",
+        metavar="APP[,APP]",
+        help="Application, liste « fabhome,pretgo », ou all (defaut).",
+    )
+    verify.add_argument(
+        "--password-stdin",
+        action="store_true",
+        required=True,
+        help="Lire le mot de passe sur l'entree standard (jamais en argument).",
+    )
+    verify.add_argument(
+        "--data-dirs",
+        default="",
+        metavar="APP=DOSSIER,...",
+        help="Dossiers reels des applications JSON (meme format que reset).",
+    )
+    verify.add_argument(
+        "--wait",
+        type=float,
+        default=0,
+        metavar="SECONDES",
+        help="Attendre un eventuel verrou SQLite (FabInventory).",
+    )
     return parser
 
 
@@ -787,7 +1032,7 @@ def _run_status(args):
             "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
             "utilisez FABINVENTORY_DB_PATH."
         )
-    apps = APP_NAMES if args.app == "all" else (args.app,)
+    apps = _parse_apps(args.app)
     entries = [
         _status_entry(_root(args.root), app, args.data_dir) for app in apps
     ]
@@ -849,8 +1094,6 @@ def _run_reset(args):
     dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
     if dirs and args.data_dir:
         raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
-    if dirs and args.app != "all":
-        raise AdminCliError("--data-dirs exige --app all.")
     if args.data_dir:
         data_path = Path(args.data_dir).expanduser().resolve()
         if not data_path.is_dir():
@@ -860,7 +1103,7 @@ def _run_reset(args):
                 f"{data_path / AUTH_FILENAME} : compte administrateur introuvable."
             )
 
-    apps = APP_NAMES if args.app == "all" else (args.app,)
+    apps = _parse_apps(args.app)
     root = _root(args.root)
     password = None
     if not args.dry_run:
@@ -868,14 +1111,13 @@ def _run_reset(args):
             password = generate_password()
         else:
             password = _read_stdin_password()
-        if password and len(password) < MIN_PASSWORD_LENGTH:
-            # Avant toute ecriture : aucune sauvegarde, aucun fichier touche.
-            raise AdminCliError(
-                f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} "
-                "caracteres."
-            )
+        # Meme regle que les cinq applications, et avant toute ecriture :
+        # aucune sauvegarde, aucun fichier touche.
+        problem = password_error(password)
+        if problem:
+            raise AdminCliError(problem)
 
-    if args.app == "all" and not args.json and not args.dry_run:
+    if len(apps) > 1 and not args.json and not args.dry_run:
         print("Applications concernées : " + ", ".join(apps))
     results = []
     errors = []
@@ -948,6 +1190,8 @@ def main(argv=None):
     try:
         if args.auth_command == "status":
             return _run_status(args)
+        if args.auth_command == "verify":
+            return _run_verify(args)
         return _run_reset(args)
     except AdminCliError as exc:
         print(f"[ERREUR] {exc}", file=sys.stderr)

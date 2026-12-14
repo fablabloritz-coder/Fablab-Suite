@@ -310,15 +310,27 @@ class SharedSessionTests(unittest.TestCase):
     def test_changement_de_mot_de_passe_ne_force_pas_les_autres(self):
         """Une application dont le mot de passe est choisi ne le redemande pas."""
         client_a = self._login(self.a)
-        change = client_a.post(
+        # Agent simule : le changement porte la nouvelle version de l'app A.
+        # Le parcours complet des cinq apps a ses propres tests.
+        succes = {
+            "ok": True,
+            "results": [{"app": "appatest", "session_version": 1}],
+            "failed": [],
+            "error": "",
+        }
+        with patch(
+            "fabsuite_core.auth.suite_password.change_admin_password",
+            return_value=succes,
+        ):
+            change = client_a.post(
             "/admin/password",
             data={
                 "current_password": "1234",
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
-        )
-        self.assertEqual(change.status_code, 302)
+            )
+        self.assertEqual(change.status_code, 200)
         payload = self._payload(client_a)
         self.assertEqual(payload["v"]["appatest"], 1)
 

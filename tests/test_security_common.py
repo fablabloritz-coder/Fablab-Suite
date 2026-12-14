@@ -170,6 +170,9 @@ class SecurityCommonTests(unittest.TestCase):
         self.assertEqual(success.status_code, 302)
         self.assertIn("/admin/password", success.headers["Location"])
 
+        # Mode SSO : changement local sans l'agent des cinq applications.
+        os.environ["FABSUITE_OIDC_ENABLED"] = "1"
+        self.addCleanup(os.environ.pop, "FABSUITE_OIDC_ENABLED", None)
         password_token = self._page_token(client, "/admin/password")
         changed = client.post(
             "/admin/password",
@@ -180,7 +183,8 @@ class SecurityCommonTests(unittest.TestCase):
                 "confirm_password": "nouveaupass",
             },
         )
-        self.assertEqual(changed.status_code, 302)
+        self.assertEqual(changed.status_code, 200)
+        self.assertIn("Mot de passe enregistré", changed.get_data(as_text=True))
 
         settings_token = self._token(client)
         settings = client.post(

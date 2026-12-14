@@ -23,16 +23,18 @@ renvoient au fichier qui les porte.
 
 Deux précisions qui évitent les malentendus :
 
-- **« Compte administrateur commun » veut dire même contrat, pas un annuaire
-  partagé.** Les cinq applications utilisent le même compte de départ et la
-  même règle, mais chacune garde ses propres identifiants : un fichier
+- **« Compte administrateur commun » veut dire même contrat, un seul mot de
+  passe.** Les cinq applications gardent chacune leur stockage : un fichier
   `admin_auth.json` pour FabHome, Fabtrack, PretGo et FabBoard, la table
-  `admin_users` pour FabInventory. Chacune a aussi son cookie et sa clé de
-  signature : une connexion sur un port n'ouvre pas les autres. Il y a donc
-  cinq comptes, avec cinq mots de passe à changer. FabInventory est la seule
-  application qui sait créer plusieurs comptes locaux par personne, avec un
-  rôle administrateur ou technicien (`FabInventory/FabInventory/app.py`, page
-  `/admin/comptes`).
+  `admin_users` pour FabInventory. Un changement de mot de passe fait dans
+  n'importe laquelle des cinq applications — changement forcé de la première
+  connexion comme changement volontaire — écrit le même mot de passe dans les
+  cinq, puis relit les cinq comptes. Les sessions ouvertes sur les cinq
+  applications sont alors fermées. FabInventory est la seule application qui
+  sait créer plusieurs comptes locaux par personne, avec un rôle administrateur
+  ou technicien (`FabInventory/FabInventory/app.py`, page `/admin/comptes`) ;
+  ces comptes-là restent locaux. En mode SSO, le changement ne touche que le
+  compte de secours local de l'application où il est fait.
 - **Le SSO donne un compte par personne, avec un seul niveau.** Une identité
   doit appartenir au groupe administrateur ; hors de ce groupe elle est
   authentifiée puis refusée. Il n'existe pas de niveau « visiteur / staff /
@@ -46,9 +48,44 @@ Le mode n'est pas un réglage à choisir : il découle de la configuration OIDC 
 de la réponse du fournisseur (`fabsuite_core/sso_mode.py`). Sans configuration,
 l'état est `local` et le formulaire reste ouvert. Configuration complète et
 fournisseur qui répond : `sso`, le formulaire local est masqué. Fournisseur
-injoignable : `secours`, le formulaire revient avec un bandeau. La porte locale
-n'est jamais supprimée : c'est le secours le jour où le fournisseur tombe.
+injoignable : `secours`, le formulaire revient avec un bandeau. La porte locale n'est jamais supprimée : c'est le secours le jour où le fournisseur tombe.
 Détail : [`docs/IDENTITY.md`](IDENTITY.md) §4.
+
+### L'agent des mots de passe
+
+Un changement de mot de passe doit écrire cinq stockages, dont des fichiers
+appartenant à root sur le serveur. Aucune application web ne reçoit ce pouvoir :
+un service Compose dédié, `suite-admin`, tourne en root dans son conteneur et
+n'accepte qu'une action, « écrire le mot de passe des cinq applications ».
+
+- Il monte les cinq dossiers de données en écriture et `suite_admin.py` en
+  lecture seule : un seul écrivain, une seule version du code.
+- Il n'a aucune entrée réseau (`network_mode: none`). Les applications lui
+  parlent par une socket Unix locale, dans `./suite-admin/run/admin.sock`,
+  montée dans les cinq conteneurs (`FABSUITE_ADMIN_SOCKET`).
+- La socket et le jeton (`./suite-admin/run/token`) sont en 0600, propriétaire
+  fixé sur l'utilisateur des applications (lu sur les dossiers de données).
+  L'agent vérifie l'uid du pair et le jeton avant toute lecture, refuse une
+  action inconnue et n'accepte qu'une action à la fois.
+- Le mot de passe arrive par la socket, puis par l'entrée standard de
+  `suite_admin.py`. Il n'est jamais un argument de commande, jamais écrit dans
+  `audit.log`, jamais affiché dans un journal.
+- Après l'écriture, l'agent relit les cinq comptes (`auth verify`). Si une
+  application refuse le nouveau mot de passe, elle est nommée avec sa cause.
+
+L'agent est installé par `install`, `update`, `start` et `restart` :
+`./fabsuite-ubuntu.sh` lance `docker compose -f docker-compose.yml up -d
+suite-admin`. Le montage du dossier `./suite-admin` est ajouté aux cinq
+services Compose (racine et par application).
+
+**Mise à jour de la bêta** : le bouton de changement de mot de passe d'une
+application ne peut pas marcher avant que la bêta ait reçu le nouveau helper
+(version `2026-12-14-mot-de-passe-partage-v38`) et que les conteneurs aient été
+recréés. L'écran le dit lui-même : « L'agent des mots de passe n'est pas
+installé sur le serveur. » avec l'action « Ouvre le centre de contrôle, puis
+lance « Mettre à jour la suite » ». Le centre de contrôle affiche la même
+consigne sous la carte « Compte admin ». Aucun code technique n'est montré :
+la cause et l'action suffisent.
 
 ## 2. Comment on expose
 

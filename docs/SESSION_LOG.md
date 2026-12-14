@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-14 — Un seul mot de passe pour les cinq applications (GUI 2.49, helper v38)
+
+**Objectif** : en administration locale (sans SSO), un changement de mot de passe fait dans n'importe laquelle des cinq applications — changement forcé `must_change_password` comme changement volontaire — s'applique aux cinq d'un coup. Fin des cinq saisies et des mots de passe divergents.
+
+**Fait**
+- `suite_admin.py` reste le seul écrivain. Il accepte une liste d'applications (`--app fabhome,pretgo`), applique la même règle que les cinq apps (`MIN_PASSWORD_LENGTH`, liste de mots de passe faibles, refus de `1234`) avant toute écriture, et gagne `auth verify` : relecture des comptes, sans sauvegarde, sans version de session, sans audit. Le mot de passe arrive par `--password-stdin` uniquement.
+- `fabsuite_admin_agent.py` : agent local dans un conteneur root dédié (service Compose `suite-admin`), sans réseau (`network_mode: none`), sans socket Docker. Il monte les cinq dossiers de données en écriture et `suite_admin.py` en lecture seule, puis exécute `auth reset --app … --data-dirs … --password-stdin` et `auth verify`. Socket Unix `./suite-admin/run/admin.sock` et jeton `./suite-admin/run/token` en 0600, propriétaire fixé sur l'utilisateur des applications (lu sur les dossiers de données). uid du pair vérifié (`SO_PEERCRED`), jeton comparé en temps constant, une seule action à la fois (`flock`), action inconnue refusée. Le mot de passe n'est jamais un argument, jamais journalisé.
+- `fabsuite_core/suite_password.py` (5 copies identiques) : client de la socket. Il ne contient aucune logique d'écriture. Il dit si l'agent est absent (cause + action en français simple, jamais un code), envoie le mot de passe sur sa propre ligne et fait une reprise automatique des applications en échec.
+- `fabsuite_core/auth.py` (5 copies identiques) : l'écran `/admin/password` passe par l'agent pour les deux cas de changement. Textes : « 🔑 Ce mot de passe sera celui des cinq applications. » et, en mode SSO, « 🛡️ Le SSO est actif. Ce changement ne touche que les comptes de secours locaux. ». Le succès reste sur l'écran : « ✅ Mot de passe enregistré. Les sessions ouvertes sur les cinq applications sont fermées. ». Échec partiel : une reprise automatique, puis la liste des applications en échec avec leur cause et le bouton « Réessayer ces applications ». La reprise exige le même mot de passe (empreinte SHA-256 en session, 15 minutes) et ne touche que les applications listées.
+- FabInventory (`app.py`, `admin/settings.html`) : le compte `admin` passe par le même chemin ; les autres comptes locaux restent locaux. Mêmes textes, même panneau d'échec, même bouton.
+- Sessions fermées partout : `session_version` des quatre JSON et `auth_epoch` de FabInventory sont incrémentés par `suite_admin.py` ; l'application qui a fait le changement réécrit sa propre session, les autres refusent le cookie périmé.
+- Déploiement : service Compose `suite-admin` (racine et cinq compose d'application), montage `./suite-admin:/suite-admin` dans les cinq apps, variables `FABSUITE_ADMIN_SOCKET` et `FABSUITE_ADMIN_TOKEN_FILE`. `fabsuite-ubuntu.sh` installe l'agent dans `install`, `update`, `start` et `restart` ; `HELPER_VERSION` -> `2026-12-14-mot-de-passe-partage-v38`. Un échec de l'agent n'empêche pas la suite de démarrer : l'écran de mot de passe nomme la cause et l'action.
+- `web/index.html` : interface 2.49, note sous la carte « Compte admin » (un changement s'applique aux cinq ; si l'agent manque, lancer « Mettre à jour la suite »). Cache du lanceur 50 -> 51.
+- Docs : `docs/MODES-INSTALLATION.md` §1 (agent, socket, mise à jour de la bêta) et cette entrée.
+- Tests : `tests/test_suite_password_bridge.py` (8 tests : cinq bases temporaires, aucune application en marche, un changement cinq apps, relecture, mot de passe trop court et trop simple sans écriture, échec partiel puis reprise, jeton refusé, action inconnue, une action à la fois, agent absent) et `FabHome/tests/test_password_suite.py` (6 tests : textes, session fermée sur les cinq, SSO, échec partiel et bouton, agent absent).
+
+**Limite assumée**
+- Aucun vrai serveur : pas de vrai `docker`, pas de `servlefchr`. Le lancement réel du conteneur `suite-admin`, le chown de la socket vers l'uid des applications et l'invalidation des sessions sur cinq instances réelles restent à vérifier sur `~/fablab-suite-beta`.
+- La copie de `fabsuite_core` reste vendored : cinq copies identiques, contrôlées par les tests de contrat.
+
+**Prochaine action** : sur `~/fablab-suite-beta`, mettre à jour (helper v38), vérifier que `docker ps` montre `fabsuite-admin-agent`, puis changer le mot de passe depuis FabHome et vérifier que les cinq l'acceptent et que les autres sessions sont fermées.
+
+
 ## 2026-12-13 — Une seule connexion admin pour les cinq applications
 
 **Objectif** : en administration locale (sans SSO), se connecter sur une des cinq applications ouvre les quatre autres, sans ressaisir le mot de passe. Une déconnexion les ferme toutes. Une réinitialisation du compte admin révoque les sessions partout.
