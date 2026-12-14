@@ -38,6 +38,10 @@ const eel = new Proxy(
   }
 );
 
+// Minuteries enregistrees : le pilote peut avancer les delais longs (le
+// plafond d'attente de la lecture de sante) sans attendre huit secondes.
+const minuteries = [];
+
 const contexte = vm.createContext({
   console,
   document,
@@ -51,8 +55,14 @@ const contexte = vm.createContext({
     Collapse: { getInstance: () => null },
   },
   navigator: { clipboard: { writeText: () => Promise.resolve() } },
-  setTimeout: () => 0,
-  clearTimeout: () => {},
+  setTimeout: (fonction, delai) => {
+    minuteries.push({ fonction, delai: Number(delai) || 0 });
+    return minuteries.length;
+  },
+  clearTimeout: id => {
+    const entree = minuteries[Number(id) - 1];
+    if (entree) entree.annule = true;
+  },
   setInterval: () => 0,
   clearInterval: () => {},
   Promise,
@@ -106,6 +116,31 @@ function reinitialiser() {
   getElement("simpleConnectionHost").textContent = "";
   getElement("simpleConnectionKey").textContent = "";
   getElement("simpleConnectionState").textContent = "";
+  ["simpleConnIndicator", "simpleConnectionIndicator"].forEach(id => {
+    getElement(id).classList.add("d-none");
+    getElement(id).classList.remove("indicateur--statique");
+    getElement(id).textContent = "";
+  });
+  ["simpleConnRetry", "simpleUpdate", "firstRunTest"].forEach(id =>
+    getElement(id).classList.remove("bouton-chargement")
+  );
+  vm.runInContext("boutonActionEnCours = null; lectureSanteEnCours = null;", contexte);
+}
+
+function tick() {
+  return new Promise(resoudre => setImmediate(resoudre));
+}
+
+function avancerDelaisLongs() {
+  minuteries.forEach(entree => {
+    if (entree.fait || entree.annule || entree.delai < 5000) return;
+    entree.fait = true;
+    try {
+      entree.fonction();
+    } catch (e) {
+      // Un minuteur de rendu ne doit pas faire echouer le pilote.
+    }
+  });
 }
 
 const scenarios = {};
@@ -299,6 +334,191 @@ async function principal() {
   scenarios.connexion_reussie_carte = {
     carteServeur: texte("simpleConnectionHost"),
     carteCle: texte("simpleConnectionKey"),
+  };
+
+  // 10. Lancement : l'indicateur tourne pendant la tentative SSH, l'etape est
+  // ecrite, puis « Verification de la suite… » jusqu'au retour de la sante.
+  reinitialiser();
+  let repondreSsh = null;
+  const sshEnCours = new Promise(resoudre => { repondreSsh = resoudre; });
+  let repondreSante = null;
+  const santeEnCours = new Promise(resoudre => { repondreSante = resoudre; });
+  reponses = {
+    get_state: etatRelance,
+    connexion_au_demarrage: sshEnCours,
+    health_report: santeEnCours,
+  };
+  const lancement = contexte.restaurerPreferencesDuPoste(etatRelance);
+  await tick();
+  scenarios.lancement_attente = {
+    ligne: texte("simpleConnState"),
+    carte: texte("simpleConnectionState"),
+    indicateurLigne: visible("simpleConnIndicator"),
+    indicateurCarte: visible("simpleConnectionIndicator"),
+  };
+  // Le backend annonce la session ouverte : la lecture de sante part et ne
+  // repond pas encore.
+  contexte.set_connection_status("Connecte: fablab@192.168.1.50:22", true);
+  repondreSsh({
+    ok: true,
+    raison: "connecte",
+    host: "192.168.1.50",
+    user: "fablab",
+  });
+  await tick();
+  await tick();
+  scenarios.lancement_verification = {
+    ligne: texte("simpleConnState"),
+    indicateurLigne: visible("simpleConnIndicator"),
+    indicateurCarte: visible("simpleConnectionIndicator"),
+  };
+  repondreSante({ state: "ok", checks: [] });
+  await lancement;
+  scenarios.lancement_fini = {
+    ligne: texte("simpleConnState"),
+    carte: texte("simpleConnectionState"),
+    indicateurLigne: visible("simpleConnIndicator"),
+    indicateurCarte: visible("simpleConnectionIndicator"),
+  };
+
+  // 11. Echec : l'indicateur s'arrete, la phrase existante reste, le geste
+  // propose depend de la raison.
+  const echecs = [
+    ["echec_injoignable", "injoignable"],
+    ["echec_mot_de_passe", "mot-de-passe-requis"],
+    ["echec_cle_refusee", "cle-refusee"],
+  ];
+  for (const [nom, raison] of echecs) {
+    reinitialiser();
+    reponses = {
+      get_state: etatRelance,
+      connexion_au_demarrage: {
+        ok: false,
+        raison,
+        host: "192.168.1.50",
+        user: "fablab",
+      },
+    };
+    await contexte.restaurerPreferencesDuPoste(etatRelance);
+    scenarios[nom] = {
+      ligne: texte("simpleConnState"),
+      indicateurLigne: visible("simpleConnIndicator"),
+      indicateurCarte: visible("simpleConnectionIndicator"),
+      bouton: texte("simpleConnRetry"),
+    };
+  }
+
+  // 11b. Exception du backend : meme arret, phrase injoignable.
+  reinitialiser();
+  reponses = {
+    get_state: etatRelance,
+    connexion_au_demarrage: Promise.reject(new Error("backend absent")),
+  };
+  await contexte.restaurerPreferencesDuPoste(etatRelance);
+  scenarios.echec_exception = {
+    ligne: texte("simpleConnState"),
+    indicateurLigne: visible("simpleConnIndicator"),
+    indicateurCarte: visible("simpleConnectionIndicator"),
+  };
+
+  // 12. Reponse tardive : une tentative plus recente a deja ecrit la ligne,
+  // l'ancienne ne doit ni l'ecraser ni rallumer l'indicateur.
+  reinitialiser();
+  let repondreVieux = null;
+  const vieux = new Promise(resoudre => { repondreVieux = resoudre; });
+  reponses = { get_state: etatRelance, connexion_au_demarrage: vieux };
+  const ancienne = contexte.restaurerPreferencesDuPoste(etatRelance);
+  await tick();
+  reponses = {
+    get_state: etatRelance,
+    connexion_au_demarrage: {
+      ok: false,
+      raison: "injoignable",
+      host: "192.168.1.50",
+      user: "fablab",
+    },
+  };
+  await contexte.boutonConnexionDemarrage();
+  repondreVieux({ ok: true, raison: "connecte" });
+  await ancienne;
+  scenarios.reponse_tardive = {
+    ligne: texte("simpleConnState"),
+    indicateurLigne: visible("simpleConnIndicator"),
+  };
+
+  // 13. Backend muet : la lecture de sante ne repond jamais, le plafond rend
+  // la main et l'indicateur s'arrete quand meme.
+  reinitialiser();
+  reponses = {
+    get_state: etatRelance,
+    connexion_au_demarrage: {
+      ok: true,
+      raison: "connecte",
+      host: "192.168.1.50",
+      user: "fablab",
+    },
+    health_report: new Promise(() => {}),
+  };
+  contexte.set_connection_status("Connecte: fablab@192.168.1.50:22", true);
+  const muet = contexte.restaurerPreferencesDuPoste(etatRelance);
+  await tick();
+  await tick();
+  scenarios.muet_avant = {
+    ligne: texte("simpleConnState"),
+    indicateur: visible("simpleConnIndicator"),
+  };
+  avancerDelaisLongs();
+  await muet;
+  scenarios.muet_apres = {
+    ligne: texte("simpleConnState"),
+    indicateur: visible("simpleConnIndicator"),
+    indicateurCarte: visible("simpleConnectionIndicator"),
+  };
+
+  // 14. Mouvement reduit : l'animation laisse la place au texte « en cours… ».
+  reinitialiser();
+  fauxDom.window.matchMedia = () => ({ matches: true });
+  let repondreSshReduit = null;
+  const sshReduit = new Promise(resoudre => { repondreSshReduit = resoudre; });
+  reponses = { get_state: etatRelance, connexion_au_demarrage: sshReduit };
+  const reduit = contexte.restaurerPreferencesDuPoste(etatRelance);
+  await tick();
+  scenarios.mouvement_reduit = {
+    indicateurLigne: visible("simpleConnIndicator"),
+    texte: texte("simpleConnIndicator"),
+    statique: getElement("simpleConnIndicator").classList.contains(
+      "indicateur--statique"
+    ),
+  };
+  repondreSshReduit({
+    ok: false,
+    raison: "injoignable",
+    host: "192.168.1.50",
+    user: "fablab",
+  });
+  await reduit;
+  delete fauxDom.window.matchMedia;
+
+  // 15. Action longue en file : l'indicateur est sur le bouton pendant
+  // l'action, puis le bouton revient a l'etat normal.
+  reinitialiser();
+  reponses = {
+    get_state: etatRelance,
+    health_report: { state: "ok", checks: [] },
+  };
+  vm.runInContext(
+    "boutonActionEnCours = document.getElementById('simpleUpdate');",
+    contexte
+  );
+  contexte.set_action_running("Mise à jour de la suite");
+  scenarios.action_bouton = {
+    classe: getElement("simpleUpdate").classList.contains("bouton-chargement"),
+    aria: getElement("simpleUpdate").getAttribute("aria-busy"),
+  };
+  contexte.set_action_running("");
+  scenarios.action_bouton_fin = {
+    classe: getElement("simpleUpdate").classList.contains("bouton-chargement"),
+    aria: getElement("simpleUpdate").getAttribute("aria-busy"),
   };
 
   process.stdout.write(JSON.stringify({ scenarios }, null, 2));
