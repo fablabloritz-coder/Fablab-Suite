@@ -4363,6 +4363,7 @@ async function refreshHealthPanel() {
   }
   lastHealthReport = rapport;
   renderHealthReport(rapport);
+  if (typeof refreshEntretien === "function") refreshEntretien();
   if (document.body.classList.contains("mode-simple")) refreshSimpleRepairs();
 }
 
@@ -7039,6 +7040,20 @@ document.addEventListener("DOMContentLoaded", () => {
     timerScheduleSave.addEventListener("click", saveTimerSchedule);
   }
 
+  // Entretien : analyse, menage et reglages, sans terminal.
+  const entretienAnalyseBtn = document.getElementById("entretienAnalyse");
+  if (entretienAnalyseBtn) {
+    entretienAnalyseBtn.addEventListener("click", () => entretienLancer(true));
+  }
+  const entretienApplyBtn = document.getElementById("entretienApply");
+  if (entretienApplyBtn) {
+    entretienApplyBtn.addEventListener("click", () => entretienLancer(false));
+  }
+  const entretienSaveBtn = document.getElementById("entretienSave");
+  if (entretienSaveBtn) {
+    entretienSaveBtn.addEventListener("click", () => entretienEnregistrer());
+  }
+
   // Espace & maintenance : rafraichissement manuel uniquement.
   const maintenanceRefresh = document.getElementById("maintenanceRefresh");
   if (maintenanceRefresh) {
@@ -7220,3 +7235,197 @@ document.addEventListener("DOMContentLoaded", () => {
   refreshModeUI();
   eel.refresh_actions_state();
 });
+
+/* ─── Entretien hebdomadaire : analyse, menage prudent, reglages ─── */
+
+let entretienBusy = false;
+
+function entretienTaille(octets) {
+  const n = Number(octets) || 0;
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(1) + " Go";
+  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1) + " Mo";
+  if (n >= 1024) return Math.round(n / 1024) + " Ko";
+  return n + " o";
+}
+
+function entretienDate(iso) {
+  const texte = String(iso || "").trim();
+  if (!texte) return "";
+  const date = texte.slice(0, 10).split("-");
+  if (date.length !== 3) return texte;
+  const heure = texte.includes("T") ? texte.split("T")[1].slice(0, 5) : "";
+  return `${date[2]}/${date[1]}/${date[0]}` + (heure ? ` à ${heure}` : "");
+}
+
+function entretienStatut(texte, ko) {
+  const zone = document.getElementById("entretienStatus");
+  if (!zone) return;
+  zone.textContent = texte || "";
+  zone.className = "entretien-status" + (ko ? " entretien-status--ko" : "");
+}
+
+async function refreshEntretien() {
+  const badge = document.getElementById("entretienState");
+  const dernier = document.getElementById("entretienLast");
+  const libre = document.getElementById("entretienFreed");
+  const prochain = document.getElementById("entretienNext");
+  if (!badge || !dernier) return;
+  if (currentMode === "local" || !sshConnected) {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "SSH REQUIS";
+    dernier.textContent = "inconnu";
+    if (libre) libre.textContent = "—";
+    if (prochain) prochain.textContent = "inconnu";
+    return;
+  }
+  badge.textContent = "LECTURE...";
+  let etat;
+  try {
+    etat = await eel.entretien_status()();
+  } catch (e) {
+    etat = { error: String(e) };
+  }
+  if (!etat || etat.error) {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "NON LU";
+    entretienStatut((etat && etat.error) || "Lecture impossible.", true);
+    return;
+  }
+  const age = document.getElementById("entretienAge");
+  const journal = document.getElementById("entretienJournal");
+  const heure = document.getElementById("entretienHeure");
+  if (age && etat.invalid_age_days) age.value = etat.invalid_age_days;
+  if (journal && etat.journal_max) journal.value = etat.journal_max;
+  if (heure) {
+    const calendrier = String(etat.calendar || "");
+    const trouve = calendrier.match(/([0-2][0-9]):([0-5][0-9])/);
+    if (trouve) heure.value = `${trouve[1]}:${trouve[2]}`;
+  }
+  const passe = etat.dernier || {};
+  const quand = entretienDate(passe.date) || entretienDate(etat.last_run);
+  dernier.textContent = quand || "aucun passage enregistr";
+  if (libre) {
+    libre.textContent = passe.date ? entretienTaille(passe.espace) : "—";
+  }
+  if (prochain) {
+    prochain.textContent = etat.next
+      ? etat.next
+      : etat.calendar
+      ? etat.calendar + (etat.active === "active" ? "" : " (timer inactif)")
+      : "non planifi\u00e9";
+  }
+  if (etat.installed && etat.active === "active") {
+    badge.className = "badge maintenance-ok";
+    badge.textContent = "PLANIFI\u00c9";
+  } else if (etat.installed) {
+    badge.className = "badge maintenance-warn";
+    badge.textContent = "TIMER ARR\u00caT\u00c9";
+  } else {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "NON INSTALL\u00c9";
+    entretienStatut(
+      "Le passage automatique n'est pas install\u00e9. R\u00e9glages enregistrer un passage.",
+      true
+    );
+  }
+}
+
+function entretienResume(rapport, dryRun) {
+  const snap = (rapport && rapport.snapshots) || {};
+  const images = (rapport && rapport.images) || {};
+  const journaux = (rapport && rapport.journaux) || {};
+  const services = (rapport && rapport.services) || {};
+  const morceaux = [];
+  morceaux.push(
+    `\u{1F5C2}\uFE0F Sauvegardes : ${snap.valides || 0} valide(s), ` +
+      `${snap.invalides || 0} invalide(s), ` +
+      `${(snap.a_purger || []).length} \u00e0 supprimer`
+  );
+  if (!dryRun) {
+    morceaux.push(`\u2705 ${(snap.purgers || []).length} supprim\u00e9e(s)`);
+  }
+  morceaux.push(
+    `\u{1F5BC}\uFE0F Images : ${images.images_protegees || 0} gard\u00e9e(s)` +
+      (images.fait ? `, ${entretienTaille(images.espace)} lib\u00e9r\u00e9(s)` : "")
+  );
+  morceaux.push(
+    journaux.fait
+      ? `\u{1F4DD} Journaux : ${entretienTaille(journaux.espace)} lib\u00e9r\u00e9(s)`
+      : `\u{1F4DD} Journaux : ${journaux.raison || "rien \u00e0 faire"}`
+  );
+  morceaux.push(
+    services.remis && services.remis.length
+      ? `\u2705 Services remis : ${services.remis.length}`
+      : `\u2699\uFE0F Services : ${(services.en_echec || []).length} en \u00e9chec`
+  );
+  morceaux.push(
+    `${dryRun ? "\u{1F50D} Aucun octet supprim\u00e9" : "\u{1F9FD} " + entretienTaille(rapport.espace_total)}`
+  );
+  return morceaux.join(" \u00b7 ") + ".";
+}
+
+async function entretienLancer(dryRun) {
+  if (entretienBusy) return;
+  if (!dryRun) {
+    const ok = await confirmDialog(
+      "Entretien maintenant",
+      "La routine va supprimer les sauvegardes invalides de plus de " +
+        "l'\u00e2ge r\u00e9gl\u00e9, les images Docker inutilis\u00e9es et r\u00e9duire les journaux." +
+        "\n\nUne sauvegarde valide n'est jamais supprim\u00e9e. Aucun conteneur n'est " +
+        "arr\u00eat\u00e9.\n\nContinuer ?"
+    );
+    if (!ok) return;
+  }
+  entretienBusy = true;
+  entretienStatut(
+    dryRun ? "Analyse en cours\u2026" : "Entretien en cours\u2026",
+    false
+  );
+  try {
+    const reponse = await eel.entretien_run(dryRun)();
+    if (!reponse || !reponse.ok) {
+      entretienStatut(
+        ((reponse && reponse.message) || "Action impossible.") +
+          ((reponse && reponse.action) ? " " + reponse.action : ""),
+        true
+      );
+    } else {
+      const texte =
+        entretienResume(reponse.rapport || {}, dryRun) +
+        (reponse.action ? " " + reponse.action : "");
+      entretienStatut(texte, false);
+    }
+  } catch (e) {
+    entretienStatut("Le centre de contr\u00f4le n'a pas r\u00e9pondu : " + e, true);
+  } finally {
+    entretienBusy = false;
+    refreshEntretien();
+  }
+}
+
+async function entretienEnregistrer() {
+  const age = document.getElementById("entretienAge");
+  const journal = document.getElementById("entretienJournal");
+  const heure = document.getElementById("entretienHeure");
+  const valeurs = {
+    invalid_age_days: age ? age.value : "",
+    journal_max: journal ? journal.value : "",
+    heure: heure ? heure.value : "",
+  };
+  entretienStatut("Enregistrement\u2026", false);
+  try {
+    const reponse = await eel.entretien_save_settings(valeurs)();
+    if (!reponse || !reponse.ok) {
+      entretienStatut(
+        ((reponse && reponse.message) || "Enregistrement impossible.") +
+          ((reponse && reponse.action) ? " " + reponse.action : ""),
+        true
+      );
+      return;
+    }
+    entretienStatut("\u2705 " + (reponse.message || "R\u00e9glages enregistr\u00e9s."), false);
+    refreshEntretien();
+  } catch (e) {
+    entretienStatut("Le centre de contr\u00f4le n'a pas r\u00e9pondu : " + e, true);
+  }
+}
