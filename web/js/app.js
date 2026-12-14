@@ -62,6 +62,9 @@ let sshConnected = false;
 let actionLabel = "";
 let actionStartedAt = 0;
 let actionTimer = null;
+// Bouton qui a lance l'action longue en file : l'indicateur y tourne jusqu'a
+// la fin du worker, puis disparait.
+let boutonActionEnCours = null;
 // Frise de la procedure d'installation : etapes faites ou a revoir pendant
 // cette session, et action en cours lancee depuis une etape.
 let installStepPending = null;
@@ -123,6 +126,14 @@ function set_action_running(label) {
       : "Tester la restauration";
   }
   renderActionState();
+  // Actions longues en file : l'indicateur tourne sur le bouton qui a lance
+  // l'action, puis revient a l'etat normal des que le worker a fini.
+  if (actionLabel) {
+    indicateurSurBouton(boutonActionEnCours, true);
+  } else if (boutonActionEnCours) {
+    indicateurSurBouton(boutonActionEnCours, false);
+    boutonActionEnCours = null;
+  }
   // Une seule action a la fois : les boutons du journal suivent le meme
   // garde-fou que les autres boutons SSH pendant une operation.
   document.querySelectorAll("[data-health-action]").forEach(bouton => {
@@ -205,7 +216,9 @@ function set_connection_status(text, connected) {
   // Etats de la carte Sauvegarde : lecture des la connexion ; a la
   // deconnexion on repasse a inconnu, sans appel au backend (plus de cible).
   refreshBackupCardStates();
-  refreshHealthPanel();
+  // La lecture de sante qui suit la session : son retour sert a l'etape
+  // « Verification de la suite… », sans bloquer si elle ne repond pas.
+  lectureSanteEnCours = refreshHealthPanel();
   if (connected) {
     refreshDiskCardFromServer();
     refreshBetaStatus();
@@ -2773,9 +2786,17 @@ function simpleAdvancedButton(action) {
 
 function runSimpleAction(action, bouton) {
   const cible = simpleAdvancedButton(action) || bouton;
-  dispatchAction(action, cible).catch(e =>
-    show_alert("Erreur", "Action interrompue: " + e)
-  );
+  // Le clic simple garde la main sur l'indicateur, meme quand l'action part
+  // du bouton de l'interface avancee.
+  if (boutonActionEnCours && boutonActionEnCours !== (bouton || cible)) {
+    indicateurSurBouton(boutonActionEnCours, false);
+  }
+  boutonActionEnCours = bouton || cible;
+  dispatchAction(action, cible).catch(e => {
+    indicateurSurBouton(boutonActionEnCours, false);
+    boutonActionEnCours = null;
+    show_alert("Erreur", "Action interrompue: " + e);
+  });
 }
 
 function runSimpleBackup() {
@@ -3617,11 +3638,13 @@ function testerConnexionPremierEcran() {
   if (bouton) {
     bouton.disabled = true;
     bouton.textContent = "Test en cours…";
+    indicateurSurBouton(bouton, true);
   }
   const rendreBouton = () => {
     if (bouton) {
       bouton.disabled = false;
       bouton.textContent = "Tester la connexion";
+      indicateurSurBouton(bouton, false);
     }
   };
   return eel.test_ssh_connection(hote, utilisateur, port, auth, motDePasse, cle)()
@@ -3685,7 +3708,81 @@ function adresseServeur(donnees) {
   return infos.utilisateur ? `${infos.utilisateur}@${infos.hote}` : infos.hote;
 }
 
-function etatConnexionAuDemarrage(texte, etat, action) {
+/* ─── Indicateur de chargement : un seul dessin, jamais bloquant ─── */
+
+// Une reponse lente ne doit pas rallumer l'indicateur : chaque tentative
+// prend un numero, seule la plus recente ecrit la ligne et l'indicateur.
+let generationConnexion = 0;
+// Lecture de sante lancee par la session : l'etape « Verification de la
+// suite… » attend son retour, ou le delai, jamais plus.
+let lectureSanteEnCours = null;
+const DELAI_LECTURE_SANTE = 8000;
+
+function mouvementReduit() {
+  try {
+    return Boolean(
+      window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+function indicateurChargement(element, actif) {
+  if (!element || !element.classList) return;
+  const reduit = Boolean(actif) && mouvementReduit();
+  element.classList.toggle("d-none", !actif);
+  element.classList.toggle("indicateur--statique", reduit);
+  element.textContent = reduit ? "en cours…" : "";
+  if (element.setAttribute) {
+    element.setAttribute("aria-hidden", actif ? "false" : "true");
+  }
+}
+
+// Meme dessin sur un bouton, en fin de libelle. Le bouton reste utilisable :
+// l'indicateur ne bloque aucun clic utile.
+function indicateurSurBouton(bouton, actif) {
+  if (!bouton || !bouton.classList) return;
+  bouton.classList.toggle("bouton-chargement", Boolean(actif));
+  bouton.classList.toggle(
+    "bouton-chargement--statique",
+    Boolean(actif) && mouvementReduit()
+  );
+  if (bouton.setAttribute) {
+    bouton.setAttribute("aria-busy", actif ? "true" : "false");
+  }
+}
+
+function indicateurConnexionAuDemarrage(actif) {
+  indicateurChargement(document.getElementById("simpleConnIndicator"), actif);
+  indicateurChargement(
+    document.getElementById("simpleConnectionIndicator"),
+    actif
+  );
+  indicateurSurBouton(document.getElementById("simpleConnRetry"), actif);
+}
+
+function attendreLectureSante() {
+  let lecture = lectureSanteEnCours;
+  lectureSanteEnCours = null;
+  if (!lecture) {
+    try {
+      lecture = refreshHealthPanel();
+    } catch (e) {
+      lecture = null;
+    }
+  }
+  const attente = Promise.resolve(lecture).catch(() => null);
+  const limite = new Promise(resoudre => {
+    if (typeof setTimeout === "function") {
+      setTimeout(() => resoudre(null), DELAI_LECTURE_SANTE);
+    }
+  });
+  return Promise.race([attente, limite]);
+}
+
+function etatConnexionAuDemarrage(texte, etat, action, options) {
   const ligne = document.getElementById("simpleConnState");
   const bouton = document.getElementById("simpleConnRetry");
   if (ligne) {
@@ -3701,6 +3798,9 @@ function etatConnexionAuDemarrage(texte, etat, action) {
     carte.className =
       "simple-conn-state" + (etat ? " simple-conn-state--" + etat : "");
   }
+  // L'indicateur tourne pendant une etape et s'arrete des qu'une phrase
+  // finale est ecrite, d'ou qu'elle vienne.
+  indicateurConnexionAuDemarrage(Boolean(options && options.chargement));
   if (bouton) {
     const libelle = action || "Se reconnecter";
     bouton.textContent = libelle;
@@ -3775,15 +3875,40 @@ function tenterConnexionAuDemarrage(donnees) {
   if (!adresse) return Promise.resolve("aucun");
   connexionDemarrageTentee = true;
   connexionDemarrage = "attente";
-  etatConnexionAuDemarrage(`Connexion à ${adresse}…`, "", "");
+  // Numero de la tentative : une reponse d'une tentative plus ancienne ne
+  // doit ni ecrire la ligne ni rallumer l'indicateur.
+  const generation = ++generationConnexion;
+  etatConnexionAuDemarrage("Connexion au serveur…", "", "", {
+    chargement: true,
+  });
   return eel.connexion_au_demarrage()()
     .then(resultat => {
-      appliquerResultatConnexionDemarrage(resultat, etat);
-      return connexionDemarrage;
+      if (generation !== generationConnexion) return connexionDemarrage;
+      if (!resultat || !resultat.ok) {
+        appliquerResultatConnexionDemarrage(resultat, etat);
+        return connexionDemarrage;
+      }
+      // La sante est lue juste apres la session : l'etape le dit, la coche
+      // arrive quand la lecture a rendu la main (ou apres le delai).
+      etatConnexionAuDemarrage("Vérification de la suite…", "", "", {
+        chargement: true,
+      });
+      return attendreLectureSante().then(() => {
+        if (generation !== generationConnexion) return connexionDemarrage;
+        appliquerResultatConnexionDemarrage(resultat, etat);
+        return connexionDemarrage;
+      });
     })
     .catch(() => {
+      if (generation !== generationConnexion) return connexionDemarrage;
       appliquerResultatConnexionDemarrage({ raison: "injoignable" }, etat);
       return connexionDemarrage;
+    })
+    .finally(() => {
+      // Seule la tentative la plus recente eteint l'indicateur.
+      if (generation === generationConnexion) {
+        indicateurConnexionAuDemarrage(false);
+      }
     });
 }
 
@@ -3797,9 +3922,12 @@ function boutonConnexionDemarrage() {
     return ouvrirConnexionSimple("password");
   }
   connexionDemarrageTentee = false;
+  const bouton = document.getElementById("simpleConnRetry");
+  indicateurSurBouton(bouton, true);
   return eel.get_state()()
     .catch(() => ({}))
-    .then(etat => tenterConnexionAuDemarrage(etat || {}));
+    .then(etat => tenterConnexionAuDemarrage(etat || {}))
+    .finally(() => indicateurSurBouton(bouton, false));
 }
 
 // Le mode simple propose toujours le meme ecran de connexion, deja rempli :
@@ -6798,10 +6926,17 @@ document.addEventListener("DOMContentLoaded", () => {
       // bouton d'origine ; dans les deux cas l'etape suit son etat.
       const etape = installStepForButton(btn);
       if (etape) beginInstallStep(etape);
-      // Une exception du front ne doit pas laisser le clic sans effet visible.
-      dispatchAction(action, btn).catch((e) =>
-        show_alert("Erreur", "Action interrompue: " + e)
-      );
+      if (boutonActionEnCours && boutonActionEnCours !== btn) {
+        indicateurSurBouton(boutonActionEnCours, false);
+      }
+      boutonActionEnCours = btn;
+      // Une exception du front ne doit pas laisser le clic sans effet visible
+      // ni l'indicateur allume.
+      dispatchAction(action, btn).catch((e) => {
+        indicateurSurBouton(btn, false);
+        if (boutonActionEnCours === btn) boutonActionEnCours = null;
+        show_alert("Erreur", "Action interrompue: " + e);
+      });
     });
   });
 
@@ -6877,8 +7012,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const healthRefreshBtn = document.getElementById("healthRefresh");
   if (healthRefreshBtn) {
     healthRefreshBtn.addEventListener("click", () => {
-      refreshHealthPanel();
-      refreshMaintenance();
+      // Lecture longue : l'indicateur tourne sur le bouton, puis s'arrete
+      // meme si la lecture echoue.
+      indicateurSurBouton(healthRefreshBtn, true);
+      Promise.resolve(refreshHealthPanel())
+        .catch(() => null)
+        .then(() => refreshMaintenance())
+        .catch(() => null)
+        .finally(() => indicateurSurBouton(healthRefreshBtn, false));
     });
   }
   const healthConfigSaveBtn = document.getElementById("healthConfigSave");

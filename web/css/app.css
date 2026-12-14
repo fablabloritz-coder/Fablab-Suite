@@ -1860,6 +1860,79 @@ html.mode-avance .app-shell { display: flex; }
 .simple-status-conn--ko {
   color: #a12622;
 }
+/* Indicateur de chargement : un seul dessin (anneau accent #75c4ed sur encre
+   #292d30), 140 ms par tour, jamais plus large que le vide a cote de la
+   phrase. Il prend la place de ce vide : aucune ligne ne bouge. */
+.indicateur {
+  flex: 0 0 13px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(41, 45, 48, 0.18);
+  border-top-color: #75c4ed;
+  border-radius: 50%;
+  animation: indicateur-tourne 140ms linear infinite;
+}
+.indicateur--statique {
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  animation: none;
+  color: #292d30;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@keyframes indicateur-tourne {
+  to { transform: rotate(360deg); }
+}
+/* Meme dessin sur un bouton, en fin de libelle, puis retour a l'etat normal. */
+.bouton-chargement::after {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  margin-left: 7px;
+  border: 2px solid rgba(41, 45, 48, 0.18);
+  border-top-color: #75c4ed;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: indicateur-tourne 140ms linear infinite;
+}
+.bouton-chargement.btn-primary::after,
+.bouton-chargement.btn-success::after {
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+}
+.simple-status-conn-line,
+.simple-conn-state-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+.simple-status-conn-line > .simple-status-conn,
+.simple-conn-state-line > .simple-conn-state {
+  margin: 0;
+}
+/* Mouvement reduit : l'animation s'arrete, le texte « en cours… » la remplace. */
+@media (prefers-reduced-motion: reduce) {
+  .indicateur,
+  .bouton-chargement::after {
+    animation: none;
+  }
+  .bouton-chargement::after {
+    content: "en cours…";
+    width: auto;
+    height: auto;
+    margin-left: 6px;
+    border: 0;
+    border-radius: 0;
+    font-size: 0.9em;
+  }
+}
 .simple-status-action {
   margin-top: 5px;
   padding: 0;

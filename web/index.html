@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.52 &middot; 14/12/2026</span>
+      <span class="simple-version">interface v2.53 &middot; 14/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.52 &middot; 14/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.53 &middot; 14/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -250,7 +250,10 @@
         </div>
         <p class="simple-conn-line" id="simpleConnectionHost">Aucun serveur enregistré.</p>
         <p class="simple-conn-key" id="simpleConnectionKey"></p>
-        <p class="simple-conn-state" id="simpleConnectionState" role="status"></p>
+        <div class="simple-conn-state-line">
+          <span class="indicateur d-none" id="simpleConnectionIndicator" aria-hidden="true"></span>
+          <p class="simple-conn-state" id="simpleConnectionState" role="status"></p>
+        </div>
       </section>
 
       <!-- Le moteur de vérification : un problème principal, les autres en
@@ -343,7 +346,10 @@
           <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
           <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
           <p class="simple-status-extra" id="simpleStatusExtra"></p>
-          <p class="simple-status-conn" id="simpleConnState" role="status"></p>
+          <div class="simple-status-conn-line">
+            <span class="indicateur d-none" id="simpleConnIndicator" aria-hidden="true"></span>
+            <p class="simple-status-conn" id="simpleConnState" role="status"></p>
+          </div>
           <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
           <button type="button" class="simple-status-action d-none" id="simpleConnRetry">Se reconnecter</button>
         </div>
@@ -541,7 +547,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.52</span>
+        <span class="badge bg-accent ms-auto">v2.53</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>

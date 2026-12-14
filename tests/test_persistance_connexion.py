@@ -435,6 +435,66 @@ class EcranConnexionJsTest(unittest.TestCase):
         self.assertIn("fabsuite_ed25519", mesure["carteCle"])
         self.assertNotIn("Aucun serveur", mesure["carteServeur"])
 
+    def test_lancement_montre_l_indicateur_et_chaque_etape(self):
+        mesure = self.mesures["lancement_attente"]
+        self.assertEqual(mesure["ligne"], "Connexion au serveur…")
+        self.assertEqual(mesure["carte"], "Connexion au serveur…")
+        self.assertTrue(mesure["indicateurLigne"])
+        self.assertTrue(mesure["indicateurCarte"])
+        mesure = self.mesures["lancement_verification"]
+        self.assertEqual(mesure["ligne"], "Vérification de la suite…")
+        self.assertTrue(mesure["indicateurLigne"])
+        self.assertTrue(mesure["indicateurCarte"])
+        mesure = self.mesures["lancement_fini"]
+        self.assertIn("Connecté à fablab@192.168.1.50", mesure["ligne"])
+        self.assertIn("Connecté à fablab@192.168.1.50", mesure["carte"])
+        self.assertFalse(mesure["indicateurLigne"])
+        self.assertFalse(mesure["indicateurCarte"])
+
+    def test_echec_arrete_l_indicateur(self):
+        for nom in (
+            "echec_injoignable",
+            "echec_mot_de_passe",
+            "echec_cle_refusee",
+            "echec_exception",
+        ):
+            mesure = self.mesures[nom]
+            self.assertFalse(mesure["indicateurLigne"], nom)
+            self.assertFalse(mesure["indicateurCarte"], nom)
+        self.assertIn("Serveur injoignable", self.mesures["echec_injoignable"]["ligne"])
+        self.assertEqual(
+            self.mesures["echec_injoignable"]["bouton"], "Se reconnecter"
+        )
+        self.assertEqual(
+            self.mesures["echec_mot_de_passe"]["bouton"], "Se connecter"
+        )
+        self.assertIn("mot de passe", self.mesures["echec_mot_de_passe"]["ligne"])
+        self.assertIn("clé", self.mesures["echec_cle_refusee"]["ligne"])
+        self.assertIn("Serveur injoignable", self.mesures["echec_exception"]["ligne"])
+
+    def test_un_backend_muet_arrete_l_indicateur(self):
+        self.assertTrue(self.mesures["muet_avant"]["indicateur"])
+        self.assertFalse(self.mesures["muet_apres"]["indicateur"])
+        self.assertFalse(self.mesures["muet_apres"]["indicateurCarte"])
+        self.assertIn("Connecté à", self.mesures["muet_apres"]["ligne"])
+
+    def test_une_reponse_tardive_ne_rallume_pas_l_indicateur(self):
+        mesure = self.mesures["reponse_tardive"]
+        self.assertIn("Serveur injoignable", mesure["ligne"])
+        self.assertFalse(mesure["indicateurLigne"])
+
+    def test_mouvement_reduit_affiche_le_texte(self):
+        mesure = self.mesures["mouvement_reduit"]
+        self.assertTrue(mesure["indicateurLigne"])
+        self.assertEqual(mesure["texte"], "en cours…")
+        self.assertTrue(mesure["statique"])
+
+    def test_indicateur_sur_le_bouton_pendant_une_action(self):
+        self.assertTrue(self.mesures["action_bouton"]["classe"])
+        self.assertEqual(self.mesures["action_bouton"]["aria"], "true")
+        self.assertFalse(self.mesures["action_bouton_fin"]["classe"])
+        self.assertEqual(self.mesures["action_bouton_fin"]["aria"], "false")
+
     def test_le_mode_simple_propose_la_connexion(self):
         """Meme en mode local garde, « Se connecter » ouvre l'ecran rempli."""
         mesure = self.mesures["connexion_simple"]
