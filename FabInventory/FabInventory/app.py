@@ -3012,6 +3012,214 @@ def admin_settings():
     )
 
 
+# ─── MOT DE PASSE DE LA SUITE (ÉCRAN DÉDIÉ) ───────────────────────────────
+# Même écran que les quatre autres applications : un changement, cinq
+# applications, avec la reprise des seules applications en échec.
+
+
+def _admin_du_changement(db):
+    """Compte admin de la session, ou compte historique du cookie commun."""
+    user_id = session.get("admin_user_id")
+    if user_id is None and (
+        session.get("fabsuite_shared_admin")
+        or session.get("admin_username") == DEFAULT_ADMIN_USERNAME
+    ):
+        seeded = db.execute(
+            "SELECT id FROM admin_users WHERE username=?",
+            (DEFAULT_ADMIN_USERNAME,),
+        ).fetchone()
+        user_id = seeded["id"] if seeded else None
+    if user_id is None:
+        return None, None
+    return (
+        db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone(),
+        user_id,
+    )
+
+
+def _session_apres_mot_de_passe(db, user_id=None):
+    """Même mise à jour de session que `/admin/settings` après succès."""
+    db.commit()
+    session["auth_epoch"] = _auth_epoch(db)
+    if user_id is not None:
+        session["admin_user_id"] = user_id
+    session.pop("force_password_change", None)
+    session.pop("must_change_password", None)
+    session["admin_unlocked_at"] = time.time()
+    session.pop("fabsuite_retry", None)
+    note_shared_session_version("fabinventory", session["auth_epoch"])
+
+
+def _ecrire_mot_de_passe_local(db, user_id, username, new_password, resume):
+    """Écriture locale (mode SSO ou compte non partagé), avec audit."""
+    db.execute(
+        "UPDATE admin_users SET password_hash=? WHERE id=?",
+        (generate_password_hash(new_password), user_id),
+    )
+    if username == DEFAULT_ADMIN_USERNAME:
+        db.execute(
+            "UPDATE app_meta SET value='0' WHERE key='admin_password_is_default'"
+        )
+    _audit(
+        db,
+        "settings",
+        "utilisateur",
+        user_id,
+        session.get("admin_username") or "",
+        resume,
+    )
+    db.commit()
+
+
+def _rendre_mot_de_passe(
+    *, error=None, suite_failed=None, suite_ok=False, forced=False, next_url=None
+):
+    return render_template(
+        "admin/password.html",
+        error=error,
+        suite_failed=suite_failed or [],
+        suite_ok=suite_ok,
+        forced=forced,
+        next_url=next_url or url_for("admin_dashboard"),
+        sso_active=sso_enabled(),
+        suite_note=not sso_enabled(),
+        admin_user=_get_admin_user(),
+        min_length=MIN_PASSWORD_LENGTH,
+    )
+
+
+@app.route("/admin/password", methods=["GET", "POST"])
+def admin_password():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=url_for("admin_password")))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    db = get_db()
+    next_url = request.values.get("next") or url_for("admin_dashboard")
+    if not str(next_url).startswith("/") or str(next_url).startswith("//"):
+        next_url = url_for("admin_dashboard")
+    error = None
+    suite_failed = []
+    suite_ok = False
+    forced = bool(session.get("force_password_change"))
+
+    if request.method == "POST":
+        current = request.form.get("current_password") or ""
+        new_password = request.form.get("new_password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        user, user_id = _admin_du_changement(db)
+        if not user or not check_password_hash(user["password_hash"], current):
+            error = "Le mot de passe actuel est incorrect."
+        elif new_password != confirm:
+            error = "Les deux mots de passe ne correspondent pas."
+        else:
+            problem = password_policy_error(new_password, current)
+            if problem:
+                error = problem
+            elif sso_enabled():
+                # Mode SSO : le compte local reste un secours, application par
+                # application. Aucun compte de la suite n'est touché.
+                _ecrire_mot_de_passe_local(
+                    db,
+                    user_id,
+                    user["username"],
+                    new_password,
+                    "Mot de passe modifié (compte de secours local)",
+                )
+                _session_apres_mot_de_passe(db, user_id)
+                suite_ok = True
+            else:
+                result = suite_password.change_admin_password(
+                    password=new_password
+                )
+                if result.get("ok"):
+                    _audit(
+                        db,
+                        "settings",
+                        "utilisateur",
+                        user_id,
+                        session.get("admin_username") or "",
+                        "Mot de passe partagé écrit sur les cinq applications",
+                    )
+                    _session_apres_mot_de_passe(db, user_id)
+                    suite_ok = True
+                else:
+                    error = result.get("error")
+                    suite_failed = _suite_echanges(result, new_password)
+
+    return _rendre_mot_de_passe(
+        error=error,
+        suite_failed=suite_failed,
+        suite_ok=suite_ok,
+        forced=forced,
+        next_url=next_url,
+    )
+
+
+@app.route("/admin/password/retry", methods=["POST"])
+def admin_password_retry():
+    """Réessaie seulement les applications restées en échec.
+
+    Le mot de passe n'est pas gardé côté serveur : la session garde son
+    empreinte SHA-256 et la liste des applications, comme sur les quatre
+    autres applications. La personne retape le même mot de passe.
+    """
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login", next=url_for("admin_password")))
+    if _current_role() != ROLE_ADMIN:
+        abort(403)
+    db = get_db()
+    next_url = request.form.get("next") or url_for("admin_dashboard")
+    if not str(next_url).startswith("/") or str(next_url).startswith("//"):
+        next_url = url_for("admin_dashboard")
+    retry = session.get("fabsuite_retry") or {}
+    new_password = request.form.get("new_password") or ""
+    confirm = request.form.get("confirm_password") or ""
+    error = None
+    suite_failed = []
+    suite_ok = False
+    age = time.time() - float(retry.get("at") or 0)
+    empreinte = hashlib.sha256(new_password.encode("utf-8")).hexdigest()
+    _user, user_id = _admin_du_changement(db)
+    if not retry.get("apps") or age > 900:
+        error = (
+            "La reprise a expiré. Recommence le changement de mot de passe "
+            "depuis le début."
+        )
+        session.pop("fabsuite_retry", None)
+    elif new_password != confirm:
+        error = "Les deux mots de passe ne correspondent pas."
+    elif empreinte != retry.get("hash"):
+        error = "Tape exactement le mot de passe que tu viens de choisir."
+    else:
+        result = suite_password.change_admin_password(
+            apps=retry.get("apps"), password=new_password
+        )
+        if result.get("ok"):
+            if user_id is not None:
+                _audit(
+                    db,
+                    "settings",
+                    "utilisateur",
+                    user_id,
+                    session.get("admin_username") or "",
+                    "Mot de passe partagé écrit sur les applications en échec",
+                )
+            _session_apres_mot_de_passe(db, user_id)
+            suite_ok = True
+        else:
+            error = result.get("error")
+            suite_failed = _suite_echanges(result, new_password)
+
+    return _rendre_mot_de_passe(
+        error=error,
+        suite_failed=suite_failed,
+        suite_ok=suite_ok,
+        forced=bool(session.get("force_password_change")),
+        next_url=next_url,
+    )
+
+
 # ─── COMPTES : CRÉATION, MOT DE PASSE, DÉSACTIVATION (ADMIN) ─────────────
 # Une seule page de comptes, réservée aux administrateurs. Elle crée et gère
 # des comptes administrateurs, mais jamais le compte connecté : un

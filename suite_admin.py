@@ -311,6 +311,12 @@ def _backup_path(path):
 
 
 def _backup_file(path, owner=None):
+    """Copie de securite du fichier, rendue au proprietaire d'origine.
+
+    Renvoie `(chemin, avertissement)`. L'avertissement n'est pas vide quand la
+    copie est restee a root : la reinitialisation continue, mais le resultat
+    JSON le dit au lieu de le cacher.
+    """
     backup = _backup_path(path)
     # `copyfile` ne copie pas les droits : un chmod refuse sur la sauvegarde
     # ne doit pas annuler le reset. Les metadonnees sont copiees au mieux.
@@ -323,8 +329,10 @@ def _backup_file(path, owner=None):
         os.chmod(backup, 0o600)
     except OSError:
         pass
-    _give_back_to_owner(backup, owner)
-    return backup
+    erreur = ""
+    if not _give_back_to_owner(backup, owner):
+        erreur = _owner_error(backup, owner)
+    return backup, erreur
 
 
 def _owner_label(path):
@@ -570,8 +578,11 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
         return result
 
     owner = _target_owner(path)
+    backup_owner_error = ""
     try:
-        backup = _backup_file(path, owner) if path.exists() else None
+        backup, backup_owner_error = (
+            _backup_file(path, owner) if path.exists() else (None, "")
+        )
     except OSError as exc:
         raise AdminCliError(
             "sauvegarde impossible : " + _permission_message(path.parent, exc)
@@ -589,6 +600,8 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
         raise AdminCliError(_permission_message(path.parent, exc)) from None
     if not _give_back_to_owner(path, owner):
         result["owner_error"] = _owner_error(path, owner)
+    if backup_owner_error:
+        result["backup_owner_error"] = backup_owner_error
     # Le mot de passe est deja ecrit. Un audit refuse ne doit pas transformer
     # ce succes en echec : l'avertissement suffit, et le secret reste rendu.
     try:
@@ -676,7 +689,8 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             os.chmod(backup, 0o600)
         except OSError:
             pass
-        _give_back_to_owner(backup, owner)
+        if not _give_back_to_owner(backup, owner):
+            result["backup_owner_error"] = _owner_error(backup, owner)
 
         columns = {
             row["name"]

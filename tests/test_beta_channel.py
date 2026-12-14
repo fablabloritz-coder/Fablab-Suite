@@ -889,7 +889,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.49<", self.html)
+        self.assertIn(">v2.50<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)
@@ -917,7 +917,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 51)
+        self.assertEqual(int(schema.group(1)), 52)
 
     def test_le_script_beta_suit_beta(self):
         script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
@@ -1162,6 +1162,83 @@ class PrepareSourceMainTest(unittest.TestCase):
         self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "main avance")
         self._git("-C", str(self.origine), "checkout", "-q", "beta")
         self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "beta avance")
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
+        self.assertIn("a diverge de main", resultat.stdout)
+        self.assertFalse(self.beta_dir.exists())
+
+
+class PrepareFusionsMainTest(unittest.TestCase):
+    """`prepare` avance quand main n'a que des fusions deja dans beta.
+
+    Cas du 14/12/2026 : beta 25 commits devant main, 3 derriere, mais ces 3
+    commits sont des fusions de beta dans main. Refuser obligerait Steven a
+    passer par un terminal ; avancer n'ecrase aucun travail.
+    """
+
+    def setUp(self):
+        if not shutil.which("git"):
+            self.skipTest("git indisponible")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.origine = self.home / "origine"
+        self._git("init", "-q", "-b", "main", str(self.origine))
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "base")
+        self._git("-C", str(self.origine), "checkout", "-q", "-b", "beta")
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "integration beta")
+        self._git("-C", str(self.origine), "checkout", "-q", "main")
+        self._git(
+            "-C", str(self.origine), "merge", "-q", "--no-ff", "beta",
+            "-m", "fusion de beta dans main",
+        )
+        self._git("-C", str(self.origine), "checkout", "-q", "beta")
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "beta avance")
+        self.beta = self._sha("beta")
+        self.beta_dir = self.home / "fablab-suite-beta"
+        self.stable_env = self.home / "fabsuite-ubuntu.env"
+        self.stable_env.write_text(
+            f"GIT_REPO_URL={self.origine}\n", encoding="utf-8"
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        subprocess.run(
+            ["git", "-c", "user.name=test",
+             "-c", "user.email=test@example.invalid", *args],
+            check=True, capture_output=True, text=True,
+        )
+
+    def _sha(self, ref):
+        return subprocess.run(
+            ["git", "-C", str(self.origine), "rev-parse", ref],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def _preparer(self):
+        environ = dict(os.environ)
+        environ["HOME"] = str(self.home)
+        environ["FABSUITE_STABLE_ENV"] = str(self.stable_env)
+        environ["FABSUITE_BETA_DIR"] = str(self.beta_dir)
+        return subprocess.run(
+            ["bash", str(ROOT / "fabsuite_beta.sh"), "prepare"],
+            capture_output=True, text=True, env=environ, timeout=120,
+        )
+
+    def test_beta_en_avance_avec_fusions_seulement_est_acceptee(self):
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("fusions deja presentes dans beta", resultat.stdout)
+        head = subprocess.run(
+            ["git", "-C", str(self.beta_dir), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        self.assertEqual(head, self.beta)
+
+    def test_commit_ordinaire_dans_main_reste_refuse(self):
+        self._git("-C", str(self.origine), "checkout", "-q", "main")
+        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "main avance")
         resultat = self._preparer()
         self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
         self.assertIn("a diverge de main", resultat.stdout)

@@ -532,24 +532,6 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-
-networks:
-  # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
-  # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
-  # Secure ne sortait alors que pour FabHome. Ici le sous-réseau est fixe,
-  # donc le pair vu par les cinq applications est toujours 10.83.0.1.
-  # Le nom « fabsuite » crée un réseau neuf au premier démarrage : l'ancien
-  # réseau <dossier>_default reste inutilisé.
-  #
-  # TRUSTED_PROXIES doit rester égal à ce sous-réseau. Les deux valeurs par
-  # défaut sont identiques : ne changez FABSUITE_SUBNET qu'en changeant aussi
-  # TRUSTED_PROXIES dans .env.
-  default:
-    name: fabsuite
-    ipam:
-      config:
-        - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
-
   # ──────────────────────────────────────────────────────────────
   # Agent des mots de passe (socket locale)
   # ──────────────────────────────────────────────────────────────
@@ -599,6 +581,9 @@ networks:
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
+      # FOWNER : au redemarrage, l'agent doit pouvoir rechmoder un dossier
+      # deja donne a l'utilisateur des applications.
+      - FOWNER
       - SETUID
       - SETGID
     restart: unless-stopped
@@ -610,6 +595,25 @@ networks:
       options:
         max-size: "20m"
         max-file: "2"
+
+
+networks:
+  # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
+  # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
+  # Secure ne sortait alors que pour FabHome. Ici le sous-réseau est fixe,
+  # donc le pair vu par les cinq applications est toujours 10.83.0.1.
+  # Le nom « fabsuite » crée un réseau neuf au premier démarrage : l'ancien
+  # réseau <dossier>_default reste inutilisé.
+  #
+  # TRUSTED_PROXIES doit rester égal à ce sous-réseau. Les deux valeurs par
+  # défaut sont identiques : ne changez FABSUITE_SUBNET qu'en changeant aussi
+  # TRUSTED_PROXIES dans .env.
+  default:
+    name: fabsuite
+    ipam:
+      config:
+        - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
+
 
 volumes:
   caddy_data:

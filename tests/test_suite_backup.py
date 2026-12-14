@@ -19,6 +19,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import suite_admin
 import suite_backup
 
 from support_env import BASH, exiger_shell_posix
@@ -5322,7 +5323,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-14-mot-de-passe-partage-v38", script)
+        self.assertIn("2026-12-14-correctifs-agent-v39", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")
@@ -5340,6 +5341,139 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             subprocess.run(
                 [BASH, "-n", str(ROOT / "fabsuite-ubuntu.sh")], check=True
             )
+
+
+def _resigner_snapshot(dossier):
+    """Re-signe le marqueur apres une modification volontaire du manifeste."""
+    manifeste = dossier / "manifest.json"
+    donnees = json.loads(manifeste.read_text(encoding="utf-8"))
+    (dossier / "snapshot.ok").write_text(
+        "\n".join(
+            (
+                f"snapshot={dossier.name}",
+                f"created_at={donnees['created_at']}",
+                f"manifest_sha256={suite_backup._sha256(manifeste)}",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+
+
+def _ajouter_copie_bak(archive, membre="Fabtrack/data/admin_auth.json.bak-20261213-101010"):
+    """Ajoute une copie `.bak-*` corrompue dans une archive de snapshot."""
+    with tempfile.TemporaryDirectory(prefix="fabsuite-bak-") as tmp:
+        racine = Path(tmp)
+        with tarfile.open(archive, "r:gz") as src:
+            src.extractall(racine)
+        copie = racine / membre
+        copie.parent.mkdir(parents=True, exist_ok=True)
+        # En-tete SQLite suivi d'octets invalides : sans regle dediee, la
+        # verification rejette cette copie pour integrite SQLite.
+        copie.write_bytes(b"SQLite format 3\x00" + b"\xff" * 64)
+        with tarfile.open(archive, "r:gz") as src, tarfile.open(
+            archive.with_suffix(".neuf"), "w:gz"
+        ) as dst:
+            for original in src:
+                flux = src.extractfile(original) if original.isfile() else None
+                dst.addfile(original, flux)
+            dst.add(copie, arcname=membre)
+        archive.with_suffix(".neuf").replace(archive)
+
+
+class CopieRestaurationTest(unittest.TestCase):
+    """Les restes `.bak-*` de `reset-suite-admin` ne cassent plus la sauvegarde."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.source = self.root / "source"
+        self.source.mkdir()
+        self.dest = self.root / "sauvegardes"
+        (self.source / "admin_auth.json").write_text(
+            '{"username": "admin"}\n', encoding="utf-8"
+        )
+        (self.source / "admin_auth.json.bak-20261213-101010").write_bytes(
+            b"SQLite format 3\x00" + b"\xff" * 64
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_snapshot_ignore_une_copie_bak_avec_un_avertissement(self):
+        resultat = suite_backup.creer_snapshot(
+            [suite_backup.Source("Fabtrack", "data", self.source)], self.dest
+        )
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertTrue(
+            any(".bak-" in avertissement for avertissement in resultat.warnings),
+            resultat.warnings,
+        )
+        with tarfile.open(resultat.directory / "Fabtrack-data.tgz", "r:gz") as tar:
+            noms = {membre.name for membre in tar}
+        self.assertIn("Fabtrack/data/admin_auth.json", noms)
+        self.assertFalse(any(".bak-" in nom for nom in noms), noms)
+        verification = suite_backup.verifier_snapshot(resultat.directory)
+        self.assertTrue(verification.ok, verification.errors)
+
+    def test_verify_accepte_un_snapshot_avec_une_copie_bak(self):
+        resultat = suite_backup.creer_snapshot(
+            [suite_backup.Source("Fabtrack", "data", self.source)], self.dest
+        )
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        archive = resultat.directory / "Fabtrack-data.tgz"
+        _ajouter_copie_bak(archive)
+        manifeste = resultat.directory / "manifest.json"
+        donnees = json.loads(manifeste.read_text(encoding="utf-8"))
+        donnees["sources"][0]["sha256"] = suite_backup._sha256(archive)
+        manifeste.write_text(
+            json.dumps(donnees, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        _resigner_snapshot(resultat.directory)
+
+        verification = suite_backup.verifier_snapshot(resultat.directory)
+
+        self.assertTrue(verification.ok, verification.errors)
+        self.assertTrue(
+            any(".bak-" in avertissement for avertissement in verification.warnings),
+            verification.warnings,
+        )
+
+    def test_reset_rend_la_copie_bak_au_proprietaire_et_le_dit(self):
+        data = self.root / "data"
+        data.mkdir()
+        (data / "admin_auth.json").write_text(
+            '{"username": "admin", "password_hash": "scrypt:1:2:3$sel$hash"}\n',
+            encoding="utf-8",
+        )
+
+        with mock.patch.object(suite_admin.os, "geteuid", return_value=0), mock.patch.object(
+            suite_admin.os, "chown", side_effect=PermissionError(1, "Operation not permitted")
+        ):
+            resultat = suite_admin._reset_json(
+                self.root, "fabhome", "MotDePasse-1", False, False, data_dir=str(data)
+            )
+
+        self.assertTrue(resultat["backup"], resultat)
+        self.assertIn("backup_owner_error", resultat)
+        self.assertIn("root", resultat["backup_owner_error"])
+
+    def test_reset_sans_root_ne_signale_aucune_erreur_de_copie(self):
+        data = self.root / "data-sans-root"
+        data.mkdir()
+        (data / "admin_auth.json").write_text(
+            '{"username": "admin", "password_hash": "scrypt:1:2:3$sel$hash"}\n',
+            encoding="utf-8",
+        )
+
+        resultat = suite_admin._reset_json(
+            self.root, "fabhome", "MotDePasse-2", False, False, data_dir=str(data)
+        )
+
+        self.assertTrue(resultat["backup"], resultat)
+        self.assertNotIn("backup_owner_error", resultat)
 
 
 if __name__ == "__main__":

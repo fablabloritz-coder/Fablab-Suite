@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-14-mot-de-passe-partage-v38"
+HELPER_VERSION="2026-12-14-correctifs-agent-v39"
 
 usage() {
   cat <<'EOF'
@@ -4626,7 +4626,18 @@ ensure_admin_agent() {
     echo "[suite-admin] ACTION: demarre Docker (sudo systemctl start docker), puis relance install ou update."
     return 0
   fi
-  mkdir -p "${INSTALL_DIR}/suite-admin/run" 2>/dev/null || true
+  # Docker cree ${INSTALL_DIR}/suite-admin en root:root au premier demarrage :
+  # le mkdir du compte SSH echoue alors sans consequence, car l'agent root
+  # cree lui-meme run/ et le jeton. Le dire, au lieu de le cacher.
+  if ! mkdir -p "${INSTALL_DIR}/suite-admin/run" 2>/dev/null; then
+    if [[ -d "${INSTALL_DIR}/suite-admin" ]]; then
+      echo "[suite-admin] Le dossier suite-admin existe en root (cree par Docker) : l'agent root y cree run et le jeton. Rien a faire."
+    else
+      echo "[suite-admin] AVERTISSEMENT: impossible de creer ${INSTALL_DIR}/suite-admin."
+      echo "[suite-admin] CAUSE: le compte $(id -un) ne peut pas ecrire dans ${INSTALL_DIR}."
+      echo "[suite-admin] ACTION: un administrateur doit lancer « sudo mkdir -p ${INSTALL_DIR}/suite-admin && sudo chown $(id -un):$(id -gn) ${INSTALL_DIR}/suite-admin », puis relancer."
+    fi
+  fi
   echo "[suite-admin] Agent des mots de passe (socket locale ${INSTALL_DIR}/suite-admin/run/admin.sock)"
   local journal="${TMPDIR:-/tmp}/fabsuite-admin-agent.log"
   if compose_root -f docker-compose.yml up -d suite-admin >"$journal" 2>&1; then
@@ -4683,6 +4694,9 @@ run_restart() {
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi
   done
+  # L'agent survit a un redemarrage des applications : on le relance aussi,
+  # pour qu'un conteneur arrete ou recree revienne avec la meme socket.
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi

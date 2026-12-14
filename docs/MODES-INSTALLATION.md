@@ -78,9 +78,30 @@ L'agent est installé par `install`, `update`, `start` et `restart` :
 suite-admin`. Le montage du dossier `./suite-admin` est ajouté aux cinq
 services Compose (racine et par application).
 
+Le conteneur reçoit `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID` et `SETGID`.
+`FOWNER` est nécessaire au redémarrage : le dossier `run` appartient alors à
+l'utilisateur des applications, et l'agent root doit encore pouvoir y remettre
+les droits. Deux `docker restart` de suite repartent sans erreur.
+
+Docker crée `./suite-admin` en `root:root` au premier démarrage. Le helper ne
+le cache plus : il dit que l'agent root y crée lui-même `run/` et le jeton.
+Seul le cas inverse (dossier absent et compte sans droit d'écriture) affiche
+une cause et l'action `sudo mkdir` à faire faire par un administrateur.
+
+**La bêta a son propre agent.** `fabsuite_beta.sh` installe et démarre le même
+service `suite-admin` dans `~/fablab-suite-beta`, avec le socket
+`~/fablab-suite-beta/suite-admin/run/admin.sock` et les dossiers de la bêta.
+`install` le démarre, `stop` l'arrête. Le stable et la bêta ne partagent ni le
+socket ni le jeton.
+
+**Garde-fou de branche** : `prepare` et `install` refusent une bêta en retard
+ou divergente, sauf quand les commits de `main` absents de `beta` sont
+toutes des fusions de branches déjà contenues dans `beta`. Ce cas n'écrase
+rien : la bêta avance, et le journal dit pourquoi.
+
 **Mise à jour de la bêta** : le bouton de changement de mot de passe d'une
 application ne peut pas marcher avant que la bêta ait reçu le nouveau helper
-(version `2026-12-14-mot-de-passe-partage-v38`) et que les conteneurs aient été
+(version `2026-12-14-correctifs-agent-v39`) et que les conteneurs aient été
 recréés. L'écran le dit lui-même : « L'agent des mots de passe n'est pas
 installé sur le serveur. » avec l'action « Ouvre le centre de contrôle, puis
 lance « Mettre à jour la suite » ». Le centre de contrôle affiche la même
