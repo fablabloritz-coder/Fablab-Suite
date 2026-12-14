@@ -111,9 +111,10 @@ class RedemarrageSansFowner(unittest.TestCase):
         self.assertEqual(self.dossier_run.stat().st_mode & 0o777, 0o700)
 
     def test_refus_de_chmod_explique_le_cap_fowner(self):
-        # 0750 : assez different de 0700 pour exiger un chmod, sans droits monde.
-        os.chmod(self.dossier_run, 0o750)
-        with mock.patch.object(
+        # Droits courants 0755 simules : le disque de test reste en 0700, aucun
+        # chmod permissif n'est ecrit par le test lui-meme.
+        faux = mock.Mock(st_mode=0o755)
+        with mock.patch.object(Path, "stat", return_value=faux), mock.patch.object(
             agent_mod.os, "chmod", side_effect=PermissionError(1, "Operation not permitted")
         ):
             with self.assertRaises(agent_mod.AgentError) as contexte:
