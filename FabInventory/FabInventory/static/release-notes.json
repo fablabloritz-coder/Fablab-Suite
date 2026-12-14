@@ -8,7 +8,8 @@
         "Le cookie admin commun de la suite ouvre aussi FabInventory ; la connexion avec le compte admin FabInventory ouvre les quatre autres applications.",
         "La déconnexion et la réinitialisation du compte admin ferment les cinq sessions.",
         "Un autre compte administrateur FabInventory reste local à FabInventory."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.21.0"
     },
     {
       "version": "2.20.0",
@@ -26,8 +27,7 @@
       "title": "Postes de comptoir : module partage",
       "notes": [
         "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.4"
+      ]
     },
     {
       "version": "2.19.3",
