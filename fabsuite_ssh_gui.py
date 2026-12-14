@@ -6669,12 +6669,22 @@ exit 0
         """Phrase d'action quand des etapes demandent le mot de passe."""
         if not refus:
             return ""
+        etapes = {
+            item.get("etape")
+            for item in refus
+            if isinstance(item, dict) and item.get("etape")
+        }
+        if etapes and etapes <= {"journaux", "services"}:
+            return (
+                "Les journaux et les services demandent le mot de passe "
+                "administrateur du serveur. Le passage automatique du dimanche "
+                "les fera. Pour les faire maintenant, clique sur « Mettre à jour "
+                "la suite » : le lanceur demandera ce mot de passe. Rien d'autre "
+                "n'a échoué."
+            )
         return (
-            "Deux étapes demandent le mot de passe administrateur du serveur : "
-            "les journaux et les services. Le passage automatique du dimanche "
-            "les fera. Pour les faire maintenant, clique sur « Mettre à jour la "
-            "suite » : le lanceur demandera ce mot de passe. Rien d'autre n'a "
-            "échoué."
+            "Certaines étapes n'ont pas été faites : le détail est dans le "
+            "journal de l'entretien. Rien d'autre n'a été modifié."
         )
 
     def entretien_run(self, dry_run=True):
