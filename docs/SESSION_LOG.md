@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-14 — Sept correctifs du pont des mots de passe (GUI 2.50, helper v39)
+
+**Objectif** : le pont « un changement, cinq applications » marche sur le vrai serveur, mais six défauts empêchent Steven de s'en servir depuis l'interface, et un septième casse la sauvegarde. Tout est corrigé dans le même lot ; le stable garde le même code.
+
+**Fait**
+- `docker-compose.yml` : le service `suite-admin` était indenté sous `networks:` ; il repasse sous `services:`. Le fichier complet est de nouveau accepté par Compose, donc `ensure_admin_agent` peut lancer l'agent.
+- Capacité `FOWNER` ajoutée à l'agent : au redémarrage, il peut rechmoder `run` déjà donné à l'utilisateur des applications. Plus de boucle « Operation not permitted ».
+- `fabsuite_beta.sh` installe, démarre et arrête le même agent que le stable, dans `~/fablab-suite-beta`, avec son propre socket et ses propres dossiers.
+- Garde-fou de branche : une bêta divergente n'est plus refusée quand les commits de `main` absents de `beta` sont des fusions déjà présentes dans `beta`. Le journal le dit. Un commit ordinaire ou une fusion inconnue reste refusé, avec le code 6.
+- `/admin/password` existe maintenant dans les cinq applications : FabInventory gagne la page (mêmes textes, même agent, même panneau d'échec et « Réessayer ces applications ») ; FabHome, Fabtrack, PretGo et FabBoard la servaient déjà et répondent 302 vers la connexion sans session.
+- `./suite-admin` créé en `root:root` par Docker : le helper explique que l'agent root crée `run` lui-même, au lieu d'échouer en silence ; le cas sans droit d'écriture garde une cause et une action.
+- Sauvegarde : les copies `.bak-*` d'un reset reviennent au propriétaire d'origine comme le fichier principal, et un échec de chown est signalé (`backup_owner_error`). `suite_backup.py` ignore un reste `.bak-*` avec un seul avertissement au lieu d'invalider le snapshot par cinq erreurs.
+- Interface 2.50, cache du lanceur 52, `HELPER_VERSION` -> `2026-12-14-correctifs-agent-v39`.
+- Tests ajoutés : deux cas `prepare` sur un vrai dépôt (fusions seulement acceptées, commit ordinaire refusé), quatre cas `.bak-*` (snapshot, verify, chown, hors root), six cas FabInventory (`/admin/password`, succès simulé, règle avant écriture, échec partiel, reprise, SSO).
+
+**Vérifié**
+- `docker-compose.yml` relu comme YAML : sept services, `suite-admin` sous `services`, réseau `default` seul, `FOWNER` présent.
+- `bash -n` sur les deux scripts ; 333 tests racine ciblés OK ; FabInventory 54 modules OK ; `ruff` propre.
+- `/admin/password` interrogé en HTTP avec un client Flask dans les cinq apps : 302 vers `/admin/login?next=/admin/password`, jamais 404.
+
+**Non vérifié**
+- Pas de vrai Docker ici : le redémarrage réel du conteneur, la création de `run` en `root:root`, et l'installation de l'agent bêta restent à confirmer sur `servlefchr`.
+- Pas de navigateur : la page FabInventory n'a pas été regardée à l'écran (couleur, alignement).
+
 ## 2026-12-14 — Un seul mot de passe pour les cinq applications (GUI 2.49, helper v38)
 
 **Objectif** : en administration locale (sans SSO), un changement de mot de passe fait dans n'importe laquelle des cinq applications — changement forcé `must_change_password` comme changement volontaire — s'applique aux cinq d'un coup. Fin des cinq saisies et des mots de passe divergents.

@@ -88,6 +88,9 @@
     <a href="/admin/export-pdf" class="nav-link d-flex align-items-center {% if request.endpoint == 'admin_export_pdf' %}active{% endif %}">
       <i class="bi bi-file-earmark-pdf me-2"></i>Export des demandes d'installation
     </a>
+    <a href="/admin/password" class="nav-link d-flex align-items-center {% if request.endpoint in ['admin_password', 'admin_password_retry'] %}active{% endif %}">
+      <i class="bi bi-key me-2"></i>Mot de passe
+    </a>
     <a href="/admin/settings" class="nav-link d-flex align-items-center {% if request.endpoint == 'admin_settings' %}active{% endif %}">
       <i class="bi bi-gear me-2"></i>Paramètres
     </a>
