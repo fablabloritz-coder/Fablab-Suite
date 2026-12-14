@@ -2761,6 +2761,149 @@ run_backup_timer_status() {
   fi
 }
 
+# ─── Entretien hebdomadaire : analyse, menage, timer ───
+#
+# Le module `suite_entretien.py` ne supprime jamais un snapshot valide. Les
+# etapes qui demandent les droits root (journaux systemd, services en echec)
+# sont refusees proprement quand root manque : aucun sudo n'est tente ici.
+
+resolve_suite_entretien_module() {
+  if [[ -f "${INSTALL_DIR}/suite_entretien.py" ]]; then
+    printf '%s' "${INSTALL_DIR}/suite_entretien.py"
+  elif [[ -f "${SCRIPT_DIR}/suite_entretien.py" ]]; then
+    printf '%s' "${SCRIPT_DIR}/suite_entretien.py"
+  fi
+}
+
+run_suite_entretien() {
+  local mode="${1:-analyse}"
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  local age="${FABSUITE_MAINTENANCE_INVALID_AGE_DAYS:-14}"
+  local journal_max="${FABSUITE_MAINTENANCE_JOURNAL_MAX:-300M}"
+  local until="${FABSUITE_MAINTENANCE_DOCKER_UNTIL:-168h}"
+
+  echo "===== Suite entretien (${mode}) ====="
+
+  local module
+  module="$(resolve_suite_entretien_module)"
+  if [[ -z "$module" ]]; then
+    echo "[entretien] ERROR: suite_entretien.py introuvable (${INSTALL_DIR} ou ${SCRIPT_DIR})." >&2
+    return 2
+  fi
+  require_cmd python3
+  ensure_backup_dir || return 2
+
+  echo "[entretien] module: ${module}"
+  echo "[entretien] dossier: ${backup_root}"
+  echo "[entretien] age des snapshots invalides: ${age} jour(s)"
+  echo "[entretien] taille max des journaux: ${journal_max}"
+  echo "[entretien] filtre images: ${until}"
+
+  local code=0
+  python3 "$module" "$mode" \
+    --backup-dir "$backup_root" \
+    --invalid-age-days "$age" \
+    --journal-max "$journal_max" \
+    --docker-until "$until" \
+    --json || code=$?
+  echo "[entretien] mode=${mode} code=${code}"
+  return "$code"
+}
+
+run_entretien_analyse() {
+  run_suite_entretien analyse
+}
+
+run_entretien_appliquer() {
+  run_suite_entretien appliquer
+}
+
+run_install_maintenance_timer() {
+  require_cmd systemctl
+
+  echo "===== Suite entretien timer ====="
+
+  local calendar="${FABSUITE_MAINTENANCE_ON_CALENDAR:-Sun *-*-* 04:00:00}"
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  ensure_backup_dir || return 2
+  local unit_dir
+  unit_dir="$(systemd_unit_dir)" || return 2
+  local env_file
+  env_file="$(readlink -f -- "$ENV_FILE" 2>/dev/null || printf '%s' "$ENV_FILE")"
+
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' RETURN
+
+  # Le service tourne en root : `journalctl --vacuum-size` et
+  # `systemctl reset-failed` en ont besoin. Aucun conteneur n'est arrete ni
+  # recree par cette action.
+  cat >"${tmpdir}/fabsuite-maintenance.service" <<EOF
+[Unit]
+Description=FabLab Suite - entretien hebdomadaire
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=${INSTALL_DIR}
+SyslogIdentifier=fabsuite-maintenance
+Environment=FABSUITE_BACKUP_DIR=${backup_root}
+ExecStart=/bin/bash -c 'NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh entretien-appliquer --env-file "${env_file}"'
+EOF
+
+  cat >"${tmpdir}/fabsuite-maintenance.timer" <<EOF
+[Unit]
+Description=Entretien hebdomadaire de la FabLab Suite
+
+[Timer]
+OnCalendar=${calendar}
+Persistent=true
+RandomizedDelaySec=15min
+Unit=fabsuite-maintenance.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+  echo "[maintenance-timer] calendrier: ${calendar}"
+  echo "[maintenance-timer] env file: ${env_file}"
+  echo "[maintenance-timer] dossier unites: ${unit_dir}"
+
+  run_privileged install -m 0644 "${tmpdir}/fabsuite-maintenance.service" "${unit_dir}/fabsuite-maintenance.service"
+  run_privileged install -m 0644 "${tmpdir}/fabsuite-maintenance.timer" "${unit_dir}/fabsuite-maintenance.timer"
+  run_privileged systemctl daemon-reload
+  run_privileged systemctl enable --now fabsuite-maintenance.timer
+
+  echo "[maintenance-timer] installe et active (aucun snapshot valide supprime)."
+  echo "[maintenance-timer] etat: systemctl list-timers fabsuite-maintenance.timer"
+}
+
+run_maintenance_timer_status() {
+  echo "===== Suite entretien timer status ====="
+
+  local backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+  echo "[maintenance-timer] backup_dir=${backup_root}"
+  echo "[maintenance-timer] invalid_age_days=${FABSUITE_MAINTENANCE_INVALID_AGE_DAYS:-14}"
+  echo "[maintenance-timer] journal_max=${FABSUITE_MAINTENANCE_JOURNAL_MAX:-300M}"
+  echo "[maintenance-timer] calendar=${FABSUITE_MAINTENANCE_ON_CALENDAR:-Sun *-*-* 04:00:00}"
+
+  local statut=0
+  print_systemd_timer_status "fabsuite-maintenance" "[maintenance-timer]" || statut=$?
+  if [[ "$statut" -eq 1 ]]; then
+    return 0
+  elif [[ "$statut" -ne 0 ]]; then
+    return "$statut"
+  fi
+
+  local state="${backup_root}/entretien.state"
+  if [[ -f "$state" && ! -L "$state" ]]; then
+    echo "[maintenance-timer] state=${state}"
+    echo "[maintenance-timer] state_content=$(tr '\n' ' ' < "$state" 2>/dev/null | cut -c1-600)"
+  else
+    echo "[maintenance-timer] state="
+  fi
+}
+
 run_disable_timer() {
   local nom="$1"
   local prefix="$2"
@@ -4951,6 +5094,18 @@ case "$ACTION" in
     ;;
   disable-backup-timer)
     run_disable_backup_timer
+    ;;
+  entretien-analyse)
+    run_entretien_analyse
+    ;;
+  entretien-appliquer)
+    run_entretien_appliquer
+    ;;
+  install-maintenance-timer)
+    run_install_maintenance_timer
+    ;;
+  maintenance-timer-status)
+    run_maintenance_timer_status
     ;;
   enable-https-local)
     run_enable_https_local

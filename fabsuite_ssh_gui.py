@@ -848,6 +848,18 @@ class FabSuiteBackend:
             return self.backup_timer_status()
 
         @eel.expose
+        def entretien_status():
+            return self.entretien_status()
+
+        @eel.expose
+        def entretien_run(dry_run=True):
+            return self.entretien_run(dry_run)
+
+        @eel.expose
+        def entretien_save_settings(values):
+            return self.entretien_save_settings(values)
+
+        @eel.expose
         def notify_status():
             return self.notify_status()
 
@@ -2617,6 +2629,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("suite_backup.py"),
+            self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
@@ -2701,7 +2714,7 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        for module_name in ("suite_backup.py", "fabsuite_tls.py"):
+        for module_name in ("suite_backup.py", "suite_entretien.py", "fabsuite_tls.py"):
             module_path = f"{remote_dir}/{module_name}"
             self._exec_remote_simple(
                 f"chmod 0644 {shlex.quote(module_path)} && "
@@ -6591,6 +6604,222 @@ exit 0
         if code != 0 and not etat["installed"]:
             return {"error": f"Impossible de lire l'etat du timer (code {code})."}
         return etat
+
+    # ─── Entretien hebdomadaire (onglet Sante) ───
+
+    def entretien_status(self):
+        """Dernier passage, prochain passage et reglages de l'entretien."""
+        if self._is_local_mode():
+            return {"error": "L'entretien se lit en mode Serveur SSH."}
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "maintenance-timer-status", timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de lire l'entretien : {exc}"}
+
+        valeurs = self._parse_key_values(sortie, "[maintenance-timer] ")
+        if not valeurs:
+            return {
+                "error": "Le helper ne connait pas encore l'entretien : mets le "
+                "lanceur a jour, puis reessaie."
+            }
+        timer = self._parse_timer_status(sortie, "[maintenance-timer] ")
+        dernier = {}
+        try:
+            dernier = json.loads(valeurs.get("state_content") or "{}")
+        except ValueError:
+            dernier = {}
+        if code != 0 and not timer.get("installed"):
+            return {"error": f"Impossible de lire l'entretien (code {code})."}
+        return {
+            "installed": bool(timer.get("installed")),
+            "active": timer.get("active", ""),
+            "enabled": timer.get("enabled", ""),
+            "next": timer.get("next", ""),
+            "last_trigger": timer.get("last_trigger", ""),
+            "last_result": timer.get("last_result", ""),
+            "last_run": timer.get("last_run", ""),
+            "calendar": valeurs.get("calendar", ""),
+            "invalid_age_days": valeurs.get("invalid_age_days", ""),
+            "journal_max": valeurs.get("journal_max", ""),
+            "dernier": dernier if isinstance(dernier, dict) else {},
+            "error": "",
+        }
+
+    @staticmethod
+    def _parse_entretien_rapport(sortie):
+        """Derniere ligne JSON du module d'entretien, sinon un rapport vide."""
+        for ligne in reversed((sortie or "").splitlines()):
+            texte = ligne.strip()
+            if texte.startswith("{") and texte.endswith("}"):
+                try:
+                    return json.loads(texte)
+                except ValueError:
+                    continue
+        return {}
+
+    @staticmethod
+    def _conseil_entretien(refus):
+        """Phrase d'action quand des etapes demandent le mot de passe."""
+        if not refus:
+            return ""
+        etapes = {
+            item.get("etape")
+            for item in refus
+            if isinstance(item, dict) and item.get("etape")
+        }
+        if etapes and etapes <= {"journaux", "services"}:
+            return (
+                "Les journaux et les services demandent le mot de passe "
+                "administrateur du serveur. Le passage automatique du dimanche "
+                "les fera. Pour les faire maintenant, clique sur « Mettre à jour "
+                "la suite » : le lanceur demandera ce mot de passe. Rien d'autre "
+                "n'a échoué."
+            )
+        return (
+            "Certaines étapes n'ont pas été faites : le détail est dans le "
+            "journal de l'entretien. Rien d'autre n'a été modifié."
+        )
+
+    def entretien_run(self, dry_run=True):
+        """Analyse ou menage, lance maintenant. Aucun conteneur n'est arrete."""
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "message": "L'entretien se pilote en mode Serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {
+                "ok": False,
+                "message": str(exc),
+                "action": "Vérifie la connexion, puis réessaie.",
+            }
+        if self._action_running:
+            return {
+                "ok": False,
+                "message": "Une autre action est en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+        try:
+            remote_dir = self._ensure_remote_helper_ready()
+            self._upload_module(
+                "suite_entretien.py",
+                f"{remote_dir}/suite_entretien.py",
+                "Module d'entretien",
+            )
+            action = "entretien-analyse" if dry_run else "entretien-appliquer"
+            code, sortie = self._run_helper_action_capture(action, timeout_sec=900)
+        except NonConnecte as exc:
+            return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "ok": False,
+                "message": f"Connexion perdue : {exc.detail}",
+                "action": "Reconnecte-toi, puis réessaie.",
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "message": f"L'entretien n'a pas pu démarrer : {exc}",
+                "action": "Vérifie la connexion, puis réessaie.",
+            }
+
+        rapport = self._parse_entretien_rapport(sortie)
+        if not rapport:
+            raison = self._cause_lisible(sortie, prefixes=("[entretien]",))
+            return {
+                "ok": False,
+                "message": raison or "La routine d'entretien n'a pas répondu.",
+                "action": "Vérifie que le lanceur est à jour, puis réessaie.",
+            }
+        refus = rapport.get("refusees") or []
+        return {
+            "ok": True,
+            "dry_run": bool(dry_run),
+            "message": (
+                "Analyse terminée : rien n'a été supprimé."
+                if dry_run
+                else "Entretien fait."
+            ),
+            "action": self._conseil_entretien(refus),
+            "refus": refus,
+            "lignes": [
+                ligne.strip()
+                for ligne in sortie.splitlines()
+                if ligne.strip().startswith("[entretien]")
+            ][:10],
+            "rapport": rapport,
+            "code": code,
+        }
+
+    def entretien_save_settings(self, values):
+        """Enregistre les reglages, puis reinstalle le timer d'entretien."""
+        valeurs = values if isinstance(values, dict) else {}
+        a_enregistrer = {}
+        age = str(valeurs.get("invalid_age_days", "")).strip()
+        if age:
+            if not age.isdigit() or not 0 <= int(age) <= 3650:
+                return {
+                    "ok": False,
+                    "message": "L'âge doit être un nombre de jours.",
+                    "action": "Écris un nombre entre 0 et 3650, puis réessaie.",
+                }
+            a_enregistrer["FABSUITE_MAINTENANCE_INVALID_AGE_DAYS"] = age
+        taille = str(valeurs.get("journal_max", "")).strip().upper()
+        if taille:
+            if not re.fullmatch(r"[0-9]+[KMG]", taille):
+                return {
+                    "ok": False,
+                    "message": "La taille des journaux n'est pas valide.",
+                    "action": "Écris un nombre suivi de K, M ou G (par exemple 300M), puis réessaie.",
+                }
+            a_enregistrer["FABSUITE_MAINTENANCE_JOURNAL_MAX"] = taille
+        heure = str(valeurs.get("heure", "")).strip()
+        if heure:
+            if not re.fullmatch(r"([01]?[0-9]|2[0-3]):[0-5][0-9]", heure):
+                return {
+                    "ok": False,
+                    "message": "L'heure doit être au format HH:MM.",
+                    "action": "Choisis une heure, puis réessaie.",
+                }
+            heures, minutes = heure.split(":")
+            a_enregistrer["FABSUITE_MAINTENANCE_ON_CALENDAR"] = (
+                f"Sun *-*-* {int(heures):02d}:{minutes}:00"
+            )
+        if not a_enregistrer:
+            return {"ok": False, "message": "Rien à enregistrer.", "action": "Change une valeur, puis réessaie."}
+        try:
+            resultat = self.health_save_env(a_enregistrer)
+        except Exception as exc:
+            return {"ok": False, "message": f"Enregistrement impossible : {exc}", "action": "Réessaie dans un instant."}
+        if resultat.get("error"):
+            return {"ok": False, "message": resultat["error"], "action": "Vérifie le fichier d'environnement, puis réessaie."}
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "install-maintenance-timer", timeout_sec=180
+            )
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except Exception as exc:
+            return {"ok": False, "message": f"Le timer n'a pas pu être installé : {exc}", "action": "Réessaie dans un instant."}
+        if code != 0:
+            raison = self._cause_lisible(sortie, prefixes=("[maintenance-timer]",))
+            return {
+                "ok": False,
+                "message": raison or "Le timer d'entretien n'a pas pu être installé.",
+                "action": "Vérifie les droits du lanceur, puis réessaie.",
+            }
+        return {"ok": True, "message": "Réglages enregistrés, prochain passage planifié.", "action": ""}
 
     @classmethod
     def _parse_notify_status(cls, sortie):

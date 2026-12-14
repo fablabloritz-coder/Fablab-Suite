@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-15 — Entretien hebdomadaire : routine intégrée, analyse par défaut
+
+**Objectif** : Steven veut une routine d'entretien qui tourne seule une fois par semaine sur chaque installation, et qu'il puisse tester depuis l'interface, sans terminal.
+
+**Fait**
+- `suite_entretien.py` (nouveau module, même style que `suite_backup.py`) : sous-commandes `analyse` (défaut) et `appliquer`, options `--dry-run`, `--backup-dir`, `--invalid-age-days` (14), `--docker-until` (168h), `--journal-max` (300M), `--json`, codes 0 / 2 / 3.
+- Snapshots : seuls les dossiers `suite-YYYY-MM-DD-HHMMSS` **sans** `snapshot.ok` et plus vieux que l'âge réglé partent. Suppression fichier par fichier, jamais `rm -rf`, refus d'un lien symbolique ou d'un chemin hors dossier, et refus explicite si `snapshot.ok` apparaît au dernier moment.
+- Images Docker : `image prune -f --filter until=<filtre>`, jamais `-a`; les images des conteneurs sont relevées avant l'action, `caddy` et `curlimages/curl` restent protégées.
+- Journaux : `journalctl --vacuum-size=<taille>`; services : `systemctl reset-failed` sur les unités de la suite en `failed`. Sans root, ces deux étapes sont signalées « non faite, mot de passe requis », jamais contournées.
+- Rapport : inventaire, suppressions, espace récupéré, refus motivés ; `entretien.state` et `entretien.log` dans le dossier des sauvegardes.
+- `fabsuite-ubuntu.sh` : actions `entretien-analyse`, `entretien-appliquer`, `install-maintenance-timer`, `maintenance-timer-status` ; service root `fabsuite-maintenance.service` et timer `Sun *-*-* 04:00:00` (`FABSUITE_MAINTENANCE_ON_CALENDAR`), délai aléatoire 15 min. Le timer de sauvegarde n'est pas touché.
+- `fabsuite_ssh_gui.py` : `entretien_status`, `entretien_run(dry_run)`, `entretien_save_settings` ; `suite_entretien.py` est envoyé avec les fichiers d'installation.
+- `web/index.html`, `web/js/app.js`, `web/css/app.css` : carte « 🧹 Entretien » dans Santé (dernier passage, espace récupéré, prochain passage, deux boutons, trois réglages).
+- Tests : `tests/test_suite_entretien.py` (15) dont `test_snapshot_valide_jamais_supprime` ; `tests/test_gui_entretien.py` (11).
+
+**Vérifié**
+- `python -m unittest tests.test_suite_entretien tests.test_gui_entretien` : 26 OK. `ruff`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`, `py_compile` OK.
+- Captures 1440 et 390 px : carte absente avant, présente après (`docs/captures` non alimenté, captures hors dépôt), analyse simulée affichée.
+
+**Non vérifié**
+- Exécution réelle de `journalctl --vacuum-size` et `systemctl reset-failed` (droits root indisponibles sur le poste) ; le timer n'a été ni installé ni déclenché sur un serveur.
+
 ## 2026-12-14 — Le lanceur ne confond plus la bêta avec la suite installée
 
 **Objectif** : « Mettre à jour la suite » répondait « La suite est déjà à jour. Installé le 2026-12-14 (8b4a2c0) · disponible le 2026-12-14 (8b4a2c0) » alors que le stable était resté au 12/12 (`e924639`) et que `main` était à `2562fe1`.
