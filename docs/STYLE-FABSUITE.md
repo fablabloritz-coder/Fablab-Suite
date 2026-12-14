@@ -7,15 +7,21 @@ Les valeurs sont celles de FabInventory, qui sert de référence.
 
 1.1. L'en-tête est une barre encre `#292d30`, de **64 px de haut**, filet d'accent compris.
 1.2. La marge latérale est de 20 à 24 px.
-1.3. Le filet d'accent fait **5 px** de haut, sur toute la largeur. PretGo le
-place **en haut** de la barre (maquette validée, 1.33.3) ; les autres
-applications le gardent sous la barre.
+1.3. Le filet d'accent fait **5 px** de haut, sur toute la largeur, et se place
+**en bas** de l'en-tête dans les cinq applications (décision de Steven du
+14 décembre 2026 ; PretGo l'a déplacé du haut vers le bas, la maquette 1.33.3
+le posait en haut). Il fait partie de la barre et défile avec elle. Sa
+couleur est l'accent d'identité de l'application : `--fs-app-*` des jetons
+partagés, `--pg-accent` pour PretGo.
 1.4. Le logo a **40 px de haut** et une largeur automatique. Il est centré verticalement.
 1.5. Sous 700 px de large, le logo fait **34 px** de haut.
 1.6. Le logo est **une seule image** : l'icône et le nom sont dans l'image. On n'ajoute jamais le nom en texte à côté.
 1.7. Les liens de la barre encre sont en `#c9ccd1`.
-1.8. L'en-tête porte son propre contexte d'empilement (`position: relative`,
-`z-index: 3`) et passe donc toujours au-dessus du contenu. `.fs-onglets` pose
+1.8. L'en-tête est **collant** (`position: sticky`, `top: 0`) : il reste en
+haut de la fenêtre pendant le défilement, fond opaque, filet compris. Il porte
+son propre contexte d'empilement (`z-index: 3` pour PretGo, 1020 ailleurs,
+sous les modales à 1050) et passe donc toujours au-dessus du contenu. Une barre
+latérale collante se place sous lui (`top` supérieur à sa hauteur). `.fs-onglets` pose
 `isolation: isolate` pour le fond glissant de l'onglet actif : sans ce contexte
 sur l'en-tête, le `z-index` d'un menu déroulant reste enfermé dans la barre et
 les cartes, peintes après elle, recouvrent la fin du menu. La valeur 3 reste

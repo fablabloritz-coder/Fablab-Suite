@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.37.0",
+      "date": "2026-12-14",
+      "title": "En-tête collant et filet d'accent en bas",
+      "notes": [
+        "Le filet plein de 5 px #0369a1 passe du haut vers le bas de l'en-tête (décision de Steven du 14 décembre 2026).",
+        "L'en-tête devient collant : la barre reste en haut de la fenêtre pendant le défilement, garde son fond encre opaque et passe au-dessus du contenu ; ses menus restent au-dessus des cartes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.37.0"
+    },
+    {
       "version": "1.36.0",
       "date": "2026-12-13",
       "title": "Une seule connexion pour les cinq applications",
@@ -8,7 +18,8 @@
         "Se connecter à l'administration de PretGo ouvre aussi FabHome, Fabtrack, FabBoard et FabInventory, sans ressaisir le mot de passe.",
         "La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.",
         "Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.36.0"
     },
     {
       "version": "1.35.0",
@@ -27,8 +38,7 @@
         "Un poste de comptoir declare depuis le centre de controle ouvre PretGo sans mot de passe ; la personne tape son nom une fois et les noms deja utilises sont proposes.",
         "La modification, la prolongation et la confirmation de retour d'un pret enregistrent la cle stable (nom normalise), le nom tape et le poste ; la revocation coupe l'acces a la requete suivante.",
         "Le poste ne cree jamais de session administrateur ; les suppressions, les reglages et l'export des statistiques demandent toujours une connexion."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.34.0"
+      ]
     },
     {
       "version": "1.33.15",
@@ -817,5 +827,5 @@
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.10.2"
     }
   ],
-  "_source": "git"
+  "_source": "manuel"
 }

@@ -288,6 +288,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.44.0 — 2026-12-14
+
+#### En-tête collant et filet d'accent en bas
+
+- Le trait de 1 px sous l'en-tête devient un filet plein de 5 px dans l'accent FabHome #f9dd70 ; l'en-tête déjà fixé garde sa hauteur et son fond opaque.
+- La palette d'édition collante se place sous l'en-tête : elle ne passe plus derrière la barre.
+
+---
+
 ### v1.43.0 — 2026-12-13
 
 #### Une seule connexion pour les cinq applications
@@ -323,7 +332,7 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 - Les liens du lanceur suivent le domaine, y compris pour une application pas encore enregistrée dans FabHome. L'URL de retour SSO est déduite quand *_OIDC_REDIRECT_URL est vide ; une URL écrite à la main garde la priorité.
 - Le centre de contrôle du GUI SSH affiche les cinq adresses résolues, ligne « Adresses des applications » ; domaine vide, il montre les adresses locales et demande une vérification si le fichier d'environnement est illisible. Changer de domaine = changer une ligne et redémarrer, sans réinstaller.
 - Tests : variable vide, domaine simple, point final, sous-domaine déjà présent, valeur invalide, port ignoré, copie identique dans les cinq fabsuite_core, refus d'une IP en dur dans les fichiers de configuration, liens du lanceur avec et sans domaine.
-- Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement (import et URL de retour SSO) ; leurs versions ne changent pas dans cette livraison.
+- Les copies de fabsuite_core de Fabtrack, PretGo, FabBoard et FabInventory portent le même changement ; leurs versions le décrivent (Fabtrack 2.24.2, PretGo 1.33.6, FabBoard 3.20.3, FabInventory 2.19.2).
 
 ---
 
@@ -333,18 +342,18 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 - Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
 - La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+- Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons.
 
 ---
 
 ### v1.41.0 — 2026-12-09
 
-#### P62 — la coquille commune FabLab Suite
+#### P62 — la coquille commune dans FabHome
 
-- En-tête commun : barre encre #292d30 de 64 px avec un filet d'accent FabHome #f9dd70 de 5 px, logo FabHome et « Loritz'Labs ». La barre porte la date, la recherche web, « Installer l'application », le badge de mise à jour, la cloche, la bascule de thème, le mode édition et le compte.
-- Une seule règle de connexion : bouton « Connexion » hors session ; pastille ronde avec les initiales et le nom du compte en session, et « Changer de profil » avec « Se déconnecter » dans son menu. Le sélecteur de profil ne figure plus dans le corps du lanceur.
-- Pied de page à deux zones : la marque à gauche, la version et le lien « Nouveautés » à droite, filet d'accent de 5 px au-dessus. Le lien « Nouveautés » lit les notes de FabHome (`static/release-notes.json`), jamais celles d'une autre application.
-- La liste des versions installées quitte le pied de page ; le badge « Mise à jour dispo · N apps » de l'en-tête la résume et le bouton de vérification passe dans l'en-tête.
-- Les cartes d'application gardent leur forme, leur voile photo, leur ombre et leur survol : seule la couleur suit la palette. Raccourcis et catégories, mode édition, CPU/RAM/disque, météo, thèmes clair et sombre ne changent pas. Animations de 140 ms au plus sur les contrôles et les menus.
+- En-tête commun : barre encre #292d30 de 64 px, filet d'accent FabHome #f9dd70 de 5 px, logo FabHome et « Loritz'Labs ». Date, recherche web, « Installer l'application », badge de mise à jour, cloche, bascule de thème, mode édition et compte tiennent sur la même barre.
+- Une seule règle de connexion : bouton « Connexion » hors session ; pastille ronde avec les initiales et le nom du compte en session, avec « Changer de profil » et « Se déconnecter » dans le menu. Le sélecteur de profil ne figure plus dans le corps du lanceur.
+- Pied de page à deux zones : la marque à gauche, la version et le lien « Nouveautés » à droite. Ce lien lit les notes de FabHome, jamais celles d'une autre application.
+- Les cartes d'application gardent leur forme, leur voile photo, leur ombre et leur survol ; seule la couleur suit la palette. Raccourcis, catégories, mode édition, CPU/RAM/disque, météo et thèmes clair et sombre ne changent pas. Animations de 140 ms au plus.
 
 ---
 

@@ -61,8 +61,9 @@ Bootstrap (`position: relative` sans `z-index`) peinte après l'en-tête recouvr
 la fin du menu tant que l'en-tête n'avait pas son propre contexte d'empilement.
 
 Le scénario `test_pretgo_entete.py` couvre la coquille de l'en-tête (1.33.3 et
-ses icônes d'onglet en 1.33.4). Il vérifie le filet de 5 px `#0369a1` en haut
-de la barre, l'absence de débordement et d'élément hors fenêtre à 1920, 1440,
+ses icônes d'onglet en 1.33.4). Il vérifie le filet de 5 px `#0369a1` en bas
+de la barre collante (`position: sticky`, décision de Steven du 14 décembre
+2026), l'absence de débordement et d'élément hors fenêtre à 1920, 1440,
 1400 et 1280 px, l'ordre des six onglets et des actions avec leur fond, leur
 rayon de 8 px et leur hauteur de 32 px, le fond blanc translucide de l'onglet
 actif, puis le tiroir vertical à 900 px (une entrée par ligne, pleine largeur).

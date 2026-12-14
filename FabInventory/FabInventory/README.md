@@ -304,6 +304,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.22.0 — 2026-12-14
+
+#### En-tête collant et filet d'accent en bas
+
+- Le filet plein de 5 px reste en bas de l'en-tête, dans l'accent FabInventory des jetons partagés #fea087.
+- L'en-tête devient collant : la barre reste en haut de la fenêtre pendant le défilement, avec son fond encre opaque, et ses menus passent au-dessus du contenu.
+
+---
+
 ### v2.21.0 — 2026-12-13
 
 #### Une seule connexion pour les cinq applications
@@ -357,6 +366,7 @@ liste, sinon un client peut usurper son adresse.
 - Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
 - FabInventory lit `FLASK_DEBUG` comme les autres applications ; `DEBUG=1` seul n'ouvre plus la console.
 - La limitation de connexion reste à 5 échecs par IP sur 15 minutes, mais ses valeurs viennent désormais de `fabsuite_core.auth` : aucun chiffre recopié.
+- Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons.
 
 ---
 

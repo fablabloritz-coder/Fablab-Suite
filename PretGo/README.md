@@ -998,6 +998,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.37.0 — 2026-12-14
+
+#### En-tête collant et filet d'accent en bas
+
+- Le filet plein de 5 px #0369a1 passe du haut vers le bas de l'en-tête (décision de Steven du 14 décembre 2026).
+- L'en-tête devient collant : la barre reste en haut de la fenêtre pendant le défilement, garde son fond encre opaque et passe au-dessus du contenu ; ses menus restent au-dessus des cartes.
+
+---
+
 ### v1.36.0 — 2026-12-13
 
 #### Une seule connexion pour les cinq applications
@@ -1029,14 +1038,11 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 ### v1.33.15 — 2026-12-12
 
-#### Tournée affichée depuis la base
+#### Tournée et import Pronote
 
 - La page Tournée s'affiche immédiatement avec le dernier résultat enregistré, sans appel Pronote au chargement
 - Le bouton Interroger Pronote / Rafraîchir la tournée lance la requête, remplace les données et conserve les anciennes en cas d'erreur
 - Le widget FabBoard lit uniquement les données enregistrées ; aucune tâche de fond n'interroge Pronote
-
-#### L'import Pronote ne remplace plus rien sans accord
-
 - L'import CSV ou Pronote prépare un aperçu : chaque différence est une ligne avec la valeur actuelle et la valeur proposée.
 - La valeur actuelle reste choisie par défaut ; les actions de masse permettent de tout garder ou de tout prendre, pour toute la liste ou la sélection.
 - Un départ avec un prêt en cours ou une réservation à venir reste bloqué et la liste des prêts concernés est affichée.
