@@ -186,6 +186,11 @@ class AdminAuthBlueprintTests(unittest.TestCase):
         self.assertEqual(blocked.status_code, 302)
         self.assertIn("/admin/password", blocked.headers["Location"])
 
+        # Mode SSO : ce changement ne touche que le compte de secours local.
+        # Le parcours « un changement, cinq applications » a son propre test
+        # (FabHome/tests/test_password_suite.py), avec l'agent local.
+        os.environ["FABSUITE_OIDC_ENABLED"] = "1"
+        self.addCleanup(os.environ.pop, "FABSUITE_OIDC_ENABLED", None)
         change = client.post(
             "/admin/password",
             data={
@@ -194,7 +199,10 @@ class AdminAuthBlueprintTests(unittest.TestCase):
                 "confirm_password": "mon-mot-de-passe",
             },
         )
-        self.assertEqual(change.status_code, 302)
+        # Le succès reste sur l'écran pour dire que les sessions des cinq
+        # applications sont fermées ; la page d'administration repasse ensuite.
+        self.assertEqual(change.status_code, 200)
+        self.assertIn("Mot de passe enregistré", change.get_data(as_text=True))
         self.assertEqual(client.get("/admin/only").status_code, 200)
         self.assertTrue(client.get("/admin/only").data == b"admin-ok")
 

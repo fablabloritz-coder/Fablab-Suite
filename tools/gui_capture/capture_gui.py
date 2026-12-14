@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 OUT = ROOT / "docs" / "captures" / "gui-mode-simple"
+OUT_POSTES = ROOT / "docs" / "captures" / "postes-comptoir"
 sys.path.insert(0, str(ROOT))
 
 from fabsuite_health import build_health_report  # noqa: E402
@@ -45,6 +46,9 @@ window.eel = new Proxy({}, {
       if (nom === "test_ssh_connection") {
         return Promise.resolve(window.__eelConnexion || {});
       }
+      if (nom === "connexion_au_demarrage") {
+        return Promise.resolve(window.__eelDemarrage || {});
+      }
       if (nom === "simple_plan") {
         return Promise.resolve(window.__eelPlan || {});
       }
@@ -57,6 +61,9 @@ window.eel = new Proxy({}, {
       if (nom === "simple_backup_settings") {
         return Promise.resolve(window.__eelBackupSettings || {});
       }
+      if (nom === "notify_status") {
+        return Promise.resolve(window.__eelNotifyStatus || {});
+      }
       if (nom === "notify_preview") {
         return Promise.resolve(window.__eelNotifyPreview || {});
       }
@@ -65,6 +72,18 @@ window.eel = new Proxy({}, {
       }
       if (nom === "simple_save_backup_settings") {
         return Promise.resolve(window.__eelSave || {});
+      }
+      if (nom === "suite_admin_state") {
+        return Promise.resolve(window.__eelSuiteAdminState || { connected: true, sso: false });
+      }
+      if (nom === "suite_admin_reset") {
+        return Promise.resolve(window.__eelSuiteAdminReset || {});
+      }
+      if (nom === "postes_list") {
+        return Promise.resolve(window.__eelPostes || { postes: [] });
+      }
+      if (nom === "poste_add" || nom === "poste_revoke") {
+        return Promise.resolve({ ok: true });
       }
       if (nom === "create_desktop_shortcut") {
         return Promise.resolve({ ok: true, path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk" });
@@ -91,6 +110,37 @@ JOURNAL_SAIN = [
     ("18h06 controle sante : 0 blocage", "log_info"),
     ("18h06 canal stable : rien a faire", "log_normal"),
 ]
+
+POSTES_EXEMPLE = {
+    "ok": True,
+    "postes": [
+        {
+            "id": "p-1a2b3c4d",
+            "nom": "Comptoir prêts",
+            "cree_le": "2026-12-12 09:10:00",
+            "cree_par": "fablab",
+            "revoque_le": "",
+            "liens": [
+                {
+                    "app": "Fabtrack",
+                    "url": "http://192.168.1.50:5555/fabsuite/poste/activer?poste=p-1a2b3c4d&code=secret-1",
+                },
+                {
+                    "app": "PretGo",
+                    "url": "http://192.168.1.50:5000/fabsuite/poste/activer?poste=p-1a2b3c4d&code=secret-1",
+                },
+            ],
+        },
+        {
+            "id": "p-9f8e7d6c",
+            "nom": "Comptoir atelier",
+            "cree_le": "2026-11-20 14:00:00",
+            "cree_par": "fablab",
+            "revoque_le": "2026-12-01 17:30:00",
+            "liens": [],
+        },
+    ],
+}
 
 # Reponses de `beta_status` : versions installees lues sur le serveur.
 VERSIONS_STABLE = {
@@ -153,7 +203,7 @@ CONNEXION_REUSSIE = {
     "message": "Serveur fablab@192.168.1.50 enregistré.",
     "action": "",
     "key_message": (
-        "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe."
+        "C'est bon. La prochaine fois, plus de mot de passe : ce poste a maintenant sa clé."
     ),
 }
 CONNEXION_CLE_ECHEC = dict(
@@ -369,6 +419,43 @@ REPAIR_PORT_ANCIENNE = {
     "journal": [],
     "counts": {"total": 1, "blocked": 1, "attention": 0},
 }
+REPAIR_PORT_SUITE = {
+    "ok": True,
+    "state": "ok",
+    "problems": [
+        {
+            "id": "port-suite-running",
+            "severity": "info",
+            "title": (
+                "FabLab Suite est déjà en marche sur les ports "
+                "3001, 5555, 5580 et 5590."
+            ),
+            "cause": "C'est la même installation que celle que je regarde.",
+            "consequence": (
+                "Rien n'est à réparer : les applications ont déjà leur place."
+            ),
+            "action": (
+                "Pour passer à la dernière version, ouvre « Mettre à jour la "
+                "suite » ci-dessous. Rien n'est arrêté."
+            ),
+            "auto": False,
+            "repair": "update-suite",
+            "confirm": "",
+            "command": "run_fabsuite_ssh.ps1 -Update",
+            "details": [
+                "FabHome : port 3001.",
+                "Fabtrack : port 5555.",
+                "Fabboard : port 5580.",
+                "FabInventory : port 5590.",
+            ],
+        }
+    ],
+    "main": None,
+    "others": [],
+    "repaired": [],
+    "journal": [],
+    "counts": {"total": 1, "blocked": 0, "attention": 0},
+}
 REPAIR_PORT_AUTRE = {
     "ok": True,
     "state": "blocked",
@@ -545,16 +632,21 @@ REPAIR_DOMAINE_AUTRE = {
             "severity": "blocked",
             "title": "Le domaine pointe vers une autre adresse.",
             "cause": (
-                "Le domaine fablab.example résout vers 203.0.113.9, pas vers "
-                "ce serveur (192.0.2.10)."
+                "Le domaine fablab.example répond avec 203.0.113.9. Ce n'est "
+                "ni l'adresse locale de ce serveur (192.0.2.10) ni son adresse "
+                "publique (198.51.100.7)."
             ),
             "consequence": "Le site ne s'ouvre pas sur ce serveur.",
-            "action": "Change l'adresse chez l'hébergeur. Je ne touche à rien.",
+            "action": (
+                "Vérifie l'adresse chez l'hébergeur. Si ta box redirige le "
+                "domaine vers ce serveur, c'est l'adresse publique qui compte."
+            ),
             "auto": False,
             "confirm": "",
             "details": [
-                "Adresse du serveur : 192.0.2.10.",
-                "Adresse du domaine : 203.0.113.9.",
+                "Adresse locale du serveur : 192.0.2.10.",
+                "Adresse publique du serveur : 198.51.100.7.",
+                "Adresse du domaine fablab.example : 203.0.113.9.",
             ],
         }
     ],
@@ -906,6 +998,7 @@ REPAIR_PLUSIEURS["others"] = REPAIR_PLUSIEURS["problems"][1:]
 REPAIR_DECISION["main"] = REPAIR_DECISION["problems"][0]
 REPAIR_MOTEUR_SANS_DROITS["main"] = REPAIR_MOTEUR_SANS_DROITS["problems"][0]
 REPAIR_PORT_ANCIENNE["main"] = REPAIR_PORT_ANCIENNE["problems"][0]
+REPAIR_PORT_SUITE["main"] = REPAIR_PORT_SUITE["problems"][0]
 REPAIR_PORT_AUTRE["main"] = REPAIR_PORT_AUTRE["problems"][0]
 REPAIR_PORT_INCONNU["main"] = REPAIR_PORT_INCONNU["problems"][0]
 REPAIR_DOMAINE_NON_REGLE["main"] = REPAIR_DOMAINE_NON_REGLE["problems"][0]
@@ -1134,10 +1227,12 @@ def injecter(page, journal, rapport, versions=None) -> None:
     )
 
 
-def capturer(page, fichier: str) -> None:
+def capturer(page, fichier: str, dossier=None) -> None:
     page.wait_for_timeout(120)
-    page.screenshot(path=str(OUT / fichier))
-    print(f"ecrit {OUT / fichier}")
+    cible = Path(dossier or OUT) / fichier
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(cible))
+    print(f"ecrit {cible}")
 
 
 def main() -> int:
@@ -1171,6 +1266,7 @@ def main() -> int:
             notify_preview=None,
             notify_test=None,
             save=None,
+            postes=None,
         ):
             contexte = navigateur.new_context(
                 viewport={"width": largeur, "height": hauteur},
@@ -1183,7 +1279,7 @@ def main() -> int:
                 "window.__eelPlan = %s; window.__eelRaccourci = %s; "
                 "window.__eelRepair = %s; window.__eelBackupSettings = %s; "
                 "window.__eelNotifyPreview = %s; window.__eelNotifyTest = %s; "
-                "window.__eelSave = %s;"
+                "window.__eelSave = %s; window.__eelPostes = %s;"
                 % (
                     json.dumps(ETAT_SERVEUR_CONNU if etat is None else etat),
                     json.dumps(connexion or {}, ensure_ascii=False),
@@ -1196,6 +1292,7 @@ def main() -> int:
                     json.dumps(notify_preview or {}, ensure_ascii=False),
                     json.dumps(notify_test or {}, ensure_ascii=False),
                     json.dumps(save or {}, ensure_ascii=False),
+                    json.dumps(postes or {"ok": True, "postes": []}, ensure_ascii=False),
                 )
             )
             page = contexte.new_page()
@@ -1221,6 +1318,16 @@ def main() -> int:
         page.fill("#firstRunUser", "fablab")
         page.fill("#firstRunPassword", "mot-de-passe-de-test")
         capturer(page, "apres-premier-ecran-connexion-1440.png")
+        contexte.close()
+
+        # Le meme ecran avec « Cle SSH » cochee : le champ dit quand il sert.
+        contexte, page = page_pour(1440, 900, etat={})
+        page.wait_for_selector("#firstRun:not(.d-none)")
+        page.click("#firstRunHasServer")
+        page.fill("#firstRunHost", "192.168.1.50")
+        page.fill("#firstRunUser", "fablab")
+        page.click("#firstRunAuthKey")
+        capturer(page, "apres-premier-ecran-connexion-cle-1440.png")
         contexte.close()
 
         for cle, reponse in ECHECS_CONNEXION.items():
@@ -1628,6 +1735,7 @@ def main() -> int:
             (REPAIR_MOTEUR_INSTALLE, "apres-reparation-moteur-installe-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_MOTEUR_SANS_DROITS, "apres-reparation-moteur-sans-droits-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_ANCIENNE, "apres-reparation-port-ancienne-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
+            (REPAIR_PORT_SUITE, "apres-reparation-port-suite-en-marche-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_AUTRE, "apres-reparation-port-autre-decision-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
             (REPAIR_PORT_AUTRE_REPARE, "apres-reparation-port-autre-adresses-1440.png", 1440, 900, PLAN_PORT_4001, "#simpleAddresses"),
             (REPAIR_PORT_INCONNU, "apres-reparation-port-inconnu-1440.png", 1440, 900, PLAN_A_JOUR, "#simpleRepair"),
@@ -1792,6 +1900,24 @@ def main() -> int:
         injecter(page, JOURNAL_SAIN, sain, VERSIONS_STABLE)
         capturer(page, "apres-interface-avancee-1440.png")
         contexte.close()
+
+        # Postes de comptoir : carte de l'interface avancee, un poste actif
+        # avec ses deux liens et un poste revoque.
+        for largeur, hauteur, nom in (
+            (1440, 900, "1440-comptoir.png"),
+            (390, 844, "390-comptoir.png"),
+        ):
+            contexte, page = page_pour(largeur, hauteur, postes=POSTES_EXEMPLE)
+            page.wait_for_selector("#firstRun.d-none", state="attached")
+            page.evaluate(
+                "() => window.setInterfaceMode && window.setInterfaceMode(true, false)"
+            )
+            page.wait_for_selector("#posteRows .poste-revoquer")
+            page.evaluate(
+                "() => document.getElementById('posteCard').scrollIntoView({ block: 'center' })"
+            )
+            capturer(page, nom, OUT_POSTES)
+            contexte.close()
 
         navigateur.close()
 

@@ -77,6 +77,10 @@ def _observations(**surcharges):
             "server_ip": "192.0.2.10",
             "resolved": ["192.0.2.10"],
             "resolves_here": True,
+            "public_ip": "192.0.2.10",
+            "public_ip_known": True,
+            "resolves_public": True,
+            "reaches_server": True,
             "router_running": True,
             "router_container": "npm",
             "suite_ok": True,
@@ -228,7 +232,9 @@ class DetectionTest(unittest.TestCase):
         self.assertIn("154", principal["cause"])
         self.assertIn("Aucune application n'est redémarrée", principal["action"])
 
-    def test_ancienne_installation_demande_l_accord_avant_arret(self):
+    def test_une_suite_qui_tourne_n_est_jamais_arretee(self):
+        # Meme un rapport ancien qui parle d'« ancienne installation » ne doit
+        # plus proposer d'arreter une suite en marche.
         conflits = [
             {
                 "app": "fabhome",
@@ -237,6 +243,7 @@ class DetectionTest(unittest.TestCase):
                 "name": "fabhome-beta",
                 "project": "fabsuite-beta",
                 "container": "fabhome-beta",
+                "working_dir": "/home/fablab/fablab-suite-beta",
                 "free_port": 0,
                 "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
             }
@@ -244,13 +251,13 @@ class DetectionTest(unittest.TestCase):
         rapport = build_repair_report(_observations(port_conflicts=conflits))
 
         principal = rapport["main"]
-        self.assertEqual(principal["id"], "port-old-suite-fabhome")
-        self.assertFalse(principal["auto"])
-        self.assertEqual(principal["repair"], "stop-old-suite")
+        self.assertEqual(principal["id"], "port-suite-running")
+        self.assertEqual(principal["repair"], "update-suite")
+        self.assertNotIn("ancienne installation", principal["title"])
+        self.assertNotIn("Arrêter", principal["action"])
         self.assertIn("fabhome-beta", " ".join(principal["details"]))
-        self.assertIn("fabsuite-beta", " ".join(principal["details"]))
-        self.assertIn("Rien n'est arrêté sans ton accord", principal["action"])
-        self.assertIn("Ses données restent en place", principal["confirm"])
+        self.assertIn("fablab-suite-beta", principal["cause"])
+        self.assertEqual(rapport["counts"]["blocked"], 0)
 
     def test_autre_logiciel_propose_un_port_libre(self):
         conflits = [
@@ -368,11 +375,219 @@ class DetectionTest(unittest.TestCase):
 
         self.assertEqual(rapport["main"]["id"], "docker-engine")
         self.assertEqual(len(rapport["others"]), 3)
-        self.assertEqual(rapport["others"][0]["id"], "port-old-suite-fabhome")
-        self.assertEqual(rapport["others"][1]["id"], "app-stopped-fabtrack")
-        self.assertEqual(rapport["others"][2]["id"], "disk-full")
-        self.assertEqual(rapport["counts"]["blocked"], 4)
+        self.assertEqual(rapport["others"][0]["id"], "app-stopped-fabtrack")
+        self.assertEqual(rapport["others"][1]["id"], "disk-full")
+        self.assertEqual(rapport["others"][2]["id"], "port-suite-running")
+        self.assertEqual(rapport["counts"]["blocked"], 3)
         self.assertEqual(rapport["counts"]["attention"], 0)
+
+
+class MemeInstallationPortTest(unittest.TestCase):
+    """Un port tenu par la suite inspectee n'est pas une ancienne installation."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+
+    @staticmethod
+    def _env():
+        return {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+            "COMPOSE_PROJECT_NAME": "fabsuite",
+        }
+
+    @staticmethod
+    def _occupant(port, nom, projet="fabsuite", dossier=""):
+        return {
+            "port": port,
+            "name": nom,
+            "project": projet,
+            "working_dir": dossier,
+            "state": "running",
+        }
+
+    def test_meme_dossier_est_reconnu_comme_la_meme_installation(self):
+        occupant = self._occupant(
+            "3001", "fabhome", dossier="/home/fablab/fablab-suite/"
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual(len(conflits), 1)
+        self.assertEqual(conflits[0]["kind"], "running-suite")
+        self.assertTrue(conflits[0]["same_installation"])
+        self.assertEqual(conflits[0]["free_port"], 0)
+
+    def test_meme_projet_est_reconnu_comme_la_meme_installation(self):
+        occupant = self._occupant("5555", "fabtrack")
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], [], remote_dir="/srv/ailleurs"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+
+    def test_meme_projet_autre_dossier_reste_la_meme_installation(self):
+        # Choix assume : deux stacks qui portent le meme nom de projet compose
+        # sont la meme suite. Seul un autre projet ou un autre dossier prouve
+        # une autre installation.
+        occupant = self._occupant(
+            "3001", "fabhome", projet="fabsuite", dossier="/srv/autre"
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertTrue(conflits[0]["same_installation"])
+
+    def test_sans_identite_on_ne_parle_pas_d_ancienne_installation(self):
+        occupant = self._occupant("3001", "fabhome-1", projet="", dossier="")
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], [], remote_dir="/home/fablab/fablab-suite"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertFalse(conflits[0]["same_installation"])
+
+    def test_autre_projet_et_autre_dossier_reste_la_suite_en_marche(self):
+        # Stable et beta sont deux installations de FabLab Suite. Un dossier
+        # different ne prouve pas une « ancienne installation ».
+        occupant = self._occupant(
+            "3001",
+            "fabhome-beta",
+            projet="fabsuite-beta",
+            dossier="/home/fablab/fablab-suite-beta",
+        )
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            [occupant],
+            [],
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"])
+        self.assertFalse(conflits[0]["same_installation"])
+        self.assertIn("fabsuite-beta", " ".join(conflits[0]["details"]))
+
+    def test_suite_stable_dans_autre_dossier_n_est_pas_une_ancienne_installation(self):
+        """Les quatre applications du stable, vues depuis le dossier beta."""
+        ports = (("fabhome", "3001"), ("fabtrack", "5555"), ("fabboard", "5580"), ("fabinventory", "5590"))
+        occupants = [
+            self._occupant(
+                port,
+                f"fablab-suite-{app}-1",
+                projet="fablab-suite",
+                dossier="/home/fablab/fablab-suite",
+            )
+            for app, port in ports
+        ]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            [],
+            occupants,
+            [],
+            remote_dir="/home/fablab/fablab-suite-beta",
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["running-suite"] * 4)
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
+        texte = json.dumps(rapport, ensure_ascii=False).lower()
+        self.assertNotIn("ancienne installation", texte)
+        self.assertNotIn("arrêter", texte)
+        self.assertEqual(rapport["main"]["id"], "port-suite-running")
+        self.assertEqual(rapport["main"]["repair"], "update-suite")
+        self.assertIn("/home/fablab/fablab-suite", rapport["main"]["cause"])
+        self.assertIn("3001", rapport["main"]["title"])
+        self.assertIn("5590", rapport["main"]["title"])
+
+    def test_application_en_marche_est_silencieuse_meme_via_le_proxy(self):
+        details = [
+            {
+                "name": "fabsuite-fabhome-1",
+                "app": "fabhome",
+                "state": "running",
+                "status": "running",
+                "health": "healthy",
+                "restart_policy": "unless-stopped",
+                "project": "fabsuite",
+                "working_dir": "/home/fablab/fablab-suite",
+                "ports": ["3001"],
+            }
+        ]
+        ecoute = [{"port": "3001", "process": "docker-proxy", "pid": "99"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(),
+            details,
+            [],
+            ecoute,
+            remote_dir="/home/fablab/fablab-suite",
+        )
+
+        self.assertEqual(conflits, [])
+
+    def test_autre_programme_sur_le_port_reste_une_occupation(self):
+        occupant = self._occupant("3001", "apache", projet="", dossier="")
+        ecoute = [{"port": "3001", "process": "apache2", "pid": "123"}]
+
+        conflits = self.backend._repair_port_conflicts(
+            self._env(), [], [occupant], ecoute, remote_dir="/srv/fabsuite"
+        )
+
+        self.assertEqual([c["kind"] for c in conflits], ["other"])
+        self.assertNotEqual(conflits[0]["free_port"], 0)
+
+    def test_la_suite_en_marche_donne_une_information_et_la_mise_a_jour(self):
+        conflits = [
+            {
+                "app": "fabhome" if port == "3001" else "fabtrack",
+                "port": port,
+                "kind": "running-suite",
+                "name": f"fabsuite-{port}-1",
+                "project": "fabsuite",
+                "container": f"fabsuite-{port}-1",
+                "free_port": 0,
+                "same_installation": True,
+                "details": ["Conteneur : fabsuite-" + port + "-1 (projet fabsuite)."],
+            }
+            for port in ("3001", "5555", "5580", "5590")
+        ]
+        rapport = build_repair_report(_observations(port_conflicts=conflits))
+
+        self.assertEqual(rapport["state"], "ok")
+        self.assertEqual(len(rapport["problems"]), 1)
+        principal = rapport["main"]
+        self.assertEqual(principal["id"], "port-suite-running")
+        self.assertEqual(principal["severity"], "info")
+        self.assertEqual(principal["repair"], "update-suite")
+        self.assertEqual(principal["confirm"], "")
+        self.assertIn("déjà en marche", principal["title"])
+        self.assertIn("3001", principal["title"])
+        self.assertIn("5590", principal["title"])
+        self.assertNotIn("ancienne", principal["title"])
+        self.assertIn("Mettre à jour la suite", principal["action"])
+        self.assertIn("-Update", principal["command"])
+        self.assertNotIn("Arrêter", principal["action"])
+        self.assertEqual(rapport["counts"]["blocked"], 0)
 
 
 class AccesEtHeureTest(unittest.TestCase):
@@ -381,14 +596,22 @@ class AccesEtHeureTest(unittest.TestCase):
             "configured": True,
             "domain": "fablab.example",
             "server_ip": "192.0.2.10",
-            "resolved": ["192.0.2.10"],
-            "resolves_here": True,
+            "resolved": ["198.51.100.7"],
+            "resolves_here": False,
+            "public_ip": "198.51.100.7",
+            "public_ip_known": True,
             "router_running": True,
             "router_container": "npm",
             "suite_ok": True,
             "suite_port": 3001,
         }
         base.update(surcharges)
+        # Meme regle que le backend : le domaine public doit pointer vers
+        # l'adresse publique. Sans adresse publique, on ne conclut pas.
+        adresses = base.get("resolved") or []
+        public = base.get("public_ip") or ""
+        base["resolves_public"] = bool(public and public in adresses)
+        base["reaches_server"] = base["resolves_public"] if public else None
         return base
 
     def test_domaine_non_regle_renvoie_au_champ_du_centre_de_controle(self):
@@ -421,10 +644,88 @@ class AccesEtHeureTest(unittest.TestCase):
         principal = rapport["main"]
         self.assertEqual(principal["id"], "domain-other-address")
         self.assertIn("203.0.113.9", principal["cause"])
-        self.assertIn("192.0.2.10", principal["cause"])
+        # La comparaison utile est l'adresse publique : derriere une box,
+        # l'adresse locale n'est jamais celle de l'enregistrement A.
+        self.assertIn("198.51.100.7", principal["cause"])
+        self.assertNotIn("192.0.2.10", principal["cause"])
         self.assertIn("hébergeur", principal["action"])
+        self.assertIn("adresse publique", principal["action"])
+        self.assertIn("Adresse locale du serveur : 192.0.2.10.", principal["details"])
+        self.assertIn(
+            "Adresse publique du serveur : 198.51.100.7.", principal["details"]
+        )
+        self.assertIn(
+            "Adresse du domaine fablab.example : 203.0.113.9.", principal["details"]
+        )
         self.assertEqual(principal["repair"], "")
         self.assertEqual(rapport["auto_actions"], [])
+
+    def test_domaine_derriere_la_box_n_est_pas_une_alerte(self):
+        """Le domaine resout vers l'adresse publique : montage normal."""
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["198.51.100.7"], resolves_here=False
+                )
+            )
+        )
+
+        self.assertEqual(rapport["problems"], [])
+        self.assertEqual(rapport["state"], "ok")
+        self.assertIsNone(rapport["main"])
+
+    def test_serveur_sans_internet_ne_bloque_rien(self):
+        """Sans adresse publique lue, on ne peut rien affirmer."""
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    resolved=["203.0.113.9"],
+                    resolves_here=False,
+                    public_ip="",
+                    public_ip_known=False,
+                )
+            )
+        )
+
+        self.assertEqual([p["id"] for p in rapport["problems"]], [
+            "domain-address-unknown"
+        ])
+        principal = rapport["main"]
+        self.assertEqual(principal["severity"], "info")
+        self.assertNotIn("hébergeur", principal["action"])
+        self.assertIn("pas répondu sur Internet", principal["cause"])
+        self.assertEqual(principal["repair"], "")
+
+    def test_sous_domaine_des_applications_signale_quand_il_mene_ailleurs(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    subdomain="fabhome.fablab.example",
+                    subdomain_resolved=["203.0.113.9"],
+                    subdomain_reaches_server=False,
+                )
+            )
+        )
+
+        problemes = [p for p in rapport["problems"] if p["id"] == "subdomain-other-address"]
+        self.assertEqual(len(problemes), 1)
+        self.assertEqual(problemes[0]["severity"], "attention")
+        self.assertIn("fabhome.fablab.example", problemes[0]["cause"])
+        self.assertIn("203.0.113.9", problemes[0]["cause"])
+        self.assertIn("198.51.100.7", problemes[0]["cause"])
+
+    def test_sous_domaine_derriere_la_box_n_est_pas_une_alerte(self):
+        rapport = build_repair_report(
+            _observations(
+                domain=self._domaine(
+                    subdomain="fabhome.fablab.example",
+                    subdomain_resolved=["198.51.100.7"],
+                    subdomain_reaches_server=True,
+                )
+            )
+        )
+
+        self.assertEqual(rapport["problems"], [])
 
     def test_routeur_arrete_demande_l_accord_et_ne_se_repete_pas(self):
         observations = _observations(
@@ -954,6 +1255,36 @@ class BackendRepairTest(unittest.TestCase):
         self.assertNotIn("discord.com", journal)
         self.assertNotIn("secret", journal)
 
+    def test_timer_en_echec_dit_ce_qui_est_garde_sur_le_serveur(self):
+        enregistre = []
+        self.backend.health_save_env = lambda valeurs: (
+            enregistre.append(valeurs) or {"ok": True, "saved": valeurs}
+        )
+        self.backend.health_set_timer = lambda service, heure: {
+            "error": "sudo absent sur le serveur"
+        }
+
+        resultat = self.backend.simple_save_backup_settings(
+            {
+                "enabled": True,
+                "channel": "discord",
+                "webhook": "https://discord.com/api/webhooks/123/secret",
+                "backup_time": "03:30",
+                "verify_time": "04:30",
+            }
+        )
+
+        # Le webhook est ecrit avant les timers : le resultat doit le dire,
+        # sinon l'ecran annonce une perte qui n'a pas eu lieu.
+        self.assertTrue(resultat.get("saved"), resultat)
+        self.assertFalse(resultat.get("ok"))
+        self.assertEqual(resultat.get("timer_service"), "backup")
+        self.assertIn("sudo absent", resultat.get("timer_error", ""))
+        self.assertEqual(
+            enregistre[0]["FABSUITE_NOTIFY_WEBHOOK_URL"],
+            "https://discord.com/api/webhooks/123/secret",
+        )
+
     def test_webhook_invalide_est_refuse_avant_toute_ecriture(self):
         enregistre = []
         self.backend.health_save_env = lambda valeurs: (
@@ -1335,34 +1666,31 @@ class BackendRepairTest(unittest.TestCase):
 
         self.assertEqual(self.appels, ["docker-missing"])
 
-    def test_action_arrete_l_ancienne_installation_apres_accord(self):
+    def test_aucune_action_d_arret_pour_une_suite_en_marche(self):
         conflits = [
             {
                 "app": "fabhome",
                 "port": "3001",
-                "kind": "old-suite",
-                "name": "fabhome-beta",
-                "project": "fabsuite-beta",
-                "container": "fabhome-beta",
+                "kind": "running-suite",
+                "name": "fabhome",
+                "project": "fabsuite",
+                "container": "fabhome",
+                "working_dir": "/home/fablab/fablab-suite",
                 "free_port": 0,
-                "details": ["Conteneur : fabhome-beta (projet fabsuite-beta)."],
+                "same_installation": True,
+                "details": ["Conteneur : fabhome (projet fabsuite)."],
             }
         ]
-        avant = _observations(port_conflicts=conflits)
-        apres = _observations()
-        lectures = iter([avant, apres, apres])
-        self.backend._repair_observations = lambda: next(lectures)
+        rapport = build_repair_report(
+            _observations(port_conflicts=conflits)
+        )
 
-        def arreter(noms):
-            self.appels.append(list(noms))
-            return True, "L'ancienne installation a été arrêtée."
-
-        self.backend._repair_stop_old_suite = arreter
-        rapport = self.backend.simple_repair_action("stop-old-suite", "fabhome")
-
-        self.assertEqual(self.appels, [["fabhome-beta"]])
-        self.assertEqual(rapport["state"], "ok")
-        self.assertEqual(rapport["repaired"][0]["kind"], "stop")
+        self.assertEqual(rapport["needs_confirmation"], [])
+        self.assertEqual(rapport["main"]["repair"], "update-suite")
+        self.assertEqual(
+            [a for a in rapport["auto_actions"] if a["action"] == "stop-old-suite"],
+            [],
+        )
 
     def test_action_change_le_port_apres_accord(self):
         conflits = [
@@ -1429,6 +1757,19 @@ class AlertesSauvegardeMarkupTest(unittest.TestCase):
         self.assertIn(".simple-backup-alerts {", self.css)
         self.assertIn(".simple-backup-preview", self.css)
         self.assertIn(".simple-backup-hours-row", self.css)
+
+    def test_connexion_visible_en_mode_simple(self):
+        debut = self.html.index('id="simpleConnection"')
+        fin = self.html.index('id="simpleAlert"', debut)
+        bloc = self.html[debut:fin]
+        self.assertIn('id="simpleConnectionHost"', bloc)
+        self.assertIn('id="simpleConnectionKey"', bloc)
+        self.assertIn('id="simpleConnectionOpen"', bloc)
+        self.assertIn("Se connecter", bloc)
+        self.assertIn(".simple-conn {", self.css)
+        js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('getElementById("simpleConnectionOpen")', js)
+        self.assertIn("function ouvrirConnexionSimple", js)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test des alertes ignore")
@@ -1497,6 +1838,34 @@ class AlertesSauvegardeJsTest(unittest.TestCase):
         self.assertEqual(mesure["appels"], 0)
         self.assertIn("invalide", mesure["resultat"])
 
+    def test_connexion_avant_lecture_de_l_etat_montre_le_webhook(self):
+        """La valeur est sur le serveur : l'ecran la montre malgre l'ordre."""
+        mesure = self.mesures["connexion_avant_etat"]
+        self.assertIn("Webhook Discord enregistré sur le serveur", mesure["resultat"])
+        self.assertTrue(mesure["cochee"])
+        self.assertTrue(mesure["discord"])
+
+    def test_enregistrement_partiel_dit_ce_qui_est_garde(self):
+        mesure = self.mesures["enregistrement_partiel"]
+        self.assertIn("gardées sur le serveur", mesure["resultat"])
+        self.assertIn("heure de sauvegarde", mesure["resultat"])
+        self.assertNotIn("impossible", mesure["resultat"].lower())
+
+    def test_lecture_ratee_ne_decoche_pas_la_case(self):
+        mesure = self.mesures["lecture_ratee"]
+        self.assertTrue(mesure["cochee"])
+        self.assertTrue(mesure["discord"])
+        self.assertIn("non lue", mesure["resultat"])
+        self.assertIn("Connexion perdue", mesure["resultat"])
+
+    def test_fenetre_avancee_montre_l_etat_sans_l_adresse(self):
+        mesure = self.mesures["avance_etat"]
+        self.assertEqual(
+            mesure["texte"], "✓ Webhook Discord enregistré sur le serveur."
+        )
+        self.assertIn("déjà enregistré", mesure["placeholder"])
+        self.assertNotIn("discord.com", mesure["texte"])
+
 
 @unittest.skipUnless(NODE, "node introuvable : test du rendu ignore")
 class RenduRepairJsTest(unittest.TestCase):
@@ -1557,14 +1926,6 @@ class RenduRepairJsTest(unittest.TestCase):
             ["J'ai lancé la ligne, revérifier", "Voir le mode avancé"],
         )
 
-    def test_port_ancienne_installation_demande_l_accord(self):
-        mesure = self.mesures["port_ancienne"]
-        self.assertIn("fabhome-beta", mesure["main"])
-        self.assertEqual(
-            mesure["boutons"],
-            ["Arrêter l'ancienne installation", "Pas maintenant"],
-        )
-
     def test_port_autre_logiciel_propose_un_port_libre(self):
         mesure = self.mesures["port_autre"]
         self.assertIn("Apache", mesure["main"])
@@ -1577,6 +1938,17 @@ class RenduRepairJsTest(unittest.TestCase):
         mesure = self.mesures["port_inconnu"]
         self.assertIn("Je ne touche à rien", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_port_de_la_suite_en_marche_propose_la_mise_a_jour(self):
+        mesure = self.mesures["port_suite"]
+        self.assertEqual(mesure["badge"], "✓ Information")
+        self.assertIn("déjà en marche", mesure["main"])
+        self.assertIn("3001", mesure["main"])
+        self.assertEqual(
+            mesure["boutons"],
+            ["Mettre à jour la suite", "Voir le mode avancé"],
+        )
+        self.assertNotIn("Arrêter", " ".join(mesure["boutons"]))
 
     def test_domaine_non_regle_renvoie_au_centre_de_controle(self):
         mesure = self.mesures["domaine_non_regle"]
@@ -1620,9 +1992,87 @@ class RenduRepairJsTest(unittest.TestCase):
 
     def test_pronote_injoignable_est_une_information(self):
         mesure = self.mesures["pronote"]
-        self.assertEqual(mesure["badge"], "Information")
+        self.assertEqual(mesure["badge"], "✓ Information")
         self.assertIn("ce n'est pas votre installation", mesure["main"])
         self.assertEqual(mesure["boutons"], ["Voir le mode avancé"])
+
+    def test_une_information_ne_peint_pas_l_encart_en_rouge(self):
+        mesure = self.mesures["encartInfo"]
+        self.assertIn("simple-status--ok", mesure["className"])
+        self.assertNotIn("simple-status--blocked", mesure["className"])
+        self.assertEqual(mesure["icone"], "✓")
+        self.assertEqual(mesure["texte"], "Tout va bien.")
+
+
+class DomaineResolutionTest(unittest.TestCase):
+    """Le backend lit l'adresse publique et verifie aussi le sous-domaine."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._repair_server_ip = lambda: "192.168.1.65"
+        self.backend._repair_router_container = lambda: "npm"
+        self.backend._repair_app_ports = lambda env: {"fabhome": 3001}
+        self.public = "31.37.43.104"
+        self.dns = {
+            "mawheart.fr": ["31.37.43.104"],
+            "fabhome.mawheart.fr": ["31.37.43.104"],
+        }
+
+    def _exec(self, commande, **kwargs):
+        if "api.ipify.org" in commande:
+            return (0, self.public + "\n") if self.public else (1, "")
+        if "127.0.0.1:81" in commande:
+            return 0, "200"
+        if "api/fabsuite/health" in commande:
+            return 0, ""
+        if "getent" in commande:
+            lignes = []
+            for nom, adresses in self.dns.items():
+                lignes.append(f"== {nom}")
+                lignes.extend(adresses)
+            return 0, "\n".join(lignes) + "\n"
+        return 0, ""
+
+    def test_le_domaine_est_compare_aux_adresses_locale_et_publique(self):
+        self.backend._exec_remote_capture = self._exec
+
+        domaine = self.backend._repair_domain({"FABSUITE_DOMAINE": "mawheart.fr"})
+
+        self.assertEqual(domaine["server_ip"], "192.168.1.65")
+        self.assertEqual(domaine["public_ip"], "31.37.43.104")
+        self.assertEqual(domaine["resolved"], ["31.37.43.104"])
+        self.assertFalse(domaine["resolves_here"])
+        self.assertTrue(domaine["reaches_server"])
+        self.assertEqual(domaine["subdomain"], "fabhome.mawheart.fr")
+        self.assertTrue(domaine["subdomain_reaches_server"])
+        self.assertEqual(
+            [ligne["name"] for ligne in domaine["checked"]],
+            ["mawheart.fr", "fabhome.mawheart.fr"],
+        )
+
+    def test_sans_internet_l_adresse_publique_reste_vide(self):
+        self.public = ""
+        self.backend._exec_remote_capture = self._exec
+
+        domaine = self.backend._repair_domain({"FABSUITE_DOMAINE": "mawheart.fr"})
+
+        self.assertEqual(domaine["public_ip"], "")
+        self.assertFalse(domaine["resolves_public"])
+        # None = « je ne conclus pas », pas « le domaine est ailleurs ».
+        self.assertIsNone(domaine["reaches_server"])
+
+    def test_adresse_publique_est_lue_une_seule_fois(self):
+        appels = []
+
+        def exec_avec_compteur(commande, **kwargs):
+            if "api.ipify.org" in commande:
+                appels.append(commande)
+            return self._exec(commande, **kwargs)
+
+        self.backend._exec_remote_capture = exec_avec_compteur
+        self.assertEqual(self.backend._repair_public_ip(), self.public)
+        self.assertEqual(self.backend._repair_public_ip(), self.public)
+        self.assertEqual(len(appels), 1)
 
 
 if __name__ == "__main__":

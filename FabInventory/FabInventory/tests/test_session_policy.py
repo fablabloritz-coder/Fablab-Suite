@@ -135,23 +135,15 @@ class SessionPolicyTests(unittest.TestCase):
                     "/admin/unlock", response.headers.get("Location", "")
                 )
 
-    def test_technicien_ne_voit_pas_les_parametres(self):
-        with app.app_context():
-            db = get_db()
-            db.execute(
-                "INSERT INTO admin_users (username, password_hash, role) "
-                "VALUES (?, ?, 'technicien')",
-                ("tech-session", generate_password_hash("tech-password")),
-            )
-            db.commit()
+    def test_session_au_role_inconnu_ne_voit_pas_les_parametres(self):
+        with self.client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "inconnu"
+            session["admin_role"] = "inconnu"
+            session["auth_epoch"] = 0
 
-        client = app.test_client()
-        client.post(
-            "/admin/login",
-            data={"username": "tech-session", "password": "tech-password"},
-        )
-        self.assertEqual(client.get("/admin/settings").status_code, 403)
-        self.assertEqual(client.get("/admin/unlock").status_code, 403)
+        self.assertEqual(self.client.get("/admin/settings").status_code, 403)
+        self.assertEqual(self.client.get("/admin/unlock").status_code, 403)
 
     # ── lectures et écritures normales ──────────────────────────────────────
 

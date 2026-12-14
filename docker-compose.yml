@@ -55,6 +55,8 @@ services:
     volumes:
       - ./FabHome/data:/app/data
       - ./FabHome/icons:/app/static/icons
+      # Socket locale de l'agent des mots de passe (voir service suite-admin).
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -84,6 +86,15 @@ services:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      # Session admin partagée des cinq applications (administration locale).
+      # Vide : chaque application garde son cookie. Le secret est le même pour
+      # les cinq ; la bêta reçoit le sien (voir fabsuite_beta.py).
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      # Agent des mots de passe : une socket locale, jamais un réseau.
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       # Bandeau « ce qui presse aujourd'hui » : lecture seule de PretGo.
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
@@ -127,6 +138,11 @@ services:
     volumes:
       - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/app/data
       - ${FABTRACK_UPLOADS_PATH:-./Fabtrack/docker-data/uploads}:/app/static/uploads
+      # Socket locale de l'agent des mots de passe (voir service suite-admin).
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
+      # Registre partage des postes de comptoir : ecrit par comptoir_admin.py,
+      # lu seulement par les applications (jamais modifie ici).
+      - ${FABSUITE_COMPTOIR_PATH:-./comptoir}:/app/comptoir:ro
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -157,8 +173,19 @@ services:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      # Session admin partagée des cinq applications (administration locale).
+      # Vide : chaque application garde son cookie. Le secret est le même pour
+      # les cinq ; la bêta reçoit le sien (voir fabsuite_beta.py).
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      # Agent des mots de passe : une socket locale, jamais un réseau.
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      # Registre des postes de comptoir, partage avec PretGo.
+      FABSUITE_COMPTOIR_DIR: /app/comptoir
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
@@ -195,6 +222,11 @@ services:
     volumes:
       - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/app/data
       - ${PRETGO_UPLOADS_PATH:-./PretGo/docker-data/uploads/materiel}:/app/static/uploads/materiel
+      # Socket locale de l'agent des mots de passe (voir service suite-admin).
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
+      # Registre partage des postes de comptoir : ecrit par comptoir_admin.py,
+      # lu seulement par les applications (jamais modifie ici).
+      - ${FABSUITE_COMPTOIR_PATH:-./comptoir}:/app/comptoir:ro
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -225,8 +257,19 @@ services:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      # Session admin partagée des cinq applications (administration locale).
+      # Vide : chaque application garde son cookie. Le secret est le même pour
+      # les cinq ; la bêta reçoit le sien (voir fabsuite_beta.py).
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      # Agent des mots de passe : une socket locale, jamais un réseau.
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
+      # Registre des postes de comptoir, partage avec Fabtrack.
+      FABSUITE_COMPTOIR_DIR: /app/comptoir
       PRONOTE_URL: ${PRONOTE_URL:-}
       PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
       PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}
@@ -274,6 +317,8 @@ services:
       # Les médias de la TV s'écrivent dans l'image : ce dossier doit rester
       # un volume inscriptible pour que read_only: true soit sans risque.
       - ${FABBOARD_UPLOADS_PATH:-./FabBoard/docker-data/uploads}:/app/static/uploads
+      # Socket locale de l'agent des mots de passe (voir service suite-admin).
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -304,6 +349,15 @@ services:
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      # Session admin partagée des cinq applications (administration locale).
+      # Vide : chaque application garde son cookie. Le secret est le même pour
+      # les cinq ; la bêta reçoit le sien (voir fabsuite_beta.py).
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      # Agent des mots de passe : une socket locale, jamais un réseau.
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
@@ -357,6 +411,8 @@ services:
       - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABINVENTORY_PORT:-5590}:5590"
     volumes:
       - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/data
+      # Socket locale de l'agent des mots de passe (voir service suite-admin).
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -387,6 +443,15 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
       FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      # Session admin partagée des cinq applications (administration locale).
+      # Vide : chaque application garde son cookie. Le secret est le même pour
+      # les cinq ; la bêta reçoit le sien (voir fabsuite_beta.py).
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      # Agent des mots de passe : une socket locale, jamais un réseau.
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       DB_PATH: /data/fabinventory.db
       UPLOAD_FOLDER: /data/uploads
@@ -467,6 +532,70 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
+  # ──────────────────────────────────────────────────────────────
+  # Agent des mots de passe (socket locale)
+  # ──────────────────────────────────────────────────────────────
+  # Un seul travail : écrire le mot de passe admin dans les cinq
+  # applications, puis relire les cinq comptes. Tourne en root dans un
+  # conteneur dédié, comme le conteneur jetable de `reset-suite-admin`.
+  # Aucune entrée réseau, aucun socket Docker : les cinq dossiers de données
+  # sont montés en écriture, c'est tout. Les applications parlent à la
+  # socket Unix montée dans /suite-admin.
+  suite-admin:
+    build:
+      context: ./FabHome
+      additional_contexts:
+        fabsuite: .
+    container_name: fabsuite-admin-agent
+    # root est nécessaire pour chown la socket vers l'utilisateur des apps
+    # et pour écrire les fichiers appartenant à root (cas réel du serveur).
+    user: "0"
+    entrypoint: ["python3", "/suite/fabsuite_admin_agent.py"]
+    command:
+      - "--socket"
+      - "/suite-admin/run/admin.sock"
+      - "--token-file"
+      - "/suite-admin/run/token"
+      - "--suite-admin"
+      - "/suite/suite_admin.py"
+      - "--data-root"
+      - "/suite-data"
+    volumes:
+      # Une seule version du code : suite_admin.py vient de l'hôte.
+      - ./:/suite:ro
+      - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
+      - ${FABHOME_DATA_PATH:-./FabHome/data}:/suite-data/fabhome
+      - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/suite-data/fabtrack
+      - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/suite-data/pretgo
+      - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/suite-data/fabboard
+      - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/suite-data/fabinventory
+    # Aucun réseau : l'agent ne reçoit rien d'Internet ni du réseau local.
+    network_mode: "none"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      # FOWNER : au redemarrage, l'agent doit pouvoir rechmoder un dossier
+      # deja donne a l'utilisateur des applications.
+      - FOWNER
+      - SETUID
+      - SETGID
+    restart: unless-stopped
+    stop_grace_period: 10s
+    pids_limit: 128
+    mem_limit: "${FABSUITE_ADMIN_MEM_LIMIT:-192m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+
 
 networks:
   # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
@@ -484,6 +613,7 @@ networks:
     ipam:
       config:
         - subnet: ${FABSUITE_SUBNET:-10.83.0.0/24}
+
 
 volumes:
   caddy_data:

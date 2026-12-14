@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from werkzeug.security import generate_password_hash
 
@@ -211,6 +212,7 @@ class AuditLogTests(unittest.TestCase):
         self.assertEqual(followup["target_label"], "Firefox")
         self.assertIn("Retiré volontairement", followup["summary"])
 
+    @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_parametres_journalises_sans_mot_de_passe(self):
         with app.app_context():
             db = get_db()

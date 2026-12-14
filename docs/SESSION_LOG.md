@@ -6,6 +6,605 @@ action imperative.
 
 ---
 
+## 2026-12-14 — Sept correctifs du pont des mots de passe (GUI 2.50, helper v39)
+
+**Objectif** : le pont « un changement, cinq applications » marche sur le vrai serveur, mais six défauts empêchent Steven de s'en servir depuis l'interface, et un septième casse la sauvegarde. Tout est corrigé dans le même lot ; le stable garde le même code.
+
+**Fait**
+- `docker-compose.yml` : le service `suite-admin` était indenté sous `networks:` ; il repasse sous `services:`. Le fichier complet est de nouveau accepté par Compose, donc `ensure_admin_agent` peut lancer l'agent.
+- Capacité `FOWNER` ajoutée à l'agent : au redémarrage, il peut rechmoder `run` déjà donné à l'utilisateur des applications. Plus de boucle « Operation not permitted ».
+- `fabsuite_beta.sh` installe, démarre et arrête le même agent que le stable, dans `~/fablab-suite-beta`, avec son propre socket et ses propres dossiers.
+- Garde-fou de branche : une bêta divergente n'est plus refusée quand les commits de `main` absents de `beta` sont des fusions déjà présentes dans `beta`. Le journal le dit. Un commit ordinaire ou une fusion inconnue reste refusé, avec le code 6.
+- `/admin/password` existe maintenant dans les cinq applications : FabInventory gagne la page (mêmes textes, même agent, même panneau d'échec et « Réessayer ces applications ») ; FabHome, Fabtrack, PretGo et FabBoard la servaient déjà et répondent 302 vers la connexion sans session.
+- `./suite-admin` créé en `root:root` par Docker : le helper explique que l'agent root crée `run` lui-même, au lieu d'échouer en silence ; le cas sans droit d'écriture garde une cause et une action.
+- Sauvegarde : les copies `.bak-*` d'un reset reviennent au propriétaire d'origine comme le fichier principal, et un échec de chown est signalé (`backup_owner_error`). `suite_backup.py` ignore un reste `.bak-*` avec un seul avertissement au lieu d'invalider le snapshot par cinq erreurs.
+- Interface 2.50, cache du lanceur 52, `HELPER_VERSION` -> `2026-12-14-correctifs-agent-v39`.
+- Tests ajoutés : deux cas `prepare` sur un vrai dépôt (fusions seulement acceptées, commit ordinaire refusé), quatre cas `.bak-*` (snapshot, verify, chown, hors root), six cas FabInventory (`/admin/password`, succès simulé, règle avant écriture, échec partiel, reprise, SSO).
+
+**Vérifié**
+- `docker-compose.yml` relu comme YAML : sept services, `suite-admin` sous `services`, réseau `default` seul, `FOWNER` présent.
+- `bash -n` sur les deux scripts ; 333 tests racine ciblés OK ; FabInventory 54 modules OK ; `ruff` propre.
+- `/admin/password` interrogé en HTTP avec un client Flask dans les cinq apps : 302 vers `/admin/login?next=/admin/password`, jamais 404.
+
+**Non vérifié**
+- Pas de vrai Docker ici : le redémarrage réel du conteneur, la création de `run` en `root:root`, et l'installation de l'agent bêta restent à confirmer sur `servlefchr`.
+- Pas de navigateur : la page FabInventory n'a pas été regardée à l'écran (couleur, alignement).
+
+## 2026-12-14 — Un seul mot de passe pour les cinq applications (GUI 2.49, helper v38)
+
+**Objectif** : en administration locale (sans SSO), un changement de mot de passe fait dans n'importe laquelle des cinq applications — changement forcé `must_change_password` comme changement volontaire — s'applique aux cinq d'un coup. Fin des cinq saisies et des mots de passe divergents.
+
+**Fait**
+- `suite_admin.py` reste le seul écrivain. Il accepte une liste d'applications (`--app fabhome,pretgo`), applique la même règle que les cinq apps (`MIN_PASSWORD_LENGTH`, liste de mots de passe faibles, refus de `1234`) avant toute écriture, et gagne `auth verify` : relecture des comptes, sans sauvegarde, sans version de session, sans audit. Le mot de passe arrive par `--password-stdin` uniquement.
+- `fabsuite_admin_agent.py` : agent local dans un conteneur root dédié (service Compose `suite-admin`), sans réseau (`network_mode: none`), sans socket Docker. Il monte les cinq dossiers de données en écriture et `suite_admin.py` en lecture seule, puis exécute `auth reset --app … --data-dirs … --password-stdin` et `auth verify`. Socket Unix `./suite-admin/run/admin.sock` et jeton `./suite-admin/run/token` en 0600, propriétaire fixé sur l'utilisateur des applications (lu sur les dossiers de données). uid du pair vérifié (`SO_PEERCRED`), jeton comparé en temps constant, une seule action à la fois (`flock`), action inconnue refusée. Le mot de passe n'est jamais un argument, jamais journalisé.
+- `fabsuite_core/suite_password.py` (5 copies identiques) : client de la socket. Il ne contient aucune logique d'écriture. Il dit si l'agent est absent (cause + action en français simple, jamais un code), envoie le mot de passe sur sa propre ligne et fait une reprise automatique des applications en échec.
+- `fabsuite_core/auth.py` (5 copies identiques) : l'écran `/admin/password` passe par l'agent pour les deux cas de changement. Textes : « 🔑 Ce mot de passe sera celui des cinq applications. » et, en mode SSO, « 🛡️ Le SSO est actif. Ce changement ne touche que les comptes de secours locaux. ». Le succès reste sur l'écran : « ✅ Mot de passe enregistré. Les sessions ouvertes sur les cinq applications sont fermées. ». Échec partiel : une reprise automatique, puis la liste des applications en échec avec leur cause et le bouton « Réessayer ces applications ». La reprise exige le même mot de passe (empreinte SHA-256 en session, 15 minutes) et ne touche que les applications listées.
+- FabInventory (`app.py`, `admin/settings.html`) : le compte `admin` passe par le même chemin ; les autres comptes locaux restent locaux. Mêmes textes, même panneau d'échec, même bouton.
+- Sessions fermées partout : `session_version` des quatre JSON et `auth_epoch` de FabInventory sont incrémentés par `suite_admin.py` ; l'application qui a fait le changement réécrit sa propre session, les autres refusent le cookie périmé.
+- Déploiement : service Compose `suite-admin` (racine et cinq compose d'application), montage `./suite-admin:/suite-admin` dans les cinq apps, variables `FABSUITE_ADMIN_SOCKET` et `FABSUITE_ADMIN_TOKEN_FILE`. `fabsuite-ubuntu.sh` installe l'agent dans `install`, `update`, `start` et `restart` ; `HELPER_VERSION` -> `2026-12-14-mot-de-passe-partage-v38`. Un échec de l'agent n'empêche pas la suite de démarrer : l'écran de mot de passe nomme la cause et l'action.
+- `web/index.html` : interface 2.49, note sous la carte « Compte admin » (un changement s'applique aux cinq ; si l'agent manque, lancer « Mettre à jour la suite »). Cache du lanceur 50 -> 51.
+- Docs : `docs/MODES-INSTALLATION.md` §1 (agent, socket, mise à jour de la bêta) et cette entrée.
+- Tests : `tests/test_suite_password_bridge.py` (8 tests : cinq bases temporaires, aucune application en marche, un changement cinq apps, relecture, mot de passe trop court et trop simple sans écriture, échec partiel puis reprise, jeton refusé, action inconnue, une action à la fois, agent absent) et `FabHome/tests/test_password_suite.py` (6 tests : textes, session fermée sur les cinq, SSO, échec partiel et bouton, agent absent).
+
+**Limite assumée**
+- Aucun vrai serveur : pas de vrai `docker`, pas de `servlefchr`. Le lancement réel du conteneur `suite-admin`, le chown de la socket vers l'uid des applications et l'invalidation des sessions sur cinq instances réelles restent à vérifier sur `~/fablab-suite-beta`.
+- La copie de `fabsuite_core` reste vendored : cinq copies identiques, contrôlées par les tests de contrat.
+
+**Prochaine action** : sur `~/fablab-suite-beta`, mettre à jour (helper v38), vérifier que `docker ps` montre `fabsuite-admin-agent`, puis changer le mot de passe depuis FabHome et vérifier que les cinq l'acceptent et que les autres sessions sont fermées.
+
+
+## 2026-12-13 — Une seule connexion admin pour les cinq applications
+
+**Objectif** : en administration locale (sans SSO), se connecter sur une des cinq applications ouvre les quatre autres, sans ressaisir le mot de passe. Une déconnexion les ferme toutes. Une réinitialisation du compte admin révoque les sessions partout.
+
+**Fait**
+- `fabsuite_core/auth.py` (5 copies identiques) gagne une session admin partagée : un cookie signé `fabsuite_suite_admin_<clé>` (HMAC-SHA256, clé dérivée de `FABSUITE_SESSION_SECRET`). Le nom porte les 10 premiers caractères de la clé : stable et bêta, qui partagent le même hôte, ne s'écrasent pas le cookie.
+- Le cookie ne remplace pas les cookies Flask : il porte seulement l'identité admin (`u`), la version de session de chaque application (`v`), l'émission (`iat`), la dernière activité (`l`) et un nonce. Aucun mot de passe, aucun hash.
+- Chaque application vérifie **sa** version : `session_version` de son `admin_auth.json`, `auth_epoch` de la base pour FabInventory. Une application jamais visitée depuis la connexion est liée à la version 0 ; si elle a déjà été réinitialisée (version > 0), le cookie est refusé. Une version qui ne correspond plus supprime le cookie : les cinq se déconnectent.
+- Déconnexion : `session.clear()` plus suppression du cookie commun, dans les cinq applications. Une session locale marquée sans cookie commun est fermée à la requête suivante.
+- Durée : inactivité `FABSUITE_SESSION_IDLE_MINUTES` (120 min) et plafond absolu `FABSUITE_SHARED_SESSION_HOURS` (12 h, 0 désactive). `HttpOnly`, `SameSite=Lax`, `Secure` dès que la requête est HTTPS. Niveau 3 : le domaine vient de `FABSUITE_SHARED_SESSION_DOMAIN`, sinon de `FABSUITE_DOMAINE` lu par l'application elle-même (un simple redémarrage suffit, sans réécrire le fichier d'env).
+- Changement de mot de passe obligatoire : chaque application applique **son** fichier. Une application encore sur le mot de passe temporaire le redemande, même en arrivant d'une autre ; une application dont le mot de passe est déjà choisi ne le redemande pas (pas de boucle). Le verrou court des réglages (30 min) s'applique aussi à une session venue d'une autre application.
+- FabInventory : le cookie commun ouvre son administration (rôle admin, epoch courant). Le compte `admin` encore sur le mot de passe par défaut impose le changement dans Paramètres, même en arrivant d'une autre application. La connexion avec le compte `admin` FabInventory pose le cookie commun ; un autre administrateur FabInventory reste local. Sa déconnexion supprime le cookie commun.
+- SSO inchangé : un parcours FabDesk ne pose ni ne lit le cookie commun ; le mode SSO garde le comportement application par application.
+- Verrouillage après 5 échecs : reste par application et par IP. Un compteur partagé serait plus strict, mais il demanderait un fichier commun inscriptible par les cinq conteneurs ; le besoin n'est pas démontré.
+- Déploiement : `FABSUITE_SESSION_SECRET` généré par `fabsuite-ubuntu.sh`, transmis aux cinq services Compose (racine et par application), secret propre à la bêta (`fabsuite_beta.py`). Sans la variable, rien ne change.
+- Tests : `tests/test_session_partagee.py` (21 tests : partage, liaison de version, révocation, déconnexion, signature, falsification, deux canaux, inactivité, plafond, changement forcé, SSO, Secure) et 4 tests dans `FabInventory/tests/test_session_isolation.py`.
+- Versions : FabHome 1.43.0, Fabtrack 2.26.0, PretGo 1.36.0, FabBoard 3.22.0, FabInventory 2.21.0. Notes et changelogs générés.
+
+**Limite assumée**
+- Aucun déploiement réel à cinq conteneurs n'a été lancé : le partage est prouvé par deux applications Flask de test sur le même hôte. Le comportement derrière Caddy (niveau 2 et niveau 3) reste à confirmer sur `servlefchr`.
+- Une copie volée du cookie reste valide jusqu'à l'expiration : la déconnexion supprime le cookie du navigateur, pas les copies. Le plafond de 12 h et la réinitialisation du compte admin bornent le risque (voir `SECURITY.md`).
+- Le changement de mot de passe reste par application : chaque `admin_auth.json` est distinct. Après un reset, chaque application redemande son propre changement ; le cookie commun supprime les cinq connexions, pas les cinq changements imposés.
+
+**Prochaine action** : sur `servlefchr`, mettre à jour, vérifier que `FABSUITE_SESSION_SECRET` est présent dans `.env`, puis se connecter une fois et ouvrir les quatre autres applications.
+
+
+## 2026-12-13 — GUI 2.48 : la carte « Compte admin » passe par Docker quand le compte SSH n'a pas sudo
+
+**Objectif** : la carte 2.47 montre enfin la vraie sortie, et le vrai problème apparaît sur `servlefchr` : les cinq dossiers de données appartiennent à root (écrits par les conteneurs), le compte SSH `steven` n'a aucun sudo, et la base FabInventory est en lecture seule. La réinitialisation côté hôte ne pouvait donc jamais marcher.
+
+**Cause exacte**
+- `admin_auth.json` est écrit par le conteneur, en root. Le compte SSH ne peut ni le lire ni le remplacer : `[Errno 13] Permission denied` sur les quatre fichiers JSON, `attempt to write a readonly database` pour FabInventory.
+- Le helper lançait `python3 suite_admin.py` avec les droits du compte SSH. Aucun repli n'existait alors que `docker` est utilisable sans sudo : c'est la seule porte d'écriture en root du serveur.
+
+**Fait**
+- `fabsuite-ubuntu.sh` teste les cibles exactes (dossiers, `admin_auth.json`, base SQLite) avant d'écrire. Si tout est accessible, rien ne change : `suite_admin.py` tourne sur l'hôte comme avant.
+- Sinon, un seul conteneur jetable fait le même travail : `docker run --rm -u 0 --network none -w / -v <dossier>:<dossier> … -v <suite_admin.py>:/opt/fabsuite/suite_admin.py:ro --entrypoint python3 <image> /opt/fabsuite/suite_admin.py auth reset --app all --data-dirs … --generate --show-password --json --yes`. Même CLI, même JSON préfixé `[suite-admin] `, même mot de passe unique affiché une fois, applications arrêtées comprises.
+- L'image est celle d'une application déjà construite (`fabhome`, `fabtrack`, `pretgo`, `fabboard` ou `fabinventory`), retrouvée par `docker inspect` du conteneur puis par nom. Rien n'est téléchargé, le serveur peut être hors ligne. Module monté en lecture seule : une seule version du code. Surcharge possible par `FABSUITE_ADMIN_IMAGE`.
+- `suite_admin.py` rend chaque fichier écrit à son propriétaire d'origine (`admin_auth.json`, sauvegarde, `audit.log`, base SQLite et ses journaux `-wal`/`-shm`). Sans ce rappel, un fichier `0600` créé en root resterait illisible pour l'application, qui tourne en `app`.
+- Échecs nommés, chacun avec l'action faisable : docker absent (dossier exact, propriétaire, `sudo chown -R` ou installer docker), docker installé mais refusé au compte (groupe docker), aucune image de la suite (lancer `install`/`update`). La carte affiche le bloc entier, jamais un code nu.
+- La carte affiche la ligne « Méthode : Docker (conteneur root jetable, image …), car le compte SSH ne peut pas écrire dans les dossiers de données. » en succès comme en échec.
+- Revue de code : la ligne `ACTION` du helper est reprise même quand le JSON contient déjà les erreurs app par app ; un `chown` refusé en root devient un avertissement (le fichier resterait illisible pour l'application) ; un moteur Docker arrêté n'est plus confondu avec un refus de droit ; un dossier `-w` sans `+x` passe par Docker ; les tests vérifient `-u 0`, `--network none`, `--entrypoint python3` et chaque montage.
+- Tests : faux `docker` qui reproduit le privilège de root (dossiers rendus inscriptibles) — succès complet avec cinq apps, base SQLite en lecture seule seule cible, docker absent, docker sans droit, aucune image, absence de `--password-stdin` ; tests du propriétaire conservé (fichier existant et compte créé).
+- Captures : `apres-compte-admin-docker-{succes,echec}-{1440,390}.png` (`tools/gui_capture/capture_admin_docker.py`).
+- `HELPER_VERSION` v36 -> v37, version GUI 2.47 -> 2.48, cache du lanceur 49 -> 50.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai Ubuntu avec Docker : le faux `docker` simule le privilège de root, pas le moteur. Le nom exact de l'image, le montage des dossiers et le `chown` restent à confirmer par la sortie complète de Steven.
+
+
+## 2026-12-13 — GUI 2.47 : un code 2 sans texte dit enfin sa cause
+
+**Objectif** : après la 2.46, Steven a relancé le centre de contrôle et vu seulement « Réinitialisation du compte admin en échec : La commande a échoué (code 2). » Aucune ligne `[suite-admin]`, aucune app, aucun dossier.
+
+**Cause exacte**
+- Le helper v36 est bien envoyé par le GUI, mais il lance `${INSTALL_DIR}/suite_admin.py`. Cette copie vient du dernier `update` complet et ne connaît pas `--data-dirs`, ajouté avec la carte en 2.45. Python `argparse` refuse l'option, écrit `usage: ...` et `suite_admin.py: error: unrecognized arguments: --data-dirs ...` sur stderr, puis sort en **2**.
+- Le helper capture bien ce texte (`2>&1`) et le préfixe `[suite-admin] `. Le parseur ne cherchait que `ERREUR` (pas `error`) : il tombait sur la branche de secours et remplaçait tout par « La commande a échoué (code 2). ».
+- Le test `test_un_code_2_argparse_dit_que_suite_admin_est_ancien` reproduit cette sortie exacte.
+
+**Fait**
+- `_parse_suite_admin_output(sortie, code, commande)` : sans erreur structurée, la carte affiche la cause probable, la commande distante, le code et les **15 dernières lignes** du serveur. « La commande a échoué (code N). » seul n'est plus jamais la réponse.
+- Causes nommées : `suite_admin.py` plus ancien (argparse), helper incomplet (erreur de syntaxe), disque plein, droits refusés, commande absente, dossier distant absent, sortie vide (canal fermé avant le premier écho).
+- Avant l'appel, `_ensure_remote_admin_module` vérifie que le `suite_admin.py` utilisé par le helper contient `--data-dirs`. Sinon il envoie la version du GUI au chemin exact (`INSTALL_DIR` ou dossier des scripts), le journalise, et la carte le dit. `HELPER_VERSION` reste comparé et mis à jour par `_ensure_remote_helper_ready`.
+- La carte affiche le `HELPER_VERSION` du serveur en cas d'échec, et un bouton « Afficher la sortie complète » ouvre une zone sélectionnable (Ctrl+C, aucun presse-papiers JavaScript) avec la commande, le code et toute la sortie. Elle ne s'affiche que sur un échec.
+- `run_fabsuite_ssh.ps1` : `suite_admin.py` ajouté aux fichiers obligatoires du cache. Sans lui, le GUI ne pouvait pas envoyer la version à jour au serveur.
+- Le mot de passe généré et `SUDO_PASSWORD` sont masqués (`***`) dans le message, la commande et la sortie complète.
+- Tests : code 2 sans sortie, code 2 argparse, 15 dernières lignes, masquage du secret et du sudo, envoi d'un `suite_admin.py` ancien, absence d'envoi quand il est à jour, bouton présent dans les deux cartes.
+- Captures : `avant-`/`apres-compte-admin-code2-{1440,390}.png` (`tools/gui_capture/capture_admin_code2.py`).
+- Version GUI 2.46 -> 2.47, cache du lanceur 48 -> 49.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni sur un vrai Ubuntu. La sortie argparse, le code 2 et l'envoi du module sont simulés. La cause reste à confirmer par la sortie complète de Steven si le message revient.
+
+
+## 2026-12-13 — GUI 2.46 : la carte « Compte admin » garde le mot de passe et dit la vraie cause
+
+**Objectif** : Steven a vu « Réinitialisation incomplète : lis les lignes ci-dessus », « Exit code: 2 » et « Réinitialisation du compte admin en échec ». La carte n'affichait pas les lignes, donc ni l'app en échec, ni la cause, ni le mot de passe.
+
+**Cause exacte**
+- `suite_admin._reset_json` écrit d'abord `admin_auth.json` avec `_write_json_atomic`, puis appelle `_append_audit`. Si `audit.log` ou son dossier appartient à root, l'append lève `PermissionError` : l'app est classée en erreur alors que le mot de passe est déjà changé. Le mot de passe est alors perdu et le helper dit « incomplète ».
+- Le test `test_audit_refuse_garde_le_mot_de_passe_et_la_version` reproduit ce cas : `_append_audit` lève `PermissionError`, le hash est déjà écrit, et la version de session est incrémentée.
+
+**Fait**
+- `_reset_json` traite l'audit comme un avertissement : le mot de passe et la version restent valides, `audit_error` est renvoyé, et le CLI sort en 0. La sauvegarde utilise `copyfile` puis `copystat` au mieux : un `chmod` refusé sur `.bak-` ou sur le fichier temporaire ne bloque plus. FabInventory écrit l'audit après le commit, donc un audit refusé ne retire pas le mot de passe.
+- Les erreurs de pré-vol du helper (dossier absent, `suite_admin.py` introuvable) sont lues et affichées. Une erreur qui n'est pas un problème de droits (disque plein, base verrouillée) est nommée pour ce qu'elle est.
+- `_parse_suite_admin_output` renvoie `apps` (nom, version, état), `errors` app par app et `warnings` pour l'audit. Le message ne reprend plus « lis les lignes ci-dessus ».
+- La carte affiche une ligne par fait : « Mot de passe changé pour FabHome (version 2), Fabtrack (version 2). », « Échec pour FabBoard : dossier de données non accessible en écriture (droits root) : /srv/... Propriétaire : root:root (uid 0, gid 0). Action : ... », et « FabHome : audit non écrit : ... ». Le mot de passe reste affiché même en échec partiel.
+- Pour un dossier root, l'action donne la commande `sudo chown` exacte et le chemin Docker sans sudo : `docker run --rm -v <dossier>:<dossier> alpine chown -R <uid>:<gid> <dossier>`. Aucun simple « relance avec sudo ».
+- Tests : audit refusé mais mot de passe changé, `chmod` refusé, échec partiel (deux apps réussies, une en erreur), `errors` vides, dossier non inscriptible simulé avec dossier/propriétaire/action.
+- Captures : `avant-`/`apres-compte-admin-echec-partiel-{1440,390}.png` dans `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_admin_partial.py`).
+- Version GUI 2.45 -> 2.46, cache du lanceur 47 -> 48.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai serveur Ubuntu ni sur `servlefchr`. Les droits root, l'audit refusé et le dossier non inscriptible sont simulés par des tests et des réponses figées. La commande Docker proposée n'a pas été exécutée ici.
+
+
+## 2026-12-13 — GUI 2.45 : le lanceur Windows ne peut plus exécuter une vieille copie locale
+
+**Objectif** : Steven a lancé le centre de contrôle et vu « interface v2.37 ·
+13/12/2026 » et « Canal non lu », alors que la bêta était en 2.44. Il a cru que
+les quatre corrections n'étaient pas arrivées.
+
+**Cause exacte**
+- `run_fabsuite_ssh.ps1` téléchargeait le cache, puis calculait `$scriptRoot`
+  depuis le dossier du `.ps1`. Dès qu'il trouvait `fabsuite_ssh_gui.py`,
+  `fabsuite-ubuntu.sh` et `web\index.html` à côté du lanceur, il exécutait ces
+  fichiers locaux sans comparer leur version à celle du cache. Un vieux dossier
+  copié à côté du raccourci gagnait donc contre la 2.44. Ces fichiers ne
+  connaissaient pas l'info de canal : d'où « Canal non lu ».
+
+**Fait**
+- Le lanceur lit `interface vX.YY` dans `web/index.html` du cache et de la copie
+  locale. Il garde la plus récente, en comparant deux nombres (`2.100` > `2.99`).
+  En cas d'égalité, ou si une version est illisible, le cache gagne.
+- Une copie locale plus ancienne est ignorée avec un journal explicite :
+  « Copie locale en 2.37 ignoree, interface 2.44 du cache utilisee. »
+- Le lanceur transmet à la fenêtre le canal, la source (cache ou dossier local),
+  la version réellement exécutée et la version locale ignorée. Le mode simple
+  affiche « Canal bêta (lanceur) », « Interface 2.45 utilisée (cache du
+  lanceur) — copie locale 2.37 ignorée ». Une déconnexion ne remet plus
+  « Canal non lu » à la place de ces informations.
+- Tests : `tests/test_launcher_gui_version.py` exécute le vrai script sous pwsh
+  (copie locale plus ancienne, plus récente, égalité, versions `2.100`/`2.99`,
+  versions illisibles, canal bêta). `tests/test_persistance_connexion.py`
+  vérifie que le canal du lanceur reste affiché après une déconnexion. `tests/test_launcher_python_command.py` garde son cache ancien
+  pour vérifier le résolveur Python.
+- Capture : `avant-`/`apres-version-utilisee-lanceur-{1440,390}.png` dans
+  `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_launcher_version.py`).
+- Version GUI 2.44 -> 2.45, cache du lanceur 46 -> 47.
+
+**Limite assumée**
+- Le test pwsh tourne sous Linux avec un faux `python` : il vérifie le choix du
+  fichier et les variables transmises, pas l'ouverture de la fenêtre Windows.
+  Rien n'a été lancé sur le poste de Steven ni sur `servlefchr`.
+
+
+## 2026-12-13 — GUI 2.44 : quatre faux problèmes du centre de contrôle
+
+**Objectif** : Steven a testé la bêta sur `servlefchr` (Ubuntu 24.04, Docker) et
+vu quatre défauts : la suite stable prise pour une « ancienne installation », le
+domaine derrière la box signalé à tort, la connexion seulement en mode avancé,
+et la case d'alerte de sauvegarde décochée après connexion.
+
+**Fait**
+- Ports : `_repair_est_suite` reconnaît FabLab Suite au nom du conteneur, à
+  l'image ou au projet compose `fabsuite*`, même quand le dossier diffère. Le
+  stable (`~/fablab-suite`) vu depuis la bêta (`~/fablab-suite-beta`) devient
+  `running-suite` : « FabLab Suite est déjà en marche sur les ports 3001, 5555,
+  5580 et 5590. », avec le dossier et « Mettre à jour la suite ». Aucun rapport
+  ne propose plus d'arrêter une suite qui tourne (`old-suite` est traité comme
+  `running-suite`). `_repair_container_details` lit aussi l'image.
+- Domaine : la comparaison se fait avec l'adresse publique lue sur le serveur,
+  jamais avec l'adresse locale. Si l'adresse publique n'est pas lisible, le
+  centre de contrôle dit qu'il ne peut pas confirmer, sans conclure. Le
+  sous-domaine suit la même règle. Lecture publique mise en cache 60 s : le
+  scan et l'ouverture de l'onglet ne relancent pas deux requêtes.
+- Connexion : le mode simple affiche une carte « Connexion au serveur » avec
+  l'adresse, la clé du poste et « Se connecter ». Le bouton ouvre le même écran
+  de connexion, déjà rempli, mot de passe vide. La reprise automatique de la
+  2.43 est conservée ; aucun parcours ne demande le mode avancé.
+- Alertes : une lecture en échec ne décoche plus la case et ne change plus le
+  canal. La case est relue à la connexion, à l'ouverture de l'onglet Alertes et
+  au retour depuis le mode avancé ; l'échec s'affiche en clair (« Configuration
+  des alertes non lue : … »).
+- Tests : `tests/test_simple_repairs.py` (stable sur les quatre ports vu depuis
+  la bêta, aucun « ancienne installation », aucun arrêt ; domaine comparé à
+  l'adresse publique ; case gardée après échec) et
+  `tests/js/persistance_connexion_check.js` (carte du mode simple avec mode
+  local gardé). `tests/test_persistance_connexion.py` étendu.
+- Captures : `avant-`/`apres-connexion-mode-simple-{1440,390}.png`,
+  `avant-`/`apres-problemes-suite-en-marche-1440.png` et
+  `avant-`/`apres-alertes-lecture-ratee-1440.png` dans
+  `docs/captures/gui-mode-simple/` (`tools/gui_capture/capture_beta_fixes.py`).
+- Version GUI 2.43 -> 2.44, cache du lanceur 45 -> 46.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni sur le vrai `192.168.1.65` : les cas
+  « suite stable vue depuis la bêta », le domaine NAT et les échecs de lecture
+  sont couverts par les tests et des réponses figées, pas par une vérification
+  réelle sur le serveur.
+
+
+## 2026-12-13 — GUI 2.43 : la connexion au serveur est reprise au lancement
+
+**Objectif** : après le webhook, Steven a signalé que la connexion SSH n'était
+pas gardée non plus : fermer puis rouvrir la fenêtre oblige à se reconnecter.
+
+**Cause exacte**
+- L'identité était bien gardée. Deux `FabSuiteBackend` neufs sur le même
+dossier de préférences prouvent que le second relit adresse, identifiant, port,
+chemin de clé et mode (`tests/test_persistance_connexion.py`). Le fichier est
+`~/.fabsuite_ssh_gui.json`.
+- Mais au lancement, personne ne rouvrait la session : la page lisait l'état
+(serveur, identifiant, clé, mode), remplissait les champs, puis s'arrêtait. Le
+backend n'avait aucune reprise, et la clé n'était jamais essayée sans un clic.
+`currentMode` / `sshConnected` restaient donc à « non connecté ».
+- Le fichier était écrit en 0644 (umask du poste), alors qu'il dit où est le
+serveur et quel compte l'administre.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `demarrer_connexion()`, exposé en
+`connexion_au_demarrage()` : une tentative avec la clé déjà posée, sans mot de
+passe et sans fenêtre d'alerte. Réponse simple : `connecte`, `injoignable`,
+`cle-refusee`, `mot-de-passe-requis`, `cle-absente`, `mode-local`,
+`aucun-serveur`. Le fichier local passe en écriture atomique et 0600.
+- `web/js/app.js` : une seule règle de relecture au démarrage,
+`restaurerPreferencesDuPoste(state)` (champs, mode local/SSH, premier écran,
+puis une seule tentative de connexion). Un réglage ajouté plus tard se branche
+ici. L'encart d'état gagne une ligne (`simpleConnState`) et un bouton
+(`simpleConnRetry`) : « ✓ Connecté à … », « Serveur injoignable : … » +
+« Se reconnecter », ou « Se connecter » qui ouvre le formulaire déjà rempli
+(mot de passe vide : il n'est jamais gardé).
+- Tests : `tests/test_persistance_connexion.py` (deux backends neufs ; clé
+présente / clé absente / clé refusée / serveur injoignable / mode local ;
+fichier en 0600, sans mot de passe ni condensat SHA-256, SHA-1 ou MD5) et
+`tests/js/persistance_connexion_check.js` (six scénarios d'écran, une seule
+tentative par lancement).
+- Captures : `avant-connexion-perdue-{1440,390}.png` (code de la 2.42) et
+`apres-connexion-reprise-{1440,390}.png` dans `docs/captures/gui-mode-simple/`.
+- Version GUI 2.42 -> 2.43, cache du lanceur 44 -> 45.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` : la connexion SSH est simulée (faux
+client paramiko, vrai code de connexion), les captures viennent d'une page
+locale.
+
+
+## 2026-12-13 — GUI 2.42 : le webhook enregistré reste visible après relance
+
+**Objectif** : Steven a signalé qu'un webhook Discord enregistré dans
+« Alertes de sauvegarde » n'apparaissait plus comme enregistré après un
+redémarrage du centre de contrôle.
+
+**Cause exacte**
+- Le webhook était bien écrit dans `fabsuite-ubuntu.env` et bien relu par
+  `notify-status`. Deux `FabSuiteBackend` neufs sur une fausse installation le
+  prouvent (`tests/test_webhook_persistance.py`). Le serveur n'était pas en
+  cause.
+- La section restait figée sur « Connecte-toi au serveur pour régler les
+  alertes. » : `refreshSimpleBackupAlerts` n'était appelée qu'à la connexion,
+  et seulement si `currentMode !== "local"`. La page garde sa propre copie du
+  mode, initialisée à « local » et jamais mise à jour par la connexion. Quand
+  la connexion arrivait avant la lecture de l'état, la section ne relisait
+  jamais le serveur.
+- Second défaut : `simple_save_backup_settings` écrit l'environnement **puis**
+  règle les deux timers. Un timer en échec (sudo absent, par exemple) rendait
+  « Enregistrement impossible », alors que le webhook était gardé.
+
+**Fait**
+- `web/js/app.js` : la connexion fixe `currentMode = "ssh"` (le backend ne
+  connecte qu'en mode SSH) ; `applyBackendState` relit la section quand la
+  connexion est déjà là ; une seule phrase `notifySavedState` :
+  « ✓ Webhook Discord enregistré sur le serveur. », « ✓ Adresse e-mail
+  enregistrée sur le serveur. » ou « Aucune alerte enregistrée sur le
+  serveur. ». Le mode simple et la fenêtre « Canaux d'alerte » lisent le même
+  texte (nouvelle ligne `healthNotifySavedState`) ; l'adresse n'est jamais
+  affichée ni journalisée.
+- `fabsuite_ssh_gui.py` : résultat partiel honnête quand un timer échoue
+  (`saved: True`, `timer_error`, `timer_service`). L'écran dit « Enregistré :
+  les alertes sont gardées sur le serveur. Seule l'heure de … n'a pas pu être
+  réglée : … ».
+- Tests : `tests/test_webhook_persistance.py` (deux backends neufs, vrai
+  helper : le webhook est relu ; le bouton Enregistrer garde le webhook même
+  si le timer échoue ; l'adresse ne finit ni dans le journal ni dans une ligne
+  de commande), scénarios JS `connexion_avant_etat`, `enregistrement_partiel`
+  et `avance_etat` dans `tests/js/simple_backup_check.js`, test du résultat
+  partiel côté backend.
+- Captures : `avant-` et `apres-webhook-connecte-{simple,avance}-{1440,390}.png`
+  dans `docs/captures/gui-mode-simple/`.
+- Version GUI 2.41 -> 2.42, cache du lanceur 43 -> 44.
+
+**Limite assumée**
+- Rien n'a été lancé sur `servlefchr` ni contre un vrai webhook Discord : la
+  connexion SSH et le fichier d'environnement sont simulés, le helper est le
+  vrai.
+
+
+## 2026-12-13 — GUI 2.41 : le compte admin des cinq apps depuis le centre de contrôle
+
+**Objectif** : créer ou réinitialiser le compte admin partagé des cinq apps
+depuis le centre de contrôle, sans terminal, même quand aucune app ne tourne.
+
+**Fait**
+- `suite_admin.py` : `MIN_PASSWORD_LENGTH = 6`, refus avant toute écriture
+  (aucune sauvegarde créée), et option `--data-dirs app=/dossier,…` pour viser
+  les vrais dossiers serveur (`FabHome/data`, les autres
+  `*/docker-data/data`). Un dossier absent est une erreur : jamais de
+  retombée sur `--root`, donc jamais d'écriture au mauvais endroit.
+- `fabsuite-ubuntu.sh` : action `reset-suite-admin` qui résout les quatre
+  dossiers JSON (`resolve_bind_source_path`), exporte `FABINVENTORY_DB_PATH`,
+  puis lance `suite_admin.py auth reset --app all --data-dirs … --generate
+  --show-password --json --yes`. Un seul mot de passe pour les cinq apps,
+  sortie JSON préfixée `[suite-admin] `.
+  - Pré-vol : si un dossier de données manque, refus **avant** la moindre
+    écriture. Sans cela, quatre apps changeaient de mot de passe et la
+    cinquième échouait : personne ne voyait le mot de passe.
+  - `|| code=$?` autour de la capture : `set -e` coupait le script dès que
+    `suite_admin.py` sortait en 1, et le JSON (donc le mot de passe) restait
+    invisible.
+- `HELPER_VERSION` -> `2026-12-13-admin-compte-v36` : sans ce bump, un serveur
+  déjà en v35 n'aurait jamais reçu l'action `reset-suite-admin`.
+- `fabsuite_ssh_gui.py` : un seul reset à la fois (`_suite_admin_en_cours`),
+  et le mot de passe est rendu même sur échec partiel (les apps déjà changées
+  restent accessibles).
+- `fabsuite_ssh_gui.py` : `suite_admin_state` (connexion + `FABSUITE_OIDC_ENABLED`),
+  `_parse_suite_admin_output` et `suite_admin_reset` (timeout 300 s,
+  `log_output=False`, aucun mot de passe journalisé ni gardé dans l'état).
+- `web/index.html` : carte « Compte admin » montée deux fois (mode simple et
+  santé), une seule initialisation. `web/js/app.js` : état, reset, phrases SSO
+  et local, succès vert « ✓ C'est fait pour FabHome, … Les sessions ouvertes
+  sont fermées : il faut se reconnecter. ». `web/css/app.css` : styles de la
+  carte.
+- Mot de passe affiché une seule fois dans une zone `readonly` :
+  « Sélectionne le texte, puis fais Ctrl+C ». Aucun presse-papiers JavaScript.
+- Tests : `CinqBasesTest` (cinq bases, même mot de passe, aucune commande
+  lancée, mot de passe court refusé, dossier absent = erreur),
+  `test_helper_reset_suite_admin.py` (le vrai bash sur une fausse
+  installation : cinq apps, refus avant écriture),
+  `test_ssh_gui_suite_admin.py` (commande du helper, parsing, mot de passe hors
+  journal, échec partiel, double clic, mode local refusé, SSO, carte dans les
+  deux modes, pas de `navigator.clipboard`), et `reset-suite-admin` dans la
+  table d'arguments du helper.
+- Captures : `apres-compte-admin-simple-1440.png` (mode simple, après le clic)
+  et `apres-compte-admin-avance-1440.png` (mode santé). L'avant est
+  `apres-mode-simple-1440.png`, sans la carte.
+- Version GUI 2.40 -> 2.41, cache du lanceur 42 -> 43.
+
+**Limite assumée**
+- Rien n'a été lancé sur un vrai serveur : le reset cinq apps est vérifié en
+  local sur un faux dossier d'installation (bases JSON et SQLite), pas sur
+  `servlefchr`.
+- Le mode SSO est vérifié par le texte et l'état (`FABSUITE_OIDC_ENABLED`), pas
+  par une connexion OIDC réelle.
+
+---
+
+## 2026-12-13 — GUI 2.40 : la suite en marche n'est plus une « ancienne installation »
+
+**Objectif** : le mode simple disait que les ports 3001, 5555, 5580 et 5590
+étaient « pris par une ancienne installation », alors que c'est le FabLab Suite
+stable qui tourne. Un faux problème qui inquiétait Steven.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `_repair_container_details` et
+  `_repair_all_container_ports` lisent aussi le dossier de l'installation
+  (`com.docker.compose.project.working_dir`). `_repair_port_conflicts` reçoit le
+  dossier inspecté et reconnaît la même installation par le dossier **ou** par
+  le projet compose (`_repair_chemin_normalise`, `meme_installation`,
+  `autre_installation`). Un conteneur de la suite laissé sur ce dossier ou ce
+  projet devient `running-suite` : plus aucun arrêt proposé.
+- `fabsuite_repairs.py` : `_port_problems` réunit ces ports en une seule
+  information, « FabLab Suite est déjà installée et en marche sur les ports
+  3001, 5555, 5580 et 5590. », avec la mise à jour comme action
+  (`repair="update-suite"`, `command="run_fabsuite_ssh.ps1 -Update"`). Un projet
+  ou un dossier qui prouve une autre suite garde le message « ancienne
+  installation » et l'arrêt sur accord. Un conteneur dont l'identité est
+  inconnue reste une information, jamais une ancienne installation.
+- `web/js/app.js` : l'information seule laisse l'encart vert
+  (`simple-repair--info` et badge vert « Information »), et le bouton « Mettre à
+  jour la suite » amène au bouton d'installation. Aucun bouton d'arrêt.
+- Tests : `MemeInstallationPortTest` (même dossier, même projet, identité
+  inconnue, autre projet et autre dossier, autre programme) et le scénario JS
+  `port_suite` (badge « Information », boutons « Mettre à jour la suite » et
+  « Voir le mode avancé », pas d'arrêt).
+- Captures : `avant-reparation-port-suite-en-marche-1440.png` (capture
+  antérieure du même écran : « déjà pris par une ancienne installation » et
+  bouton d'arrêt) et `apres-reparation-port-suite-en-marche-1440.png`
+  (information, mise à jour proposée). Les trois autres captures de port sont
+  régénérées en 2.40.
+- Version GUI 2.39 -> 2.40, cache du lanceur 41 -> 42.
+
+**Limite assumée**
+- Aucun vrai serveur avec deux installations ici : la reconnaissance est
+  vérifiée par les tests (dossier, projet, identité inconnue), pas par une box
+  ni un vrai `docker compose` distant.
+- Le libellé « ancienne installation » reste possible quand le projet compose
+  et le dossier sont tous deux connus et différents : c'est le cas d'une vraie
+  seconde installation, pas du stable.
+
+---
+
+## 2026-12-13 — GUI 2.39 : le mot de passe est le choix normal
+
+**Objectif** : deux corrections vues par Steven. À la première connexion, il a
+cru devoir fournir un fichier de clé privée alors que « Mot de passe » suffit.
+Et le mode simple criait « Le domaine pointe vers une autre adresse » alors
+que son serveur est derrière une box, ce qui est un montage normal.
+
+**Fait**
+- `web/index.html` : sous les deux options de « Connexion », une phrase
+  visible en permanence : « Le mot de passe sert une seule fois. Ensuite, la
+  fenêtre crée sa propre clé pour ce poste : tu n'as plus rien à taper. » Le
+  badge « recommandé » de « Clé SSH » disparaît, il contredisait cette phrase.
+- `web/index.html` : « Clé SSH » cochée, l'aide du champ dit « Seulement si
+  tu as déjà une clé sur ce poste. Sinon, laisse « Mot de passe » : la clé sera
+  créée toute seule. » avec le chemin d'exemple. « Mot de passe » cochée,
+  l'aide ajoute « C'est normal : ensuite, la clé sera posée automatiquement ».
+- `fabsuite_ssh_gui.py` : `_message_cle` rédige le message de succès. Clé
+  posée : « C'est bon. La prochaine fois, plus de mot de passe : ce poste a
+  maintenant sa clé. » Clé déjà présente : « C'est bon. Ce poste avait déjà sa
+  clé : la prochaine fois, plus de mot de passe. » Connexion par clé existante :
+  « Ce poste se connecte déjà par sa clé. » La connexion ne change pas : la clé
+  est posée et le mot de passe reste en mémoire comme avant. Seul l'écran de
+  succès attend « Continuer » quand une phrase sur la clé s'affiche, pour
+  qu'elle reste lisible.
+- `web/css/app.css` : style sobre de la phrase, en petit sous les options.
+- `fabsuite_ssh_gui.py` : `_repair_public_ip` lit l'adresse publique du serveur
+  depuis le serveur lui-même (`api.ipify.org`, puis `ifconfig.me`), et refuse
+  une adresse privée ou une page d'erreur. `_repair_dns` lit le domaine nu **et**
+  le sous-domaine `fabhome.<domaine>` en un seul appel. `_repair_domain` renvoie
+  l'adresse publique, `resolves_public`, `reaches_server` (adresse locale ou
+  publique), le sous-domaine et les deux noms vérifiés.
+- `fabsuite_repairs.py` : le domaine derrière une box n'est plus une alerte.
+  L'alerte bloquante ne reste que si le domaine ne résout vers rien, ou s'il
+  répond avec une adresse qui n'est ni l'adresse locale ni l'adresse publique.
+  Sans Internet, un seul point d'information : rien n'est affirmé. Un
+  sous-domaine qui mène ailleurs est signalé à part, en « à surveiller ».
+  Le détail dit toujours l'adresse locale, l'adresse publique, puis l'adresse
+  du domaine et du sous-domaine.
+- `web/js/app.js` : l'encart d'état ne passe plus en rouge pour une simple
+  information. Rouge = un point bloquant, orange = à surveiller, vert sinon.
+- Tests : `tests/test_first_run.py` (phrase permanente, aide des deux états,
+  trois messages de succès), `tests/js/first_run_check.js` aligné. Pour le
+  domaine : cas NAT (IP publique différente de l'IP locale, pas d'alerte),
+  domaine réellement ailleurs (alerte juste, adresses comparées dans le
+  détail), serveur sans Internet (information, aucune alerte bloquante),
+  sous-domaine ailleurs, sous-domaine derrière la box, et lecture de l'adresse
+  publique sans Internet par le backend. Suite racine : 1363 tests OK
+  (5 ignorés), `ruff` OK, `node --check` OK. Le seul échec local est
+  `test_suite_cleanup.test_chemin_hors_racine_est_refuse`, bloqué par un
+  fichier `/tmp/hors-racine.zip` d'un autre dossier de travail. FabInventory :
+  53 modules OK.
+- Captures : `apres-premier-ecran-connexion-1440.png` (mot de passe),
+  `apres-premier-ecran-connexion-cle-1440.png` (clé SSH), le succès,
+  `apres-mode-simple-domaine-box-1440.png` (domaine derrière une box, écran
+  vert) et `apres-reparation-domaine-autre-adresse-1440.png` (alerte réelle
+  avec les trois adresses).
+- Version GUI 2.38 -> 2.39, cache du lanceur 40 -> 41.
+
+**Limite assumée**
+- Aucune connexion à un vrai serveur SSH : les captures viennent d'un faux
+  `/eel.js` et les messages sont vérifiés par les tests du backend.
+- Aucune vraie box ni vrai serveur derrière un routeur : le NAT, l'adresse
+  publique et les résolutions DNS sont simulés dans les tests et les captures.
+- Derrière une box, le contrôle du certificat HTTPS reste sauté (il compare
+  encore l'adresse locale seule). Il ne bloque rien, mais il ne surveille pas
+  le certificat public dans ce montage : à traiter dans un lot séparé.
+
+**Reste à faire (Steven)**
+- Relancer le lanceur avec `-Update` (cache 41), puis regarder l'écran de
+  connexion : la phrase sous les options, l'aide de « Clé SSH » et le message
+  après une connexion en mot de passe.
+- Sur le serveur derrière la box, lancer une vérification du mode simple :
+  aucune alerte sur le domaine ne doit plus apparaître.
+
+
+---
+
+## 2026-12-13 — Une seule règle de droits dans les cinq apps
+
+**Objectif** : deux profils seulement, visiteur et administrateur. Une fois
+admin, la lecture, le filtrage, l'export et l'impression ne redemandent pas le
+mot de passe ; seules les écritures gardent le verrou. Un poste de comptoir
+n'ouvre aucune lecture de plus que ce qui est déjà public.
+
+**Fait**
+- FabBoard : les écritures de slides, médias, réglages, thème et sources sont
+  explicitement en `@admin_required` ; l'écran TV, les lectures et le rendu des
+  widgets restent publics.
+- FabHome : déplacer une carte, réordonner les pages ou les liens et déplacer
+  un widget de grille passe en admin ; le tableau de bord et les tuiles restent
+  publics.
+- Fabtrack : la saisie d'une consommation, d'une mission et d'une étape garde
+  `require_poste_ou_admin` ; un visiteur sans poste n'écrit pas. Les exports
+  `/export` et `/api/history/export` restent publics.
+- PretGo : créer un prêt et enregistrer un retour restent ouverts ; modifier,
+  prolonger et supprimer redeviennent admin, comme les exports, les
+  statistiques et la tournée.
+- FabInventory : `ROLE_TECHNICIEN`, `staff_required` et `is_technicien` sont
+  supprimés. La migration 18 convertit les comptes techniciens en
+  administrateurs ; un rôle vide ou inconnu est refusé à la connexion. Une
+  seule page Comptes crée des administrateurs, sans action sur le compte
+  connecté.
+- `docs/IDENTITY.md` : la règle des exports est écrite noir sur blanc — un
+  seul export public, Fabtrack ; PretGo et FabInventory restent admin.
+- Versions : FabBoard 3.21.0, FabHome 1.42.2, PretGo 1.35.0, FabInventory
+  2.20.0. Fabtrack reste 2.25.0 (comportement déjà livré). Notes et changelogs
+  générés, aucun tag poussé.
+
+**Vérifié**
+- Tests : racine, contrat, Fabtrack (208), FabBoard (289), FabHome (347),
+  PretGo (505), FabInventory (53 modules) ; `ruff` sur les fichiers changés.
+- Captures réelles : `docs/captures/droits/1-fabtrack-poste-declare.png`
+  (saisie sur poste déclaré, « Alice Fablab » dans l'en-tête),
+  `2-fabboard-sans-admin.png` (écran TV public),
+  `3-fabinventory-comptes.png` (page Comptes après fusion).
+
+**Non vérifié**
+- Le serveur de Steven, un poste physique et le SSO réel ; la mise en page
+  mobile de la page Comptes.
+
+**Prochaine action** : fusionner vers `beta`, puis vérifier sur le serveur
+qu'un visiteur ne peut plus écrire dans FabBoard ni FabHome et qu'un ancien
+compte technicien FabInventory voit les rapports.
+
+---
+
+## 2026-12-13 — Postes de comptoir Fabtrack et PretGo
+
+**Objectif** : un poste declare par un admin ouvre Fabtrack et PretGo sans mot
+de passe ; la personne qui agit se declare, et chaque trace garde la cle
+stable, le nom fige et le poste d'origine. Un poste n'ouvre que les ecritures
+reversibles et ne cree jamais de session administrateur.
+
+**Fait**
+- `comptoir/postes.json` : registre unique, ecrit seulement par
+  `comptoir_admin.py` (`list`, `add`, `revoke`, JSON, verrou, ecriture
+  atomique), monte en lecture seule dans les deux conteneurs (0644/0755).
+- `fabsuite_core/poste.py` : activation signee, deux cookies par application
+  (`fabsuite_poste_<app>` 365 j, `fabsuite_poste_personne_<app>` pour la
+  journee), `require_poste_ou_admin`, `auteur_trace`, `normaliser_nom`. La
+  revocation coupe l'acces a la requete suivante, sans attente.
+- Selecteur de profil partage : sur un poste il devient la declaration de la
+  personne. Fabtrack propose les preparateurs actifs ; PretGo accepte un nom
+  tape librement, propose les noms deja utilises et garde le nom affiche tel
+  qu'il a ete saisi. Aucune liste d'adultes, aucun ecran d'administration.
+- Traces : `consommations` et `mission_steps` (Fabtrack), `prets` (PretGo :
+  modification, prolongation, retour) gagnent `identite_cle`, `identite_nom`,
+  `poste_id` et `poste_nom`. Les traces anterieures ne sont pas reecrites.
+- Centre de controle : carte « Postes de comptoir » dans l'interface avancee
+  (liste, creation, liens d'activation, revocation), fonctions Eel
+  `postes_list`, `poste_add`, `poste_revoke`.
+- Installation : `docker-compose.yml`, `fabsuite-ubuntu.sh` (dossier comptoir
+  cree au premier demarrage, sauvegarde `comptoir/`), `.env.example`,
+  `docs/IDENTITY.md` (postes, exports Fabtrack publics, traces).
+- Versions : Fabtrack 2.25.0, PretGo 1.34.0, interface 2.38, notes et
+  changelogs generes.
+
+**Verifie**
+- Captures Chromium reelles du selecteur Fabtrack sur poste declare
+  (`docs/captures/postes-comptoir/1-poste-avant-declaration.png`,
+  `2-liste-personnes.png`, `3-personne-declaree.png`) et de la carte du centre
+  de controle (`carte-centre-controle.png`, donnees d'exemple).
+
+**Non verifie**
+- Le serveur de Steven, un vrai poste physique et le mode SSH reel ; le SSO.
+
+**Prochaine action** : fusionner vers `beta`, puis verifier sur le serveur que
+la revocation coupe bien la requete suivante.
+
+---
+
 ## 2026-12-13 — GUI 2.36 : HTTPS local automatique
 
 **Objectif** : la phase 5e. Cocher « HTTPS local » dans le mode simple suffit :

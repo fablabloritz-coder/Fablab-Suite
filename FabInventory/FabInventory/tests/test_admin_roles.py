@@ -1,9 +1,9 @@
-"""Tests du rôle technicien (suite 8) : matrice des permissions.
+"""Tests du rôle unique administrateur : matrice des permissions.
 
-Un technicien se connecte comme un administrateur mais ne garde que
-l'inventaire : lectures publiques du parc et écritures (import, master, scan,
-flag, roadmap, absences). Tout l'espace /admin — catalogue, paramètres,
-professeurs, demandes, journal — lui répond 403.
+Il n'existe plus que deux profils : le visiteur sans session, qui lit les pages
+publiques du parc, et l'administrateur, qui ouvre tout l'espace /admin et les
+écritures d'inventaire. Un compte au rôle inconnu est refusé : il n'est plus
+converti en technicien à la connexion.
 """
 import io
 import json
@@ -27,17 +27,6 @@ from werkzeug.security import generate_password_hash  # noqa: E402
 from tests.support import reset_temp_db  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
-INVENTAIRE_GET = [
-    "/",
-    "/upload",
-    "/roadmaps",
-    "/roadmap/minimal-pack",
-    "/compare",
-    "/sante",
-    "/rapports",
-    "/search?q=firefox",
-]
-
 ADMIN_GET = [
     "/admin/",
     "/admin/masters",
@@ -48,14 +37,20 @@ ADMIN_GET = [
     "/admin/settings",
     "/admin/journal",
     "/admin/export-pdf",
+    "/admin/comptes",
+    "/admin/trash",
 ]
 
-# Routes /admin ouvertes au technicien (inventaire) et à tout le monde.
+STAFF_READS = [
+    "/sante",
+    "/reseau",
+    "/rapports",
+]
+
+# Routes /admin ouvertes sans session : connexion et sortie.
 ADMIN_PUBLIC_ENDPOINTS = {
     "admin_login",
     "admin_logout",
-    "admin_trash",
-    "admin_trash_restore",
 }
 
 
@@ -78,7 +73,7 @@ def _url(rule):
     return re.sub(r"<[^>]+>", "1", rule.rule)
 
 
-def _inventory_html(pc_name="PC-TECH"):
+def _inventory_html(pc_name="PC-ADMIN"):
     payload = {
         "pcName": pc_name,
         "date": "27/11/2026 10:00",
@@ -100,7 +95,7 @@ def _inventory_html(pc_name="PC-TECH"):
     )
 
 
-class AdminRolesTests(unittest.TestCase):
+class AdminRoleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         app.config.update(TESTING=True)
@@ -109,15 +104,11 @@ class AdminRolesTests(unittest.TestCase):
         with app.app_context():
             reset_temp_db(init_db)
             db = get_db()
-            for username, password, role in (
-                ("admin-test", "admin-pass", "admin"),
-                ("tech-test", "tech-pass", "technicien"),
-            ):
-                db.execute(
-                    "INSERT INTO admin_users (username, password_hash, role) "
-                    "VALUES (?, ?, ?)",
-                    (username, generate_password_hash(password), role),
-                )
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role) "
+                "VALUES (?, ?, 'admin')",
+                ("admin-test", generate_password_hash("admin-pass")),
+            )
             db.commit()
         self.client = app.test_client()
 
@@ -129,13 +120,10 @@ class AdminRolesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         return response
 
-    def _login_technicien(self):
-        return self._login("tech-test", "tech-pass")
-
     def _login_admin(self):
         return self._login("admin-test", "admin-pass")
 
-    def _master_id(self, pc_name="PC-TECH"):
+    def _master_id(self, pc_name="PC-ADMIN"):
         with app.app_context():
             row = get_db().execute(
                 "SELECT id FROM masters WHERE pc_name = ?", (pc_name,)
@@ -144,10 +132,72 @@ class AdminRolesTests(unittest.TestCase):
 
     # ── connexion ────────────────────────────────────────────────────────────
 
-    def test_connexion_redirige_selon_le_role(self):
+    def test_connexion_admin_ouvre_l_administration(self):
         self.assertEqual(self._login_admin().headers["Location"], "/admin/")
-        self.client.get("/admin/logout")
-        self.assertEqual(self._login_technicien().headers["Location"], "/")
+
+    def test_role_inconnu_refuse_a_la_connexion(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role) "
+                "VALUES ('tech-bizarre', ?, 'superviseur')",
+                (generate_password_hash("tech-pass"),),
+            )
+            db.commit()
+
+        response = self.client.post(
+            "/admin/login",
+            data={"username": "tech-bizarre", "password": "tech-pass"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Identifiants incorrects", response.get_data(as_text=True))
+        with self.client.session_transaction() as session:
+            self.assertFalse(session.get("admin_logged_in"))
+
+    def test_role_vide_refuse_a_la_connexion(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role) "
+                "VALUES ('tech-vide', ?, '')",
+                (generate_password_hash("tech-pass"),),
+            )
+            db.commit()
+
+        response = self.client.post(
+            "/admin/login",
+            data={"username": "tech-vide", "password": "tech-pass"},
+        )
+        self.assertEqual(response.status_code, 200)
+        with self.client.session_transaction() as session:
+            self.assertFalse(session.get("admin_logged_in"))
+
+    def test_migration_18_convertit_un_technicien_en_admin(self):
+        """Un ancien compte technicien devient admin et lit les rapports."""
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('ancien-tech', ?, 'technicien', 1)",
+                (generate_password_hash("ancien-pass"),),
+            )
+            db.execute("DELETE FROM schema_version WHERE version = 18")
+            db.commit()
+
+            init_db()
+
+            role = db.execute(
+                "SELECT role FROM admin_users WHERE username = 'ancien-tech'"
+            ).fetchone()["role"]
+        self.assertEqual(role, "admin")
+
+        self.assertEqual(
+            self._login("ancien-tech", "ancien-pass").headers["Location"], "/admin/"
+        )
+        self.assertEqual(self.client.get("/rapports").status_code, 200)
+        self.assertEqual(
+            self.client.get("/rapports/export/licences.csv").status_code, 200
+        )
 
     def test_connexion_porte_l_epoch_d_authentification(self):
         self._login_admin()
@@ -204,28 +254,13 @@ class AdminRolesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login", response.headers["Location"])
 
-    def test_role_inconnu_retombe_sur_technicien(self):
-        with app.app_context():
-            db = get_db()
-            db.execute(
-                "INSERT INTO admin_users (username, password_hash, role) "
-                "VALUES ('tech-bizarre', ?, 'superviseur')",
-                (generate_password_hash("tech-pass"),),
-            )
-            db.commit()
-        self.assertEqual(self._login("tech-bizarre", "tech-pass").headers["Location"], "/")
-        self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
+    # ── administrateur : inventaire et administration ────────────────────────
 
-    # ── technicien : inventaire autorisé ─────────────────────────────────────
-
-    def test_technicien_lit_linventaire(self):
-        self._login_technicien()
-        for path in INVENTAIRE_GET:
+    def test_admin_lit_et_ecrit_dans_linventaire(self):
+        self._login_admin()
+        for path in STAFF_READS:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
-
-    def test_technicien_ecrit_dans_linventaire(self):
-        self._login_technicien()
 
         self.assertEqual(
             self.client.post("/master/new", data={"pc_name": "PC-NOUVEAU"}).status_code,
@@ -260,16 +295,13 @@ class AdminRolesTests(unittest.TestCase):
                 ).fetchone()["is_important"],
                 1,
             )
-            # L'écriture est journalisée sous le nom du technicien.
             self.assertEqual(
                 db.execute(
                     "SELECT username FROM audit_log WHERE action = 'flag' "
                     "ORDER BY id DESC"
                 ).fetchone()["username"],
-                "tech-test",
+                "admin-test",
             )
-
-    # ── technicien : corbeille restaurable, purge réservée ─────────────
 
     def _supprimer_master(self, pc_name):
         """Crée un master, le supprime et retourne l'archive correspondante."""
@@ -288,48 +320,23 @@ class AdminRolesTests(unittest.TestCase):
                 "ORDER BY id DESC"
             ).fetchone()["id"]
 
-    def test_technicien_accede_a_la_corbeille(self):
-        self._login_technicien()
-        self._supprimer_master("PC-CORBEILLE")
-
-        response = self.client.get("/admin/trash")
-        self.assertEqual(response.status_code, 200)
-        body = response.get_data(as_text=True)
+    def test_admin_restaure_et_purge_la_corbeille(self):
+        self._login_admin()
+        item_id = self._supprimer_master("PC-CORBEILLE")
+        body = self.client.get("/admin/trash").get_data(as_text=True)
         self.assertIn("PC-CORBEILLE", body)
         self.assertIn("Restaurer", body)
-        # La purge définitive reste hors de portée du technicien.
-        self.assertNotIn("Purger", body)
-        self.assertIn("réservée aux administrateurs", body)
 
-    def test_technicien_restaure_un_master_supprime(self):
-        self._login_technicien()
-        item_id = self._supprimer_master("PC-RESTAURE")
+        self.assertEqual(
+            self.client.post(f"/admin/trash/{item_id}/restore").status_code, 302
+        )
+        self.assertIsNotNone(self._master_id("PC-CORBEILLE"))
 
-        response = self.client.post(f"/admin/trash/{item_id}/restore")
-        self.assertEqual(response.status_code, 302)
-        self.assertIsNotNone(self._master_id("PC-RESTAURE"))
-
-    def test_technicien_ne_purge_pas_la_corbeille(self):
-        self._login_technicien()
-        self._supprimer_master("PC-GARDEE")
-
-        self.assertEqual(self.client.post("/admin/trash/purge").status_code, 403)
-        with app.app_context():
-            self.assertEqual(
-                get_db().execute(
-                    "SELECT COUNT(*) AS c FROM deleted_items"
-                ).fetchone()["c"],
-                1,
-            )
-
-    def test_admin_purge_la_corbeille(self):
-        self._login_admin()
         self._supprimer_master("PC-PURGEE")
         with app.app_context():
             db = get_db()
             db.execute("UPDATE deleted_items SET restored_at = CURRENT_TIMESTAMP")
             db.commit()
-
         self.assertIn(
             "Purger", self.client.get("/admin/trash").get_data(as_text=True)
         )
@@ -341,41 +348,6 @@ class AdminRolesTests(unittest.TestCase):
                 ).fetchone()["c"],
                 0,
             )
-
-    # ── technicien : espace admin refusé ─────────────────────────────────────
-
-    def test_technicien_ne_lit_pas_les_pages_admin(self):
-        self._login_technicien()
-        rules = _admin_rules({"GET"})
-        # Toutes les pages /admin sauf la corbeille, la connexion et la sortie.
-        self.assertGreaterEqual(len(rules), 8)
-        for rule, _ in rules:
-            with self.subTest(endpoint=rule.endpoint):
-                response = self.client.get(_url(rule))
-                self.assertEqual(response.status_code, 403)
-                self.assertIn("Accès refusé", response.get_data(as_text=True))
-
-    def test_technicien_n_ecrit_pas_dans_l_admin(self):
-        """Toute écriture /admin — catalogue, paramètres, professeurs — est refusée."""
-        self._login_technicien()
-        rules = _admin_rules({"POST", "PUT", "PATCH", "DELETE"})
-        self.assertGreaterEqual(len(rules), 10)
-        for rule, methods in rules:
-            for method in methods:
-                with self.subTest(endpoint=rule.endpoint, method=method):
-                    response = self.client.open(_url(rule), method=method, data={})
-                    self.assertEqual(response.status_code, 403)
-
-        # L'API des demandes est elle aussi réservée à l'administrateur.
-        api = self.client.patch("/api/admin/demandes/1", json={"statut": "Validé"})
-        self.assertEqual(api.status_code, 403)
-        self.assertEqual(
-            api.get_json()["error"], "Action réservée aux administrateurs"
-        )
-        details = self.client.get("/api/admin/demandes/1/details")
-        self.assertEqual(details.status_code, 403)
-
-    # ── administrateur : non-régression ──────────────────────────────────────
 
     def test_admin_garde_tous_ses_acces(self):
         self._login_admin()
@@ -422,35 +394,55 @@ class AdminRolesTests(unittest.TestCase):
         self.assertIn("Export des demandes d'installation", page)
         self.assertIn("uniquement les demandes d'installation", page)
 
-    def test_admin_peut_toujours_ecrire_dans_linventaire(self):
-        self._login_admin()
-        self.assertEqual(
-            self.client.post("/master/new", data={"pc_name": "PC-ADMIN"}).status_code,
-            302,
-        )
-        self.assertIsNotNone(self._master_id("PC-ADMIN"))
+    # ── session sans rôle admin : refusée ────────────────────────────────────
 
-    def test_session_sans_role_reste_technicien(self):
-        """Fail-closed : un role absent ne doit jamais ouvrir l'administration."""
+    def _session_sans_role(self, role=None):
         with self.client.session_transaction() as session:
             session["admin_logged_in"] = True
-            session["admin_username"] = "admin"
+            session["admin_username"] = "inconnu"
             session["admin_user_id"] = 1
             session["auth_epoch"] = 0
-            session.pop("admin_role", None)
+            if role is None:
+                session.pop("admin_role", None)
+            else:
+                session["admin_role"] = role
+
+    def test_session_sans_role_refusee(self):
+        self._session_sans_role()
         self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
+        self.assertEqual(self.client.get("/rapports").status_code, 403)
+
+    def test_session_avec_role_technicien_refusee(self):
+        self._session_sans_role("technicien")
+        self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
+        self.assertEqual(self.client.get("/rapports").status_code, 403)
+
+    def test_session_sans_role_n_ecrit_pas(self):
+        self._session_sans_role()
+        self.assertEqual(
+            self.client.post("/master/new", data={"pc_name": "PC-INTERDIT"}).status_code,
+            403,
+        )
+        self.assertIsNone(self._master_id("PC-INTERDIT"))
 
     # ── anonyme ──────────────────────────────────────────────────────────────
 
     def test_anonyme_est_renvoye_vers_la_connexion(self):
-        response = self.client.get("/admin/logiciels")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/login", response.headers["Location"])
+        for rule, _ in _admin_rules({"GET"}):
+            with self.subTest(endpoint=rule.endpoint):
+                response = self.client.get(_url(rule))
+                self.assertEqual(response.status_code, 302)
+                self.assertIn("/admin/login", response.headers["Location"])
 
         response = self.client.post("/master/new", data={"pc_name": "PC-ANON"})
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login", response.headers["Location"])
         self.assertIsNone(self._master_id("PC-ANON"))
+
+    def test_anonyme_lit_les_pages_publiques(self):
+        for path in ("/", "/search?q=firefox", "/compare", "/roadmaps"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
 
 
 if __name__ == "__main__":

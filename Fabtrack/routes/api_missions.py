@@ -13,6 +13,7 @@ from datetime import datetime
 
 from flask import Blueprint, request, jsonify, render_template, Response
 from fabsuite_core.auth import admin_required
+from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
 from models import get_db
 
 bp = Blueprint('missions', __name__, url_prefix='/missions')
@@ -1036,7 +1037,7 @@ def api_stats():
 
 
 @bp.route('/api/create', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_create():
     """Crée une nouvelle mission."""
     data = request.get_json()
@@ -1122,7 +1123,7 @@ def api_create():
 
 
 @bp.route('/api/<int:mission_id>', methods=['PUT'])
-@admin_required
+@require_poste_ou_admin
 def api_update(mission_id):
     """Met à jour une mission."""
     data = request.get_json()
@@ -1209,7 +1210,7 @@ def api_steps_list(mission_id):
 
 
 @bp.route('/api/<int:mission_id>/steps', methods=['POST'])
-@admin_required
+@require_poste_ou_admin
 def api_steps_create(mission_id):
     """Ajoute une étape ; la date/heure est automatique sauf si fournie."""
     data = request.get_json(silent=True) or {}
@@ -1233,19 +1234,24 @@ def api_steps_create(mission_id):
             auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
         except ValueError:
             return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
+        trace = auteur_trace()
         if created_at:
             cur = db.execute(
                 '''INSERT INTO mission_steps
-                   (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image)
-                   VALUES (?, ?, ?, ?, ?, ?)''',
-                (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image),
+                   (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image,
+                    identite_cle, identite_nom, poste_id, poste_nom)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image,
+                 trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom']),
             )
         else:
             cur = db.execute(
                 '''INSERT INTO mission_steps
-                   (mission_id, texte, auteur_id, auteur_nom, auteur_image)
-                   VALUES (?, ?, ?, ?, ?)''',
-                (mission_id, texte, auteur_id, auteur_nom, auteur_image),
+                   (mission_id, texte, auteur_id, auteur_nom, auteur_image,
+                    identite_cle, identite_nom, poste_id, poste_nom)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (mission_id, texte, auteur_id, auteur_nom, auteur_image,
+                 trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom']),
             )
         db.commit()
         row = db.execute(
@@ -1258,7 +1264,7 @@ def api_steps_create(mission_id):
 
 
 @bp.route('/api/steps/<int:step_id>', methods=['PUT'])
-@admin_required
+@require_poste_ou_admin
 def api_steps_update(step_id):
     """Modifie le texte et/ou la date d'une étape."""
     data = request.get_json(silent=True) or {}
@@ -1282,9 +1288,13 @@ def api_steps_update(step_id):
             if not created_at:
                 return jsonify({'success': False, 'error': 'Date invalide'}), 400
 
+        trace = auteur_trace()
         db.execute(
-            'UPDATE mission_steps SET texte = ?, created_at = ? WHERE id = ?',
-            (texte, created_at, step_id),
+            'UPDATE mission_steps SET texte = ?, created_at = ?, '
+            'identite_cle = ?, identite_nom = ?, poste_id = ?, poste_nom = ? '
+            'WHERE id = ?',
+            (texte, created_at, trace['cle'], trace['nom'],
+             trace['poste_id'], trace['poste_nom'], step_id),
         )
         db.commit()
         row = db.execute(

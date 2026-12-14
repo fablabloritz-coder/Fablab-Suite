@@ -207,3 +207,103 @@
 [data-bs-theme="dark"] .fs-profil-lien--sortie {
     color: #f08c99;
 }
+
+/* ── Poste de comptoir : déclaration de la personne dans le menu ────────── */
+
+.fs-profil-declaration {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem 0.45rem;
+}
+
+.fs-profil-etiquette {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #6c757d;
+    margin: 0;
+}
+
+.fs-profil-saisie {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid rgba(0, 0, 0, 0.16);
+    border-radius: 0.45rem;
+    background: #fff;
+    color: #212529;
+    font-size: 0.86rem;
+    font-family: inherit;
+}
+
+.fs-profil-saisie:focus-visible {
+    outline: 2px solid #e67e22;
+    outline-offset: 1px;
+}
+
+.fs-profil-liste {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    max-height: 13rem;
+    overflow-y: auto;
+    margin: 0.1rem 0 0.2rem;
+}
+
+.fs-profil-personne {
+    display: block;
+    width: 100%;
+    padding: 0.4rem 0.55rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.fs-profil-personne:hover,
+.fs-profil-personne:focus-visible {
+    background: rgba(230, 126, 34, 0.14);
+}
+
+.fs-profil-personne[hidden] {
+    display: none;
+}
+
+.fs-profil-valider {
+    width: 100%;
+    border: 0;
+    cursor: pointer;
+    text-align: left;
+}
+
+.fs-profil-note {
+    margin: 0.15rem 0 0;
+    font-size: 0.72rem;
+    line-height: 1.3;
+    color: #6c757d;
+}
+
+.fs-profil-lien--discret {
+    font-weight: 500;
+    color: #6c757d;
+}
+
+[data-bs-theme="dark"] .fs-profil-etiquette,
+[data-bs-theme="dark"] .fs-profil-note {
+    color: #adb5bd;
+}
+
+[data-bs-theme="dark"] .fs-profil-saisie {
+    background: #2b3035;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .fs-profil-personne:hover,
+[data-bs-theme="dark"] .fs-profil-personne:focus-visible {
+    background: rgba(230, 126, 34, 0.24);
+}

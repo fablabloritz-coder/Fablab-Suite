@@ -983,6 +983,24 @@ main.ft-contenu {
     font-weight: 700;
 }
 
+/* Poste de comptoir : le bouton montre le nom de la personne declaree, ou
+   « Qui etes-vous ? » tant que personne ne s'est declare. */
+.ft-droite.ft-droite--poste .fs-profil-nom {
+    display: inline;
+    max-width: 18ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #fff;
+}
+
+.ft-droite.ft-droite--poste .fs-profil-pastille {
+    width: 26px;
+    height: 26px;
+}
+
 /* Compte : la pastille du selecteur de profil de la suite, 30 px. */
 .ft-droite .fs-profil {
     position: relative;

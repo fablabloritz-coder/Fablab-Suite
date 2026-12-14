@@ -629,9 +629,51 @@ chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
 `FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
 se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
 
+## Postes de comptoir
+
+Sur un ordinateur partagé (comptoir des prêts, poste atelier), Fabtrack peut
+ouvrir sans mot de passe si l'administrateur a déclaré ce poste depuis le
+centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
+
+- Le sélecteur de profil devient **« Qui êtes-vous ? »** : un clic sur le nom
+  du préparateur suffit, avec un filtre. La déclaration n'est pas une preuve ;
+  elle vaut pour la journée et pour ce navigateur.
+- **Le poste ne crée pas de session administrateur.** Il ouvre seulement les
+  écritures réversibles : saisies, modification d'une saisie, mouvements de
+  stock, création et suivi de mission. Paramètres, référentiel, sauvegardes et
+  suppressions demandent toujours une connexion ; `admin_required` s'applique.
+  Un poste validé puis révoqué perd l'accès à la requête suivante.
+- **Traces** : `consommations` et `mission_steps` gagnent `identite_cle`,
+  `identite_nom`, `poste_id` et `poste_nom`. La clé est stable
+  (`preparateur:<id>`), le nom est un instantané ; les anciennes lignes gardent
+  leurs valeurs vides et ne sont jamais réécrites.
+- **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
+  (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
+  Le lien d'activation est fourni par le centre de contrôle.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.26.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Se connecter à l'administration de Fabtrack ouvre aussi FabHome, PretGo, FabBoard et FabInventory, sans ressaisir le mot de passe.
+- La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.
+- Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant.
+
+---
+
+### v2.25.0 — 2026-12-13
+
+#### Postes de comptoir
+
+- Un poste de comptoir declare depuis le centre de controle ouvre Fabtrack sans mot de passe et ne le redemande plus ; la personne qui agit se declare en un clic dans le selecteur de profil.
+- La personne revoquee coupe l'acces a la requete suivante ; un poste ne cree jamais de session administrateur et n'allonge pas les 120 minutes d'inactivite des comptes normaux.
+- Les saisies et les etapes de mission enregistrent la cle stable, le nom fige et le poste d'origine ; les traces anterieures ne sont pas reecrites.
+
+---
 
 ### v2.24.7 — 2026-12-12
 

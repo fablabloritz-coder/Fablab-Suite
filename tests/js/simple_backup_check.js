@@ -192,6 +192,92 @@ async function principal() {
     resultat: texte("simpleBackupSaveResult"),
   };
 
+  // 8. La connexion arrive avant la lecture de l'etat : la valeur est bien sur
+  // le serveur, la section doit la montrer quand meme (etat lu en retard).
+  reponses.simple_backup_settings = {
+    ok: true,
+    notify: { webhook: true, email: false, format: "discord", prefix: "", suffix: "" },
+    backup_timer: { calendar: "*-*-* 03:30:00" },
+    verify_timer: { calendar: "*-*-* 04:30:00" },
+  };
+  getElement("simpleNotifyEnabled").checked = false;
+  getElement("simpleNotifyDiscord").checked = false;
+  getElement("simpleNotifyNone").checked = true;
+  getElement("simpleNotifyTestResult").textContent = "";
+  viderAppels();
+  document.body.classList.add("mode-simple");
+  vm.runInContext('currentMode = "local"; sshConnected = false;', contexte);
+  contexte.set_connection_status("Connecté", true);
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  contexte.applyBackendState({ run_mode: "ssh" });
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  scenarios.connexion_avant_etat = {
+    resultat: texte("simpleNotifyTestResult"),
+    cochee: Boolean(getElement("simpleNotifyEnabled").checked),
+    discord: Boolean(getElement("simpleNotifyDiscord").checked),
+    appels: appelsDe("simple_backup_settings").length,
+  };
+
+  // 9. Enregistrement partiel : les alertes sont gardees, seule une heure a
+  // echoue. L'ecran doit dire ce qui est garde, pas « impossible ».
+  viderAppels();
+  reponses.simple_save_backup_settings = {
+    ok: false,
+    saved: true,
+    error: "sudo absent sur le serveur",
+    timer_error: "sudo absent sur le serveur",
+    timer_service: "backup",
+  };
+  getElement("simpleBackupTime").value = "03:30";
+  getElement("simpleVerifyTime").value = "04:30";
+  await contexte.simpleSaveBackupSettings();
+  await new Promise(r => setImmediate(r));
+  scenarios.enregistrement_partiel = {
+    resultat: texte("simpleBackupSaveResult"),
+    appels: appelsDe("simple_save_backup_settings").length,
+  };
+
+  // 10. Fenetre avancee : la meme phrase, sans jamais montrer l'adresse.
+  reponses.notify_status = {
+    webhook: true,
+    email: false,
+    format: "discord",
+    prefix: "",
+    suffix: "",
+    test_at: "",
+    test_ok: false,
+    test_code: "",
+    test_detail: "",
+    backup: {},
+    verify: {},
+  };
+  contexte.openHealthConfig("notify");
+  await contexte.fillNotifySettings();
+  scenarios.avance_etat = {
+    texte: texte("healthNotifySavedState"),
+    placeholder: getElement("healthConfig-FABSUITE_NOTIFY_WEBHOOK_URL").placeholder,
+  };
+
+  // 11. Lecture en echec : la case garde l'etat enregistre et l'ecran le dit.
+  // Une case decochee laisserait croire qu'aucune alerte n'est configuree.
+  getElement("simpleNotifyEnabled").checked = true;
+  getElement("simpleNotifyDiscord").checked = true;
+  getElement("simpleNotifyNone").checked = false;
+  reponses.simple_backup_settings = {
+    ok: true,
+    notify: { error: "Connexion perdue" },
+    backup_timer: {},
+    verify_timer: {},
+  };
+  await contexte.refreshSimpleBackupAlerts();
+  scenarios.lecture_ratee = {
+    cochee: Boolean(getElement("simpleNotifyEnabled").checked),
+    discord: Boolean(getElement("simpleNotifyDiscord").checked),
+    resultat: texte("simpleNotifyTestResult"),
+  };
+
   process.stdout.write(JSON.stringify({ scenarios }));
 }
 

@@ -1,6 +1,35 @@
 {
   "history": [
     {
+      "version": "2.21.0",
+      "date": "2026-12-13",
+      "title": "Une seule connexion pour les cinq applications",
+      "notes": [
+        "Le cookie admin commun de la suite ouvre aussi FabInventory ; la connexion avec le compte admin FabInventory ouvre les quatre autres applications.",
+        "La déconnexion et la réinitialisation du compte admin ferment les cinq sessions.",
+        "Un autre compte administrateur FabInventory reste local à FabInventory."
+      ]
+    },
+    {
+      "version": "2.20.0",
+      "date": "2026-12-13",
+      "title": "Un seul rôle : administrateur",
+      "notes": [
+        "Le rôle technicien disparaît : les routes d'inventaire, les rapports et les exports demandent une connexion administrateur.",
+        "La migration 18 convertit les comptes techniciens existants en administrateurs ; un rôle vide ou inconnu est refusé.",
+        "La page Comptes crée des administrateurs et ne permet jamais d'agir sur le compte connecté."
+      ]
+    },
+    {
+      "version": "2.19.4",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir : module partage",
+      "notes": [
+        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.19.4"
+    },
+    {
       "version": "2.19.3",
       "date": "2026-12-12",
       "title": "Données indisponibles avec retour sur place",

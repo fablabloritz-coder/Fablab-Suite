@@ -13,9 +13,11 @@ Le mot de passe ne doit jamais apparaitre dans `~/.fabsuite_ssh_gui.json`.
 """
 
 import json
+import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,9 +81,29 @@ class PremierEcranMarkupTest(unittest.TestCase):
             self.assertIn(f'id="{identifiant}"', bloc)
         texte = " ".join(bloc.split())
         self.assertIn("Le mot de passe n'est jamais enregistré sur ce poste", texte)
-        self.assertIn("clé SSH", texte)
+        self.assertIn("Clé SSH", texte)
         self.assertIn('id="firstRunKeyPath"', bloc)
         self.assertIn('id="firstRunAuthKey"', bloc)
+
+    def test_le_mot_de_passe_est_le_choix_normal(self):
+        """La phrase sous les deux options dit que le mot de passe sert une fois."""
+        bloc = self._bloc()
+        texte = " ".join(bloc.split())
+        self.assertIn(
+            "Le mot de passe sert une seule fois. Ensuite, la fenêtre crée sa "
+            "propre clé pour ce poste : tu n'as plus rien à taper.",
+            texte,
+        )
+        self.assertIn("first-run-auth-note", bloc)
+        # Le choix normal reste en clair : plus de badge « recommandé » sur
+        # la clé SSH, qui laissait croire qu'un fichier de clé était requis.
+        self.assertIn(
+            "Seulement si tu as déjà une clé sur ce poste. Sinon, laisse "
+            "« Mot de passe » : la clé sera créée toute seule.",
+            texte,
+        )
+        self.assertIn("la clé sera posée automatiquement", texte)
+        self.assertIn("C:\\Users\\toi\\.ssh\\id_ed25519", texte)
 
     def test_guide_quatre_etapes_avec_verification(self):
         bloc = self._bloc()
@@ -135,6 +157,18 @@ class PremierEcranMarkupTest(unittest.TestCase):
         self.assertIn("function revoirGuidePremierEcran()", self.js)
         self.assertIn("eel.oublier_serveur(", self.js)
 
+    def test_case_de_retrait_decochée_par_defaut(self):
+        bloc = self._bloc()
+        self.assertIn("Retirer aussi ma clé de ce serveur", bloc)
+        balise = re.search(r'<input[^>]*id="firstRunForgetKey"[^>]*>', bloc)
+        self.assertIsNotNone(balise)
+        self.assertNotIn("checked", balise.group(0))
+        texte = " ".join(bloc.split())
+        self.assertIn("Sans cette case : le serveur garde l'accès par clé", texte)
+        self.assertIn("Avec cette case : le serveur ne garde plus cet accès", texte)
+        self.assertIn('id="firstRunKeyNote"', bloc)
+        self.assertIn('id="firstRunForgetNote"', bloc)
+
     def test_css_et_charte(self):
         self.assertIn(".first-run {", self.css)
         self.assertIn("animation: first-run-in 140ms", self.css)
@@ -178,11 +212,37 @@ class PremierEcranJsTest(unittest.TestCase):
     def test_oubli_ramene_le_premier_ecran(self):
         oubli = self.mesures["oubli"]
         self.assertTrue(oubli["resultat"])
-        self.assertEqual(oubli["appels"], ["oublier_serveur"])
+        # Case decochee : le serveur garde l'acces par cle.
+        self.assertEqual(oubli["appels"], [["oublier_serveur", [False]]])
         self.assertTrue(oubli["visible"])
         self.assertTrue(oubli["choix"])
         self.assertFalse(oubli["gestion"])
         self.assertEqual(oubli["hote"], "")
+
+    def test_cle_du_poste_reprise_apres_oubli(self):
+        cle = self.mesures["cleReutilisee"]
+        self.assertEqual(cle["appels"], [["oublier_serveur", [False]]])
+        self.assertEqual(cle["cle"], "/home/fablab/.ssh/fabsuite_ed25519")
+        self.assertTrue(cle["radioCle"])
+        self.assertFalse(cle["radioMotDePasse"])
+        self.assertIn("encore là", cle["noteCle"])
+        self.assertIn("first-run-key--ok", cle["noteCleClasse"])
+        # Le retrait a echoue : l'ecran le dit clairement.
+        self.assertIn("reste sur le serveur", cle["noteOubli"])
+        self.assertIn("first-run-key--note", cle["noteOubliClasse"])
+
+    def test_sans_cle_du_poste_le_champ_reste_vide(self):
+        sans = self.mesures["sansCle"]
+        self.assertEqual(sans["cle"], "")
+        self.assertFalse(sans["radioCle"])
+        self.assertEqual(sans["noteCle"], "")
+        self.assertIn("d-none", sans["noteCleClasse"])
+
+    def test_retrait_de_la_cle_coche_est_transmis(self):
+        self.assertEqual(
+            self.mesures["retraitCleCoche"]["appels"],
+            [["oublier_serveur", [True]]],
+        )
 
     def test_affiche_seulement_sans_serveur(self):
         sans = self.mesures["premierEcran"]
@@ -310,6 +370,109 @@ class _FauxClientPremierEcran:
 
     def close(self):
         self.ferme = True
+
+
+class PremierEcranCleTest(unittest.TestCase):
+    """Cle du poste : reprise au retour, et retrait cible sur le serveur."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._log = lambda message: None
+        self.backend.disconnect_ssh = lambda silent=False: None
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        self.racine = Path(self.dossier.name)
+        self.ssh = self.racine / ".ssh"
+        self.ssh.mkdir()
+        self.backend._dossier_cle_locale = lambda: self.ssh
+        self.config = self.racine / "config.json"
+        ancien_chemin = fabsuite_ssh_gui.CONFIG_PATH
+        fabsuite_ssh_gui.CONFIG_PATH = self.config
+        self.addCleanup(
+            lambda: setattr(fabsuite_ssh_gui, "CONFIG_PATH", ancien_chemin)
+        )
+        self.notre = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINOTRE fabsuite"
+        self.autre = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUTRE autre"
+
+    def _ecrire_cle(self, avec_privee=True):
+        (self.ssh / "fabsuite_ed25519.pub").write_text(
+            self.notre + "\n", encoding="utf-8"
+        )
+        if avec_privee:
+            (self.ssh / "fabsuite_ed25519").write_text(
+                "privee", encoding="utf-8"
+            )
+
+    def test_la_cle_du_poste_est_vue_quand_elle_existe(self):
+        self._ecrire_cle()
+        self.assertEqual(
+            self.backend._cle_locale_existante(),
+            str(self.ssh / "fabsuite_ed25519"),
+        )
+
+    def test_sans_cle_aucun_chemin_n_est_rendu(self):
+        self.assertEqual(self.backend._cle_locale_existante(), "")
+
+    @unittest.skipUnless(shutil.which("bash"), "bash introuvable")
+    def test_retrait_ne_touche_que_la_ligne_de_notre_cle(self):
+        fichier = self.ssh / "authorized_keys"
+        fichier.write_text(self.autre + "\n" + self.notre + "\n", encoding="utf-8")
+        os.chmod(fichier, 0o600)
+
+        script = self.backend._script_retrait_cle(self.notre)
+        proc = subprocess.run(
+            ["bash", "-c", script],
+            env=dict(os.environ, HOME=str(self.racine)),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("RETIREE", proc.stdout)
+        self.assertEqual(
+            fichier.read_text(encoding="utf-8").splitlines(), [self.autre]
+        )
+        self.assertEqual(stat.S_IMODE(fichier.stat().st_mode), 0o600)
+        sauvegardes = list(self.ssh.glob("authorized_keys.fabsuite-*.bak"))
+        self.assertEqual(len(sauvegardes), 1)
+        self.assertIn(self.notre, sauvegardes[0].read_text(encoding="utf-8"))
+
+    def test_retrait_absent_dit_que_rien_n_est_parti(self):
+        self._ecrire_cle()
+        self.backend.client = object()
+        with mock.patch.object(
+            self.backend, "_exec_remote_simple", lambda commande: "ABSENTE\n"
+        ):
+            fait, message = self.backend._retirer_cle_serveur()
+        self.assertFalse(fait)
+        self.assertIn("pas dans authorized_keys", message)
+
+    def test_echec_du_retrait_dit_que_la_cle_reste(self):
+        self._ecrire_cle()
+        self.backend.client = object()
+        with mock.patch.object(
+            self.backend, "_exec_remote_simple", side_effect=RuntimeError("boom")
+        ):
+            fait, message = self.backend._retirer_cle_serveur()
+        self.assertFalse(fait)
+        self.assertIn("reste sur le serveur", message)
+
+    def test_oubli_avec_retrait_rend_le_message_et_la_cle_locale(self):
+        self._ecrire_cle()
+        self.backend.client = object()
+        message = "Le retrait a échoué : la clé reste sur le serveur."
+        with mock.patch.object(
+            self.backend, "_retirer_cle_serveur", return_value=(False, message)
+        ):
+            resultat = self.backend.oublier_serveur(True)
+        self.assertTrue(resultat["ok"])
+        self.assertFalse(resultat["cle_retiree"])
+        self.assertEqual(resultat["cle_message"], message)
+        self.assertEqual(
+            Path(resultat["cle_locale"]).name, "fabsuite_ed25519"
+        )
+        self.assertEqual(resultat["state"]["host"], "")
 
 
 class PremierEcranBackendTest(unittest.TestCase):
@@ -450,18 +613,20 @@ class PremierEcranBackendTest(unittest.TestCase):
         self._brancher(client)
         resultat = self._tester()
         self.assertTrue(resultat["ok"])
-        self.assertIn("prochaine fois", resultat["key_message"])
+        self.assertIn("ce poste a maintenant sa clé", resultat["key_message"])
+        self.assertIn("plus de mot de passe", resultat["key_message"])
         self.assertEqual(self.backend.state["auth"], "key")
         self.assertEqual(self.backend.state["key_path"], str(self.cle_privee))
         self.assertEqual(self.backend.state["password"], "")
         self.assertTrue(any("authorized_keys" in c for c in client.commandes))
 
-    def test_cle_deja_presente_ne_propose_rien(self):
+    def test_cle_deja_presente_le_dit_simplement(self):
         client = _FauxClientPremierEcran(sortie_cle=b"DEJA\n")
         self._brancher(client)
         resultat = self._tester()
         self.assertTrue(resultat["ok"])
-        self.assertEqual(resultat["key_message"], "")
+        self.assertIn("avait déjà sa clé", resultat["key_message"])
+        self.assertIn("plus de mot de passe", resultat["key_message"])
         self.assertEqual(resultat["key_error"], "")
         self.assertEqual(self.backend.state["auth"], "key")
 
@@ -482,6 +647,7 @@ class PremierEcranBackendTest(unittest.TestCase):
             auth="key", key_path="~/.ssh/id_ed25519", password=""
         )
         self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["key_message"], "Ce poste se connecte déjà par sa clé.")
         self.assertEqual(self.backend.state["key_path"], "~/.ssh/id_ed25519")
         self.assertEqual(self.backend.state["password"], "")
         self.assertEqual(client.kwargs["key_filename"], "~/.ssh/id_ed25519")

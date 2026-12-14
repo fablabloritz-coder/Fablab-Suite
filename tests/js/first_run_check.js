@@ -23,6 +23,7 @@ const fauxDom = createFakeDom();
 const { document, window, getElement } = fauxDom;
 const appels = [];
 let reponseConnexion = { ok: false, code: "inconnu" };
+let reponseOubli = {};
 
 const eel = new Proxy(
   {},
@@ -34,6 +35,9 @@ const eel = new Proxy(
         appels.push([String(nom), args]);
         if (nom === "test_ssh_connection") {
           return () => Promise.resolve(reponseConnexion);
+        }
+        if (nom === "oublier_serveur") {
+          return () => Promise.resolve(reponseOubli);
         }
         return () => Promise.resolve({});
       };
@@ -192,7 +196,7 @@ contexte.afficherConnexionReussie({
   ok: true,
   message: "Serveur fablab@192.168.1.50 enregistre.",
   key_message:
-    "C'est fait : la prochaine fois, vous n'aurez plus besoin de mot de passe.",
+    "C'est bon. La prochaine fois, plus de mot de passe : ce poste a maintenant sa clé.",
 });
 scenarios.cleInstallee = {
   texte: getElement("firstRunKeyMessage").textContent,
@@ -251,15 +255,64 @@ scenarios.cleEchec = {
   };
 
   contexte.afficherVuePremierEcran("firstRunServer");
+  getElement("firstRunHost").value = "192.168.1.50";
+  getElement("firstRunKeyPath").value = "~/.ssh/id_ed25519";
+  getElement("firstRunAuthKey").checked = true;
   appels.length = 0;
-  reponseConnexion = { ok: true, message: "" };
+  reponseOubli = { ok: true, state: {} };
   scenarios.oubli = {
     resultat: await contexte.oublierServeurEnregistre(),
-    appels: appels.map(([nom]) => nom),
+    appels: appels.map(([nom, args]) => [nom, args]),
     visible: visible("firstRun"),
     choix: visible("firstRunChoice"),
     gestion: visible("firstRunServer"),
     hote: getElement("firstRunHost").value,
+  };
+
+  // 8. La cle du poste existe encore : elle est reprise, sans etre recreee.
+  contexte.afficherPremierEcran({});
+  reponseOubli = {
+    ok: true,
+    state: { host: "", user: "" },
+    cle_locale: "/home/fablab/.ssh/fabsuite_ed25519",
+    cle_retiree: false,
+    cle_message: "La clé n'a pas pu être retirée du serveur : la clé reste sur le serveur.",
+  };
+  contexte.afficherVuePremierEcran("firstRunServer");
+  appels.length = 0;
+  await contexte.oublierServeurEnregistre();
+  scenarios.cleReutilisee = {
+    appels: appels.map(([nom, args]) => [nom, args]),
+    cle: getElement("firstRunKeyPath").value,
+    radioCle: getElement("firstRunAuthKey").checked,
+    radioMotDePasse: getElement("firstRunAuthPassword").checked,
+    noteCle: getElement("firstRunKeyNote").textContent,
+    noteCleClasse: getElement("firstRunKeyNote").className,
+    noteOubli: getElement("firstRunForgetNote").textContent,
+    noteOubliClasse: getElement("firstRunForgetNote").className,
+  };
+
+  // 9. Pas de cle sur le poste : champ vide, rien d'invente.
+  contexte.afficherPremierEcran({});
+  reponseOubli = { ok: true, state: {}, cle_locale: "" };
+  contexte.afficherVuePremierEcran("firstRunServer");
+  await contexte.oublierServeurEnregistre();
+  scenarios.sansCle = {
+    cle: getElement("firstRunKeyPath").value,
+    radioCle: getElement("firstRunAuthKey").checked,
+    noteCle: getElement("firstRunKeyNote").textContent,
+    noteCleClasse: getElement("firstRunKeyNote").className,
+  };
+
+  // 10. La case « retirer la cle » est lue et transmise.
+  contexte.afficherPremierEcran({});
+  contexte.afficherVuePremierEcran("firstRunServer");
+  getElement("firstRunForgetKey").checked = true;
+  reponseOubli = { ok: true, state: {} };
+  appels.length = 0;
+  await contexte.oublierServeurEnregistre();
+  scenarios.retraitCleCoche = {
+    appels: appels.map(([nom, args]) => [nom, args]),
   };
 
   contexte.afficherVuePremierEcran("firstRunConnect");

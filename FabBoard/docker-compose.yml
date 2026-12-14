@@ -9,6 +9,7 @@ services:
       - "${FABBOARD_PORT:-5580}:5580"
     volumes:
       - ${FABBOARD_DATA_PATH:-./docker-data/data}:/app/data
+      - ${FABSUITE_ADMIN_DIR:-../suite-admin}:/suite-admin
       - ${FABBOARD_UPLOADS_PATH:-./docker-data/uploads}:/app/static/uploads
     restart: unless-stopped
     stop_grace_period: 20s
@@ -35,6 +36,11 @@ services:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
       FLASK_DEBUG: "0"
       FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-120}
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-12}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.83.0.0/16}
       TZ: ${TZ:-Europe/Paris}
       # Sources de données préconfigurées au premier lancement

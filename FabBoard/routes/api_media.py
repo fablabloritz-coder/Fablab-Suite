@@ -5,6 +5,8 @@ Upload images/vidéos, listing, suppression
 
 from flask import Blueprint, request, jsonify
 from werkzeug.utils import secure_filename
+
+from fabsuite_core.auth import admin_required
 import os
 import secrets
 
@@ -27,6 +29,7 @@ def _allowed_video_file(filename):
 
 
 @bp.route('/api/upload', methods=['POST'])
+@admin_required
 def upload():
     """Upload une image pour les widgets ou les fonds de slide."""
     if 'file' not in request.files:
@@ -49,6 +52,7 @@ def upload():
 
 
 @bp.route('/api/upload-video', methods=['POST'])
+@admin_required
 def upload_video():
     """Upload une vidéo pour le widget vidéo."""
     if 'file' not in request.files:
@@ -97,6 +101,7 @@ def list_medias():
 
 
 @bp.route('/api/medias/<filename>', methods=['DELETE'])
+@admin_required
 def delete_media(filename):
     """Supprime un fichier uploadé."""
     safe_name = secure_filename(filename)

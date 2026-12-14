@@ -1,6 +1,34 @@
 {
   "history": [
     {
+      "version": "1.43.0",
+      "date": "2026-12-13",
+      "title": "Une seule connexion pour les cinq applications",
+      "notes": [
+        "Se connecter à l'administration de FabHome ouvre aussi Fabtrack, PretGo, FabBoard et FabInventory, sans ressaisir le mot de passe.",
+        "La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.",
+        "Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant."
+      ]
+    },
+    {
+      "version": "1.42.2",
+      "date": "2026-12-13",
+      "title": "Réorganisation du tableau de bord réservée à l'administrateur",
+      "notes": [
+        "Déplacer une carte, réordonner les pages ou les liens et déplacer un widget de grille demandent une connexion administrateur.",
+        "La lecture du tableau de bord, des tuiles et du lanceur reste publique."
+      ]
+    },
+    {
+      "version": "1.42.1",
+      "date": "2026-12-13",
+      "title": "Postes de comptoir : module partage",
+      "notes": [
+        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.42.1"
+    },
+    {
       "version": "1.42.0",
       "date": "2026-12-11",
       "title": "Adresses publiques déduites d'un seul domaine",

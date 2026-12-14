@@ -69,6 +69,7 @@ CLEFS_REMPLACEES = (
         # Un secret propre a la beta : un cookie du stable ne doit jamais
         # etre lisible par la beta (les cookies ne sont pas limites au port).
         "FLASK_SECRET_KEY",
+        "FABSUITE_SESSION_SECRET",
         "FABSUITE_BACKUP_DIR",
         "FABSUITE_RESTORE_DIR",
         "FABSUITE_BACKUP_COPY_DIR",
@@ -179,6 +180,9 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
         f"GIT_BRANCH={branche}",
         "FABSUITE_CHANNEL=beta",
         f"FLASK_SECRET_KEY={secret}",
+        # La session admin partagee de la beta a son propre secret : le cookie
+        # commun du stable ne doit jamais ouvrir la beta, et inversement.
+        f"FABSUITE_SESSION_SECRET={secrets.token_hex(24)}",
     ]
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.

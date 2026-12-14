@@ -11,6 +11,7 @@ from reservations_logic import (
     find_reservation_conflicts_for_loan,
     parse_db_datetime,
 )
+from fabsuite_core.poste import auteur_trace
 from utils import (get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret,
                    appliquer_etat_materiel, normaliser_etat_materiel,
                    verifier_mot_de_passe_admin, TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
@@ -624,9 +625,14 @@ def confirmer_retour(pret_id):
     # Récupérer le materiel_id legacy avant de confirmer le retour
     pret = conn.execute('SELECT materiel_id FROM prets WHERE id = ?', (pret_id,)).fetchone()
 
+    auteur = auteur_trace()
     conn.execute(
-        'UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ? WHERE id = ?',
-        (now, signature, pret_id)
+        '''UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ?,
+           modifie_par_cle = ?, modifie_par_nom = ?,
+           modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+           WHERE id = ?''',
+        (now, signature, auteur['cle'], auteur['nom'],
+         auteur['poste_id'], auteur['poste_nom'], pret_id)
     )
     conn.execute(
         "UPDATE pret_materiels SET retour_confirme = 1, date_retour = ? "
@@ -693,9 +699,14 @@ def retourner_objet_pret(pret_id, pm_id):
 
     if restants == 0:
         # Tous les objets sont rendus : le prêt se clôture comme un retour complet.
+        auteur = auteur_trace()
         conn.execute(
-            'UPDATE prets SET date_retour = ?, retour_confirme = 1 WHERE id = ?',
-            (now, pret_id),
+            '''UPDATE prets SET date_retour = ?, retour_confirme = 1,
+               modifie_par_cle = ?, modifie_par_nom = ?,
+               modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+               WHERE id = ?''',
+            (now, auteur['cle'], auteur['nom'],
+             auteur['poste_id'], auteur['poste_nom'], pret_id),
         )
         flash('Dernier objet rendu : le prêt est clôturé.', 'success')
     else:
@@ -716,6 +727,7 @@ def retour_masse():
 
     conn = get_app_db()
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    auteur = auteur_trace()
     nb = 0
     for pid in pret_ids:
         if not pid.isdigit():
@@ -727,8 +739,12 @@ def retour_masse():
         if not pret:
             continue
         conn.execute(
-            'UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ? WHERE id = ?',
-            (now, '', pid)
+            '''UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ?,
+               modifie_par_cle = ?, modifie_par_nom = ?,
+               modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
+               WHERE id = ?''',
+            (now, '', auteur['cle'], auteur['nom'],
+             auteur['poste_id'], auteur['poste_nom'], pid)
         )
         conn.execute(
             "UPDATE pret_materiels SET retour_confirme = 1, date_retour = ? "
@@ -857,13 +873,20 @@ def modifier_pret(pret_id):
                 pers_nouveau = conn.execute('SELECT classe FROM personnes WHERE id = ?', (personne_id,)).fetchone()
                 classe_snap = pers_nouveau['classe'] if pers_nouveau else ''
 
+                # Trace : clé stable (personne déclarée ou session), nom figé
+                # et poste. Les prêts antérieurs ne sont jamais réécrits.
+                auteur = auteur_trace()
                 conn.execute(
                     '''UPDATE prets SET personne_id=?, descriptif_objets=?, notes=?,
                        duree_pret_jours=?, duree_pret_heures=?, type_duree=?, date_retour_prevue=?,
-                       classe_snapshot=?, materiel_id=NULL, lieu_id=?, date_modification=?
+                       classe_snapshot=?, materiel_id=NULL, lieu_id=?, date_modification=?,
+                       modifie_par_cle=?, modifie_par_nom=?,
+                       modifie_sur_poste_id=?, modifie_sur_poste_nom=?
                        WHERE id=?''',
                     (personne_id, descriptif, notes, duree_pret_jours, duree_pret_heures,
-                     duree_type, date_retour_prevue, classe_snap, lieu_id, now, pret_id)
+                     duree_type, date_retour_prevue, classe_snap, lieu_id, now,
+                     auteur['cle'], auteur['nom'],
+                     auteur['poste_id'], auteur['poste_nom'], pret_id)
                 )
                 conn.commit()
                 flash('Prêt modifié avec succès.', 'success')
@@ -946,13 +969,18 @@ def prolonger_pret(pret_id):
         flash('Prolongation refusée : conflit avec une réservation future.', 'danger')
         return redirect(url_for('prets.detail_pret', pret_id=pret_id))
 
+    auteur = auteur_trace()
     conn.execute(
         '''UPDATE prets SET date_retour_prevue = ?, duree_pret_jours = NULL,
-           duree_pret_heures = NULL, type_duree = 'date_precise', date_modification = ?
+           duree_pret_heures = NULL, type_duree = 'date_precise', date_modification = ?,
+           modifie_par_cle = ?, modifie_par_nom = ?,
+           modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
            WHERE id = ?''',
         (
             nouvelle_echeance.strftime('%Y-%m-%d'),
             now_dt.strftime('%Y-%m-%d %H:%M:%S'),
+            auteur['cle'], auteur['nom'],
+            auteur['poste_id'], auteur['poste_nom'],
             pret_id,
         ),
     )

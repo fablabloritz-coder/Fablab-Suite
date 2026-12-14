@@ -20,10 +20,12 @@ avec la version 0, puis passent à 1 au premier reset.
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import secrets
+import shlex
 import shutil
 import sqlite3
 import stat
@@ -35,9 +37,44 @@ from pathlib import Path
 AUTH_FILENAME = "admin_auth.json"
 SALT_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 SALT_LENGTH = 16
+# Meme minimum que la carte du centre de controle : un mot de passe plus
+# court est refuse avant toute ecriture.
+MIN_PASSWORD_LENGTH = 6
 SCRYPT_N = 32768
 SCRYPT_R = 8
 SCRYPT_P = 1
+
+DEFAULT_ADMIN_PASSWORD = "1234"
+# Meme liste que les cinq applications (`fabsuite_core/auth.py`) : un mot de
+# passe refuse par l'ecran doit aussi etre refuse par le CLI et l'agent.
+COMMON_WEAK_PASSWORDS = frozenset(
+    {
+        "1234",
+        "12345",
+        "123456",
+        "1234567",
+        "12345678",
+        "000000",
+        "111111",
+        "abc123",
+        "admin",
+        "admin123",
+        "admin1234",
+        "azerty",
+        "changeme",
+        "fabsuite",
+        "letmein",
+        "motdepasse",
+        "password",
+        "password1",
+        "qwerty",
+        "welcome",
+    }
+)
+WEAK_PASSWORD_MESSAGE = (
+    "Ce mot de passe est trop simple. Choisis une phrase que tu es seul a "
+    "connaitre, avec plusieurs mots."
+)
 
 APP_NAMES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 APP_DIRS = {
@@ -89,10 +126,30 @@ def _app_path(root, app, data_dir=None):
 
 # ── Hachage compatible werkzeug (scrypt) ─────────────────────────────────────
 
-def hash_password(password):
-    """Produit ``scrypt:32768:8:1$<salt>$<hash>``, format vérifié par Werkzeug."""
+def password_error(password):
+    """Regle unique des cinq applications, ou None si le mot de passe convient."""
     if not password:
-        raise AdminCliError("Le mot de passe ne peut pas être vide.")
+        return "Le mot de passe ne peut pas etre vide."
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return (
+            f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} "
+            "caracteres."
+        )
+    if password == DEFAULT_ADMIN_PASSWORD:
+        return "Choisis un mot de passe different de 1234."
+    if password.strip().lower() in COMMON_WEAK_PASSWORDS:
+        return WEAK_PASSWORD_MESSAGE
+    return None
+
+
+def hash_password(password):
+    """Produit ``scrypt:32768:8:1$<salt>$<hash>``, format vérifié par Werkzeug.
+
+    Le hachage ne juge pas le mot de passe : la règle est appliquée avant
+    toute écriture, dans ``_run_reset`` et par les cinq applications.
+    """
+    if not password:
+        raise AdminCliError("Le mot de passe ne peut pas etre vide.")
     salt = "".join(secrets.choice(SALT_CHARS) for _ in range(SALT_LENGTH))
     hashed = hashlib.scrypt(
         password.encode("utf-8"),
@@ -108,6 +165,47 @@ def hash_password(password):
 def generate_password():
     """Mot de passe aléatoire URL-safe, affiché une seule fois."""
     return secrets.token_urlsafe(18)
+
+
+def verify_hash(stored, password):
+    """Verifie un hash werkzeug sans dependre de Flask ni de Werkzeug.
+
+    Formats acceptes : ``scrypt`` et ``pbkdf2``, ceux que Werkzeug ecrit. Un
+    hash inconnu est dit invalide, jamais accepte par defaut.
+    """
+    if not isinstance(stored, str) or not password:
+        return False
+    try:
+        methode, separateur, reste = stored.partition("$")
+        if not separateur:
+            return False
+        # Format werkzeug : « scrypt:N:r:p$sel$hash » (deux champs apres le
+        # prefixe), « pbkdf2:algo:iterations$sel$hash ».
+        sel, separateur, attendu = reste.partition("$")
+        if not separateur:
+            return False
+        brut = password.encode("utf-8")
+        if methode.startswith("scrypt:"):
+            n, r, p = (int(valeur) for valeur in methode.split(":")[1:4])
+            calcule = hashlib.scrypt(
+                brut,
+                salt=sel.encode("utf-8"),
+                n=n,
+                r=r,
+                p=p,
+                maxmem=132 * n * r * p,
+            ).hex()
+        elif methode.startswith("pbkdf2:"):
+            algorithme, _, iterations = methode.partition(":")
+            nom = algorithme.split(":", 1)[1] or "sha256"
+            calcule = hashlib.pbkdf2_hmac(
+                nom, brut, sel.encode("utf-8"), int(iterations)
+            ).hex()
+        else:
+            return False
+    except (ValueError, TypeError):
+        return False
+    return secrets.compare_digest(calcule, attendu)
 
 
 # ── Lecture / écriture ───────────────────────────────────────────────────────
@@ -141,7 +239,12 @@ def _write_json_atomic(path, data):
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp_name, 0o600)
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            # mkstemp cree deja en 0600 : un chmod refuse ne doit pas annuler
+            # un mot de passe deja ecrit.
+            pass
         os.replace(tmp_name, path)
     except BaseException:
         try:
@@ -149,6 +252,52 @@ def _write_json_atomic(path, data):
         except OSError:
             pass
         raise
+
+
+def _target_owner(path):
+    """(uid, gid) a conserver quand on reecrit un fichier.
+
+    Le conteneur de reinitialisation tourne en root : sans ce rappel, le
+    fichier 0600 appartient a root apres l'ecriture et l'application, qui
+    tourne en `app`, ne peut plus le lire. On reprend le proprietaire du
+    fichier, ou a defaut celui du dossier. Hors root, `os.chown` echoue sans
+    consequence : le fichier est deja au bon proprietaire.
+    """
+    for candidat in (Path(path), Path(path).parent):
+        try:
+            info = candidat.stat()
+        except OSError:
+            continue
+        return info.st_uid, info.st_gid
+    return None
+
+
+def _give_back_to_owner(path, owner):
+    """Rend un fichier a son proprietaire d'origine. Jamais bloquant.
+
+    Renvoie False si le fichier n'a pas pu revenir a son proprietaire : en
+    root (conteneur Docker), un fichier 0600 reste alors illisible pour
+    l'application. L'appelant le dit au lieu de le cacher.
+    """
+    if not owner:
+        return True
+    try:
+        os.chown(path, owner[0], owner[1])
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
+def _owner_error(path, owner):
+    """Avertissement lisible quand un fichier ecrit en root reste a root."""
+    if not owner or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return ""
+    return (
+        f"{path} : le fichier est reste au proprietaire root au lieu de "
+        f"uid {owner[0]}, gid {owner[1]}. L'application ne pourra plus le lire. "
+        f"Action : un administrateur doit lancer « sudo chown "
+        f"{owner[0]}:{owner[1]} {shlex.quote(str(path))} »."
+    )
 
 
 def _backup_path(path):
@@ -161,17 +310,101 @@ def _backup_path(path):
     return candidate
 
 
-def _backup_file(path):
+def _backup_file(path, owner=None):
+    """Copie de securite du fichier, rendue au proprietaire d'origine.
+
+    Renvoie `(chemin, avertissement)`. L'avertissement n'est pas vide quand la
+    copie est restee a root : la reinitialisation continue, mais le resultat
+    JSON le dit au lieu de le cacher.
+    """
     backup = _backup_path(path)
-    shutil.copy2(path, backup)
+    # `copyfile` ne copie pas les droits : un chmod refuse sur la sauvegarde
+    # ne doit pas annuler le reset. Les metadonnees sont copiees au mieux.
+    shutil.copyfile(path, backup)
+    try:
+        shutil.copystat(path, backup)
+    except OSError:
+        pass
     try:
         os.chmod(backup, 0o600)
     except OSError:
         pass
-    return backup
+    erreur = ""
+    if not _give_back_to_owner(backup, owner):
+        erreur = _owner_error(backup, owner)
+    return backup, erreur
 
 
-def _append_audit(data_dir, app, session_version, force_change):
+def _owner_label(path):
+    """Propriétaire lisible d'un dossier, sans dépendre de `ls`."""
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return "propriétaire inconnu"
+    try:
+        import grp
+        import pwd
+
+        user = pwd.getpwuid(info.st_uid).pw_name
+        group = grp.getgrgid(info.st_gid).gr_name
+        return f"{user}:{group} (uid {info.st_uid}, gid {info.st_gid})"
+    except (ImportError, KeyError):
+        return f"uid {info.st_uid}, gid {info.st_gid}"
+
+
+def _current_identity():
+    try:
+        import grp
+        import pwd
+
+        return (
+            pwd.getpwuid(os.getuid()).pw_name,
+            grp.getgrgid(os.getgid()).gr_name,
+            os.getuid(),
+            os.getgid(),
+        )
+    except (ImportError, KeyError, AttributeError):
+        return "utilisateur", "groupe", 0, 0
+
+
+def _permission_message(cible, exc=None, label="dossier de données"):
+    """Emplacement exact, propriétaire et action faisable, en français simple."""
+    folder = Path(cible)
+    owner = _owner_label(folder)
+    user, group, uid, gid = _current_identity()
+    quoted = shlex.quote(str(folder))
+    root_owner = "uid 0" in owner
+    code = getattr(exc, "errno", None)
+    if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
+        droits = "droits root" if root_owner else f"droits de {owner.split(' ')[0]}"
+        if root_owner:
+            action = (
+                f"Un administrateur doit lancer : sudo chown -R {user}:{group} {quoted}. "
+                f"Sans sudo, avec Docker : docker run --rm -v {quoted}:{quoted} "
+                f"alpine chown -R {uid}:{gid} {quoted}."
+            )
+        else:
+            action = f"Un administrateur doit lancer : sudo chmod -R u+rwX {quoted}."
+        return (
+            f"{label} non accessible en écriture ({droits}) : {folder}. "
+            f"Propriétaire : {owner}. Action : {action}"
+        )
+    if code == errno.ENOSPC:
+        cause = "disque plein"
+        action = "Libère de l'espace disque, puis réessaie."
+    elif isinstance(exc, sqlite3.OperationalError):
+        cause = "base verrouillée ou illisible"
+        action = "Ferme les applications qui utilisent la base, puis réessaie."
+    else:
+        cause = "erreur système"
+        action = f"Vérifie l'emplacement et réessaie ({exc})."
+    return (
+        f"{label} : {cause} : {folder}. "
+        f"Propriétaire : {owner}. Action : {action}"
+    )
+
+
+def _append_audit(data_dir, app, session_version, force_change, owner=None):
     """Écrit ``auth_reset_cli`` dans le journal JSONL de l'application."""
     data_dir.mkdir(parents=True, exist_ok=True)
     entry = {
@@ -197,6 +430,7 @@ def _append_audit(data_dir, app, session_version, force_change):
         os.chmod(data_dir / "audit.log", 0o600)
     except OSError:
         pass
+    _give_back_to_owner(data_dir / "audit.log", owner)
 
 
 def _read_stdin_password():
@@ -343,7 +577,16 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
     if dry_run:
         return result
 
-    backup = _backup_file(path) if path.exists() else None
+    owner = _target_owner(path)
+    backup_owner_error = ""
+    try:
+        backup, backup_owner_error = (
+            _backup_file(path, owner) if path.exists() else (None, "")
+        )
+    except OSError as exc:
+        raise AdminCliError(
+            "sauvegarde impossible : " + _permission_message(path.parent, exc)
+        ) from None
     payload = dict(data or {})
     payload["username"] = str(payload.get("username") or "admin")
     payload["password_hash"] = hash_password(password)
@@ -351,8 +594,24 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
     payload["session_version"] = new_version
     payload["password_changed_at"] = now
     payload["updated_at"] = now
-    _write_json_atomic(path, payload)
-    _append_audit(path.parent, app, new_version, force_change)
+    try:
+        _write_json_atomic(path, payload)
+    except OSError as exc:
+        raise AdminCliError(_permission_message(path.parent, exc)) from None
+    if not _give_back_to_owner(path, owner):
+        result["owner_error"] = _owner_error(path, owner)
+    if backup_owner_error:
+        result["backup_owner_error"] = backup_owner_error
+    # Le mot de passe est deja ecrit. Un audit refuse ne doit pas transformer
+    # ce succes en echec : l'avertissement suffit, et le secret reste rendu.
+    try:
+        _append_audit(path.parent, app, new_version, force_change, owner)
+    except OSError as exc:
+        audit_path = path.parent / "audit.log"
+        cible = audit_path if audit_path.exists() else path.parent
+        result["audit_error"] = "audit non écrit : " + _permission_message(
+            cible, exc, label="fichier d'audit"
+        )
     result["backup"] = str(backup) if backup else None
     return result
 
@@ -370,7 +629,14 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
     path = _fabinventory_path(root)
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
-    connection = _connect_sqlite(path, wait)
+    owner = _target_owner(path)
+    try:
+        connection = _connect_sqlite(path, wait)
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory non accessible : {path}. "
+            + _permission_message(path.parent, exc)
+        ) from None
     try:
         tables = {
             row["name"]
@@ -408,7 +674,13 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         while backup.exists():
             backup = path.with_name(f"{path.name}.bak-{stamp}-{index}")
             index += 1
-        target = sqlite3.connect(backup)
+        try:
+            target = sqlite3.connect(backup)
+        except sqlite3.Error as exc:
+            raise AdminCliError(
+                "sauvegarde FabInventory impossible : "
+                + _permission_message(path.parent, exc)
+            ) from None
         try:
             connection.backup(target)
         finally:
@@ -417,6 +689,8 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             os.chmod(backup, 0o600)
         except OSError:
             pass
+        if not _give_back_to_owner(backup, owner):
+            result["backup_owner_error"] = _owner_error(backup, owner)
 
         columns = {
             row["name"]
@@ -455,35 +729,152 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('auth_epoch', ?)",
             (str(new_epoch),),
         )
+        try:
+            connection.commit()
+        except sqlite3.Error as exc:
+            raise AdminCliError(
+                f"écriture refusée dans la base FabInventory : {path}. "
+                + _permission_message(path.parent, exc)
+            ) from None
+        # Ecriture faite en root dans Docker : la base et ses journaux
+        # reviennent au proprietaire d'origine, sinon l'application ne peut
+        # plus ouvrir la base.
+        if not _give_back_to_owner(path, owner):
+            result["owner_error"] = _owner_error(path, owner)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            _give_back_to_owner(Path(str(path) + suffixe), owner)
+        # L'audit est ecrit apres le mot de passe : un audit refuse ne doit
+        # pas annuler une reinitialisation deja validee.
         if "audit_log" in tables:
-            audit_columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(audit_log)")
-            }
-            audit_values = {
-                "username": "cli",
-                "user_id": None,
-                "action": "auth_reset_cli",
-                "target_type": "admin_users",
-                "target_id": existing["id"] if existing else None,
-                "target_label": "admin",
-                "summary": (
-                    f"Réinitialisation CLI (force_change={bool(force_change)}, "
-                    f"session_version={new_epoch})"
-                ),
-                "ip": "local",
-            }
-            names = [name for name in audit_values if name in audit_columns]
-            placeholders = ", ".join("?" for _ in names)
-            connection.execute(
-                f"INSERT INTO audit_log ({', '.join(names)}) VALUES ({placeholders})",
-                [audit_values[name] for name in names],
-            )
-        connection.commit()
+            try:
+                audit_columns = {
+                    row["name"]
+                    for row in connection.execute("PRAGMA table_info(audit_log)")
+                }
+                audit_values = {
+                    "username": "cli",
+                    "user_id": None,
+                    "action": "auth_reset_cli",
+                    "target_type": "admin_users",
+                    "target_id": existing["id"] if existing else None,
+                    "target_label": "admin",
+                    "summary": (
+                        f"Réinitialisation CLI (force_change={bool(force_change)}, "
+                        f"session_version={new_epoch})"
+                    ),
+                    "ip": "local",
+                }
+                names = [name for name in audit_values if name in audit_columns]
+                placeholders = ", ".join("?" for _ in names)
+                connection.execute(
+                    f"INSERT INTO audit_log ({', '.join(names)}) "
+                    f"VALUES ({placeholders})",
+                    [audit_values[name] for name in names],
+                )
+                connection.commit()
+            except sqlite3.Error as exc:
+                connection.rollback()
+                result["audit_error"] = "audit non écrit : " + _permission_message(
+                    path.parent, exc, label="journal d'audit FabInventory"
+                )
         result["backup"] = str(backup)
         return result
     finally:
         connection.close()
+
+
+# ── Relecture sans écriture ────────────────────────────────────────────────
+
+def _verify_json(path, password):
+    data = _read_json(path)
+    if data is None:
+        raise AdminCliError(f"{path} : compte administrateur absent.")
+    return verify_hash(data.get("password_hash"), password)
+
+
+def _verify_fabinventory(path, password, wait):
+    if not path.is_file():
+        raise AdminCliError(f"{path} : base FabInventory introuvable.")
+    try:
+        connection = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, timeout=max(0.5, float(wait or 5))
+        )
+        connection.row_factory = sqlite3.Row
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory non accessible : {path}. "
+            + _permission_message(path.parent, exc)
+        ) from None
+    try:
+        row = connection.execute(
+            "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+        ).fetchone()
+        if not row:
+            raise AdminCliError(f"{path} : compte admin absent de la base.")
+        return verify_hash(row["password_hash"], password)
+    except sqlite3.Error as exc:
+        raise AdminCliError(
+            f"base FabInventory illisible : {path} ({exc}). "
+            "Ferme FabInventory, puis reessaie."
+        ) from None
+    finally:
+        connection.close()
+
+
+def _run_verify(args):
+    """Relit les cinq comptes et dit lequel accepte le mot de passe.
+
+    Aucune ecriture : ni sauvegarde, ni version de session, ni audit. C'est
+    la preuve demandee apres un changement : les cinq acceptent, ou la liste
+    exacte des applications qui refusent.
+    """
+    if not args.password_stdin:
+        raise AdminCliError("auth verify lit le mot de passe avec --password-stdin.")
+    dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
+    if dirs and args.data_dir:
+        raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
+    apps = _parse_apps(args.app)
+    if dirs:
+        missing = [
+            app for app in apps if app != "fabinventory" and app not in dirs
+        ]
+        if missing:
+            raise AdminCliError(
+                "dossier de donnees non fourni (--data-dirs) pour "
+                + ", ".join(missing)
+                + "."
+            )
+    password = _read_stdin_password()
+    root = _root(args.root)
+    results = []
+    errors = []
+    for app in apps:
+        try:
+            if app == "fabinventory":
+                ok = _verify_fabinventory(_fabinventory_path(root), password, args.wait)
+                path = _fabinventory_path(root)
+            else:
+                path = _auth_path(root, app, dirs.get(app, args.data_dir))
+                ok = _verify_json(path, password)
+            results.append(
+                {"app": app, "ok": bool(ok), "path": str(path), "error": ""}
+            )
+        except (AdminCliError, OSError, sqlite3.Error) as exc:
+            errors.append({"app": app, "error": str(exc)})
+    if args.json:
+        print(
+            json.dumps(
+                {"results": results, "errors": errors}, ensure_ascii=False, indent=2
+            )
+        )
+    else:
+        for result in results:
+            etat = "OK" if result["ok"] else "REFUSE"
+            print(f"[{etat}] {result['app']} : {result['path']}")
+        for error in errors:
+            print(f"[ERREUR] {error['app']} : {error['error']}", file=sys.stderr)
+    refuse = any(not result["ok"] for result in results)
+    return 0 if not refuse and not errors else 1
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────
@@ -506,6 +897,29 @@ def _add_common(parser):
     )
 
 
+def _parse_apps(value):
+    """« all », un nom, ou une liste « fabhome,pretgo » -> tuple d'applications."""
+    texte = str(value or "all").strip().lower()
+    if texte == "all":
+        return APP_NAMES
+    apps = []
+    for morceau in texte.split(","):
+        nom = morceau.strip()
+        if not nom:
+            continue
+        if nom not in APP_NAMES:
+            raise AdminCliError(
+                f"application inconnue : {nom!r} (attendu : "
+                + ", ".join(("all",) + APP_NAMES)
+                + ")."
+            )
+        if nom not in apps:
+            apps.append(nom)
+    if not apps:
+        raise AdminCliError("aucune application demandee.")
+    return tuple(apps)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="suite_admin.py",
@@ -517,11 +931,21 @@ def build_parser():
 
     status = actions.add_parser("status", help="État des comptes, sans secret.")
     _add_common(status)
-    status.add_argument("--app", choices=("all",) + APP_NAMES, default="all")
+    status.add_argument(
+        "--app",
+        default="all",
+        metavar="APP[,APP]",
+        help="Application, liste separee par des virgules, ou all (defaut).",
+    )
 
     reset = actions.add_parser("reset", help="Réinitialiser un compte admin.")
     _add_common(reset)
-    reset.add_argument("--app", choices=("all",) + APP_NAMES, required=True)
+    reset.add_argument(
+        "--app",
+        required=True,
+        metavar="APP[,APP]",
+        help="Application, liste « fabhome,pretgo », ou all.",
+    )
     reset.add_argument(
         "--generate",
         action="store_true",
@@ -533,6 +957,17 @@ def build_parser():
         help="Lire le mot de passe sur l'entrée standard (jamais en argument).",
     )
     reset.add_argument("--dry-run", action="store_true", help="Ne rien écrire.")
+    reset.add_argument(
+        "--data-dirs",
+        default="",
+        metavar="APP=DOSSIER,...",
+        help=(
+            "Dossiers reels des applications JSON, ex. "
+            "\"fabhome=/srv/fabsuite/FabHome/data,pretgo=/srv/fabsuite/PretGo/docker-data/data\". "
+            "Avec --app all : un dossier absent est une erreur, jamais une "
+            "retombee sur --root. FabInventory garde FABINVENTORY_DB_PATH."
+        ),
+    )
     reset.add_argument(
         "--show-password",
         action="store_true",
@@ -570,6 +1005,36 @@ def build_parser():
         action="store_true",
         help="Confirme --no-force-change.",
     )
+
+    verify = actions.add_parser(
+        "verify", help="Relire les comptes : disent-ils oui au meme mot de passe ?"
+    )
+    _add_common(verify)
+    verify.add_argument(
+        "--app",
+        default="all",
+        metavar="APP[,APP]",
+        help="Application, liste « fabhome,pretgo », ou all (defaut).",
+    )
+    verify.add_argument(
+        "--password-stdin",
+        action="store_true",
+        required=True,
+        help="Lire le mot de passe sur l'entree standard (jamais en argument).",
+    )
+    verify.add_argument(
+        "--data-dirs",
+        default="",
+        metavar="APP=DOSSIER,...",
+        help="Dossiers reels des applications JSON (meme format que reset).",
+    )
+    verify.add_argument(
+        "--wait",
+        type=float,
+        default=0,
+        metavar="SECONDES",
+        help="Attendre un eventuel verrou SQLite (FabInventory).",
+    )
     return parser
 
 
@@ -581,7 +1046,7 @@ def _run_status(args):
             "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
             "utilisez FABINVENTORY_DB_PATH."
         )
-    apps = APP_NAMES if args.app == "all" else (args.app,)
+    apps = _parse_apps(args.app)
     entries = [
         _status_entry(_root(args.root), app, args.data_dir) for app in apps
     ]
@@ -590,6 +1055,35 @@ def _run_status(args):
     else:
         _print_status(entries)
     return 0 if not any(entry["error"] for entry in entries) else 1
+
+
+def _parse_data_dirs(value):
+    """« fabhome=/a,pretgo=/b » -> ``{app: Path}``. Erreur lisible sinon."""
+    mapping = {}
+    texte = str(value or "").strip()
+    if not texte:
+        return mapping
+    for morceau in texte.split(","):
+        morceau = morceau.strip()
+        if not morceau:
+            continue
+        app, separateur, chemin = morceau.partition("=")
+        app = app.strip().lower()
+        chemin = chemin.strip()
+        if not separateur or app not in APP_NAMES or not chemin:
+            raise AdminCliError(
+                f"--data-dirs attend « application=/dossier » : {morceau!r}."
+            )
+        if app == "fabinventory":
+            raise AdminCliError(
+                "--data-dirs ne s'applique pas a FabInventory (SQLite) ; "
+                "utilisez FABINVENTORY_DB_PATH."
+            )
+        dossier = Path(chemin).expanduser().resolve()
+        if not dossier.is_dir():
+            raise AdminCliError(f"{dossier} : dossier de donnees introuvable.")
+        mapping[app] = dossier
+    return mapping
 
 
 def _run_reset(args):
@@ -611,6 +1105,9 @@ def _run_reset(args):
             "--data-dir ne s'applique pas a FabInventory (SQLite) ; "
             "utilisez FABINVENTORY_DB_PATH."
         )
+    dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
+    if dirs and args.data_dir:
+        raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
     if args.data_dir:
         data_path = Path(args.data_dir).expanduser().resolve()
         if not data_path.is_dir():
@@ -620,7 +1117,7 @@ def _run_reset(args):
                 f"{data_path / AUTH_FILENAME} : compte administrateur introuvable."
             )
 
-    apps = APP_NAMES if args.app == "all" else (args.app,)
+    apps = _parse_apps(args.app)
     root = _root(args.root)
     password = None
     if not args.dry_run:
@@ -628,12 +1125,32 @@ def _run_reset(args):
             password = generate_password()
         else:
             password = _read_stdin_password()
+        # Meme regle que les cinq applications, et avant toute ecriture :
+        # aucune sauvegarde, aucun fichier touche.
+        problem = password_error(password)
+        if problem:
+            raise AdminCliError(problem)
 
-    if args.app == "all" and not args.json and not args.dry_run:
+    if len(apps) > 1 and not args.json and not args.dry_run:
         print("Applications concernées : " + ", ".join(apps))
     results = []
     errors = []
+    sans_dossier = set()
+    if dirs:
+        # Avec des dossiers explicites, aucune retombee sur --root : un app
+        # sans dossier est dite en erreur, jamais ecrite au mauvais endroit.
+        for app in apps:
+            if app != "fabinventory" and app not in dirs:
+                sans_dossier.add(app)
+                errors.append(
+                    {
+                        "app": app,
+                        "error": "dossier de donnees non fourni (--data-dirs).",
+                    }
+                )
     for app in apps:
+        if app in sans_dossier:
+            continue
         try:
             if app == "fabinventory":
                 result = _reset_fabinventory(
@@ -650,7 +1167,7 @@ def _run_reset(args):
                     password,
                     args.force_change,
                     args.dry_run,
-                    args.data_dir,
+                    dirs.get(app, args.data_dir),
                 )
             if not args.dry_run and args.generate and not args.json:
                 result["password"] = password
@@ -687,6 +1204,8 @@ def main(argv=None):
     try:
         if args.auth_command == "status":
             return _run_status(args)
+        if args.auth_command == "verify":
+            return _run_verify(args)
         return _run_reset(args)
     except AdminCliError as exc:
         print(f"[ERREUR] {exc}", file=sys.stderr)

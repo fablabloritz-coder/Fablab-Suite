@@ -29,8 +29,8 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Exports des rapports** : licences (avec l'information manquante) et logiciels importants (master, version, catégorie, note, licence, une ligne par version installée) en CSV. La liste des importants est aussi disponible en checklist imprimable pour tout le parc (`/rapports/export/importants/checklist`) et par master, avec un PDF serveur pour chaque checklist (`/rapports/export/importants/pdf`).
 - **Sauvegarde et restauration complète** : archive ZIP autonome (base SQLite cohérente, uploads, manifeste et SHA256) téléchargeable depuis **Admin → Sauvegarde**, restauration guidée (archive acceptée jusqu'à 128 Mo) avec vérification d'intégrité et refus d'un schéma plus récent, copie `fabinventory-before-restore-*.db` avant remplacement, alerte sur `/sante` après 48 h et outil `tools/backup.py` pour une tâche planifiée. Les imports de scans HTML restent limités à 32 Mo.
 - **Journal d'audit** : chaque écriture (import, nouveau scan, suppression et restauration, flag logiciel, checklist, décision d'absence, paramètres) est journalisée avec son auteur, sa cible, son IP et un résumé. Page admin `/admin/journal` filtrable par utilisateur, action et période, export CSV et rétention configurable (365 jours par défaut, 0 = illimité).
-- **Rôles admin et technicien** : `admin_users.role` distingue l'administrateur (tout) du technicien, limité à l'inventaire (imports, masters, scans, roadmap, pack minimal, flags, absences, rapports, corbeille et restauration). Pour un technicien, le reste de l'espace `/admin` — catalogue, paramètres, professeurs, demandes, journal — et la purge définitive de la corbeille répondent 403 ; chaque écriture reste attribuée à son auteur dans le journal d'audit.
-- **Gestion des comptes** : page `/admin/comptes` réservée aux administrateurs — création d'un technicien, réinitialisation de son mot de passe, désactivation et réactivation. Les actions sont journalisées, sans jamais recopier de mot de passe.
+- **Un seul rôle administrateur** : `admin_users.role` ne connaît plus que `admin`. Un visiteur sans session lit les pages publiques du parc ; toute écriture et tout l'espace `/admin` demandent une session administrateur. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
+- **Gestion des comptes** : page `/admin/comptes` réservée aux administrateurs — création d'un compte administrateur, réinitialisation de son mot de passe, désactivation et réactivation. Un compte ne peut pas agir sur lui-même. Les actions sont journalisées, sans jamais recopier de mot de passe.
 - **Historique** : chaque scan est conservé, avec provenance du script et avertissements de collecte
 - **Évolution d'un master** : comparez deux scans du même poste (logiciels, système, disques, réseau, services)
 - **Santé du parc** : repérez les scans anciens, disques bas, collectes partielles et doublons réseau
@@ -43,31 +43,29 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 
 ## Comptes et rôles
 
-`admin_users.role` (migration 7) distingue deux rôles :
+`admin_users.role` (migration 7) ne connaît qu'un rôle :
 
 | Rôle | Accès |
 |---|---|
 | `admin` | Tout : inventaire, catalogue, paramètres, professeurs, demandes, journal d'audit. |
-| `technicien` | Inventaire seulement : imports, masters, scans, roadmap, pack minimal, flags, absences, rapports, santé, corbeille et restauration. Le reste de `/admin` (catalogue, paramètres, professeurs, demandes, journal) et la purge définitive répondent 403. |
 
-Un compte créé avant la migration garde `admin` ; un rôle vide ou inconnu retombe
-sur `technicien` (moindre privilège), et une session ouverte avant la migration
-reste administrateur pour ne pas verrouiller l'installation. La page de
-connexion est commune aux deux rôles : le technicien arrive sur le dashboard
-inventaire, l'administrateur sur `/admin/`.
+Un visiteur sans session garde les lectures publiques du parc. Une session sans
+rôle `admin` et un compte au rôle vide ou inconnu sont refusés. La migration 18
+convertit une fois les anciens comptes techniciens en administrateurs : ils
+gardent leur mot de passe et leur état actif.
 
-Les comptes techniciens se gèrent dans **Admin → Comptes** (`/admin/comptes`) :
+Les comptes administrateurs se gèrent dans **Admin → Comptes** (`/admin/comptes`) :
 
-- **créer un technicien** — le rôle est imposé, aucune élévation de privilège
-  n'est possible depuis cette page ; mot de passe de 6 caractères minimum ;
+- **créer un compte administrateur** — c'est le seul rôle ; mot de passe de
+  6 caractères minimum ;
 - **réinitialiser son mot de passe** ;
 - **désactiver / réactiver** un compte : désactivé, il est refusé à la connexion
   comme un mot de passe erroné, et son historique d'audit est conservé.
 
-Les comptes administrateurs ne sont pas modifiables depuis cette page : leur mot
-de passe passe par **Paramètres**, ce qui évite qu'un administrateur se retire
-lui-même l'accès. La désactivation bloque les connexions suivantes ; une session
-déjà ouverte reste valide jusqu'à sa déconnexion.
+Le compte connecté n'est pas modifiable depuis cette page : son mot de passe
+passe par **Paramètres**, ce qui évite qu'un administrateur se retire lui-même
+l'accès. La désactivation bloque les connexions suivantes ; une session déjà
+ouverte reste valide jusqu'à sa déconnexion.
 
 ## Première connexion administrateur
 
@@ -218,7 +216,7 @@ FabInventory/
 ├── app.py                  # Application Flask
 ├── templates/              # Templates HTML (Jinja2)
 │   ├── base.html           # Layout commun
-│   ├── 403.html            # Accès refusé (rôle technicien)
+│   ├── 403.html            # Accès refusé (session administrateur requise)
 │   ├── index.html          # Dashboard
 │   ├── upload.html         # Page d'import
 │   ├── upload_preview.html # Aperçu du plan d'import avant écriture
@@ -230,7 +228,7 @@ FabInventory/
 │   ├── health.html         # Santé du parc
 │   ├── parc_reports.html   # Rapports parc (versions, licences, importants)
 │   ├── admin/audit.html    # Journal d'audit (filtres, export, rétention)
-│   ├── admin/accounts.html # Comptes techniciens (création, mot de passe, désactivation)
+│   ├── admin/accounts.html # Comptes administrateurs (création, mot de passe, désactivation)
 │   ├── network_registry.html # Registre IP/MAC
 │   └── compare.html        # Comparaison
 ├── static/css/style.css    # Styles
@@ -305,6 +303,34 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.21.0 — 2026-12-13
+
+#### Une seule connexion pour les cinq applications
+
+- Le cookie admin commun de la suite ouvre aussi FabInventory ; la connexion avec le compte admin FabInventory ouvre les quatre autres applications.
+- La déconnexion et la réinitialisation du compte admin ferment les cinq sessions.
+- Un autre compte administrateur FabInventory reste local à FabInventory.
+
+---
+
+### v2.20.0 — 2026-12-13
+
+#### Un seul rôle : administrateur
+
+- Le rôle technicien disparaît : les routes d'inventaire, les rapports et les exports demandent une connexion administrateur.
+- La migration 18 convertit les comptes techniciens existants en administrateurs ; un rôle vide ou inconnu est refusé.
+- La page Comptes crée des administrateurs et ne permet jamais d'agir sur le compte connecté.
+
+---
+
+### v2.19.4 — 2026-12-13
+
+#### Postes de comptoir : module partage
+
+- La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application.
+
+---
 
 ### v2.19.3 — 2026-12-12
 

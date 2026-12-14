@@ -48,9 +48,25 @@
         });
     }
 
+    function filtrer(racine) {
+        var champ = racine.querySelector('[data-fs-profil-filtre]');
+        if (!champ) return;
+        var noms = racine.querySelectorAll('[data-fs-profil-nom]');
+        champ.addEventListener('input', function () {
+            var recherche = champ.value.trim().toLowerCase();
+            for (var i = 0; i < noms.length; i += 1) {
+                var nom = (noms[i].getAttribute('data-fs-profil-nom') || '').toLowerCase();
+                noms[i].hidden = recherche !== '' && nom.indexOf(recherche) === -1;
+            }
+        });
+    }
+
     function demarrer() {
         var racines = document.querySelectorAll('[data-fs-profil]');
-        for (var i = 0; i < racines.length; i += 1) initialiser(racines[i]);
+        for (var i = 0; i < racines.length; i += 1) {
+            initialiser(racines[i]);
+            filtrer(racines[i]);
+        }
     }
 
     if (document.readyState === 'loading') {

@@ -4,7 +4,7 @@ Aucun appel réseau : les fonctions de ``fabsuite_core.oidc`` qui parlent au
 fournisseur sont remplacées par des doubles, comme dans les tests des quatre
 autres applications. On couvre le parcours complet (state, nonce, PKCE), les
 refus, l'inertie quand le SSO est désactivé, et la non-régression des rôles
-FabInventory (admin, technicien, portail professeur).
+FabInventory (admin unique, portail professeur).
 """
 
 import os
@@ -327,11 +327,11 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
 
     # ── Non-régression des rôles et du portail ─────────────────────────────
 
-    def test_role_technicien_inchange(self):
+    def test_role_inconnu_refuse(self):
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
-            sess["admin_role"] = "technicien"
-            sess["admin_username"] = "tech"
+            sess["admin_role"] = "inconnu"
+            sess["admin_username"] = "inconnu"
             sess["auth_epoch"] = 0
 
         self.assertEqual(self.client.get("/").status_code, 200)

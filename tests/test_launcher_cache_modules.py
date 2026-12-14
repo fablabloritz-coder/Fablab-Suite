@@ -112,7 +112,13 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 41)
+        self.assertEqual(int(schema.group(1)), 53)
+
+    def test_suite_admin_est_un_fichier_obligatoire(self):
+        # Le GUI l'envoie au serveur avant reset-suite-admin : sans lui dans
+        # le cache, la mise a jour du module distant ne peut pas partir.
+        self.assertIn("suite_admin.py", self.obligatoires)
+        self.assertNotIn("suite_admin.py", self.optionnels)
 
     def test_suite_backup_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avec le helper : il doit etre dans le cache.

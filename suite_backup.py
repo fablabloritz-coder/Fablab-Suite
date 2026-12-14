@@ -134,6 +134,17 @@ ESPACE_LIBRE_MIN = 64 * 1024 * 1024
 DELAI_DOCKER_COURT = 60
 DELAI_DOCKER_ARCHIVE = 3600
 
+def est_copie_restauration(nom) -> bool:
+    """Vrai pour un reste `.bak-*` d'une reinitialisation de mot de passe.
+
+    Ces copies sont ecrites par `suite_admin.py` en root et peuvent rester en
+    root:root 0600 : l'operateur ne peut pas les lire. Elles ne font pas
+    partie des donnees de l'application et ne doivent jamais invalider un
+    snapshot ; elles sont ignorees avec un avertissement.
+    """
+    return ".bak-" in Path(nom).name
+
+
 # Script execute dans le conteneur par `docker exec --user app`. Il relit la
 # source avec les droits de l'application (fichiers app:app 0600) et emet une
 # archive tar.gz sur stdout. Les bases SQLite passent par l'API backup, comme
@@ -149,6 +160,17 @@ from pathlib import Path
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
 EXTENSIONS = {".db", ".sqlite", ".sqlite3", ".fabtrack"}
+
+
+def est_copie_restauration(nom):
+    """Vrai pour un reste `.bak-*` d'une reinitialisation de mot de passe.
+
+    Ces copies sont faites par `suite_admin.py` en root. Elles peuvent rester
+    en root:root 0600 : l'operateur ne peut pas les lire. Elles ne font pas
+    partie des donnees de l'application et ne doivent jamais invalider un
+    snapshot ; elles sont ignorees avec un avertissement.
+    """
+    return ".bak-" in Path(nom).name
 
 
 def est_sqlite(path):
@@ -192,6 +214,8 @@ def copier_source(source, staging):
         # l'archive doit garder le membre App/role, pas App/role/nom.
         copier_fichier(source, staging)
         return
+    ignores = 0
+
     def lever_erreur(exc):
         raise exc
 
@@ -205,10 +229,18 @@ def copier_source(source, staging):
         for nom in files:
             if nom.endswith(("-wal", "-shm", "-journal")):
                 continue
+            if est_copie_restauration(nom):
+                ignores += 1
+                continue
             chemin = racine / nom
             if chemin.is_symlink():
                 continue
             copier_fichier(chemin, cible / nom)
+    if ignores:
+        print(
+            f"[ignore] {ignores} copie(s) .bak-* ignoree(s)",
+            file=sys.stderr,
+        )
 
 
 app, role, source = sys.argv[1], sys.argv[2], Path(sys.argv[3])
@@ -718,8 +750,13 @@ def _verifier_archive(
     erreurs: list[str],
     *,
     sha256: str | None = None,
+    avertissements: list[str] | None = None,
 ) -> dict:
-    """Relit l'archive et controle chaque base SQLite qu'elle contient."""
+    """Relit l'archive et controle chaque base SQLite qu'elle contient.
+
+    Un membre `.bak-*` est un reste de reinitialisation : il ne peut pas
+    invalider le snapshot. Il est ignore et signale une seule fois.
+    """
     resultat = {
         "files": 0,
         "bytes": 0,
@@ -730,6 +767,7 @@ def _verifier_archive(
     fichiers = 0
     octets = 0
     bases: list[dict] = []
+    copies_ignorees = 0
 
     try:
         with tarfile.open(archive, "r:gz") as tar:
@@ -743,6 +781,13 @@ def _verifier_archive(
                     erreurs.append(f"{app} {role}: membre illisible ({membre.name})")
                     continue
                 with flux:
+                    if est_copie_restauration(membre.name):
+                        # Reste de reinitialisation : lire le flux valide le
+                        # CRC, sans controler sa base (copie partielle).
+                        copies_ignorees += 1
+                        while flux.read(1024 * 1024):
+                            pass
+                        continue
                     debut = flux.read(len(SQLITE_MAGIC))
                     if debut.startswith(SQLITE_MAGIC):
                         bases.append(
@@ -765,6 +810,12 @@ def _verifier_archive(
     resultat["files"] = fichiers
     resultat["bytes"] = octets
     resultat["databases"] = bases
+    resultat["ignored"] = copies_ignorees
+    if copies_ignorees and avertissements is not None:
+        avertissements.append(
+            f"{app} {role}: {copies_ignorees} copie(s) .bak-* ignoree(s) "
+            "(reste d'une reinitialisation de mot de passe)"
+        )
     return resultat
 
 
@@ -966,7 +1017,13 @@ def _copier_fichier(source: Path, destination: Path) -> None:
 
 
 def _copier_source(source: Source, staging: Path, details: dict) -> None:
-    """Copie un fichier ou une arborescence sans suivre les liens."""
+    """Copie un fichier ou une arborescence sans suivre les liens.
+
+    Un reste `.bak-*` d'une reinitialisation est ignore et compte dans
+    `details["ignored"]` : il peut appartenir a root et rester illisible,
+    sans jamais invalider le snapshot.
+    """
+    details.setdefault("ignored", 0)
     if source.path.is_file():
         if _est_sqlite(source.path):
             lecteur = _copier_sqlite_avec_secours(
@@ -998,6 +1055,9 @@ def _copier_source(source: Source, staging: Path, details: dict) -> None:
             # Le WAL est deja inclus dans la copie coherente de la base.
             if nom.endswith(("-wal", "-shm", "-journal")):
                 continue
+            if est_copie_restauration(nom):
+                details["ignored"] += 1
+                continue
             chemin = racine / nom
             if chemin.is_symlink():
                 continue
@@ -1023,7 +1083,12 @@ def _copier_source(source: Source, staging: Path, details: dict) -> None:
 
 def _archiver_local(source: Source, archive: Path) -> dict:
     """Archive une copie coherente des donnees, sans -wal/-shm."""
-    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
+    details = {
+        "sqlite_readers": [],
+        "raw_sqlite": [],
+        "sqlite_errors": [],
+        "ignored": 0,
+    }
     with tempfile.TemporaryDirectory(prefix="fabsuite-archive-") as tmp:
         racine = Path(tmp)
         if source.path.is_file():
@@ -1055,8 +1120,11 @@ def _archiver_local(source: Source, archive: Path) -> dict:
     return details
 
 
-def _archiver_conteneur(source: Source, archive: Path) -> None:
-    """Archive la source via `docker exec --user app`, sans droits elargis."""
+def _archiver_conteneur(source: Source, archive: Path) -> int:
+    """Archive la source via `docker exec --user app`, sans droits elargis.
+
+    Renvoie le nombre de restes `.bak-*` ignores par le script du conteneur.
+    """
     if not (source.container and source.container_path):
         raise OSError("aucun conteneur configure pour cette source")
     commande = [
@@ -1091,14 +1159,22 @@ def _archiver_conteneur(source: Source, archive: Path) -> None:
             f"lecture via le conteneur {source.container} expiree apres "
             f"{DELAI_DOCKER_ARCHIVE}s"
         ) from None
+    erreur = processus.stderr.decode("utf-8", "replace")
     if processus.returncode != 0:
         archive.unlink(missing_ok=True)
-        detail = processus.stderr.decode("utf-8", "replace").strip()
-        detail = " ; ".join(detail.splitlines()[-3:])[:500]
+        detail = " ; ".join(erreur.strip().splitlines()[-3:])[:500]
         raise OSError(
             f"lecture via le conteneur {source.container} impossible"
             f" ({detail or 'code ' + str(processus.returncode)})"
         )
+    ignores = 0
+    for ligne in erreur.splitlines():
+        if ligne.startswith("[ignore]"):
+            try:
+                ignores = int(ligne.split()[1])
+            except (IndexError, ValueError):
+                ignores = 0
+    return ignores
 
 
 def _archiver(source: Source, archive: Path) -> tuple[str, dict]:
@@ -1109,9 +1185,14 @@ def _archiver(source: Source, archive: Path) -> tuple[str, dict]:
     SQLite refuse bascule sur le conteneur, sans changer les permissions. Une
     base SQLite utilise son propre snapshot conteneur, qui inclut le WAL.
     """
-    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
+    details = {
+        "sqlite_readers": [],
+        "raw_sqlite": [],
+        "sqlite_errors": [],
+        "ignored": 0,
+    }
     if source.container and source.container_path and not source.path.exists():
-        _archiver_conteneur(source, archive)
+        details["ignored"] = _archiver_conteneur(source, archive)
         return "conteneur", details
     try:
         details = _archiver_local(source, archive)
@@ -1130,8 +1211,13 @@ def _archiver(source: Source, archive: Path) -> tuple[str, dict]:
     archive.unlink(missing_ok=True)
     # L'archive locale abandonnee ne doit pas laisser ses diagnostics ni ses
     # lecteurs dans le manifeste : l'archive conteneur est la seule livree.
-    details = {"sqlite_readers": [], "raw_sqlite": [], "sqlite_errors": []}
-    _archiver_conteneur(source, archive)
+    details = {
+        "sqlite_readers": [],
+        "raw_sqlite": [],
+        "sqlite_errors": [],
+        "ignored": 0,
+    }
+    details["ignored"] = _archiver_conteneur(source, archive)
     return "conteneur", details
 
 
@@ -1215,7 +1301,21 @@ def _ecrire_snapshot(
         try:
             entree["reader"], details = _archiver(source, archive)
             entree["sqlite_readers"] = details.get("sqlite_readers", [])
-            entree.update(_verifier_archive(archive, source.app, source.role, erreurs))
+            ignores = int(details.get("ignored") or 0)
+            if ignores:
+                avertissements.append(
+                    f"{source.app} {source.role}: {ignores} copie(s) .bak-* "
+                    "ignoree(s) (reste d'une reinitialisation de mot de passe)"
+                )
+            entree.update(
+                _verifier_archive(
+                    archive,
+                    source.app,
+                    source.role,
+                    erreurs,
+                    avertissements=avertissements,
+                )
+            )
             for membre in details.get("raw_sqlite", []):
                 erreurs.append(
                     f"{source.app} {source.role}: copie brute de {membre} "
@@ -1677,7 +1777,14 @@ def verifier_snapshot(snapshot: Path | str) -> VerifyResult:
             resultat.errors.append(f"{app} {role}: archive alteree ({nom_archive})")
             continue
         resultat.errors.extend(_verifier_membres(archive, app, role))
-        detail = _verifier_archive(archive, app, role, resultat.errors, sha256=sha)
+        detail = _verifier_archive(
+            archive,
+            app,
+            role,
+            resultat.errors,
+            sha256=sha,
+            avertissements=resultat.warnings,
+        )
         resultat.verified_archives += 1
         resultat.verified_databases += len(detail["databases"])
         if detail["files"] == 0:
