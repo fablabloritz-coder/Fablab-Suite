@@ -628,6 +628,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.23.0 — 2026-12-14
+
+#### En-tête collant et filet d'accent en bas
+
+- Le filet plein de 5 px prend l'accent FabBoard des jetons partagés #caade5 ; il reste en bas de l'en-tête et défile avec lui.
+- L'en-tête est déclaré collant dans le CSS de l'application : la barre reste en haut de la fenêtre, au-dessus du contenu, et ses menus restent au-dessus des cartes.
+
+---
+
 ### v3.22.0 — 2026-12-13
 
 #### Une seule connexion pour les cinq applications
@@ -692,11 +701,11 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 ### v3.20.2 — 2026-12-10
 
-#### Médias et Slides verifies sur une base vide
+#### Médias et Slides vérifiés sur une base vide
 
-- Les pages Medias et Slides sont maintenant testees sur une base vide : elles s'affichent sans erreur et leurs boutons repondent.
-- Le pied de l'apercu des slides ne garde plus le nom et la duree de la slide supprimee.
-- La page Medias et la page Slides restent protegees par la connexion administrateur.
+- Les pages Médias et Slides sont maintenant testées sur une base vide : elles s'affichent sans erreur et leurs boutons répondent.
+- Le pied de l'aperçu des slides ne garde plus le nom et la durée de la slide supprimée.
+- La page Médias et la page Slides restent protégées par la connexion administrateur.
 
 ---
 
@@ -706,6 +715,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 - Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.
 - La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.
+- Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons.
 
 ---
 

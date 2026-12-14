@@ -746,8 +746,10 @@ body {
 /* ── En-tete ─────────────────────────────────────────────── */
 .navbar.pg-entete {
     background: var(--pg-ink) !important;
-    /* Filet plein de 5 px en haut de la barre (maquette 1.33.3). */
-    border-top: 5px solid var(--pg-accent);
+    /* Filet plein de 5 px en bas de la barre, dans l'accent PretGo. La
+       maquette 1.33.3 le posait en haut ; Steven l'a voulu en bas le
+       14 decembre 2026. Il fait partie de la barre et defile avec elle. */
+    border-bottom: 5px solid var(--pg-accent);
     box-shadow: none;
     min-height: 64px;
     padding: 0;
@@ -759,8 +761,12 @@ body {
        l'ordre du document, donc par-dessus la fin du menu admin. Un contexte
        d'empilement sur l'en-tete entier remet chaque menu au-dessus du
        contenu, sur tous les ecrans, une seule fois. La valeur 3 reste sous
-       les modales Bootstrap (1050) et sous le menu de profil (1080). */
-    position: relative;
+       les modales Bootstrap (1050) et sous le menu de profil (1080).
+       L'en-tete est aussi collant : `sticky` le garde en haut de la fenetre
+       pendant le defilement, et ce meme contexte d'empilement le maintient
+       au-dessus du contenu. */
+    position: sticky;
+    top: 0;
     z-index: 3;
 }
 

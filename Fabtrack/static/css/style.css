@@ -659,6 +659,8 @@ main.ft-contenu {
    ============================================ */
 .settings-form-col .card {
     position: sticky;
+    /* 80 px = en-tete collant de 69 px (64 px + filet de 5 px) + 11 px de
+       respiration : la carte ne passe jamais sous la barre. */
     top: 80px;
 }
 
@@ -853,10 +855,19 @@ main.ft-contenu {
 /* ── En-tete ─────────────────────────────────────────────── */
 .navbar-fabtrack {
     background: var(--ft-ink) !important;
-    border-bottom: 5px solid var(--ft-accent);
+    /* Filet plein de 5 px en bas de l'en-tete, dans l'accent Fabtrack des
+       jetons partages (decision de Steven du 14 decembre 2026). Il fait
+       partie de la barre et defile avec elle. */
+    border-bottom: 5px solid var(--fs-app-track, #99e38a);
     box-shadow: none;
     min-height: 64px;
     padding: 0;
+    /* En-tete collant : la barre reste en haut de la fenetre, au-dessus du
+       contenu. 1020 est la valeur de `.sticky-top` de Bootstrap, sous les
+       modales (1050) ; aucun autre contexte d'empilement n'est cree. */
+    position: sticky;
+    top: 0;
+    z-index: 1020;
 }
 
 .navbar-fabtrack .ft-entete {
