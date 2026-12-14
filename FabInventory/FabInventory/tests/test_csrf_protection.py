@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-csrf-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -91,6 +92,7 @@ class CsrfProtectionTests(unittest.TestCase):
         self.assertIn('name="_csrf_token"', html)
         self.assertIn("X-CSRF-Token", html)
 
+    @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_changement_de_mot_de_passe_avec_jeton(self):
         self._login()
         page = self.client.get("/admin/settings")

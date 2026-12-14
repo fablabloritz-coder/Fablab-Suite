@@ -2896,8 +2896,8 @@ def admin_settings():
             error = "Mot de passe actuel incorrect."
         elif new_password != confirm:
             error = "Les mots de passe ne correspondent pas."
-        elif user["username"] == DEFAULT_ADMIN_USERNAME:
-            # Compte admin de la suite : une seule écriture pour les cinq.
+        elif user["username"] == DEFAULT_ADMIN_USERNAME and not sso_enabled():
+            # Compte admin de la suite, hors SSO : une seule écriture pour les cinq.
             if suite_retry:
                 age = time.time() - float(retry.get("at") or 0)
                 empreinte = hashlib.sha256(
@@ -2975,6 +2975,13 @@ def admin_settings():
                     "UPDATE admin_users SET password_hash=? WHERE id=?",
                     (generate_password_hash(new_password), user_id)
                 )
+                if user["username"] == DEFAULT_ADMIN_USERNAME:
+                    # Mode SSO : le compte admin reste un secours local, mais le
+                    # drapeau de mot de passe par defaut doit tomber.
+                    db.execute(
+                        "UPDATE app_meta SET value='0' "
+                        "WHERE key='admin_password_is_default'"
+                    )
                 new_epoch = _bump_auth_epoch(db)
                 _audit(
                     db,

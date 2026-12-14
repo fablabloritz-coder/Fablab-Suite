@@ -77,6 +77,7 @@ class SecurityXssTests(unittest.TestCase):
             401,
         )
 
+    @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_mot_de_passe_admin_fourni_par_environnement(self):
         anonymous = app.test_client()
         env_password = os.environ["ADMIN_PASSWORD"]
@@ -127,6 +128,7 @@ class SecurityXssTests(unittest.TestCase):
                 db.commit()
                 init_db()
 
+    @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_premiere_connexion_admin_1234_impose_le_changement(self):
         self._reset_seed_avec_mot_de_passe_par_defaut()
 
