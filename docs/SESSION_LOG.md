@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-14 — CodeQL : onze alertes corrigées (hachage, droits, journal, redirections)
+
+**Objectif** : la PR `beta` → `main` est verte partout sauf CodeQL, qui signale onze alertes nouvelles. Ce lot les corrige sans changer l'interface ni les données enregistrées.
+
+**Fait**
+- **Hachage** : l'empreinte de reprise du changement de mot de passe n'est plus un SHA-256 du mot de passe. `empreinte_reprise` garde un vrai hachage werkzeug (scrypt) dans la session, et `reprise_correspond` le vérifie. Correction dans `fabsuite_core/auth.py` (cinq copies) et dans `FabInventory/FabInventory/app.py`.
+- **Ancien format** : un hash d'une ancienne méthode werkzeug (`pbkdf2:`) reste accepté, puis réenregistré en scrypt à la première connexion réussie, sans toucher à `session_version`. Une reprise ouverte avant la mise à jour (ancien SHA-256) est refusée avec « La reprise a expiré » : la personne recommence le changement.
+- **Droits** : `comptoir_admin.py` écrit `postes.json` en `0600` dans un dossier `0700`, et `ensure_comptoir_dir` passe le dossier en `0700`. Les conteneurs ne lisent plus ce fichier directement : les points d'entrée Fabtrack et PretGo déposent une copie privée en mémoire (`/tmp/comptoir`, `0700`, fichier `0600`, propriétaire `app`), rafraîchie en une seconde quand le registre change.
+- **Journal** : `comptoir_admin.py add` n'affiche plus le code d'activation, seulement sa longueur ; le lien complet reste dans la carte « Postes de comptoir » et dans `--json`.
+- **Redirections** : `fabsuite_core/security.py` gagne `chemin_interne`, seule garde des redirections (barre oblique initiale, jamais `//`, ni schéma, ni domaine, ni antislash, ni caractère de contrôle). `poste.py` l'utilise pour les trois redirections (activation, personne, connexion) et `auth.py` s'appuie dessus.
+- Tests ajoutés : chemins internes acceptés et refusés, redirection externe refusée à l'activation et à la déclaration, `0600`/`0700` du registre, journal sans secret, empreinte de reprise et ancien format, migration `pbkdf2:` → `scrypt:`, bloc des deux points d'entrée.
+
+**Vérifié**
+- Racine : 1550 tests OK (13 ignorés), hors `test_release_versions.py` (tags absents ici).
+- FabInventory : 54 modules OK avec `tests/run_all.py`. FabHome `test_auth_common` 19 OK, `test_password_suite` 6 OK ; Fabtrack `test_write_auth` + `test_traces_comptoir` 13 OK ; PretGo `test_pret_comptoir` + `test_password_reset` 23 OK ; FabBoard `test_oidc_sso` OK.
+- `py_compile`, `bash -n fabsuite-ubuntu.sh`, `sh -n` des deux points d'entrée : OK.
+
+**Non vérifié**
+- Le CodeQL de la PR (il tourne sur GitHub) et le démarrage réel des conteneurs : pas de Docker ici.
+
+**Prochaine action** : ouvrir la PR vers `beta`, puis vérifier que CodeQL est vert et que Steven voit les postes de comptoir fonctionner sur le serveur.
+
 ## 2026-12-14 — Sept correctifs du pont des mots de passe (GUI 2.50, helper v39)
 
 **Objectif** : le pont « un changement, cinq applications » marche sur le vrai serveur, mais six défauts empêchent Steven de s'en servir depuis l'interface, et un septième casse la sauvegarde. Tout est corrigé dans le même lot ; le stable garde le même code.

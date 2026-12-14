@@ -55,6 +55,7 @@ from flask import (
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from . import identity
+from .security import chemin_interne
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Constantes publiques
@@ -421,7 +422,7 @@ def create_poste_blueprint() -> Blueprint:
         poste = poste_du_registre(request.args.get("poste"), request.args.get("code"))
         if not poste:
             return _page_refus(), 403
-        reponse = redirect(_safe_next(request.args.get("next")) or "/")
+        reponse = redirect(chemin_interne(request.args.get("next"), "/"))
         _ecrire_cookie(
             reponse,
             nom_cookie_poste(),
@@ -465,7 +466,7 @@ def create_poste_blueprint() -> Blueprint:
             nom = personne["nom"]
 
         reponse = redirect(
-            _safe_next(request.form.get("next") or request.referrer) or "/"
+            chemin_interne(request.form.get("next") or request.referrer, "/")
         )
         _ecrire_cookie(
             reponse,
@@ -509,22 +510,21 @@ def _veut_json() -> bool:
 
 
 def _url_connexion() -> str:
+    """Page de connexion, avec le retour vers la page demandée.
+
+    Le retour est un chemin interne validé par ``chemin_interne`` : la
+    redirection ne suit jamais une valeur fournie par le client.
+    """
     from urllib.parse import quote
 
-    cible = request.full_path.rstrip("?") if request.method == "GET" else request.path
+    brut = request.full_path.rstrip("?") if request.method == "GET" else request.path
+    cible = chemin_interne(brut) or ""
+    if not cible:
+        return LOGIN_PATH
     try:
         from flask import url_for
 
-        return url_for("fabsuite_admin.login", next=cible)
+        adresse = url_for("fabsuite_admin.login", next=cible)
     except Exception:
-        return f"{LOGIN_PATH}?next={quote(cible, safe='')}"
-
-
-def _safe_next(valeur):
-    """N'accepte qu'un chemin interne, jamais une redirection externe."""
-    candidat = _texte(valeur)
-    if not candidat or "\\" in candidat:
-        return None
-    if not candidat.startswith("/") or candidat.startswith("//"):
-        return None
-    return candidat
+        adresse = f"{LOGIN_PATH}?next={quote(cible, safe='')}"
+    return chemin_interne(adresse) or LOGIN_PATH

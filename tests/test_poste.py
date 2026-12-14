@@ -5,7 +5,9 @@ Le registre est un simple fichier JSON : ces tests n'ont besoin ni de Docker
 ni d'un réseau.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import stat
@@ -83,16 +85,31 @@ class RegistreTests(unittest.TestCase):
         poste = comptoir_admin.ajouter(self.root, "Comptoir prêts")
         chemin = self.root / "postes.json"
         mode = stat.S_IMODE(chemin.stat().st_mode)
-        # Lisible par l'utilisateur des conteneurs (montage Docker en lecture
-        # seule) : 0644 dans un dossier 0755.
-        self.assertEqual(mode, 0o644)
-        self.assertEqual(stat.S_IMODE(self.root.stat().st_mode), 0o755)
+        # Le registre porte les secrets des postes : lisible par le seul
+        # operateur, en 0600 dans un dossier 0700. Les conteneurs en tiennent
+        # une copie privee (points d'entree Fabtrack et PretGo).
+        self.assertEqual(mode, 0o600)
+        self.assertEqual(stat.S_IMODE(self.root.stat().st_mode), 0o700)
         self.assertEqual(len(comptoir_admin.lister(self.root)), 1)
         # Un second ajout réécrit le fichier sans laisser de temporaire.
         comptoir_admin.ajouter(self.root, "Comptoir atelier")
         restes = [p.name for p in self.root.iterdir() if p.name.startswith(".postes-")]
         self.assertEqual(restes, [])
         self.assertEqual(poste["id"], comptoir_admin.lister(self.root)[0]["id"])
+
+    def test_ajout_en_texte_ne_montre_pas_le_secret(self):
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            code = comptoir_admin.main([
+                "--root", str(self.root), "add", "--nom", "Comptoir atelier",
+            ])
+        self.assertEqual(code, 0)
+        texte = sortie.getvalue()
+        secret = comptoir_admin.lister(self.root)[0]["secret"]
+        self.assertNotIn(secret, texte)
+        self.assertNotIn("code=" + secret, texte)
+        self.assertIn("Code d'activation", texte)
+        self.assertIn("32 caractères (non affiché)", texte)
 
     def test_json_de_commande(self):
         code = comptoir_admin.main([
@@ -101,6 +118,33 @@ class RegistreTests(unittest.TestCase):
         ])
         self.assertEqual(code, 0)
         self.assertEqual(comptoir_admin.lister(self.root)[0]["cree_par"], "Steven")
+
+
+class CheminInterneTests(unittest.TestCase):
+    """Garde commune des redirections (fabsuite_core.security)."""
+
+    def test_accepte_un_chemin_interne(self):
+        for chemin in ("/", "/__qui", "/admin/login", "/pret?x=1", "/a/b#c"):
+            with self.subTest(chemin=chemin):
+                self.assertEqual(POSTE.chemin_interne(chemin, "/"), chemin)
+
+    def test_refuse_tout_le_reste(self):
+        for valeur in (
+            "",
+            "   ",
+            "admin",
+            "//exemple.test/piege",
+            "https://exemple.test/piege",
+            "http:/exemple.test",
+            "/\\exemple.test",
+            "javascript:alert(1)",
+            "/page\r\nSet-Cookie: a=b",
+            None,
+            42,
+        ):
+            with self.subTest(valeur=valeur):
+                self.assertIsNone(POSTE.chemin_interne(valeur))
+                self.assertEqual(POSTE.chemin_interne(valeur, "/"), "/")
 
 
 class ApplicationTests(unittest.TestCase):
@@ -159,6 +203,37 @@ class ApplicationTests(unittest.TestCase):
         self.assertIn("HttpOnly", poste_cookie[0])
         corps = self.client.get("/__qui").get_json()
         self.assertEqual(corps["poste"]["nom"], "Comptoir prêts")
+
+    def test_activation_suit_un_chemin_interne(self):
+        reponse = self.client.get(
+            POSTE.CHEMIN_ACTIVATION,
+            query_string={
+                "poste": self.poste["id"],
+                "code": self.poste["secret"],
+                "next": "/__qui",
+            },
+        )
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(reponse.headers["Location"], "/__qui")
+
+    def test_activation_refuse_une_redirection_externe(self):
+        for cible in (
+            "https://exemple.test/piege",
+            "//exemple.test/piege",
+            "/\\exemple.test/piege",
+            "javascript:alert(1)",
+        ):
+            with self.subTest(cible=cible):
+                reponse = self.client.get(
+                    POSTE.CHEMIN_ACTIVATION,
+                    query_string={
+                        "poste": self.poste["id"],
+                        "code": self.poste["secret"],
+                        "next": cible,
+                    },
+                )
+                self.assertEqual(reponse.status_code, 302)
+                self.assertEqual(reponse.headers["Location"], "/")
 
     def test_code_faux_refuse(self):
         reponse = self._activer(secret="faux")
@@ -266,6 +341,16 @@ class ApplicationTests(unittest.TestCase):
         self.assertIsNone(self.client.get("/__qui").get_json()["personne"])
         # Le poste, lui, reste actif.
         self.assertIsNotNone(self.client.get("/__qui").get_json()["poste"])
+
+    def test_declaration_refuse_une_redirection_externe(self):
+        POSTE.declarer_personnes(self.app, {
+            "mode": "liste",
+            "liste": lambda: [{"cle": "preparateur:12", "nom": "Alice"}],
+        })
+        self._activer()
+        reponse = self._declarer(cle="preparateur:12", next="https://exemple.test/piege")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(reponse.headers["Location"], "/")
 
     def test_personne_sans_poste_refusee(self):
         self.assertEqual(self._declarer(nom="Alice").status_code, 403)

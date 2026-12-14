@@ -25,6 +25,7 @@ import ipaddress
 import json
 import os
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -51,6 +52,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 try:  # package normal des cinq applications
     from . import suite_password
+    from .security import chemin_interne
 except ImportError:  # chargé comme fichier isolé (tests du noyau)
     import importlib.util as _importlib_util
 
@@ -60,6 +62,15 @@ except ImportError:  # chargé comme fichier isolé (tests du noyau)
     )
     suite_password = _importlib_util.module_from_spec(_spec)
     _spec.loader.exec_module(suite_password)
+
+    _spec_securite = _importlib_util.spec_from_file_location(
+        "fabsuite_securite",
+        os.path.join(os.path.dirname(__file__), "security.py"),
+    )
+    _securite = _importlib_util.module_from_spec(_spec_securite)
+    sys.modules["fabsuite_securite"] = _securite
+    _spec_securite.loader.exec_module(_securite)
+    chemin_interne = _securite.chemin_interne
 
 DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_PASSWORD = "1234"
@@ -162,6 +173,33 @@ def _is_werkzeug_hash(value):
     return isinstance(value, str) and value.startswith(
         ("scrypt:", "pbkdf2:", "argon2:")
     )
+
+
+def empreinte_reprise(password) -> str:
+    """Empreinte vérifiable du mot de passe retapé pour une reprise.
+
+    La session de reprise ne garde que ce hachage (werkzeug), jamais le mot
+    de passe : il sert seulement à vérifier que la personne retape le même
+    mot de passe pendant les quinze minutes de la reprise.
+    """
+    return generate_password_hash(password or "")
+
+
+def reprise_correspond(retry, password) -> bool:
+    """Vrai si le mot de passe retapé correspond à l'empreinte de reprise.
+
+    L'ancien format (SHA-256 sans sel) n'est plus accepté : il ne permet pas
+    de vérifier un mot de passe avec un vrai hachage, et il est impossible de
+    le migrer sans le mot de passe. Une reprise ouverte avant la mise à jour
+    demande donc de recommencer le changement.
+    """
+    empreinte = str((retry or {}).get("hash") or "")
+    if not _is_werkzeug_hash(empreinte):
+        return False
+    try:
+        return bool(check_password_hash(empreinte, password or ""))
+    except (ValueError, TypeError):
+        return False
 
 
 class AdminAuth:
@@ -268,7 +306,13 @@ class AdminAuth:
             return 0
 
     def verify(self, username, password):
-        """Vérifie un couple identifiant / mot de passe."""
+        """Vérifie un couple identifiant / mot de passe.
+
+        Un hash d'une ancienne méthode (``pbkdf2:`` d'une version antérieure
+        de werkzeug) reste accepté, puis réenregistré avec la méthode
+        courante à la première connexion réussie. Le mot de passe lui-même
+        n'est jamais conservé.
+        """
         data = self._load()
         if not data:
             return False
@@ -276,9 +320,32 @@ class AdminAuth:
         if (username or "").strip().lower() != expected.lower():
             return False
         try:
-            return check_password_hash(data["password_hash"], password or "")
+            valide = check_password_hash(data["password_hash"], password or "")
         except (ValueError, TypeError):
             return False
+        if not valide:
+            return False
+        self._reenregistrer_hash(data, password or "")
+        return True
+
+    def _reenregistrer_hash(self, data, password):
+        """Réenregistre un hash d'ancienne méthode au format courant."""
+        empreinte = str(data.get("password_hash") or "")
+        if empreinte.startswith("scrypt:"):
+            return
+        try:
+            nouveau = generate_password_hash(password)
+        except (ValueError, TypeError):
+            return
+        with _STORE_LOCK:
+            data["password_hash"] = nouveau
+            data["updated_at"] = datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            )
+            try:
+                self._write(data)
+            except OSError:
+                pass
 
     def change_password(self, current_password, new_password):
         """Change le mot de passe. Retourne ``(ok, message)``."""
@@ -424,17 +491,7 @@ def change_current_password(current_password, new_password):
 
 def _safe_next(value):
     """N'accepte qu'un chemin interne, jamais une redirection externe."""
-    candidate = (value or "").strip()
-    # Un antislash peut être normalisé en « // » par certains navigateurs :
-    # on refuse tout chemin qui en contient.
-    if "\\" in candidate:
-        return None
-    if not candidate.startswith("/") or candidate.startswith("//"):
-        return None
-    parsed = urlsplit(candidate)
-    if parsed.scheme or parsed.netloc:
-        return None
-    return candidate
+    return chemin_interne(value or "")
 
 
 def _requested_next():
@@ -1266,7 +1323,7 @@ def _build_blueprint(
             # les applications en échec sont nommées, la personne peut finir.
             session["fabsuite_retry"] = {
                 "apps": echecs,
-                "hash": hashlib.sha256((password or "").encode("utf-8")).hexdigest(),
+                "hash": empreinte_reprise(password),
                 "at": time.time(),
                 "next": next_url,
             }
@@ -1366,8 +1423,17 @@ def _build_blueprint(
             session.pop("fabsuite_retry", None)
         elif new_password != confirm:
             error = "Les deux mots de passe ne correspondent pas."
-        elif hashlib.sha256((new_password or "").encode("utf-8")).hexdigest() != retry.get("hash"):
-            error = "Tape exactement le mot de passe que tu viens de choisir."
+        elif not reprise_correspond(retry, new_password):
+            if _is_werkzeug_hash(retry.get("hash")):
+                error = "Tape exactement le mot de passe que tu viens de choisir."
+            else:
+                # Reprise ouverte avant la mise a jour (ancien SHA-256) :
+                # elle ne peut plus etre verifiee, la personne recommence.
+                error = (
+                    "La reprise a expire. Recommence le changement de mot de "
+                    "passe depuis le debut."
+                )
+                session.pop("fabsuite_retry", None)
         else:
             result = suite_password.change_admin_password(
                 apps=retry.get("apps"), password=new_password

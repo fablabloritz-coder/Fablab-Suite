@@ -2207,6 +2207,9 @@ def admin_login():
             and user["role"] == ROLE_ADMIN
         ):
             _clear_login_failures(client_ip)
+            # Ancien format de hachage : réenregistré au format courant, sans
+            # changer le mot de passe du compte.
+            _reenregistrer_hash_ancien(db, user, password)
             # Seul le rôle exact `admin` ouvre une session : un rôle vide ou
             # inconnu est refusé comme un mauvais mot de passe.
             role = ROLE_ADMIN
@@ -2853,6 +2856,54 @@ def admin_unlock():
     return redirect(url_for("admin_settings"))
 
 
+def _is_hash_werkzeug(valeur):
+    """Vrai pour un hash que ``check_password_hash`` sait vérifier."""
+    return isinstance(valeur, str) and valeur.startswith(
+        ("scrypt:", "pbkdf2:", "argon2:")
+    )
+
+
+def _empreinte_reprise(password):
+    """Empreinte vérifiable du mot de passe retapé, jamais le mot de passe.
+
+    La session de reprise ne garde que ce hachage (werkzeug) : il sert
+    seulement à vérifier que la personne retape le même mot de passe pendant
+    les quinze minutes de la reprise.
+    """
+    return generate_password_hash(password or "")
+
+
+def _reprise_correspond(retry, password):
+    """Vrai si le mot de passe retapé correspond à l'empreinte de reprise."""
+    empreinte = str((retry or {}).get("hash") or "")
+    if not _is_hash_werkzeug(empreinte):
+        return False
+    try:
+        return bool(check_password_hash(empreinte, password or ""))
+    except (ValueError, TypeError):
+        return False
+
+
+def _reenregistrer_hash_ancien(db, user, password):
+    """Réenregistre un hash d'ancienne méthode au format courant.
+
+    Les valeurs déjà enregistrées continuent de fonctionner : la vérification
+    vient de réussir et le compte garde le même mot de passe. Une écriture
+    impossible ne bloque jamais la connexion.
+    """
+    empreinte = str(user["password_hash"] or "")
+    if empreinte.startswith("scrypt:"):
+        return
+    try:
+        db.execute(
+            "UPDATE admin_users SET password_hash=? WHERE id=?",
+            (generate_password_hash(password), user["id"]),
+        )
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+
+
 def _suite_echanges(result, password):
     """Liste lisible des applications en échec et garde la reprise possible."""
     echecs = [
@@ -2864,7 +2915,7 @@ def _suite_echanges(result, password):
     ]
     session["fabsuite_retry"] = {
         "apps": [echec.get("app") for echec in (result or {}).get("failed") or []],
-        "hash": hashlib.sha256((password or "").encode("utf-8")).hexdigest(),
+        "hash": _empreinte_reprise(password),
         "at": time.time(),
     }
     return echecs
@@ -2900,17 +2951,23 @@ def admin_settings():
             # Compte admin de la suite, hors SSO : une seule écriture pour les cinq.
             if suite_retry:
                 age = time.time() - float(retry.get("at") or 0)
-                empreinte = hashlib.sha256(
-                    (new_password or "").encode("utf-8")
-                ).hexdigest()
                 if not retry.get("apps") or age > 900:
                     error = (
                         "La reprise a expiré. Recommence le changement de mot "
                         "de passe depuis le début."
                     )
                     session.pop("fabsuite_retry", None)
-                elif empreinte != retry.get("hash"):
-                    error = "Tape exactement le mot de passe que tu viens de choisir."
+                elif not _reprise_correspond(retry, new_password):
+                    if _is_hash_werkzeug(retry.get("hash")):
+                        error = "Tape exactement le mot de passe que tu viens de choisir."
+                    else:
+                        # Reprise ouverte avant la mise à jour (ancien SHA-256) :
+                        # elle ne peut plus être vérifiée, la personne recommence.
+                        error = (
+                            "La reprise a expiré. Recommence le changement de "
+                            "mot de passe depuis le début."
+                        )
+                        session.pop("fabsuite_retry", None)
                 else:
                     result = suite_password.change_admin_password(
                         apps=retry.get("apps"), password=new_password
@@ -3179,7 +3236,6 @@ def admin_password_retry():
     suite_failed = []
     suite_ok = False
     age = time.time() - float(retry.get("at") or 0)
-    empreinte = hashlib.sha256(new_password.encode("utf-8")).hexdigest()
     _user, user_id = _admin_du_changement(db)
     if not retry.get("apps") or age > 900:
         error = (
@@ -3189,8 +3245,17 @@ def admin_password_retry():
         session.pop("fabsuite_retry", None)
     elif new_password != confirm:
         error = "Les deux mots de passe ne correspondent pas."
-    elif empreinte != retry.get("hash"):
-        error = "Tape exactement le mot de passe que tu viens de choisir."
+    elif not _reprise_correspond(retry, new_password):
+        if _is_hash_werkzeug(retry.get("hash")):
+            error = "Tape exactement le mot de passe que tu viens de choisir."
+        else:
+            # Reprise ouverte avant la mise à jour (ancien SHA-256) : elle ne
+            # peut plus être vérifiée, la personne recommence.
+            error = (
+                "La reprise a expiré. Recommence le changement de mot de "
+                "passe depuis le début."
+            )
+            session.pop("fabsuite_retry", None)
     else:
         result = suite_password.change_admin_password(
             apps=retry.get("apps"), password=new_password

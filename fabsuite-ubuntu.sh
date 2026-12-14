@@ -2068,8 +2068,9 @@ ensure_backup_dir() {
 
 # Le registre des postes de comptoir doit exister avant le premier `docker
 # compose up` : Docker creerait le dossier en root et l'operateur ne pourrait
-# plus y ecrire. Il appartient a l'operateur et reste lisible par les
-# conteneurs (voir comptoir_admin.py).
+# plus y ecrire. Il appartient a l'operateur, en 0700 : le fichier porte les
+# secrets des postes, et chaque conteneur en tient une copie privee (voir
+# comptoir_admin.py et les points d'entree Fabtrack / PretGo).
 ensure_comptoir_dir() {
   local dossier
   dossier="$(resolve_comptoir_source_path)"
@@ -2077,7 +2078,7 @@ ensure_comptoir_dir() {
     echo "[comptoir] ATTENTION: dossier non creable: ${dossier}" >&2
     return 1
   fi
-  chmod 755 "$dossier" 2>/dev/null || true
+  chmod 700 "$dossier" 2>/dev/null || true
   if [[ ! -w "$dossier" ]]; then
     echo "[comptoir] ATTENTION: dossier non inscriptible par $(id -un): ${dossier}" >&2
     echo "[comptoir] ACTION: sudo chown $(id -un) ${dossier}" >&2

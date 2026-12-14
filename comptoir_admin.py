@@ -10,10 +10,10 @@ applications, elles, lisent seulement ``<root>/postes.json`` (voir
     python3 comptoir_admin.py --root ./comptoir revoke --id p-1a2b3c4d
 
 Sortie JSON avec ``--json`` pour le GUI. Le fichier est écrit de façon
-atomique, en 0644, dans un dossier 0755 : le montage Docker est en lecture
-seule et les applications tournent sous l'utilisateur ``app``, qui n'est pas
-celui qui écrit le registre. Le fichier contient donc des secrets lisibles
-par les comptes du serveur : c'est le prix d'un registre partagé, et la
+atomique, en 0600, dans un dossier 0700 : il contient les secrets des postes.
+Les applications ne le lisent pas directement : chaque conteneur Fabtrack et
+PretGo en tient une copie privée en mémoire, faite par son point d'entrée
+(root), ce qui laisse le registre lisible par le seul opérateur. La
 révocation reste la parade.
 """
 
@@ -61,7 +61,7 @@ def _ecrire(root, donnees: dict) -> Path:
     dossier = Path(root)
     dossier.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(dossier, 0o755)
+        os.chmod(dossier, 0o700)
     except OSError:
         pass
     cible = dossier / FICHIER
@@ -72,7 +72,7 @@ def _ecrire(root, donnees: dict) -> Path:
             fichier.write("\n")
             fichier.flush()
             os.fsync(fichier.fileno())
-        os.chmod(temporaire, 0o644)
+        os.chmod(temporaire, 0o600)
         os.replace(temporaire, cible)
     except BaseException:
         try:
@@ -180,6 +180,11 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _code_masque(secret) -> str:
+    """Description du code : sa longueur seulement, aucune partie de la valeur."""
+    return f"{len(str(secret or ''))} caractères"
+
+
 def _sortie(donnees: dict, code: int = 0):
     print(json.dumps(donnees, ensure_ascii=False))
     return code
@@ -205,8 +210,18 @@ def main(argv=None) -> int:
             if arguments.json:
                 return _sortie({"ok": True, "poste": poste})
             print(f"Poste déclaré : {poste['nom']} ({poste['id']})")
-            print("Lien d'activation à ouvrir sur le poste :")
-            print(f"  /fabsuite/poste/activer?poste={poste['id']}&code={poste['secret']}")
+            # Le secret n'est jamais affiché en clair : la sortie d'un
+            # terminal peut rester dans un journal. Le lien complet est dans
+            # la carte « Postes de comptoir » du centre de contrôle, ou avec
+            # ``--json`` (réservé au GUI).
+            print(
+                f"Code d'activation : {_code_masque(poste['secret'])} "
+                "(non affiché)"
+            )
+            print(
+                "Lien complet : carte « Postes de comptoir » du centre de "
+                "contrôle, ou sortie --json."
+            )
             return 0
 
         if arguments.commande == "revoke":
