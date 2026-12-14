@@ -534,6 +534,10 @@ class FabSuiteBackend:
             self.disconnect_ssh()
 
         @eel.expose
+        def oublier_serveur(retirer_cle=False):
+            return self.oublier_serveur(bool(retirer_cle))
+
+        @eel.expose
         def clear_output():
             pass  # Terminal clear is handled in JS
 
@@ -1053,6 +1057,117 @@ class FabSuiteBackend:
             os.replace(temporaire, CONFIG_PATH)
         except Exception as exc:
             self._log(f"Warning: cannot save config: {exc}")
+
+    def _cle_locale_existante(self):
+        """Chemin de la cle du poste si elle existe deja, sinon chaine vide.
+
+        Ne cree jamais de cle : un oubli ne doit pas fabriquer de fichier.
+        """
+        try:
+            privee = self._dossier_cle_locale() / "fabsuite_ed25519"
+            return str(privee) if privee.is_file() else ""
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _script_retrait_cle(ligne):
+        """Script distant : retire notre seule ligne de `authorized_keys`.
+
+        Le fichier est sauvegarde avant modification. `cat >` garde le meme
+        fichier, donc les permissions restent inchangees. Les autres lignes ne
+        sont jamais touchees.
+        """
+        import base64 as _base64
+
+        encodee = _base64.b64encode(ligne.encode("utf-8")).decode("ascii")
+        return (
+            "key=$(printf %s " + shlex.quote(encodee) + " | base64 -d) || exit 3\n"
+            'f="$HOME/.ssh/authorized_keys"\n'
+            'if [ ! -f "$f" ]; then echo ABSENTE; exit 0; fi\n'
+            'if ! grep -qxF -- "$key" "$f" 2>/dev/null; then echo ABSENTE; exit 0; fi\n'
+            'cp -p "$f" "$f.fabsuite-$(date +%Y%m%d-%H%M%S).bak" || exit 9\n'
+            'tmp=$(mktemp) || exit 10\n'
+            'grep -vxF -- "$key" "$f" > "$tmp" || true\n'
+            'cat "$tmp" > "$f" || exit 11\n'
+            'rm -f "$tmp"\n'
+            "echo RETIREE\n"
+        )
+
+    def _retirer_cle_serveur(self):
+        """Retire du serveur la cle du poste. Retourne (fait, message)."""
+        try:
+            dossier = self._dossier_cle_locale()
+            privee = dossier / "fabsuite_ed25519"
+            publique = dossier / "fabsuite_ed25519.pub"
+            if publique.is_file():
+                ligne = publique.read_text(encoding="utf-8").strip()
+            elif privee.is_file():
+                # Cle privee deja la : le fichier public se reconstruit, sans
+                # jamais ecraser de cle existante.
+                _chemin, ligne = self._cle_locale()
+                ligne = ligne.strip()
+            else:
+                ligne = ""
+        except Exception:
+            ligne = ""
+        if not ligne:
+            return False, (
+                "La clé de ce poste est introuvable : rien n'a été retiré du serveur."
+            )
+        if self.client is None:
+            return False, (
+                "Aucune session SSH : la clé n'a pas pu être retirée du serveur."
+            )
+        try:
+            sortie = self._exec_remote_simple(self._script_retrait_cle(ligne)).strip()
+        except Exception:
+            return False, (
+                "Le retrait de la clé sur le serveur n'a pas abouti : "
+                "la clé reste sur le serveur."
+            )
+        if "RETIREE" in sortie:
+            return True, "La clé de ce poste a été retirée du serveur."
+        if "ABSENTE" in sortie:
+            return False, (
+                "La clé de ce poste n'était pas dans authorized_keys : "
+                "rien n'a été retiré du serveur."
+            )
+        return False, (
+            "Le retrait de la clé sur le serveur n'a pas abouti : "
+            "la clé reste sur le serveur."
+        )
+
+    def oublier_serveur(self, retirer_cle=False):
+        """Oublie le serveur enregistre sur ce poste.
+
+        Efface l'hote, l'utilisateur, le port et le chemin de la cle. Le mot de
+        passe n'est jamais ecrit sur le disque. Les donnees du serveur et les
+        journaux locaux ne sont pas touches. Le premier ecran revient ensuite.
+        La cle du poste reste sur le disque ; `retirer_cle` retire seulement
+        sa ligne de `authorized_keys` sur le serveur, avant la coupure.
+        """
+        resultat = {"ok": True, "cle_locale": self._cle_locale_existante()}
+        if retirer_cle:
+            fait, message = self._retirer_cle_serveur()
+            resultat["cle_retiree"] = bool(fait)
+            resultat["cle_message"] = message
+        if self.client is not None:
+            try:
+                self.disconnect_ssh(silent=True)
+            except Exception:
+                # Une session deja coupee ne doit pas garder l'adresse.
+                self.client = None
+        self.state["host"] = ""
+        self.state["user"] = ""
+        self.state["target"] = ""
+        self.state["password"] = ""
+        self.state["key_path"] = ""
+        self.state["port"] = "22"
+        self.state["auth"] = "password"
+        self._save_config()
+        self._log("Serveur oublie : le premier ecran revient au prochain lancement.")
+        resultat["state"] = dict(self.state)
+        return resultat
 
     # ─── SSH target parsing ───
 

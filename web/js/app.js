@@ -3252,8 +3252,12 @@ const FIRST_RUN_VIEWS = [
   "firstRunConnect",
   "firstRunTutorial",
   "firstRunSuccess",
+  "firstRunServer",
 ];
 let firstRunTimer = null;
+// Le premier ecran rouvert depuis l'interface avancee se referme sur
+// l'interface avancee, pas sur le mode simple. Rien n'y est efface.
+let premierEcranDepuisAvance = false;
 
 function firstRunInfos(state) {
   const donnees = state || {};
@@ -3342,6 +3346,9 @@ function afficherPremierEcran(state) {
   const adresseTutoriel = document.getElementById("tutorialHost");
   if (adresseTutoriel) adresseTutoriel.value = "";
   masquerErreurPremierEcran();
+  // Les deux notes ne valent que pour l'oubli qui vient de se faire.
+  afficherNotePremierEcran("firstRunForgetNote", "", "");
+  afficherNotePremierEcran("firstRunKeyNote", "", "");
   choisirMethodePremierEcran(infos.auth);
   afficherVuePremierEcran("firstRunChoice");
   racine.classList.remove("d-none");
@@ -3369,6 +3376,165 @@ function terminerPremierEcran() {
       renderSimpleConnection(dernierEtatPoste);
     })
     .catch(() => {});
+}
+
+// Une note honnete du premier ecran : vide = masquee.
+function afficherNotePremierEcran(id, texte, ton) {
+  const note = document.getElementById(id);
+  if (!note) return;
+  if (!texte) {
+    note.textContent = "";
+    note.className = "first-run-key d-none";
+    return;
+  }
+  note.textContent = texte;
+  note.className = "first-run-key " + (ton || "first-run-key--note");
+}
+
+// La cle du poste n'est jamais supprimee : si elle existe, elle est reprise.
+function prefillClePoste(chemin) {
+  const champ = document.getElementById("firstRunKeyPath");
+  const adresse = String(chemin || "").trim();
+  if (!adresse || !champ) {
+    afficherNotePremierEcran("firstRunKeyNote", "", "");
+    return false;
+  }
+  champ.value = adresse;
+  choisirMethodePremierEcran("key");
+  afficherNotePremierEcran(
+    "firstRunKeyNote",
+    "La clé de ce poste est encore là : elle est réutilisée. Aucun fichier de clé ne sera recréé.",
+    "first-run-key--ok"
+  );
+  return true;
+}
+
+// Les deux sorties vers l'interface avancee ne servent qu'a ce parcours.
+function afficherFermetureAvancee(actif) {
+  ["firstRunTutorialClose", "firstRunChoiceClose"].forEach(id => {
+    const bouton = document.getElementById(id);
+    if (bouton) bouton.classList.toggle("d-none", !actif);
+  });
+}
+
+function ouvrirGestionPremierEcran() {
+  const racine = document.getElementById("firstRun");
+  if (!racine) return Promise.resolve(false);
+  premierEcranDepuisAvance = true;
+  const confirmation = document.getElementById("firstRunForgetConfirm");
+  if (confirmation) confirmation.classList.add("d-none");
+  const boutonOublier = document.getElementById("firstRunForget");
+  if (boutonOublier) boutonOublier.disabled = false;
+  afficherFermetureAvancee(false);
+  afficherVuePremierEcran("firstRunServer");
+  racine.classList.remove("d-none");
+  document.body.classList.add("premier-ecran");
+  return eel.get_state()()
+    .then(state => {
+      const infos = firstRunInfos(state || {});
+      const adresse = document.getElementById("firstRunServerAddress");
+      if (adresse) {
+        adresse.textContent = infos.hote
+          ? (infos.utilisateur ? infos.utilisateur + "@" : "") +
+            infos.hote +
+            (infos.port && infos.port !== "22" ? " (port " + infos.port + ")" : "")
+          : "adresse inconnue";
+      }
+      return true;
+    })
+    .catch(() => true);
+}
+
+// Revoir le guide « Je n'en ai pas encore » : aucun effacement.
+function revoirGuidePremierEcran() {
+  const racine = document.getElementById("firstRun");
+  if (!racine) return;
+  premierEcranDepuisAvance = true;
+  afficherFermetureAvancee(true);
+  masquerErreurPremierEcran();
+  afficherVuePremierEcran("firstRunTutorial");
+  racine.classList.remove("d-none");
+  document.body.classList.add("premier-ecran");
+}
+
+function fermerPremierEcranAvance() {
+  afficherFermetureAvancee(false);
+  premierEcranDepuisAvance = false;
+  masquerPremierEcran();
+  setInterfaceMode(true, false);
+}
+
+// Dans le guide rouvert depuis l'interface avancee, « Retour » referme le
+// guide au lieu de repasser par le choix du premier lancement.
+function retourPremierEcran() {
+  if (premierEcranDepuisAvance) {
+    fermerPremierEcranAvance();
+    return;
+  }
+  afficherVuePremierEcran("firstRunChoice");
+}
+
+// Oubli en deux temps : un premier clic montre ce qui sera perdu et garde.
+function demanderOubliServeur() {
+  const confirmation = document.getElementById("firstRunForgetConfirm");
+  if (confirmation) confirmation.classList.remove("d-none");
+  const bouton = document.getElementById("firstRunForget");
+  if (bouton) bouton.disabled = true;
+}
+
+function annulerOubliServeur() {
+  const confirmation = document.getElementById("firstRunForgetConfirm");
+  if (confirmation) confirmation.classList.add("d-none");
+  const bouton = document.getElementById("firstRunForget");
+  if (bouton) bouton.disabled = false;
+}
+
+// Efface l'identite du serveur sur ce poste et rend le premier ecran du tout
+// premier lancement. Les donnees du serveur et les journaux locaux restent.
+function oublierServeurEnregistre() {
+  const bouton = document.getElementById("firstRunForgetConfirmOk");
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Effacement…";
+  }
+  const rendreBouton = () => {
+    if (bouton) {
+      bouton.disabled = false;
+      bouton.textContent = "Oublier ce serveur";
+    }
+  };
+  const echec = () => {
+    show_alert(
+      "Serveur non oublié",
+      "L'adresse n'a pas pu être effacée. Rien n'a changé. Réessaie."
+    );
+    return false;
+  };
+  const caseCle = document.getElementById("firstRunForgetKey");
+  const retirerCle = Boolean(caseCle && caseCle.checked);
+  return eel.oublier_serveur(retirerCle)()
+    .then(resultat => {
+      if (resultat && resultat.ok === false) return echec();
+      const donnees = resultat || {};
+      const confirmation = document.getElementById("firstRunForgetConfirm");
+      if (confirmation) confirmation.classList.add("d-none");
+      afficherFermetureAvancee(false);
+      premierEcranDepuisAvance = false;
+      // Comme au tout premier lancement : mode simple derriere le premier ecran.
+      setInterfaceMode(false, false);
+      afficherPremierEcran(donnees.state ? donnees.state : {});
+      // La cle du poste reste sur le disque : elle est reprise si elle existe.
+      prefillClePoste(donnees.cle_locale);
+      // Cote serveur, le retrait peut echouer : l'oubli local reste fait.
+      afficherNotePremierEcran(
+        "firstRunForgetNote",
+        String(donnees.cle_message || ""),
+        donnees.cle_retiree ? "first-run-key--ok" : "first-run-key--note"
+      );
+      return true;
+    })
+    .catch(echec)
+    .finally(rendreBouton);
 }
 
 function planifierFinPremierEcran() {
@@ -6834,9 +7000,35 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const firstRunTutorialBack = document.getElementById("firstRunTutorialBack");
   if (firstRunTutorialBack) {
-    firstRunTutorialBack.addEventListener("click", () =>
-      afficherVuePremierEcran("firstRunChoice")
-    );
+    firstRunTutorialBack.addEventListener("click", retourPremierEcran);
+  }
+  const sidebarPremierEcran = document.getElementById("sidebarPremierEcran");
+  if (sidebarPremierEcran) {
+    sidebarPremierEcran.addEventListener("click", ouvrirGestionPremierEcran);
+  }
+  const firstRunGuide = document.getElementById("firstRunGuide");
+  if (firstRunGuide) firstRunGuide.addEventListener("click", revoirGuidePremierEcran);
+  const firstRunForget = document.getElementById("firstRunForget");
+  if (firstRunForget) firstRunForget.addEventListener("click", demanderOubliServeur);
+  const firstRunForgetCancel = document.getElementById("firstRunForgetCancel");
+  if (firstRunForgetCancel) {
+    firstRunForgetCancel.addEventListener("click", annulerOubliServeur);
+  }
+  const firstRunForgetConfirmOk = document.getElementById("firstRunForgetConfirmOk");
+  if (firstRunForgetConfirmOk) {
+    firstRunForgetConfirmOk.addEventListener("click", oublierServeurEnregistre);
+  }
+  const firstRunServerClose = document.getElementById("firstRunServerClose");
+  if (firstRunServerClose) {
+    firstRunServerClose.addEventListener("click", fermerPremierEcranAvance);
+  }
+  const firstRunTutorialClose = document.getElementById("firstRunTutorialClose");
+  if (firstRunTutorialClose) {
+    firstRunTutorialClose.addEventListener("click", fermerPremierEcranAvance);
+  }
+  const firstRunChoiceClose = document.getElementById("firstRunChoiceClose");
+  if (firstRunChoiceClose) {
+    firstRunChoiceClose.addEventListener("click", fermerPremierEcranAvance);
   }
   const firstRunTutorialContinue = document.getElementById("firstRunTutorialContinue");
   if (firstRunTutorialContinue) {
