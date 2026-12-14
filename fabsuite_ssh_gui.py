@@ -4169,6 +4169,28 @@ exit 0
             }
         return {"ok": True, "path": str(chemin)}
 
+    @staticmethod
+    def _note_beta_a_cote(etat, actif):
+        """Phrase qui nomme la beta qui tourne, quand elle differe du stable.
+
+        Le bouton « Mettre à jour la suite » parle du dossier installe
+        (`~/fablab-suite`). Une beta qui tourne a cote garde sa propre version :
+        la taire laissait croire que « deja a jour » parlait de la suite.
+        """
+        if actif != "stable":
+            return ""
+        if int((etat or {}).get("beta_containers") or 0) <= 0:
+            return ""
+        etat = etat or {}
+        beta = str(etat.get("beta_commit") or "").strip()
+        stable = str(etat.get("stable_commit") or "").strip()
+        if not beta or not stable or beta == stable:
+            return ""
+        return (
+            f"La bêta qui tourne ({beta}) n'est pas le dossier installé "
+            f"({stable}) : la version de la suite est celle du stable."
+        )
+
     def _ecart_avec_origine(self, dossier, branche):
         """Ecart reel avec la branche distante, apres un fetch.
 
@@ -4231,6 +4253,34 @@ exit 0
         ]
         actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
         installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
+        # Version installee : celle du dossier de la suite (`~/fablab-suite`).
+        # Une beta qui tourne a cote ne la remplace pas : lire la beta faisait
+        # afficher sa version comme « installee » et masquait un stable en
+        # retard. La beta n'est le canal lu que si le stable n'existe pas.
+        canal_lu = (
+            "beta" if (etat.get("beta_installed") and not etat.get("stable_installed")) else "stable"
+        )
+        local_commit = str(
+            etat.get("stable_commit" if canal_lu == "stable" else "beta_commit") or ""
+        ).strip()
+        beta_commit = str(etat.get("beta_commit") or "").strip()
+        beta_tourne = int(etat.get("beta_containers") or 0) > 0
+        # Deux sources qui se contredisent : l'etat reel gagne, et l'ecran le
+        # dit au lieu de laisser croire a une autre version installee.
+        state_mismatch = bool(
+            canal_lu == "stable"
+            and beta_tourne
+            and beta_commit
+            and local_commit
+            and beta_commit != local_commit
+        )
+        state_mismatch_message = ""
+        if state_mismatch:
+            state_mismatch_message = (
+                f"L'état enregistré ({beta_commit}, bêta qui tourne) ne "
+                f"correspond pas au dossier installé ({local_commit}). La "
+                "suite installée est celle du stable."
+            )
         # Serveur neuf sans cle ni domaine : le choix le plus sur est « local
         # seulement ». Une installation existante sans cle reste en reseau,
         # son fichier n'a pas change.
@@ -4249,7 +4299,11 @@ exit 0
         remote_commit = ""
         remote_error = ""
         try:
-            dossier = self._resolve_remote_dir()
+            dossier = (
+                self._resolve_remote_dir()
+                if canal_lu == "stable"
+                else str(etat.get("beta_dir") or "").strip()
+            )
             code, sortie = self._exec_remote_capture(
                 "cd %s && b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && "
                 'git ls-remote origin "refs/heads/$b" 2>/dev/null | cut -c1-7'
@@ -4264,9 +4318,6 @@ exit 0
         except Exception as exc:
             remote_error = str(exc)
 
-        local_commit = etat.get(
-            "stable_commit" if actif == "stable" else "beta_commit", ""
-        )
         tls = self.simple_https_local_status() if installe else {
             "available": False,
             "configured": False,
@@ -4277,6 +4328,12 @@ exit 0
             "installed": installe,
             "tls": tls,
             "active": actif,
+            "installed_channel": canal_lu,
+            "installed_commit": local_commit,
+            "beta_commit": beta_commit,
+            "beta_running": beta_tourne,
+            "state_mismatch": state_mismatch,
+            "state_mismatch_message": state_mismatch_message,
             "update_available": bool(
                 installe
                 and remote_commit
@@ -4609,7 +4666,9 @@ exit 0
             if etat.get("error"):
                 raise RuntimeError(etat["error"])
             actif = (
-                "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+                "beta"
+                if (etat.get("beta_installed") and not etat.get("stable_installed"))
+                else "stable"
             )
             installe = bool(
                 etat.get("stable_installed") or etat.get("beta_installed")
@@ -4638,6 +4697,10 @@ exit 0
                     self._log("Vérification de version : " + verif["erreur"])
             ecart = verif.get("ecart")
             reperes = marqueurs_version(verif)
+            # Une beta qui tourne n'est pas la suite installee : sans cette
+            # phrase, « deja a jour » parle d'une autre version que celle du
+            # dossier de la suite.
+            note_beta = self._note_beta_a_cote(etat, actif)
             choix_change = (exposition != exposition_avant) or (
                 (connexion == "sso") != oidc_avant
             )
@@ -4649,7 +4712,7 @@ exit 0
             elif ecart != 0:
                 self._simple_progress(50, "On met à jour la suite…", "suite")
                 if actif == "beta":
-                    # La beta tourne : c'est elle qu'on met a jour, pas le stable.
+                    # Serveur sans stable : la beta installee est la suite.
                     self._install_beta_worker()
                 else:
                     self._update_worker()
@@ -4662,6 +4725,8 @@ exit 0
                     resume = "La suite a été mise à jour."
                     if reperes:
                         resume += f" Avant : {reperes}."
+                if note_beta:
+                    resume += " " + note_beta
             else:
                 self._simple_progress(50, "La suite est déjà à jour.", "suite")
                 resume = "La suite était déjà à jour."
@@ -4671,6 +4736,8 @@ exit 0
                         + _premiere_majuscule(reperes)
                         + "."
                     )
+                if note_beta:
+                    resume += " " + note_beta
                 if choix_change:
                     self._simple_progress(
                         78,
