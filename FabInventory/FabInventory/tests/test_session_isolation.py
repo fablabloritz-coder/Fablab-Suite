@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from flask import Flask
 
@@ -28,6 +29,7 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
+import app as app_module  # noqa: E402
 from app import (  # noqa: E402
     _BASE_SECRET_KEY,
     _auth_epoch,
@@ -42,6 +44,7 @@ from fabsuite_core.auth import (  # noqa: E402
     shared_session_cookie_name,
 )
 from tests.support import reset_temp_db  # noqa: E402
+from werkzeug.security import generate_password_hash  # noqa: E402
 
 PAYLOAD = {
     "admin_logged_in": True,
@@ -138,16 +141,34 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertIn("/admin/settings", response.headers["Location"])
 
     def test_changement_du_mot_de_passe_depuis_le_cookie_commun(self):
+        def ecrire_cinq(**_kwargs):
+            """Agent simule : l'ecriture porte sur le compte admin local."""
+            with app.app_context():
+                db = get_db()
+                db.execute(
+                    "UPDATE admin_users SET password_hash=? WHERE username=?",
+                    (generate_password_hash("nouveaupass"), "admin"),
+                )
+                db.execute(
+                    "UPDATE app_meta SET value='0' "
+                    "WHERE key='admin_password_is_default'"
+                )
+                db.commit()
+            return {"ok": True, "results": [{"app": "fabinventory", "ok": True}]}
+
         client = app.test_client()
         client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
-        response = client.post(
-            "/admin/settings",
-            data={
-                "old_password": "1234",
-                "new_password": "nouveaupass",
-                "confirm_password": "nouveaupass",
-            },
-        )
+        with mock.patch.object(
+            app_module.suite_password, "change_admin_password", ecrire_cinq
+        ):
+            response = client.post(
+                "/admin/settings",
+                data={
+                    "old_password": "1234",
+                    "new_password": "nouveaupass",
+                    "confirm_password": "nouveaupass",
+                },
+            )
         self.assertEqual(response.status_code, 302)
         self.assertNotIn("/admin/settings", response.headers["Location"])
         self.assertEqual(client.get("/admin/logiciels").status_code, 200)

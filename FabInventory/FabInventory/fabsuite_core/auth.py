@@ -49,6 +49,18 @@ from markupsafe import Markup
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+try:  # package normal des cinq applications
+    from . import suite_password
+except ImportError:  # chargé comme fichier isolé (tests du noyau)
+    import importlib.util as _importlib_util
+
+    _spec = _importlib_util.spec_from_file_location(
+        "fabsuite_suite_password",
+        os.path.join(os.path.dirname(__file__), "suite_password.py"),
+    )
+    suite_password = _importlib_util.module_from_spec(_spec)
+    _spec.loader.exec_module(suite_password)
+
 DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_PASSWORD = "1234"
 MIN_PASSWORD_LENGTH = 6
@@ -82,6 +94,23 @@ WEAK_PASSWORD_MESSAGE = (
     "Ce mot de passe est trop simple. Choisissez une phrase que vous seul "
     "connaissez, avec plusieurs mots."
 )
+
+def password_policy_error(new_password, current_password=None):
+    """Règle unique des cinq applications, ou None si le mot de passe convient."""
+    if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
+        return (
+            f"Le nouveau mot de passe doit faire au moins "
+            f"{MIN_PASSWORD_LENGTH} caractères."
+        )
+    if new_password == DEFAULT_ADMIN_PASSWORD:
+        return "Choisissez un mot de passe différent de 1234."
+    if new_password.strip().lower() in COMMON_WEAK_PASSWORDS:
+        return WEAK_PASSWORD_MESSAGE
+    if current_password is not None and new_password == current_password:
+        return "Le nouveau mot de passe doit être différent de l'actuel."
+    return None
+
+
 AUTH_FILENAME = "admin_auth.json"
 SESSION_SECRET_CONTEXT = "fabsuite-session"
 AUDIT_FILENAME = "audit.log"
@@ -263,17 +292,9 @@ class AdminAuth:
                 valid_current = False
             if not valid_current:
                 return False, "Le mot de passe actuel est incorrect."
-            if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
-                return False, (
-                    f"Le nouveau mot de passe doit faire au moins "
-                    f"{MIN_PASSWORD_LENGTH} caractères."
-                )
-            if new_password == DEFAULT_ADMIN_PASSWORD:
-                return False, "Choisissez un mot de passe différent de 1234."
-            if new_password.strip().lower() in COMMON_WEAK_PASSWORDS:
-                return False, WEAK_PASSWORD_MESSAGE
-            if new_password == current_password:
-                return False, "Le nouveau mot de passe doit être différent de l'actuel."
+            problem = password_policy_error(new_password, current_password)
+            if problem:
+                return False, problem
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             data["password_hash"] = generate_password_hash(new_password)
             data["must_change_password"] = False
@@ -290,15 +311,9 @@ class AdminAuth:
         (ou par le CLI local). Incrémente ``session_version`` : toutes les
         sessions ouvertes sont révoquées. Retourne ``(ok, message)``.
         """
-        if not new_password or len(new_password) < MIN_PASSWORD_LENGTH:
-            return False, (
-                f"Le nouveau mot de passe doit faire au moins "
-                f"{MIN_PASSWORD_LENGTH} caractères."
-            )
-        if new_password == DEFAULT_ADMIN_PASSWORD:
-            return False, "Choisissez un mot de passe différent de 1234."
-        if new_password.strip().lower() in COMMON_WEAK_PASSWORDS:
-            return False, WEAK_PASSWORD_MESSAGE
+        problem = password_policy_error(new_password)
+        if problem:
+            return False, problem
         with _STORE_LOCK:
             data = self._load()
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -541,6 +556,10 @@ button:hover{background:#1d4ed8}
 .alert{border-radius:10px;padding:11px 13px;font-size:13px;margin-bottom:16px;line-height:1.45}
 .error{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 .info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.ok{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.warn{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.alert ul{margin:8px 0 0;padding-left:18px}
+.alert li{margin:3px 0}
 .back{display:block;text-align:center;margin-top:20px;font-size:13px;color:#64748b;text-decoration:none}
 .back:hover{color:#2563eb}
 .forgot{display:block;text-align:center;margin-top:14px;font-size:13px;color:#2563eb;text-decoration:none}
@@ -591,9 +610,34 @@ _PASSWORD_TEMPLATE = """<!doctype html>
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>{{ title }}</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
-  {% if forced %}<div class="alert info">Pour terminer la première connexion, choisissez
+  {% if suite_ok %}
+  <div class="alert ok"><strong>✅ Mot de passe enregistré.</strong><br>
+    {% if sso_active %}Ce changement touche seulement le compte de secours local de {{ brand }}.
+    {% else %}Les sessions ouvertes sur les cinq applications sont fermées.{% endif %}</div>
+  <a class="back" href="{{ next }}">Continuer vers {{ brand }} →</a>
+  {% else %}
+  {% if forced %}<div class="alert info">🔐 Pour terminer la première connexion, choisissez
     votre propre mot de passe. Le compte restera <strong>{{ username }}</strong>.</div>{% endif %}
-  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if sso_active %}<div class="alert info">🛡️ Le SSO est actif. Ce changement ne touche que les comptes de secours locaux.</div>
+  {% else %}<div class="alert info">🔑 Ce mot de passe sera celui des cinq applications.</div>{% endif %}
+  {% if error %}<div class="alert error">⚠️ {{ error }}</div>{% endif %}
+  {% if suite_failed %}
+  <div class="alert warn"><strong>⚠️ Certaines applications n'ont pas accepté le mot de passe.</strong>
+    <ul>{% for echec in suite_failed %}<li><strong>{{ echec.label }}</strong> : {{ echec.cause }}</li>{% endfor %}</ul></div>
+  <form method="post" action="{{ retry_action }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
+    <div class="field"><label for="retry_new">Le même nouveau mot de passe</label>
+      <input id="retry_new" type="password" name="new_password" autocomplete="new-password"
+             minlength="{{ min_length }}" required>
+      <p class="hint">Tape exactement le mot de passe que tu viens de choisir.</p></div>
+    <div class="field"><label for="retry_confirm">Confirmer</label>
+      <input id="retry_confirm" type="password" name="confirm_password" autocomplete="new-password"
+             minlength="{{ min_length }}" required></div>
+    <button type="submit">Réessayer ces applications</button>
+  </form>
+  <p class="hint">Tu peux aussi recommencer le changement complet ci-dessous.</p>
+  {% endif %}
   <form method="post" action="{{ action }}">
     <input type="hidden" name="next" value="{{ next }}">
     {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
@@ -611,6 +655,7 @@ _PASSWORD_TEMPLATE = """<!doctype html>
     <button type="submit">Enregistrer</button>
   </form>
   <a class="logout" href="{{ logout_url }}">Se déconnecter</a>
+  {% endif %}
 </main></body></html>
 """
 
@@ -1050,7 +1095,26 @@ def _resolve_forgot_url(provider):
     return _safe_next(value)
 
 
-def _render_password(brand, next_url, error=None, logo_url=None):
+def _suite_failed_panel(result):
+    """Liste prête pour l'écran : nom lisible et cause, jamais un code."""
+    return [
+        {
+            "app": echec.get("app"),
+            "label": suite_password.app_label(echec.get("app")),
+            "cause": echec.get("cause") or "cause inconnue",
+        }
+        for echec in (result or {}).get("failed") or []
+    ]
+
+
+def _render_password(
+    brand,
+    next_url,
+    error=None,
+    logo_url=None,
+    suite_failed=None,
+    suite_ok=False,
+):
     forced = bool(session.get("must_change_password")) or _store().must_change_password()
     return render_template_string(
         _PASSWORD_TEMPLATE,
@@ -1060,9 +1124,13 @@ def _render_password(brand, next_url, error=None, logo_url=None):
         forced=forced,
         username=DEFAULT_ADMIN_USERNAME,
         action=url_for("fabsuite_admin.password"),
+        retry_action=url_for("fabsuite_admin.password_retry"),
         logout_url=url_for("fabsuite_admin.logout"),
         next=next_url,
         error=error,
+        sso_active=_shared_sso_active(),
+        suite_failed=suite_failed or [],
+        suite_ok=suite_ok,
         min_length=MIN_PASSWORD_LENGTH,
         csrf=_csrf_value(),
         logo_url=logo_url,
@@ -1170,6 +1238,41 @@ def _build_blueprint(
             redirect(f"{login_redirect}{separateur}deconnexion=1")
         )
 
+    def _local_name():
+        return app_name or current_app.name
+
+    def _local_version_in(result):
+        """Version de session que l'agent a écrite pour cette application."""
+        for entree in (result or {}).get("results") or []:
+            if entree.get("app") != _local_name():
+                continue
+            try:
+                return max(0, int(entree.get("session_version")))
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    def _remember_suite_result(result, password, next_url):
+        """Garde la session locale ouverte, et prépare la reprise des échecs."""
+        local = _local_version_in(result)
+        if local is not None:
+            session["session_version"] = local
+            session.pop("must_change_password", None)
+            note_shared_session_version(_local_name(), local)
+        echecs = [echec.get("app") for echec in (result or {}).get("failed") or []]
+        echecs = [app for app in echecs if app]
+        if echecs:
+            # La reprise reste possible même si cette application a réussi :
+            # les applications en échec sont nommées, la personne peut finir.
+            session["fabsuite_retry"] = {
+                "apps": echecs,
+                "hash": hashlib.sha256((password or "").encode("utf-8")).hexdigest(),
+                "at": time.time(),
+                "next": next_url,
+            }
+        else:
+            session.pop("fabsuite_retry", None)
+
     @bp.route("/password", methods=["GET", "POST"])
     def password():
         if not _is_logged_in():
@@ -1179,6 +1282,9 @@ def _build_blueprint(
 
         next_url = _safe_next(request.values.get("next")) or login_redirect
         error = None
+        suite_failed = []
+        suite_ok = False
+        sso_active = _shared_sso_active()
 
         if request.method == "POST":
             current_password = request.form.get("current_password", "")
@@ -1187,7 +1293,9 @@ def _build_blueprint(
             if new_password != confirm:
                 _audit("password_change_failure", reason="mismatch")
                 error = "Les deux mots de passe ne correspondent pas."
-            else:
+            elif sso_active:
+                # Mode SSO : la porte locale reste un secours, application par
+                # application. Aucun compte de la suite n'est touché.
                 ok, message = _store().change_password(
                     current_password, new_password
                 )
@@ -1195,14 +1303,92 @@ def _build_blueprint(
                     _audit("password_change")
                     session["session_version"] = _store().session_version()
                     session.pop("must_change_password", None)
-                    note_shared_session_version(
-                        app_name or current_app.name, _store().session_version()
+                    suite_ok = True
+                else:
+                    _audit("password_change_failure")
+                    error = message
+            else:
+                problem = password_policy_error(new_password, current_password)
+                if problem:
+                    _audit("password_change_failure", reason="policy")
+                    error = problem
+                elif not _store().verify(DEFAULT_ADMIN_USERNAME, current_password):
+                    _audit("password_change_failure", reason="current")
+                    error = "Le mot de passe actuel est incorrect."
+                else:
+                    # Une seule écriture : l'agent appelle suite_admin.py pour
+                    # les cinq applications, puis relit les cinq comptes.
+                    result = suite_password.change_admin_password(
+                        password=new_password
                     )
-                    return redirect(next_url)
-                _audit("password_change_failure")
-                error = message
+                    _remember_suite_result(result, new_password, next_url)
+                    if result.get("ok"):
+                        _audit("password_change_suite", apps=len(result.get("results") or []))
+                        suite_ok = True
+                    else:
+                        _audit("password_change_suite_failure")
+                        suite_failed = _suite_failed_panel(result)
+                        error = result.get("error")
 
-        return _render_password(brand, next_url, error=error, logo_url=logo_url)
+        return _render_password(
+            brand,
+            next_url,
+            error=error,
+            logo_url=logo_url,
+            suite_failed=suite_failed,
+            suite_ok=suite_ok,
+        )
+
+    @bp.route("/password/retry", methods=["POST"])
+    def password_retry():
+        """Réessaie seulement les applications restées en échec.
+
+        Le mot de passe n'est pas gardé côté serveur : la session garde son
+        empreinte SHA-256 et la liste des applications. La personne retape le
+        même mot de passe : une empreinte identique autorise la reprise, une
+        autre est refusée.
+        """
+        if not _is_logged_in():
+            return redirect(url_for("fabsuite_admin.login", next=_requested_next()))
+        next_url = _safe_next(request.form.get("next")) or login_redirect
+        retry = session.get("fabsuite_retry") or {}
+        new_password = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        error = None
+        suite_failed = []
+        suite_ok = False
+        age = time.time() - float(retry.get("at") or 0)
+        if not retry.get("apps") or age > 900:
+            error = (
+                "La reprise a expiré. Recommence le changement de mot de passe "
+                "depuis le début."
+            )
+            session.pop("fabsuite_retry", None)
+        elif new_password != confirm:
+            error = "Les deux mots de passe ne correspondent pas."
+        elif hashlib.sha256((new_password or "").encode("utf-8")).hexdigest() != retry.get("hash"):
+            error = "Tape exactement le mot de passe que tu viens de choisir."
+        else:
+            result = suite_password.change_admin_password(
+                apps=retry.get("apps"), password=new_password
+            )
+            _remember_suite_result(result, new_password, next_url)
+            if result.get("ok"):
+                _audit("password_change_suite_retry")
+                suite_ok = True
+            else:
+                _audit("password_change_suite_retry_failure")
+                suite_failed = _suite_failed_panel(result)
+                error = result.get("error")
+
+        return _render_password(
+            brand,
+            next_url,
+            error=error,
+            logo_url=logo_url,
+            suite_failed=suite_failed,
+            suite_ok=suite_ok,
+        )
 
     @bp.route("/unlock", methods=["GET", "POST"])
     def unlock():
@@ -1249,6 +1435,7 @@ def _enforce_password_change():
     allowed = {
         "fabsuite_admin.login",
         "fabsuite_admin.password",
+        "fabsuite_admin.password_retry",
         "fabsuite_admin.logout",
         "static",
     }
@@ -1608,6 +1795,11 @@ def _shared_sso_active():
         "yes",
         "on",
     )
+
+
+def sso_enabled():
+    """Vrai quand FabDesk/Keycloak est actif : les comptes locaux sont un secours."""
+    return _shared_sso_active()
 
 
 def _shared_signing_key():

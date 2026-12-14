@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-13-admin-compte-v37"
+HELPER_VERSION="2026-12-14-mot-de-passe-partage-v38"
 
 usage() {
   cat <<'EOF'
@@ -4598,6 +4598,7 @@ run_install() {
     exit 1
   fi
 
+  ensure_admin_agent
   echo
   echo "Installation terminee : ${#app_list[@]} applications saines."
   autoregister_suite_apps
@@ -4608,6 +4609,34 @@ run_bootstrap() {
   acquire_operation_lock || exit 2
   mkdir -p "$INSTALL_DIR"
   bootstrap_repo
+}
+
+# Agent des mots de passe : conteneur root dedie, socket Unix locale.
+# Il installe le pont « un changement, cinq applications » sans donner a une
+# application le pouvoir de lancer des conteneurs. Un echec de l'agent ne
+# casse pas la suite : l'ecran de mot de passe dit la cause et l'action.
+ensure_admin_agent() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "[suite-admin] AVERTISSEMENT: docker absent, l'agent des mots de passe n'a pas demarre."
+    echo "[suite-admin] ACTION: installe docker, puis relance install."
+    return 0
+  fi
+  if ! moteur_docker_repond; then
+    echo "[suite-admin] AVERTISSEMENT: le moteur Docker ne repond pas, l'agent des mots de passe n'a pas demarre."
+    echo "[suite-admin] ACTION: demarre Docker (sudo systemctl start docker), puis relance install ou update."
+    return 0
+  fi
+  mkdir -p "${INSTALL_DIR}/suite-admin/run" 2>/dev/null || true
+  echo "[suite-admin] Agent des mots de passe (socket locale ${INSTALL_DIR}/suite-admin/run/admin.sock)"
+  local journal="${TMPDIR:-/tmp}/fabsuite-admin-agent.log"
+  if compose_root -f docker-compose.yml up -d suite-admin >"$journal" 2>&1; then
+    echo "[suite-admin] Agent demarre : un changement de mot de passe s'applique aux cinq applications."
+    return 0
+  fi
+  echo "[suite-admin] AVERTISSEMENT: l'agent des mots de passe n'a pas demarre."
+  echo "[suite-admin] CAUSE: $(tail -n 3 "$journal" 2>/dev/null | tr '\n' ' ')"
+  echo "[suite-admin] ACTION: relance « Mettre a jour la suite » depuis le centre de controle. Si l'echec revient, verifie l'espace disque et les journaux Docker."
+  return 0
 }
 
 run_start() {
@@ -4621,6 +4650,7 @@ run_start() {
       echo "[$app] skipped (missing repo at ${INSTALL_DIR}/${app})"
     fi
   done
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -4781,6 +4811,7 @@ run_update() {
   for app in "${app_list[@]}"; do
     update_app "$app" || { echo "WARNING: [$app] update failed"; failed="$failed $app"; }
   done
+  ensure_admin_agent
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi

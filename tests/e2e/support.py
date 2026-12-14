@@ -54,6 +54,9 @@ class AppServer:
         for key in ("LD_LIBRARY_PATH", "FONTCONFIG_FILE", "FONTCONFIG_PATH"):
             env.pop(key, None)
         env["PYTHONUNBUFFERED"] = "1"
+        # Le banc E2E n'a pas d'agent de la suite : mode SSO, ou le changement
+        # de mot de passe porte seulement sur le compte de secours local.
+        env["FABSUITE_OIDC_ENABLED"] = "1"
         self._log = open(self.log_path, "wb")
         self.proc = subprocess.Popen(
             [
@@ -368,10 +371,19 @@ class SmokeRun:
             self.page.locator(
                 'form:has(input[name="new_password"]) button[type="submit"]'
             ).click(no_wait_after=True)
+            # FabInventory redirige ; les autres affichent la page de succes
+            # avec le lien « Continuer ».
             self.page.wait_for_function(
-                "path => window.location.pathname === path",
+                "path => window.location.pathname === path "
+                "|| !!document.querySelector('a.back')",
                 arg=self.spec.after_change_path,
             )
+            if self.page.locator("a.back").count():
+                self.page.locator("a.back").click(no_wait_after=True)
+                self.page.wait_for_function(
+                    "path => window.location.pathname === path",
+                    arg=self.spec.after_change_path,
+                )
 
         # Depuis la politique de session commune, les réglages redemandent le
         # mot de passe (30 minutes). Le parcours le ressaisit comme un vrai
