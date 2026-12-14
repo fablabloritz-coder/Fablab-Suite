@@ -231,7 +231,40 @@ scenarios.cleEchec = {
     vue: visible("firstRunSuccess"),
   };
 
+  // 7. Interface avancee : entree « Premier ecran », guide rouvert sans
+  // effacement, puis oubli du serveur enregistre.
+  contexte.ouvrirGestionPremierEcran();
+  scenarios.gestion = {
+    visible: visible("firstRun"),
+    gestion: visible("firstRunServer"),
+    choix: visible("firstRunChoice"),
+  };
+
+  getElement("firstRunHost").value = "192.168.1.50";
+  appels.length = 0;
+  contexte.revoirGuidePremierEcran();
+  scenarios.guideDepuisAvance = {
+    tutoriel: visible("firstRunTutorial"),
+    gestion: visible("firstRunServer"),
+    appels: appels.map(([nom]) => nom),
+    hote: getElement("firstRunHost").value,
+  };
+
+  contexte.afficherVuePremierEcran("firstRunServer");
+  appels.length = 0;
+  reponseConnexion = { ok: true, message: "" };
+  scenarios.oubli = {
+    resultat: await contexte.oublierServeurEnregistre(),
+    appels: appels.map(([nom]) => nom),
+    visible: visible("firstRun"),
+    choix: visible("firstRunChoice"),
+    gestion: visible("firstRunServer"),
+    hote: getElement("firstRunHost").value,
+  };
+
   contexte.afficherVuePremierEcran("firstRunConnect");
+  getElement("firstRunHost").value = "192.168.1.50";
+  getElement("firstRunUser").value = "fablab";
   appels.length = 0;
   reponseConnexion = echecs.injoignable;
   const echoue = await contexte.testerConnexionPremierEcran();

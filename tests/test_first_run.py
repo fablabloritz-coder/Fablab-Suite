@@ -110,6 +110,31 @@ class PremierEcranMarkupTest(unittest.TestCase):
         self.assertTrue("premierEcranNecessaire" in self.js)
         self.assertTrue("eel.test_ssh_connection(" in self.js)
 
+    def test_retour_depuis_l_interface_avancee(self):
+        bloc = self._bloc()
+        # L'entree est dans le menu de gauche de l'interface avancee.
+        self.assertIn('id="sidebarPremierEcran"', self.html)
+        self.assertIn("Premier écran</button>", self.html)
+        self.assertIn('id="firstRunServer"', bloc)
+        self.assertIn('id="firstRunGuide"', bloc)
+        self.assertIn("Revoir le guide « Je n'en ai pas encore »", bloc)
+        self.assertIn('id="firstRunForget"', bloc)
+        self.assertIn('id="firstRunForgetConfirm"', bloc)
+        self.assertIn('id="firstRunForgetConfirmOk"', bloc)
+        self.assertIn('id="firstRunForgetCancel"', bloc)
+        self.assertIn('id="firstRunTutorialClose"', bloc)
+        texte = " ".join(bloc.split())
+        # La promesse dit l'endroit exact du retour.
+        self.assertIn("dans le menu de gauche, en bas, « Premier écran »", texte)
+        # La confirmation dit ce qui est perdu et ce qui reste.
+        self.assertIn("Oublier ce serveur ?", texte)
+        self.assertIn("l'hôte, l'identifiant, le port et le chemin de la clé SSH", texte)
+        self.assertIn("Un mot de passe n'est jamais enregistré ici", texte)
+        self.assertIn("Les données du serveur ne sont pas touchées", texte)
+        self.assertIn("Les journaux locaux sont gardés", texte)
+        self.assertIn("function revoirGuidePremierEcran()", self.js)
+        self.assertIn("eel.oublier_serveur(", self.js)
+
     def test_css_et_charte(self):
         self.assertIn(".first-run {", self.css)
         self.assertIn("animation: first-run-in 140ms", self.css)
@@ -135,6 +160,29 @@ class PremierEcranJsTest(unittest.TestCase):
                 % (proc.returncode, proc.stderr)
             )
         cls.mesures = json.loads(proc.stdout)["scenarios"]
+
+    def test_entree_premier_ecran_dans_l_interface_avancee(self):
+        gestion = self.mesures["gestion"]
+        self.assertTrue(gestion["visible"])
+        self.assertTrue(gestion["gestion"])
+        self.assertFalse(gestion["choix"])
+
+    def test_guide_ouvert_depuis_l_interface_avancee_sans_effacer(self):
+        guide = self.mesures["guideDepuisAvance"]
+        self.assertTrue(guide["tutoriel"])
+        self.assertFalse(guide["gestion"])
+        # Aucun appel Eel : rien n'est efface.
+        self.assertEqual(guide["appels"], [])
+        self.assertEqual(guide["hote"], "192.168.1.50")
+
+    def test_oubli_ramene_le_premier_ecran(self):
+        oubli = self.mesures["oubli"]
+        self.assertTrue(oubli["resultat"])
+        self.assertEqual(oubli["appels"], ["oublier_serveur"])
+        self.assertTrue(oubli["visible"])
+        self.assertTrue(oubli["choix"])
+        self.assertFalse(oubli["gestion"])
+        self.assertEqual(oubli["hote"], "")
 
     def test_affiche_seulement_sans_serveur(self):
         sans = self.mesures["premierEcran"]
@@ -489,6 +537,60 @@ class PremierEcranConfigTest(unittest.TestCase):
         self.assertEqual(self.backend.state["port"], "2222")
         self.assertEqual(self.backend.state["key_path"], "~/.ssh/id_ed25519")
         self.assertEqual(self.backend.state["password"], "")
+
+    def _serveur_enregistre(self):
+        self.config.write_text(
+            json.dumps(
+                {
+                    "host": "192.168.1.50",
+                    "user": "fablab",
+                    "target": "fablab@192.168.1.50",
+                    "port": "2222",
+                    "auth": "key",
+                    "key_path": "~/.ssh/id_ed25519",
+                    "remote_dir": "/opt/fabsuite",
+                    "logs_app": "Fabtrack",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_oublier_le_serveur_efface_l_adresse_du_fichier(self):
+        self._serveur_enregistre()
+        self.backend._load_config()
+        self.backend._log = lambda message: None
+        self.backend.disconnect_ssh = lambda silent=False: None
+
+        resultat = self.backend.oublier_serveur()
+
+        self.assertTrue(resultat["ok"])
+        for cle in ("host", "user", "target", "key_path", "password"):
+            self.assertEqual(resultat["state"][cle], "", cle)
+        self.assertEqual(resultat["state"]["port"], "22")
+        self.assertEqual(resultat["state"]["auth"], "password")
+        donnees = json.loads(self.config.read_text(encoding="utf-8"))
+        self.assertEqual(donnees["host"], "")
+        self.assertEqual(donnees["user"], "")
+        self.assertEqual(donnees["target"], "")
+        self.assertEqual(donnees["key_path"], "")
+        self.assertEqual(donnees["port"], "22")
+        self.assertNotIn("password", donnees)
+        # Ce qui n'est pas l'identite du serveur reste en place.
+        self.assertEqual(donnees["remote_dir"], "/opt/fabsuite")
+        self.assertEqual(donnees["logs_app"], "Fabtrack")
+
+    def test_oublier_le_serveur_ramene_le_premier_ecran_au_lancement(self):
+        self._serveur_enregistre()
+        self.backend._load_config()
+        self.backend._log = lambda message: None
+        self.backend.disconnect_ssh = lambda silent=False: None
+        self.backend.oublier_serveur()
+
+        # Un nouveau lancement relit le fichier : plus d'hote, premier ecran.
+        self.backend._load_config()
+        self.assertEqual(self.backend.state["host"], "")
+        self.assertEqual(self.backend.state["user"], "")
+        self.assertEqual(self.backend.state["key_path"], "")
 
 
 if __name__ == "__main__":

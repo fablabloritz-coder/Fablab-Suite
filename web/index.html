@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.37 &middot; 13/12/2026</span>
+      <span class="simple-version">interface v2.38 &middot; 14/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -50,7 +50,10 @@
             <span class="first-run-choice-sub">Un guide t'accompagne pas à pas.</span>
           </button>
         </div>
-        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée.</p>
+        <p class="first-run-foot">Tu pourras revenir en arrière depuis l'interface avancée : dans le menu de gauche, en bas, « Premier écran ».</p>
+        <div class="first-run-actions">
+          <button type="button" class="first-run-link d-none" id="firstRunChoiceClose">Retour à l'interface avancée</button>
+        </div>
       </section>
 
       <!-- 2. Connexion à un serveur existant. -->
@@ -149,6 +152,37 @@
         <div class="first-run-actions">
           <button type="button" class="btn btn-primary first-run-submit" id="firstRunTutorialContinue">C'est fait, je continue</button>
           <button type="button" class="first-run-link" id="firstRunTutorialBack">Retour</button>
+          <!-- Affiché seulement quand le guide est rouvert depuis l'interface
+               avancée : on revient alors à l'interface avancée, sans rien effacer. -->
+          <button type="button" class="first-run-link d-none" id="firstRunTutorialClose">Retour à l'interface avancée</button>
+        </div>
+      </section>
+
+      <!-- Gestion du serveur enregistré, ouverte depuis l'interface avancée :
+           revoir le guide, ou oublier le serveur et revenir au choix initial. -->
+      <section class="first-run-view d-none" id="firstRunServer">
+        <p class="first-run-eyebrow">Premier écran</p>
+        <h1 class="first-run-title">Changer de serveur</h1>
+        <p class="first-run-lead">Serveur enregistré sur ce poste : <strong id="firstRunServerAddress">adresse inconnue</strong>.</p>
+        <p class="first-run-lead">Tu peux revoir le guide pour préparer une machine, ou oublier le serveur enregistré et revenir au choix du premier lancement.</p>
+        <div class="first-run-actions">
+          <button type="button" class="btn btn-outline-secondary first-run-submit" id="firstRunGuide">Revoir le guide « Je n'en ai pas encore »</button>
+          <button type="button" class="btn btn-outline-danger first-run-submit" id="firstRunForget">Oublier ce serveur</button>
+        </div>
+
+        <!-- Confirmation : ce qui est effacé, ce qui reste. -->
+        <div class="first-run-error first-run-confirm d-none" id="firstRunForgetConfirm" role="alert">
+          <strong class="first-run-error-title">Oublier ce serveur ?</strong>
+          <div>Ce poste effacera l'hôte, l'identifiant, le port et le chemin de la clé SSH enregistrés. Un mot de passe n'est jamais enregistré ici.</div>
+          <div class="first-run-error-action">À faire : confirme seulement si tu veux revenir au premier écran. Les données du serveur ne sont pas touchées. Les journaux locaux sont gardés.</div>
+          <div class="first-run-actions">
+            <button type="button" class="btn btn-danger btn-sm" id="firstRunForgetConfirmOk">Oublier ce serveur</button>
+            <button type="button" class="first-run-link" id="firstRunForgetCancel">Annuler</button>
+          </div>
+        </div>
+
+        <div class="first-run-actions">
+          <button type="button" class="first-run-link" id="firstRunServerClose">Retour à l'interface avancée</button>
         </div>
       </section>
 
@@ -177,7 +211,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.37 &middot; 13/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.38 &middot; 14/12/2026</span>
       </div>
     </header>
 
@@ -460,7 +494,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.37</span>
+        <span class="badge bg-accent ms-auto">v2.38</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -478,6 +512,9 @@
       <!-- Bascule visible aussi depuis l'interface avancée : décocher ramène au
            mode simple, sans rien retirer du menu ni des vues. -->
       <div class="sidebar-foot">
+        <!-- Retour au premier écran depuis l'interface avancée : revoir le
+             guide, ou oublier le serveur enregistré. Rien n'est effacé ici. -->
+        <button type="button" class="sidebar-first-run" id="sidebarPremierEcran">Premier écran</button>
         <label class="sidebar-advanced" for="sidebarAdvanced">
           <input type="checkbox" id="sidebarAdvanced" checked>
           <span>Interface avanc&eacute;e</span>

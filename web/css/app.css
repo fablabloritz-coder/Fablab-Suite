@@ -1483,6 +1483,13 @@ body.premier-ecran { overflow: hidden; }
 }
 .first-run-error-title { color: #a02c20; }
 .first-run-error-action { margin-top: 4px; color: var(--text-secondary); }
+/* Confirmation d'oubli d'un serveur : meme cadre que les erreurs, ton calme. */
+.first-run-confirm {
+  background: #fffaf0;
+  border-color: #f0d8a8;
+  border-left-color: #b7791f;
+}
+.first-run-confirm .first-run-error-title { color: #8a5a00; }
 .first-run-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2674,6 +2681,26 @@ html.mode-avance .app-shell { display: flex; }
 .sidebar-foot {
   padding: 8px 16px 10px;
   border-top: 1px solid #eef0f3;
+}
+/* Entree « Premier ecran » : discrete, mais toujours visible en mode avance. */
+.sidebar-first-run {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid #e3e7ec;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar-first-run:hover,
+.sidebar-first-run:focus-visible {
+  border-color: #75c4ed;
+  color: var(--text-primary);
+  outline: none;
 }
 
 @media (max-width: 900px) {

@@ -517,6 +517,10 @@ class FabSuiteBackend:
             self.disconnect_ssh()
 
         @eel.expose
+        def oublier_serveur():
+            return self.oublier_serveur()
+
+        @eel.expose
         def clear_output():
             pass  # Terminal clear is handled in JS
 
@@ -1006,6 +1010,30 @@ class FabSuiteBackend:
             CONFIG_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
         except Exception as exc:
             self._log(f"Warning: cannot save config: {exc}")
+
+    def oublier_serveur(self):
+        """Oublie le serveur enregistre sur ce poste.
+
+        Efface l'hote, l'utilisateur, le port et le chemin de la cle. Le mot de
+        passe n'est jamais ecrit sur le disque. Les donnees du serveur et les
+        journaux locaux ne sont pas touches. Le premier ecran revient ensuite.
+        """
+        if self.client is not None:
+            try:
+                self.disconnect_ssh(silent=True)
+            except Exception:
+                # Une session deja coupee ne doit pas garder l'adresse.
+                self.client = None
+        self.state["host"] = ""
+        self.state["user"] = ""
+        self.state["target"] = ""
+        self.state["password"] = ""
+        self.state["key_path"] = ""
+        self.state["port"] = "22"
+        self.state["auth"] = "password"
+        self._save_config()
+        self._log("Serveur oublie : le premier ecran revient au prochain lancement.")
+        return {"ok": True, "state": dict(self.state)}
 
     # ─── SSH target parsing ───
 
