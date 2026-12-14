@@ -7324,7 +7324,8 @@ async function refreshEntretien() {
     badge.className = "badge maintenance-badge";
     badge.textContent = "NON INSTALL\u00c9";
     entretienStatut(
-      "Le passage automatique n'est pas install\u00e9. R\u00e9glages enregistrer un passage.",
+      "Le passage automatique n'est pas encore install\u00e9. Clique sur " +
+        "\u00ab Enregistrer \u00bb pour le planifier chaque dimanche.",
       true
     );
   }
