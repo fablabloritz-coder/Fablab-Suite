@@ -4136,6 +4136,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         for nom in (
             "fabsuite-ubuntu.sh",
             "suite_backup.py",
+            "suite_entretien.py",
             "fabsuite_tls.py",
             "fabsuite-ubuntu.env.example",
             "INSTALL_UBUNTU.md",
@@ -4160,6 +4161,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.backend._installer_local_files = lambda: [
             self.cache / "fabsuite-ubuntu.sh",
             self.cache / "suite_backup.py",
+            self.cache / "suite_entretien.py",
             self.cache / "fabsuite_tls.py",
             self.cache / "fabsuite-ubuntu.env.example",
             self.cache / "INSTALL_UBUNTU.md",
