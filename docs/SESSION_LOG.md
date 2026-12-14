@@ -6,6 +6,26 @@ action imperative.
 
 ---
 
+## 2026-12-14 — Le lanceur ne confond plus la bêta avec la suite installée
+
+**Objectif** : « Mettre à jour la suite » répondait « La suite est déjà à jour. Installé le 2026-12-14 (8b4a2c0) · disponible le 2026-12-14 (8b4a2c0) » alors que le stable était resté au 12/12 (`e924639`) et que `main` était à `2562fe1`.
+
+**Cause** : `_simple_install_update_worker` prenait la bêta comme cible dès qu'un conteneur bêta tournait (`beta_containers > 0`), puis comparait `~/fablab-suite-beta` à `origin/beta`. `simple_plan` faisait la même confusion pour la version « installée ».
+
+**Fait**
+- `fabsuite_ssh_gui.py` : la cible de « Mettre à jour la suite » est le dossier du stable `~/fablab-suite` et sa branche réelle (`main`) ; la bêta n'est la cible que si le stable n'est pas installé. `simple_plan` lit la version installée dans ce dossier et la version disponible sur le canal de ce même dossier, puis renvoie `installed_channel`, `installed_commit`, `beta_running`, `state_mismatch` et `state_mismatch_message`.
+- Message : quand une bêta tourne à une autre version, la phrase le dit (« La bêta qui tourne (…) n'est pas le dossier installé (…) ») au lieu de laisser croire que « déjà à jour » parle de la suite.
+- `web/js/app.js` : l'encart et la note de mise en route affichent ce désaccord et laissent « Mettre à jour la suite » actif.
+- Tests : `test_beta_qui_tourne_ne_cache_pas_un_stable_en_retard`, `test_a_jour_nomme_la_beta_qui_differe_du_stable`, `test_plan_compare_le_stable_meme_si_la_beta_tourne`, `test_plan_sans_desaccord_quand_les_deux_canaux_sont_identiques` ; l'ancien test « beta active » devient « beta seule ».
+
+**Vérifié**
+- `python -m unittest tests.test_simple_setup` : 63 tests, 59 OK ; les 4 échecs `EcartVersionDepotsReelsTest` sont antérieurs et propres à Windows (chemins `C:\` passés à `bash`), identiques sans la modification.
+- `ruff check` OK ; `node tests/js/simple_setup_check.js` OK.
+- Captures : message d'origine rejoué avec l'ancien code (`git show HEAD:`) et nouveau message ; encart ambre et bouton actif en 1440 px.
+
+**Non vérifié**
+- Exécution sur le serveur réel (la CI Linux tranche) ; suite racine complète impossible sous Windows (`os.geteuid`).
+
 ## 2026-12-14 — En-tête collant et filet d'accent en bas (cinq applications)
 
 **Objectif** : Steven veut le filet plein de 5 px en bas de l'en-tête sur les cinq applications, et un en-tête qui reste visible pendant le défilement, sans double trait ni saut de mise en page.

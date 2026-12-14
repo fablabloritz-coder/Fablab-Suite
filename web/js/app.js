@@ -1909,7 +1909,7 @@ function renderSimpleStatus(analyse) {
   } else if (sshConnected && plan && plan.ok) {
     etat = "ok";
     titre = "Tout va bien, la suite est à jour.";
-    hint = analyse.hint;
+    hint = plan.state_mismatch_message || analyse.hint;
   }
 
   if (bloc) {
@@ -2934,6 +2934,10 @@ function renderSimpleSetup() {
       ko = true;
     } else {
       texte = "La suite est à jour.";
+    }
+    if (plan && plan.ok && plan.state_mismatch && plan.state_mismatch_message) {
+      texte += " " + plan.state_mismatch_message;
+      ko = true;
     }
     if (plan && plan.ok && plan.env_error) {
       texte += " La configuration n'a pas pu être lue : vérifie l'interface avancée.";
