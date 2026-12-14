@@ -134,6 +134,14 @@ ESPACE_LIBRE_MIN = 64 * 1024 * 1024
 DELAI_DOCKER_COURT = 60
 DELAI_DOCKER_ARCHIVE = 3600
 
+# Nom exact des copies de securite ecrites par `suite_admin.py` avant une
+# reinitialisation : `<fichier>.bak-AAAAMMJJ-HHMMSS`, avec `-N` en cas de
+# collision dans la meme seconde. Le motif reste strict : un fichier de
+# donnees dont le nom contient `.bak-` par hasard (piece jointe, modele) ne
+# doit jamais etre ecarte d'un snapshot.
+MOTIF_COPIE_RESTAURATION = re.compile(r"\.bak-\d{8}-\d{6}(?:-\d+)?$")
+
+
 def est_copie_restauration(nom) -> bool:
     """Vrai pour un reste `.bak-*` d'une reinitialisation de mot de passe.
 
@@ -142,7 +150,7 @@ def est_copie_restauration(nom) -> bool:
     partie des donnees de l'application et ne doivent jamais invalider un
     snapshot ; elles sont ignorees avec un avertissement.
     """
-    return ".bak-" in Path(nom).name
+    return bool(MOTIF_COPIE_RESTAURATION.search(Path(nom).name))
 
 
 # Script execute dans le conteneur par `docker exec --user app`. Il relit la
@@ -151,6 +159,7 @@ def est_copie_restauration(nom) -> bool:
 # la lecture locale, pour inclure le WAL sans capturer un etat incoherent.
 _SCRIPT_LECTURE_CONTENEUR = r'''
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -160,6 +169,7 @@ from pathlib import Path
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
 EXTENSIONS = {".db", ".sqlite", ".sqlite3", ".fabtrack"}
+MOTIF_COPIE_RESTAURATION = re.compile(r"\.bak-\d{8}-\d{6}(?:-\d+)?$")
 
 
 def est_copie_restauration(nom):
@@ -170,7 +180,7 @@ def est_copie_restauration(nom):
     partie des donnees de l'application et ne doivent jamais invalider un
     snapshot ; elles sont ignorees avec un avertissement.
     """
-    return ".bak-" in Path(nom).name
+    return bool(MOTIF_COPIE_RESTAURATION.search(Path(nom).name))
 
 
 def est_sqlite(path):

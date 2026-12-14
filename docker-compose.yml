@@ -588,6 +588,15 @@ services:
       - SETGID
     restart: unless-stopped
     stop_grace_period: 10s
+    # Le conteneur n'a aucun reseau et n'ecoute pas le port 3000 : le
+    # HEALTHCHECK de l'image FabHome (HTTP localhost:3000) restait donc en
+    # echec permanent. On interroge l'agent sur sa propre socket Unix.
+    healthcheck:
+      test: ["CMD", "python3", "/suite/fabsuite_admin_agent.py", "--check"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     pids_limit: 128
     mem_limit: "${FABSUITE_ADMIN_MEM_LIMIT:-192m}"
     logging:
