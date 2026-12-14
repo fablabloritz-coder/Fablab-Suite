@@ -4327,7 +4327,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
 
         self.backend._ensure_remote_helper_ready()
 
-    def test_upload_installateur_envoie_les_quatre_fichiers_et_les_droits(self):
+    def test_upload_installateur_envoie_les_fichiers_et_les_droits(self):
         self.backend._upload_installer_files(str(self.scripts))
 
         noms = set(self._noms_envoyes())
@@ -4336,6 +4336,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
             {
                 "fabsuite-ubuntu.sh",
                 "suite_backup.py",
+                "suite_entretien.py",
                 "fabsuite_tls.py",
                 "fabsuite-ubuntu.env.example",
                 "INSTALL_UBUNTU.md",
