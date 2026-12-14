@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.53 &middot; 14/12/2026</span>
+      <span class="simple-version">interface v2.54 &middot; 15/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.53 &middot; 14/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.54 &middot; 15/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -547,7 +547,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.53</span>
+        <span class="badge bg-accent ms-auto">v2.54</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -625,6 +625,31 @@
               <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
               <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
             </div>
+          </section>
+
+          <!-- Entretien hebdomadaire : analyse chiffree et menage prudent. -->
+          <section class="entretien-card" id="entretienCard" aria-labelledby="entretienTitle">
+            <div class="entretien-head">
+              <h2 class="entretien-title" id="entretienTitle">&#x1F9F9; Entretien</h2>
+              <span class="badge maintenance-badge" id="entretienState">NON LU</span>
+            </div>
+            <p class="entretien-lead">Un passage automatique chaque dimanche. Il ne touche jamais &agrave; une sauvegarde valide et ne red&eacute;marre rien.</p>
+            <ul class="entretien-lines">
+              <li><span>&#x1F4C5; Dernier passage</span><strong id="entretienLast">inconnu</strong></li>
+              <li><span>&#x1F4BE; Espace r&eacute;cup&eacute;r&eacute;</span><strong id="entretienFreed">&mdash;</strong></li>
+              <li><span>&#x23F0; Prochain passage</span><strong id="entretienNext">inconnu</strong></li>
+            </ul>
+            <div class="entretien-actions">
+              <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" id="entretienAnalyse" data-help="Liste ce qui pourrait partir : sauvegardes invalides, images Docker inutilisees, journaux. Rien n'est supprime.">&#x1F50D; Analyser maintenant</button>
+              <button class="btn btn-primary btn-sm ssh-btn" type="button" id="entretienApply" data-help="Fait le menage : supprime les sauvegardes invalides de plus de 14 jours, les images inutilisees, reduit les journaux. Un snapshot valide n'est jamais supprime.">&#x1F9FD; Entretenir maintenant</button>
+            </div>
+            <div class="entretien-settings">
+              <label>&#x1F5C2;&#xFE0F; Sauvegardes invalides apr&egrave;s <input type="number" id="entretienAge" min="0" max="3650" value="14" step="1" aria-label="Age de purge des sauvegardes invalides, en jours"> jours</label>
+              <label>&#x1F4DD; Journaux limit&eacute;s &agrave; <input type="text" id="entretienJournal" value="300M" size="5" aria-label="Taille maximale des journaux systemd, par exemple 300M"></label>
+              <label>&#x1F553; Heure du dimanche <input type="time" id="entretienHeure" value="04:00" aria-label="Heure du passage hebdomadaire du dimanche"></label>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="entretienSave" data-help="Enregistre les trois r&eacute;glages et r&eacute;installe le timer d'entretien. Aucun conteneur n'est arr&ecirc;t&eacute;.">Enregistrer</button>
+            </div>
+            <p class="entretien-status" id="entretienStatus" aria-live="polite"></p>
           </section>
 
           <div class="stat-grid">

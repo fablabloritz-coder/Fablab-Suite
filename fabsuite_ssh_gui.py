@@ -848,6 +848,18 @@ class FabSuiteBackend:
             return self.backup_timer_status()
 
         @eel.expose
+        def entretien_status():
+            return self.entretien_status()
+
+        @eel.expose
+        def entretien_run(dry_run=True):
+            return self.entretien_run(dry_run)
+
+        @eel.expose
+        def entretien_save_settings(values):
+            return self.entretien_save_settings(values)
+
+        @eel.expose
         def notify_status():
             return self.notify_status()
 
@@ -2617,6 +2629,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("suite_backup.py"),
+            self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
@@ -2701,7 +2714,7 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        for module_name in ("suite_backup.py", "fabsuite_tls.py"):
+        for module_name in ("suite_backup.py", "suite_entretien.py", "fabsuite_tls.py"):
             module_path = f"{remote_dir}/{module_name}"
             self._exec_remote_simple(
                 f"chmod 0644 {shlex.quote(module_path)} && "
@@ -4169,6 +4182,28 @@ exit 0
             }
         return {"ok": True, "path": str(chemin)}
 
+    @staticmethod
+    def _note_beta_a_cote(etat, actif):
+        """Phrase qui nomme la beta qui tourne, quand elle differe du stable.
+
+        Le bouton « Mettre à jour la suite » parle du dossier installe
+        (`~/fablab-suite`). Une beta qui tourne a cote garde sa propre version :
+        la taire laissait croire que « deja a jour » parlait de la suite.
+        """
+        if actif != "stable":
+            return ""
+        if int((etat or {}).get("beta_containers") or 0) <= 0:
+            return ""
+        etat = etat or {}
+        beta = str(etat.get("beta_commit") or "").strip()
+        stable = str(etat.get("stable_commit") or "").strip()
+        if not beta or not stable or beta == stable:
+            return ""
+        return (
+            f"La bêta qui tourne ({beta}) n'est pas le dossier installé "
+            f"({stable}) : la version de la suite est celle du stable."
+        )
+
     def _ecart_avec_origine(self, dossier, branche):
         """Ecart reel avec la branche distante, apres un fetch.
 
@@ -4231,6 +4266,34 @@ exit 0
         ]
         actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
         installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
+        # Version installee : celle du dossier de la suite (`~/fablab-suite`).
+        # Une beta qui tourne a cote ne la remplace pas : lire la beta faisait
+        # afficher sa version comme « installee » et masquait un stable en
+        # retard. La beta n'est le canal lu que si le stable n'existe pas.
+        canal_lu = (
+            "beta" if (etat.get("beta_installed") and not etat.get("stable_installed")) else "stable"
+        )
+        local_commit = str(
+            etat.get("stable_commit" if canal_lu == "stable" else "beta_commit") or ""
+        ).strip()
+        beta_commit = str(etat.get("beta_commit") or "").strip()
+        beta_tourne = int(etat.get("beta_containers") or 0) > 0
+        # Deux sources qui se contredisent : l'etat reel gagne, et l'ecran le
+        # dit au lieu de laisser croire a une autre version installee.
+        state_mismatch = bool(
+            canal_lu == "stable"
+            and beta_tourne
+            and beta_commit
+            and local_commit
+            and beta_commit != local_commit
+        )
+        state_mismatch_message = ""
+        if state_mismatch:
+            state_mismatch_message = (
+                f"L'état enregistré ({beta_commit}, bêta qui tourne) ne "
+                f"correspond pas au dossier installé ({local_commit}). La "
+                "suite installée est celle du stable."
+            )
         # Serveur neuf sans cle ni domaine : le choix le plus sur est « local
         # seulement ». Une installation existante sans cle reste en reseau,
         # son fichier n'a pas change.
@@ -4249,7 +4312,11 @@ exit 0
         remote_commit = ""
         remote_error = ""
         try:
-            dossier = self._resolve_remote_dir()
+            dossier = (
+                self._resolve_remote_dir()
+                if canal_lu == "stable"
+                else str(etat.get("beta_dir") or "").strip()
+            )
             code, sortie = self._exec_remote_capture(
                 "cd %s && b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && "
                 'git ls-remote origin "refs/heads/$b" 2>/dev/null | cut -c1-7'
@@ -4264,9 +4331,6 @@ exit 0
         except Exception as exc:
             remote_error = str(exc)
 
-        local_commit = etat.get(
-            "stable_commit" if actif == "stable" else "beta_commit", ""
-        )
         tls = self.simple_https_local_status() if installe else {
             "available": False,
             "configured": False,
@@ -4277,6 +4341,12 @@ exit 0
             "installed": installe,
             "tls": tls,
             "active": actif,
+            "installed_channel": canal_lu,
+            "installed_commit": local_commit,
+            "beta_commit": beta_commit,
+            "beta_running": beta_tourne,
+            "state_mismatch": state_mismatch,
+            "state_mismatch_message": state_mismatch_message,
             "update_available": bool(
                 installe
                 and remote_commit
@@ -4609,7 +4679,9 @@ exit 0
             if etat.get("error"):
                 raise RuntimeError(etat["error"])
             actif = (
-                "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+                "beta"
+                if (etat.get("beta_installed") and not etat.get("stable_installed"))
+                else "stable"
             )
             installe = bool(
                 etat.get("stable_installed") or etat.get("beta_installed")
@@ -4638,6 +4710,10 @@ exit 0
                     self._log("Vérification de version : " + verif["erreur"])
             ecart = verif.get("ecart")
             reperes = marqueurs_version(verif)
+            # Une beta qui tourne n'est pas la suite installee : sans cette
+            # phrase, « deja a jour » parle d'une autre version que celle du
+            # dossier de la suite.
+            note_beta = self._note_beta_a_cote(etat, actif)
             choix_change = (exposition != exposition_avant) or (
                 (connexion == "sso") != oidc_avant
             )
@@ -4649,7 +4725,7 @@ exit 0
             elif ecart != 0:
                 self._simple_progress(50, "On met à jour la suite…", "suite")
                 if actif == "beta":
-                    # La beta tourne : c'est elle qu'on met a jour, pas le stable.
+                    # Serveur sans stable : la beta installee est la suite.
                     self._install_beta_worker()
                 else:
                     self._update_worker()
@@ -4662,6 +4738,8 @@ exit 0
                     resume = "La suite a été mise à jour."
                     if reperes:
                         resume += f" Avant : {reperes}."
+                if note_beta:
+                    resume += " " + note_beta
             else:
                 self._simple_progress(50, "La suite est déjà à jour.", "suite")
                 resume = "La suite était déjà à jour."
@@ -4671,6 +4749,8 @@ exit 0
                         + _premiere_majuscule(reperes)
                         + "."
                     )
+                if note_beta:
+                    resume += " " + note_beta
                 if choix_change:
                     self._simple_progress(
                         78,
@@ -6524,6 +6604,222 @@ exit 0
         if code != 0 and not etat["installed"]:
             return {"error": f"Impossible de lire l'etat du timer (code {code})."}
         return etat
+
+    # ─── Entretien hebdomadaire (onglet Sante) ───
+
+    def entretien_status(self):
+        """Dernier passage, prochain passage et reglages de l'entretien."""
+        if self._is_local_mode():
+            return {"error": "L'entretien se lit en mode Serveur SSH."}
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "maintenance-timer-status", timeout_sec=60
+            )
+        except NonConnecte as exc:
+            return {"error": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"error": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"error": f"Impossible de lire l'entretien : {exc}"}
+
+        valeurs = self._parse_key_values(sortie, "[maintenance-timer] ")
+        if not valeurs:
+            return {
+                "error": "Le helper ne connait pas encore l'entretien : mets le "
+                "lanceur a jour, puis reessaie."
+            }
+        timer = self._parse_timer_status(sortie, "[maintenance-timer] ")
+        dernier = {}
+        try:
+            dernier = json.loads(valeurs.get("state_content") or "{}")
+        except ValueError:
+            dernier = {}
+        if code != 0 and not timer.get("installed"):
+            return {"error": f"Impossible de lire l'entretien (code {code})."}
+        return {
+            "installed": bool(timer.get("installed")),
+            "active": timer.get("active", ""),
+            "enabled": timer.get("enabled", ""),
+            "next": timer.get("next", ""),
+            "last_trigger": timer.get("last_trigger", ""),
+            "last_result": timer.get("last_result", ""),
+            "last_run": timer.get("last_run", ""),
+            "calendar": valeurs.get("calendar", ""),
+            "invalid_age_days": valeurs.get("invalid_age_days", ""),
+            "journal_max": valeurs.get("journal_max", ""),
+            "dernier": dernier if isinstance(dernier, dict) else {},
+            "error": "",
+        }
+
+    @staticmethod
+    def _parse_entretien_rapport(sortie):
+        """Derniere ligne JSON du module d'entretien, sinon un rapport vide."""
+        for ligne in reversed((sortie or "").splitlines()):
+            texte = ligne.strip()
+            if texte.startswith("{") and texte.endswith("}"):
+                try:
+                    return json.loads(texte)
+                except ValueError:
+                    continue
+        return {}
+
+    @staticmethod
+    def _conseil_entretien(refus):
+        """Phrase d'action quand des etapes demandent le mot de passe."""
+        if not refus:
+            return ""
+        etapes = {
+            item.get("etape")
+            for item in refus
+            if isinstance(item, dict) and item.get("etape")
+        }
+        if etapes and etapes <= {"journaux", "services"}:
+            return (
+                "Les journaux et les services demandent le mot de passe "
+                "administrateur du serveur. Le passage automatique du dimanche "
+                "les fera. Pour les faire maintenant, clique sur « Mettre à jour "
+                "la suite » : le lanceur demandera ce mot de passe. Rien d'autre "
+                "n'a échoué."
+            )
+        return (
+            "Certaines étapes n'ont pas été faites : le détail est dans le "
+            "journal de l'entretien. Rien d'autre n'a été modifié."
+        )
+
+    def entretien_run(self, dry_run=True):
+        """Analyse ou menage, lance maintenant. Aucun conteneur n'est arrete."""
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "message": "L'entretien se pilote en mode Serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {
+                "ok": False,
+                "message": str(exc),
+                "action": "Vérifie la connexion, puis réessaie.",
+            }
+        if self._action_running:
+            return {
+                "ok": False,
+                "message": "Une autre action est en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+        try:
+            remote_dir = self._ensure_remote_helper_ready()
+            self._upload_module(
+                "suite_entretien.py",
+                f"{remote_dir}/suite_entretien.py",
+                "Module d'entretien",
+            )
+            action = "entretien-analyse" if dry_run else "entretien-appliquer"
+            code, sortie = self._run_helper_action_capture(action, timeout_sec=900)
+        except NonConnecte as exc:
+            return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "ok": False,
+                "message": f"Connexion perdue : {exc.detail}",
+                "action": "Reconnecte-toi, puis réessaie.",
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "message": f"L'entretien n'a pas pu démarrer : {exc}",
+                "action": "Vérifie la connexion, puis réessaie.",
+            }
+
+        rapport = self._parse_entretien_rapport(sortie)
+        if not rapport:
+            raison = self._cause_lisible(sortie, prefixes=("[entretien]",))
+            return {
+                "ok": False,
+                "message": raison or "La routine d'entretien n'a pas répondu.",
+                "action": "Vérifie que le lanceur est à jour, puis réessaie.",
+            }
+        refus = rapport.get("refusees") or []
+        return {
+            "ok": True,
+            "dry_run": bool(dry_run),
+            "message": (
+                "Analyse terminée : rien n'a été supprimé."
+                if dry_run
+                else "Entretien fait."
+            ),
+            "action": self._conseil_entretien(refus),
+            "refus": refus,
+            "lignes": [
+                ligne.strip()
+                for ligne in sortie.splitlines()
+                if ligne.strip().startswith("[entretien]")
+            ][:10],
+            "rapport": rapport,
+            "code": code,
+        }
+
+    def entretien_save_settings(self, values):
+        """Enregistre les reglages, puis reinstalle le timer d'entretien."""
+        valeurs = values if isinstance(values, dict) else {}
+        a_enregistrer = {}
+        age = str(valeurs.get("invalid_age_days", "")).strip()
+        if age:
+            if not age.isdigit() or not 0 <= int(age) <= 3650:
+                return {
+                    "ok": False,
+                    "message": "L'âge doit être un nombre de jours.",
+                    "action": "Écris un nombre entre 0 et 3650, puis réessaie.",
+                }
+            a_enregistrer["FABSUITE_MAINTENANCE_INVALID_AGE_DAYS"] = age
+        taille = str(valeurs.get("journal_max", "")).strip().upper()
+        if taille:
+            if not re.fullmatch(r"[0-9]+[KMG]", taille):
+                return {
+                    "ok": False,
+                    "message": "La taille des journaux n'est pas valide.",
+                    "action": "Écris un nombre suivi de K, M ou G (par exemple 300M), puis réessaie.",
+                }
+            a_enregistrer["FABSUITE_MAINTENANCE_JOURNAL_MAX"] = taille
+        heure = str(valeurs.get("heure", "")).strip()
+        if heure:
+            if not re.fullmatch(r"([01]?[0-9]|2[0-3]):[0-5][0-9]", heure):
+                return {
+                    "ok": False,
+                    "message": "L'heure doit être au format HH:MM.",
+                    "action": "Choisis une heure, puis réessaie.",
+                }
+            heures, minutes = heure.split(":")
+            a_enregistrer["FABSUITE_MAINTENANCE_ON_CALENDAR"] = (
+                f"Sun *-*-* {int(heures):02d}:{minutes}:00"
+            )
+        if not a_enregistrer:
+            return {"ok": False, "message": "Rien à enregistrer.", "action": "Change une valeur, puis réessaie."}
+        try:
+            resultat = self.health_save_env(a_enregistrer)
+        except Exception as exc:
+            return {"ok": False, "message": f"Enregistrement impossible : {exc}", "action": "Réessaie dans un instant."}
+        if resultat.get("error"):
+            return {"ok": False, "message": resultat["error"], "action": "Vérifie le fichier d'environnement, puis réessaie."}
+        try:
+            self._require_connection()
+            code, sortie = self._run_helper_action_capture(
+                "install-maintenance-timer", timeout_sec=180
+            )
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except Exception as exc:
+            return {"ok": False, "message": f"Le timer n'a pas pu être installé : {exc}", "action": "Réessaie dans un instant."}
+        if code != 0:
+            raison = self._cause_lisible(sortie, prefixes=("[maintenance-timer]",))
+            return {
+                "ok": False,
+                "message": raison or "Le timer d'entretien n'a pas pu être installé.",
+                "action": "Vérifie les droits du lanceur, puis réessaie.",
+            }
+        return {"ok": True, "message": "Réglages enregistrés, prochain passage planifié.", "action": ""}
 
     @classmethod
     def _parse_notify_status(cls, sortie):

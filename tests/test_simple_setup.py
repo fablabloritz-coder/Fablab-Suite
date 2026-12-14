@@ -107,7 +107,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.53", self.html)
+        self.assertIn("interface v2.54", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -329,6 +329,36 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertFalse(plan["update_available"])
         self.assertEqual(plan["remote_error"], "")
 
+    def test_plan_compare_le_stable_meme_si_la_beta_tourne(self):
+        # L'etat « installe » ne vient jamais de la beta : il vient du dossier
+        # de la suite, et la version disponible du canal de ce dossier.
+        backend = self._backend()
+        backend.beta_status = lambda: self._etat(
+            beta_containers=5,
+            beta_commit="8b4a2c0",
+            stable_commit="e924639",
+        )
+        plan = backend.simple_plan()
+        self.assertEqual(plan["installed_channel"], "stable")
+        self.assertEqual(plan["installed_commit"], "e924639")
+        self.assertTrue(plan["update_available"])
+        self.assertTrue(plan["state_mismatch"])
+        self.assertIn("ne correspond pas au dossier installé", plan["state_mismatch_message"])
+        self.assertIn("8b4a2c0", plan["state_mismatch_message"])
+        self.assertIn("e924639", plan["state_mismatch_message"])
+
+    def test_plan_sans_desaccord_quand_les_deux_canaux_sont_identiques(self):
+        backend = self._backend()
+        backend.beta_status = lambda: self._etat(
+            beta_containers=5,
+            beta_commit="abc1234",
+            stable_commit="abc1234",
+        )
+        plan = backend.simple_plan()
+        self.assertFalse(plan["update_available"])
+        self.assertFalse(plan["state_mismatch"])
+        self.assertEqual(plan["state_mismatch_message"], "")
+
     def test_plan_signale_une_version_distante_illisible(self):
         backend = self._backend()
         backend.beta_status = lambda: self._etat(stable_commit="0f0fa3d")
@@ -528,9 +558,14 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertEqual(ordre, ["fichiers", "audit"])
         self.assertIn("déjà à jour", fins[-1][2])
 
-    def test_beta_active_met_a_jour_la_beta_avec_origin_beta(self):
+    def test_beta_seule_met_a_jour_la_beta_avec_origin_beta(self):
         backend, ordre, _progres, _fins, _enregistre = self._worker(
-            self._etat(beta_containers=5), verif={"ecart": 2, "branche": "beta"}
+            self._etat(
+                stable_installed=False,
+                beta_installed=True,
+                beta_containers=5,
+            ),
+            verif={"ecart": 2, "branche": "beta"},
         )
         backend._simple_install_update_worker("local", "local")
         self.assertIn("beta", ordre)
@@ -538,6 +573,60 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             backend.verifications,
             [("/home/fablab/fablab-suite-beta", "beta")],
         )
+
+    def test_beta_qui_tourne_ne_cache_pas_un_stable_en_retard(self):
+        # Cas reel du 14/12 : la beta tourne (8b4a2c0), le stable est reste au
+        # 12/12 (e924639). Le bouton « Mettre à jour la suite » comparait la
+        # beta au canal beta et repondait « la suite est deja a jour ».
+        backend, ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(
+                beta_containers=5,
+                beta_commit="8b4a2c0",
+                stable_commit="e924639",
+            ),
+            verif={
+                "branche": "main",
+                "ecart": 2,
+                "installe_commit": "e924639",
+                "installe_date": "2026-12-12",
+                "disponible_commit": "2562fe1",
+                "disponible_date": "2026-12-14",
+            },
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(
+            backend.verifications,
+            [("/home/fablab/fablab-suite", "main")],
+        )
+        self.assertIn("update", ordre)
+        self.assertNotIn("beta", ordre)
+        message = fins[-1][2]
+        self.assertNotIn("déjà à jour", message)
+        self.assertIn("mise à jour", message)
+        self.assertIn("installé le 2026-12-12 (e924639)", message)
+        self.assertIn("8b4a2c0", message)
+
+    def test_a_jour_nomme_la_beta_qui_differe_du_stable(self):
+        backend, ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(
+                beta_containers=5,
+                beta_commit="8b4a2c0",
+                stable_commit="e924639",
+            ),
+            verif={
+                "ecart": 0,
+                "installe_commit": "e924639",
+                "installe_date": "2026-12-12",
+                "disponible_commit": "e924639",
+                "disponible_date": "2026-12-12",
+            },
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(ordre, ["fichiers", "audit"])
+        message = fins[-1][2]
+        self.assertIn("déjà à jour", message)
+        self.assertIn("8b4a2c0", message)
+        self.assertIn("e924639", message)
 
     def test_a_jour_avec_choix_change_redemarre(self):
         backend, ordre, _progres, fins, _enregistre = self._worker(
