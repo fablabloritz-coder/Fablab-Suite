@@ -13,7 +13,8 @@ dossier monté seulement dans les cinq applications.
 Garde-fous :
 
 - socket et jeton en 0600, propriétaire fixé sur l'utilisateur des applications ;
-- uid du pair vérifié avant toute lecture (``SO_PEERCRED``) ;
+- uid du pair vérifié avant toute lecture (``SO_PEERCRED``) ; seul root
+  (l'agent lui-même, pour son contrôle de santé) peut demander ``ping`` ;
 - jeton aléatoire comparé en temps constant ;
 - mot de passe lu sur la socket, jamais en argument, jamais journalisé ;
 - une seule action à la fois (verrou ``flock``) ;
@@ -29,7 +30,6 @@ Exemple d'appel (ce que fait ``fabsuite_core/suite_password.py``) :
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import secrets
@@ -38,6 +38,11 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows : l'agent tourne sous Linux
+    fcntl = None
 
 APP_NAMES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 AGENT_VERSION = "1"
@@ -77,6 +82,16 @@ def _owner_of_data_dirs(dirs):
     return None
 
 
+def _chown(path, owner):
+    """Donne le fichier a `owner` quand la plateforme sait le faire.
+
+    `os.chown` n'existe pas sous Windows : l'agent tourne sous Linux, mais le
+    module doit rester importable pour les tests et l'analyse statique.
+    """
+    if owner and hasattr(os, "chown"):
+        os.chown(path, owner[0], owner[1])
+
+
 def _write_private(path, content, owner=None):
     """Écrit un fichier 0600, puis le donne à son propriétaire."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,8 +99,7 @@ def _write_private(path, content, owner=None):
     with open(tmp, "w", encoding="utf-8") as handle:
         handle.write(content)
     os.chmod(tmp, 0o600)
-    if owner:
-        os.chown(tmp, owner[0], owner[1])
+    _chown(tmp, owner)
     os.replace(tmp, path)
 
 
@@ -95,6 +109,37 @@ def _read_token(path):
             return handle.read().strip()
     except OSError:
         return ""
+
+
+def _assurer_droits(path, mode, role):
+    """Applique ``mode`` sans échouer si les droits sont déjà les bons.
+
+    Au redémarrage, le dossier et le jeton appartiennent déjà à l'utilisateur
+    des applications : un conteneur root sans CAP_FOWNER reçoit alors EPERM sur
+    ``chmod``, alors que le fichier est déjà correct. On lit donc les droits
+    avant d'appeler ``chmod``, et un refus n'est une erreur que si le résultat
+    reste différent de ce qui est exigé.
+    """
+    try:
+        actuel = stat.S_IMODE(path.stat().st_mode)
+    except OSError as exc:
+        raise AgentError(f"{role} inaccessible ({exc}).") from None
+    if actuel == mode:
+        return
+    try:
+        os.chmod(path, mode)
+    except PermissionError:
+        try:
+            apres = stat.S_IMODE(path.stat().st_mode)
+        except OSError:
+            apres = None
+        if apres == mode:
+            return
+        raise AgentError(
+            f"impossible de mettre {role} en {oct(mode)} "
+            f"(droits actuels : {oct(apres) if apres is not None else 'illisibles'}) : "
+            "ajoute CAP_FOWNER au conteneur de l'agent."
+        ) from None
 
 
 def _ensure_token(path, owner):
@@ -109,9 +154,8 @@ def _ensure_token(path, owner):
 def _prepare_socket_dir(path, owner):
     """Dossier privé de la socket, propriétaire fixé, traversable par lui seul."""
     path.mkdir(parents=True, exist_ok=True)
-    os.chmod(path, 0o700)
-    if owner:
-        os.chown(path, owner[0], owner[1])
+    _assurer_droits(path, 0o700, f"le dossier de la socket ({path})")
+    _chown(path, owner)
 
 
 def _peer_uid(connection):
@@ -238,9 +282,8 @@ class Agent:
         self.lock_file = self.socket_path.with_name(LOCK_NAME)
         _prepare_socket_dir(self.socket_path.parent, self.owner)
         self.token = _ensure_token(self.token_file, self.owner)
-        os.chmod(self.token_file, 0o600)
-        if self.owner:
-            os.chown(self.token_file, self.owner[0], self.owner[1])
+        _assurer_droits(self.token_file, 0o600, "le jeton de l'agent")
+        _chown(self.token_file, self.owner)
 
     # ── Aides ───────────────────────────────────────────────────────────────
 
@@ -393,14 +436,17 @@ class Agent:
             "failed": echecs,
         }
 
+    def _refus_pair(self):
+        return _json_line(
+            {
+                "ok": False,
+                "error": "processus non autorisé sur la socket des mots de passe.",
+            }
+        )
+
     def handle(self, connection, peer_uid):
-        if peer_uid is None or peer_uid != self.owner[0]:
-            return _json_line(
-                {
-                    "ok": False,
-                    "error": "processus non autorisé sur la socket des mots de passe.",
-                }
-            )
+        if peer_uid is None:
+            return self._refus_pair()
         try:
             demande = json.loads(_read_line(connection))
         except (AgentError, json.JSONDecodeError):
@@ -408,6 +454,11 @@ class Agent:
         if not isinstance(demande, dict):
             return _json_line({"ok": False, "error": "demande illisible."})
         action = str(demande.get("action") or "")
+        # Seul le processus de l'agent (root dans son conteneur) peut demander
+        # `ping` : c'est son controle de sante Docker. Toute autre demande
+        # reste reservee a l'utilisateur des applications.
+        if peer_uid != self.owner[0] and not (peer_uid == 0 and action == "ping"):
+            return self._refus_pair()
         jeton = str(demande.get("token") or "")
         if not secrets.compare_digest(jeton, self.token):
             return _json_line({"ok": False, "error": "jeton refusé."})
@@ -445,8 +496,7 @@ class Agent:
         serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         serveur.bind(str(self.socket_path))
         os.chmod(self.socket_path, 0o600)
-        if self.owner:
-            os.chown(self.socket_path, self.owner[0], self.owner[1])
+        _chown(self.socket_path, self.owner)
         serveur.listen(8)
         print(
             f"[agent] socket={self.socket_path} uid={self.owner[0]} "
@@ -459,7 +509,8 @@ class Agent:
                 peer_uid = _peer_uid(connection)
                 verrou = open(self.lock_file, "a+")
                 try:
-                    fcntl.flock(verrou.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if fcntl is not None:
+                        fcntl.flock(verrou.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except OSError:
                     connection.sendall(
                         _json_line(
@@ -477,7 +528,8 @@ class Agent:
                 try:
                     reponse = self.handle(connection, peer_uid)
                 finally:
-                    fcntl.flock(verrou.fileno(), fcntl.LOCK_UN)
+                    if fcntl is not None:
+                        fcntl.flock(verrou.fileno(), fcntl.LOCK_UN)
                     verrou.close()
                 connection.sendall(reponse)
             except (BrokenPipeError, ConnectionResetError):
@@ -498,6 +550,46 @@ class Agent:
                 connection.close()
 
 
+def _check(socket_path, token_file, timeout=3.0):
+    """Ping de santé : la socket répond-elle au jeton attendu ?
+
+    Le conteneur n'a aucun réseau : le contrôle HTTP de l'image FabHome
+    (``localhost:3000``) échouait donc toujours. Ce contrôle-ci parle à
+    l'agent par sa propre socket Unix, sans réseau ni écriture.
+    """
+    jeton = _read_token(token_file)
+    if not jeton:
+        print(f"[agent] SANTE: jeton absent ({token_file})", file=sys.stderr)
+        return 1
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(timeout)
+    try:
+        client.connect(str(socket_path))
+        client.sendall(_json_line({"action": "ping", "token": jeton}))
+        reponse = b""
+        while not reponse.endswith(b"\n") and len(reponse) <= MAX_REQUEST:
+            morceau = client.recv(1024)
+            if not morceau:
+                break
+            reponse += morceau
+    except OSError as exc:
+        print(f"[agent] SANTE: socket injoignable ({exc})", file=sys.stderr)
+        return 1
+    finally:
+        client.close()
+    try:
+        donnees = json.loads(reponse.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        print("[agent] SANTE: réponse illisible", file=sys.stderr)
+        return 1
+    if not isinstance(donnees, dict) or not donnees.get("ok"):
+        detail = donnees.get("error") if isinstance(donnees, dict) else None
+        print(f"[agent] SANTE: refus ({detail or 'réponse inattendue'})", file=sys.stderr)
+        return 1
+    print(f"[agent] SANTE: ok agent={donnees.get('agent')}", flush=True)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="fabsuite_admin_agent.py")
     parser.add_argument("--socket", default="/suite-admin/run/admin.sock")
@@ -506,11 +598,18 @@ def build_parser():
     parser.add_argument("--data-root", default="/suite-data")
     parser.add_argument("--app-uid", type=int, default=None)
     parser.add_argument("--app-gid", type=int, default=None)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verifie que l'agent repond sur sa socket, puis quitte (sante Docker)",
+    )
     return parser
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.check:
+        return _check(Path(args.socket), Path(args.token_file))
     try:
         agent = Agent(args)
     except (AgentError, OSError) as exc:
