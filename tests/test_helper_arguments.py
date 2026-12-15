@@ -8,6 +8,7 @@ contrat : le GUI envoie la forme à deux tokens, le parseur accepte aussi
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -142,6 +143,10 @@ class GuiHelperArgumentsTest(unittest.TestCase):
         ("install-backup-timer", None, []),
         ("backup-timer-status", None, []),
         ("disable-backup-timer", None, []),
+        ("entretien-analyse", None, []),
+        ("entretien-appliquer", None, []),
+        ("install-maintenance-timer", None, []),
+        ("maintenance-timer-status", None, []),
         ("clear-markers", None, []),
         (
             "notify-failure",
@@ -229,6 +234,22 @@ class GuiHelperArgumentsTest(unittest.TestCase):
                 resultat = _run_parser("quarantine", None, forme)
                 self.assertEqual(resultat.returncode, 0, resultat.stderr)
                 self.assertNotIn("unknown argument", resultat.stderr)
+
+    def test_version_livree_remplace_celle_du_serveur(self):
+        # Le lanceur compare HELPER_VERSION du cache a celui du serveur : la
+        # version livree doit etre plus recente que la v39 restee sur le serveur
+        # de Steven, pour qu'il renvoie tout seul le script corrige.
+        texte = SCRIPT.read_text(encoding="utf-8")
+        trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
+        self.assertIsNotNone(trouve)
+        locale = trouve.group(1)
+        comparer = fabsuite_ssh_gui.FabSuiteBackend._helper_version_obsolete
+
+        self.assertTrue(
+            comparer("2026-12-14-correctifs-agent-v39", locale),
+            f"{locale} doit remplacer la v39 du serveur",
+        )
+        self.assertFalse(comparer(locale, locale))
 
 
 class GuiExecActionRecenteTest(unittest.TestCase):
