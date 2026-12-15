@@ -75,8 +75,13 @@ n'accepte qu'une action, « écrire le mot de passe des cinq applications ».
 
 L'agent est installé par `install`, `update`, `start` et `restart` :
 `./fabsuite-ubuntu.sh` lance `docker compose -f docker-compose.yml up -d
-suite-admin`. Le montage du dossier `./suite-admin` est ajouté aux cinq
-services Compose (racine et par application).
+suite-admin`. Avant cet appel, le helper résout en chemins absolus les cinq
+variables de données (`FABHOME_DATA_PATH`, etc.) à partir du dossier de chaque
+application : leurs valeurs relatives (par défaut `./data` et
+`./docker-data/data`) désignent ainsi les mêmes dossiers que ceux montés dans
+les applications, et non des dossiers vides à la racine du dépôt. Le montage
+du dossier `./suite-admin` est ajouté aux cinq services Compose (racine et par
+application).
 
 Le conteneur reçoit `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID` et `SETGID`.
 `FOWNER` est nécessaire au redémarrage : le dossier `run` appartient alors à

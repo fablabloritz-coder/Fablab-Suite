@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-15-entretien-actions-v41"
+HELPER_VERSION="2026-12-15-agent-chemins-v42"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -4826,9 +4826,27 @@ ensure_admin_agent() {
       echo "[suite-admin] ACTION: un administrateur doit lancer « sudo mkdir -p ${INSTALL_DIR}/suite-admin && sudo chown $(id -un):$(id -gn) ${INSTALL_DIR}/suite-admin », puis relancer."
     fi
   fi
+  # Les variables de donnees du fichier d'environnement sont relatives au
+  # dossier de l'application (with_repo y entre avant compose). Ici,
+  # compose_root tourne depuis la racine : sans chemins absolus, le service
+  # suite-admin montait des dossiers vides root:root (ex. ./data) et l'agent
+  # creait une socket root illisible par les cinq applications.
+  local fabhome_data fabtrack_data pretgo_data fabboard_data fabinventory_data
+  fabhome_data="$(resolve_bind_source_path FabHome "${FABHOME_DATA_PATH:-./data}")"
+  fabtrack_data="$(resolve_bind_source_path Fabtrack "${FABTRACK_DATA_PATH:-./docker-data/data}")"
+  pretgo_data="$(resolve_bind_source_path PretGo "${PRETGO_DATA_PATH:-./docker-data/data}")"
+  fabboard_data="$(resolve_bind_source_path FabBoard "${FABBOARD_DATA_PATH:-./docker-data/data}")"
+  fabinventory_data="$(resolve_bind_source_path FabInventory "${FABINVENTORY_DATA_PATH:-./docker-data/data}")"
   echo "[suite-admin] Agent des mots de passe (socket locale ${INSTALL_DIR}/suite-admin/run/admin.sock)"
   local journal="${TMPDIR:-/tmp}/fabsuite-admin-agent.log"
-  if compose_root -f docker-compose.yml up -d suite-admin >"$journal" 2>&1; then
+  if (
+    export FABHOME_DATA_PATH="$fabhome_data"
+    export FABTRACK_DATA_PATH="$fabtrack_data"
+    export PRETGO_DATA_PATH="$pretgo_data"
+    export FABBOARD_DATA_PATH="$fabboard_data"
+    export FABINVENTORY_DATA_PATH="$fabinventory_data"
+    compose_root -f docker-compose.yml up -d suite-admin
+  ) >"$journal" 2>&1; then
     echo "[suite-admin] Agent demarre : un changement de mot de passe s'applique aux cinq applications."
     return 0
   fi

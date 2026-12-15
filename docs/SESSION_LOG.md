@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-15 — Agent des mots de passe : vrais dossiers de données des apps
+
+**Objectif** : l'agent des mots de passe prend le propriétaire de sa socket sur les vrais dossiers de données des cinq applications, même quand le fichier d'environnement donne des chemins relatifs au dossier de chaque app.
+
+**Cause** : sur `servlefchr`, `FABHOME_DATA_PATH=./data` (relatif au dossier de l'app pour `with_repo`) était résolu depuis la racine par `compose_root` : le service `suite-admin` montait `~/fablab-suite/data` (vide, root:root) au lieu de `~/fablab-suite/FabHome/data` (uid 100). L'agent créait socket et jeton en root:root dans un dossier 700, et les cinq apps en uid 100 affichaient « L'agent des mots de passe n'est pas installé sur le serveur ». Le défaut FabInventory du compose racine (`./FabInventory/FabInventory/docker-data/data`) créait le même piège.
+
+**Fait**
+- `fabsuite-ubuntu.sh` : `ensure_admin_agent` résout les cinq chemins absolus via `resolve_bind_source_path` (défauts app-relative `./data` et `./docker-data/data`) et les exporte dans le sous-shell limité à `compose_root ... up -d suite-admin`. `HELPER_VERSION` -> `2026-12-15-agent-chemins-v42`.
+- `docker-compose.yml` et `.env.example` : défauts FabInventory corrigés en `./FabInventory/docker-data/data`.
+- `docs/MODES-INSTALLATION.md` : explication de la résolution des chemins avant lancement de l'agent.
+- `tests/test_admin_agent_chemins.py` : le vrai helper est lancé avec un faux Docker ; vérifie les cinq montages absolus, le cas variable relative, le cas chemin absolu legacy et les défauts du compose/exemple FabInventory.
+- Captures serveur réel relues à l'œil : `docs/captures/session-poste/3-fabtrack-premiere-connexion-serveur.png`, `4-fabtrack-premiere-connexion-reussie-serveur.png`, `5-fabtrack-menu-quitter-poste-serveur.png`, `6-fabtrack-confirmation-quitter-poste-serveur.png`, `7-fabtrack-apres-quitter-poste-serveur.png`.
+
+**Vérifié**
+- `servlefchr` : conteneur `suite-admin` recréé avec `/home/steven/fablab-suite/FabHome/data` et `/home/steven/fablab-suite/FabInventory/docker-data/data`, socket et jeton en `100:101`, dossier `run` en `700` `100:101` ; `agent_status()` disponible dans les cinq apps. Reset de l'agent sur les cinq apps : `ok=true`, cinq résultats, aucun échec. Première connexion Fabtrack réussie sans avertissement, cookies local et partagé à 24 h, menu « Quitter le poste », confirmation, Annuler puis sortie vers la connexion ; comptes d'origine restaurés à l'identique. `FABSUITE_SHARED_SESSION_HOURS` serveur aligné à 24.
+- Local : `bash -n fabsuite-ubuntu.sh`, `ruff check`, `git diff --check`, test du compose ; les deux tests bash du nouveau module sont exécutés par la CI Linux (ignorés sous Windows).
+
+**Non vérifié**
+- Les quatre autres applications n'ont pas été capturées à l'œil sur le serveur après réparation ; leurs copies de l'agent et le sélecteur commun sont couverts par les tests.
+- Déploiement du helper v42 sur le serveur via le centre de contrôle : à faire lors de la prochaine mise à jour.
+
 ## 2026-12-15 — Session de poste jusqu'à « Quitter le poste »
 
 **Objectif** : un poste se connecte une fois pour la journée et reste connecté jusqu'à « Quitter le poste », sans code court, sans verrou automatique et sans nouvelle demande pendant la journée ; le verrou des réglages de 30 minutes reste limité aux réglages.

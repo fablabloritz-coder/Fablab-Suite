@@ -410,7 +410,7 @@ services:
     ports:
       - "${FABSUITE_BIND_IP:-0.0.0.0}:${FABINVENTORY_PORT:-5590}:5590"
     volumes:
-      - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/data
+      - ${FABINVENTORY_DATA_PATH:-./FabInventory/docker-data/data}:/data
       # Socket locale de l'agent des mots de passe (voir service suite-admin).
       - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
     init: true
@@ -568,7 +568,7 @@ services:
       - ${FABTRACK_DATA_PATH:-./Fabtrack/docker-data/data}:/suite-data/fabtrack
       - ${PRETGO_DATA_PATH:-./PretGo/docker-data/data}:/suite-data/pretgo
       - ${FABBOARD_DATA_PATH:-./FabBoard/docker-data/data}:/suite-data/fabboard
-      - ${FABINVENTORY_DATA_PATH:-./FabInventory/FabInventory/docker-data/data}:/suite-data/fabinventory
+      - ${FABINVENTORY_DATA_PATH:-./FabInventory/docker-data/data}:/suite-data/fabinventory
     # Aucun réseau : l'agent ne reçoit rien d'Internet ni du réseau local.
     network_mode: "none"
     read_only: true
